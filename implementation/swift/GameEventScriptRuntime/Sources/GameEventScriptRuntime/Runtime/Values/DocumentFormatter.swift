@@ -7,18 +7,16 @@
 enum GesDocumentFormatter {
     // Prints a document; with the syntax root of the text it was read from, every Map keeps the entry order of that text.
     static func print(_ document: GesDocument, _ format: GesDocumentFormat, root: GesDocumentNode? = nil) -> String {
-        var output = ""
-        if let schema = document.schema {
-            output += ":Schema(" + (schema.kind == .type ? ":" + schema.name : GesText.quoted(schema.name)) + ")\n"
-        }
+        var output = Output()
+        if let schema = document.schema { header(&output, schema.kind == .type, schema.name) }
         let entries = document.entries
         for (index, node) in order(entries, root) {
-            let key = keyText(entries, index) + ": "
-            output += key
-            write(&output, entries.value(at: index), level: 0, column: key.unicodeScalars.count, format, commas: false, nil, nil, node, .none)
-            output += "\n"
+            let start = output.count
+            writeKey(&output, entries, index)
+            write(&output, entries.value(at: index), level: 0, column: output.scalars(from: start), format, commas: false, nil, nil, node, .none)
+            output.literal("\n")
         }
-        return output
+        return output.text
     }
 
     // A document checked against its schema (specs/Documents.md#recommended-layout): its header, then the fields of its
@@ -33,51 +31,36 @@ enum GesDocumentFormatter {
         _ root: GesDocumentNode?,
         _ format: GesDocumentFormat
     ) -> String {
-        var output = ":Schema(" + (typeHeader ? ":" + schemaName : GesText.quoted(schemaName)) + ")\n"
+        var output = Output()
+        header(&output, typeHeader, schemaName)
         let entries = record.asMap!
+        var next = 0
         for (index, node) in order(entries, root, schema) {
-            let key = keyText(entries, index) + ": "
-            output += key
-            write(&output, entries.value(at: index), level: 0, column: key.unicodeScalars.count, format, commas: false, names, entryTypes(entries, index, schema, nil), node, places(format, names))
-            output += "\n"
+            let start = output.count
+            writeKey(&output, entries, index)
+            write(&output, entries.value(at: index), level: 0, column: output.scalars(from: start), format, commas: false, names, entryTypes(entries, index, schema, nil, &next), node, places(format, names))
+            output.literal("\n")
         }
-        return output
+        return output.text
     }
 
-    // A store document (specs/HostRuntime.md#printing-stores): the header names the types in order; one type writes its
-    // entries at the root, several write a section per type that has entries. A type with a state schema writes the values
-    // its fields read by name bare, and its nested records as Maps; `names` are the names of its schema set.
-    static func printStores(
-        _ stores: [(typeName: String, state: GesResolvedDeclaration?, names: GesSchemaSet.Names?, entries: [(key: String, fields: GesValue)])],
-        _ format: GesDocumentFormat
-    ) -> String {
-        if stores.isEmpty { return "" }
-        var output = ":Store(" + stores.map { "@" + $0.typeName }.joined(separator: ", ") + ")\n"
-        let sections = stores.count > 1
-        for store in stores {
-            if sections && store.entries.isEmpty { continue }
-            if sections { output += "@" + store.typeName + " {\n" }
-            let level = sections ? 1 : 0
-            let names = store.state == nil ? nil : store.names
-            let types = store.state.map { [Self.recordType($0)] }
-            for entry in store.entries {
-                let key = entry.key + ": "
-                output += indent(level, format) + key
-                // An entry's value stays a Map literal; its fields may hold blocks.
-                write(&output, entry.fields, level: level, column: level * spaces(format) + key.unicodeScalars.count, format, commas: false, names, types, nil, .none)
-                output += "\n"
-            }
-            if sections { output += "}\n" }
+    private static func header(_ output: inout Output, _ isType: Bool, _ schemaName: String) {
+        output.literal(":Schema(")
+        if isType {
+            output.literal(":")
+            output += schemaName
+        } else {
+            output.appendQuoted(schemaName)
         }
-        return output
+        output.literal(")\n")
     }
 
     // Writes one value's literal text; handles print only where a document reads them back.
     static func format(_ value: GesValue, _ format: GesDocumentFormat, handles: Bool = false) throws -> String {
         guard isPrintable(value, handles: handles) else { throw GesApiError.invalidArgument("The value has no readable literal text.") }
-        var output = ""
+        var output = Output()
         write(&output, value, level: 0, column: 0, format, commas: true, nil, nil, nil, .none)
-        return output
+        return output.text
     }
 
     // Values whose literal text reads back: no External values or Handlers of a system endpoint, positive Dice rolls
@@ -107,7 +90,8 @@ enum GesDocumentFormatter {
     // A Box as the Map of its corners, a Poly as the List of its points and a Disc as the Map of its centre and radius, in
     // the unit of the value, as a checked document writes them (specs/Schemas.md#geometry); nil for any other value.
     private static func geometry(_ value: GesValue) -> GesValue? {
-        switch value.externalValue {
+        guard value.kind == .external else { return nil }
+        return switch value.externalValue {
         case let box as GesGeometryLibrary.BoxValue: .map(keys: ["lower", "upper"], values: [box.box.min.value(unit: box.unit), box.box.max.value(unit: box.unit)])
         case let poly as GesGeometryLibrary.PolyValue: .list(poly.poly.points.map { $0.value(unit: poly.unit) })
         case let disc as GesGeometryLibrary.DiscValue: .map(keys: ["center", "radius"], values: [disc.disc.center.value(unit: disc.unit), .float(disc.disc.radius, unit: disc.unit)])
@@ -120,8 +104,8 @@ enum GesDocumentFormatter {
     // `names` and `types` are the names of the schema set and the schema types of the value in a store of a type with a state
     // schema. `node` is the syntax of the value in the text it was read from, whose Map entry order printing keeps, or nil.
     // `place` says whether the value may be written as a block.
-    private static func write(
-        _ output: inout String,
+    static func write(
+        _ output: inout Output,
         _ value: GesValue,
         level: Int,
         column: Int,
@@ -137,7 +121,7 @@ enum GesDocumentFormatter {
             return
         }
         guard isBlockContainer(value) else {
-            _ = inline(&output, value, format, stop: .max, names, types, node, place)
+            _ = inline(&output, value, format, names, types, node, place)
             return
         }
         if let names, let (schema, leaf) = blockOf(value, names, types, place), !leaf {
@@ -145,23 +129,26 @@ enum GesDocumentFormatter {
             return
         }
         // Measuring stops once the inline text cannot fit, so each nesting level renders at most about one line.
-        let remaining = max(format.lineWidth, 1) - column
-        var text = ""
-        if remaining >= 0, inline(&text, value, format, stop: remaining, names, types, node, place) {
-            output += text
-            return
-        }
+        // A lone word may be shorter than the entries of its record tell, so where blocks may stand every value is measured.
         let children = inner(place, format, names)
+        let room = max(format.lineWidth, 1) - column
+        var left = room
+        if children != .none || takesLeast(&left, value, types), output.startMeasuring(room) {
+            let fits = inline(&output, value, format, names, types, node, place)
+            output.endMeasuring(keep: fits)
+            if fits { return }
+        }
         switch value.kind {
         case .list:
             let items = value.listValue!
-            output += "[\n"
+            output.literal("[\n")
             for (index, item) in items.enumerated() {
-                output += indent(level + 1, format)
-                write(&output, item, level: level + 1, column: (level + 1) * spaces(format), format, commas: commas, names, elements(types), element(node, index, items.count), children)
-                output += commas && index < items.count - 1 ? ",\n" : "\n"
+                output.indent(level + 1, format)
+                write(&output, item, level: level + 1, column: (level + 1) * format.spaces, format, commas: commas, names, elements(types), element(node, index, items.count), children)
+                output.literal(commas && index < items.count - 1 ? ",\n" : "\n")
             }
-            output += indent(level, format) + "]"
+            output.indent(level, format)
+            output.literal("]")
         case .map:
             let record = recordOf(types, nil)
             writeMapBlock(&output, value.asMap!, level: level, format, commas: commas, names, record, types, record == nil ? node : recordNode(node, record), children)
@@ -170,22 +157,52 @@ enum GesDocumentFormatter {
                 writeMapBlock(&output, value.asMap!, level: level, format, commas: commas, names, declaration, nil, recordNode(node, declaration), children)
                 return
             }
-            output += ":Record(" + GesText.quoted(value.customTypeName!) + ", "
+            output.literal(":Record(")
+            output.appendQuoted(value.customTypeName!)
+            output.literal(", ")
             writeMapBlock(&output, value.asMap!, level: level, format, commas: commas, nil, nil, nil, recordNode(node, nil), .none)
-            output += ")"
+            output.literal(")")
         }
+    }
+
+    // Takes the fewest scalars a value can be written in from the room left, and returns false once they do not fit: one for a
+    // scalar, and for a container its brackets and separators, of two scalars per entry, with three more for a key and its
+    // colon. It tells from their number of entries alone that most containers which need several lines do, without writing a
+    // line of them only to take it back, once per level that holds them.
+    private static func takesLeast(_ left: inout Int, _ value: GesValue, _ types: [GesResolvedType]?) -> Bool {
+        switch value.kind {
+        case .list:
+            let elements = elements(types)
+            for item in value.listValue! {
+                left -= 2
+                if !takesLeast(&left, item, elements) { return false }
+            }
+        case .map, .record:
+            let map = value.asMap!
+            let record = recordOf(types, value.customTypeName)
+            let computes = record?.computed.isEmpty == false
+            var next = 0
+            for index in 0..<map.length where !computes || !isComputed(record, map.key(at: index)) {
+                left -= 5
+                let entry = map.value(at: index)
+                let entryTypes = types != nil && isBlockContainer(entry) ? entryTypes(map, index, record, value.kind == .map ? types : nil, &next) : nil
+                if !takesLeast(&left, entry, entryTypes) { return false }
+            }
+        default: left -= 1
+        }
+        return left >= 0
     }
 
     // Where a value may be written as a block (specs/Documents.md#recommended-layout): nowhere, only as a lone word, such as
     // a block's positional or labelled value, or also with parts and a body.
-    private enum BlockPlace {
+    enum BlockPlace {
         case none
         case leaf
         case full
     }
 
     // The place of a container's entries: blocks only when the options ask for them and a schema directs printing.
-    private static func places(_ format: GesDocumentFormat, _ names: GesSchemaSet.Names?) -> BlockPlace { format.blocks && names != nil ? .full : .none }
+    static func places(_ format: GesDocumentFormat, _ names: GesSchemaSet.Names?) -> BlockPlace { format.blocks && names != nil ? .full : .none }
 
     // The place of the entries of a container at a place: inside a block's part, at any depth, only lone words.
     private static func inner(_ place: BlockPlace, _ format: GesDocumentFormat, _ names: GesSchemaSet.Names?) -> BlockPlace { place == .leaf ? .leaf : places(format, names) }
@@ -236,7 +253,7 @@ enum GesDocumentFormatter {
     // on their own lines (specs/Documents.md#recommended-layout). Parts are written as values, never as blocks with parts or a
     // body; labels follow the text's order, or the declared field order when no text gives one.
     private static func writeBlock(
-        _ output: inout String,
+        _ output: inout Output,
         _ value: GesValue,
         _ schema: GesResolvedDeclaration,
         level: Int,
@@ -252,55 +269,47 @@ enum GesDocumentFormatter {
         var order = order(map, fields, schema)
         if fields == nil {
             let rank: (Int) -> Int = { index in schema.fields.firstIndex { GesText.scalarEqual($0.name, map.key(at: index)) } ?? -1 }
-            order.sort { rank($0.index) < rank($1.index) }
+            order.entries = order.sorted { rank($0.index) < rank($1.index) }
         }
         let entry: (Int) -> GesDocumentNode? = { index in order.first { $0.index == index }?.node }
         output += map.get(word.name)!.textValue!
         var parts = 0
+        var next = 0
         if let positional, let at = map.indexOfKey(positional.name) {
-            output += " "
-            write(&output, map.value(at: at), level: level, column: lineColumn(output), format, commas: false, names, positional.alternatives, entry(at), .leaf)
+            output.literal(" ")
+            write(&output, map.value(at: at), level: level, column: output.lineColumn, format, commas: false, names, positional.alternatives, entry(at), .leaf)
             parts += 1
         }
         for (index, node) in order {
             let key = map.key(at: index)
             if GesText.scalarEqual(key, word.name) || positional.map({ GesText.scalarEqual(key, $0.name) }) == true || body.map({ GesText.scalarEqual(key, $0.name) }) == true { continue }
-            output += parts == 0 ? " " : ", "
+            output.literal(parts == 0 ? " " : ", ")
             parts += 1
-            output += keyText(map, index) + ": "
-            write(&output, map.value(at: index), level: level, column: lineColumn(output), format, commas: false, names, entryTypes(map, index, schema, nil), node, .leaf)
+            writeKey(&output, map, index)
+            write(&output, map.value(at: index), level: level, column: output.lineColumn, format, commas: false, names, entryTypes(map, index, schema, nil, &next), node, .leaf)
         }
         guard let body, let open = map.indexOfKey(body.name) else { return }
         let elements = map.value(at: open).listValue ?? []
         if elements.isEmpty {
-            output += " {}"
+            output.literal(" {}")
             return
         }
-        output += " {\n"
+        output.literal(" {\n")
         let bodyNode = entry(open)
         let types = Self.elements(body.alternatives)
         for (index, element) in elements.enumerated() {
-            output += indent(level + 1, format)
-            write(&output, element, level: level + 1, column: (level + 1) * spaces(format), format, commas: false, names, types, Self.element(bodyNode, index, elements.count), .full)
-            output += "\n"
+            output.indent(level + 1, format)
+            write(&output, element, level: level + 1, column: (level + 1) * format.spaces, format, commas: false, names, types, Self.element(bodyNode, index, elements.count), .full)
+            output.literal("\n")
         }
-        output += indent(level, format) + "}"
-    }
-
-    // The scalars of the current line written so far.
-    private static func lineColumn(_ output: String) -> Int {
-        var count = 0
-        for scalar in output.unicodeScalars.reversed() {
-            if scalar == "\n" { break }
-            count += 1
-        }
-        return count
+        output.indent(level, format)
+        output.literal("}")
     }
 
     // `record` is the schema whose fields the Map holds; otherwise `types` may make it a handle Map with typed values. `place`
     // says whether the entries may be written as blocks.
     private static func writeMapBlock(
-        _ output: inout String,
+        _ output: inout Output,
         _ map: GesValueMap,
         level: Int,
         _ format: GesDocumentFormat,
@@ -313,20 +322,23 @@ enum GesDocumentFormatter {
     ) {
         let order = order(map, node, record)
         if order.isEmpty {
-            output += "[:]"
+            output.literal("[:]")
             return
         }
-        output += "[\n"
+        output.literal("[\n")
         var written = 0
+        var next = 0
         for (index, entry) in order {
-            let key = keyText(map, index) + ": "
-            output += indent(level + 1, format) + key
-            let entryTypes = Self.entryTypes(map, index, record, types)
-            write(&output, map.value(at: index), level: level + 1, column: (level + 1) * spaces(format) + key.unicodeScalars.count, format, commas: commas, names, entryTypes, entry, place)
+            output.indent(level + 1, format)
+            let start = output.count
+            writeKey(&output, map, index)
+            let entryTypes = Self.entryTypes(map, index, record, types, &next)
+            write(&output, map.value(at: index), level: level + 1, column: (level + 1) * format.spaces + output.scalars(from: start), format, commas: commas, names, entryTypes, entry, place)
             written += 1
-            output += commas && written < order.count ? ",\n" : "\n"
+            output.literal(commas && written < order.count ? ",\n" : "\n")
         }
-        output += indent(level, format) + "]"
+        output.indent(level, format)
+        output.literal("]")
     }
 
     private static func isBlockContainer(_ value: GesValue) -> Bool {
@@ -337,81 +349,85 @@ enum GesDocumentFormatter {
         }
     }
 
-    // Appends the single-line form. With a finite stop, measuring ends early and returns false once the text exceeds
-    // stop Unicode scalars or contains a line break, because it then cannot be printed inline. A block with parts or a body is
+    // Appends the single-line form. While the output measures, it ends early and returns false once the text exceeds the
+    // measured limit or contains a line break, because it then cannot be printed inline. A block with parts or a body is
     // never inline, so a container that holds one is written in block form.
-    private static func inline(
-        _ output: inout String,
+    static func inline(
+        _ output: inout Output,
         _ value: GesValue,
         _ format: GesDocumentFormat,
-        stop: Int,
         _ names: GesSchemaSet.Names?,
         _ types: [GesResolvedType]?,
         _ node: GesDocumentNode?,
         _ place: BlockPlace
     ) -> Bool {
-        if let shape = geometry(value) { return inline(&output, shape, format, stop: stop, names, types, node, place) }
-        let bounded = stop != .max
+        if let shape = geometry(value) { return inline(&output, shape, format, names, types, node, place) }
         if let names, let bare = bare(value, names, types) {
             output += bare
-            return !bounded || output.unicodeScalars.count <= stop
+            return output.fits()
         }
         if value.isTemporalValue && temporalField(types, value.kind) {
             // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
-            output += GesText.quoted(value.temporalIso)
-            return !bounded || output.unicodeScalars.count <= stop
+            output.appendQuoted(value.temporalIso)
+            return output.fits()
         }
         if let names, let (_, leaf) = blockOf(value, names, types, place) {
             guard leaf else { return false }
             // A lone word: the record holds only its word field.
             output += value.asMap!.value(at: 0).textValue!
-            return !bounded || output.unicodeScalars.count <= stop
+            return output.fits()
         }
         let children = inner(place, format, names)
         switch value.kind {
         case .text:
-            if bounded && value.textValue!.unicodeScalars.contains("\n") { return false }
-            output += GesText.quoted(value.textValue!)
+            if !output.appendQuoted(value.textValue!) { return false }
+        case .integer where value.unit == .none: output.append(value.asInteger)
         case .integer where value.unit != .none, .float where value.unit != .none: output += format.prefixedUnits ? quantity(value) : value.toText
         case .list:
-            output += "["
+            output.literal("[")
             let items = value.listValue!
             for (index, item) in items.enumerated() {
-                if index > 0 { output += ", " }
-                if !inline(&output, item, format, stop: stop, names, elements(types), element(node, index, items.count), children) { return false }
+                if index > 0 { output.literal(", ") }
+                if !inline(&output, item, format, names, elements(types), element(node, index, items.count), children) { return false }
             }
-            output += "]"
+            output.literal("]")
         case .map:
             let record = recordOf(types, nil)
-            if !inlineMap(&output, value.asMap!, format, stop: stop, names, record, types, record == nil ? node : recordNode(node, record), children) { return false }
+            if !inlineMap(&output, value.asMap!, format, names, record, types, record == nil ? node : recordNode(node, record), children) { return false }
         case .record:
             if let declaration = recordOf(types, value.customTypeName) {
-                if !inlineMap(&output, value.asMap!, format, stop: stop, names, declaration, nil, recordNode(node, declaration), children) { return false }
+                if !inlineMap(&output, value.asMap!, format, names, declaration, nil, recordNode(node, declaration), children) { return false }
                 break
             }
-            output += ":Record(" + GesText.quoted(value.customTypeName!) + ", "
-            if !inlineMap(&output, value.asMap!, format, stop: stop, nil, nil, nil, recordNode(node, nil), .none) { return false }
-            output += ")"
+            output.literal(":Record(")
+            output.appendQuoted(value.customTypeName!)
+            output.literal(", ")
+            if !inlineMap(&output, value.asMap!, format, nil, nil, nil, recordNode(node, nil), .none) { return false }
+            output.literal(")")
         case .message:
             let message = value.messageValue!
-            output += ":Message(" + message.name + "("
+            output.literal(":Message(")
+            output += message.name
+            output.literal("(")
             for index in 0..<message.arguments.count {
-                if index > 0 { output += ", " }
+                if index > 0 { output.literal(", ") }
                 let label = message.arguments.nameAt(index)
-                if label != "_" { output += label + ": " }
-                if !inline(&output, message.arguments[index], format, stop: stop, nil, nil, nil, .none) { return false }
+                if label != "_" {
+                    output += label
+                    output.literal(": ")
+                }
+                if !inline(&output, message.arguments[index], format, nil, nil, nil, .none) { return false }
             }
             output += ")" + (message.tags.isEmpty ? "" : " with " + message.tags.map { "#" + $0 }.joined(separator: ", ")) + ")"
         default: output += value.toText
         }
-        return !bounded || output.unicodeScalars.count <= stop
+        return output.fits()
     }
 
     private static func inlineMap(
-        _ output: inout String,
+        _ output: inout Output,
         _ map: GesValueMap,
         _ format: GesDocumentFormat,
-        stop: Int,
         _ names: GesSchemaSet.Names?,
         _ record: GesResolvedDeclaration?,
         _ types: [GesResolvedType]?,
@@ -420,35 +436,20 @@ enum GesDocumentFormatter {
     ) -> Bool {
         let order = order(map, node, record)
         if order.isEmpty {
-            output += "[:]"
-            return stop == .max || output.unicodeScalars.count <= stop
+            output.literal("[:]")
+            return output.fits()
         }
-        output += "["
+        output.literal("[")
         var first = true
+        var next = 0
         for (index, entry) in order {
-            if !first { output += ", " }
+            if !first { output.literal(", ") }
             first = false
-            output += keyText(map, index) + ": "
-            if !inline(&output, map.value(at: index), format, stop: stop, names, entryTypes(map, index, record, types), entry, place) { return false }
+            writeKey(&output, map, index)
+            if !inline(&output, map.value(at: index), format, names, entryTypes(map, index, record, types, &next), entry, place) { return false }
         }
-        output += "]"
-        return stop == .max || output.unicodeScalars.count <= stop
-    }
-
-    // The schema type of a store entry of a type with that state schema.
-    private static func recordType(_ state: GesResolvedDeclaration) -> GesResolvedType {
-        GesResolvedType(
-            kind: .reference,
-            unit: .none,
-            tags: nil,
-            max: nil,
-            element: nil,
-            constraints: GesResolvedConstraints(),
-            axes: nil,
-            reference: state,
-            referenceName: state.name,
-            offset: 0
-        )
+        output.literal("]")
+        return output.fits()
     }
 
     // The bare text of a value its schema types read by name (specs/Documents.md#type-directed-names) when reading it back
@@ -541,23 +542,47 @@ enum GesDocumentFormatter {
     // wrote, in their order, then any other entry (a schema default) in Map order. Without a Map node, Map order. The
     // computed fields of `record`, the schema whose fields the Map holds, are left out: a document never writes them
     // (specs/Schemas.md#computed-fields), and reading rejects one.
-    private static func order(_ map: GesValueMap, _ node: GesDocumentNode?, _ record: GesResolvedDeclaration? = nil) -> [(index: Int, node: GesDocumentNode?)] {
+    private static func order(_ map: GesValueMap, _ node: GesDocumentNode?, _ record: GesResolvedDeclaration? = nil) -> EntryOrder {
+        let computes = record?.computed.isEmpty == false
+        var fields: (keys: [String], values: [GesDocumentNode], handleKeys: [Bool])?
+        if case .map(let keys, let values, _, _, let handleKeys) = node { fields = (keys, values, handleKeys) }
+        if !computes && fields == nil { return EntryOrder(count: map.length, entries: nil) }
         var order: [(index: Int, node: GesDocumentNode?)] = []
         order.reserveCapacity(map.length)
         var used = [Bool](repeating: false, count: map.length)
-        if let record, !record.computed.isEmpty {
+        if computes {
             for index in 0..<map.length { used[index] = isComputed(record, map.key(at: index)) }
         }
-        if case .map(let keys, let values, _, _, let handleKeys) = node {
-            for (position, key) in keys.enumerated() {
-                let index = position < handleKeys.count && handleKeys[position] ? (try? GesHandle(parsing: key)).flatMap { map.indexOfHandle($0) } : map.indexOfKey(key)
+        if let fields {
+            for (position, key) in fields.keys.enumerated() {
+                let index = position < fields.handleKeys.count && fields.handleKeys[position] ? (try? GesHandle(parsing: key)).flatMap { map.indexOfHandle($0) } : map.indexOfKey(key)
                 guard let index, !used[index] else { continue }
                 used[index] = true
-                order.append((index, values[position]))
+                order.append((index, fields.values[position]))
             }
         }
         for index in 0..<map.length where !used[index] { order.append((index, nil)) }
-        return order
+        return EntryOrder(count: order.count, entries: order)
+    }
+
+    // The entries of a Map to write, in order; without a list all of them in Map order, which needs no storage.
+    private struct EntryOrder: Sequence, IteratorProtocol {
+        let count: Int
+        var entries: [(index: Int, node: GesDocumentNode?)]?
+        private var position = 0
+
+        init(count: Int, entries: [(index: Int, node: GesDocumentNode?)]?) {
+            self.count = count
+            self.entries = entries
+        }
+
+        var isEmpty: Bool { count == 0 }
+
+        mutating func next() -> (index: Int, node: GesDocumentNode?)? {
+            if position == count { return nil }
+            defer { position += 1 }
+            return entries?[position] ?? (position, nil)
+        }
     }
 
     // Whether a key names a computed field of the schema.
@@ -585,9 +610,24 @@ enum GesDocumentFormatter {
         }
     }
 
+    // The types of a schema's field; nil for a name it does not declare. The search goes on behind the last field found in the
+    // canonical order, in which Maps hold their keys, so that the entries of a record mostly find theirs at once.
+    static func fieldTypes(_ record: GesResolvedDeclaration, _ name: String, _ next: inout Int) -> [GesResolvedType]? {
+        let count = record.fields.count
+        for step in 0..<count {
+            var position = next + step
+            if position >= count { position -= count }
+            let index = record.canonicalFieldOrder[position]
+            if !GesText.scalarEqual(record.fields[index].name, name) { continue }
+            next = position + 1 == count ? 0 : position + 1
+            return record.fields[index].alternatives
+        }
+        return nil
+    }
+
     // The types of a Map entry's value: a field of the record the Map holds, or the value of a handle Map.
-    private static func entryTypes(_ map: GesValueMap, _ index: Int, _ record: GesResolvedDeclaration?, _ types: [GesResolvedType]?) -> [GesResolvedType]? {
-        if let record { return record.fields.first { GesText.scalarEqual($0.name, map.key(at: index)) }?.alternatives }
+    private static func entryTypes(_ map: GesValueMap, _ index: Int, _ record: GesResolvedDeclaration?, _ types: [GesResolvedType]?, _ next: inout Int) -> [GesResolvedType]? {
+        if let record { return fieldTypes(record, map.key(at: index), &next) }
         guard let types, map.handleKey(at: index) != nil else { return nil }
         var found: [GesResolvedType]?
         var seen = false
@@ -599,10 +639,11 @@ enum GesDocumentFormatter {
         return found
     }
 
-    // A handle key is written in its text form.
-    private static func keyText(_ map: GesValueMap, _ index: Int) -> String {
+    // The key of a Map entry and its colon; a handle key is written in its text form.
+    private static func writeKey(_ output: inout Output, _ map: GesValueMap, _ index: Int) {
         let key = map.key(at: index)
-        return index >= map.textCount || GesText.isLowerName(key) ? key : GesText.quoted(key)
+        if index >= map.textCount || GesText.isLowerName(key) { output += key } else { output.appendQuoted(key) }
+        output.literal(": ")
     }
 
     // Writes a scalar quantity with the exact prefixed spelling whose magnitude is closest to [1, 1000).
@@ -671,9 +712,4 @@ enum GesDocumentFormatter {
         if point > 0 { return output + String(digits[..<point]) + "." + String(digits[point...]) }
         return output + "0." + String(repeating: "0", count: -point) + String(digits)
     }
-
-    private static func indent(_ level: Int, _ format: GesDocumentFormat) -> String { String(repeating: " ", count: level * spaces(format)) }
-
-    // The indentation within 0...GesDocumentFormat.maximumIndentation, so nesting cannot overflow a column.
-    private static func spaces(_ format: GesDocumentFormat) -> Int { min(max(format.indentation, 0), GesDocumentFormat.maximumIndentation) }
 }

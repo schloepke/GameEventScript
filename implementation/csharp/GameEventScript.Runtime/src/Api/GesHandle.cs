@@ -313,6 +313,15 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
 
     private static int HexDigit(char character) => character <= '9' ? character - '0' : character - 'a' + 10;
 
+    // The key of the handle's entry as a store document writes it: its text form without type, version and ref.
+    internal void WriteStoreKey(StringBuilder builder)
+    {
+        WriteKey(Id, false, builder);
+        if (!HasPart) return;
+        builder.Append('/');
+        WriteKey(Part, true, builder);
+    }
+
     private static void WriteKey(GesValue key, bool isPart, StringBuilder builder)
     {
         if (key.ValueKind == GesBytecodeTypeKind.Integer)

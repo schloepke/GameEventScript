@@ -55,7 +55,9 @@ extension GesStore {
     /// - Throws: ``GesApiError/invalidOperation(_:)`` when the store is a network cache.
     public func text(format: GesDocumentFormat = .init()) throws -> String {
         if view != nil { throw GesApiError.invalidOperation("The store of @\(type.name) is a network cache.") }
-        return GesDocumentFormatter.printStores([printed()], format)
+        var writer = GesStoreDocumentWriter(typeNames: [type.name], format)
+        write(to: &writer)
+        return writer.finish()
     }
 
     /// Prints stores of several handle types as one store document (specs/HostRuntime.md#printing-stores), as a host
@@ -68,30 +70,25 @@ extension GesStore {
     /// - Returns: The store document, or an empty text for no store.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when two stores share a type or a store is a network cache.
     public static func text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String {
-        var printed: [(typeName: String, state: GesResolvedDeclaration?, names: GesSchemaSet.Names?, entries: [(key: String, fields: GesValue)])] = []
-        printed.reserveCapacity(stores.count)
         var names = Set<[UInt8]>()
         for store in stores {
             if !names.insert(Array(store.type.name.utf8)).inserted { throw GesApiError.invalidArgument("More than one store of @\(store.type.name).") }
             if store.view != nil { throw GesApiError.invalidArgument("The store of @\(store.type.name) is a network cache.") }
-            printed.append(store.printed())
         }
-        return GesDocumentFormatter.printStores(printed, format)
+        var writer = GesStoreDocumentWriter(typeNames: stores.map(\.type.name), format)
+        for store in stores { store.write(to: &writer) }
+        return writer.finish()
     }
 
-    // The type name, state schema, names and printed entries of the store, in key order, as the host prints an owned
-    // external type.
-    private func printed() -> (typeName: String, state: GesResolvedDeclaration?, names: GesSchemaSet.Names?, entries: [(key: String, fields: GesValue)]) {
+    // Writes the entries of the store in key order, as the host prints an owned external type.
+    private func write(to writer: inout GesStoreDocumentWriter) {
         let shape = GesInternalStore(type: type, source: nil, writable: true)
-        let written = [Bool](repeating: true, count: shape.fieldCount)
+        writer.begin(shape, written: [Bool](repeating: true, count: shape.fieldCount), state: type.resolved.state, names: type.names)
         var fields = [GesValue](repeating: .nothing, count: shape.fieldCount)
-        var result: [(key: String, fields: GesValue)] = []
-        result.reserveCapacity(entries.count)
         for entry in entries.sorted(by: { GesHandle.compare($0.handle, $1.handle) < 0 }) {
             shape.readState(entry.value, into: &fields, 0)
-            result.append((Self.keyText(entry.handle), Self.printedRecord(shape, written, fields)))
+            writer.write(entry.handle, fields)
         }
-        return (type.name, type.resolved.state, type.names, result)
     }
 
     // Whether a handle has the type's form: its name, a part exactly when the type has one, and an id and part a store
@@ -101,23 +98,5 @@ extension GesStore {
         if let form = type.part == nil ? type.id : type.root?.id, !form.takes(handle.id) { return false }
         guard let part = type.part else { return true }
         return part.takes(handle.part)
-    }
-
-    // The Map of the written fields that hold a value other than their default; shared with the host's printing.
-    static func printedRecord(_ store: GesInternalStore, _ written: [Bool], _ fields: [GesValue]) -> GesValue {
-        var keys: [String] = []
-        var values: [GesValue] = []
-        for field in 0..<fields.count {
-            if !written[field] || fields[field].isNothing { continue }
-            if store.hasDefaults && fields[field] == store.defaults[field] { continue }
-            keys.append(store.fieldName(field))
-            values.append(fields[field])
-        }
-        return .map(keys: keys, values: values)
-    }
-
-    // An entry's key as a store document writes it: the handle's text without type and version.
-    static func keyText(_ handle: GesHandle) -> String {
-        String(handle.withoutVersion().description.unicodeScalars.dropFirst(handle.typeName.unicodeScalars.count + 2))
     }
 }

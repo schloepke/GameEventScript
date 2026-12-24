@@ -43,6 +43,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   that differ per client cost what they did; the bytes on the wire are unchanged. Two connections of one server end must not be
   driven in parallel (specs/Network.md#ends), which they now share memory for.
 - A topic state that finds no room in a packet is no longer encoded for nothing, on client ends and single connections too.
+- `PrintStores` takes about a tenth of the time in Swift and a quarter in C# for a type of 500 short entries, and about a sixth and
+  a third for a few large nested ones; the printed bytes are unchanged. Printing a `GesDocument` gains as well.
 
 ### Added
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):
@@ -81,6 +83,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   with an internal error. `first` belongs to the verb only when `from` follows on the same line (specs/Language.md#transactions).
 - A fatal error that a writable native source throws while `LoadStores` lists or resolves its entries reaches the caller in both
   runtimes, and the load changes nothing. Swift answered `#sourceFailed`; the C# host refused to load and print stores until its next transaction.
+- Swift: a document or store printed with the line width `Int.max` puts a value with a line feed in block form, as in C#.
 
 ## [0.7.0] — 2026-12-21
 

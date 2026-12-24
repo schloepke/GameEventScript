@@ -304,6 +304,48 @@ public sealed class GesOwnershipTests
         Assert.IsTrue(refused);
     }
 
+    // The printed layout at every line width, indentation and form, as a digest of the printer of commit ad6a8d9d0: where a
+    // value stops fitting its line, with line feeds, characters of several bytes, computed fields and nested records. The same
+    // digest as in the Swift tests (OwnershipTests).
+    [TestMethod]
+    public void PrintedStoresKeepTheirLayoutAtEveryWidth()
+    {
+        var type = GesSchemaSet.Parse([new GesSchemaSource("trees.gess", """
+            schema :Leaf as { label: :Text max 60, size: :Number default 0, twice: :Number computed by size * 2 }
+            schema :Tree as {
+              name: :Text max 60 default 'new', leaves: :List(:Leaf) max 6 default [], best: :Leaf optional
+              marks: :List(:Text max 12) max 8 default [], at: :Point optional
+            }
+            handle @Tree of :Tree with id :Text max 12
+            """)]).HandleTypes[0];
+        var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        Assert.IsTrue(host.LoadStores("""
+            :Store(@Tree)
+            'a': [name: "short"]
+            'b
+            c': [name: "two
+            lines", marks: ["äöü", "漢字", "😀", "x
+            y"], at: :Point(x: 1.5, y: -2)]
+            'ä': [
+              name: "漢字 äöü 😀 é", best: [label: "a ""quoted"" one", size: 0.1]
+              leaves: [[label: "one", size: 1], [label: "line
+            feed", size: -2.5], [label: "ääääääääääääääääääää", size: 1e21]]
+            ]
+            """).IsCommitted);
+        var digest = 14695981039346656037;
+        foreach (var width in Enumerable.Range(1, 260).Append(int.MaxValue))
+            foreach (var indentation in new[] { 0, 2, 3 })
+                foreach (var blocks in new[] { false, true })
+                {
+                    var printed = host.PrintStores(format: new GesDocumentFormat { LineWidth = width, Indentation = indentation, Blocks = blocks });
+                    foreach (var unit in System.Text.Encoding.UTF8.GetBytes(printed)) digest = (digest ^ unit) * 1099511628211;
+                    Assert.IsTrue(host.LoadStores(printed).IsCommitted);
+                }
+
+        Assert.AreEqual("8ee725cab5930021", digest.ToString("x16"));
+    }
+
     // The Markdown adapter reports every pending answer as arrived before each step, which would release the message anyway.
     [TestMethod]
     public void ALatestMessageThatReplacesTheOnlyHeldOneIsDispatchedAtOnce()

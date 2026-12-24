@@ -33,6 +33,12 @@ internal static class GesTextLiteralReader
 
     internal static void AppendQuoted(StringBuilder builder, string value)
     {
+        if (value.IndexOf('"') < 0)
+        {
+            builder.Append('"').Append(value).Append('"');
+            return;
+        }
+
         builder.Append('"');
         for (var i = 0; i < value.Length; i++)
         {

@@ -49,7 +49,7 @@ extension GameEventScriptHost {
 
     // Prints committed stores, or with staged those of the host's own storage as the running transaction will leave them.
     private func printNamedStores(_ names: [String], _ format: GesDocumentFormat, staged: Bool) throws -> String {
-        var stores: [(typeName: String, state: GesResolvedDeclaration?, names: GesSchemaSet.Names?, entries: [(key: String, fields: GesValue)])] = []
+        var writer = GesStoreDocumentWriter(typeNames: names, format)
         for name in names {
             guard let written = printedFields(name) else { throw GesApiError.invalidArgument("The host does not own the handle type @\(name).") }
             let store = storage.store(name)!
@@ -57,9 +57,10 @@ extension GameEventScriptHost {
             // A type with a state schema writes bare names where its fields read them (specs/Documents.md#type-directed-names).
             let type = handleResolvers[name]!.type
             let state = type.isInternal ? nil : type.resolved.state
-            stores.append((name, state, type.names, try printedEntries(store, written, staged: staged)))
+            writer.begin(store, written: written, state: state, names: type.names)
+            try writeEntries(store, to: &writer, staged: staged)
         }
-        return GesDocumentFormatter.printStores(stores, format)
+        return writer.finish()
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its
@@ -74,21 +75,19 @@ extension GameEventScriptHost {
         return (0..<store.fieldCount).map { arguments.contains(Array(store.fieldName($0).unicodeScalars)) }
     }
 
-    // The entries of a store in key order, each its key text and the Map of its written fields that differ from their
-    // defaults. A native source lists and resolves its entries as it reads between reports, a read-only one only after
+    // Writes the entries of a store in key order. A native source lists and resolves its entries as it reads between reports, a read-only one only after
     // its first applied report; an entry it does not list or answers not visible for is left out.
-    private func printedEntries(_ store: GesInternalStore, _ written: [Bool], staged: Bool) throws -> [(key: String, fields: GesValue)] {
-        var entries: [(key: String, fields: GesValue)] = []
+    private func writeEntries(_ store: GesInternalStore, to writer: inout GesStoreDocumentWriter, staged: Bool) throws {
         var fields = [GesValue](repeating: .nothing, count: store.fieldCount)
         guard store.source != nil else {
             // The entries of the running transaction replace the committed ones in the same key order.
             let changed = staged ? storage.stagedEntries(store) : []
             var next = 0
 
-            func addStaged() {
+            func writeStaged(_ writer: inout GesStoreDocumentWriter) {
                 let entry = changed[next]
                 next += 1
-                if let fields = entry.fields { entries.append((GesStore.keyText(entry.key), GesStore.printedRecord(store, written, fields))) }
+                if let fields = entry.fields { writer.write(entry.key, fields) }
             }
 
             for slot in 0..<store.count {
@@ -97,27 +96,26 @@ extension GameEventScriptHost {
                 while next < changed.count {
                     order = GesHandle.compare(changed[next].key, key)
                     if order > 0 { break }
-                    addStaged()
+                    writeStaged(&writer)
                     if order == 0 { break }
                 }
                 if order == 0 { continue }
                 for field in 0..<fields.count { fields[field] = store.field(slot, field) }
-                entries.append((GesStore.keyText(key), GesStore.printedRecord(store, written, fields)))
+                writer.write(key, fields)
             }
-            while next < changed.count { addStaged() }
-            return entries
+            while next < changed.count { writeStaged(&writer) }
+            return
         }
 
-        if store.readOnly && !store.reported { return entries }
+        if store.readOnly && !store.reported { return }
         let binding = handleResolvers[store.type.name]!
-        guard let listed = try GesHandleStates.handles(binding, nil) else { return entries }
+        guard let listed = try GesHandleStates.handles(binding, nil) else { return }
         let call = GesHandleResolveCall()
         for handle in listed.sorted(by: { GesHandle.compare($0, $1) < 0 }) {
             let state = try GesHandleStates.resolve(binding, call, handle, nil, 0, modelChecks: modelChecks)
             if state.notVisible { continue }
             store.readState(state.state, into: &fields, 0)
-            entries.append((GesStore.keyText(handle), GesStore.printedRecord(store, written, fields)))
+            writer.write(handle, fields)
         }
-        return entries
     }
 }

@@ -81,7 +81,9 @@ public sealed partial class GesStore
     public string Print(GesDocumentFormat? format = null)
     {
         if (View is not null) throw new InvalidOperationException($"The store of @{Type.Name} is a network cache.");
-        return GesDocumentFormatter.PrintStores([Printed()], format ?? new GesDocumentFormat());
+        var writer = new GesStoreDocumentWriter([Type.Name], format ?? new GesDocumentFormat());
+        Write(writer);
+        return writer.Finish();
     }
 
     /// <summary>
@@ -97,36 +99,36 @@ public sealed partial class GesStore
     public static string Print(IReadOnlyList<GesStore> stores, GesDocumentFormat? format = null)
     {
         if (stores is null) throw new ArgumentNullException(nameof(stores));
-        var printed = new List<(string, GesResolvedDeclaration?, List<(string, GesValue)>)>(stores.Count);
+        var typeNames = new List<string>(stores.Count);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var store in stores)
         {
             if (store is null) throw new ArgumentNullException(nameof(stores));
             if (!names.Add(store.Type.Name)) throw new ArgumentException($"More than one store of @{store.Type.Name}.", nameof(stores));
             if (store.View is not null) throw new ArgumentException($"The store of @{store.Type.Name} is a network cache.", nameof(stores));
-            printed.Add(store.Printed());
+            typeNames.Add(store.Type.Name);
         }
 
-        return GesDocumentFormatter.PrintStores(printed, format ?? new GesDocumentFormat());
+        var writer = new GesStoreDocumentWriter(typeNames, format ?? new GesDocumentFormat());
+        foreach (var store in stores) store.Write(writer);
+        return writer.Finish();
     }
 
-    // The type name, state schema and printed entries of the store, in key order, as the host prints an owned external type.
-    private (string, GesResolvedDeclaration?, List<(string, GesValue)>) Printed()
+    // Writes the entries of the store in key order, as the host prints an owned external type.
+    private void Write(GesStoreDocumentWriter writer)
     {
         var shape = new GesInternalStore(Type, null, true);
         var written = new bool[shape.FieldCount];
         Array.Fill(written, true);
+        writer.Begin(shape, written, Type.Resolved.State);
         var ordered = (GesStoreEntry[])_entries.Clone();
         Array.Sort(ordered, static (left, right) => left.Handle.CompareTo(right.Handle));
         var fields = new GesValue[shape.FieldCount];
-        var entries = new List<(string, GesValue)>(ordered.Length);
         foreach (var entry in ordered)
         {
             shape.ReadState(entry.Value, fields);
-            entries.Add((KeyText(entry.Handle), PrintedRecord(shape, written, fields)));
+            writer.Write(entry.Handle, fields);
         }
-
-        return (Type.Name, Type.Resolved.State, entries);
     }
 
     // Whether a handle has the type's form: its name, a part exactly when the type has one, and an id and part a store document
@@ -137,29 +139,5 @@ public sealed partial class GesStore
         var id = type.Part is null ? type.Id : type.Root?.Id;
         if (id is { } form && !form.Takes(handle.Id)) return false;
         return type.Part is not { } part || part.Takes(handle.Part);
-    }
-
-    // The Map of the written fields that hold a value other than their default; shared with the host's printing.
-    internal static GesValue PrintedRecord(GesInternalStore store, bool[] written, GesValue[] fields)
-    {
-        var defaults = store.Defaults;
-        var keys = new List<string>();
-        var values = new List<GesValue>();
-        for (var field = 0; field < fields.Length; field++)
-        {
-            if (!written[field] || fields[field].IsNothing) continue;
-            if (store.HasDefaults && fields[field].EqualsValue(in defaults[field])) continue;
-            keys.Add(store.FieldName(field));
-            values.Add(fields[field]);
-        }
-
-        return GesValue.GesMap(keys.ToArray(), values.ToArray());
-    }
-
-    // An entry's key as a store document writes it: the handle's text without type and version.
-    internal static string KeyText(GesHandle handle)
-    {
-        var text = handle.WithoutVersion().ToString();
-        return text.Substring(handle.TypeName.Length + 2);
     }
 }

@@ -297,6 +297,21 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         if GesHandleLiteral.isBare(value, isPart: isPart) { text += value } else { appendQuoted(value, to: &text) }
     }
 
+    // The key of the handle's entry as a store document writes it: its text form without type, version and ref.
+    func writeStoreKey(to output: inout GesDocumentFormatter.Output) {
+        if id.valueKind == .integer && part.isNothing {
+            output.append(id.asInteger)
+            return
+        }
+        var text = ""
+        Self.writeKey(id, isPart: false, to: &text)
+        if hasPart {
+            text += "/"
+            Self.writeKey(part, isPart: true, to: &text)
+        }
+        output += text
+    }
+
     private static func appendQuoted(_ value: String, to text: inout String) {
         text += "'"
         for scalar in value.unicodeScalars {

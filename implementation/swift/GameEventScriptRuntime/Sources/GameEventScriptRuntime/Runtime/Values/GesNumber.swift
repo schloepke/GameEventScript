@@ -48,10 +48,11 @@ enum GesNumber {
         if value == -.infinity { return "-Infinity" }
         if value == 0 { return "0" }
         let text = String(value)
+        if !text.utf8.contains(101) { return text.hasSuffix(".0") ? String(text.dropLast(2)) : text }
         let parts = text.split(separator: "e", omittingEmptySubsequences: false)
         var significand = String(parts[0])
         if significand.hasSuffix(".0") { significand.removeLast(2) }
-        guard parts.count == 2, let exponent = Int(parts[1]) else { return significand }
+        let exponent = Int(parts[1])!
         // Product JSON writes plain digits for decimal exponents -4 through 16; Swift switches above 2^53 already.
         if exponent >= 15 && exponent <= 16 { return plain(significand, exponent) }
         return significand + "e" + String(exponent)

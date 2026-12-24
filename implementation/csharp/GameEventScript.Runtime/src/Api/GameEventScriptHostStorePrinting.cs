@@ -78,7 +78,7 @@ public sealed partial class GameEventScriptHost
     // Prints committed stores, or with staged those of the host's own storage as the running transaction will leave them.
     private string PrintNamedStores(List<string> names, GesDocumentFormat? format, bool staged)
     {
-        var stores = new List<(string, GesResolvedDeclaration?, List<(string, GesValue)>)>(names.Count);
+        var writer = new GesStoreDocumentWriter(names, format ?? new GesDocumentFormat());
         foreach (var name in names)
         {
             var written = PrintedFields(name) ?? throw new ArgumentException($"The host does not own the handle type @{name}.", "types");
@@ -87,10 +87,11 @@ public sealed partial class GameEventScriptHost
             // A type with a state schema writes bare names where its fields read them (specs/Documents.md#type-directed-names).
             var type = HandleResolvers[name].Type;
             var state = type.IsInternal ? null : type.Resolved?.State;
-            stores.Add((name, state, PrintedEntries(store, written, staged)));
+            writer.Begin(store, written, state);
+            WriteEntries(store, writer, staged);
         }
 
-        return GesDocumentFormatter.PrintStores(stores, format ?? new GesDocumentFormat());
+        return writer.Finish();
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its
@@ -119,12 +120,10 @@ public sealed partial class GameEventScriptHost
         return written;
     }
 
-    // The entries of a store in key order, each its key text and the Map of its written fields that differ from their
-    // defaults. A native source lists and resolves its entries as it reads between reports, a read-only one only after
+    // Writes the entries of a store in key order. A native source lists and resolves its entries as it reads between reports, a read-only one only after
     // its first applied report; an entry it does not list or answers not visible for is left out.
-    private List<(string, GesValue)> PrintedEntries(GesInternalStore store, bool[] written, bool staged)
+    private void WriteEntries(GesInternalStore store, GesStoreDocumentWriter writer, bool staged)
     {
-        var entries = new List<(string, GesValue)>();
         var fields = new GesValue[store.FieldCount];
         if (store.Source is null)
         {
@@ -137,29 +136,27 @@ public sealed partial class GameEventScriptHost
                 var order = 1;
                 while (next < changed.Count && (order = changed[next].Key.CompareTo(key)) <= 0)
                 {
-                    AddStaged(changed[next++]);
+                    WriteStaged(changed[next++]);
                     if (order == 0) break;
                 }
 
                 if (order == 0) continue;
                 for (var field = 0; field < fields.Length; field++) fields[field] = store.Field(slot, field);
-                entries.Add((GesStore.KeyText(key), GesStore.PrintedRecord(store, written, fields)));
+                writer.Write(key, fields);
             }
 
-            while (next < changed.Count) AddStaged(changed[next++]);
-            return entries;
+            while (next < changed.Count) WriteStaged(changed[next++]);
+            return;
 
-            void AddStaged((GesHandle Key, GesValue[]? Fields) entry)
+            void WriteStaged((GesHandle Key, GesValue[]? Fields) entry)
             {
-                if (entry.Fields is null) return;
-                Array.Copy(entry.Fields, fields, fields.Length);
-                entries.Add((GesStore.KeyText(entry.Key), GesStore.PrintedRecord(store, written, fields)));
+                if (entry.Fields is not null) writer.Write(entry.Key, entry.Fields);
             }
         }
 
-        if (store.ReadOnly && !store.Reported) return entries;
+        if (store.ReadOnly && !store.Reported) return;
         var binding = HandleResolvers[store.Type.Name];
-        if (GesHandleStates.Handles(binding, null) is not { } listed) return entries;
+        if (GesHandleStates.Handles(binding, null) is not { } listed) return;
         var handles = new List<GesHandle>(listed);
         handles.Sort(static (left, right) => left.CompareTo(right));
         var call = new GesHandleResolveCall();
@@ -168,9 +165,7 @@ public sealed partial class GameEventScriptHost
             var state = GesHandleStates.Resolve(binding, call, handle, null, 0, ModelChecks);
             if (state.NotVisible) continue;
             store.ReadState(state.State, fields);
-            entries.Add((GesStore.KeyText(handle), GesStore.PrintedRecord(store, written, fields)));
+            writer.Write(handle, fields);
         }
-
-        return entries;
     }
 }

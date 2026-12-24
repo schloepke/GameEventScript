@@ -29,8 +29,10 @@ internal static class GesDocumentFormatter
             builder.Append(")\n");
         }
         var entries = document.Entries;
-        foreach (var (i, node) in Order(entries, root))
+        var order = Order(entries, root);
+        for (var position = 0; position < order.Count; position++)
         {
+            var (i, node) = order[position];
             var start = builder.Length;
             AppendKey(builder, entries, i);
             builder.Append(": ");
@@ -49,53 +51,15 @@ internal static class GesDocumentFormatter
         else GesTextLiteralReader.AppendQuoted(builder, schemaName);
         builder.Append(")\n");
         var entries = record.ObjectValue is GesCustomObject custom ? custom.Map : (GesValueMap)record.ObjectValue!;
-        foreach (var (i, node) in Order(entries, root, schema))
+        var order = Order(entries, root, schema);
+        for (var position = 0; position < order.Count; position++)
         {
+            var (i, node) = order[position];
             var start = builder.Length;
             AppendKey(builder, entries, i);
             builder.Append(": ");
             WriteValue(builder, entries.ValueAt(i), 0, ScalarLength(builder, start), format, commas: false, schema.Scope, EntryTypes(entries, i, schema, null), node, Places(format, schema.Scope));
             builder.Append('\n');
-        }
-
-        return builder.ToString();
-    }
-
-    // Writes a store document (specs/HostRuntime.md#printing-stores): the header names every type; one type writes its
-    // entries at the root, several types one section each, an empty one none. Each entry is a key text and a Map of fields.
-    // A type with a state schema writes the values its fields read by name bare, and its nested records as Maps.
-    internal static string PrintStores(
-        IReadOnlyList<(string TypeName, GesResolvedDeclaration? State, List<(string Key, GesValue Fields)> Entries)> stores,
-        GesDocumentFormat format)
-    {
-        var builder = new StringBuilder();
-        if (stores.Count == 0) return "";
-        builder.Append(":Store(");
-        for (var index = 0; index < stores.Count; index++)
-        {
-            if (index > 0) builder.Append(", ");
-            builder.Append('@').Append(stores[index].TypeName);
-        }
-
-        builder.Append(")\n");
-        var sections = stores.Count > 1;
-        foreach (var (typeName, state, entries) in stores)
-        {
-            GesResolvedType[]? types = state is null ? null : [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = state }];
-            if (sections && entries.Count == 0) continue;
-            if (sections) builder.Append('@').Append(typeName).Append(" {\n");
-            var level = sections ? 1 : 0;
-            foreach (var (key, fields) in entries)
-            {
-                Indent(builder, level, format);
-                var start = builder.Length;
-                builder.Append(key).Append(": ");
-                // An entry's value stays a Map literal; its fields may hold blocks.
-                WriteValue(builder, fields, level, (level * format.Indentation) + ScalarLength(builder, start), format, commas: false, state?.Scope, types, null, BlockPlace.None);
-                builder.Append('\n');
-            }
-
-            if (sections) builder.Append("}\n");
         }
 
         return builder.ToString();
@@ -181,7 +145,7 @@ internal static class GesDocumentFormatter
     // `scope` and `types` are the schema set and the schema types of the value in a store of a type with a state schema.
     // `node` is the syntax of the value in the text it was read from, whose Map entry order printing keeps, or null.
     // `place` says whether the value may be written as a block.
-    private static void WriteValue(
+    internal static void WriteValue(
         StringBuilder builder,
         GesValue value,
         int level,
@@ -204,17 +168,18 @@ internal static class GesDocumentFormatter
             WriteBlock(builder, value, block, level, format, scope!, node);
             return;
         }
-        // Measuring stops once the inline text cannot fit: more than twice the remaining UTF-16 units exceed the
-        // remaining scalars, so each nesting level renders at most about one line.
-        var remaining = format.LineWidth - column;
-        var inline = new StringBuilder();
-        var stop = remaining > int.MaxValue / 2 ? int.MaxValue - 1 : 2 * remaining;
-        if (remaining >= 0 && AppendInline(inline, in value, format, stop, scope, types, node, place) && ScalarLength(inline, 0) <= remaining)
-        {
-            builder.Append(inline);
-            return;
-        }
+        // An attempt that does not fit its line is taken back. A lone word may be shorter than the entries of its record tell, so
+        // where blocks may stand every value is measured.
         var children = Inner(place, format, scope);
+        var remaining = format.LineWidth - column;
+        var left = remaining;
+        var start = builder.Length;
+        if (remaining >= 0 && (children != BlockPlace.None || TakesLeast(ref left, in value, types)))
+        {
+            if (AppendInline(builder, in value, format, Stop(start, remaining), scope, types, node, place) && Fits(builder, start, remaining)) return;
+            builder.Length = start;
+        }
+
         switch (value.ObjectValue)
         {
             case GesValue[] list:
@@ -248,9 +213,58 @@ internal static class GesDocumentFormatter
         }
     }
 
+    // Takes the fewest scalars a value can be written in from the room left, and returns false once they do not fit: one for a
+    // scalar, and for a container its brackets and separators, of two scalars per entry, with three more for a key and its
+    // colon. It tells from their number of entries alone that most containers which need several lines do, without writing a
+    // line of them only to take it back, once per level that holds them.
+    private static bool TakesLeast(ref int left, in GesValue value, GesResolvedType[]? types)
+    {
+        switch (value.ObjectValue)
+        {
+            case GesValue[] list when value.Kind == List:
+                var elements = Elements(types);
+                foreach (ref readonly var item in list.AsSpan())
+                {
+                    left -= 2;
+                    if (!TakesLeast(ref left, in item, elements)) return false;
+                }
+
+                break;
+            case GesValueMap map:
+                return TakesLeast(ref left, map, RecordOf(types, null), types);
+            case GesCustomObject record:
+                return TakesLeast(ref left, record.Map, RecordOf(types, record.TypeName), null);
+            default:
+                left--;
+                break;
+        }
+
+        return left >= 0;
+    }
+
+    private static bool TakesLeast(ref int left, GesValueMap map, GesResolvedDeclaration? record, GesResolvedType[]? types)
+    {
+        for (var index = 0; index < map.Length; index++)
+        {
+            if (record is { Computed.Length: > 0 } && IsComputed(record, map.KeyAt(index))) continue;
+            left -= 5;
+            var entry = map.ValueAt(index);
+            if (!TakesLeast(ref left, in entry, IsBlockContainer(in entry) ? EntryTypes(map, index, record, types) : null)) return false;
+        }
+
+        return left >= 0;
+    }
+
+    // The length of the builder at which measuring a text from `start` on stops, because it cannot fit: more than twice the
+    // remaining UTF-16 units exceed the remaining scalars, so each nesting level renders at most about one line.
+    internal static int Stop(int start, int remaining) => remaining > (int.MaxValue - 1 - start) / 2 ? int.MaxValue - 1 : start + (2 * remaining);
+
+    // Whether the text from `start` on has no more scalars than remain; it never has more than UTF-16 units.
+    internal static bool Fits(StringBuilder builder, int start, int remaining) => builder.Length - start <= remaining || ScalarLength(builder, start) <= remaining;
+
     // Where a value may be written as a block (specs/Documents.md#recommended-layout): nowhere, only as a lone word, such
     // as a block's positional or labelled value, or also with parts and a body.
-    private enum BlockPlace
+    internal enum BlockPlace
     {
         None,
         Leaf,
@@ -258,7 +272,7 @@ internal static class GesDocumentFormatter
     }
 
     // The place of a container's entries: blocks only when the options ask for them and a schema directs printing.
-    private static BlockPlace Places(GesDocumentFormat format, GesFileScope? scope) => format.Blocks && scope is not null ? BlockPlace.Full : BlockPlace.None;
+    internal static BlockPlace Places(GesDocumentFormat format, GesFileScope? scope) => format.Blocks && scope is not null ? BlockPlace.Full : BlockPlace.None;
 
     // The place of the entries of a container at a place: inside a block's part, at any depth, only lone words.
     private static BlockPlace Inner(BlockPlace place, GesDocumentFormat format, GesFileScope? scope) => place == BlockPlace.Leaf ? BlockPlace.Leaf : Places(format, scope);
@@ -332,20 +346,19 @@ internal static class GesDocumentFormatter
         var body = GesSchemaBlocks.Field(schema, GesSchemaBlockPart.Body);
         var fields = RecordNode(node, schema);
         var order = Order(map, fields, schema);
-        if (fields is null)
-            order.Sort((left, right) => Array.FindIndex(schema.Fields, field => field.Name == map.KeyAt(left.Index))
-                .CompareTo(Array.FindIndex(schema.Fields, field => field.Name == map.KeyAt(right.Index))));
+        if (fields is null) order = order.Declared(map, schema);
         builder.Append(map.Get(word.Name)!.Value.AsText());
         var parts = 0;
         if (positional is not null && map.IndexOfKey(positional.Name) is var at and >= 0)
         {
             builder.Append(' ');
-            WriteValue(builder, map.ValueAt(at), level, LineColumn(builder), format, commas: false, scope, positional.Alternatives, Entry(order, at), BlockPlace.Leaf);
+            WriteValue(builder, map.ValueAt(at), level, LineColumn(builder), format, commas: false, scope, positional.Alternatives, order.NodeOf(at), BlockPlace.Leaf);
             parts++;
         }
 
-        foreach (var (index, entry) in order)
+        for (var position = 0; position < order.Count; position++)
         {
+            var (index, entry) = order[position];
             var key = map.KeyAt(index);
             if (key == word.Name || key == positional?.Name || key == body?.Name) continue;
             builder.Append(parts++ == 0 ? " " : ", ");
@@ -363,7 +376,7 @@ internal static class GesDocumentFormatter
         }
 
         builder.Append(" {\n");
-        var bodyNode = Entry(order, open);
+        var bodyNode = order.NodeOf(open);
         var types = Elements(body.Alternatives);
         for (var index = 0; index < elements.Length; index++)
         {
@@ -378,15 +391,6 @@ internal static class GesDocumentFormatter
 
     // The fields of a record value, a Map or a Record.
     private static GesValueMap Fields(in GesValue value) => value.ObjectValue is GesCustomObject record ? record.Map : (GesValueMap)value.ObjectValue!;
-
-    // The syntax node of a Map entry in an order, or null.
-    private static GesDocumentNode? Entry(List<(int Index, GesDocumentNode? Node)> order, int index)
-    {
-        foreach (var (at, node) in order)
-            if (at == index)
-                return node;
-        return null;
-    }
 
     // The scalars of the current line written so far.
     private static int LineColumn(StringBuilder builder)
@@ -418,15 +422,15 @@ internal static class GesDocumentFormatter
         }
 
         builder.Append("[\n");
-        var written = 0;
-        foreach (var (i, entry) in order)
+        for (var position = 0; position < order.Count; position++)
         {
+            var (i, entry) = order[position];
             Indent(builder, level + 1, format);
             var start = builder.Length;
             AppendKey(builder, map, i);
             builder.Append(": ");
             WriteValue(builder, map.ValueAt(i), level + 1, (level + 1) * format.Indentation + ScalarLength(builder, start), format, commas, scope, EntryTypes(map, i, record, types), entry, place);
-            if (commas && ++written < order.Count) builder.Append(',');
+            if (commas && position < order.Count - 1) builder.Append(',');
             builder.Append('\n');
         }
         Indent(builder, level, format);
@@ -441,10 +445,10 @@ internal static class GesDocumentFormatter
         _ => false
     };
 
-    // Appends the single-line form. With a finite stop, measuring ends early and returns false once the text exceeds
-    // stop UTF-16 units or contains a line break, because it then cannot be printed inline.
+    // Appends the single-line form. With a finite stop, measuring ends early and returns false once the builder is longer than
+    // stop or the text contains a line break, because it then cannot be printed inline.
     // A block with parts or a body is never inline, so a container that holds one is written in block form.
-    private static bool AppendInline(StringBuilder builder, in GesValue value, GesDocumentFormat format, int stop, GesFileScope? scope, GesResolvedType[]? types, GesDocumentNode? node, BlockPlace place)
+    internal static bool AppendInline(StringBuilder builder, in GesValue value, GesDocumentFormat format, int stop, GesFileScope? scope, GesResolvedType[]? types, GesDocumentNode? node, BlockPlace place)
     {
         if (Geometry(in value) is { } shape) return AppendInline(builder, in shape, format, stop, scope, types, node, place);
         if (scope is not null && Bare(in value, scope, types) is { } bare)
@@ -540,11 +544,10 @@ internal static class GesDocumentFormatter
             return builder.Length <= stop;
         }
         builder.Append('[');
-        var first = true;
-        foreach (var (i, entry) in order)
+        for (var position = 0; position < order.Count; position++)
         {
-            if (!first) builder.Append(", ");
-            first = false;
+            var (i, entry) = order[position];
+            if (position > 0) builder.Append(", ");
             AppendKey(builder, map, i);
             builder.Append(": ");
             var item = map.ValueAt(i);
@@ -675,25 +678,63 @@ internal static class GesDocumentFormatter
     // wrote, in their order, then any other entry (a schema default) in Map order. Without a Map node, Map order. The
     // computed fields of `record`, the schema whose fields the Map holds, are left out: a document never writes them
     // (specs/Schemas.md#computed-fields), and reading rejects one.
-    private static List<(int Index, GesDocumentNode? Node)> Order(GesValueMap map, GesDocumentNode? node, GesResolvedDeclaration? record = null)
+    private static EntryOrder Order(GesValueMap map, GesDocumentNode? node, GesResolvedDeclaration? record = null)
     {
+        var fields = node is { Kind: GesDocumentNodeKind.Map } ? node : null;
+        if (fields is null && record is not { Computed.Length: > 0 }) return new EntryOrder(map.Length, null);
         var order = new List<(int, GesDocumentNode?)>(map.Length);
         var used = new bool[map.Length];
         if (record is { Computed.Length: > 0 })
             for (var i = 0; i < map.Length; i++)
                 used[i] = IsComputed(record, map.KeyAt(i));
-        if (node is { Kind: GesDocumentNodeKind.Map } mapNode)
-            for (var j = 0; j < mapNode.Labels.Length; j++)
+        if (fields is not null)
+            for (var j = 0; j < fields.Labels.Length; j++)
             {
-                var index = mapNode.IsHandleKey(j) ? map.IndexOfHandle(GesHandle.Parse(mapNode.Labels[j])) : map.IndexOfKey(mapNode.Labels[j]);
+                var index = fields.IsHandleKey(j) ? map.IndexOfHandle(GesHandle.Parse(fields.Labels[j])) : map.IndexOfKey(fields.Labels[j]);
                 if (index < 0 || used[index]) continue;
                 used[index] = true;
-                order.Add((index, mapNode.Children[j]));
+                order.Add((index, fields.Children[j]));
             }
 
         for (var i = 0; i < map.Length; i++)
             if (!used[i]) order.Add((i, null));
-        return order;
+        return new EntryOrder(order.Count, order);
+    }
+
+    // The entries of a Map to write, in order; without a list all of them in Map order, which needs no storage.
+    private readonly struct EntryOrder
+    {
+        private readonly List<(int Index, GesDocumentNode? Node)>? _entries;
+
+        internal EntryOrder(int count, List<(int Index, GesDocumentNode? Node)>? entries)
+        {
+            Count = count;
+            _entries = entries;
+        }
+
+        internal int Count { get; }
+
+        internal (int Index, GesDocumentNode? Node) this[int position] => _entries is null ? (position, null) : _entries[position];
+
+        // The order by the position of each entry's field in the schema.
+        internal EntryOrder Declared(GesValueMap map, GesResolvedDeclaration schema)
+        {
+            var entries = new List<(int Index, GesDocumentNode? Node)>(Count);
+            for (var position = 0; position < Count; position++) entries.Add(this[position]);
+            entries.Sort((left, right) => Array.FindIndex(schema.Fields, field => field.Name == map.KeyAt(left.Index))
+                .CompareTo(Array.FindIndex(schema.Fields, field => field.Name == map.KeyAt(right.Index))));
+            return new EntryOrder(Count, entries);
+        }
+
+        // The syntax node of an entry, or null.
+        internal GesDocumentNode? NodeOf(int index)
+        {
+            if (_entries is null) return null;
+            foreach (var (at, node) in _entries)
+                if (at == index)
+                    return node;
+            return null;
+        }
     }
 
     // Whether a key names a computed field of the schema.
@@ -720,10 +761,19 @@ internal static class GesDocumentFormatter
         _ => null
     };
 
+    // The types of a schema's field; null for a name it does not declare.
+    internal static GesResolvedType[]? FieldTypes(GesResolvedDeclaration record, string name)
+    {
+        foreach (var field in record.Fields)
+            if (field.Name == name)
+                return field.Alternatives;
+        return null;
+    }
+
     // The types of a Map entry's value: a field of the record the Map holds, or the value of a handle Map.
     private static GesResolvedType[]? EntryTypes(GesValueMap map, int index, GesResolvedDeclaration? record, GesResolvedType[]? types)
     {
-        if (record is not null) return Array.Find(record.Fields, field => field.Name == map.KeyAt(index))?.Alternatives;
+        if (record is not null) return FieldTypes(record, map.KeyAt(index));
         if (types is null || map.HandleKey(index) is null) return null;
         GesResolvedType[]? found = null;
         foreach (var type in types)
@@ -819,9 +869,9 @@ internal static class GesDocumentFormatter
         return builder.Append("0.").Append('0', -point).Append(digits).ToString();
     }
 
-    private static void Indent(StringBuilder builder, int level, GesDocumentFormat format) => builder.Append(' ', level * format.Indentation);
+    internal static void Indent(StringBuilder builder, int level, GesDocumentFormat format) => builder.Append(' ', level * format.Indentation);
 
-    private static int ScalarLength(StringBuilder builder, int start)
+    internal static int ScalarLength(StringBuilder builder, int start)
     {
         var length = 0;
         for (var i = start; i < builder.Length; i++)

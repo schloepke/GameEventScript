@@ -283,6 +283,48 @@ final class OwnershipTests: XCTestCase {
         XCTAssertEqual(source.commits.count, 1)
     }
 
+    // The printed layout at every line width, indentation and form, as a digest of the printer of commit ad6a8d9d0: where a
+    // value stops fitting its line, with line feeds, characters of several bytes, computed fields and nested records. The same
+    // digest as in the C# tests (GesOwnershipTests).
+    func testPrintedStoresKeepTheirLayoutAtEveryWidth() throws {
+        let schema = """
+            schema :Leaf as { label: :Text max 60, size: :Number default 0, twice: :Number computed by size * 2 }
+            schema :Tree as {
+              name: :Text max 60 default 'new', leaves: :List(:Leaf) max 6 default [], best: :Leaf optional
+              marks: :List(:Text max 12) max 8 default [], at: :Point optional
+            }
+            handle @Tree of :Tree with id :Text max 12
+            """
+        let document = """
+            :Store(@Tree)
+            'a': [name: "short"]
+            'b
+            c': [name: "two
+            lines", marks: ["äöü", "漢字", "😀", "x
+            y"], at: :Point(x: 1.5, y: -2)]
+            'ä': [
+              name: "漢字 äöü 😀 é", best: [label: "a ""quoted"" one", size: 0.1]
+              leaves: [[label: "one", size: 1], [label: "line
+            feed", size: -2.5], [label: "ääääääääääääääääääää", size: 1e21]]
+            ]
+            """
+        let type = try GesSchemaSet(sources: [GesSchemaSource(name: "trees.gess", text: schema)]).handleTypes[0]
+        let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        XCTAssertTrue(try host.loadStores(document).isCommitted)
+        var digest: UInt64 = 14_695_981_039_346_656_037
+        for width in Array(1...260) + [Int(Int32.max)] {
+            for indentation in [0, 2, 3] {
+                for blocks in [false, true] {
+                    let printed = try host.printStores(format: GesDocumentFormat(indentation: indentation, lineWidth: width, blocks: blocks))
+                    for unit in printed.utf8 { digest = (digest ^ UInt64(unit)) &* 1_099_511_628_211 }
+                    XCTAssertTrue(try host.loadStores(printed).isCommitted)
+                }
+            }
+        }
+        XCTAssertEqual(String(digest, radix: 16), "8ee725cab5930021")
+    }
+
     func testPrintingReadsEachKindOfSource() throws {
         // A read-only source prints nothing before its first applied report, then what it reads, in key order.
         let source = Objects()

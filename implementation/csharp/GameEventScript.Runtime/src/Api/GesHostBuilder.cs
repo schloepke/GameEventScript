@@ -322,6 +322,26 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private IGesCommitWriter? _commitWriter;
+
+    /// <summary>
+    /// Registers the native code that writes each commit of a host's own storage before it counts
+    /// (specs/HostRuntime.md#commit-writer): the host calls it once per transaction that changes entries of
+    /// <see cref="WithHandleStorage"/> types, after every check, and a throw rejects the transaction. A host without such a type
+    /// never calls it.
+    /// </summary>
+    /// <param name="writer">The writer. It is shared by every host this builder builds afterwards.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">This builder already has a commit writer.</exception>
+    public GesHostBuilder WithCommitWriter(IGesCommitWriter writer)
+    {
+        if (writer is null) throw new ArgumentNullException(nameof(writer));
+        if (_commitWriter is not null) throw new ArgumentException("The builder already has a commit writer.", nameof(writer));
+        _commitWriter = writer;
+        return this;
+    }
+
     private Dictionary<string, IGesChangeValidator>? _changeValidators;
     private Dictionary<string, IGesChangeParticipant>? _changeParticipants;
     private long _changeTimeout;
@@ -513,6 +533,7 @@ public sealed class GesHostBuilder
             host.Storage.SetListeners(copied);
         }
 
+        if (_commitWriter is { } writer) host.Storage.SetCommitWriter(writer);
         host.Storage.Limit = _storageLimit;
         host.Storage.ConflictTextLimit = _conflictTextLimit;
         host.Storage.Keys.Window = _idempotencyWindow;

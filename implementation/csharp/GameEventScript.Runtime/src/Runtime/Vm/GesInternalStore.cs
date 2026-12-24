@@ -185,6 +185,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     internal long Revision(int slot) => _revisions[slot];
 
+    // The latest value of the type's revision counter.
+    internal long LastRevision => _revision;
+
     internal long EntryBytes(int slot) => _bytes[slot];
 
     internal ref readonly GesValue Field(int slot, int field) => ref _columns[field][slot];
@@ -421,7 +424,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     }
 
     // Whether the store is the host's own storage of an external type, whose committed states a read takes unchecked.
-    private bool OwnStorage => Source is null && External;
+    internal bool OwnStorage => Source is null && External;
 
     // The state of an entry as a script reads it (specs/HostRuntime.md#reading-the-storage): the stored Record, with the
     // computed fields of the schemas it reaches added; built once per change. A committed state was checked and normalized.

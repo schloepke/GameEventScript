@@ -47,6 +47,14 @@ final class GesStorage {
     private var routes: [String: GesRoutedType] = [:]
     private(set) var operations: [GesChangeOperation] = []
     private var route: GesRoutedType?
+    // The host of this storage, nil for a change check without one, and its commit writer with the reused commit it gets
+    // (specs/HostRuntime.md#commit-writer); nil without a writer.
+    unowned var host: GameEventScriptHost?
+    private var writer: (any GesCommitWriter)?
+    private var writtenCommit: GesStorageCommit?
+    // What the running block is and the party it belongs to, 0 for the host's own.
+    private var kind = GesStorageCommitKind.block
+    private var author = 0
     // The limit of pending transactions; 0 or less is no limit.
     var pendingLimit = 0
     // The routed block the last commit left pending, with its key or nil, which the host sends with `operations`.
@@ -99,6 +107,11 @@ final class GesStorage {
     // reset without the storage empties and reports (specs/HostRuntime.md#store-listeners).
     func listenedOwnStores() -> [GesInternalStore] {
         stores.values.filter { $0.source == nil && !$0.listeners.isEmpty && $0.count > 0 }.sorted { GesText.scalarLess($0.type.name, $1.type.name) }
+    }
+
+    func setCommitWriter(_ writer: any GesCommitWriter) {
+        self.writer = writer
+        writtenCommit = GesStorageCommit(host!)
     }
 
     func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
@@ -229,6 +242,8 @@ final class GesStorage {
         proposalChecked = false
         parked = 0
         limitExempt = false
+        kind = .block
+        author = 0
         replaced = nil
         if !orphans.isEmpty { orphans = [] }
         key = nil
@@ -269,7 +284,16 @@ final class GesStorage {
     var limitExempt = false
 
     // Makes the running block a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
-    func beginLoad() { replaced = [] }
+    func beginLoad() {
+        replaced = []
+        kind = .load
+    }
+
+    // Makes the running block a change request of a party or the compensation of one.
+    func setOrigin(_ kind: GesStorageCommitKind, _ author: Int) {
+        self.kind = kind
+        self.author = author
+    }
 
     // Replaces every entry of a store by those the load writes next.
     func replace(_ store: GesInternalStore) {
@@ -440,6 +464,7 @@ final class GesStorage {
         }
 
         if reason == .none && !writable.isEmpty { try commitSources() }
+        if writer != nil && reason == .none { try writeCommit() }
         let parkedNow = reason == .none ? parked : 0
         // A parked request's issues name its conflicts; a parked request the commit rejects after all has none.
         let logged = parkedNow > 0 || (reason != .none && parked == 0) ? issues : nil
@@ -807,20 +832,102 @@ final class GesStorage {
             }
             if changes.isEmpty { continue }
             changes.sort { GesHandle.compare($0.handle, $1.handle) < 0 }
+            host?.beginStorageCallback()
+            defer {
+                host?.endStorageCallback()
+                // The changes are valid only during the call; the reused list keeps none after it.
+                changes.removeAll(keepingCapacity: true)
+            }
             do {
                 try source.commit(changes)
             } catch let fault as any GesFatalRuntimeError {
-                changes.removeAll(keepingCapacity: true)
                 throw fault
             } catch {
-                changes.removeAll(keepingCapacity: true)
                 reason = .sourceFailed
-                return
             }
-            // The changes are valid only during the call; the reused list keeps none after it.
-            changes.removeAll(keepingCapacity: true)
             return
         }
+    }
+
+    // Hands the commit writer a block that changes entries of types the host stores itself; a writer that throws rejects it.
+    private func writeCommit() throws {
+        var changes = false
+        var index = 0
+        while index < rowCount && !changes {
+            changes = rows[index].store!.ownStorage && writes(rows[index])
+            index += 1
+        }
+        if !changes { return }
+        let commit = writtenCommit!
+        host!.beginStorageCallback()
+        commit.begin(kind, log.lastId + 1, author)
+        defer {
+            commit.end()
+            host!.endStorageCallback()
+        }
+        do {
+            try writer!.write(commit)
+        } catch let fault as any GesFatalRuntimeError {
+            throw fault
+        } catch {
+            reason = .sourceFailed
+        }
+    }
+
+    // The names of the types the commit writer hears of, in the order the block first changes them.
+    func commitTypes() -> [String] {
+        var types: [String] = []
+        for index in 0..<rowCount {
+            let row = rows[index]
+            let store = row.store!
+            if store.ownStorage && writes(row) && !types.contains(store.type.name) { types.append(store.type.name) }
+        }
+        return types
+    }
+
+    // The changes the commit writer hears of, in the order `apply` makes them, with the revisions it will give them.
+    func commitChanges() -> [GesCommitChange] {
+        var changes: [GesCommitChange] = []
+        var revisions: [(store: GesInternalStore, revision: Int64)] = []
+        for index in 0..<rowCount {
+            let row = rows[index]
+            let store = row.store!
+            if !store.ownStorage || !writes(row) { continue }
+            var revision: Int64 = 0
+            if store.type.version == .revision {
+                let at = revisions.firstIndex { $0.store === store } ?? revisions.count
+                if at == revisions.count { revisions.append((store, store.lastRevision)) }
+                revisions[at].revision += 1
+                revision = revisions[at].revision
+            }
+            let key = row.key!
+            let kind: GesHandleChangeKind = !row.exists ? .removed : store.find(key) < 0 ? .created : .changed
+            let state = row.exists ? store.stateRecord(row.fields[0..<store.fieldCount]) : .nothing
+            changes.append(GesCommitChange(kind: kind, handle: key.withoutVersion(), state: state, revision: revision))
+        }
+        return changes
+    }
+
+    // The entries the running block leaves in a store it touches or removes from it, in key order; the fields of a removed
+    // one are nil.
+    func stagedEntries(_ store: GesInternalStore) -> [(key: GesHandle, fields: [GesValue]?)] {
+        var entries: [(key: GesHandle, fields: [GesValue]?)] = []
+        for index in 0..<rowCount where rows[index].store === store {
+            let row = rows[index]
+            entries.append((row.key!, row.exists ? Array(row.fields[0..<store.fieldCount]) : nil))
+        }
+        entries.sort { GesHandle.compare($0.key, $1.key) < 0 }
+        return entries
+    }
+
+    // How many entries a store holds after the running block.
+    func stagedCount(_ store: GesInternalStore) -> Int {
+        var count = store.count
+        for index in 0..<rowCount where rows[index].store === store {
+            let row = rows[index]
+            count += (row.exists ? 1 : 0) - (store.find(row.key!) >= 0 ? 1 : 0)
+        }
+        return count
     }
 
     // Empties the shadows of native sources, which hold entries only while a block runs.

@@ -167,13 +167,13 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': [], 'leases': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': [], 'leases': [], 'commits': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': [], 'leases': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': [], 'leases': [], 'commits': []}, identity, lambda *args: None)
 
 
     def test_root_rules_and_load_orphans(self):
@@ -223,6 +223,19 @@ class ChangeCheckTests(unittest.TestCase):
                 change_checks.source_watches([broken])
         with self.assertRaises(InvalidDocument):
             change_checks.store_changes(None)
+
+    def test_commits(self):
+        change = {'kind': 'changed', 'entry': '@Unit:1', 'state': {'type': ':Unit', 'entries': []}, 'revision': 3}
+        removal = {'kind': 'removed', 'entry': '@Unit:2', 'state': {'type': ':Nothing'}, 'revision': 0}
+        commit = {'kind': 'block', 'id': 1, 'author': 0, 'types': ['Unit'], 'changes': [change, removal]}
+        self.assertEqual([commit], change_checks.commits([commit], identity))
+        for broken in ({'kind': 'reset'}, {'id': 0}, {'author': -1}, {'types': []}, {'types': ['@Unit']}, {'types': ['Unit', 'Unit']}, {'changes': []}, {'document': ''},
+                       {'changes': [{**change, 'kind': 'removed'}]}, {'changes': [{**removal, 'kind': 'created'}]}, {'changes': [{**change, 'entry': 'Unit:1'}]},
+                       {'changes': [{**change, 'revision': -1}]}, {'changes': [{'kind': 'changed', 'entry': '@Unit:1', 'revision': 3}]}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.commits([{**commit, **broken}], identity)
+        with self.assertRaises(InvalidDocument):
+            change_checks.commits(None, identity)
 
     def test_compensations_and_actions(self):
         items = [{'event': 'compensate', 'id': 3, 'route': 'owner', 'type': 'Unit'},

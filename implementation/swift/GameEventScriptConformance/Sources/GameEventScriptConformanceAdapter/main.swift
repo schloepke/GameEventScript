@@ -8,7 +8,7 @@ import GameEventScriptRuntime
 let capabilities = [
     "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing",
     "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records",
-    "message-derivation", "temporal",
+    "message-derivation", "temporal", "commit-writer",
 ]
 let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi"]
 let identity = ["id": "swift", "version": "development"]

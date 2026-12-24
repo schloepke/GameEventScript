@@ -7,6 +7,7 @@ import unittest
 
 from checks import handle_setup
 from core.corpus import InvalidDocument, read_corpus
+from core.runner import case_request
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -26,7 +27,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners', 'leases'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners', 'leases', 'commitWriter'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -78,6 +79,18 @@ class HandleSetupTests(unittest.TestCase):
         for case, changes in invalid:
             with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
                 handle_setup.prepare(self.with_setup(case, **changes))
+
+    def test_commit_writer(self):
+        self.assertEqual(['write', 'fail'], handle_setup.prepare(self.with_setup(self.script, commitWriter=['write', 'fail']))['commitWriter'])
+        self.assertIsNone(handle_setup.prepare(self.script)['commitWriter'])
+        for case, writer in ((self.script, []), (self.script, 'write'), (self.script, None), (self.script, ['throw']), (self.compile, ['write'])):
+            with self.subTest(writer=writer), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(case, commitWriter=writer))
+        case = self.with_setup(self.script, commitWriter=['write'])
+        with self.assertRaisesRegex(InvalidDocument, 'commit-writer'):
+            case_request(case, None)
+        case.metadata['requires'] = {'optional': ['commit-writer']}
+        self.assertEqual(['commit-writer'], case_request(case, None)['requires']['optional'])
 
     def test_host_leases(self):
         leases = {'type': 'TargetLease', 'policy': [{'grant': ':Record("Editor", [])'}]}

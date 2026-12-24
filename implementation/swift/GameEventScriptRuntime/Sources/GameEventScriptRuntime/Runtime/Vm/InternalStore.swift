@@ -147,6 +147,9 @@ final class GesInternalStore: GesHandleResolver {
 
     func revision(_ slot: Int) -> Int64 { revisions[slot] }
 
+    // The latest value of the type's revision counter.
+    var lastRevision: Int64 { revision }
+
     func entryBytes(_ slot: Int) -> Int64 { entryByteCounts[slot] }
 
     func field(_ slot: Int, _ field: Int) -> GesValue { columns[field][slot] }
@@ -356,7 +359,7 @@ final class GesInternalStore: GesHandleResolver {
     }
 
     // Whether the store is the host's own storage of an external type, whose committed states a read takes unchecked.
-    private var ownStorage: Bool { source == nil && external }
+    var ownStorage: Bool { source == nil && external }
 
     // The state of an entry as a script reads it (specs/HostRuntime.md#reading-the-storage): the stored Record, with the
     // computed fields of the schemas it reaches added; built once per change. A committed state was checked and normalized.

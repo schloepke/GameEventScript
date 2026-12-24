@@ -1829,6 +1829,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | reports | `GameEventScriptHost.ReportChanges(changes)` | `reportChanges(_:) throws` |
 | watches | `IGesHandleResolver.WatchesChanged(host)` (default nothing), `GameEventScriptHost.IsWatched(typeName)`, `WatchedHandles(typeName)` returning `IReadOnlyList<GesHandle>?` | `watchesChanged(_:) throws` (default nothing), `isWatched(_:)`, `watchedHandles(_:)` returning `[GesHandle]?` |
 | store listener *(Since: 0.7.0)* | `GesHostBuilder.WithStoreListener(type, listener)` with `interface IGesStoreListener { void StoreChanged(typeName, created, changed, removed) }` ([store listeners](HostRuntime.md#store-listeners)) | `withStoreListener(_:for:) throws` with `protocol GesStoreListener` and `storeChanged(_:created:changed:removed:) throws` |
+| commit writer *(Since: Unreleased)* | `GesHostBuilder.WithCommitWriter(writer)` with `interface IGesCommitWriter { void Write(GesStorageCommit commit) }` ([commit writer](HostRuntime.md#commit-writer)) | `withCommitWriter(_:) throws` with `protocol GesCommitWriter: AnyObject` and `write(_:) throws` |
+| commit *(Since: Unreleased)* | `sealed class GesStorageCommit` with `Host`, `Kind`, `TransactionId`, `Author`, `Types` (`IReadOnlyList<string>`), `Changes` (`IReadOnlyList<GesCommitChange>`) and `PrintStores(types = null, format = null)`; `enum GesStorageCommitKind { Block, ChangeRequest, Compensation, Load }` | `final class GesStorageCommit` with `host`, `kind`, `transactionId`, `author`, `types` (`[String]`), `changes` (`[GesCommitChange]`) and `printStores(_:format:) throws`; `enum GesStorageCommitKind` with `block`, `changeRequest`, `compensation`, `load` |
+| committed change *(Since: Unreleased)* | `readonly struct GesCommitChange` with `Kind` (`GesHandleChangeKind`), `Handle`, `State` and `Revision` (`long`) | `struct GesCommitChange` with `kind`, `handle`, `state`, `revision` (`Int64`) |
 | host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
 
 - A type takes one registration: `WithHandleResolver`, `WithHandleStorage` and `WithHandleSource` throw
@@ -1837,6 +1840,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
   `WithHandleSource` a source whose `Authority` is not `Authoritative`.
 - `Commit` receives the changes of one committed block for the source's type in key order, valid only during the call,
   each with its normalized state (Nothing for `Removed`). Throwing rejects the block with `#sourceFailed` and changes nothing.
+  A `GesFatalRuntimeException` (Swift `GesFatalRuntimeError`) propagates, as from a [commit writer](HostRuntime.md#commit-writer).
 - `ReportChanges` copies one batch and ignores versions, refs and projections of its handles; an empty batch does
   nothing. A change of a type without a native source (the host's own storage included) and a change without a handle
   are invalid arguments. A report state is always Nothing: the host reads the new states from the source.
@@ -1849,6 +1853,12 @@ receives the declarations, the host one resolver per type that reads state. Cont
   cache resolver refuse a type with a listener. The key lists are valid only during the call. A throwing listener is
   reported to the observer as `runtime.storeListenerFailure`, leaves the commit in place, and the next listener is still
   called. `Reset()` without the storage reports the emptied entries as removed.
+- `WithCommitWriter` takes one writer for the types of `WithHandleStorage`; a second registration, the same object included,
+  throws `ArgumentException` (Swift `GesApiError.invalidArgument`), and a builder without such a type accepts it. The commit is
+  valid only during `Write`: afterwards its members and, in C#, the lists it gave throw `InvalidOperationException`; in Swift its
+  properties trap, `printStores` throws `GesApiError.invalidOperation`, and the arrays may be kept. During `Write`, and during the
+  `Commit` of a native source, `ExecuteFrame`, `RunToCompletion`, `Start`, `Reset`, `LoadStores`, `PrintStores` and
+  `SnapshotStores` of the host are refused like in its other callbacks.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
   `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
   catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the

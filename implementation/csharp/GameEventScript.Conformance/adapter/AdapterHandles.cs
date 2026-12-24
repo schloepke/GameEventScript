@@ -17,6 +17,8 @@ internal sealed class AdapterHandles
     // What the store listeners heard and what the scripted sources read of their watches, in call order, for one phase.
     private readonly List<object> _storeChanges = new();
     private readonly List<object> _sourceWatches = new();
+    // The commit writer of the case; null without one.
+    private RecordingWriter? _writer;
     // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
     private HashSet<string> _held = new(StringComparer.Ordinal);
 
@@ -75,11 +77,16 @@ internal sealed class AdapterHandles
             "compensationWindowMicroseconds",
             "routes",
             "listeners",
-            "leases");
+            "leases",
+            "commitWriter");
         AdapterChanges.Validate(store);
         if (store.GetProperty("listeners").ValueKind != JsonValueKind.Object || store.GetProperty("listeners").EnumerateObject().Any(item =>
                 item.Value.ValueKind != JsonValueKind.Array || item.Value.GetArrayLength() == 0 || item.Value.EnumerateArray().Any(mode => mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("record" or "fail"))))
             throw new ArgumentException("Invalid store listeners.");
+        var writes = store.GetProperty("commitWriter");
+        if (writes.ValueKind != JsonValueKind.Null
+            && (writes.ValueKind != JsonValueKind.Array || writes.GetArrayLength() == 0 || writes.EnumerateArray().Any(mode => mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("write" or "fail"))))
+            throw new ArgumentException("Invalid commit writer.");
         _ = Parse(store.GetProperty("schemas"));
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
         foreach (var mark in store.GetProperty("access").EnumerateObject()) _ = Access(mark.Value.GetString());
@@ -216,12 +223,15 @@ internal sealed class AdapterHandles
         foreach (var item in _store.GetProperty("listeners").EnumerateObject())
             foreach (var mode in item.Value.EnumerateArray())
                 builder.WithStoreListener(item.Name, new RecordingListener(_storeChanges, mode.GetString() == "fail"));
+        if (_store.GetProperty("commitWriter") is { ValueKind: JsonValueKind.Array } writes)
+            builder.WithCommitWriter(_writer = new RecordingWriter(writes.EnumerateArray().Select(mode => mode.GetString() == "fail").ToArray()));
     }
 
     internal void Clear()
     {
         _storeChanges.Clear();
         _sourceWatches.Clear();
+        _writer?.Commits.Clear();
         _ = _observedLeases?.TakeTrace();
     }
 
@@ -230,7 +240,11 @@ internal sealed class AdapterHandles
         observation["storeChanges"] = _storeChanges.ToArray();
         observation["sourceWatches"] = _sourceWatches.ToArray();
         observation["leases"] = _observedLeases?.TakeTrace() ?? [];
+        observation["commits"] = _writer?.Commits.ToArray() ?? [];
     }
+
+    // Whether the host prints its storage as the commit writer printed it in its last call.
+    internal bool PrintsLastCommit(GameEventScriptHost host) => _writer?.Printed is { } printed && host.PrintStores() == printed;
 
     // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
     internal static void ValidateReport(JsonElement changes)
@@ -655,6 +669,45 @@ internal sealed class AdapterHandles
         public void Commit(IReadOnlyList<GesHandleChange> changes)
         {
             foreach (var change in changes) states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+        }
+    }
+
+    // Records each commit of the host's own storage and its print; a call whose mode is fail throws after recording.
+    private sealed class RecordingWriter(bool[] fails) : IGesCommitWriter
+    {
+        private int _calls;
+
+        internal List<object> Commits { get; } = new();
+
+        internal string? Printed { get; private set; }
+
+        public void Write(GesStorageCommit commit)
+        {
+            Printed = commit.PrintStores();
+            Commits.Add(new Dictionary<string, object>
+            {
+                ["kind"] = commit.Kind switch
+                {
+                    GesStorageCommitKind.Block => "block",
+                    GesStorageCommitKind.ChangeRequest => "changeRequest",
+                    GesStorageCommitKind.Compensation => "compensation",
+                    GesStorageCommitKind.Load => "load",
+                    _ => throw new InvalidOperationException("Unknown commit kind."),
+                },
+                ["id"] = commit.TransactionId,
+                ["author"] = commit.Author,
+                ["types"] = commit.Types.ToArray(),
+                ["changes"] = commit.Changes.Select(change => new Dictionary<string, object>
+                {
+                    ["kind"] = change.Kind switch { GesHandleChangeKind.Created => "created", GesHandleChangeKind.Changed => "changed", _ => "removed" },
+                    ["entry"] = change.Handle.ToString(),
+                    ["state"] = RuntimeValues.Encode(change.State),
+                    ["revision"] = change.Revision,
+                }).ToArray(),
+            });
+            var fail = fails[Math.Min(_calls, fails.Length - 1)];
+            _calls++;
+            if (fail) throw new InvalidOperationException("The case's commit writer fails.");
         }
     }
 

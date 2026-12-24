@@ -216,6 +216,17 @@ and a throwing `Commit` rejects the block with `#sourceFailed`. Changes the appl
 through `ReportChanges(changes)` (Swift `reportChanges(_:)`); the next frame applies them and fires the deferred sends
 that watch them.
 
+> **Since: Unreleased** — commit writer
+
+A host that keeps external types itself can write every change to disk or a database before it counts:
+`WithCommitWriter(writer)` (Swift `withCommitWriter(_:)`) registers one `IGesCommitWriter` (`GesCommitWriter`) for all types of
+`WithHandleStorage`. The host calls `Write(commit)` once per transaction that changes them, after all checks and before
+anything changes. `commit.Changes` lists the changed entries with their new states, and `commit.PrintStores(...)` prints whole
+types as they will be, ready for a file. A writer that throws rejects the transaction with `#sourceFailed`, and nothing
+changed. It promises that way that it kept nothing; one that cannot tell throws a fatal error, after which the host must not
+be used any further. [Commit writer](../../specs/HostRuntime.md#commit-writer) has the details, for example why a writer of several
+files writes them beside their targets first and renames them last.
+
 One block writes the types of one source only: the host's own storage, internal stores included, counts as one source,
 and each native source as another. A block that writes more is rejected with `#severalSources`. Work that spans
 sources belongs to several blocks. A compiler told that a type is read only reports a block that writes it as

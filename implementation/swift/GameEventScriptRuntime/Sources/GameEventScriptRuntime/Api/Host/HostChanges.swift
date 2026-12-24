@@ -337,6 +337,7 @@ extension GameEventScriptHost {
         } else {
             storage.begin()
         }
+        storage.setOrigin(.changeRequest, request.author)
         // A request without the right to its changes or against another session's lease reached the host only as a repeat of a key that is free by now.
         if let refused = request.refused, !storage.rejected {
             storage.reject(request.refusedReason)

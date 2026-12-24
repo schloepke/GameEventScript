@@ -49,6 +49,9 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) private(set) var executingScript = false
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
     var callbackDepth = 0
+    // Whether a commit writer or a native source's commit is called, which a load does outside the pump: the host then neither
+    // pumps nor starts.
+    private var storageCallback = false
     @exclusivity(unchecked) private var initializationInstance: GesProgramInstance?
     @exclusivity(unchecked) private var initializationDiagnostic: GesStartDiagnostic?
     private var initializationPublications: [GesDeferredPublication] = []
@@ -186,6 +189,18 @@ public final class GameEventScriptHost {
         handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
         handleResolvers[GesHandleType.conflictTypeName] = GesHandleBinding(type: .conflict, resolver: storage.conflicts)
         context = GesContext(host: self, random: random, limits: limits, extensions: extensions, observer: observer)
+        storage.host = self
+    }
+
+    // Marks the call of a commit writer or of a native source's commit as a callback of the host.
+    func beginStorageCallback() {
+        callbackDepth += 1
+        storageCallback = true
+    }
+
+    func endStorageCallback() {
+        storageCallback = false
+        callbackDepth -= 1
     }
 
     /// Creates mutable configuration for independent hosts; equivalent to `GesHostBuilder()`.
@@ -481,7 +496,7 @@ public final class GameEventScriptHost {
     public func executeFrame(opcodeBudget: Int) throws -> GesExecutionResult {
         guard opcodeBudget > 0 else { throw GesApiError.invalidArgument("Opcode budget must be positive") }
         guard isReady else { throw GesApiError.invalidOperation("Start the host before processing messages") }
-        guard !pumping else { throw GesApiError.invalidOperation("A host cannot be pumped recursively") }
+        guard !pumping, !storageCallback else { throw GesApiError.invalidOperation("A host cannot be pumped recursively") }
         pumping = true
         defer {
             pumping = false
@@ -910,7 +925,7 @@ extension GameEventScriptHost {
     /// - Returns: The retained group initialization result, including runtime failures and limit violations.
     /// - Throws: An API error if startup or pumping is reentered.
     public func start() throws -> GesStartResult {
-        guard !pumping, !starting else { throw GesApiError.invalidOperation("A host cannot be started recursively") }
+        guard !pumping, !starting, !storageCallback else { throw GesApiError.invalidOperation("A host cannot be started recursively") }
         if let result = startupResult { return result }
         var totalOpcodes = 0
         var totalProcessed = 0

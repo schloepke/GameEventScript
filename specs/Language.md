@@ -1069,7 +1069,7 @@ None of these is a script fault:
 | `#storageLimit` | the commit would exceed the host's [storage limit](HostRuntime.md#storage) |
 | `#notOwned` | this host does not own the store: a cache or no source |
 | `#readOnly` | this host owns the store through a read-only source |
-| `#sourceFailed` | a writable native source refused the changes |
+| `#sourceFailed` | a writable native source or the host's [commit writer](HostRuntime.md#commit-writer) refused the changes |
 | `#severalSources` | the block writes the types of more than one source; the host's own storage counts as one |
 | `#noRight` | the owner found that the author may not change the type ([change requests](HostRuntime.md#change-requests)) |
 | `#refused` | the owner refused the change request; `detail` may hold a tag saying why |
@@ -1126,7 +1126,7 @@ A repeated key does nothing: the body does not run, no transaction id is taken, 
 and `let name be` binds the `@Transaction` handle of the first transaction, whose `status` stays `#pending` while that
 one waits. A repeat whose body differs from the first is still a repeat: it does nothing and reports the first result.
 A result the host decided without deciding the change, `#unreachable`, `#pendingLimit` or `#ownerLimit`, leaves the
-key free, so a retry with it runs anew, and so does `#missingRoot` or `#leased`, whose cause may be gone by then. A key beyond the host's [bounds](HostRuntime.md#idempotency-keys) rejects the
+key free, so a retry with it runs anew, and so does `#missingRoot`, `#leased` or `#sourceFailed`, whose cause may be gone by then. A key beyond the host's [bounds](HostRuntime.md#idempotency-keys) rejects the
 block with `#ownerLimit`.
 
 #### Parked conflicts

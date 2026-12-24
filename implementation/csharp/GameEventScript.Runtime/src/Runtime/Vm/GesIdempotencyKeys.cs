@@ -140,11 +140,12 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
         _perParty.Clear();
     }
 
-    // The reasons that leave a key free for a retry: the owner decided nothing, or the obstacle, a missing root or a lease, may go
+    // The reasons that leave a key free for a retry: the owner decided nothing, or the obstacle, a missing root, a lease or a
+    // failure of a source or commit writer that kept nothing, may go
     // (specs/HostRuntime.md#idempotency-keys).
     private static bool Transient(GesTransactionReason reason)
         => reason is GesTransactionReason.Unreachable or GesTransactionReason.PendingLimit or GesTransactionReason.OwnerLimit or GesTransactionReason.MissingRoot
-            or GesTransactionReason.Leased;
+            or GesTransactionReason.Leased or GesTransactionReason.SourceFailed;
 
     private void Settled(Entry entry, GesTransactionReason reason, string? detail, int conflicts, GesLoggedIssues? issues)
     {

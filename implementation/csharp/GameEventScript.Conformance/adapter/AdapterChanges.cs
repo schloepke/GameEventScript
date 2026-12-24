@@ -92,6 +92,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             observation["storeChanges"] = Array.Empty<object>();
             observation["sourceWatches"] = Array.Empty<object>();
             observation["leases"] = Array.Empty<object>();
+            observation["commits"] = Array.Empty<object>();
         }
     }
 

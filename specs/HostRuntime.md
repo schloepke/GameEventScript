@@ -762,10 +762,13 @@ SHA digests.
   nothing. Only a row that changes its entry writes a source: one that removes a missing entry or leaves every field at
   its current value counts for none. Work that spans several sources belongs to several blocks.
 - **Commit.** After a block passed every verb, record rule and the [storage limit](#transactions), and before it takes
-  its transaction id, the host passes the writable source the changes of its type in one `Commit` call, in key order,
+  its transaction id, the host passes the writable source the changes of its type in one `Commit` call, in key order (a
+  [commit writer](#commit-writer) of the host's own storage gets them in application order),
   each with its kind (`Created`, `Changed`, `Removed`) and its normalized state. Reads of the committed entries show the new
   states at once, and the host fires the block's watchers once, as for an internal store. A source never reports its
-  commits back. A throwing `Commit` rejects the block with `#sourceFailed`, and the host changes nothing. A block that writes an entry its source answers *not
+  commits back. A throwing `Commit` rejects the block with `#sourceFailed`, and the host changes nothing. The throw
+  promises that the source kept nothing; a source that cannot tell throws a fatal exception, with the consequences of
+  a [commit writer's](#commit-writer). A block that writes an entry its source answers *not
   visible* for is rejected with `#sourceFailed` before any `Commit`.
 - **Reports.** A native source reports the changes it makes itself with `ReportChanges(changes)` (Swift
   `reportChanges(_:)`), one batch per call, from the host's serial path. The next frame applies the batches in report
@@ -832,8 +835,8 @@ entry resolves with its Record and its revision, a missing key resolves as missi
 every store enumerates its entries in key order. Each type has one monotonic revision
 counter, which a host creates at 0 with the type's store: every committed change of an
 entry's fields, from a block or a [load](#loading-stores), and every removal takes the
-counter's next value, and the changed entry carries it as its revision; a new entry whose
-fields equal the defaults keeps revision 0. The counter is kept while the host lives,
+counter's next value, and the changed entry carries it as its revision. A new entry takes the
+next value too, also when its fields equal the defaults. The counter is kept while the host lives,
 also when `Reset` clears the stores, and starts again with a new host. A store is shared by all instances of the host:
 another Program that declares a type of the same name with the same type hash uses the
 existing store. Detaching an instance keeps the stores and their entries.
@@ -1047,6 +1050,65 @@ copy; a script's internal stores stay private to its Programs.
   a trap in Swift, whose iterators cannot throw. A change of another type leaves it valid. A list taken first
   (`ToList()`, `Array(...)`) lasts.
 
+### Commit writer
+
+> **Since: Unreleased**
+
+A *commit writer* is native code that writes each commit of the types a host [stores itself](#sources)
+(`WithHandleStorage`) before the commit counts, for example to files or a database. The builder registers one with
+`WithCommitWriter(writer)` (Swift `withCommitWriter(_:)`); a second one is an argument error. The hosts of one builder share it, and a
+host without a type of `WithHandleStorage` never calls it.
+
+- **Place.** A transaction reaches the writer after every verb, [validator, handler and lease](#change-requests), record
+  rule, [root rule](#entries-and-their-root) with its cascades and the storage limit, and before anything changes: the
+  log and the transaction id, the [key](#idempotency-keys), the entries with their revisions and bytes, the watchers, the
+  [store listeners](#store-listeners) and the answer. When `Write(commit)` (Swift `write(_:)`) returns, the host commits.
+- **Calls.** The host calls it once per transaction that creates, changes or removes at least one entry of such a type:
+  a transaction block, an accepted [change request](#change-requests), a [compensation](#compensation) or a [store
+  load](#loading-stores). It does not call it for a transaction it rejects, for one that leaves every such entry as it
+  was, for one that changes only internal stores, the `@Conflict` entries of a [parked](#parked-conflicts) request
+  included, for types of a native source, a cache or [leases](#leases-in-a-host), whose changes no block of this host
+  stores, and for `Reset`.
+- **Commit.** `GesStorageCommit` gives the `Host`, the `Kind` (`Block`, `ChangeRequest`, `Compensation` or `Load`), the
+  `TransactionId` the transaction takes, the `Author`, the party whose request it applies or compensates and 0 for the
+  host's own blocks and loads, the names of the changed `Types` in the order the transaction first changes them, and the
+  `Changes`. An application that loads its own files at the start marks that load itself, for example with a flag of the
+  writer, which then returns at once.
+- **Changes.** Each `GesCommitChange` has the `Kind` (`Created`, `Changed` or `Removed`), the `Handle` without a version,
+  the `State` and the `Revision`. The changes are in application order, in which they take their revisions and the
+  listeners hear them, across all types: a load begins with the entries it replaces, and entries removed [with their
+  root](#entries-and-their-root) come last. A native source's `Commit` gets its changes in key order instead. A database
+  with foreign keys therefore checks them at the end of its transaction (SQLite: `DEFERRABLE INITIALLY DEFERRED`), since a
+  removed root precedes its entries and an entry may precede its new root. The state is the normalized Record of the
+  stored fields, those equal to their default included, without computed fields and absent optional fields; it is
+  Nothing for a removal. The revision is the value the type's [counter](#internal-stores) gives the change, a removal
+  included, and 0 for a type that is not `versioned by revision`. A stored revision is history: a new host counts from 0 again.
+- **Printing.** `PrintStores(types, format)` (Swift `printStores(_:format:)`) prints types of the host's own storage as they
+  will be after the transaction, unchanged types included: exactly the text the host's [`PrintStores`](#printing-stores)
+  gives once it is committed. A type the host's own storage does not keep, one with a native source included, and a name
+  given twice are argument errors. Each call prints the whole types.
+- **During the call.** `StoredState` and `StoredEntries` read the state before the transaction. The host refuses to pump,
+  start, reset, load, print or snapshot its stores, whether it pumps or loads. The same holds during the `Commit` of a
+  native source. The commit object and, in C#, its lists end with the call; using them afterwards is a usage error, C#
+  `InvalidOperationException` and in Swift a trap, or `GesApiError.invalidOperation` from `printStores`. The handles and
+  states may be kept, and so may the Swift arrays.
+- **Failure.** A writer that throws rejects the whole transaction with `#sourceFailed`, its changes of internal stores
+  included. The rejected transaction takes the next id and a log entry, the types keep their revision counters, and no
+  watcher or listener hears of it; a change request answers `#sourceFailed` and leaves its [key](#idempotency-keys) free,
+  and a compensation answers `#conflict`. The host does not report the exception; the writer does, if somebody should know.
+- **Fatal failure.** An ordinary throw promises that nothing of the transaction was kept, so a repeat may write it
+  again. A writer that cannot tell, for example because it failed between two files, throws a fatal exception (C#
+  `GesFatalRuntimeException`, Swift `GesFatalRuntimeError`). It moves nothing: no entry, revision, byte count, log
+  entry or key, and no listener, watcher or answer. It reaches the caller of the pump for a change request or a compensation and the caller
+  of `LoadStores` for a load; for a transaction block it ends the handler as a [runtime
+  error](Diagnostics.md) in the result of the pump and at the observer. The host no longer knows what is stored and
+  must not be used any further, although it does not check this and would go on with the next message.
+
+The promise covers what the writer reports, not what happens to the process: when it ends after the write and before the
+host changes its memory, the stored commit counts although nobody saw its answer, and a [keyed](#idempotency-keys)
+repeat after a restart writes it again. A writer of several files undoes a partial write itself or makes it
+harmless: it writes every new file beside its target first and renames them last.
+
 ### Printing stores
 
 `PrintStores(types, format)` (Swift `printStores(_:format:)`) prints the entries of handle types the
@@ -1123,7 +1185,8 @@ checked. Delivery later than the window is a matter for the embedding's validati
 the key table.
 
 The results `#unreachable`, `#pendingLimit` and `#ownerLimit` leave the key free, so a
-retry runs anew, and so do `#missingRoot` and `#leased`, whose cause may be gone by then. The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
+retry runs anew, and so do `#missingRoot`, `#leased` and `#sourceFailed`, whose cause may be gone by then
+(*Since: Unreleased* — `#sourceFailed`). The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
 by default, and at most `MaxIdempotencyKeysPerParty` of one party's change requests, 256 by
 default; the host's own blocks count only against the first bound, and a nonpositive value
 disables a bound. A new key beyond a bound rejects its transaction with `#ownerLimit`,
@@ -1213,7 +1276,7 @@ key lives, a repeat takes no id and runs no check: a settled first request answe
 transaction's id, reason, detail, conflicts and issues; a first request still pending at a participant answers it with the same
 answer when it settles. A repeat with other operations is still a repeat. A repeat waiting for its first request keeps
 the place in the queue its submission took until it is answered. A first result of `#unreachable`,
-`#pendingLimit`, `#ownerLimit`, `#missingRoot` or `#leased` frees the key, so the next submission runs anew, and a new key beyond a bound is
+`#pendingLimit`, `#ownerLimit`, `#missingRoot`, `#leased` or `#sourceFailed` frees the key, so the next submission runs anew, and a new key beyond a bound is
 `#ownerLimit`. The author is the host-local party the embedding or [network](Network.md#change-requests) gives the
 sender; GES authenticates no party, and a repeat across a reconnect is recognized only when the embedding gives the
 reconnected sender the same party. A request delivered after its key's window is a new request; rejecting late
@@ -1710,8 +1773,8 @@ of a whole field: the entry must still hold Int64 values of the same unit, and t
 of the schema, else it is a conflict. Every other entry gets
 its before-image back when it is still as the request left it: at the same revision in the host's own storage, with the
 same state in a native source; a removed entry is created again and a created one removed. The restored entries commit as
-one new transaction with watchers and log entry, exempt from the storage limit; a commit the source refuses answers
-`#conflict`. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
+one new transaction with watchers and log entry, exempt from the storage limit; a commit the source or
+the [commit writer](#commit-writer) refuses answers `#conflict`. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
 value disables the bound), at least one per applied request and one per transaction id of a keyed repeat that shares
 its compensation, and drops the oldest requests' images beyond it; a request with more images than the bound keeps none,
 so its compensation answers `#expired`, and a repeat for which even that leaves no room shares nothing, so its

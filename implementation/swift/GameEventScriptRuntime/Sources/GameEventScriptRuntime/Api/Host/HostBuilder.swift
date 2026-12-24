@@ -235,6 +235,21 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var commitWriter: (any GesCommitWriter)?
+
+    /// Registers the native code that writes each commit of a host's own storage before it counts
+    /// (specs/HostRuntime.md#commit-writer): the host calls it once per transaction that changes entries of
+    /// ``withHandleStorage(_:)`` types, after every check, and an error rejects the transaction. A host without such a type
+    /// never calls it. Returns this builder.
+    ///
+    /// - Parameter writer: The writer. It is shared by every host this builder builds afterwards.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when this builder already has a commit writer.
+    @discardableResult public func withCommitWriter(_ writer: any GesCommitWriter) throws(GesApiError) -> Self {
+        if commitWriter != nil { throw .invalidArgument("The builder already has a commit writer.") }
+        commitWriter = writer
+        return self
+    }
+
     private var changeValidators: [String: any GesChangeValidator] = [:]
     private var changeParticipants: [String: any GesChangeParticipant] = [:]
     private var changeTimeout: Int64 = 0
@@ -364,6 +379,7 @@ public final class GesHostBuilder {
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
         for binding in handleSources { host.addSource(binding) }
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
+        if let commitWriter { host.storage.setCommitWriter(commitWriter) }
         host.storage.limit = storageLimit
         host.modelChecks = modelChecks
         if let wallClock { host.wallClock = wallClock }

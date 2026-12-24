@@ -126,6 +126,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
     // reports false.
     private bool PrintStores(JsonElement target)
     {
+        if (target.TryGetProperty("committed", out _)) return handles is not null && handles.PrintsLastCommit(host);
         try
         {
             _printed = host.PrintStores(StoreTypes(target), new GesDocumentFormat { Blocks = target.TryGetProperty("blocks", out var blocks) && blocks.GetBoolean() });
@@ -209,8 +210,9 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
     // write blocks.
     private static void ValidateStoreAction(JsonElement target, bool load)
     {
-        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "printed" or "types" or "blocks")
-                || (load ? p.Name == "blocks" : p.Name is not ("types" or "blocks") || p.Name == "blocks" && p.Value.ValueKind != JsonValueKind.True)))
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "printed" or "types" or "blocks" or "committed")
+                || (load ? p.Name is "blocks" or "committed" : p.Name is not ("types" or "blocks" or "committed") || p.Name != "types" && p.Value.ValueKind != JsonValueKind.True))
+            || target.TryGetProperty("committed", out _) && target.EnumerateObject().Count() > 1)
             throw new ArgumentException("Invalid store action.");
         var document = target.TryGetProperty("document", out var text);
         var printed = target.TryGetProperty("printed", out var flag);

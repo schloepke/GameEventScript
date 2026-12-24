@@ -83,6 +83,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
             observation["storeChanges"] = [[String: Any]]()
             observation["sourceWatches"] = [[String: Any]]()
             observation["leases"] = [String]()
+            observation["commits"] = [[String: Any]]()
         }
     }
 

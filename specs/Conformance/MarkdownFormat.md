@@ -577,6 +577,10 @@ optional `blocks: true`, which prints with the blocks layout option:
 refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
 optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
 
+*Since: Unreleased —* `printStores: { committed: true }`, without other members, prints the types of the host's own storage and
+reports true when the text is the one the [commit writer](../HostRuntime.md#commit-writer) of the [handle setup](#handle-setup) got from
+its last commit's `PrintStores` during the call; it reports false before any commit.
+
 > **Since: 0.7.0** — change request actions
 
 `submitChangeRequest` submits a [change request](../HostRuntime.md#change-requests) to the host as its owner, as an
@@ -851,7 +855,11 @@ the entries' handle text forms in application order; and `sourceWatches`, what a
 store); `rootRules`, the [removal rules without effect](../HostRuntime.md#entries-and-their-root) the observer heard, each
 `{ type, root }` without `@`, which a start reports in its own phase; and `loadOrphans`, the entries the phase's rejected
 [store loads](../HostRuntime.md#loading-stores) would have left without their root, in handle order, each `{ entry }` with
-the handle's text form and, for an entry of the document, `line` and `column`. Omission makes no assertion.
+the handle's text form and, for an entry of the document, `line` and `column`; and `commits` (*Since: Unreleased*), the calls of
+the [commit writer](../HostRuntime.md#commit-writer) in order, those that throw included, each `{ kind, id, author, types, changes }`
+with the kind `block`, `changeRequest`, `compensation` or `load`, the transaction id, the author, the changed types without `@`
+and the changes in application order, each `{ kind, entry, state, revision }` with the kind `created`, `changed` or `removed`,
+the handle's text form, the state as a value (`{ type: ":Nothing" }` for a removal) and the revision. Omission makes no assertion.
 
 ### Handle setup
 
@@ -899,6 +907,7 @@ handles:
 | `leases` | a mapping with a lease `type` without `@`, an optional `maxPerSession` and the `policy` of a [`schemaApi` case with leases](#schemaapi) | no | the host's [leases](../HostRuntime.md#leases-in-a-host) of that type, its only source, with the case's clock and session numbers of its own; only `scriptApi` cases |
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, a route named `fail` throws, and a route named `subscribed` keeps the whole store of its types current like a [static subscription](../Network.md#static-subscriptions), so it covers every watch; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
 | `listeners` | mapping of type names without `@` to `record`, `fail` or a non-empty list of them | no | [store listeners](../HostRuntime.md#store-listeners) of owned types, one per mode in list order: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
+| `commitWriter` | non-empty sequence of `write` and `fail` | no | the host's [commit writer](../HostRuntime.md#commit-writer), what it does in each call, the last mode repeating: `write` records the call as a `commits` item and returns, `fail` records it and throws; requires the optional capability `commit-writer`; only `scriptApi` cases (*Since: Unreleased*) |
 
 The `issues` of a validator's or participant's decision are either `{ operation, detail }` items or `{ entry, path,
 detail }` items: issues at [places](../HostRuntime.md#issues-at-places), `entry` a handle text and `path` a

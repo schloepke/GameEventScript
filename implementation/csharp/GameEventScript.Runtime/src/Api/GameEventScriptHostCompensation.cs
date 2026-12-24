@@ -64,6 +64,7 @@ public sealed partial class GameEventScriptHost
         var storage = Storage;
         storage.Begin();
         storage.LimitExempt = true;
+        storage.SetOrigin(GesStorageCommitKind.Compensation, request.Author);
         var conflict = false;
         foreach (var image in record.Images)
         {

@@ -18,7 +18,8 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches', 'rootRules', 'loadOrphans', 'leases')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches', 'rootRules', 'loadOrphans', 'leases', 'commits')
+COMMIT_KINDS = ('block', 'changeRequest', 'compensation', 'load')
 # The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
 COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
@@ -413,6 +414,44 @@ def lease_lines(raw):
     return raw
 
 
+def commits(raw, value):
+    """The calls of the host's commit writer during one phase, in call order (specs/HostRuntime.md#commit-writer): the kind, the
+    id and the author of the transaction, the types with changes and the changes in application order, each with the new
+    state, Nothing for a removal, and the revision it takes."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a commit sequence')
+    result = []
+    for item in raw:
+        closed(item, {'kind', 'id', 'author', 'types', 'changes'}, 'commit')
+        if item.keys() != {'kind', 'id', 'author', 'types', 'changes'}:
+            raise InvalidDocument('A commit has kind, id, author, types and changes')
+        if item['kind'] not in COMMIT_KINDS:
+            raise InvalidDocument('A commit is a block, changeRequest, compensation or load')
+        integer(item['id'], 'A commit id', 1)
+        integer(item['author'], 'A commit author', 0)
+        types = item['types']
+        if not isinstance(types, list) or not types or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) for name in types) or len(set(types)) != len(types):
+            raise InvalidDocument('A commit names distinct handle types without @')
+        if not isinstance(item['changes'], list) or not item['changes']:
+            raise InvalidDocument('A commit has changes')
+        changes = []
+        for change in item['changes']:
+            closed(change, {'kind', 'entry', 'state', 'revision'}, 'committed change')
+            if change.keys() != {'kind', 'entry', 'state', 'revision'}:
+                raise InvalidDocument('A committed change has kind, entry, state and revision')
+            if change['kind'] not in ('created', 'changed', 'removed'):
+                raise InvalidDocument('A committed change is created, changed or removed')
+            if not isinstance(change['entry'], str) or not HANDLE.fullmatch(change['entry']):
+                raise InvalidDocument('A committed change names a handle in its text form')
+            integer(change['revision'], 'A committed change revision', 0)
+            state = value(change['state'])
+            if (state['type'] == ':Nothing') != (change['kind'] == 'removed'):
+                raise InvalidDocument('A removed entry, and only it, has no state')
+            changes.append({'kind': change['kind'], 'entry': change['entry'], 'state': state, 'revision': change['revision']})
+        result.append({'kind': item['kind'], 'id': item['id'], 'author': item['author'], 'types': list(types), 'changes': changes})
+    return result
+
+
 def validate(exp, value):
     if 'changeAnswers' in exp:
         answers(exp['changeAnswers'], True)
@@ -436,11 +475,14 @@ def validate(exp, value):
         load_orphans(exp['loadOrphans'])
     if 'leases' in exp:
         lease_lines(exp['leases'])
+    if 'commits' in exp:
+        commits(exp['commits'], value)
 
 
 def compare(exp, obs, value, check):
     """The answers, proposals, checks, sends, compensations, subscriptions, store changes, source watches,
-    inactive root rules, load orphans and lease lines of one phase, in the order the host gave them; an expectation without them checks none."""
+    inactive root rules, load orphans, lease lines and commits of one phase, in the order the host gave them; an expectation without
+    them checks none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
     observed_checks = checks(obs.get('changeChecks'), value)
@@ -452,6 +494,7 @@ def compare(exp, obs, value, check):
     observed_root_rules = root_rules(obs.get('rootRules'))
     observed_load_orphans = load_orphans(obs.get('loadOrphans'))
     observed_leases = lease_lines(obs.get('leases'))
+    observed_commits = commits(obs.get('commits'), value)
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
@@ -474,3 +517,5 @@ def compare(exp, obs, value, check):
         check('/loadOrphans', exp['loadOrphans'], observed_load_orphans)
     if 'leases' in exp:
         check('/leases', exp['leases'], observed_leases)
+    if 'commits' in exp:
+        check('/commits', commits(exp['commits'], value), observed_commits)

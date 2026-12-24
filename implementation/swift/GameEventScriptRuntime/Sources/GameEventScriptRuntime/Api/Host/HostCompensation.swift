@@ -47,6 +47,7 @@ extension GameEventScriptHost {
         if record.kind != .none { return record.kind }
         storage.begin()
         storage.limitExempt = true
+        storage.setOrigin(.compensation, request.author)
         var conflict = false
         for image in record.images {
             // An entry that a client leases is not undone under its holder.

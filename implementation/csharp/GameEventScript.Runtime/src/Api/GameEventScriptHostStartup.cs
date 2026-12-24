@@ -17,6 +17,8 @@ public sealed partial class GameEventScriptHost
     private bool _executingScript;
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
     private int _callbackDepth;
+    // Whether a commit writer or a native source's Commit runs, outside a pump for a store load, so that it cannot pump the host.
+    private bool _storageCallback;
     private GesProgramInstance? _initializationInstance;
     private GesDiagnostic? _initializationDiagnostic;
     private List<GesDeferredPublication>? _initializationPublications;
@@ -31,7 +33,7 @@ public sealed partial class GameEventScriptHost
     /// <exception cref="InvalidOperationException">The host is already executing a callback or initialization.</exception>
     public GesStartResult Start()
     {
-        if (_pumping || _starting) throw new InvalidOperationException("A host cannot be started recursively.");
+        if (_pumping || _starting || _storageCallback) throw new InvalidOperationException("A host cannot be started recursively.");
         if (_startResult is { } existing) return existing;
         var opcodes = 0;
         var processed = 0;
@@ -85,6 +87,19 @@ public sealed partial class GameEventScriptHost
             _pumping = false;
             UpdateIdleDuration();
         }
+    }
+
+    // Marks the call of a commit writer or of a native source's Commit as a callback of the host.
+    internal void BeginStorageCallback()
+    {
+        _callbackDepth++;
+        _storageCallback = true;
+    }
+
+    internal void EndStorageCallback()
+    {
+        _storageCallback = false;
+        _callbackDepth--;
     }
 
     private void CompleteInitialization()

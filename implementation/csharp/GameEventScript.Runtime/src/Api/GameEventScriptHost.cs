@@ -65,7 +65,7 @@ public sealed partial class GameEventScriptHost
         _limits = limits ?? GesRuntimeLimits.Default;
         _publishSink = publishSink;
         _clock = clock ?? new GesSystemClock();
-        Storage = new GesStorage(_limits.MaxTransactionLog, _clock) { PendingLimit = _limits.MaxPendingTransactions };
+        Storage = new GesStorage(_limits.MaxTransactionLog, _clock, this) { PendingLimit = _limits.MaxPendingTransactions };
         Storage.Keys.MaxKeys = _limits.MaxIdempotencyKeys;
         Storage.Keys.MaxKeysPerParty = _limits.MaxIdempotencyKeysPerParty;
         _compensationImages.MaxImages = _limits.MaxCompensationImages;
@@ -438,7 +438,7 @@ public sealed partial class GameEventScriptHost
     {
         if (opcodeBudget <= 0) throw new ArgumentOutOfRangeException(nameof(opcodeBudget), "Opcode budget must be greater than zero.");
         if (!IsReady) throw new InvalidOperationException("Start the host successfully before processing messages.");
-        if (_pumping) throw new InvalidOperationException("A host cannot be pumped recursively.");
+        if (_pumping || _storageCallback) throw new InvalidOperationException("A host cannot be pumped recursively.");
         _pumping = true;
         try { return ExecuteFrameCore(opcodeBudget); }
         finally { _pumping = false; UpdateIdleDuration(); }

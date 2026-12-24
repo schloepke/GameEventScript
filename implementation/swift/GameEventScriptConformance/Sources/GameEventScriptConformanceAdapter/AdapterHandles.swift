@@ -44,7 +44,7 @@ struct AdapterHandles {
             store,
             [
                 "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "views", "held", "access", "sources", "storage", "streams", "validators", "participants",
-                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners", "leases",
+                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners", "leases", "commitWriter",
             ]
         )
         try AdapterChanges.validate(store)
@@ -52,6 +52,11 @@ struct AdapterHandles {
             listeners.allSatisfy({ item in item.value.arrayValue.map { !$0.isEmpty && $0.allSatisfy { ["record", "fail"].contains($0.stringValue) } } ?? false })
         else {
             throw ConformanceExecutionError.invalidInput("Invalid store listeners.")
+        }
+        let writes = try store.required("commitWriter")
+        if writes != .null {
+            let modes = try Validation.strings(writes)
+            try Validation.require(!modes.isEmpty && modes.allSatisfy { ["write", "fail"].contains($0) })
         }
         _ = try parse(store.required("schemas"))
         guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
@@ -158,11 +163,14 @@ struct AdapterHandles {
         for item in try store.required("listeners").objectValue ?? [] {
             for mode in item.value.arrayValue ?? [] { try builder.withStoreListener(RecordingListener(records, fail: mode.stringValue == "fail"), for: item.key) }
         }
+        let writes = try store.required("commitWriter")
+        if writes != .null { try builder.withCommitWriter(RecordingWriter(records, fails: try Validation.strings(writes).map { $0 == "fail" })) }
     }
 
     func clear() {
         records.storeChanges.removeAll()
         records.sourceWatches.removeAll()
+        records.commits.removeAll()
         _ = leased.observed?.takeTrace()
     }
 
@@ -170,6 +178,13 @@ struct AdapterHandles {
         observation["storeChanges"] = records.storeChanges
         observation["sourceWatches"] = records.sourceWatches
         observation["leases"] = leased.observed?.takeTrace() ?? []
+        observation["commits"] = records.commits
+    }
+
+    // Whether the host prints its storage as the commit writer printed it in its last call.
+    func printsLastCommit(_ host: GameEventScriptHost) throws -> Bool {
+        guard let printed = records.printed else { return false }
+        return try host.printStores() == printed
     }
 
     // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
@@ -404,10 +419,13 @@ private final class ScriptedStates {
     var values: [GesHandle: GesValue] = [:]
 }
 
-// What the store listeners heard and what the scripted sources read of their watches, in call order.
+// What the store listeners heard, what the scripted sources read of their watches and what the commit writer got, in call
+// order, with the writer's last print.
 private final class ScriptedRecords {
     var storeChanges: [[String: Any]] = []
     var sourceWatches: [[String: Any]] = []
+    var commits: [[String: Any]] = []
+    var printed: String?
 }
 
 // The case's answers, listings and read counts, which the resolvers of all types share.
@@ -603,6 +621,39 @@ private final class ScriptedSource: GesHandleSource {
 
     func commit(_ changes: [GesHandleChange]) throws {
         for change in changes { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
+    }
+}
+
+// Records each commit of the host's own storage and its print; a call whose mode is fail throws after recording.
+private final class RecordingWriter: GesCommitWriter {
+    private let records: ScriptedRecords
+    private let fails: [Bool]
+    private var calls = 0
+
+    init(_ records: ScriptedRecords, fails: [Bool]) {
+        self.records = records
+        self.fails = fails
+    }
+
+    func write(_ commit: GesStorageCommit) throws {
+        records.printed = try commit.printStores()
+        let kinds: [GesHandleChangeKind: String] = [.created: "created", .changed: "changed", .removed: "removed"]
+        let changes: [[String: Any]] = try commit.changes.map { change in
+            ["kind": kinds[change.kind]!, "entry": change.handle.description, "state": try RuntimeValues.encode(change.state), "revision": change.revision]
+        }
+        records.commits.append(["kind": Self.name(commit.kind), "id": commit.transactionId, "author": commit.author, "types": commit.types, "changes": changes])
+        let fail = fails[min(calls, fails.count - 1)]
+        calls += 1
+        if fail { throw ScriptedResolverError(description: "The case's commit writer fails.") }
+    }
+
+    private static func name(_ kind: GesStorageCommitKind) -> String {
+        switch kind {
+        case .block: "block"
+        case .changeRequest: "changeRequest"
+        case .compensation: "compensation"
+        case .load: "load"
+        }
     }
 }
 

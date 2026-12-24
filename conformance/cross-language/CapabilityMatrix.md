@@ -44,6 +44,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `lazy-records` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `message-derivation` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `temporal` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `commit-writer` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 
 The TypeScript column is the client subset in `implementation/typescript`: a dash
 marks a capability outside it, which its adapter does not advertise, so the runner

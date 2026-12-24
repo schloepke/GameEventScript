@@ -547,6 +547,10 @@ only native handlers or any number of additively loaded Programs.
   backs `@Transaction`. Internal handles never leave the host
   (`runtime.internalHandleOutbound`). `Reset(keepStorage)` chooses whether
   stores survive. See `specs/HostRuntime.md#storage`.
+- A commit writer (`WithCommitWriter`) hears each transaction of the host's own `WithHandleStorage` types at the end of `GesStorage.Commit`:
+  every check stands before the call, and everything a commit moves (key, log, entries, revisions, listeners) after it. Its calls and
+  a native source's `Commit` run between `BeginStorageCallback` and `EndStorageCallback`. `commit.PrintStores` and the host's
+  `PrintStores` share one path. See `specs/HostRuntime.md#commit-writer`.
 - Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own
   storage keeps both (`GesStorage.LinkRoot`, `RootStore`/`Dependents`): checked and cascaded at the end of a commit, never by a load;
   the clause is owner policy outside every hash. See `specs/HostRuntime.md#entries-and-their-root`.

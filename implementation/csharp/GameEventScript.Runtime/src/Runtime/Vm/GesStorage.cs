@@ -44,9 +44,18 @@ internal sealed class GesStorage
     private Dictionary<string, GesRoutedType>? _routes;
     private readonly List<GesChangeOperation> _operations = [];
     private GesRoutedType? _route;
+    // The host of this storage, null for a change check without one, and its commit writer with the reused commit it gets
+    // (specs/HostRuntime.md#commit-writer); null without a writer.
+    private readonly GameEventScriptHost? _host;
+    private IGesCommitWriter? _writer;
+    private GesStorageCommit? _commit;
+    // What the running block is and the party it belongs to, 0 for the host's own.
+    private GesStorageCommitKind _kind;
+    private int _author;
 
-    internal GesStorage(int logCapacity, IGesClock clock)
+    internal GesStorage(int logCapacity, IGesClock clock, GameEventScriptHost? host = null)
     {
+        _host = host;
         Keys = new GesIdempotencyKeys(clock);
         Log = new GesTransactionLog(logCapacity, Keys);
         _changesView = _changes.AsReadOnly();
@@ -141,6 +150,12 @@ internal sealed class GesStorage
             if (store.Source is null && store.Listeners is not null && store.Count > 0) (stores ??= []).Add(store);
         stores?.Sort(static (left, right) => GesText.ScalarComparer.Compare(left.Type.Name, right.Type.Name));
         return stores;
+    }
+
+    internal void SetCommitWriter(IGesCommitWriter writer)
+    {
+        _writer = writer;
+        _commit = new GesStorageCommit(_host!);
     }
 
     internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
@@ -253,6 +268,8 @@ internal sealed class GesStorage
         _proposalChecked = false;
         Parked = 0;
         LimitExempt = false;
+        _kind = GesStorageCommitKind.Block;
+        _author = 0;
         _replaced = null;
         _orphans = null;
         _key = null;
@@ -296,7 +313,18 @@ internal sealed class GesStorage
     internal bool LimitExempt { get; set; }
 
     // Makes the running block a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
-    internal void BeginLoad() => _replaced = [];
+    internal void BeginLoad()
+    {
+        _replaced = [];
+        _kind = GesStorageCommitKind.Load;
+    }
+
+    // Makes the running block a change request of a party or the compensation of one.
+    internal void SetOrigin(GesStorageCommitKind kind, int author)
+    {
+        _kind = kind;
+        _author = author;
+    }
 
     // Replaces every entry of a store by those the load writes next.
     internal void Replace(GesInternalStore store)
@@ -479,6 +507,7 @@ internal sealed class GesStorage
         }
 
         if (_reason == GesTransactionReason.None && _writable.Count > 0) CommitSources();
+        if (_writer is not null && _reason == GesTransactionReason.None) WriteCommit();
         var parked = _reason == GesTransactionReason.None ? Parked : 0;
         // A parked request's issues name its conflicts; a parked request the commit rejects after all has none.
         var issues = parked > 0 || (_reason != GesTransactionReason.None && Parked == 0) ? Issues : null;
@@ -915,26 +944,110 @@ internal sealed class GesStorage
             if (changes.Count == 0) continue;
 
             changes.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
+            _host?.BeginStorageCallback();
             try
             {
                 source.Commit(_changesView);
             }
-            catch (GesFatalRuntimeException)
+            catch (Exception exception) when (exception is not GesFatalRuntimeException)
             {
-                changes.Clear();
-                throw;
-            }
-            catch (Exception)
-            {
-                changes.Clear();
                 _reason = GesTransactionReason.SourceFailed;
-                return;
+            }
+            finally
+            {
+                _host?.EndStorageCallback();
+                // The view is valid only during the call; the reused list keeps no changes after it.
+                changes.Clear();
             }
 
-            // The view is valid only during the call; the reused list keeps no changes after it.
-            changes.Clear();
             return;
         }
+    }
+
+    // Hands the commit writer a block that changes entries of types the host stores itself; a writer that throws rejects it.
+    private void WriteCommit()
+    {
+        var changes = false;
+        for (var index = 0; index < _rowCount && !changes; index++) changes = _rows[index].Store.OwnStorage && Writes(_rows[index]);
+        if (!changes) return;
+        _host!.BeginStorageCallback();
+        _commit!.Begin(_kind, Log.LastId + 1, _author);
+        try
+        {
+            _writer!.Write(_commit);
+        }
+        catch (Exception exception) when (exception is not GesFatalRuntimeException)
+        {
+            _reason = GesTransactionReason.SourceFailed;
+        }
+        finally
+        {
+            _commit.End();
+            _host.EndStorageCallback();
+        }
+    }
+
+    // The names of the types the commit writer hears of, in the order the block first changes them.
+    internal void CollectCommitTypes(List<string> types)
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.OwnStorage && Writes(row) && !types.Contains(row.Store.Type.Name)) types.Add(row.Store.Type.Name);
+        }
+    }
+
+    // The changes the commit writer hears of, in the order Apply makes them, with the revisions it will give them.
+    internal void CollectCommitChanges(List<GesCommitChange> changes)
+    {
+        var revisions = new List<(GesInternalStore Store, long Revision)>();
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            var store = row.Store;
+            if (!store.OwnStorage || !Writes(row)) continue;
+            long revision = 0;
+            if (store.Type.Version == GesHandleVersionKind.Revision)
+            {
+                var at = 0;
+                while (at < revisions.Count && revisions[at].Store != store) at++;
+                if (at == revisions.Count) revisions.Add((store, store.LastRevision));
+                revision = revisions[at].Revision + 1;
+                revisions[at] = (store, revision);
+            }
+
+            var kind = !row.Exists ? GesHandleChangeKind.Removed : store.Find(row.Key) < 0 ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed;
+            var state = row.Exists ? store.StateRecord(row.Fields.AsSpan(0, store.FieldCount)) : default;
+            changes.Add(new GesCommitChange(kind, row.Key.WithoutVersion(), state, revision));
+        }
+    }
+
+    // The entries the running block leaves in a store it touches or removes from it, in key order; the fields of a removed one
+    // are null.
+    internal List<(GesHandle Key, GesValue[]? Fields)> StagedEntries(GesInternalStore store)
+    {
+        var entries = new List<(GesHandle Key, GesValue[]? Fields)>();
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store == store) entries.Add((row.Key, row.Exists ? row.Fields : null));
+        }
+
+        entries.Sort(static (left, right) => left.Key.CompareTo(right.Key));
+        return entries;
+    }
+
+    // How many entries a store holds after the running block.
+    internal int StagedCount(GesInternalStore store)
+    {
+        var count = store.Count;
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store == store) count += (row.Exists ? 1 : 0) - (store.Find(row.Key) >= 0 ? 1 : 0);
+        }
+
+        return count;
     }
 
     // Empties the shadows of native sources, which hold entries only while a block runs.

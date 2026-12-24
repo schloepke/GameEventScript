@@ -265,6 +265,7 @@ final class HostScenario {
     // Prints the owned stores and keeps the text for a later load; a type the host does not own or a refused call
     // reports false.
     func printStores(_ target: Input) throws -> Bool {
+        if target["committed"] != nil { return try handles?.printsLastCommit(host) ?? false }
         let types = try target["types"].map { try Validation.strings($0) }
         do {
             printed = try host.printStores(types, format: GesDocumentFormat(blocks: target["blocks"]?.boolValue == true))

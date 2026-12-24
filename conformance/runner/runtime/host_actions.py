@@ -104,8 +104,11 @@ def stores(raw):
 
 def printed(raw):
     # The handle types to print in section order; without them every type the host owns. `blocks` writes the records of
-    # state schemas with a block form as blocks.
-    closed(raw, {'types', 'blocks'}, 'store print')
+    # state schemas with a block form as blocks. `committed` instead compares the print with the one the commit writer made of
+    # the last commit before it counted.
+    closed(raw, {'types', 'blocks', 'committed'}, 'store print')
+    if 'committed' in raw and (raw['committed'] is not True or len(raw) > 1):
+        raise InvalidDocument('A store print is compared with the last commit when only committed is true')
     if 'blocks' in raw and raw['blocks'] is not True:
         raise InvalidDocument('A store print writes blocks when blocks is true')
     type_names(raw)

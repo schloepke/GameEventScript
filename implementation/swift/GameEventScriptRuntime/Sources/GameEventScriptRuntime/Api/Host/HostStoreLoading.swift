@@ -130,11 +130,25 @@ extension GameEventScriptHost {
     private func commitLoad(_ read: [GesStore]?, _ reason: GesTransactionReason) throws -> GesStoreLoadResult {
         storage.begin()
         storage.beginLoad()
+        let id: Int64
+        do {
+            try stageLoad(read, reason)
+            id = try storage.commit(context.runtimeObserver, vm)
+        } catch {
+            // A fatal error leaves nothing of the load behind.
+            storage.discard()
+            throw error
+        }
+        if !storage.events.isEmpty { fireStoreWatchers() }
+        return GesStoreLoadResult(transactionId: id, reason: storage.log.outcome(id) ?? .none, orphans: orphans(read ?? []))
+    }
+
+    private func stageLoad(_ read: [GesStore]?, _ reason: GesTransactionReason) throws {
         if reason != .none { storage.reject(reason) }
         for loaded in read ?? [] {
             if storage.rejected { break }
             let store = storage.store(loaded.type.name)!
-            if !shadowSource(store) { break }
+            if try !shadowSource(store) { break }
             storage.replace(store)
             for entry in loaded.entries {
                 let row = storage.upsert(store, entry.handle.withoutVersion())
@@ -144,9 +158,6 @@ extension GameEventScriptHost {
                 }
             }
         }
-        let id = try storage.commit(context.runtimeObserver, vm)
-        if !storage.events.isEmpty { fireStoreWatchers() }
-        return GesStoreLoadResult(transactionId: id, reason: storage.log.outcome(id) ?? .none, orphans: orphans(read ?? []))
     }
 
     // The entries the load would leave without their root, each with its position in the document that holds it.
@@ -160,8 +171,8 @@ extension GameEventScriptHost {
     }
 
     // Loads every entry of a writable native source into its shadow, so the commit hands the source what changed; a
-    // source that does not list or resolve its entries rejects the load.
-    private func shadowSource(_ store: GesInternalStore) -> Bool {
+    // source that does not list or resolve its entries rejects the load, while a fatal error it throws goes through.
+    private func shadowSource(_ store: GesInternalStore) throws -> Bool {
         if store.source == nil { return true }
         do {
             let binding = handleResolvers[store.type.name]!
@@ -179,6 +190,8 @@ extension GameEventScriptHost {
                 storage.shadow(store, handle, state.state)
             }
             return true
+        } catch let fault as any GesFatalRuntimeError where (fault as? GesRuntimeError)?.isAnswerFailure != true {
+            throw fault
         } catch {
             storage.reject(.sourceFailed)
             return false

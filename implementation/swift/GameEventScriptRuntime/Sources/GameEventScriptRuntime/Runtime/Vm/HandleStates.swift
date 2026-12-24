@@ -107,7 +107,7 @@ public enum GesHandleStates {
         do {
             try binding.resolver.resolve(call)
         } catch let fault as any GesFatalRuntimeError {
-            throw fault
+            throw fatal(fault)
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(handle.typeName) failed.", handle.description, error)
         }
@@ -411,7 +411,7 @@ public enum GesHandleStates {
         do {
             handles = try binding.hasViews ? binding.resolver.handles(root: root, projection: projection) : binding.resolver.handles(root: root)
         } catch let fault as any GesFatalRuntimeError {
-            throw fault
+            throw fatal(fault)
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(binding.type.name) failed to list its handles.", "@" + binding.type.name, error)
         }
@@ -479,7 +479,12 @@ public enum GesHandleStates {
     }
 
     static func fault(_ code: String, _ message: String, _ symbol: String, _ inner: (any Error)? = nil) -> GesRuntimeError {
-        GesRuntimeError(diagnostic: .init(phase: .runtime, code: code, message: message, symbol: symbol, technicalDetails: inner.map { String(describing: $0) }))
+        GesRuntimeError(diagnostic: .init(phase: .runtime, code: code, message: message, symbol: symbol, technicalDetails: inner.map { String(describing: $0) }), isAnswerFailure: true)
+    }
+
+    // A fatal error as a resolver threw it, also one that another host made of an answer of its own resolver.
+    private static func fatal(_ thrown: any GesFatalRuntimeError) -> any GesFatalRuntimeError {
+        (thrown as? GesRuntimeError).map { GesRuntimeError(diagnostic: $0.diagnostic) } ?? thrown
     }
 
     // Values that hold a handle with a ref, which never enter the VM. The walk enters only containers that hold a handle;

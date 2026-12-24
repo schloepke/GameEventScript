@@ -248,6 +248,65 @@ final class CommitWriterTests: XCTestCase {
         XCTAssertFalse(host.knowsKey(0, .text("k")), label)
     }
 
+    // A fatal error a source throws while a load lists or resolves its current entries reaches the caller of the load, which
+    // changes nothing and leaves no open block behind, while an ordinary one rejects the load.
+    func testAFatalErrorWhileALoadReadsItsSourceChangesNothing() throws {
+        for lists in [true, false] {
+            for fatal in [true, false] { try checkFailingRead(lists: lists, fatal: fatal) }
+        }
+    }
+
+    private func checkFailingRead(lists: Bool, fatal: Bool) throws {
+        let label = "\(lists) \(fatal)"
+        let source = Objects()
+        let listener = Listener()
+        let observer = Observer()
+        let builder = try GameEventScriptHost.makeBuilder().withStoreListener(listener, for: "Flow").withRuntimeObserver(observer)
+        let host = try builder.withHandleSource(source, for: types["Flow"]!).withHandleStorage(types["Plain"]!).build()
+        XCTAssertEqual(try host.start().state, .ready, label)
+        XCTAssertTrue(try host.loadStores(":Store(@Flow)\n1: [name: 'one']\n2: [name: 'two']\n").isCommitted, label)
+        let before = try host.printStores(["Flow", "Plain"])
+        let id = host.lastTransactionId
+        let calls = listener.calls
+        let commits = source.commits
+        let transactions = observer.transactions
+
+        func fail() throws {
+            if fatal { throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.") }
+            throw DiskError()
+        }
+
+        // The second entry fails, so the first one's shadow already stands.
+        var resolved = 0
+        if lists {
+            source.onList = fail
+        } else {
+            source.onResolve = {
+                resolved += 1
+                if resolved == 2 { try fail() }
+            }
+        }
+        let document = ":Store(@Flow, @Plain)\n@Flow {\n  3: [name: 'three']\n}\n@Plain {\n  'p': [rank: 1]\n}\n"
+        if fatal {
+            XCTAssertThrowsError(try host.loadStores(document), label) { error in
+                XCTAssertEqual((error as? GesExtensionFaultError)?.diagnostic.code, "disk.unknown", label)
+            }
+            XCTAssertEqual(observer.transactions, transactions, label)
+            XCTAssertEqual(host.lastTransactionId, id, label)
+        } else {
+            XCTAssertEqual(try host.loadStores(document).reason, .sourceFailed, label)
+        }
+        source.onList = {}
+        source.onResolve = {}
+
+        XCTAssertEqual(try host.printStores(["Flow", "Plain"]), before, label)
+        XCTAssertEqual(listener.calls, calls, label)
+        XCTAssertEqual(source.commits, commits, label)
+        XCTAssertEqual(observer.errors, [], label)
+        XCTAssertTrue(try host.loadStores(":Store(@Flow)\n3: [name: 'three']\n").isCommitted, label)
+        XCTAssertEqual(Array(source.states.keys), [try Self.flow(3)], label)
+    }
+
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.
     func testAFailedWriteFreesTheKey() throws {
         for native in [false, true] {
@@ -479,12 +538,18 @@ final class CommitWriterTests: XCTestCase {
         var states: [GesHandle: GesValue] = [:]
         private(set) var commits = 0
         var onCommit: () throws -> Void = {}
+        var onResolve: () throws -> Void = {}
+        var onList: () throws -> Void = {}
 
         func resolve(_ call: GesHandleResolveCall) throws {
+            try onResolve()
             if let state = states[call.handle.withoutVersion()] { try call.setState(state, version: .integer(1)) } else { try call.setMissing() }
         }
 
-        func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+        func handles(root: GesHandle?) throws -> [GesHandle]? {
+            try onList()
+            return Array(states.keys)
+        }
 
         func commit(_ changes: [GesHandleChange]) throws {
             try onCommit()

@@ -1006,7 +1006,9 @@ apply: the whole load commits or none of it, the storage limit rejects it with
 `#severalSources`. A type the host does not keep is `#notOwned`, as is an internal type
 whose declaring Programs are all detached; `@Transaction`, a read-only source and a
 cache are `#readOnly`; a writable native source that cannot list or resolve its current
-entries is `#sourceFailed`. A committed load removes the entries the document does not
+entries is `#sourceFailed`. A fatal error the source throws while it lists or resolves them (C# `GesFatalRuntimeException`,
+Swift `GesFatalRuntimeError`) reaches the caller of `LoadStores` like one of its `Commit`
+([fatal failure](#commit-writer)): the load changes nothing and takes no transaction id. A committed load removes the entries the document does not
 hold, writes the others, and fires the creation, change and removal sends of the
 [watched](Language.md#deferred-sends) entries it changed, like a commit.
 

@@ -10,4 +10,9 @@ public protocol GesFatalRuntimeError: Error {
     var diagnostic: GesDiagnostic { get }
 }
 
-struct GesRuntimeError: GesFatalRuntimeError { let diagnostic: GesDiagnostic }
+struct GesRuntimeError: GesFatalRuntimeError {
+    let diagnostic: GesDiagnostic
+    // Whether the host made it of an invalid answer or an ordinary error of a resolver, which ends a handler, but rejects a
+    // store load; a fatal error the resolver throws itself passes through both.
+    var isAnswerFailure = false
+}

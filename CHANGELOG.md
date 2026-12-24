@@ -79,6 +79,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   as in C# and for a key in a variable; it gave the entry.
 - `remove first` in a transaction removes the entry of a binding `first`, whatever the next line starts with; both compilers stopped
   with an internal error. `first` belongs to the verb only when `from` follows on the same line (specs/Language.md#transactions).
+- A fatal error that a writable native source throws while `LoadStores` lists or resolves its entries reaches the caller in both
+  runtimes, and the load changes nothing. Swift answered `#sourceFailed`; the C# host refused to load and print stores until its next transaction.
 
 ## [0.7.0] — 2026-12-21
 

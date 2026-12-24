@@ -263,6 +263,38 @@ public sealed class GesCommitWriterTests
         Assert.AreEqual(0L, host.Storage.Keys.Find(new GameEventScript.Runtime.Vm.GesIdempotencyKey(0, "k", 0)));
     }
 
+    // A fatal error a source throws while a load lists or resolves its current entries reaches the caller of the load, which
+    // changes nothing and leaves no open block behind: the host prints, reads and loads as before.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AFatalErrorWhileALoadReadsItsSourceChangesNothing(bool lists)
+    {
+        var source = new Objects();
+        var listener = new Listener();
+        var observer = new Observer();
+        var host = Start(GameEventScriptHost.CreateBuilder().WithStoreListener("Flow", listener).WithRuntimeObserver(observer).WithHandleSource(FlowType, source).WithHandleStorage(PlainType));
+        Assert.IsTrue(host.LoadStores(":Store(@Flow)\n1: [name: 'one']\n2: [name: 'two']\n").IsCommitted);
+        var before = host.PrintStores(["Flow", "Plain"]);
+        var (id, calls, transactions, commits) = (host.LastTransactionId, listener.Calls, observer.Transactions, source.Commits);
+
+        void Fail() => throw new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.");
+        // The second entry fails, so the first one's shadow already stands.
+        var resolved = 0;
+        if (lists) source.OnList = Fail;
+        else source.OnResolve = () => { if (++resolved == 2) Fail(); };
+        var fault = Assert.ThrowsExactly<GesExtensionFaultException>(() => host.LoadStores(":Store(@Flow, @Plain)\n@Flow {\n  3: [name: 'three']\n}\n@Plain {\n  'p': [rank: 1]\n}\n"));
+        Assert.AreEqual("disk.unknown", fault.Diagnostic.Code);
+        source.OnList = source.OnResolve = null;
+
+        Assert.IsFalse(host.Storage.InBlock);
+        Assert.AreEqual(before, host.PrintStores(["Flow", "Plain"]));
+        Assert.AreEqual((id, calls, transactions, commits), (host.LastTransactionId, listener.Calls, observer.Transactions, source.Commits));
+        Assert.IsEmpty(observer.Errors);
+        Assert.AreEqual(id + 1, host.LoadStores(":Store(@Flow)\n3: [name: 'three']\n").TransactionId);
+        CollectionAssert.AreEqual(new[] { Flow(3) }, source.States.Keys.ToArray());
+    }
+
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.
     [TestMethod]
     [DataRow(false)]
@@ -494,13 +526,22 @@ public sealed class GesCommitWriterTests
 
         internal Action? OnCommit { get; set; }
 
+        internal Action? OnResolve { get; set; }
+
+        internal Action? OnList { get; set; }
+
         public void Resolve(GesHandleResolveCall call)
         {
+            OnResolve?.Invoke();
             if (States.TryGetValue(call.Handle.WithoutVersion(), out var state)) call.SetState(state, GesValue.GesInteger(1));
             else call.SetMissing();
         }
 
-        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [.. States.Keys];
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
+        {
+            OnList?.Invoke();
+            return [.. States.Keys];
+        }
 
         public void Commit(IReadOnlyList<GesHandleChange> changes)
         {

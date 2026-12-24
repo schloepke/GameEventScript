@@ -172,6 +172,25 @@ public sealed partial class GameEventScriptHost
     {
         Storage.Begin();
         Storage.BeginLoad();
+        long id;
+        try
+        {
+            StageLoad(read, reason);
+            id = Storage.Commit(_context.RuntimeObserver, _vm);
+        }
+        catch
+        {
+            // A fatal error leaves nothing of the load behind.
+            Storage.Discard();
+            throw;
+        }
+
+        if (Storage.Events.Count > 0) FireStoreWatchers();
+        return new GesStoreLoadResult(id, Storage.Log.Outcome(id) ?? GesTransactionReason.None, Orphans(read));
+    }
+
+    private void StageLoad(GesStore[]? read, GesTransactionReason reason)
+    {
         if (reason != GesTransactionReason.None) Storage.Reject(reason);
         for (var index = 0; read is not null && index < read.Length && !Storage.Rejected; index++)
         {
@@ -191,10 +210,6 @@ public sealed partial class GameEventScriptHost
                 fields.CopyTo(Storage.Fields(row));
             }
         }
-
-        var id = Storage.Commit(_context.RuntimeObserver, _vm);
-        if (Storage.Events.Count > 0) FireStoreWatchers();
-        return new GesStoreLoadResult(id, Storage.Log.Outcome(id) ?? GesTransactionReason.None, Orphans(read));
     }
 
     // The entries the load would leave without their root, each with its position in the document that holds it.
@@ -212,7 +227,7 @@ public sealed partial class GameEventScriptHost
     }
 
     // Loads every entry of a writable native source into its shadow, so the commit hands the source what changed; a
-    // source that does not list or resolve its entries rejects the load.
+    // source that does not list or resolve its entries rejects the load, while a fatal error it throws goes through.
     private bool ShadowSource(GesInternalStore store)
     {
         if (store.Source is null) return true;

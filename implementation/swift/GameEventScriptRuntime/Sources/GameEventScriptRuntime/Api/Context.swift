@@ -37,7 +37,8 @@ public final class GesContext {
     let observer: (any GesRuntimeObserver)?
 
     // The host's internal stores and transactions; only an executing handler asks, while its host exists.
-    var storage: GesStorage { host!.storage }
+    // Unowned, since a context native code keeps does not keep the host; a weak link to the host per verb would cost more.
+    unowned let storage: GesStorage
 
     // The host's wall clock reading of the running logical message in milliseconds since 1970-01-01T00:00Z (specs/HostRuntime.md#wall-clock).
     var wallMilliseconds: Int64 { host!.readWallClock() }
@@ -48,6 +49,7 @@ public final class GesContext {
 
     init(host: GameEventScriptHost, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?, observer: (any GesRuntimeObserver)?) {
         self.host = host
+        storage = host.storage
         self.random = random
         runtimeLimits = limits
         extensionRegistry = extensions ?? GesEmptyExtensionRegistry()

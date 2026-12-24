@@ -84,6 +84,279 @@ public sealed class GesSchemaValueCheckTests
         Assert.IsLessThan(compared - compared / 10, accepted, $"{accepted} of {compared} accepted");
     }
 
+    // The unions, defaults and Lists whose normal form depends on more than the alternative that holds, beside the corpus.
+    private const string PlanSchemas = """
+        schema :Leaf as { a: :Number integer between -5 and 5 default 1, b: :Text max 6 optional, twice: :Number computed by a * 2 }
+        schema :Twin as { a: :Number integer between -5 and 5 default 2, b: :Text max 6 optional }
+        schema :Other as { c: :Boolean, d: :Leaf optional }
+        schema :Shape as {
+          area: :Box(m), spot: :Disc(m) optional, way: :Poly(m) max 5 optional
+          frame: :Box(m) computed by :Box(lower: :Point(x: 0m, y: 0m), upper: :Point(x: 1m, y: 1m))
+        }
+        schema :Tree as { name: :Text max 4 default 't', kids: :List(:Tree) max 3 depth 3 default [], size: :Number computed by kids[:count] }
+        schema :Defaults as {
+          base: :Number between -1.5 and 2.5 default 0.5
+          copy: :Number between -1.5 and 2.5 default base
+          last: :Number between -1.5 and 2.5 default copy
+          named: :Text max 8 default 'x'
+          leaf: :Leaf default [b: 'q']
+          tag: :Tag(#one, #two, #averylongtagname) default #one
+          none: :Number | :Nothing
+          maybe: :Number optional
+          three: :List(:Number integer) exactly 3 default 7
+          four: :List(:Number) exactly 4
+          wrap: :Number wrapping between 0 and 10 default 0
+        }
+        schema :Unions as {
+          one: :Leaf | :Twin | :Nothing
+          two: :Twin | :Leaf | :Text max 3
+          lists: :List(:Number | :Leaf | :Map) max 2 | :Leaf | :Map
+          mixed: :List(:Leaf | :Twin | :Other) max 4
+          entries: :Map(@Plan0 → :Leaf | :Number) max 2 optional
+          free: :Map | :Leaf optional
+          deep: :List(:List(:Leaf | :Other) max 2 | :Leaf) max 3 optional
+          shape: :Box(m) | :Shape | :Number optional
+          flags: :Flags(#a, #b) | :Leaf optional
+        }
+        schema :Kinds as {
+          big: :Number integer between -9000000000000000000 and 9000000000000000000 optional
+          small: :Number between 0.5 and 7.25 optional
+          ratio: :Percentage between 0% and 100% optional
+          at: :Point(m) {
+            x between 0m and 10m
+            y between -1m and 1m
+          } optional
+          go: :Vector optional
+          day: :Date between '2026-01-01' and '2026-12-31' optional
+          when: :Instant optional
+          span: :Duration optional
+          bytes: :Bytes max 3 optional
+          dice: :Dice max 3 between 1 and 6 optional
+          range: :Range optional
+          type: :Type optional
+          any: :Map optional
+          to: @Plan0 optional
+        }
+        """;
+
+    // The walk that checks and normalizes a state at once (GesStatePlan) gives exactly what the full check and normalization
+    // after it give, with and without computed fields, and knows a state that does not fit; it leaves few states to them.
+    [TestMethod]
+    public void ThePlanAgreesWithTheFullCheck()
+    {
+        var root = Path.Combine(TestRepositoryPaths.Root, "conformance", "fixtures", "SchemaGeneration");
+        var groups = Directory.GetFiles(root, "*.gess").Order(StringComparer.Ordinal).Select(file => new GesSchemaSource(Path.GetFileName(file), File.ReadAllText(file))).ToList();
+        // The names of the state types repeat, so the first schema of the own set is Plan0.
+        groups.Add(new GesSchemaSource("plan.gess", PlanSchemas));
+        var random = new Random(2212);
+        var outcomes = new int[4];
+        var failures = new List<string>();
+        foreach (var source in groups)
+        {
+            var own = source.Name == "plan.gess";
+            string[] names = own
+                ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Defaults", "Unions", "Kinds"]
+                : [.. GesSchemaSet.Parse(source).Schemas.Select(schema => schema.Declaration).Where(declaration => declaration is { Kind: GesSchemaKind.Schema, Abstract: false, IsProjection: false }).Select(declaration => declaration.Name)];
+            var handles = string.Join("\n", names.Select((name, index) => $"handle @Plan{index} of :{name} with id :Number integer between 0 and 9"));
+            GesSchemaSet set;
+            try
+            {
+                set = GesSchemaSet.Parse(source, new GesSchemaSource("plans.gess", handles));
+            }
+            catch (GesSchemaException) when (!own)
+            {
+                continue;
+            }
+
+            for (var index = 0; index < names.Length; index++)
+            {
+                var type = set.HandleTypes.Single(candidate => candidate.Name == $"Plan{index}");
+                var declaration = type.Resolved.State!;
+                var plan = type.StatePlan!;
+                // A state in normal form and what a script reads of it, of which the next records share parts.
+                GesValue earlier = default, read = default;
+                for (var sample = 0; sample < (own ? 6000 : 300); sample++)
+                {
+                    var record = Mutate(random, Record(random, declaration, 0), declaration);
+                    if (!earlier.IsNothing && random.Next(3) != 0) record = earlier;
+                    for (var change = random.Next(3); change > 0; change--) record = Wild(random, record);
+                    if (record.ObjectValue is not GesCustomObject || record.CustomTypeName != declaration.Name) continue;
+                    foreach (var derive in new[] { false, true })
+                    {
+                        var expected = Full(type, record, derive);
+                        var outcome = plan.Normalize(in record, derive, default, default, out var state);
+                        // Parts of an earlier state need no second look, but change no result.
+                        var sharing = plan.Normalize(in record, derive, in earlier, in read, out var shared);
+                        var known = outcome != GesStatePlan.Outcome.Unknown && sharing != GesStatePlan.Outcome.Unknown;
+                        var fits = outcome <= GesStatePlan.Outcome.Changed;
+                        if (known && (fits != sharing <= GesStatePlan.Outcome.Changed || fits && !Same(state, shared)) && failures.Count < 10)
+                            failures.Add($"{source.Name} :{declaration.Name} derive {derive}, earlier {earlier}: {record} → {sharing} {shared}, expected {outcome} {state}");
+                        if (!derive && failures.Count < 10 && FieldFailure(type, record, earlier) is { } failure) failures.Add(failure);
+                        var agrees = outcome switch
+                        {
+                            GesStatePlan.Outcome.Same => expected is { } same && Same(same, record) && Same(same, state),
+                            GesStatePlan.Outcome.Changed => expected is { } changed && Same(changed, state),
+                            GesStatePlan.Outcome.Fails => expected is null,
+                            _ => true,
+                        };
+                        outcomes[(int)outcome]++;
+                        if (!agrees && failures.Count < 10) failures.Add($"{source.Name} :{declaration.Name} derive {derive}: {record} → {outcome} {state}, expected {Text(expected)}");
+                    }
+
+                    if (GesHandleStates.Normalized(type, record) is not { } stored) continue;
+                    earlier = stored;
+                    read = GesHandleStates.Derived(type, record);
+                }
+            }
+        }
+
+        Assert.IsEmpty(failures, string.Join("\n", failures));
+        var total = outcomes.Sum();
+        for (var outcome = 0; outcome < 3; outcome++) Assert.IsGreaterThan(total / 20, outcomes[outcome], string.Join(", ", outcomes));
+        Assert.IsLessThan(total / 10, outcomes[3], string.Join(", ", outcomes));
+    }
+
+    private static GesValue? Full(GesHandleType type, GesValue record, bool derive)
+    {
+        try
+        {
+            return GesHandleStates.FullyChecked(type, null, record, new GesHandleStates.Symbol(""), type.Resolved.State!, derive);
+        }
+        catch (GesVmException)
+        {
+            return null;
+        }
+    }
+
+    // The fields of a commit's row, checked beside those the entry had before, give the normal form of the Record they make.
+    private static string? FieldFailure(GesHandleType type, GesValue record, GesValue earlier)
+    {
+        var store = new GesInternalStore(type, null, true);
+        var map = record.AsMap()!;
+        for (var index = 0; index < map.Length; index++)
+            if (store.FieldIndex(map.KeyAt(index)) < 0) return null;
+        var slot = -1;
+        var fields = new GesValue[store.FieldCount];
+        if (!earlier.IsNothing)
+        {
+            slot = store.Insert(0, GesHandle.Create(type.Name, GesValue.GesInteger(1)));
+            store.ReadState(in earlier, fields);
+            store.Write(slot, fields, 0, true);
+            if (Full(type, store.Record(slot), true) is not null) store.State(slot);
+        }
+
+        for (var field = 0; field < fields.Length; field++) fields[field] = map.Get(store.FieldName(field)) ?? default;
+        // A row leaves out a field that holds nothing, which the full check may refuse where a Record says so.
+        var expected = Full(type, store.StateRecord(fields), false);
+        var fits = store.Normalize(fields, slot);
+        var actual = store.StateRecord(fields);
+        if (expected is { } state)
+        {
+            // The row drops what holds nothing once more, and computed fields that free data holds.
+            var kept = new GesValue[fields.Length];
+            store.ReadState(in state, kept);
+            var read = Full(type, actual, true);
+            // What the commit reuses of the entry before changes neither the state a script reads nor the entry's bytes.
+            var bytes = slot < 0 ? 0 : GesInternalStore.EntryBytesOf(store.Key(slot), fields) - GesInternalStore.EntryBytesOf(store.Key(slot), kept);
+            for (var field = 0; field < fields.Length && slot >= 0; field++)
+                bytes += GesInternalStore.ValueBytes(in fields[field]) - GesInternalStore.ValueBytes(in store.Field(slot, field)) - GesInternalStore.MoreBytes(in fields[field], in store.Field(slot, field));
+            if (fits && bytes == 0 && Same(store.StateRecord(kept), actual) && (read is not { } derived || Same(store.State(in actual, slot), derived))) return null;
+        }
+        else if (!fits) return null;
+        return $"{type.Name}: the fields of {record} give {(fits ? actual : "(fails)")}, expected {Text(expected)}";
+    }
+
+    // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
+    private static bool Same(GesValue left, GesValue right)
+    {
+        if (left.Kind != right.Kind || left.NestingDepth != right.NestingDepth || left.MayHoldHandle != right.MayHoldHandle) return false;
+        if (left.ExternalValue is not null || right.ExternalValue is not null) return left.ExternalValue is not null && right.ExternalValue is not null && Shape(left) == Shape(right);
+        if (left.ObjectValue is GesValue[] items && right.ObjectValue is GesValue[] others) return items.Length == others.Length && items.Zip(others).All(pair => Same(pair.First, pair.Second));
+        if (left.AsMap() is not { } a || right.AsMap() is not { } b) return left.Equals(right);
+        return left.CustomTypeName == right.CustomTypeName && a.Length == b.Length
+            && Enumerable.Range(0, a.Length).All(index => a.KeyValueAt(index).Equals(b.KeyValueAt(index)) && a.KeyAt(index) == b.KeyAt(index) && Same(a.ValueAt(index), b.ValueAt(index)));
+    }
+
+    // The shape of a geometry value.
+    private static string Shape(GesValue value) => value.ExternalValue switch
+    {
+        GesGeometryLibrary.BoxValue box => $"box {box.Unit} {Shape(box.Box.Min)} {Shape(box.Box.Max)}",
+        GesGeometryLibrary.DiscValue disc => $"disc {disc.Unit} {Shape(disc.Disc.Center)} {disc.Disc.Radius:R}",
+        GesGeometryLibrary.PolyValue poly => $"poly {poly.Unit} {string.Join(' ', poly.Poly.Points.Select(Shape))}",
+        _ => "",
+    };
+
+    private static string Shape(GesPoint point) => $"({point.X:R}, {point.Y:R}, {point.Z:R})";
+
+    // One part at any depth replaced by a value of any kind, dropped, or by a copy of another part.
+    private static GesValue Wild(Random random, GesValue value)
+    {
+        if (value.ExternalValue is null && random.Next(4) != 0)
+        {
+            if (value.ObjectValue is GesValue[] { Length: > 0 } list)
+            {
+                var items = list.ToList();
+                var at = random.Next(items.Count);
+                switch (random.Next(6))
+                {
+                    case 0: items.RemoveAt(at); break;
+                    case 1: items.Add(items[at]); break;
+                    default: items[at] = Wild(random, items[at]); break;
+                }
+
+                return GesValue.GesList(items.ToArray());
+            }
+
+            if (value.AsMap() is { Length: > 0, HasHandleKeys: false } map)
+            {
+                var keys = Enumerable.Range(0, map.Length).Select(map.KeyAt).ToList();
+                var values = Enumerable.Range(0, map.Length).Select(map.ValueAt).ToList();
+                var at = random.Next(values.Count);
+                switch (random.Next(8))
+                {
+                    case 0:
+                        keys.RemoveAt(at);
+                        values.RemoveAt(at);
+                        break;
+                    case 1: values[at] = values[random.Next(values.Count)]; break;
+                    default: values[at] = Wild(random, values[at]); break;
+                }
+
+                return value.CustomTypeName is { } name && random.Next(12) != 0 ? GesValue.GesRecord(name, keys.ToArray(), values.ToArray()) : GesValue.GesMap(keys.ToArray(), values.ToArray());
+            }
+        }
+
+        return random.Next(26) switch
+        {
+            0 => default,
+            1 => GesValue.GesBoolean(true),
+            2 => GesValue.GesInteger(random.Next(-9, 10), value.Unit),
+            3 => GesValue.GesFloat(random.Next(-40, 41) / 8d, value.Unit),
+            4 => GesValue.GesPercentage(random.Next(-4, 13) / 8d),
+            5 => GesValue.GesInteger(random.Next(2) == 0 ? long.MaxValue : long.MinValue),
+            6 => GesValue.GesFloat(double.PositiveInfinity, value.Unit),
+            7 => GesValue.GesText("text"),
+            8 => GesValue.GesText("äöüß€"),
+            9 => GesValue.GesTag("averylongtagname"),
+            10 => GesValue.GesTag("one"),
+            11 => GesValue.GesList([]),
+            12 => GesValue.GesList([GesValue.GesInteger(1), GesValue.GesInteger(2)]),
+            13 => GesValue.GesMap([], []),
+            14 => GesValue.GesMap(["a"], [GesValue.GesInteger(3)]),
+            15 => GesValue.GesMap(["a", "b"], [GesValue.GesBoolean(true), GesValue.GesBoolean(false)]),
+            16 => GesValue.GesHandle(GesHandle.Create("Plan0", GesValue.GesInteger(random.Next(11)))),
+            17 => GesValue.GesDice([3, 2]),
+            18 => GesValue.Temporal(GesBytecodeTypeKind.Date, 20_500 + random.Next(-400, 401)),
+            19 => GesValue.Temporal(GesBytecodeTypeKind.Instant, 5),
+            20 => GesValue.DurationValue(1, 2, 3),
+            21 => GesValue.GesRecord("Leaf", ["a"], [GesValue.GesInteger(4)]),
+            22 => GesValue.GesRecord("Twin", [], []),
+            23 => GesValue.GesFloat(double.NaN, value.Unit),
+            24 => GesValue.GesPercentage(double.NaN),
+            _ => GesValue.GesPoint(1, 0.5, 0, GesQuantityUnit.UnitMeter),
+        };
+    }
+
     // Whether a record reaches a field whose document check depends on another field.
     private static bool Dependent(GesResolvedDeclaration declaration, HashSet<GesResolvedDeclaration> seen)
         => seen.Add(declaration) && declaration.Fields.Any(field => field.Alternatives.Any(alternative => Dependent(alternative, seen)));

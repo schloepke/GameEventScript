@@ -783,7 +783,7 @@ public enum GesSchemaValues {
         return .map(keys: keys, values: values)
     }
 
-    private static func documentShape(
+    static func documentShape(
         _ alternatives: [GesResolvedType],
         _ value: GesValue,
         _ position: String,
@@ -972,6 +972,17 @@ public enum GesSchemaValues {
             values.append(value)
         }
     }
+
+    /// The value of a computed field from the fields of its Record in `scope`.
+    static func computedValue(_ field: GesResolvedComputed, _ scope: any GesComputedScope) -> GesValue {
+        computedValue(field.kind, field.unit, GesComputedEvaluation.evaluate(field.expression, scope, nil))
+    }
+
+    /// A stored value as a computed field reads it.
+    static func computedOperand(_ value: GesValue) -> GesComputedValue { GesRecordScope.convert(value) }
+
+    /// A List element as the expression over it reads it.
+    static func elementScope(_ value: GesValue) -> any GesComputedScope { GesRecordScope(value: value) }
 
     /// The value of a computed field of the given type and unit from the result of its expression, cast to the type.
     fileprivate static func computedValue(_ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit, _ result: GesComputedValue) -> GesValue {
@@ -1575,6 +1586,18 @@ public enum GesSchemaValues {
         let type = field.alternatives[0]
         guard value.valueKind == .list, Int64(value.asList.count) < type.max! else { return value }
         return filled(Array(value.asList), type.max!, typeLiteral(type.element![0], fallback))
+    }
+
+    /// The element a fixed List's literal default fills a shorter List of the field with, as normalizing leaves it; nil when it
+    /// does not fit.
+    static func fillElement(_ list: GesResolvedType, _ field: GesResolvedField, _ declarations: [String: GesResolvedDeclaration], derive: Bool) -> GesValue? {
+        try? stateElement(list.element!, typeLiteral(list.element![0], field.defaultValue!), "", declarations, derive)
+    }
+
+    /// The literal default of a field, or of the sibling it takes its default from, as normalizing leaves it; nil when it does
+    /// not fit.
+    static func defaultState(_ field: GesResolvedField, _ literal: GesValue, _ declarations: [String: GesResolvedDeclaration], derive: Bool) -> GesValue? {
+        try? stateElement(field.alternatives, fillState(field, literal), "", declarations, derive)
     }
 
     /// The elements followed by copies of the fill element up to the count.

@@ -189,10 +189,15 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     static func compare(_ left: GesHandle, _ right: GesHandle) -> Int {
         if left === right { return 0 }
         if !GesText.scalarEqual(left.typeName, right.typeName) { return GesText.scalarLess(left.typeName, right.typeName) ? -1 : 1 }
-        var comparison = compareKey(left.id, right.id)
+        return compareKeys(left, right)
+    }
+
+    // The order of two handles of one type.
+    static func compareKeys(_ left: GesHandle, _ right: GesHandle) -> Int {
+        if left === right { return 0 }
+        let comparison = compareKey(left.id, right.id)
         if comparison != 0 { return comparison }
-        comparison = compareKey(left.part, right.part)
-        return comparison
+        return compareKey(left.part, right.part)
     }
 
     private static func checkTypeName(_ typeName: String) throws(GesApiError) -> String {
@@ -237,6 +242,8 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     }
 
     @_spi(Network) public static func compareKey(_ left: GesValue, _ right: GesValue) -> Int {
+        if left.isIdentical(to: right) { return 0 }
+
         func rank(_ key: GesValue) -> Int { key.isNothing ? 0 : key.valueKind == .integer ? 1 : 2 }
 
         if left.valueKind != right.valueKind { return rank(left) < rank(right) ? -1 : rank(left) > rank(right) ? 1 : 0 }

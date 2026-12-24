@@ -1552,7 +1552,7 @@ extension GameEventScriptHost {
             defer { batch.end() }
             for index in start..<heldAsks.count where heldAsks[index].binding === binding {
                 let handle = heldAsks[index].handle
-                let holding = handleCache.find(binding.type, handle, 0)
+                let holding = handleCache.find(binding, handle, 0)
                 let call = batch.add(handle, binding.type, Self.projection(binding, handle), 0, heldVersion: holding?.answerVersion ?? .nothing)
                 if !initial { call.markRepeated() }
             }
@@ -1576,9 +1576,9 @@ extension GameEventScriptHost {
                     continue
                 }
                 do {
-                    let holding = handleCache.find(binding.type, call.handle, 0)
+                    let holding = handleCache.find(binding, call.handle, 0)
                     let state = try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: holding?.state)
-                    handleCache.store(binding.type, call.handle, 0, state, holding)
+                    handleCache.store(binding, call.handle, 0, state, holding)
                     if state.notVisible { context.recordHandleNotVisible(call.handle.description) }
                     snapshot.add(binding, call.handle, state)
                 } catch {
@@ -1649,9 +1649,9 @@ extension GameEventScriptHost {
             if !binding.type.hasState { continue }
             let state: GesHandleState
             do {
-                let holding = handleCache.find(binding.type, handle, 0)
+                let holding = handleCache.find(binding, handle, 0)
                 state = try GesHandleStates.resolve(binding, heldCall, handle, Self.projection(binding, handle), 0, modelChecks: modelChecks, held: holding)
-                handleCache.store(binding.type, handle, 0, state, holding)
+                handleCache.store(binding, handle, 0, state, holding)
             } catch {
                 let failure = Self.diagnostic(error)
                 snapshot.fail(binding, handle, failure)

@@ -67,6 +67,20 @@ internal sealed class GesSchemaValueCheck
         }
     }
 
+    // Whether a value fits one type whose check depends on nothing around it.
+    internal static bool Holds(GesResolvedType type, GesValue value, GesFileScope scope)
+    {
+        try
+        {
+            new GesSchemaValueCheck(scope).Type(type, value);
+            return true;
+        }
+        catch (Failure)
+        {
+            return false;
+        }
+    }
+
     // The place of the first error Failing reports, as far as a change path reaches (specs/HostRuntime.md#change-paths): it
     // ends at a List inside a List and at a Map.
     internal static IReadOnlyList<GesChangePathStep> FailingPlace(GesValueMap fields, GesResolvedDeclaration schema)

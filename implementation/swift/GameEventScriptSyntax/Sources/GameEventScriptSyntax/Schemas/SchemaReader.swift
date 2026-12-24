@@ -1752,9 +1752,11 @@
     }
 
     func atWord(_ written: String) -> Bool {
-        let scalars = Array(written.utf8)
-        guard position + scalars.count <= bytes.count, bytes[position..<(position + scalars.count)].elementsEqual(scalars) else { return false }
-        let end = position + scalars.count
+        var end = position
+        for byte in written.utf8 {
+            if end >= bytes.count || bytes[end] != byte { return false }
+            end += 1
+        }
         return end == bytes.count || !GesNames.alnum(bytes[end])
     }
 

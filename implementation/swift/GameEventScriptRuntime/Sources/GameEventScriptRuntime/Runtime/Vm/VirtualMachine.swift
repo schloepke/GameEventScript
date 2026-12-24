@@ -44,10 +44,10 @@ final class GesVirtualMachine {
     // answered missing (specs/HostRuntime.md#resolved-arguments). A commit drops the entries it wrote.
     @exclusivity(unchecked) var heldSnapshot: GesHeldSnapshot?
     // The normalization loop's position among the pending rows and the row transactionNext read last.
-    var transactionCursor = 0
-    var transactionRow = -1
+    @exclusivity(unchecked) var transactionCursor = 0
+    @exclusivity(unchecked) var transactionRow = -1
     // The first transaction id a repeated keyed block reports instead of committing; 0 outside a repeat.
-    var transactionReplay: Int64 = 0
+    @exclusivity(unchecked) var transactionReplay: Int64 = 0
     // The host's plans for projecting lazy states lazily (specs/HostRuntime.md#lazy-records), made at the first state read.
     lazy var projectionPlans = GesProjectedRecordPlans()
     lazy var handleResolveCall: GesHandleResolveCall = {
@@ -68,7 +68,7 @@ final class GesVirtualMachine {
     // enumerate. It survives pauses and ends with the invocation like the state cache.
     var storeHandles: [StoreKey: [GesHandle]?] = [:]
     // The enumerations of sources that run in the invocation, one per type and root.
-    var storeEnumerations: [StoreKey: StoreEnumeration] = [:]
+    @exclusivity(unchecked) var storeEnumerations: [StoreKey: StoreEnumeration] = [:]
     // The host's context, set by the first slice; the VM belongs to one host, so it is kept across invocations.
     @exclusivity(unchecked) var handleContext: GesContext?
     // Whether the running invocation filled one of the handle and store caches above, which reset then clears.

@@ -20,6 +20,9 @@ internal sealed class GesHandleBinding(GesHandleType type, IGesHandleResolver re
 
     // Whether the resolver keeps several views, each read through itself (specs/HostRuntime.md#several-views).
     internal bool HasViews { get; } = resolver is { HasViews: true };
+
+    // Whether a committed state of the type needs no content hash.
+    internal bool IsUnhashed { get; } = type.Version is GesHandleVersionKind.None or GesHandleVersionKind.Revision;
 }
 
 internal enum GesHandleSourceKind : byte
@@ -151,6 +154,8 @@ internal static class GesHandleStates
                 throw Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{handle.TypeName} failed.", handle.ToString(), exception);
             }
 
+            // A committed state of the host's own storage read whole and without a version is the answer as it is.
+            if (call.Committed && projection is null && !handle.HasVersion && binding.IsUnhashed) return new GesHandleState(call.Record, call.Version);
             return held is null ? Check(binding.Type, call, modelChecks) : Check(binding.Type, call, modelChecks, held.State);
         }
         finally
@@ -385,8 +390,11 @@ internal static class GesHandleStates
 
     // The state a script reads of a Record a block committed to the host's own storage: checked and normalized as a Record
     // answer is, with the computed fields added.
-    internal static GesValue Derived(GesHandleType type, GesValue record)
+    // `earlier` is a committed Record of which this one may share parts, with the state read of it; Nothing without one.
+    internal static GesValue Derived(GesHandleType type, GesValue record, in GesValue earlier = default, in GesValue read = default)
     {
+        if (type.StatePlan is { } plan && record.ObjectValue is GesCustomObject custom && string.Equals(custom.TypeName, type.StateName, StringComparison.Ordinal)
+            && plan.Normalize(in record, true, in earlier, in read, out var derived) <= GesStatePlan.Outcome.Changed) return derived;
         CheckedRecord(type, null, record, new Symbol("@" + type.Name), true, out var state);
         return state;
     }
@@ -423,12 +431,20 @@ internal static class GesHandleStates
     {
         if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is not { } declaration)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no {Expected(type, projection)} Record.", symbol);
+        if (ReferenceEquals(declaration, type.Resolved.State) && type.StatePlan is { } plan && plan.Normalize(in record, derive, default, default, out state) <= GesStatePlan.Outcome.Changed) return declaration;
+        state = FullyChecked(type, projection, record, symbol, declaration, derive);
+        return declaration;
+    }
+
+    // The full check, which says why a state does not fit, and the normalization after it. GesStatePlan gives the same state in one
+    // walk where it can.
+    internal static GesValue FullyChecked(GesHandleType type, GesSchema? projection, GesValue record, Symbol symbol, GesResolvedDeclaration declaration, bool derive)
+    {
         if (GesSchemaValueCheck.Failing(record.AsMap()!, declaration, out var chosen) is { } failure)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
         try
         {
-            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, record, chosen), "", type.Declarations, derive);
-            return declaration;
+            return GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, record, chosen), "", type.Declarations, derive);
         }
         catch (GesWireException exception)
         {
@@ -516,7 +532,7 @@ internal static class GesHandleStates
         => Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{type.Name} listed {reason}.", "@" + type.Name);
 
     // The text form of the handle or type a fault names, written only when a fault is thrown, so a valid answer costs no text.
-    private readonly struct Symbol
+    internal readonly struct Symbol
     {
         private readonly GesHandle? _handle;
         private readonly string? _text;

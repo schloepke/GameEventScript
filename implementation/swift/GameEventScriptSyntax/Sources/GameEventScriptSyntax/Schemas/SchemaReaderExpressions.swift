@@ -475,8 +475,12 @@ extension GesSchemaSourceReader {
     }
 
     private func at(_ text: String) -> Bool {
-        let written = Array(text.utf8)
-        return position + written.count <= bytes.count && bytes[position..<(position + written.count)].elementsEqual(written)
+        var next = position
+        for byte in text.utf8 {
+            if next >= bytes.count || bytes[next] != byte { return false }
+            next += 1
+        }
+        return true
     }
 
     private func node(_ kind: GesSchemaExpressionKind, _ offset: Int, _ children: [GesSchemaExpressionSyntax]) throws -> GesSchemaExpressionSyntax {

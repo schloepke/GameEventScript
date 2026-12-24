@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
@@ -258,6 +259,24 @@ public sealed partial class GesHandleType
             return slot as GesBoundSchema;
         }
     }
+
+    // The state schema compiled for checking and normalizing; null without a state. Published once as the base schema is.
+    internal GesStatePlan? StatePlan
+    {
+        get
+        {
+            var plan = System.Threading.Volatile.Read(ref _statePlan);
+            if (plan is null)
+            {
+                plan = _handle.State is { } state && GesStatePlan.Create(state, _declarations) is { } made ? made : NoBaseSchema;
+                System.Threading.Volatile.Write(ref _statePlan, plan);
+            }
+
+            return plan as GesStatePlan;
+        }
+    }
+
+    private object? _statePlan;
 
     private static readonly object NoBaseSchema = new();
     private object? _baseSchema;

@@ -235,6 +235,8 @@ public final class GesHandleType: @unchecked Sendable {
     // handle hash as its link hash.
     // Each projection of the state adds its name and schema hash, so a Program and a host agree on what it reads.
     private(set) var baseSchema: GesBoundSchema?
+    // The state schema compiled for checking and normalizing; nil without a state. Built with the set for the same reason.
+    private(set) var statePlan: GesStatePlan?
 
     func completeLinkHash() {
         if isInternal { return }
@@ -243,6 +245,7 @@ public final class GesHandleType: @unchecked Sendable {
             // one, because it needs parameters, the bases hash the state's JSON instead. Bound here, before the set is
             // published, so that hosts on other threads share it without synchronization.
             baseSchema = try? GesSchemaBinder.bind(state, GesSchemaParameters())
+            statePlan = GesStatePlan(state, declarations)
             projections = Self.projections(of: state, declarations)
             var text = canonicalForm + "state " + GesSchemaCanonical.hex(state.schema!.hash) + "\n"
             for projection in projections { text += "projection " + projection.name + " " + GesSchemaCanonical.hex(projection.hash) + "\n" }

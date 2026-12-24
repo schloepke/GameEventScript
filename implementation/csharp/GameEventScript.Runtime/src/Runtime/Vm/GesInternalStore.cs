@@ -21,18 +21,30 @@ internal sealed class GesInternalStore : IGesHandleResolver
 {
     private const int InitialCapacity = 8;
 
+    // What reads built of one entry since its last change.
+    private sealed class EntryView
+    {
+        // The Record of the entry; Nothing until it is read.
+        internal GesValue Record;
+
+        // The state as a script reads it, computed fields included, and the key with its revision where the type is versioned:
+        // built at the first native read or resolve after a change (specs/HostRuntime.md#reading-the-storage).
+        internal GesValue State;
+        internal GesHandle? Handle;
+
+        // A Record and state from before the last change, whose unchanged parts the next state takes over.
+        internal GesValue EarlierRecord;
+        internal GesValue EarlierState;
+    }
+
     private GesHandle[] _keys = [];
     private long[] _revisions = [];
     // The type's revision counter: every change takes its next value (specs/HostRuntime.md#internal-stores).
     private long _revision;
     private long[] _bytes = [];
     private GesValue[][] _columns = [];
-    // The Record of each entry, built at its first read after a change.
-    private GesValue[] _records = [];
-    // The state of each entry as a script reads it, computed fields included, and its key with its revision where the type is
-    // versioned: built at the first native read or resolve after a change (specs/HostRuntime.md#reading-the-storage).
-    private GesValue[] _states = [];
-    private GesHandle?[] _stored = [];
+    // What reads built of each entry, made at its first read.
+    private EntryView?[] _views = [];
     private string[] _fieldNames = [];
     private GesValue[] _defaults = [];
     // The element bound of each list field of an external store's schema; 0 for none.
@@ -143,6 +155,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Counts the changes of the entries, so that a native enumeration notices one (specs/HostRuntime.md#reading-the-storage).
     internal int Stamp { get; private set; }
 
+    // Counts what moves entries to other slots, so that a pending row knows whether the slot it found still holds.
+    internal int Layout { get; private set; }
+
     // Whether the host enforces leases on the type's entries, which end with them.
     internal bool Leased { get; set; }
 
@@ -192,6 +207,32 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     internal ref readonly GesValue Field(int slot, int field) => ref _columns[field][slot];
 
+    // Checks the fields of an entry against the state schema and normalizes them in place; `slot` is that of the committed entry or
+    // negative. False when they do not fit, which leaves them as they were.
+    internal bool Normalize(Span<GesValue> fields, int slot)
+    {
+        if (Type.StatePlan is { } plan)
+        {
+            List<(int Field, GesValue Value)>? changed = null;
+            // Only the host's own entries are known to be in normal form; a source's model answer is not checked.
+            var outcome = plan.Normalize(fields, slot >= 0 && Source is null ? this : null, slot, ref changed);
+            if (outcome == GesStatePlan.Outcome.Fails) return false;
+            if (outcome != GesStatePlan.Outcome.Unknown)
+            {
+                if (changed is not null)
+                    foreach (var (field, value) in changed) fields[field] = value;
+                if (!plan.HasFreeData || _computed is null) return true;
+                // Data of no declared schema may hold Records of the schemas with their computed fields, which stay out.
+                for (var field = 0; field < fields.Length; field++) fields[field] = GesSchemaValues.WithoutComputed(_computed, fields[field]);
+                return true;
+            }
+        }
+
+        if (GesHandleStates.Normalized(Type, StateRecord(fields)) is not { } state) return false;
+        ReadState(state, fields);
+        return true;
+    }
+
     // Learns the fields and their defaults from the Record the type's constructor builds without arguments.
     internal void SetDefaults(in GesValue record)
     {
@@ -221,11 +262,14 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The slot of the key, or the bitwise complement of the slot it would take.
     internal int Find(GesHandle key)
     {
+        // The keys are all of the store's type, so their ids and parts decide.
+        if (Count == 0) return ~0;
+        if (!string.Equals(key.TypeName, Type.Name, StringComparison.Ordinal)) return GesText.CompareScalarOrdinal(key.TypeName, Type.Name) < 0 ? ~0 : ~Count;
         int low = 0, high = Count - 1;
         while (low <= high)
         {
             var middle = (int)((uint)(low + high) >> 1);
-            var comparison = _keys[middle].CompareTo(key);
+            var comparison = GesHandle.CompareKeys(_keys[middle], key);
             if (comparison == 0) return middle;
             if (comparison < 0) low = middle + 1;
             else high = middle - 1;
@@ -261,19 +305,16 @@ internal sealed class GesInternalStore : IGesHandleResolver
             Array.Copy(_keys, slot, _keys, slot + 1, move);
             Array.Copy(_revisions, slot, _revisions, slot + 1, move);
             Array.Copy(_bytes, slot, _bytes, slot + 1, move);
-            Array.Copy(_records, slot, _records, slot + 1, move);
-            Array.Copy(_states, slot, _states, slot + 1, move);
-            Array.Copy(_stored, slot, _stored, slot + 1, move);
+            Array.Copy(_views, slot, _views, slot + 1, move);
             for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot, _columns[field], slot + 1, move);
         }
 
         Stamp++;
+        Layout++;
         _keys[slot] = key;
         _revisions[slot] = 0;
         _bytes[slot] = 0;
-        _records[slot] = default;
-        _states[slot] = default;
-        _stored[slot] = null;
+        _views[slot] = null;
         for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = _defaults[field];
         Count++;
         return slot;
@@ -283,6 +324,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     internal void Remove(int slot)
     {
         Stamp++;
+        Layout++;
         _revision++;
         Bytes -= _bytes[slot];
         var move = Count - slot - 1;
@@ -291,22 +333,19 @@ internal sealed class GesInternalStore : IGesHandleResolver
             Array.Copy(_keys, slot + 1, _keys, slot, move);
             Array.Copy(_revisions, slot + 1, _revisions, slot, move);
             Array.Copy(_bytes, slot + 1, _bytes, slot, move);
-            Array.Copy(_records, slot + 1, _records, slot, move);
-            Array.Copy(_states, slot + 1, _states, slot, move);
-            Array.Copy(_stored, slot + 1, _stored, slot, move);
+            Array.Copy(_views, slot + 1, _views, slot, move);
             for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot + 1, _columns[field], slot, move);
         }
 
         Count--;
         _keys[Count] = null!;
-        _records[Count] = default;
-        _states[Count] = default;
-        _stored[Count] = null;
+        _views[Count] = null;
         for (var field = 0; field < _columns.Length; field++) _columns[field][Count] = default;
     }
 
-    // Writes the fields of a committed entry and moves its revision and bytes.
-    internal void Write(int slot, ReadOnlySpan<GesValue> fields, long bytes, bool changed)
+    // Writes the fields of a committed entry and moves its revision and bytes. `record` and `state` are what the block already
+    // built of them, or Nothing.
+    internal void Write(int slot, ReadOnlySpan<GesValue> fields, long bytes, bool changed, in GesValue record = default, in GesValue state = default)
     {
         for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = fields[field];
         Bytes += bytes - _bytes[slot];
@@ -314,18 +353,36 @@ internal sealed class GesInternalStore : IGesHandleResolver
         if (!changed) return;
         Stamp++;
         _revisions[slot] = ++_revision;
-        _records[slot] = default;
-        _states[slot] = default;
-        _stored[slot] = null;
+        var view = _views[slot];
+        if (view is null)
+        {
+            if (record.Kind == GesBytecodeTypeKind.Nothing) return;
+            view = View(slot);
+        }
+        else if (state.Kind != GesBytecodeTypeKind.Nothing)
+        {
+            view.EarlierRecord = default;
+            view.EarlierState = default;
+        }
+        else if (_computed is not null && view.State.Kind != GesBytecodeTypeKind.Nothing)
+        {
+            view.EarlierRecord = view.Record;
+            view.EarlierState = view.State;
+        }
+
+        view.Handle = null;
+        view.Record = record;
+        view.State = state;
     }
+
+    private EntryView View(int slot) => _views[slot] ??= new EntryView();
 
     internal void Clear()
     {
         Stamp++;
+        Layout++;
         Array.Clear(_keys, 0, Count);
-        Array.Clear(_records, 0, Count);
-        Array.Clear(_states, 0, Count);
-        Array.Clear(_stored, 0, Count);
+        Array.Clear(_views, 0, Count);
         for (var field = 0; field < _columns.Length; field++) Array.Clear(_columns[field], 0, Count);
         Count = 0;
         Bytes = 0;
@@ -334,19 +391,31 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The Record of an entry; built once per change.
     internal GesValue Record(int slot)
     {
-        ref var record = ref _records[slot];
-        if (record.ObjectValue is GesCustomObject) return record;
+        return _views[slot] is { } view && view.Record.Kind != GesBytecodeTypeKind.Nothing ? view.Record : BuildRecord(slot);
+    }
+
+    private GesValue BuildRecord(int slot)
+    {
+        ref var record = ref View(slot).Record;
+        var count = _fieldNames.Length;
         if (External)
+            for (var field = 0; field < _fieldNames.Length; field++)
+                if (_columns[field][slot].IsNothing) count--;
+        var keys = count == _fieldNames.Length ? _fieldNames : new string[count];
+        var values = new GesValue[count];
+        for (int field = 0, place = 0; place < count; field++)
         {
-            Span<GesValue> fields = new GesValue[_fieldNames.Length];
-            for (var field = 0; field < fields.Length; field++) fields[field] = _columns[field][slot];
-            record = StateRecord(fields);
-            return record;
+            ref readonly var value = ref _columns[field][slot];
+            if (count < _fieldNames.Length)
+            {
+                if (value.IsNothing) continue;
+                keys[place] = _fieldNames[field];
+            }
+
+            values[place++] = value;
         }
 
-        var values = new GesValue[_fieldNames.Length];
-        for (var field = 0; field < values.Length; field++) values[field] = _columns[field][slot];
-        record.SetRecord(Type.StateName, new GesValueMap(_fieldNames, values));
+        record.SetRecord(Type.StateName, new GesValueMap(keys, values));
         return record;
     }
 
@@ -356,6 +425,13 @@ internal sealed class GesInternalStore : IGesHandleResolver
         var count = 0;
         for (var field = 0; field < fields.Length; field++)
             if (!fields[field].IsNothing) count++;
+        var record = new GesValue();
+        if (count == _fieldNames.Length)
+        {
+            record.SetRecord(Type.StateName, new GesValueMap(_fieldNames, fields.ToArray()));
+            return record;
+        }
+
         var keys = new string[count];
         var values = new GesValue[count];
         count = 0;
@@ -366,7 +442,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
             values[count++] = fields[field];
         }
 
-        return GesValue.GesRecord(Type.StateName, keys, values);
+        record.SetRecord(Type.StateName, new GesValueMap(keys, values));
+        return record;
     }
 
     // Reads the fields of a state Record by name into canonical order; an absent field is nothing. The computed fields of a
@@ -430,16 +507,34 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // computed fields of the schemas it reaches added; built once per change. A committed state was checked and normalized.
     internal GesValue State(int slot)
     {
-        ref var state = ref _states[slot];
-        if (state.ObjectValue is GesCustomObject) return state;
-        state = _computed is null ? Record(slot) : GesHandleStates.Derived(Type, Record(slot));
-        return state;
+        return _views[slot] is { } view && view.State.Kind != GesBytecodeTypeKind.Nothing ? view.State : BuildState(slot);
+    }
+
+    private GesValue BuildState(int slot)
+    {
+        var record = Record(slot);
+        var view = View(slot);
+        // A source's model answer is not checked, so nothing of it is known to be in normal form.
+        view.State = _computed is null ? record : Source is null ? GesHandleStates.Derived(Type, record, in view.EarlierRecord, in view.EarlierState) : GesHandleStates.Derived(Type, record);
+        view.EarlierRecord = default;
+        view.EarlierState = default;
+        return view.State;
+    }
+
+    // The state a script reads of a Record a block leaves in the entry at the slot, or in a new one.
+    internal GesValue State(in GesValue record, int slot)
+    {
+        if (_computed is null) return record;
+        if (slot < 0 || Source is not null || _views[slot] is not { } view) return GesHandleStates.Derived(Type, record);
+        return view.State.Kind != GesBytecodeTypeKind.Nothing
+            ? GesHandleStates.Derived(Type, record, in view.Record, in view.State)
+            : GesHandleStates.Derived(Type, record, in view.EarlierRecord, in view.EarlierState);
     }
 
     // The key of an entry with its revision where the type is versioned, and its state; both built once per change.
     internal GesStoredEntry StoredEntry(int slot)
     {
-        ref var stored = ref _stored[slot];
+        ref var stored = ref View(slot).Handle;
         stored ??= Type.Version == GesHandleVersionKind.Revision ? _keys[slot].WithVersion(GesValue.GesInteger(_revisions[slot])) : _keys[slot];
         return new GesStoredEntry(stored, State(slot));
     }
@@ -492,9 +587,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Array.Resize(ref _keys, capacity);
         Array.Resize(ref _revisions, capacity);
         Array.Resize(ref _bytes, capacity);
-        Array.Resize(ref _records, capacity);
-        Array.Resize(ref _states, capacity);
-        Array.Resize(ref _stored, capacity);
+        Array.Resize(ref _views, capacity);
         for (var field = 0; field < _columns.Length; field++) Array.Resize(ref _columns[field], capacity);
     }
 
@@ -530,6 +623,27 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
                 return 0;
         }
+    }
+
+    // How many bytes more a value has than another one, whose parts it may share.
+    internal static long MoreBytes(in GesValue value, in GesValue other)
+    {
+        if (value.IsIdentical(in other)) return 0;
+        var items = value.ObjectValue as GesValue[];
+        var others = other.ObjectValue as GesValue[];
+        if (value.ObjectValue is GesCustomObject { Fields: GesValueMap fields } && other.ObjectValue is GesCustomObject { Fields: GesValueMap otherFields })
+        {
+            items = fields.ValueList;
+            others = otherFields.ValueList;
+        }
+        else if (value.Kind != GesBytecodeTypeKind.List || other.Kind != GesBytecodeTypeKind.List || items is null || others is null) return ValueBytes(in value) - ValueBytes(in other);
+
+        var shared = Math.Min(items.Length, others.Length);
+        long more = 0;
+        for (var index = 0; index < shared; index++) more += MoreBytes(in items[index], in others[index]);
+        for (var index = shared; index < items.Length; index++) more += ValueBytes(in items[index]);
+        for (var index = shared; index < others.Length; index++) more -= ValueBytes(in others[index]);
+        return more;
     }
 
     // The bytes of a handle as a key or a field: an integer id 8, a Text id as Text, a part adds its own.

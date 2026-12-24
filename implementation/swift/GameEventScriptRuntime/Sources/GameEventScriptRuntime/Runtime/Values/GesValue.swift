@@ -453,6 +453,42 @@ public struct GesValue: Hashable, CustomStringConvertible {
         numericBits = UInt64(bitPattern: Self.containerDepth(map.values, handleKeys: map.hasHandleKeys))
     }
 
+    // Whether both values are copies of one value, so that they are equal without looking inside; false says nothing.
+    @inline(__always)
+    func isIdentical(to other: GesValue) -> Bool {
+        numericBits == other.numericBits && object === other.object && storageKind == other.storageKind && valueUnit == other.valueUnit && flags == other.flags
+    }
+
+    // Whether the value is a lazy Record, also after its map is built.
+    var isLazyRecord: Bool { storageKind == .record && flags & Self.lazyFlag != 0 }
+
+    // Calls body with the map of a Map or the fields of a Record that is not lazy, which are borrowed.
+    @inline(__always)
+    func withFields<Result>(_ body: (borrowing GesValueMap) -> Result) -> Result {
+        if storageKind == .map { return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { body($0.value) } }
+        return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self))._withUnsafeGuaranteedRef { body($0.value.fields) }
+    }
+
+    // Calls body with the elements of a List, which are borrowed.
+    @inline(__always)
+    func withItems<Result>(_ body: (UnsafeBufferPointer<GesValue>) -> Result) -> Result {
+        Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<[GesValue]>.self))._withUnsafeGuaranteedRef { $0.value.withUnsafeBufferPointer(body) }
+    }
+
+    // Whether a Record has this type name.
+    func isRecord(named name: String) -> Bool {
+        if flags & Self.lazyFlag != 0 { return GesText.scalarEqual(customTypeName!, name) }
+        return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self))._withUnsafeGuaranteedRef {
+            GesText.sameStorage($0.value.name, name) || GesText.scalarEqual($0.value.name, name)
+        }
+    }
+
+    // The UTF-8 bytes of a Text or of a Tag's name.
+    var textLength: Int {
+        if object == nil { return GesNameWord.length(numericBits) }
+        return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesTextPayload>.self))._withUnsafeGuaranteedRef { $0.value.text.utf8.count }
+    }
+
     // Calls body with the maps of two Map values, which are borrowed: copying a map retains three arrays.
     @inline(__always)
     func withMaps<Result>(_ other: GesValue, _ body: (borrowing GesValueMap, borrowing GesValueMap) -> Result) -> Result {

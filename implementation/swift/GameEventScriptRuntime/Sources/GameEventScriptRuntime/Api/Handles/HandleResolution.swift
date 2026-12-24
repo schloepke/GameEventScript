@@ -276,6 +276,8 @@ public final class GesHandleResolveCall {
     // (Doctrine-2, R7). A call that native code creates keeps them in the two owned fields below instead.
     @exclusivity(unchecked) private unowned(unsafe) var currentHandleType: GesHandleType?
     @exclusivity(unchecked) private unowned(unsafe) var currentProjection: GesSchema?
+    // Whether the type has versions, so that an answer looks at the type only for an error.
+    @exclusivity(unchecked) private var isVersioned = false
     private var ownedHandleType: GesHandleType?
     private var ownedProjection: GesSchema?
     @exclusivity(unchecked) private var currentParty = 0
@@ -479,7 +481,8 @@ public final class GesHandleResolveCall {
         currentProjection = projection
         currentParty = party
         repeated = false
-        currentHeldVersion = handleType.version == .none ? .nothing : heldVersion
+        isVersioned = handleType.version != .none
+        currentHeldVersion = isVersioned ? heldVersion : .nothing
         answer = .none
         record = .nothing
         answeredModel = nil
@@ -523,7 +526,7 @@ public final class GesHandleResolveCall {
 
     private func set(_ answer: AnswerKind, _ record: GesValue, _ text: String?, _ version: GesValue) throws(GesApiError) {
         guard currentHandle != nil else { throw .invalidOperation("The resolve call is only valid during its resolver invocation.") }
-        if !version.isNothing, let type = currentHandleType, type.version == .none { throw .invalidArgument("@\(type.name) has no version.") }
+        if !version.isNothing, !isVersioned, let type = currentHandleType { throw .invalidArgument("@\(type.name) has no version.") }
         self.answer = self.answer == .none ? answer : .several
         self.record = record
         answeredModel = nil

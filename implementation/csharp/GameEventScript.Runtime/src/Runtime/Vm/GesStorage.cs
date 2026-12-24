@@ -387,7 +387,7 @@ internal sealed class GesStorage
     internal GesValue StagedState(GesInternalStore store, GesHandle key)
     {
         var row = FindRow(store, key);
-        if (row >= 0) return _rows[row].Exists ? store.StateRecord(_rows[row].Fields.AsSpan(0, store.FieldCount)) : default;
+        if (row >= 0) return _rows[row].Exists ? RecordOf(_rows[row]) : default;
         var slot = store.Find(key);
         return slot >= 0 ? store.Record(slot) : default;
     }
@@ -401,6 +401,7 @@ internal sealed class GesStorage
             var existing = _rows[row];
             if (!existing.Exists)
             {
+                existing.Touch();
                 store.Defaults.CopyTo(existing.Fields);
                 existing.Exists = true;
                 existing.Recreated = true;
@@ -410,7 +411,7 @@ internal sealed class GesStorage
         }
 
         var made = NewRow(store, key);
-        var slot = store.Find(key);
+        var slot = SlotOf(made);
         made.Existed = slot >= 0;
         made.Exists = true;
         if (slot >= 0)
@@ -425,6 +426,7 @@ internal sealed class GesStorage
         var row = FindRow(store, key);
         if (row >= 0)
         {
+            _rows[row].Touch();
             _rows[row].Exists = false;
             return;
         }
@@ -441,7 +443,9 @@ internal sealed class GesStorage
         for (var index = 0; index < _rowCount; index++)
         {
             var row = _rows[index];
-            if (row.Store == store && (root is null || GesHandle.KeyEquals(row.Key.Id, root.Id))) row.Exists = false;
+            if (row.Store != store || root is not null && !GesHandle.KeyEquals(row.Key.Id, root.Id)) continue;
+            row.Touch();
+            row.Exists = false;
         }
 
         for (var slot = 0; slot < store.Count; slot++)
@@ -455,9 +459,20 @@ internal sealed class GesStorage
         }
     }
 
-    internal ref GesValue Field(int row, int field) => ref _rows[row].Fields[field];
+    // A pending field, and all of an entry, for a caller that changes them before it asks the storage anything else.
+    internal ref GesValue Field(int row, int field)
+    {
+        var target = _rows[row];
+        target.Touch();
+        return ref target.Fields[field];
+    }
 
-    internal Span<GesValue> Fields(int row) => _rows[row].Fields.AsSpan(0, _rows[row].Store.FieldCount);
+    internal Span<GesValue> Fields(int row)
+    {
+        var target = _rows[row];
+        target.Touch();
+        return target.Fields.AsSpan(0, target.Store.FieldCount);
+    }
 
     // The next row of the store from the cursor on that exists, for the normalization loop; -1 when none is left.
     internal int Next(GesInternalStore store, ref int cursor)
@@ -498,9 +513,18 @@ internal sealed class GesStorage
                     continue;
                 }
 
-                var slot = row.Existed ? row.Store.Find(row.Key) : -1;
-                row.NewBytes = row.Exists ? GesInternalStore.EntryBytesOf(row.Key, row.Fields.AsSpan(0, row.Store.FieldCount)) : 0;
-                delta += row.NewBytes - (slot >= 0 ? row.Store.EntryBytes(slot) : 0);
+                var store = row.Store;
+                var slot = row.Existed ? SlotOf(row) : -1;
+                var oldBytes = slot >= 0 ? store.EntryBytes(slot) : 0;
+                if (!row.Exists) row.NewBytes = 0;
+                else if (slot < 0) row.NewBytes = GesInternalStore.EntryBytesOf(row.Key, row.Fields.AsSpan(0, store.FieldCount));
+                else
+                {
+                    row.NewBytes = oldBytes;
+                    for (var field = 0; field < store.FieldCount; field++) row.NewBytes += GesInternalStore.MoreBytes(in row.Fields[field], in store.Field(slot, field));
+                }
+
+                delta += row.NewBytes - oldBytes;
             }
 
             if (Limit > 0 && !LimitExempt && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
@@ -670,6 +694,7 @@ internal sealed class GesStorage
                     var known = touched ? FindRow(store, key) : -1;
                     if (known >= 0)
                     {
+                        _rows[known].Touch();
                         _rows[known].Exists = false;
                         continue;
                     }
@@ -757,8 +782,9 @@ internal sealed class GesStorage
     // Makes a row leave its entry as it is.
     private static void TakeBack(Row row)
     {
+        row.Touch();
         row.Exists = row.Existed;
-        var slot = row.Store.Find(row.Key);
+        var slot = SlotOf(row);
         if (slot < 0) return;
         for (var field = 0; field < row.Store.FieldCount; field++) row.Fields[field] = row.Store.Field(slot, field);
     }
@@ -791,19 +817,56 @@ internal sealed class GesStorage
         {
             var row = _rows[index];
             if (!Writes(row)) continue;
-            var store = row.Store;
-            var slot = store.Find(row.Key);
-            var current = default(GesValue);
-            if (slot >= 0)
-            {
-                var fields = Scratch(store.FieldCount);
-                for (var field = 0; field < fields.Length; field++) fields[field] = store.Field(slot, field);
-                current = store.StateRecord(fields);
-                fields.Clear();
-            }
-
-            changes.Add((row.Key, current, row.Exists ? store.StateRecord(row.Fields.AsSpan(0, store.FieldCount)) : default));
+            var slot = SlotOf(row);
+            changes.Add((row.Key, slot >= 0 ? row.Store.Record(slot) : default, row.Exists ? RecordOf(row) : default));
         }
+    }
+
+    // The states a script reads of an entry before and after the running block (specs/Language.md#change-requests): `current` and
+    // `proposed`, which CollectChanges gave, with their computed fields; the commit keeps the second one.
+    internal void ReadStates(GesInternalStore store, GesHandle key, ref GesValue current, ref GesValue proposed)
+    {
+        var slot = store.Find(key);
+        // The state of a native source may not fit its schema; its stored fields are read then.
+        try
+        {
+            if (!current.IsNothing) current = store.State(slot);
+        }
+        catch (GesVmException)
+        {
+        }
+
+        if (proposed.IsNothing) return;
+        try
+        {
+            var row = _rows[FindRow(store, key)];
+            if (row.State.Kind == GesBytecodeTypeKind.Nothing) row.State = store.State(RecordOf(row), slot);
+            proposed = row.State;
+        }
+        catch (GesVmException)
+        {
+        }
+    }
+
+    // The state Record of the entry a row leaves.
+    private static GesValue RecordOf(Row row)
+    {
+        var store = row.Store;
+        if (!store.External) return store.StateRecord(row.Fields.AsSpan(0, store.FieldCount));
+        if (row.Record.Kind == GesBytecodeTypeKind.Nothing) row.Record = store.StateRecord(row.Fields.AsSpan(0, store.FieldCount));
+        return row.Record;
+    }
+
+    // The committed slot of a row's entry, or the complement of the one it would take.
+    private static int SlotOf(Row row)
+    {
+        if (row.Layout != row.Store.Layout)
+        {
+            row.Slot = row.Store.Find(row.Key);
+            row.Layout = row.Store.Layout;
+        }
+
+        return row.Slot;
     }
 
     // Ends a checked block without writing it.
@@ -826,6 +889,10 @@ internal sealed class GesStorage
     // most one Commit call and stays all or nothing. A row that leaves its entry as it found it writes no source.
     private void CheckOneSource()
     {
+        // Without a store of a native source, all rows write the host's own storage.
+        var isOwn = true;
+        for (var index = 0; index < _rowCount && isOwn; index++) isOwn = _rows[index].Store.Source is null;
+        if (isOwn) return;
         object? first = null;
         for (var index = 0; index < _rowCount; index++)
         {
@@ -843,15 +910,21 @@ internal sealed class GesStorage
     }
 
     // Whether a row changes its entry: it creates, removes or changes a field of it.
-    private static bool Writes(Row row)
+    private static bool Writes(Row row) => row.Writes ??= Compare(row);
+
+    private static bool Compare(Row row)
     {
         var store = row.Store;
-        var slot = store.Find(row.Key);
+        var slot = SlotOf(row);
         if (!row.Exists) return slot >= 0;
         if (slot < 0) return true;
         var fields = row.Fields.AsSpan(0, store.FieldCount);
         for (var field = 0; field < fields.Length; field++)
-            if (!fields[field].EqualsValue(in store.Field(slot, field))) return true;
+        {
+            ref readonly var committed = ref store.Field(slot, field);
+            if (!fields[field].IsIdentical(in committed) && !fields[field].EqualsValue(in committed)) return true;
+        }
+
         return false;
     }
 
@@ -859,7 +932,7 @@ internal sealed class GesStorage
     private void Apply(Row row, GesVirtualMachine? vm)
     {
         var store = row.Store;
-        var slot = store.Find(row.Key);
+        var slot = SlotOf(row);
         if (!row.Exists)
         {
             if (slot < 0) return;
@@ -875,15 +948,14 @@ internal sealed class GesStorage
             if (store.Source is not null && store.Count == 0) _shadowed.Add(store);
             slot = store.Insert(~slot, row.Key);
             vm?.ForgetHandleState(row.Key, -1, true);
-            store.Write(slot, fields, row.NewBytes, true);
+            store.Write(slot, fields, row.NewBytes, true, in row.Record, in row.State);
             if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
             return;
         }
 
-        var changed = false;
-        for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
+        var changed = Writes(row);
         if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
-        store.Write(slot, fields, row.NewBytes, changed);
+        store.Write(slot, fields, row.NewBytes, changed, in row.Record, in row.State);
         if (changed && store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
     }
 
@@ -895,17 +967,12 @@ internal sealed class GesStorage
         {
             var row = _rows[index];
             if (!row.Exists || !row.Store.External) continue;
-            var fields = row.Fields.AsSpan(0, row.Store.FieldCount);
-            var record = row.Store.StateRecord(fields);
-            if (GesHandleStates.Normalized(row.Store.Type, record) is not { } state)
-            {
-                _reason = GesTransactionReason.FieldRule;
-                FailedEntry = row.Key;
-                FailedPlace = GesSchemaValueCheck.FailingPlace(record.AsMap()!, row.Store.Type.Resolved.State!);
-                return;
-            }
-
-            row.Store.ReadState(state, fields);
+            row.Touch();
+            if (row.Store.Normalize(row.Fields.AsSpan(0, row.Store.FieldCount), SlotOf(row))) continue;
+            _reason = GesTransactionReason.FieldRule;
+            FailedEntry = row.Key;
+            FailedPlace = GesSchemaValueCheck.FailingPlace(RecordOf(row).AsMap()!, row.Store.Type.Resolved.State!);
+            return;
         }
     }
 
@@ -921,21 +988,18 @@ internal sealed class GesStorage
             {
                 var row = _rows[index];
                 if (row.Store != store) continue;
-                var slot = store.Find(row.Key);
-                var fields = row.Fields.AsSpan(0, store.FieldCount);
+                var slot = SlotOf(row);
                 GesHandleChange change;
                 if (!row.Exists)
                 {
                     if (slot < 0) continue;
                     change = new GesHandleChange(GesHandleChangeKind.Removed, row.Key);
                 }
-                else if (slot < 0) change = new GesHandleChange(GesHandleChangeKind.Created, row.Key, store.StateRecord(fields));
+                else if (slot < 0) change = new GesHandleChange(GesHandleChangeKind.Created, row.Key, RecordOf(row));
                 else
                 {
-                    var changed = false;
-                    for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
-                    if (!changed) continue;
-                    change = new GesHandleChange(GesHandleChangeKind.Changed, row.Key, store.StateRecord(fields));
+                    if (!Writes(row)) continue;
+                    change = new GesHandleChange(GesHandleChangeKind.Changed, row.Key, RecordOf(row));
                 }
 
                 changes.Add(change);
@@ -1016,8 +1080,8 @@ internal sealed class GesStorage
                 revisions[at] = (store, revision);
             }
 
-            var kind = !row.Exists ? GesHandleChangeKind.Removed : store.Find(row.Key) < 0 ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed;
-            var state = row.Exists ? store.StateRecord(row.Fields.AsSpan(0, store.FieldCount)) : default;
+            var kind = !row.Exists ? GesHandleChangeKind.Removed : SlotOf(row) < 0 ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed;
+            var state = row.Exists ? RecordOf(row) : default;
             changes.Add(new GesCommitChange(kind, row.Key.WithoutVersion(), state, revision));
         }
     }
@@ -1044,7 +1108,7 @@ internal sealed class GesStorage
         for (var index = 0; index < _rowCount; index++)
         {
             var row = _rows[index];
-            if (row.Store == store) count += (row.Exists ? 1 : 0) - (store.Find(row.Key) >= 0 ? 1 : 0);
+            if (row.Store == store) count += (row.Exists ? 1 : 0) - (SlotOf(row) >= 0 ? 1 : 0);
         }
 
         return count;
@@ -1091,6 +1155,8 @@ internal sealed class GesStorage
         row.Store = store;
         row.Key = key;
         row.Recreated = false;
+        row.Layout = -1;
+        row.Touch();
         if (row.Fields.Length < store.FieldCount) row.Fields = new GesValue[store.FieldCount];
         return row;
     }
@@ -1101,6 +1167,7 @@ internal sealed class GesStorage
         {
             var row = _rows[index];
             Array.Clear(row.Fields, 0, row.Fields.Length);
+            row.Touch();
             row.Store = null!;
             row.Key = null!;
         }
@@ -1119,6 +1186,26 @@ internal sealed class GesStorage
         // Whether the block removed the entry and wrote it again, which counts as a write even with the same fields.
         internal bool Recreated;
         internal long NewBytes;
+
+        // Whether the row changes its entry; null until asked and after a change of the row.
+        internal bool? Writes;
+
+        // The state Record of the fields and the state a script reads of it; Nothing until asked and after a change of the row.
+        internal GesValue Record;
+        internal GesValue State;
+
+        // The slot of the entry, or the complement of the one it would take, while the store keeps the layout it was found in.
+        internal int Slot;
+        internal int Layout = -1;
+
+        // Called before anything the row leaves of its entry changes.
+        internal void Touch()
+        {
+            Writes = null;
+            if (Record.Kind == GesBytecodeTypeKind.Nothing) return;
+            Record = default;
+            State = default;
+        }
     }
 }
 

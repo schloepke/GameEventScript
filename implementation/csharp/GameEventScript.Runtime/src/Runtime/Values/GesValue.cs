@@ -1350,6 +1350,10 @@ public partial struct GesValue : IEquatable<GesValue>
         => new(AsNumeric, Unit);
 
     // The frequent kinds stand apart from the other ones, whose method has to clear a larger frame first.
+    // Whether both hold the very same data, in the same objects; equal values may be no identical ones.
+    internal readonly bool IsIdentical(in GesValue other)
+        => IntegerValue == other.IntegerValue && ReferenceEquals(ObjectValue, other.ObjectValue) && Kind == other.Kind && Unit == other.Unit;
+
     internal readonly bool EqualsValue(in GesValue other)
     {
         if (Unit != other.Unit || Kind != other.Kind) return false;

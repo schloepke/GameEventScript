@@ -547,6 +547,12 @@ only native handlers or any number of additively loaded Programs.
   backs `@Transaction`. Internal handles never leave the host
   (`runtime.internalHandleOutbound`). `Reset(keepStorage)` chooses whether
   stores survive. See `specs/HostRuntime.md#storage`.
+- `GesStatePlan` (C# `GesStatePlan.cs`, Swift `StatePlan.swift`) is a handle type's state schema as flat tables: one walk checks and
+  normalizes a state, keeps parts already in normal form and takes over what the entry's state before the change shares. It must give
+  exactly what `FullyChecked` gives (`GesSchemaValueCheck`, `DocumentShapes`, `NormalizeState`), which stays the authority for every state
+  that does not fit; `ThePlanAgreesWithTheFullCheck` in both ports compares them on random states. Only the host's own storage passes an
+  earlier state, because a source's model answers are not checked. A pending row caches its slot, whether it writes, its Record and state;
+  whatever changes a row calls `Touch` first.
 - A commit writer (`WithCommitWriter`) hears each transaction of the host's own `WithHandleStorage` types at the end of `GesStorage.Commit`:
   every check stands before the call, and everything a commit moves (key, log, entries, revisions, listeners) after it. Its calls and
   a native source's `Commit` run between `BeginStorageCallback` and `EndStorageCallback`. `commit.PrintStores` and the host's

@@ -59,6 +59,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   refuses to pump, reset, load, print or snapshot stores in them, also during a load outside the pump.
 
 ### Changed
+- Transactions, change requests and commits of a host's own storage take less time in both runtimes, because a state is checked and
+  normalized in one walk that keeps the parts the change leaves alone. A commit of a small entry takes about a fifth of the time in
+  Swift and less than half in C#, both without allocating. For an entry of thousands of nested values the cost follows the change
+  instead of the size: a commit takes microseconds instead of milliseconds. Checking a resolver's answer takes a third to a
+  twentieth of the time in Swift and half to a tenth in C#, and loading stores about a quarter less. Results, diagnostics and
+  failure places are unchanged.
 - `#sourceFailed` leaves the key of a keyed transaction or change request free, so a repeat runs anew instead of repeating the
   failure (specs/HostRuntime.md#idempotency-keys). This includes a native source whose `Commit` throws, which so promises that it
   kept nothing.

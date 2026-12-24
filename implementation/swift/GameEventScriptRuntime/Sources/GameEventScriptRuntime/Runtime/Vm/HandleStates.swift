@@ -19,6 +19,12 @@ public final class GesHandleBinding {
 
     // The type's name, which the VM compares without touching the type, whose reference count lives in a side table.
     let typeName: String
+    // More of the type for the same reason: whether it has a state, whether its ids are texts of several values, whether the
+    // host may hold its states across invocations and whether a committed state needs no content hash.
+    let hasState: Bool
+    let hasIdForm: Bool
+    let isHeld: Bool
+    let isUnhashed: Bool
 
     /// Creates a binding.
     /// - Parameters:
@@ -32,6 +38,10 @@ public final class GesHandleBinding {
         self.kind = kind
         hasViews = resolver.hasViews
         typeName = type.name
+        hasState = type.hasState
+        hasIdForm = type.holdsIdValues
+        isHeld = GesHandleCache.takes(type)
+        isUnhashed = type.version == .none || type.version == .revision
     }
 }
 
@@ -101,7 +111,7 @@ public enum GesHandleStates {
         held: GesHandleCache.Entry? = nil
     ) throws -> GesHandleState {
         // An id of several values that is not spelled canonically names no entry, so no source sees it.
-        if !binding.type.takesId(handle) { return missingState }
+        if binding.hasIdForm && !binding.type.takesId(handle) { return missingState }
         call.begin(handle, binding.type, projection, party, heldVersion: held?.answerVersion ?? .nothing)
         defer { call.end() }
         do {
@@ -111,6 +121,8 @@ public enum GesHandleStates {
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(handle.typeName) failed.", handle.description, error)
         }
+        // A committed state of the host's own storage read whole and without a version is the answer as it is.
+        if call.committed && projection == nil && binding.isUnhashed && !handle.hasVersion { return GesHandleState(state: call.record, version: call.version) }
         return try check(binding.type, call, modelChecks: modelChecks, held: held?.state)
     }
 
@@ -325,16 +337,19 @@ public enum GesHandleStates {
         return passed
     }
 
-    // The state Record a block commits to an external type, checked and normalized as a resolver's answer is
-    // (specs/HostRuntime.md#sources); nil when it does not fit the state schema.
-    static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
-        try? checked(type, record)
-    }
+    // The state Record of an external type, checked and normalized as a resolver's answer is (specs/HostRuntime.md#sources); nil
+    // when it does not fit the state schema.
+    static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? { try? checked(type, record) }
 
     // The state a script reads of a Record a block committed to the host's own storage: checked and normalized as a Record
     // answer is, with the computed fields added.
-    static func derived(_ type: GesHandleType, _ record: GesValue) throws -> GesValue {
-        try checkedRecord(type, nil, record, Symbol(text: "@" + type.name), derive: true).1
+    // `earlier` is a committed Record of which this one may share parts, with the state read of it.
+    static func derived(_ type: GesHandleType, _ record: GesValue, earlier: (stored: GesValue, read: GesValue)? = nil) throws -> GesValue {
+        if let plan = type.statePlan, record.kind == .record, record.isRecord(named: type.stateName) {
+            let (outcome, state) = plan.normalize(record, names: type.names, derive: true, earlier: earlier)
+            if outcome == .same || outcome == .changed { return state }
+        }
+        return try checkedRecord(type, nil, record, Symbol(text: "@" + type.name), derive: true).1
     }
 
     // The same for a caller that reports why a state does not fit: it throws runtime.invalidHandleState.
@@ -361,10 +376,20 @@ public enum GesHandleStates {
         guard record.kind == .record, let declaration = answerDeclaration(type, projection, record.customTypeName) else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no \(expected(type, projection)) Record.", symbol)
         }
+        if let plan = type.statePlan, declaration === type.resolved.state {
+            let (outcome, state) = plan.normalize(record, names: type.names, derive: derive)
+            if outcome == .same || outcome == .changed { return (declaration, state) }
+        }
+        return (declaration, try fullyChecked(type, projection, record, symbol, declaration, derive: derive))
+    }
+
+    // The full check, which says why a state does not fit, and the normalization after it. GesStatePlan gives the same state in one
+    // walk where it can.
+    static func fullyChecked(_ type: GesHandleType, _ projection: GesSchema?, _ record: GesValue, _ symbol: Symbol, _ declaration: GesResolvedDeclaration, derive: Bool) throws -> GesValue {
         let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration, type.names)
         if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
         do {
-            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, record, chosen: chosen), "", type.declarations, derive: derive))
+            return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, record, chosen: chosen), "", type.declarations, derive: derive)
         } catch let error as GesWireError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit \(expected(type, projection)).", symbol, error)
         }

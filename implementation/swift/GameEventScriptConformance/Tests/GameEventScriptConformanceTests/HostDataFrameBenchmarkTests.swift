@@ -104,9 +104,9 @@ final class HostDataFrameBenchmarkTests: XCTestCase {
             let handle = try GesHandle(typeName: "State", id: .integer(1))
             let resolve = try loop {
                 resolver.tick += 1
-                let held = cache.find(type, handle, 0)
+                let held = cache.find(binding, handle, 0)
                 let state = try GesHandleStates.resolve(binding, call, handle, nil, 0, modelChecks: false, held: held)
-                cache.store(type, handle, 0, state, held)
+                cache.store(binding, handle, 0, state, held)
             }
             lines.append("resolve: \(format(resolve.microseconds)) µs, \(format(resolve.allocations)) allocations, \(format(resolve.bytes)) bytes")
 

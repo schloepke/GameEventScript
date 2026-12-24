@@ -862,7 +862,7 @@ public static class GesSchemaValues
         return name is not null ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);
     }
 
-    private static GesValue DocumentShape(GesResolvedType[] alternatives, GesValue value, string position, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen)
+    internal static GesValue DocumentShape(GesResolvedType[] alternatives, GesValue value, string position, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen)
     {
         GesResolvedType? held = null;
         var candidates = chosen is not null && chosen.TryGetValue((position, alternatives), out held) ? [held] : alternatives;
@@ -1058,11 +1058,20 @@ public static class GesSchemaValues
         var scope = new RecordScope(keys, values);
         foreach (var field in computed)
         {
-            var value = Computed(field, GesComputedEvaluation.Evaluate(field.Expression, scope, null));
+            var value = ComputedValue(field, scope);
             keys.Add(field.Name);
             values.Add(value);
         }
     }
+
+    // The value of a computed field from the fields of its Record in `scope`.
+    internal static GesValue ComputedValue(GesResolvedComputed field, GesComputedScope scope) => Computed(field, GesComputedEvaluation.Evaluate(field.Expression, scope, null));
+
+    // A stored value as a computed field reads it.
+    internal static GesComputedValue ComputedOperand(GesValue value) => RecordScope.Convert(value);
+
+    // A List element as the expression over it reads it.
+    internal static GesComputedScope ElementScope(GesValue value) => RecordScope.Of(value);
 
     // The value of a computed field from the result of its expression, cast to the field's type.
     private static GesValue Computed(GesResolvedComputed field, GesComputedValue result)
@@ -1915,6 +1924,28 @@ public static class GesSchemaValues
         if (field.Alternatives is not [{ Exact: true } type] || field.Default is not { } fallback || fallback.Kind == GesSchemaDefaultKind.Field) return value;
         if (value.Kind != GesBytecodeTypeKind.List || value.ObjectValue is not GesValue[] items || items.Length >= type.Max!.Value) return value;
         return Filled(items, type.Max!.Value, TypeLiteral(type.Element![0], fallback));
+    }
+
+    // The element a fixed List's literal default fills a shorter List of the field with, as normalizing leaves it; null when it
+    // does not fit.
+    internal static GesValue? FillElement(GesResolvedType list, GesResolvedField field, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive)
+        => TryStateElement(list.Element!, TypeLiteral(list.Element![0], field.Default!), declarations, derive);
+
+    // The literal default of a field, or of the sibling it takes its default from, as normalizing leaves it; null when it does
+    // not fit.
+    internal static GesValue? DefaultState(GesResolvedField field, GesValue literal, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive)
+        => TryStateElement(field.Alternatives, FillState(field, literal), declarations, derive);
+
+    private static GesValue? TryStateElement(GesResolvedType[] alternatives, GesValue value, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive)
+    {
+        try
+        {
+            return StateElement(alternatives, value, "", declarations, derive);
+        }
+        catch (GesWireException)
+        {
+            return null;
+        }
     }
 
     // The elements followed by copies of the fill element up to the count.

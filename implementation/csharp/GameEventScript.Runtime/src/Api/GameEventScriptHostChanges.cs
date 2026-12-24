@@ -686,14 +686,15 @@ public sealed partial class GameEventScriptHost
         return value.IsNothing || tag is not null;
     }
 
-    private static readonly string[] ChangeRequestFields = ["author", "transaction", "key", "changes"];
-    private static readonly string[] ChangeFields = ["entry", "current", "proposed", "fields"];
+    // The fields of `:ChangeRequest` and `:Change` in canonical order.
+    private static readonly string[] ChangeRequestFields = ["author", "changes", "key", "transaction"];
+    private static readonly string[] ChangeFields = ["current", "entry", "fields", "proposed"];
 
     // The handler's `request`: the changes of one type, in the key order of their handles. Their states read as a script reads a
     // committed state, with the computed fields of every schema they reach (specs/Language.md#change-requests).
     private GesValue ChangeRequestValue(GesChangeRequest request, string typeName, List<(GesHandle Entry, GesValue Current, GesValue Proposed)> changes)
     {
-        var computing = Storage.Store(typeName) is { HasComputed: true } store ? store.Type : null;
+        var computing = Storage.Store(typeName) is { HasComputed: true } store ? store : null;
         var own = new List<(GesHandle Entry, GesValue Current, GesValue Proposed)>();
         foreach (var change in changes)
             if (string.Equals(change.Entry.TypeName, typeName, StringComparison.Ordinal)) own.Add(change);
@@ -705,25 +706,13 @@ public sealed partial class GameEventScriptHost
             var paths = GesChangeChecker.ChangedFields(request, entry);
             var fields = new GesValue[paths.Count];
             for (var field = 0; field < fields.Length; field++) fields[field] = GesValue.GesText(paths[field]);
-            if (computing is not null)
-            {
-                current = Derived(computing, current);
-                proposed = Derived(computing, proposed);
-            }
-
-            items[index] = GesValue.GesRecord("Change", ChangeFields, [GesValue.GesHandle(entry), current, proposed, GesValue.GesList(fields)]);
+            if (computing is not null) Storage.ReadStates(computing, entry, ref current, ref proposed);
+            items[index].SetRecord("Change", new GesValueMap(ChangeFields, [current, GesValue.GesHandle(entry), GesValue.GesList(fields), proposed]));
         }
 
-        return GesValue.GesRecord("ChangeRequest", ChangeRequestFields,
-            [GesValue.GesInteger(request.Author), GesValue.GesInteger(request.Transaction), request.Key, GesValue.GesList(items)]);
-    }
-
-    // A state with the computed fields added; an absent one stays absent.
-    private static GesValue Derived(GesHandleType type, GesValue state)
-    {
-        if (state.IsNothing) return state;
-        try { return GesHandleStates.Derived(type, state); }
-        catch (GesVmException) { return state; }
+        var value = new GesValue();
+        value.SetRecord("ChangeRequest", new GesValueMap(ChangeRequestFields, [GesValue.GesInteger(request.Author), GesValue.GesList(items), request.Key, GesValue.GesInteger(request.Transaction)]));
+        return value;
     }
 
     // Logs the checked request as pending and asks the participant, which may decide now or later.

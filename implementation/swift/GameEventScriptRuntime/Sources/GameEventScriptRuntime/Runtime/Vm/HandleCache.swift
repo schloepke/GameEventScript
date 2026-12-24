@@ -61,11 +61,11 @@ final class GesHandleCache {
     init(limit: Int) { self.limit = limit }
 
     // Whether the cache holds states of the type: one with versions that is no internal store, while the limit allows any.
-    func holds(_ type: GesHandleType) -> Bool { limit > 0 && type.version != .none && !type.isInternal }
+    static func takes(_ type: GesHandleType) -> Bool { type.version != .none && !type.isInternal }
 
     // The entry for the handle's object, view and the party; a handle with a version finds only an entry of that version.
-    func find(_ type: GesHandleType, _ handle: GesHandle, _ party: Int) -> Entry? {
-        if count == 0 || !holds(type) { return nil }
+    func find(_ binding: GesHandleBinding, _ handle: GesHandle, _ party: Int) -> Entry? {
+        if count == 0 || !binding.isHeld { return nil }
         guard let entry = lookup(handle, party) else { return nil }
         if handle.hasVersion && !GesHandleStates.versionEquals(entry.state.version, handle.version) { return nil }
         return entry
@@ -73,8 +73,8 @@ final class GesHandleCache {
 
     // Keeps the checked answer to a read of the handle as the most recently used entry; an answer without a state or a
     // version drops the entry. `held` is the entry the read found, if any.
-    @discardableResult func store(_ type: GesHandleType, _ handle: GesHandle, _ party: Int, _ state: GesHandleState, _ held: Entry?) -> Entry? {
-        if !holds(type) { return nil }
+    @discardableResult func store(_ binding: GesHandleBinding, _ handle: GesHandle, _ party: Int, _ state: GesHandleState, _ held: Entry?) -> Entry? {
+        if limit <= 0 || !binding.isHeld { return nil }
         let version = state.answerVersion
         let found = held ?? lookup(handle, party)
         if version.isNothing {

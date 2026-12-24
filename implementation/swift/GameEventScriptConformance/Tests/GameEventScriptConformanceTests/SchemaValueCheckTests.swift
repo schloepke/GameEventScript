@@ -69,6 +69,236 @@ final class SchemaValueCheckTests: XCTestCase {
         XCTAssertLessThan(accepted, compared - compared / 10, "\(accepted) of \(compared) accepted")
     }
 
+    // The unions, defaults and Lists whose normal form depends on more than the alternative that holds, beside the corpus.
+    private static let planSchemas = """
+        schema :Leaf as { a: :Number integer between -5 and 5 default 1, b: :Text max 6 optional, twice: :Number computed by a * 2 }
+        schema :Twin as { a: :Number integer between -5 and 5 default 2, b: :Text max 6 optional }
+        schema :Other as { c: :Boolean, d: :Leaf optional }
+        schema :Shape as {
+          area: :Box(m), spot: :Disc(m) optional, way: :Poly(m) max 5 optional
+          frame: :Box(m) computed by :Box(lower: :Point(x: 0m, y: 0m), upper: :Point(x: 1m, y: 1m))
+        }
+        schema :Tree as { name: :Text max 4 default 't', kids: :List(:Tree) max 3 depth 3 default [], size: :Number computed by kids[:count] }
+        schema :Defaults as {
+          base: :Number between -1.5 and 2.5 default 0.5
+          copy: :Number between -1.5 and 2.5 default base
+          last: :Number between -1.5 and 2.5 default copy
+          named: :Text max 8 default 'x'
+          leaf: :Leaf default [b: 'q']
+          tag: :Tag(#one, #two, #averylongtagname) default #one
+          none: :Number | :Nothing
+          maybe: :Number optional
+          three: :List(:Number integer) exactly 3 default 7
+          four: :List(:Number) exactly 4
+          wrap: :Number wrapping between 0 and 10 default 0
+        }
+        schema :Unions as {
+          one: :Leaf | :Twin | :Nothing
+          two: :Twin | :Leaf | :Text max 3
+          lists: :List(:Number | :Leaf | :Map) max 2 | :Leaf | :Map
+          mixed: :List(:Leaf | :Twin | :Other) max 4
+          entries: :Map(@Plan0 → :Leaf | :Number) max 2 optional
+          free: :Map | :Leaf optional
+          deep: :List(:List(:Leaf | :Other) max 2 | :Leaf) max 3 optional
+          shape: :Box(m) | :Shape | :Number optional
+          flags: :Flags(#a, #b) | :Leaf optional
+        }
+        schema :Kinds as {
+          big: :Number integer between -9000000000000000000 and 9000000000000000000 optional
+          small: :Number between 0.5 and 7.25 optional
+          ratio: :Percentage between 0% and 100% optional
+          at: :Point(m) {
+            x between 0m and 10m
+            y between -1m and 1m
+          } optional
+          go: :Vector optional
+          day: :Date between '2026-01-01' and '2026-12-31' optional
+          when: :Instant optional
+          span: :Duration optional
+          bytes: :Bytes max 3 optional
+          dice: :Dice max 3 between 1 and 6 optional
+          range: :Range optional
+          type: :Type optional
+          any: :Map optional
+          to: @Plan0 optional
+        }
+        """
+
+    // The walk that checks and normalizes a state at once (GesStatePlan) gives exactly what the full check and normalization
+    // after it give, with and without computed fields, and knows a state that does not fit; it leaves few states to them.
+    // Mirrors the C# test.
+    func testThePlanAgreesWithTheFullCheck() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../conformance/fixtures/SchemaGeneration").standardized
+        let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).filter { $0.pathExtension == "gess" }.sorted { $0.path < $1.path }
+        var groups = try files.map { [GesSchemaSource(name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))] }
+        // The names of the state types repeat, so the first schema of the own set is Plan0.
+        groups.append([GesSchemaSource(name: "plan.gess", text: Self.planSchemas)])
+        var random = Seeded(state: 2212)
+        var outcomes = [0, 0, 0, 0]
+        var failures: [String] = []
+        for (number, sources) in groups.enumerated() {
+            let own = number == groups.count - 1
+            let names = own ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Defaults", "Unions", "Kinds"] : try GesSchemaSet(sources: sources).schemas.map(\.declaration).filter { $0.kind == .schema && !$0.isAbstract && !$0.isProjection }.map(\.name)
+            let handles = names.enumerated().map { "handle @Plan\($0.offset) of :\($0.element) with id :Number integer between 0 and 9" }.joined(separator: "\n")
+            let set: GesSchemaSet
+            do { set = try GesSchemaSet(sources: sources + [GesSchemaSource(name: "plans.gess", text: handles)]) } catch {
+                XCTAssertFalse(own, "\(error)")
+                continue
+            }
+            for index in names.indices {
+                let type = try XCTUnwrap(set.handleTypes.first { $0.name == "Plan\(index)" })
+                let declaration = try XCTUnwrap(type.resolved.state)
+                let plan = try XCTUnwrap(type.statePlan)
+                // A state in normal form and what a script reads of it, of which the next records share parts.
+                var earlier: (stored: GesValue, read: GesValue)?
+                for _ in 0..<(own ? 6000 : 300) {
+                    var record = Self.mutate(&random, Self.record(&random, declaration, depth: 0), declaration)
+                    if let earlier, Int.random(in: 0..<3, using: &random) != 0 { record = earlier.stored }
+                    for _ in 0..<Int.random(in: 0..<3, using: &random) { record = Self.wild(&random, record) }
+                    if record.kind != .record || record.customTypeName != declaration.name { continue }
+                    for derive in [false, true] {
+                        let expected = Self.full(type, record, derive: derive)
+                        let (outcome, state) = plan.normalize(record, names: type.names, derive: derive)
+                        // Parts of an earlier state need no second look, but change no result.
+                        let (sharing, shared) = plan.normalize(record, names: type.names, derive: derive, earlier: earlier)
+                        if (outcome == .fails) != (sharing == .fails) && outcome != .unknown && sharing != .unknown || (outcome == .same || outcome == .changed) && (sharing == .same || sharing == .changed) && !Self.same(state, shared),
+                            failures.count < 10
+                        {
+                            failures.append("\(sources[0].name) :\(declaration.name) derive \(derive), earlier \(earlier!.stored): \(record) → \(sharing) \(shared), expected \(outcome) \(state)")
+                        }
+                        if !derive, failures.count < 10, let failure = try Self.fieldFailure(type, record, earlier?.stored) { failures.append(failure) }
+                        let agrees: Bool
+                        switch outcome {
+                        case .same: agrees = expected.map { Self.same($0, record) && Self.same($0, state) } ?? false
+                        case .changed: agrees = expected.map { Self.same($0, state) } ?? false
+                        case .fails: agrees = expected == nil
+                        case .unknown: agrees = true
+                        }
+                        outcomes[outcome == .same ? 0 : outcome == .changed ? 1 : outcome == .fails ? 2 : 3] += 1
+                        if !agrees, failures.count < 10 {
+                            failures.append("\(sources[0].name) :\(declaration.name) derive \(derive): \(record) → \(outcome) \(state), expected \(expected.map { "\($0)" } ?? "(fails)")")
+                        }
+                    }
+                    if let stored = try? GesHandleStates.checked(type, record), let read = try? GesHandleStates.derived(type, record) { earlier = (stored, read) }
+                }
+            }
+        }
+        XCTAssertEqual(failures, [])
+        let total = outcomes.reduce(0, +)
+        for count in outcomes[..<3] { XCTAssertGreaterThan(count, total / 20, "\(outcomes)") }
+        XCTAssertLessThan(outcomes[3], total / 10, "\(outcomes)")
+    }
+
+    private static func full(_ type: GesHandleType, _ record: GesValue, derive: Bool) -> GesValue? {
+        try? GesHandleStates.fullyChecked(type, nil, record, GesHandleStates.Symbol(text: ""), type.resolved.state!, derive: derive)
+    }
+
+    // The fields of a commit's row, checked beside those the entry had before, give the normal form of the Record they make.
+    private static func fieldFailure(_ type: GesHandleType, _ record: GesValue, _ earlier: GesValue?) throws -> String? {
+        let store = GesInternalStore(type: type, source: nil, writable: true)
+        let map = record.asMap!
+        for index in 0..<map.length where store.fieldIndex(map.key(at: index)) < 0 { return nil }
+        var slot = -1
+        var fields = [GesValue](repeating: .nothing, count: store.fieldCount)
+        if let earlier {
+            slot = store.insert(0, try GesHandle(typeName: type.name, id: .integer(1)))
+            store.readState(earlier, into: &fields, 0)
+            store.write(slot, fields[...], 0, true)
+            if full(type, store.record(slot), derive: true) != nil { _ = store.state(slot) }
+        }
+        for field in fields.indices { fields[field] = map.get(store.fieldName(field)) ?? .nothing }
+        // A row leaves out a field that holds nothing, which the full check may refuse where a Record says so.
+        let expected = full(type, store.stateRecord(fields[...]), derive: false)
+        let fits = store.normalize(&fields, slot)
+        let actual = store.stateRecord(fields[...])
+        guard let expected else { return fits ? "\(type.name): the fields of \(record) give \(actual), expected (fails)" : nil }
+        // The row drops what holds nothing once more, and computed fields that free data holds.
+        var kept = [GesValue](repeating: .nothing, count: store.fieldCount)
+        store.readState(expected, into: &kept, 0)
+        // What the commit reuses of the entry before changes neither the state a script reads nor the entry's bytes.
+        var bytes: Int64 = 0
+        if slot >= 0 {
+            for field in fields.indices {
+                let committed = store.field(slot, field)
+                bytes += GesInternalStore.valueBytes(kept[field]) - GesInternalStore.valueBytes(committed) - GesInternalStore.moreBytes(fields[field], than: committed)
+            }
+        }
+        let read = full(type, actual, derive: true)
+        if fits, bytes == 0, same(store.stateRecord(kept[...]), actual), read.map({ same($0, store.state(of: actual, slot)) }) ?? true { return nil }
+        return "\(type.name): the fields of \(record) give \(fits ? "\(actual)" : "(fails)"), expected \(expected)"
+    }
+
+    // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
+    private static func same(_ left: GesValue, _ right: GesValue) -> Bool {
+        if left.kind != right.kind || left.nestingDepth != right.nestingDepth || left.mayHoldHandle != right.mayHoldHandle { return false }
+        switch left.kind {
+        case .external: return shapeNumbers(left) == shapeNumbers(right)
+        case .list: return left.asList.count == right.asList.count && zip(left.asList, right.asList).allSatisfy(same)
+        case .map, .record:
+            let (a, b) = (left.asMap!, right.asMap!)
+            return left.customTypeName == right.customTypeName && a.length == b.length && (0..<a.length).allSatisfy { a.keyValue(at: $0) == b.keyValue(at: $0) && a.key(at: $0) == b.key(at: $0) && same(a.value(at: $0), b.value(at: $0)) }
+        default: return left == right
+        }
+    }
+
+    // One part at any depth replaced by a value of any kind, dropped, or by a copy of another part.
+    private static func wild(_ random: inout Seeded, _ value: GesValue) -> GesValue {
+        if value.externalValue == nil, Int.random(in: 0..<4, using: &random) != 0 {
+            if value.kind == .list, !value.asList.isEmpty {
+                var items = value.asList
+                let at = Int.random(in: 0..<items.count, using: &random)
+                switch Int.random(in: 0..<6, using: &random) {
+                case 0: items.remove(at: at)
+                case 1: items.append(items[at])
+                default: items[at] = wild(&random, items[at])
+                }
+                return .list(items)
+            }
+            if let map = value.asMap, map.length > 0, !map.hasHandleKeys {
+                var keys = (0..<map.length).map { map.key(at: $0) }
+                var values = (0..<map.length).map { map.value(at: $0) }
+                let at = Int.random(in: 0..<values.count, using: &random)
+                switch Int.random(in: 0..<8, using: &random) {
+                case 0:
+                    keys.remove(at: at)
+                    values.remove(at: at)
+                case 1: values[at] = values[Int.random(in: 0..<values.count, using: &random)]
+                default: values[at] = wild(&random, values[at])
+                }
+                if let name = value.customTypeName, Int.random(in: 0..<12, using: &random) != 0 { return .record(typeName: name, keys: keys, values: values) }
+                return .map(keys: keys, values: values)
+            }
+        }
+        switch Int.random(in: 0..<26, using: &random) {
+        case 0: return .nothing
+        case 1: return .boolean(true)
+        case 2: return .integer(Int64.random(in: -9...9, using: &random), unit: value.unit)
+        case 3: return .float(Double(Int.random(in: -40...40, using: &random)) / 8, unit: value.unit)
+        case 4: return .percentage(Double(Int.random(in: -4...12, using: &random)) / 8)
+        case 5: return .integer(Bool.random(using: &random) ? .max : .min)
+        case 6: return .float(Double.infinity, unit: value.unit)
+        case 7: return .text("text")
+        case 8: return .text("äöüß€")
+        case 9: return try! .tag("averylongtagname")
+        case 10: return try! .tag("one")
+        case 11: return .list([])
+        case 12: return .list([.integer(1), .integer(2)])
+        case 13: return .map(keys: [], values: [])
+        case 14: return .map(keys: ["a"], values: [.integer(3)])
+        case 15: return .map(keys: ["a", "b"], values: [.boolean(true), .boolean(false)])
+        case 16: return .handle(try! GesHandle(typeName: "Plan0", id: .integer(Int64.random(in: 0...10, using: &random))))
+        case 17: return .dice([3, 2])
+        case 18: return .temporal(.date, 20_500 + Int64.random(in: -400...400, using: &random))
+        case 19: return .temporal(.instant, 5)
+        case 20: return .durationOf(1, 2, 3)
+        case 21: return .record(typeName: "Leaf", keys: ["a"], values: [.integer(4)])
+        case 22: return .record(typeName: "Twin", keys: [], values: [])
+        case 23: return .float(.nan, unit: value.unit)
+        case 24: return .percentage(.nan)
+        default: return .point(x: 1, y: 0.5, unit: .meter)
+        }
+    }
+
     // Whether a record reaches a field whose document check depends on another field.
     private static func dependent(_ declaration: GesResolvedDeclaration, _ seen: inout Set<ObjectIdentifier>) -> Bool {
         guard seen.insert(ObjectIdentifier(declaration)).inserted else { return false }
@@ -323,4 +553,12 @@ final class SchemaValueCheckTests: XCTestCase {
         }
         return value
     }
+}
+
+// The shape of a geometry value.
+private func shapeNumbers(_ value: GesValue) -> [Double] {
+    if let box = value.externalValue as? GesGeometryLibrary.BoxValue { return [0, box.box.min.x, box.box.min.y, box.box.min.z, box.box.max.x, box.box.max.y, box.box.max.z] }
+    if let disc = value.externalValue as? GesGeometryLibrary.DiscValue { return [1, disc.disc.center.x, disc.disc.center.y, disc.disc.center.z, disc.disc.radius] }
+    if let poly = value.externalValue as? GesGeometryLibrary.PolyValue { return [2] + poly.poly.points.flatMap { [$0.x, $0.y, $0.z] } }
+    return []
 }

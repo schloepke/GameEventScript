@@ -261,10 +261,15 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
         if (other is null) return 1;
         if (ReferenceEquals(this, other)) return 0;
         var comparison = GesText.CompareScalarOrdinal(TypeName, other.TypeName);
-        if (comparison != 0) return comparison;
-        comparison = CompareKey(Id, other.Id);
-        if (comparison != 0) return comparison;
-        return CompareKey(Part, other.Part);
+        return comparison != 0 ? comparison : CompareKeys(this, other);
+    }
+
+    // The order of two handles of one type.
+    internal static int CompareKeys(GesHandle left, GesHandle right)
+    {
+        if (ReferenceEquals(left, right)) return 0;
+        var comparison = CompareKey(left.Id, right.Id);
+        return comparison != 0 ? comparison : CompareKey(left.Part, right.Part);
     }
 
     private static string CheckTypeName(string typeName)
@@ -298,8 +303,9 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
         else if (key.ValueKind == GesBytecodeTypeKind.Text) hash.Add(key.AsText(), StringComparer.Ordinal);
     }
 
-    internal static int CompareKey(GesValue left, GesValue right)
+    internal static int CompareKey(in GesValue left, in GesValue right)
     {
+        if (left.IsIdentical(in right)) return 0;
         if (left.ValueKind != right.ValueKind) return Rank(left).CompareTo(Rank(right));
         return left.ValueKind switch
         {

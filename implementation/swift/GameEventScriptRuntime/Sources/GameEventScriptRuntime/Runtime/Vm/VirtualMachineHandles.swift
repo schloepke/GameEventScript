@@ -489,9 +489,9 @@ extension GesVirtualMachine {
         // Without a resolver, which only a read without a static type reaches, the object reads as missing.
         guard let binding = handleBinding(handle) else { return GesHandleState(state: .nothing, version: .nothing) }
         // A type without state has nothing to read; its resolver only lists objects and answers refs.
-        if !binding.type.hasState { return GesHandleState(state: .nothing, version: .nothing) }
+        if !binding.hasState { return GesHandleState(state: .nothing, version: .nothing) }
         // An id of several values that is not spelled canonically names no entry, so it reads as missing.
-        if !binding.type.takesId(handle) { return GesHandleStates.missingState }
+        if binding.hasIdForm && !binding.type.takesId(handle) { return GesHandleStates.missingState }
         var projection: GesSchema?
         if !handle.projection.isEmpty {
             guard let found = binding.type.findProjection(handle.projection) else {
@@ -507,7 +507,7 @@ extension GesVirtualMachine {
             }
         }
 
-        let held = handleCache?.find(binding.type, handle, handleParty)
+        let held = handleCache?.find(binding, handle, handleParty)
         // A read of the version an earlier read without one picked up finds that state through the object the host holds.
         if handle.hasVersion, let held, let picked = handleStates[GesHandleStateComparer(held.handle)], GesHandleStates.versionEquals(picked.version, handle.version) {
             return picked
@@ -518,7 +518,7 @@ extension GesVirtualMachine {
         // the entry only moves up in use order.
         let call = handleResolveCall
         let resolved = try GesHandleStates.resolve(binding, call, handle, projection, handleParty, modelChecks: modelChecks, held: held)
-        let entry = if let held, call.isUnchanged { handleCache!.touch(held) } else { handleCache?.store(binding.type, handle, handleParty, resolved, held) }
+        let entry = if let held, call.isUnchanged { handleCache!.touch(held) } else { handleCache?.store(binding, handle, handleParty, resolved, held) }
         cacheHandleState(handle, resolved, entry)
         return resolved
     }
@@ -548,19 +548,19 @@ extension GesVirtualMachine {
 
     // Adds a read to a batch with the version of a state the host holds.
     @discardableResult func addHandleCall(_ batch: GesHandleResolveBatch, _ binding: GesHandleBinding, _ handle: GesHandle, _ projection: GesSchema?) -> GesHandleResolveCall {
-        batch.add(handle, binding.type, projection, handleParty, heldVersion: handleCache?.find(binding.type, handle, handleParty)?.answerVersion ?? .nothing)
+        batch.add(handle, binding.type, projection, handleParty, heldVersion: handleCache?.find(binding, handle, handleParty)?.answerVersion ?? .nothing)
     }
 
     // Checks a batch call's answer and caches it for the invocation and the host.
     func cacheCheckedHandleState(_ binding: GesHandleBinding, _ call: GesHandleResolveCall) throws {
-        let held = handleCache?.find(binding.type, call.handle, handleParty)
+        let held = handleCache?.find(binding, call.handle, handleParty)
         // The check's own maps never charge the handler.
         let budget = handleContext?.budget
         let running = budget?.suspendCharges() ?? false
         let checked = Result { try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: held?.state) }
         budget?.resumeCharges(running)
         let state = try checked.get()
-        cacheHandleState(call.handle, state, handleCache?.store(binding.type, call.handle, handleParty, state, held))
+        cacheHandleState(call.handle, state, handleCache?.store(binding, call.handle, handleParty, state, held))
     }
 
     private func addState(_ handle: GesHandle, _ state: GesHandleState) {

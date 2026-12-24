@@ -567,33 +567,24 @@ extension GameEventScriptHost {
     // The handler's `request`: the changes of one type, in the key order of their handles. Their states read as a script reads a
     // committed state, with the computed fields of every schema they reach (specs/Language.md#change-requests).
     private func changeRequestValue(_ request: GesChangeRequest, _ typeName: String, _ changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)]) -> GesValue {
-        let computing = storage.store(typeName).flatMap { $0.hasComputed ? $0.type : nil }
+        let computing = storage.store(typeName).flatMap { $0.hasComputed ? $0 : nil }
         let own = changes.filter { $0.entry.typeName == typeName }.sorted { $0.entry < $1.entry }
         let items = own.map { change in
             var current = change.current
             var proposed = change.proposed
-            if let computing {
-                current = Self.derived(computing, current)
-                proposed = Self.derived(computing, proposed)
-            }
-            return GesValue.record(
-                typeName: "Change",
-                keys: ["entry", "current", "proposed", "fields"],
-                values: [.handle(change.entry), current, proposed, .list(GesChangeChecker.changedFields(request, change.entry).map { .text($0) })]
-            )
+            if let computing { (current, proposed) = storage.readStates(computing, change.entry, current, proposed) }
+            let fields = GesValue.list(GesChangeChecker.changedFields(request, change.entry).map { .text($0) })
+            return GesValue.record(typeName: "Change", fields: GesValueMap(canonicalKeys: Self.changeKeys, values: [current, .handle(change.entry), fields, proposed]))
         }
         return .record(
             typeName: "ChangeRequest",
-            keys: ["author", "transaction", "key", "changes"],
-            values: [.integer(Int64(request.author)), .integer(request.transaction), request.key ?? .nothing, .list(items)]
+            fields: GesValueMap(canonicalKeys: Self.requestKeys, values: [.integer(Int64(request.author)), .list(items), request.key ?? .nothing, .integer(request.transaction)])
         )
     }
 
-    // A state with the computed fields added; an absent one stays absent.
-    private static func derived(_ type: GesHandleType, _ state: GesValue) -> GesValue {
-        if state.isNothing { return state }
-        return (try? GesHandleStates.derived(type, state)) ?? state
-    }
+    // The fields of `:Change` and `:ChangeRequest` in canonical order.
+    private static let changeKeys = ["current", "entry", "fields", "proposed"]
+    private static let requestKeys = ["author", "changes", "key", "transaction"]
 
     // Loads a native source's committed entry into its shadow the first time a compensation touches it, with the checks'
     // own rule (GesChangeChecker.shadow).

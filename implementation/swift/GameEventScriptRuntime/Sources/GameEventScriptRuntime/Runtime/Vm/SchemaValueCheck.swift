@@ -68,6 +68,9 @@ final class GesSchemaValueCheck {
         }
     }
 
+    // Whether a value fits one type whose check depends on nothing around it.
+    static func holds(_ type: GesResolvedType, _ value: GesValue, _ names: GesSchemaSet.Names) -> Bool { (try? GesSchemaValueCheck(names).type(type, value)) != nil }
+
     // The place of the first error `failing` reports, as far as a change path reaches (specs/HostRuntime.md#change-paths): it
     // ends at a List inside a List and at a Map.
     static func failingPlace(_ fields: GesValueMap, _ schema: GesResolvedDeclaration, _ names: GesSchemaSet.Names) -> [GesChangePathStep] {

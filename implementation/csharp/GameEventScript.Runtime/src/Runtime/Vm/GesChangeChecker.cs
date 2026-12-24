@@ -260,7 +260,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
-    // entry the source hides from the host, or a failing source, rejects the request.
+    // entry the source hides from the host rejects the request, and a source that throws ends the frame.
     internal bool Shadow(GesInternalStore store, GesHandle key)
     {
         if (store.Source is null || storage.HasRow(store, key)) return true;

@@ -329,6 +329,60 @@ final class CommitWriterTests: XCTestCase {
         }
     }
 
+    // A source that throws while a change request replays raises its failure like a handler's read, instead of rejecting the
+    // request: the frame ends, nothing changes and no answer follows (specs/HostRuntime.md#change-requests).
+    func testASourceThatThrowsWhileARequestReplaysEndsTheFrame() throws {
+        for lists in [true, false] {
+            let source = Objects()
+            source.states[try Self.flow(1)] = Self.flowState("one", 1)
+            source.states[try Self.flow(2)] = Self.flowState("two", 2)
+            let observer = Observer()
+            let host = try GameEventScriptHost.makeBuilder().withRuntimeObserver(observer).withHandleSource(source, for: types["Flow"]!).build().startForTest()
+            let operations =
+                lists
+                ? [try GesChangeOperation(verb: .removeAll, typeName: "Flow", entry: nil, path: nil, operand: .nothing)]
+                : [try Self.operation(.add, Self.flow(1), "points", .integer(1)), try Self.operation(.add, Self.flow(2), "points", .integer(1))]
+
+            for fatal in [false, true] {
+                func fail() throws {
+                    if fatal { throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.") }
+                    throw DiskError()
+                }
+
+                var resolved = 0
+                if lists {
+                    source.onList = fail
+                } else {
+                    source.onResolve = {
+                        resolved += 1
+                        if resolved == 2 { try fail() }
+                    }
+                }
+                let answers = Answers()
+                transaction += 1
+                host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction, operations: operations), sink: answers)
+                XCTAssertThrowsError(try host.runToCompletion()) { error in
+                    XCTAssertEqual((error as? any GesFatalRuntimeError)?.diagnostic.code, fatal ? "disk.unknown" : GesDiagnosticCodes.runtimeHandleResolveFailed)
+                }
+                source.onList = {}
+                source.onResolve = {}
+                XCTAssertEqual(answers.reasons, [])
+                XCTAssertEqual(host.lastTransactionId, 0)
+                XCTAssertEqual(observer.transactions, 0)
+                XCTAssertEqual(source.commits, 0)
+            }
+
+            let answers = Answers()
+            transaction += 1
+            host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction, operations: operations), sink: answers)
+            _ = try host.runToCompletion()
+            XCTAssertEqual(answers.reasons, [.none])
+            XCTAssertEqual(host.lastTransactionId, 1)
+            XCTAssertEqual(source.commits, 1)
+            XCTAssertEqual(source.states.count, lists ? 0 : 2)
+        }
+    }
+
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.
     func testAFailedWriteFreesTheKey() throws {
         for native in [false, true] {

@@ -1238,7 +1238,10 @@ the route and the other checks:
    element of a List. The other verbs combine with any concurrent change and need none, and neither does an operation whose
    place an [earlier one replaced](#change-bases).
 4. *Replay.* The host stages the operations as the verbs of a block do, on the current state, with a native source's
-   entries loaded as a block loads them (`#sourceFailed` when it fails or hides one). Operands are not cast as a
+   entries loaded as a block loads them: a source that hides an entry, or that does not list its entries for a `RemoveAll`,
+   rejects the request with `#sourceFailed`. A source that throws, or whose answer is invalid, gives the failure a
+   [read](#handles) of its type gives, `runtime.handleResolveFailed` for an ordinary error; it ends the frame and reaches its
+   caller, and the request changes nothing and gets no answer. Operands are not cast as a
    script's values are: a field the record lacks, a value of another kind and a value outside the field's rule are
    `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
    the List, `Append` beyond the `max` of the List at the path and `RemoveFirst` on an empty List are `#indexOutOfBounds`.
@@ -1379,9 +1382,9 @@ The *reader* (`IGesChangeReader`, Swift `GesChangeReader`) gives the caller's ow
 handle type of a name the request changes, or none, and `Resolver(type)` the resolver of its committed entries. A name
 without a type, a type without state, an internal type and a type whose resolver's authority is a cache are
 `#notOwned`, as a type without an owned source is for a host; a reader that answers a type of another name is an
-invalid operation. The function reads each entry once through the resolver, as a host reads a native source's entries:
-one that hides an entry or does not enumerate for a `RemoveAll` is `#sourceFailed`, and one that throws raises
-`runtime.handleResolveFailed`, which ends a host's frame. It does not check whether an entry has [its
+invalid operation. The function reads each entry once through the resolver, and one that hides an entry, does not
+enumerate or throws has the consequences the [replay](#change-requests) gives a native source; a failure reaches the caller of
+the function. It does not check whether an entry has [its
 root](#entries-and-their-root), which is the caller's matter like the removal of the entries that go with a removed root.
 It also takes every operand as it is, as a host does: [trimmed text](Network.md#trimmed-text) is the matter of the server's connection,
 so a request built or submitted without one keeps the white space of its Texts.

@@ -335,6 +335,42 @@ public sealed class GesCommitWriterTests
         }
     }
 
+    // A source that throws while a change request replays raises its failure like a handler's read, instead of rejecting the
+    // request: the frame ends, nothing changes and no answer follows (specs/HostRuntime.md#change-requests).
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ASourceThatThrowsWhileARequestReplaysEndsTheFrame(bool lists)
+    {
+        var source = new Objects();
+        source.States[Flow(1)] = FlowState("one", 1);
+        source.States[Flow(2)] = FlowState("two", 2);
+        var observer = new Observer();
+        var host = Start(GameEventScriptHost.CreateBuilder().WithRuntimeObserver(observer).WithHandleSource(FlowType, source));
+        GesChangeOperation[] operations = lists
+            ? [new(GesChangeVerb.RemoveAll, "Flow", null, null, default)]
+            : [new(GesChangeVerb.Add, "Flow", Flow(1), "points", GesValue.GesInteger(1)), new(GesChangeVerb.Add, "Flow", Flow(2), "points", GesValue.GesInteger(1))];
+
+        foreach (var fatal in new[] { false, true })
+        {
+            void Fail() => throw (fatal ? new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.") : new IOException("The disk is full."));
+            var resolved = 0;
+            if (lists) source.OnList = Fail;
+            else source.OnResolve = () => { if (++resolved == 2) Fail(); };
+            var answers = new Answers();
+            host.SubmitChangeRequest(new GesChangeRequest(1, ++transaction, operations), answers);
+            var fault = Assert.Throws<GesFatalRuntimeException>(() => host.RunToCompletion());
+            Assert.AreEqual(fatal ? "disk.unknown" : GesDiagnosticCodes.RuntimeHandleResolveFailed, fault.Diagnostic.Code);
+            source.OnList = source.OnResolve = null;
+            Assert.IsEmpty(answers.Reasons);
+            Assert.AreEqual((0L, 0, 0), (host.LastTransactionId, observer.Transactions, source.Commits));
+        }
+
+        Assert.AreEqual(GesTransactionReason.None, Submit(host, operations));
+        Assert.AreEqual((1L, 1), (host.LastTransactionId, source.Commits));
+        Assert.HasCount(lists ? 0 : 2, source.States);
+    }
+
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.
     [TestMethod]
     [DataRow(false)]

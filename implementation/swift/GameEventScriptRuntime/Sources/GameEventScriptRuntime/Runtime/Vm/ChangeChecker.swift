@@ -220,7 +220,7 @@ final class GesChangeChecker {
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
-    // entry the source hides from the host, or a failing source, rejects the request.
+    // entry the source hides from the host rejects the request, and a source that throws ends the frame.
     func shadow(_ store: GesInternalStore, _ key: GesHandle) throws -> Bool {
         if store.source == nil || storage.hasRow(store, key) { return true }
         guard let binding = bindings[store.type.name] else {

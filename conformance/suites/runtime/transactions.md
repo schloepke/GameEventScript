@@ -219,6 +219,88 @@ steps:
 
 ---
 
+## Test: remove takes a binding named first unless from follows on its line
+
+`first` belongs to the verb only in `remove first from`; before a line break, a `;` or the end of the block it is the
+binding, whatever the next line starts with.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-remove-binding-first
+sources:
+  - name: transaction-remove-binding-first.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, tags: :List(:Text) max 3 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  transaction {
+    set @Unit(1).hp to 1
+    set @Unit(2).hp to 2
+    set @Unit(3).hp to 3
+    set @Unit(4).tags to ["a", "b"]
+  }
+  emit Next()
+}
+on Next {
+  let first be @Unit(1)
+  let other be @Unit(2)
+  transaction {
+    remove first
+    set other.hp to 20
+  }
+  emit Out(units: @Unit[:count], hp: other.hp)
+  emit Inline()
+}
+on Inline {
+  let first be @Unit(3)
+  let other be @Unit(4)
+  transaction { remove first; remove first from other.tags }
+  transaction { remove first }
+  emit Out(units: @Unit[:count], tags: other.tags)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Next
+      - name: Out
+        args:
+          - name: units
+            value: { type: ":Number.int64", value: "3" }
+          - name: hp
+            value: { type: ":Number.int64", value: "20" }
+      - name: Inline
+      - name: Out
+        args:
+          - name: units
+            value: { type: ":Number.int64", value: "2" }
+          - name: tags
+            value: { type: ":List", items: [{ type: ":Text", value: "b" }] }
+```
+
+---
+
 ## Test: remove verbs remove a List head, the parts of a root, an entry and a store
 
 `remove first from` shortens a List field, `remove @X(root)` removes the parts of one root, `remove @X(key)` one entry

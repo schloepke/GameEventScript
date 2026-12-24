@@ -1005,6 +1005,9 @@ from there [inside the field](#places-inside-a-field):
 | `remove first from P` | bounded List field | removes the first element |
 | `remove P` | entry, `@Name(root)` of a type with a part, or `@Name` | removes the entry, every part of the root, or every entry |
 
+`remove first` takes the List form only when `from` follows on the same line; otherwise `first` is an ordinary name, so
+`remove first` removes the entry of a binding `first`.
+
 An arithmetic verb on a whole number List applies to each element. A List index in a path counts from 1, as in a
 read. A path that names no entry of a store with a state, an external type marked read only
 ([Ownership](#ownership)), a field the record lacks, a computed field, a verb its

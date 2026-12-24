@@ -891,7 +891,8 @@ internal sealed partial class GesSyntaxParser
                 ParseVerbValue();
                 break;
             default:
-                if (IsWord("first") && IsNextSignificantWord("from"))
+                // `first` and `from` are read on one line; `first` alone, or before a line break, is the entry's binding.
+                if (IsWord("first") && _reader.Peek(1).IsWord("from"))
                 {
                     AdvanceKeyword();
                     ExpectWord("from");

@@ -77,6 +77,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Swift; they were added to them.
 - Swift: a constant key that starts with `@`, such as `map["@id"]`, gives `nothing` on a Map that has such a Text key, as specified and
   as in C# and for a key in a variable; it gave the entry.
+- `remove first` in a transaction removes the entry of a binding `first`, whatever the next line starts with; both compilers stopped
+  with an internal error. `first` belongs to the verb only when `from` follows on the same line (specs/Language.md#transactions).
 
 ## [0.7.0] — 2026-12-21
 

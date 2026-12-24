@@ -1038,7 +1038,8 @@
             try expectWord(verb == "raise" ? "least" : "most")
             try verbValue()
         default:
-            if current.isIdentifier("first") && peek(1).isIdentifier("from") {
+            // `first` and `from` are read on one line; `first` alone, or before a line break, is the entry's binding.
+            if current.isIdentifier("first") && tokens[index + 1].isIdentifier("from") {
                 advanceKeyword()
                 try expectWord("from")
             }

@@ -736,8 +736,11 @@ final class GesSyntaxBinder {
             try c.expectWord(verb == .raise ? "least" : "most")
             value = try verbOperand(&c)
         default:
-            verb = try c.matchWord("first") ? .removeFirst : .remove
-            if verb == .removeFirst { try c.expectWord("from") }
+            verb = c.isWord("first") && c.peekSignificant(1).isIdentifier("from") ? .removeFirst : .remove
+            if verb == .removeFirst {
+                try c.expectWord("first")
+                try c.expectWord("from")
+            }
             path = try verbOperand(&c)
         }
         return .verb(verb, path, value)

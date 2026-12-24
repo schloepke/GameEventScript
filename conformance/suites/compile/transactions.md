@@ -67,6 +67,50 @@ error:
 
 ---
 
+## Test: remove first without from names a binding
+
+`first` is an ordinary name when `from` does not follow on the same line, so an undeclared one is reported at its place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: remove-first-without-from
+sources:
+  - name: remove-first-without-from.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction {
+    remove first
+    set @Unit(1).hp to 3
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.unresolvedVariable
+  sourceName: remove-first-without-from.ges
+  line: 6
+  column: 12
+  endLine: 6
+  endColumn: 17
+```
+
+---
+
 ## Test: a transaction block cannot send messages
 
 Sends belong after the commit, never inside the block.

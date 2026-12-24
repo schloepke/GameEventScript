@@ -937,8 +937,9 @@ internal sealed partial class GesSyntaxBinder
                 break;
             default:
                 verb = GesVerbKind.Remove;
-                if (c.MatchWord("first"))
+                if (c.IsWord("first") && c.PeekSignificant(1).IsWord("from"))
                 {
+                    c.Advance();
                     c.ExpectWord("from");
                     verb = GesVerbKind.RemoveFirst;
                 }

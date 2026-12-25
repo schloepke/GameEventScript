@@ -295,6 +295,12 @@ types of native sources, and the load every type of the document's header. See
 [Loading stores](../../specs/HostRuntime.md#loading-stores)
 and [Printing stores](../../specs/HostRuntime.md#printing-stores).
 
+> **Since: Unreleased** — store document limits
+
+`printStores` throws a `GesDocumentError` instead of returning a document too large for this host to load. The builder's
+`withStoreDocumentLimits(_:)` and the property `storeDocumentLimits` set the
+[limits](../../specs/HostRuntime.md#store-document-limits); set them to `.default` before you load a text you did not write.
+
 Handle types from a schema can also live outside the scripts. Give the compiler
 the types with `GesProgramBuilder.withHandleTypes(_:)`, then register one
 source per type on the host builder:

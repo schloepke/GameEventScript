@@ -23,6 +23,22 @@ public sealed partial class GameEventScriptHost
         set => Storage.Limit = value;
     }
 
+    /// <summary>
+    /// Gets or sets how large a store document this host loads and prints (specs/HostRuntime.md#store-document-limits).
+    /// </summary>
+    /// <remarks>
+    /// A change applies from the next load or print on, also to the next print of a commit writer that makes it during its call.
+    /// Set <see cref="GesDocumentLimits.Default"/> before loading a text of a party you do not trust.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    public GesDocumentLimits StoreDocumentLimits
+    {
+        get => _storeDocumentLimits;
+        set => _storeDocumentLimits = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    private GesDocumentLimits _storeDocumentLimits = GesDocumentLimits.Stores;
+
     /// <summary>Gets the logical bytes all internal stores of this host hold now.</summary>
     public long StorageBytes => Storage.Bytes;
 

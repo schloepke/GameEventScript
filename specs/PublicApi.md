@@ -961,18 +961,19 @@ a host-provided file source, or from root handles through a versioned source; Ru
 | --- | --- | --- |
 | root | `sealed record GesStoreRoot(string Name, string Path)` | `struct GesStoreRoot` with `init(name:path:)` |
 | files | `interface IGesStoreFiles` with `string? Read(string root, string path)` | `protocol GesStoreFiles` with `read(root:path:) -> String?` |
-| read | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_:roots:files:dependencies:) throws`, throwing `GesStoreError` |
-| read several types | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:files:dependencies:) throws -> [GesStore]` |
+| read | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)` | `static func GesStore.read(_:roots:files:dependencies:limits:) throws`, throwing `GesStoreError` |
+| read several types | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:files:dependencies:limits:) throws -> [GesStore]` |
 | source root | `sealed record GesStoreSourceRoot(GesHandle Handle, string Path)` | `struct GesStoreSourceRoot` with `init(handle:path:)` |
 | source file | `readonly struct GesStoreFile` with `GesStoreFile(string? text, GesValue version = default)`, `Text`, `Version`, `static Missing` | `struct GesStoreFile` with `init(text:version:)`, `text`, `version`, `static missing` |
 | source | `interface IGesStoreSource` with `GesStoreFile Read(GesHandle root, string path)` | `protocol GesStoreSource` with `read(root:path:) throws -> GesStoreFile` |
-| read from handles | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_:roots:source:dependencies:) throws` |
-| read several types from handles | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:source:dependencies:) throws -> [GesStore]` |
-| read a state document *(Since: 0.7.0)* | `static GesValue GesStore.ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null)` | `static func GesStore.readState(_ type: GesHandleType, text: String, stores: [GesStore] = []) throws -> GesValue` |
+| read from handles | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)` | `static func GesStore.read(_:roots:source:dependencies:limits:) throws` |
+| read several types from handles | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:source:dependencies:limits:) throws -> [GesStore]` |
+| read a state document *(Since: 0.7.0)* | `static GesValue GesStore.ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null, GesDocumentLimits? limits = null)` | `static func GesStore.readState(_ type: GesHandleType, text: String, stores: [GesStore] = [], limits: GesDocumentLimits = .default) throws -> GesValue` |
 | store | `sealed class GesStore : IGesHandleResolver` with `Type`, `Sources`, `Entries`, `this[id]`, `Module(name)`, `Index(projection)`, `Contains(handle)` | `final class GesStore: GesHandleResolver` with `type`, `sources`, `entries`, `subscript(_:)`, `module(_:)`, `index(_:)`, `contains(_:)` |
 | create *(Since: 0.7.0)* | `static GesStore GesStore.Create(GesHandleType type, IEnumerable<(GesHandle Handle, GesValue State)> entries)` | `convenience init(_ type: GesHandleType, entries: [(handle: GesHandle, state: GesValue)]) throws` |
 | print *(Since: 0.7.0)* | `string Print(GesDocumentFormat? format = null)` | `func text(format: GesDocumentFormat = .init()) throws -> String` |
 | print several types *(Since: 0.7.0)* | `static string GesStore.Print(IReadOnlyList<GesStore> stores, GesDocumentFormat? format = null)` | `static func GesStore.text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String` |
+| limits *(Since: Unreleased)* | `sealed class GesDocumentLimits` with `MaxInputScalars`, `MaxItems` (`int`, `init`), `static Default` and `static Stores` | `struct GesDocumentLimits: Hashable, Sendable` with `init(maxInputScalars:maxItems:)`, `maxInputScalars`, `maxItems`, `static default` and `static stores` |
 | entry | `sealed class GesStoreEntry` with `Id`, `Handle`, `Value`, `Origin` | `struct GesStoreEntry` with `id`, `handle`, `value`, `origin` |
 | error | `GesStoreException` with `Diagnostics` and a constant per `store.*` code | `GesStoreError` with `diagnostics` and a static constant per code |
 | diagnostic | `sealed class GesStoreDiagnostic` with `Code`, `Message`, `Location`, `FieldPath`, `Other`, `Suggestion` | `struct GesStoreDiagnostic` with `code`, `message`, `location`, `fieldPath`, `other`, `suggestion` |
@@ -983,6 +984,9 @@ root names must be unique and dependencies must have distinct types other than t
 returns one store per type in the given order and reads only the [requested types](Documents.md#reading-a-store);
 a one-type overload reads exactly that type. A dependency is a store
 read before; its entries are the targets of handles and pinned references of its type.
+*Since: Unreleased —* the optional `limits` bound each file and each state document on its own; without them the
+[limits of every document](Documents.md#limits) hold. A new `GesDocumentLimits` starts with these, 0 or less is no limit, and
+`Stores` are the [defaults of a host](HostRuntime.md#store-document-limits). `Print` (Swift `text`) checks no limits.
 A file source returns null (Swift nil) for a file it does not have. `Origin` is a
 `GesSourceLocation` whose module name is the root name and whose source name is the
 root-relative path. Entries and module lists are sorted by id in [scalar order](Semantics/Determinism.md#text-order); an
@@ -1229,6 +1233,7 @@ reentrancy requirements of those callbacks.
 | `WithExternalTypeRegistry(registry)` | Selects the runtime external-constructor registry. |
 | `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: 0.7.0.* |
 | `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: 0.7.0.* |
+| `WithStoreDocumentLimits(limits)` | Sets the [store document limits](HostRuntime.md#store-document-limits) of the hosts it builds, `GesDocumentLimits.Stores` by default; null is an invalid argument. *Since: Unreleased.* |
 | `WithModelChecks(enabled = true)` | Makes the hosts it builds check [model answers](HostRuntime.md#model-answers) like Record answers instead of trusting them; off by default. *Since: 0.7.0.* |
 | `WithHandleCacheLimit(entries)` | Sets how many handle states the hosts it builds hold across handlers ([state cache](HostRuntime.md#state-cache)), 1024 by default; 0 holds none, a negative limit is an invalid argument. *Since: 0.7.0.* |
 | `WithConflictTextLimit(bytes)` | Sets the most UTF-8 bytes of one printed value of a [parked conflict](HostRuntime.md#parked-conflicts), 4096 by default; less than 1 is an invalid argument. *Since: 0.7.0.* |
@@ -1358,6 +1363,7 @@ pumps.
 | Member | Contract |
 | --- | --- |
 | `StorageLimit` | Gets or sets the storage limit in logical bytes; 0 or less means no limit. Lowering it keeps the stored entries. |
+| `StoreDocumentLimits` | Gets or sets the [limits](HostRuntime.md#store-document-limits) of the documents `LoadStores` and `PrintStores` take and give, for the next call; null is an invalid argument. *Since: Unreleased.* |
 | `StorageBytes` | The logical bytes the host's own storage holds now: all internal stores and the external types it stores with `WithHandleStorage`. |
 | `StorageBytesOf(typeName)` | The logical bytes of one store, named without `@`; 0 when no loaded Program declares the type. A null name is an invalid argument. |
 | `EntryBytesOf(typeName)` | The logical bytes of one entry of an internal store type with full lists, as the declaring Program carries it; 0 when no loaded Program declares an internal type of that name. A null name is an invalid argument. |
@@ -1365,7 +1371,7 @@ pumps.
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
 | `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
 | `LoadStores(document, types)` | [Loads](HostRuntime.md#loading-stores) the entries of the named types, without `@`, from a store document as one transaction and returns its `GesStoreLoadResult`; without `types`, every type of the header the host knows. Throws `GesStoreException` when the document cannot be read for the types, `ArgumentException` for a null or repeated name, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
-| `PrintStores(types, format)` | [Prints](HostRuntime.md#printing-stores) the entries of the named owned types, without `@`, as one store document that `LoadStores` reads back, with the layout options `format` (defaults when null); without `types`, the types of the host's own storage in code-point order of the names, so native sources and lease types only by name. Throws `ArgumentException` for a null or repeated name or a type the host does not own, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
+| `PrintStores(types, format)` | [Prints](HostRuntime.md#printing-stores) the entries of the named owned types, without `@`, as one store document that `LoadStores` reads back, with the layout options `format` (defaults when null); without `types`, the types of the host's own storage in code-point order of the names, so native sources and lease types only by name. Throws `ArgumentException` for a null or repeated name or a type the host does not own, `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused, and *since: Unreleased* `GesDocumentException` with `document.limitExceeded` for a document over the `StoreDocumentLimits` or the nesting limit. |
 
 `GesStoreSnapshot` is an immutable table of one store: `TypeName` (without `@`),
 `Bytes`, `FieldNames` (canonical field order, empty before the store's first write),
@@ -1909,7 +1915,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `WithCommitWriter` takes one writer for the types of `WithHandleStorage`; a second registration, the same object included,
   throws `ArgumentException` (Swift `GesApiError.invalidArgument`), and a builder without such a type accepts it. The commit is
   valid only during `Write`: afterwards its members and, in C#, the lists it gave throw `InvalidOperationException`; in Swift its
-  properties trap, `printStores` throws `GesApiError.invalidOperation`, and the arrays may be kept. During `Write`, and during the
+  properties trap, `printStores` throws `GesApiError.invalidOperation`, and the arrays may be kept. `PrintStores` of the commit throws the same
+  `GesDocumentException` (Swift `GesDocumentError`) as the host's for a document over its limits. During `Write`, and during the
   `Commit` of a native source, `ExecuteFrame`, `RunToCompletion`, `Start`, `Reset`, `LoadStores`, `PrintStores` and
   `SnapshotStores` of the host are refused like in its other callbacks.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes

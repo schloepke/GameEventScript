@@ -18,11 +18,12 @@ extension GameEventScriptHost {
     /// - Returns: The transaction's id and outcome.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice;
     ///   ``GesApiError/invalidOperation(_:)`` when the host is executing a callback, pumping, or has a paused script
-    ///   handler; ``GesStoreError`` when the document cannot be read for the types or its header does not name a requested
-    ///   type, in which case nothing was loaded.
+    ///   handler; ``GesStoreError`` when the document cannot be read for the types, for example because it exceeds
+    ///   ``storeDocumentLimits``, or its header does not name a requested type, in which case nothing was loaded.
     @discardableResult
     public func loadStores(_ document: String, types: [String]? = nil) throws -> GesStoreLoadResult {
-        let names = try loadedTypeNames(document, types)
+        let limits = storeDocumentLimits
+        let names = try loadedTypeNames(document, types, limits)
         try requireStoreAccess("load stores")
 
         // A type the host cannot replace rejects the whole load before the document is read.
@@ -51,22 +52,22 @@ extension GameEventScriptHost {
             }
         }
         let path = Self.loadedDocumentPath
-        var reading = GesStore.Reading(types: handleTypes, fetch: { _, file in file == path ? document : nil }, dependencies: [:], states: builder, missingRoots: true)
+        var reading = GesStore.Reading(types: handleTypes, fetch: { _, file in file == path ? document : nil }, dependencies: [:], limits: limits, states: builder, missingRoots: true)
         let read = try reading.run([GesStoreRoot(name: "", path: path)], nil)
         return try commitLoad(read, .none)
     }
 
     /// Reads store files as `ges document check --program` does: an internal type of a loaded Program is built by its
     /// record constructor, as ``loadStores(_:types:)`` builds it, and every other type as
-    /// ``GesStore/read(_:roots:files:dependencies:)`` reads it. The host's state stays unchanged.
-    /// - Throws: As ``GesStore/read(_:roots:files:dependencies:)``.
+    /// ``GesStore/read(_:roots:files:dependencies:limits:)`` reads it. The host's state stays unchanged.
+    /// - Throws: As ``GesStore/read(_:roots:files:dependencies:limits:)``.
     @_spi(Tool)
     public func readStores(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles) throws -> [GesStore] {
         var constructors: [String: (GesLinkedProgram, GesBindingSegment.Entry)] = [:]
         for type in types where type.isInternal {
             if let constructor = stateConstructor(type) { constructors[type.name] = constructor }
         }
-        return try GesStore.read(types, roots: roots, files: files, states: constructors.isEmpty ? nil : InternalStates(self, constructors))
+        return try GesStore.read(types, roots: roots, files: files, limits: .default, states: constructors.isEmpty ? nil : InternalStates(self, constructors))
     }
 
     /// The internal handle type that a loaded Program declares under the name, or nil.
@@ -78,8 +79,8 @@ extension GameEventScriptHost {
 
     // The requested names, or the types of the header the host knows; a header that cannot be read yields none, so that
     // reading reports its error. A requested type the readable header does not name is store.typeNotInHeader.
-    private func loadedTypeNames(_ document: String, _ types: [String]?) throws -> [String] {
-        let syntax = GesDocumentReader.readStore(document)
+    private func loadedTypeNames(_ document: String, _ types: [String]?, _ limits: GesDocumentLimits) throws -> [String] {
+        let syntax = GesDocumentReader.readStore(document, maximumInputScalars: limits.scalars, maximumItems: limits.items)
         let readable = syntax.isStore && syntax.diagnostic == nil
         guard let types else { return readable ? syntax.typeNames.filter { handleResolvers[$0] != nil } : [] }
         var seen = Set<[UInt8]>()

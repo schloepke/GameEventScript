@@ -17,7 +17,9 @@ extension GameEventScriptHost {
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice or a type the host does not own: an
     ///   unknown type, a cache, `@Transaction` or an internal type no loaded Program declares;
     ///   ``GesApiError/invalidOperation(_:)`` when the host is executing a callback, pumping, or has a paused script
-    ///   handler; a runtime error when a native source fails to list or resolve its entries.
+    ///   handler; ``GesDocumentError`` with `document.limitExceeded` when ``loadStores(_:types:)`` of this host could not read
+    ///   the document back because it exceeds ``storeDocumentLimits`` or nests too deep; a runtime error when a native source
+    ///   fails to list or resolve its entries. The host's state is unchanged.
     public func printStores(_ types: [String]? = nil, format: GesDocumentFormat = .init()) throws -> String {
         let names = try printedNames(types, staged: false)
         try requireStoreAccess("print stores")
@@ -49,6 +51,7 @@ extension GameEventScriptHost {
 
     // Prints committed stores, or with staged those of the host's own storage as the running transaction will leave them.
     private func printNamedStores(_ names: [String], _ format: GesDocumentFormat, staged: Bool) throws -> String {
+        let limits = storeDocumentLimits
         var writer = GesStoreDocumentWriter(typeNames: names, format)
         for name in names {
             guard let written = printedFields(name) else { throw GesApiError.invalidArgument("The host does not own the handle type @\(name).") }
@@ -60,7 +63,7 @@ extension GameEventScriptHost {
             writer.begin(store, written: written, state: state, names: type.names)
             try writeEntries(store, to: &writer, staged: staged)
         }
-        return writer.finish()
+        return try writer.finish(limits)
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its

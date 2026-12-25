@@ -97,6 +97,9 @@ final class GesStorage {
     @exclusivity(unchecked) private var key: GesIdempotencyKey?
     // The limit in logical bytes; 0 or less is no limit.
     @exclusivity(unchecked) var limit: Int64 = 0
+
+    /// How large a store document the host loads and prints.
+    var documentLimits = GesDocumentLimits.stores
     @exclusivity(unchecked) private(set) var bytes: Int64 = 0
     private(set) var droppedWrites: Int64 = 0
     @exclusivity(unchecked) private(set) var inBlock = false

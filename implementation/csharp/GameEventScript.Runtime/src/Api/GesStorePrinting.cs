@@ -19,7 +19,7 @@ public sealed partial class GesStore
     /// <summary>
     /// Creates a store of a handle type from its entries (specs/Documents.md#creating-and-printing-stores), as a native source or a database holds
     /// them: each a handle and its state, checked against the state schema like a resolver's answer. The store holds the entries as
-    /// <see cref="Read(GesHandleType, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore})"/> would read them and prints
+    /// <see cref="Read(GesHandleType, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore}, GesDocumentLimits)"/> would read them and prints
     /// them with <see cref="Print(GesDocumentFormat)"/> without a host.
     /// </summary>
     /// <param name="type">The handle type, which has a state and is not internal.</param>
@@ -76,7 +76,7 @@ public sealed partial class GesStore
     /// default or computed fields, nested records as Maps.
     /// </summary>
     /// <param name="format">The layout options; the defaults when <see langword="null"/>.</param>
-    /// <returns>The store document, which <see cref="Read(GesHandleType, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore})"/> reads back to the same entries.</returns>
+    /// <returns>The store document, which <see cref="Read(GesHandleType, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore}, GesDocumentLimits)"/> reads back to the same entries.</returns>
     /// <exception cref="InvalidOperationException">The store is a network cache.</exception>
     public string Print(GesDocumentFormat? format = null)
     {

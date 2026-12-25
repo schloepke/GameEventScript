@@ -14,6 +14,14 @@ extension GameEventScriptHost {
         set { storage.limit = newValue }
     }
 
+    /// How large a store document this host loads and prints (specs/HostRuntime.md#store-document-limits). A change applies from
+    /// the next load or print on, also to the next print of a commit writer that makes it during its call. Set
+    /// ``GesDocumentLimits/default`` before loading a text of a party you do not trust.
+    public var storeDocumentLimits: GesDocumentLimits {
+        get { storage.documentLimits }
+        set { storage.documentLimits = newValue }
+    }
+
     /// The logical bytes all internal stores of this host hold now.
     public var storageBytes: Int64 { storage.bytes }
 

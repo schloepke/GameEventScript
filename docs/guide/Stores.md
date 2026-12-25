@@ -101,7 +101,8 @@ When the block ends, each changed entry passes through its record's constructor,
 transactions, 64 by default. The table of reasons is in [transactions](../../specs/Language.md#transactions).
 
 The host may set a *storage limit* in logical bytes. A commit that would grow the stores beyond it is rejected with
-`#storageLimit`; a commit that frees bytes always passes.
+`#storageLimit`; a commit that frees bytes always passes. The *store document limits* are something else: they bound the
+documents a host [loads and prints](#load-print-and-inspect-stores).
 
 ## React to changes
 
@@ -226,6 +227,11 @@ types as they will be, ready for a file. A writer that throws rejects the transa
 changed. It promises that way that it kept nothing; one that cannot tell throws a fatal error, after which the host must not
 be used any further. [Commit writer](../../specs/HostRuntime.md#commit-writer) has the details, for example why a writer of several
 files writes them beside their targets first and renames them last.
+
+`commit.PrintStores` never returns a document the host could not load. When a type has grown over the
+[store document limits](#load-print-and-inspect-stores), it throws; a writer that lets the error pass rejects the transaction with
+`#sourceFailed`, so what is on disk stays loadable. Name the types of each file and give a type that grows a file of its own:
+without names the document also holds the internal stores, whose growth can so refuse a later commit that never touched them.
 
 One block writes the types of one source only: the host's own storage, internal stores included, counts as one source,
 and each native source as another. A block that writes more is rejected with `#severalSources`. Work that spans
@@ -352,6 +358,19 @@ name, also those of a native source. Entries no host owns print the same way thr
 `StorageBytes`, `StorageLimit` and `LastTransactionId` report the rest ([host storage](../../specs/PublicApi.md#host-storage)).
 `Reset()` empties the host's stores and transaction log; `Reset(keepStorage: true)` keeps them
 ([host reset](../../specs/HostRuntime.md#host-reset)).
+
+> **Since: Unreleased** — store document limits
+
+A document may have about 16 million characters and a million items, that is entries, fields and list elements, and
+`PrintStores` throws a `GesDocumentException` (`GesDocumentError`) with `document.limitExceeded` instead of printing one the
+host could not load again. Nothing is lost then: raise the limits, or print fewer types at a time, since each document has
+them for itself. The host property `StoreDocumentLimits` (Swift `storeDocumentLimits`) takes a new `GesDocumentLimits` at any
+time, so a server can raise them while it runs; `WithStoreDocumentLimits(limits)` of the builder sets them from the start.
+
+A small text can hold many items, and reading a million of them takes gigabytes of memory. So lower the limits before a host loads
+a text you did not write, such as the save file of a player: `host.StoreDocumentLimits = GesDocumentLimits.Default` allows what
+any other document may have. Reads without a host, `GesStore.Read`, start with those and take `limits` as an argument. The
+[specification](../../specs/HostRuntime.md#store-document-limits) has the exact numbers and rules.
 
 Both CLIs check a store document against the internal types of a Program:
 

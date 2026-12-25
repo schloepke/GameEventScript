@@ -289,7 +289,7 @@ enum SchemaApiObservations {
     // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
     // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static func stores(_ set: GesSchemaSet, _ input: Input) throws -> [String: Any] {
-        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create", "format", "state"])
+        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create", "format", "state", "limits"])
         let format = try input["format"].flatMap { $0 == .null ? nil : try DocumentApiObservations.format($0) } ?? GesDocumentFormat()
         let read: [[GesStore]]
         do {
@@ -302,7 +302,7 @@ enum SchemaApiObservations {
         // A state document read alone against every store read.
         if let state = input["state"], state != .null {
             do {
-                let value = try GesStore.readState(try set.handleType(try state.text("type")), text: try state.text("text"), stores: read.flatMap { $0 })
+                let value = try GesStore.readState(try set.handleType(try state.text("type")), text: try state.text("text"), stores: read.flatMap { $0 }, limits: try documentLimits(input["limits"]) ?? .default)
                 return ["state": try RuntimeValues.encode(value)]
             } catch let error as GesStoreError {
                 return ["errors": error.diagnostics.map(storeError)]
@@ -336,11 +336,21 @@ enum SchemaApiObservations {
     // Reads the stores of a store input in order, each with every earlier one as a dependency; the first failure throws.
     static func readStores(_ set: GesSchemaSet, _ input: Input) throws -> [GesStore] { try readGroups(set, input).flatMap { $0 } }
 
+    // The limits of store documents, or nil where the request leaves them out; an absent member is that of every document.
+    static func documentLimits(_ input: Input?) throws -> GesDocumentLimits? {
+        guard let input, input != .null else { return nil }
+        try Validation.fields(input, ["scalars", "items"])
+        let limits = [try input.required("scalars"), try input.required("items")]
+        try Validation.require(limits.allSatisfy { $0 == .null || $0.integerValue != nil })
+        return GesDocumentLimits(maxInputScalars: limits[0].integerValue, maxItems: limits[1].integerValue)
+    }
+
     // Reads the stores of a store input in order, each read with one or several types; the first failure throws.
     private static func readGroups(_ set: GesSchemaSet, _ input: Input) throws -> [[GesStore]] {
         let table = try input.values("files").map { file in
             StoreFile(root: try file.text("root"), path: try file.text("path"), text: try file.text("text"), version: try optionalInt64(file["version"]))
         }
+        let limits = try documentLimits(input["limits"]) ?? .default
         let files = StoreFiles(files: table)
         let source = StoreSource(files: table, latest: try optionalInt64(input["latest"]))
         var read: [[GesStore]] = []
@@ -350,10 +360,10 @@ enum SchemaApiObservations {
             let group: [GesStore]
             if let sources = store["sources"]?.arrayValue {
                 let roots = try sources.map { GesStoreSourceRoot(handle: try GesHandle(parsing: try $0.text("handle")), path: try $0.text("path")) }
-                group = try GesStore.read(types, roots: roots, source: source, dependencies: known)
+                group = try GesStore.read(types, roots: roots, source: source, dependencies: known, limits: limits)
             } else {
                 let roots = try store.values("roots").map { GesStoreRoot(name: try $0.text("name"), path: try $0.text("path")) }
-                group = try GesStore.read(types, roots: roots, files: files, dependencies: known)
+                group = try GesStore.read(types, roots: roots, files: files, dependencies: known, limits: limits)
             }
             read.append(group)
             known.append(contentsOf: group)

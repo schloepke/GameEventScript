@@ -25,10 +25,21 @@ struct GesStoreDocumentWriter {
     // Whether the entries of the current section have begun.
     private var opened = false
 
+    // The nesting of the deepest value that is no part of a short line. A reader counts the entry's Map, at most two levels for each
+    // level of a value (`:Record("Name", [...])`) and two more for a leaf in its explicit form: 63 of its 64 levels for a value of
+    // 30. Each level takes an opening and a closing character, so an entry on a line of up to 127 never has more than 63 either.
+    private var deepest: Int64 = 0
+    private static let surelyReadDepth = 30
+    private let isWide: Bool
+
+    // Debug builds read texts up to this length again to check the bounds; longer ones would slow each commit too much.
+    private static let checkedLength = 16_384
+
     init(typeNames: [String], _ format: GesDocumentFormat) {
         self.format = format
         sections = typeNames.count > 1
         level = sections ? 1 : 0
+        isWide = format.lineWidth > 127
         if !typeNames.isEmpty { output += ":Store(" + typeNames.map { "@" + $0 }.joined(separator: ", ") + ")\n" }
     }
 
@@ -63,17 +74,48 @@ struct GesStoreDocumentWriter {
             let fits = inline(fields)
             output.endMeasuring(keep: fits)
             if fits {
+                if isWide { deepen(fields) }
                 output.literal("\n")
                 return
             }
         }
+        deepen(fields)
         block(fields)
         output.literal("\n")
     }
 
+    // The printed text, whose size nothing checks.
     mutating func finish() -> String {
         end()
         return output.text
+    }
+
+    // The printed text, which the store reader takes with these limits (specs/HostRuntime.md#store-document-limits): cheap upper
+    // bounds say when it surely does, and otherwise the reader itself decides. Throws its limit error.
+    mutating func finish(_ limits: GesDocumentLimits) throws(GesDocumentError) -> String {
+        let text = finish()
+        if surelyReads(limits) {
+            assert(output.count > Self.checkedLength || Self.refusal(text, limits) == nil, "The bounds let a store document through that the reader refuses.")
+            return text
+        }
+        guard let (syntax, refusal) = Self.refusal(text, limits) else { return text }
+        let (line, column) = GesDocumentSyntax.location(syntax.bytes, refusal.start)
+        throw GesDocumentError(code: refusal.code, line: line, column: column, limitName: refusal.limitName, limit: refusal.limitValue)
+    }
+
+    // The limit that keeps the reader from taking the text. Its other errors are no matter of size.
+    private static func refusal(_ text: String, _ limits: GesDocumentLimits) -> (GesStoreSyntax, GesDocumentDiagnostic)? {
+        let syntax = GesDocumentReader.readStore(text, maximumInputScalars: limits.scalars, maximumItems: limits.items)
+        guard let diagnostic = syntax.diagnostic, diagnostic.limitName != nil else { return nil }
+        return (syntax, diagnostic)
+    }
+
+    // A text has no more scalars than bytes and no more items than characters, so a text within both limits by its length alone
+    // needs no look at it.
+    private func surelyReads(_ limits: GesDocumentLimits) -> Bool {
+        if deepest > Self.surelyReadDepth { return false }
+        if output.count > limits.scalars && output.scalars(from: 0) > limits.scalars { return false }
+        return output.count <= limits.items || output.itemBound(blocks: format.blocks) <= limits.items
     }
 
     private mutating func end() {
@@ -98,6 +140,10 @@ struct GesStoreDocumentWriter {
         }
         output.literal(first ? "[:]" : "]")
         return output.fits()
+    }
+
+    private mutating func deepen(_ fields: [GesValue]) {
+        for column in columns { deepest = max(deepest, fields[column.field].nestingDepth) }
     }
 
     private mutating func block(_ fields: [GesValue]) {

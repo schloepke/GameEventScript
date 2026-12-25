@@ -5,7 +5,7 @@ import re
 
 from core.corpus import InvalidDocument, closed
 from checks import change_checks, lease_checks, runtime_checks, schema_api_checks
-from checks.lifecycle_checks import duration
+from checks.lifecycle_checks import document_limits, duration
 
 KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot'}
 ANSWERS = ('document', 'record', 'model', 'missing', 'notVisible', 'unchanged', 'fail', 'pending', 'stalled')
@@ -135,7 +135,7 @@ def prepare(case):
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
     closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'views', 'held', 'access', 'sources', 'storage',
                  'streams', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes',
-                 'listeners', 'leases', 'commitWriter'}, 'handle setup')
+                 'listeners', 'leases', 'commitWriter', 'storeDocumentLimits'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
@@ -202,12 +202,13 @@ def prepare(case):
     writer = raw.get('commitWriter')
     if 'commitWriter' in raw and (not isinstance(writer, list) or not writer or any(mode not in COMMIT_WRITES for mode in writer)):
         raise InvalidDocument('commitWriter is a non-empty list of write and fail')
+    limits = document_limits(raw['storeDocumentLimits']) if 'storeDocumentLimits' in raw else None
     leases = lease_setup(raw['leases']) if 'leases' in raw else None
     if leases is not None and leases['type'] in set(sources) | set(storage) | set(caches) | set(routes) | set(validators) | set(participants):
         raise InvalidDocument('The leases are the only source of their type and decide its requests')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or storage or streams or validators or participants or routes or listeners or leases or writer
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or storage or streams or validators or participants or routes or listeners or leases or writer or limits
                                        or 'changeTimeoutMicroseconds' in raw or 'compensationWindowMicroseconds' in raw):
-        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources, storage or streams and decide or route change requests, listen to stores or write commits')
+        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources, storage or streams and decide or route change requests, listen to stores, write commits or limit store documents')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
         resolved_refs(expected, refs)
@@ -219,7 +220,7 @@ def prepare(case):
             'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'views': views, 'held': list(held),
             'access': dict(access), 'sources': sources, 'storage': storage, 'streams': streams, 'validators': validators, 'participants': participants,
             'changeTimeoutMicroseconds': timeout, 'compensationWindowMicroseconds': window, 'routes': routes,
-            'listeners': dict(listeners), 'leases': leases, 'commitWriter': writer}
+            'listeners': dict(listeners), 'leases': leases, 'commitWriter': writer, 'storeDocumentLimits': limits}
 
 
 def outcome(raw, refs, index, expectation):

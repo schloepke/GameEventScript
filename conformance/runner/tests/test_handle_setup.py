@@ -27,7 +27,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners', 'leases', 'commitWriter'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners', 'leases', 'commitWriter', 'storeDocumentLimits'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -91,6 +91,16 @@ class HandleSetupTests(unittest.TestCase):
             case_request(case, None)
         case.metadata['requires'] = {'optional': ['commit-writer']}
         self.assertEqual(['commit-writer'], case_request(case, None)['requires']['optional'])
+
+    def test_store_document_limits(self):
+        self.assertIsNone(handle_setup.prepare(self.script)['storeDocumentLimits'])
+        for limits in ({}, {'scalars': 60}, {'scalars': 0, 'items': -1}):
+            normalized = handle_setup.prepare(self.with_setup(self.script, storeDocumentLimits=limits))['storeDocumentLimits']
+            self.assertEqual({'scalars': limits.get('scalars'), 'items': limits.get('items')}, normalized)
+        for case, limits in ((self.script, None), (self.script, 60), (self.script, {'scalars': '60'}), (self.script, {'items': True}), (self.script, {'items': 2**31}),
+                             (self.script, {'depth': 4}), (self.compile, {'scalars': 60})):
+            with self.subTest(limits=limits), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(case, storeDocumentLimits=limits))
 
     def test_host_leases(self):
         leases = {'type': 'TargetLease', 'policy': [{'grant': ':Record("Editor", [])'}]}

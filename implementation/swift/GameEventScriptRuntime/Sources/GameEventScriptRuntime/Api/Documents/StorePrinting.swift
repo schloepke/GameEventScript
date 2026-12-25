@@ -9,7 +9,7 @@ extension GesStore {
 
     /// Creates a store of a handle type from its entries (specs/Documents.md#creating-and-printing-stores), as a native
     /// source or a database holds them: each a handle and its state, checked against the state schema like a resolver's
-    /// answer. The store holds the entries as `read(_:roots:files:dependencies:)` would read them
+    /// answer. The store holds the entries as `read(_:roots:files:dependencies:limits:)` would read them
     /// and prints them with ``text(format:)`` without a host: entries sorted by id with their states, defaults applied,
     /// their handles without version, or with the content hash of their state for a type `versioned by hash(#ges)`, and an
     /// origin without root, path or position.
@@ -47,7 +47,7 @@ extension GesStore {
 
     /// Prints the store as a store document of its type (specs/HostRuntime.md#printing-stores), exactly as a host that owns
     /// the entries prints them with ``GameEventScriptHost/printStores(_:format:)``: entries in key order, without fields equal to
-    /// their default or computed fields, nested records as Maps. `read(_:roots:files:dependencies:)`
+    /// their default or computed fields, nested records as Maps. `read(_:roots:files:dependencies:limits:)`
     /// reads the document back to the same entries.
     ///
     /// - Parameter format: The layout options.

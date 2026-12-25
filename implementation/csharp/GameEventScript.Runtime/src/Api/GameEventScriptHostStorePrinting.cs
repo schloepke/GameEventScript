@@ -31,6 +31,10 @@ public sealed partial class GameEventScriptHost
     /// <exception cref="InvalidOperationException">
     /// The host is executing a callback, pumping, or has a paused script handler.
     /// </exception>
+    /// <exception cref="GesDocumentException">
+    /// <see cref="LoadStores"/> of this host could not read the document back: it exceeds <see cref="StoreDocumentLimits"/> or
+    /// nests too deep (<c>document.limitExceeded</c>). The host's state is unchanged.
+    /// </exception>
     public string PrintStores(IReadOnlyList<string>? types = null, GesDocumentFormat? format = null)
     {
         var names = PrintedNames(types, staged: false);
@@ -78,6 +82,7 @@ public sealed partial class GameEventScriptHost
     // Prints committed stores, or with staged those of the host's own storage as the running transaction will leave them.
     private string PrintNamedStores(List<string> names, GesDocumentFormat? format, bool staged)
     {
+        var limits = StoreDocumentLimits;
         var writer = new GesStoreDocumentWriter(names, format ?? new GesDocumentFormat());
         foreach (var name in names)
         {
@@ -91,7 +96,7 @@ public sealed partial class GameEventScriptHost
             WriteEntries(store, writer, staged);
         }
 
-        return writer.Finish();
+        return writer.Finish(limits);
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its

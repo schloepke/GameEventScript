@@ -93,10 +93,20 @@ class HostActionTests(unittest.TestCase):
         for broken in ({'printStores': 'host'}, {'printStores': {'types': ['Unit', 'Unit']}}, {'printStores': {'extra': 1}}, {'printStores': {'blocks': False}},
                        {'printStores': {'committed': False}}, {'printStores': {'committed': True, 'types': ['Unit']}},
                        {'loadStores': {'printed': True, 'blocks': True}},
-                       {'printStores': {}, 'expectError': {'phase': 'store', 'code': 'store.typeNotInHeader'}},
+                       {'printStores': {}, 'expectError': {'phase': 'link', 'code': 'link.test'}},
                        {'loadStores': {'printed': False}}, {'loadStores': {'printed': True, 'document': 'x'}}):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([broken], {'main'}, [], set())
+        refused = {'printStores': {}, 'expectError': {'phase': 'store', 'code': 'document.limitExceeded', 'line': 1, 'column': 1}}
+        self.assertEqual([{'operation': 'printStores', 'target': {}}], actions([refused], {'main'}, [], set()))
+
+    def test_store_document_limits_are_optional_integers(self):
+        for target in ({}, {'scalars': 60}, {'scalars': 0, 'items': -1}):
+            self.assertEqual([{'operation': 'setStoreDocumentLimits', 'target': {'scalars': target.get('scalars'), 'items': target.get('items')}}],
+                             actions([{'setStoreDocumentLimits': target, 'expectResult': True}], {'main'}, [], set()))
+        for broken in ('60', {'scalars': '60'}, {'items': True}, {'items': 2**31}, {'depth': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'setStoreDocumentLimits': broken}], {'main'}, [], set())
 
     def test_wants_message_and_handler_revision_take_a_message_and_the_host(self):
         raw = [{'wantsMessage': {'name': 'Sensed', 'tags': ['#radar', 'sonar']}, 'expectResult': True},

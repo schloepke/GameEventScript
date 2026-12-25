@@ -167,6 +167,11 @@ final class HostScenario {
                     results.append(["result": try handles?.accept(host, action.required("target")) ?? false, "errors": [Any]()])
                     continue
                 }
+                if operation == "setStoreDocumentLimits" {
+                    host.storeDocumentLimits = try SchemaApiObservations.documentLimits(action.required("target"))!
+                    results.append(["result": true, "errors": [Any]()])
+                    continue
+                }
                 if operation == "loadStores" {
                     results.append(["result": try loadStores(action.required("target")), "errors": [Any]()])
                     continue
@@ -228,6 +233,9 @@ final class HostScenario {
                 results.append(["result": NSNull(), "errors": error.diagnostics.map(CompilerObservations.diagnostic)])
             } catch let error as GesStoreError {
                 results.append(["result": NSNull(), "errors": error.diagnostics.map(HostScenario.storeDiagnostic)])
+            } catch let error as GesDocumentError {
+                // A print that the host could not load.
+                results.append(["result": NSNull(), "errors": [["phase": "store", "code": error.code, "line": error.line, "column": error.column] as [String: Any]]])
             }
         }
         actionResults[group]["results"] = results

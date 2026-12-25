@@ -403,6 +403,10 @@ line 1, column 1 for the input length, the container or item that exceeds the
 bound for nesting and items, and the `:` of the List form whose materialization
 exceeds the Range total. No additional limits apply.
 
+*Since: Unreleased —* the input scalars and items are defaults that a reader of [store files](#stores) can change with
+`GesDocumentLimits`, a host for the [documents it loads and prints](HostRuntime.md#store-document-limits); the error then carries the limit that applied.
+Nesting and the Range total stay fixed.
+
 > **Since: Unreleased** — the kind of a text that is too long
 
 A text of any length is a [store file](#stores) exactly when it begins with a `:Store` header, after an optional byte order
@@ -827,7 +831,8 @@ Errors of all types of a read share this order and fail the whole read.
 | `store.invalidPin` | a pinned reference to a type without content hashes or without a known store | the `@` |
 | `store.dependencyCycle` | pinned references form a cycle | the `@` of the reference that closes it, first in reading order |
 
-Each file stays within the document [limits](#limits) on its own. A store has no
+Each file stays within the document [limits](#limits) on its own, or within those the reader is given, which hold for a state
+document it imports as well. A store has no
 further limits; the host decides which files it passes.
 
 An [internal type](Language.md#internal-stores) has no state schema; a host reads it

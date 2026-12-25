@@ -44,10 +44,11 @@ struct AdapterHandles {
             store,
             [
                 "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "views", "held", "access", "sources", "storage", "streams", "validators", "participants",
-                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners", "leases", "commitWriter",
+                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners", "leases", "commitWriter", "storeDocumentLimits",
             ]
         )
         try AdapterChanges.validate(store)
+        _ = try SchemaApiObservations.documentLimits(store["storeDocumentLimits"])
         guard let listeners = try store.required("listeners").objectValue,
             listeners.allSatisfy({ item in item.value.arrayValue.map { !$0.isEmpty && $0.allSatisfy { ["record", "fail"].contains($0.stringValue) } } ?? false })
         else {
@@ -163,6 +164,7 @@ struct AdapterHandles {
         for item in try store.required("listeners").objectValue ?? [] {
             for mode in item.value.arrayValue ?? [] { try builder.withStoreListener(RecordingListener(records, fail: mode.stringValue == "fail"), for: item.key) }
         }
+        if let limits = try SchemaApiObservations.documentLimits(store["storeDocumentLimits"]) { builder.withStoreDocumentLimits(limits) }
         let writes = try store.required("commitWriter")
         if writes != .null { try builder.withCommitWriter(RecordingWriter(records, fails: try Validation.strings(writes).map { $0 == "fail" })) }
     }

@@ -348,14 +348,15 @@ public sealed partial class GesStore : IGesHandleResolver
     /// <param name="roots">The roots, read in this order.</param>
     /// <param name="files">The source of every file's text.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
+    /// <param name="limits">The limits of each file; <see cref="GesDocumentLimits.Default"/> when <see langword="null"/>.</param>
     /// <returns>The store.</returns>
-    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a root or a dependency is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/> and <paramref name="limits"/>, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The type has no state, two roots share a name, or two stores share a type.</exception>
     /// <exception cref="GesStoreException">The store has errors; the exception lists every one.</exception>
-    public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
+    public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
-        return Read([type], roots, files, dependencies)[0];
+        return Read([type], roots, files, dependencies, limits)[0];
     }
 
     /// <summary>
@@ -366,17 +367,18 @@ public sealed partial class GesStore : IGesHandleResolver
     /// <param name="roots">The roots, read in this order.</param>
     /// <param name="files">The source of every file's text.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
+    /// <param name="limits">The limits of each file; <see cref="GesDocumentLimits.Default"/> when <see langword="null"/>.</param>
     /// <returns>The stores, one per type in the order of <paramref name="types"/>.</returns>
-    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/> and <paramref name="limits"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// No type is given, a type has no state, two types share a name, two roots share a name, or two stores share a type.
     /// </exception>
     /// <exception cref="GesStoreException">The stores have errors; the exception lists every one.</exception>
-    public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
-        => Read(types, roots, files, dependencies, null);
+    public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)
+        => Read(types, roots, files, dependencies, limits, null);
 
     // Reads named roots; internal types are allowed only with the host's builder of their states.
-    internal static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies, GesInternalStates? states)
+    internal static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies, GesDocumentLimits? limits, GesInternalStates? states)
     {
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (files is null) throw new ArgumentNullException(nameof(files));
@@ -390,7 +392,7 @@ public sealed partial class GesStore : IGesHandleResolver
             if (!names.Add(root.Name)) throw new ArgumentException($"Two roots are named '{root.Name}'.", nameof(roots));
         }
 
-        return new Reading(read, files.Read, others, states).Run(roots, null);
+        return new Reading(read, files.Read, others, limits, states).Run(roots, null);
     }
 
     /// <summary>
@@ -401,8 +403,9 @@ public sealed partial class GesStore : IGesHandleResolver
     /// <param name="roots">The roots, read in this order; a root without a version is pinned by the version of its first answer.</param>
     /// <param name="source">The source of every file.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
+    /// <param name="limits">The limits of each file; <see cref="GesDocumentLimits.Default"/> when <see langword="null"/>.</param>
     /// <returns>The store, whose <see cref="Sources"/> are the root handles with the versions they were read at.</returns>
-    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a root or a dependency is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/> and <paramref name="limits"/>, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The type has no state, a root handle carries a part, two roots have equal handles, or two stores share a type.
     /// </exception>
@@ -411,23 +414,24 @@ public sealed partial class GesStore : IGesHandleResolver
     /// (<c>runtime.handleVersionMismatch</c>).
     /// </exception>
     /// <exception cref="GesStoreException">The store has errors; the exception lists every one.</exception>
-    public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)
+    public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
-        return Read([type], roots, source, dependencies)[0];
+        return Read([type], roots, source, dependencies, limits)[0];
     }
 
     /// <summary>
     /// Reads the stores of several handle types from versioned sources (specs/Documents.md#reading-from-handles), as
-    /// <see cref="Read(IReadOnlyList{GesHandleType}, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore})"/> reads them from
+    /// <see cref="Read(IReadOnlyList{GesHandleType}, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore}, GesDocumentLimits)"/> reads them from
     /// named roots.
     /// </summary>
     /// <param name="types">The handle types, each with a state, with distinct names.</param>
     /// <param name="roots">The roots, read in this order; a root without a version is pinned by the version of its first answer.</param>
     /// <param name="source">The source of every file.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
+    /// <param name="limits">The limits of each file; <see cref="GesDocumentLimits.Default"/> when <see langword="null"/>.</param>
     /// <returns>The stores, one per type in the order of <paramref name="types"/>, whose <see cref="Sources"/> are the root handles with the versions they were read at.</returns>
-    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/> and <paramref name="limits"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// No type is given, a type has no state, two types share a name, a root handle carries a part, two roots have equal handles, or
     /// two stores share a type.
@@ -437,7 +441,7 @@ public sealed partial class GesStore : IGesHandleResolver
     /// (<c>runtime.handleVersionMismatch</c>).
     /// </exception>
     /// <exception cref="GesStoreException">The stores have errors; the exception lists every one.</exception>
-    public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)
+    public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null, GesDocumentLimits? limits = null)
     {
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (source is null) throw new ArgumentNullException(nameof(source));
@@ -454,7 +458,7 @@ public sealed partial class GesStore : IGesHandleResolver
             names[index] = new GesStoreRoot(root.Handle.ToString(), root.Path);
         }
 
-        return new Reading(read, sources.Read, others).Run(names, sources);
+        return new Reading(read, sources.Read, others, limits).Run(names, sources);
     }
 
     /// <summary>
@@ -465,16 +469,17 @@ public sealed partial class GesStore : IGesHandleResolver
     /// <param name="type">The handle type, which has a state and is not internal.</param>
     /// <param name="text">The document text.</param>
     /// <param name="stores">The stores whose entries the document may name or pin, of distinct types; none when <see langword="null"/>.</param>
+    /// <param name="limits">The limits of the document; <see cref="GesDocumentLimits.Default"/> when <see langword="null"/>.</param>
     /// <returns>The state, its references read as handles of the named entries.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="text"/> or a store is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The type has no state or is internal, or two stores share a type.</exception>
     /// <exception cref="GesStoreException">The document has errors; the exception lists every one, without root or path.</exception>
-    public static GesValue ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null)
+    public static GesValue ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null, GesDocumentLimits? limits = null)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
         if (text is null) throw new ArgumentNullException(nameof(text));
         Types([type]);
-        return new Reading([], static (_, _) => null, Dependencies([], stores)).RunState(type, text);
+        return new Reading([], static (_, _) => null, Dependencies([], stores), limits).RunState(type, text);
     }
 
     /// <summary>Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.</summary>
@@ -852,11 +857,15 @@ public sealed partial class GesStore : IGesHandleResolver
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.LoadStores).
         private readonly GesInternalStates? _states;
 
+        // The limits of each store file and state document.
+        private readonly GesDocumentLimits _limits;
+
         // A host snapshot may hold parts whose root a transaction removed (GameEventScriptHost.LoadStores).
         private readonly bool _missingRoots;
 
-        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies, GesInternalStates? states = null, bool missingRoots = false)
+        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies, GesDocumentLimits? limits, GesInternalStates? states = null, bool missingRoots = false)
         {
+            _limits = limits ?? GesDocumentLimits.Default;
             _states = states;
             _missingRoots = missingRoots;
             _types = types;
@@ -925,9 +934,9 @@ public sealed partial class GesStore : IGesHandleResolver
         {
             var owner = new TypeReading(type);
             var file = AddFile("", "", text);
-            var syntax = GesDocumentReader.Read(text, references: true, names: true);
+            var syntax = GesDocumentReader.Read(text, references: true, names: true, _limits.Scalars, _limits.Items);
             Pending? pending = null;
-            if (GesDocumentReader.ReadStore(text).IsStore) Report(file, -1, GesStoreException.ImportKind, "The document is a store file, not a state document.");
+            if (GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items).IsStore) Report(file, -1, GesStoreException.ImportKind, "The document is a store file, not a state document.");
             else if (syntax.Diagnostic is { } diagnostic) ReportDocument(file, diagnostic);
             else if (syntax.Schema != GesDocumentSchemaSyntax.Type) Report(file, -1, GesStoreException.ImportKind, "The document names no state type in a :Schema header.");
             else if (syntax.SchemaName != type.StateName)
@@ -1055,7 +1064,7 @@ public sealed partial class GesStore : IGesHandleResolver
             }
 
             var file = AddFile(root, path, text);
-            var syntax = GesDocumentReader.ReadStore(text);
+            var syntax = GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items);
             if (!syntax.IsStore)
             {
                 if (importer is null) Report(file, syntax.HeaderOffset, GesStoreException.ImportKind, $"'{path}' is no store file.");
@@ -1105,8 +1114,8 @@ public sealed partial class GesStore : IGesHandleResolver
                 return;
             }
 
-            var syntax = GesDocumentReader.Read(text, references: true, names: true);
-            if (GesDocumentReader.ReadStore(text).IsStore)
+            var syntax = GesDocumentReader.Read(text, references: true, names: true, _limits.Scalars, _limits.Items);
+            if (GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items).IsStore)
             {
                 Report(file, item.PathOffset, GesStoreException.ImportKind, $"'{path}' is a store file, not a state document.");
                 return;

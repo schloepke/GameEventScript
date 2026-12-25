@@ -327,11 +327,12 @@ public final class GesStore: GesHandleResolver {
     ///   - roots: The roots, read in this order.
     ///   - files: The source of every file's text.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
+    ///   - limits: The limits of each file.
     /// - Returns: The store.
     /// - Throws: `GesApiError.invalidArgument` when the type has no state, two roots share a name, or two stores share a
     ///   type; `GesStoreError` listing every error when the store has errors.
-    public static func read(_ type: GesHandleType, roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = []) throws -> GesStore {
-        try read([type], roots: roots, files: files, dependencies: dependencies)[0]
+    public static func read(_ type: GesHandleType, roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = [], limits: GesDocumentLimits = .default) throws -> GesStore {
+        try read([type], roots: roots, files: files, dependencies: dependencies, limits: limits)[0]
     }
 
     /// Reads the stores of several handle types from the same roots (specs/Documents.md#reading-a-store): each file holds
@@ -341,23 +342,24 @@ public final class GesStore: GesHandleResolver {
     ///   - roots: The roots, read in this order.
     ///   - files: The source of every file's text.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
+    ///   - limits: The limits of each file.
     /// - Returns: The stores, one per type in the order of `types`.
     /// - Throws: `GesApiError.invalidArgument` when no type is given, a type has no state, two types share a name, two roots
     ///   share a name, or two stores share a type; `GesStoreError` listing every error when
     ///   the stores have errors.
-    public static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = []) throws -> [GesStore] {
-        try read(types, roots: roots, files: files, dependencies: dependencies, states: nil)
+    public static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = [], limits: GesDocumentLimits = .default) throws -> [GesStore] {
+        try read(types, roots: roots, files: files, dependencies: dependencies, limits: limits, states: nil)
     }
 
     // Reads named roots; internal types are allowed only with the host's builder of their states.
-    static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = [], states: GesInternalStates?) throws -> [GesStore] {
+    static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = [], limits: GesDocumentLimits, states: GesInternalStates?) throws -> [GesStore] {
         try checkTypes(types, internals: states != nil)
         let others = try Self.dependencies(types, dependencies)
         var names = Set<[UInt8]>()
         for root in roots where !names.insert(Array(root.name.utf8)).inserted {
             throw GesApiError.invalidArgument("Two roots are named '\(root.name)'.")
         }
-        var reading = Reading(types: types, fetch: { root, path in files.read(root: root, path: path) }, dependencies: others, states: states)
+        var reading = Reading(types: types, fetch: { root, path in files.read(root: root, path: path) }, dependencies: others, limits: limits, states: states)
         return try reading.run(roots, nil)
     }
 
@@ -368,12 +370,13 @@ public final class GesStore: GesHandleResolver {
     ///   - type: The handle type, which has a state and is not internal.
     ///   - text: The document text.
     ///   - stores: The stores whose entries the document may name or pin, of distinct types.
+    ///   - limits: The limits of the document.
     /// - Returns: The state, its references read as handles of the named entries.
     /// - Throws: `GesApiError.invalidArgument` when the type has no state or is internal, or two stores share a type;
     ///   `GesStoreError` listing every error, without root or path, when the document has errors.
-    public static func readState(_ type: GesHandleType, text: String, stores: [GesStore] = []) throws -> GesValue {
+    public static func readState(_ type: GesHandleType, text: String, stores: [GesStore] = [], limits: GesDocumentLimits = .default) throws -> GesValue {
         try checkTypes([type])
-        var reading = Reading(types: [], fetch: { _, _ in nil }, dependencies: try Self.dependencies([], stores))
+        var reading = Reading(types: [], fetch: { _, _ in nil }, dependencies: try Self.dependencies([], stores), limits: limits)
         return try reading.runState(type, text)
     }
 
@@ -385,22 +388,24 @@ public final class GesStore: GesHandleResolver {
     ///   - roots: The roots, read in this order; a root without a version is pinned by the version of its first answer.
     ///   - source: The source of every file.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
+    ///   - limits: The limits of each file.
     /// - Returns: The store, whose `sources` are the root handles with the versions they were read at.
     /// - Throws: `GesApiError.invalidArgument` when the type has no state, a root handle carries a part, two roots have equal handles, or two stores share a type; `GesHandleError` with
     ///   `runtime.handleResolveFailed` when the source passed an invalid version and with `runtime.handleVersionMismatch`
     ///   when it passed another version than the root's; `GesStoreError` listing every error when the store has errors.
     ///   Errors the source throws propagate unchanged.
-    public static func read(_ type: GesHandleType, roots: [GesStoreSourceRoot], source: some GesStoreSource, dependencies: [GesStore] = []) throws -> GesStore {
-        try read([type], roots: roots, source: source, dependencies: dependencies)[0]
+    public static func read(_ type: GesHandleType, roots: [GesStoreSourceRoot], source: some GesStoreSource, dependencies: [GesStore] = [], limits: GesDocumentLimits = .default) throws -> GesStore {
+        try read([type], roots: roots, source: source, dependencies: dependencies, limits: limits)[0]
     }
 
     /// Reads the stores of several handle types from versioned sources (specs/Documents.md#reading-from-handles), as
-    /// ``read(_:roots:files:dependencies:)-([GesHandleType],_,_,_)`` reads them from named roots.
+    /// ``read(_:roots:files:dependencies:limits:)-([GesHandleType],_,_,_,_)`` reads them from named roots.
     /// - Parameters:
     ///   - types: The handle types, each with a state, with distinct names.
     ///   - roots: The roots, read in this order; a root without a version is pinned by the version of its first answer.
     ///   - source: The source of every file.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
+    ///   - limits: The limits of each file.
     /// - Returns: The stores, one per type in the order of `types`, whose `sources` are the root handles with the versions
     ///   they were read at.
     /// - Throws: `GesApiError.invalidArgument` when no type is given, a type has no state, two types share a name, a root
@@ -408,7 +413,7 @@ public final class GesStore: GesHandleResolver {
     ///   `GesHandleError` with `runtime.handleResolveFailed` when the source passed an invalid version and with
     ///   `runtime.handleVersionMismatch` when it passed another version than the root's; `GesStoreError` listing every
     ///   error when the stores have errors. Errors the source throws propagate unchanged.
-    public static func read(_ types: [GesHandleType], roots: [GesStoreSourceRoot], source: some GesStoreSource, dependencies: [GesStore] = []) throws -> [GesStore] {
+    public static func read(_ types: [GesHandleType], roots: [GesStoreSourceRoot], source: some GesStoreSource, dependencies: [GesStore] = [], limits: GesDocumentLimits = .default) throws -> [GesStore] {
         try checkTypes(types)
         let others = try Self.dependencies(types, dependencies)
         let sources = HandleSources(source, roots.count)
@@ -419,7 +424,7 @@ public final class GesStore: GesHandleResolver {
             if !sources.add(root.handle) { throw GesApiError.invalidArgument("The root \(root.handle) is given twice.") }
             names.append(GesStoreRoot(name: root.handle.description, path: root.path))
         }
-        var reading = Reading(types: types, fetch: { root, path in try sources.read(root, path) }, dependencies: others)
+        var reading = Reading(types: types, fetch: { root, path in try sources.read(root, path) }, dependencies: others, limits: limits)
         return try reading.run(names, sources)
     }
 
@@ -814,6 +819,8 @@ public final class GesStore: GesHandleResolver {
         let types: [GesHandleType]
         let fetch: Fetch
         let dependencies: [String: GesStore]
+        // The limits of each store file and state document.
+        private let limits: GesDocumentLimits
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.loadStores).
         private let states: GesInternalStates?
         // A host snapshot may hold parts whose root a transaction removed (GameEventScriptHost.loadStores).
@@ -831,7 +838,8 @@ public final class GesStore: GesHandleResolver {
         private var open: [OpenFile] = []
         private var pendingEntries: [Pending] = []
 
-        init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], states: GesInternalStates? = nil, missingRoots: Bool = false) {
+        init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], limits: GesDocumentLimits, states: GesInternalStates? = nil, missingRoots: Bool = false) {
+            self.limits = limits
             self.states = states
             self.missingRoots = missingRoots
             self.types = types
@@ -895,9 +903,9 @@ public final class GesStore: GesHandleResolver {
         mutating func runState(_ type: GesHandleType, _ text: String) throws -> GesValue {
             let owner = TypeReading(type)
             let file = addFile("", "", text)
-            let syntax = GesDocumentReader.read(text, references: true, names: true)
+            let syntax = GesDocumentReader.read(text, references: true, names: true, maximumInputScalars: limits.scalars, maximumItems: limits.items)
             var pending: Pending?
-            if GesDocumentReader.readStore(text).isStore {
+            if GesDocumentReader.readStore(text, maximumInputScalars: limits.scalars, maximumItems: limits.items).isStore {
                 report(file, -1, GesStoreError.importKind, "The document is a store file, not a state document.")
             } else if let diagnostic = syntax.diagnostic {
                 reportDocument(file, diagnostic)
@@ -1017,7 +1025,7 @@ public final class GesStore: GesHandleResolver {
                 return nil
             }
             let file = addFile(root, path, text)
-            let syntax = GesDocumentReader.readStore(text)
+            let syntax = GesDocumentReader.readStore(text, maximumInputScalars: limits.scalars, maximumItems: limits.items)
             guard syntax.isStore else {
                 report(importer ?? file, importer == nil ? syntax.headerOffset : importOffset, GesStoreError.importKind, "'\(path)' is no store file.")
                 return nil
@@ -1047,8 +1055,8 @@ public final class GesStore: GesHandleResolver {
                 report(file, item.pathOffset, GesStoreError.importMissing, "The root '\(file.root)' has no file '\(path)'.")
                 return
             }
-            let syntax = GesDocumentReader.read(text, references: true, names: true)
-            if GesDocumentReader.readStore(text).isStore {
+            let syntax = GesDocumentReader.read(text, references: true, names: true, maximumInputScalars: limits.scalars, maximumItems: limits.items)
+            if GesDocumentReader.readStore(text, maximumInputScalars: limits.scalars, maximumItems: limits.items).isStore {
                 report(file, item.pathOffset, GesStoreError.importKind, "'\(path)' is a store file, not a state document.")
                 return
             }

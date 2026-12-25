@@ -24,6 +24,7 @@ internal sealed class GesDocumentReader
     private readonly bool _references;
     // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
     private readonly bool _names;
+    private readonly int _maximumItems;
     // How many explicit forms enclose the value being read; their arguments take no bare names.
     private int _forms;
     // How many block bodies enclose the value being read; there `}` also ends a token.
@@ -36,21 +37,22 @@ internal sealed class GesDocumentReader
     private int _items;
     private GesDocumentDiagnostic? _error;
 
-    private GesDocumentReader(string text, bool references, bool names = false)
+    private GesDocumentReader(string text, bool references, bool names = false, int maximumItems = MaximumItems)
     {
         _text = text;
         _references = references;
         _names = names;
+        _maximumItems = maximumItems;
     }
 
     // Reads a document; with `references`, a state document of a store entry, whose values may be references. With
     // `names`, for a schema check, a value that is no literal but a bare name becomes a name node and a block a block
-    // node (specs/Documents.md#blocks).
-    internal static GesDocumentSyntax Read(string text, bool references = false, bool names = false)
+    // node (specs/Documents.md#blocks). Only the files of a store take other limits than the literal parsing ones.
+    internal static GesDocumentSyntax Read(string text, bool references = false, bool names = false, int maximumInputScalars = MaximumInputScalars, int maximumItems = MaximumItems)
     {
-        if (GesText.CountScalars(text) > MaximumInputScalars)
-            return new GesDocumentSyntax(text, null, GesDocumentSchemaSyntax.None, "", InputLimit());
-        var reader = new GesDocumentReader(text, references, names);
+        if (IsTooLong(text, maximumInputScalars))
+            return new GesDocumentSyntax(text, null, GesDocumentSchemaSyntax.None, "", InputLimit(maximumInputScalars));
+        var reader = new GesDocumentReader(text, references, names, maximumItems);
         var root = reader.ReadDocument(out var schema, out var schemaName);
         var error = reader._error;
         return new GesDocumentSyntax(text, error is null ? root : null, schema, schemaName, error ?? (root is null ? reader.Error(Code.InvalidLiteral, reader._position) : null))
@@ -60,24 +62,27 @@ internal sealed class GesDocumentReader
         };
     }
 
-    private static GesDocumentDiagnostic InputLimit() => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars);
+    // A text has no more scalars than UTF-16 units, so only a longer one is counted.
+    private static bool IsTooLong(string text, int maximumInputScalars) => text.Length > maximumInputScalars && GesText.CountScalars(text) > maximumInputScalars;
+
+    private static GesDocumentDiagnostic InputLimit(int maximumInputScalars) => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", maximumInputScalars);
 
     // Reads a store file. A text without a `:Store` header is no store file, however long it is; reading reports no error for
     // it. Of a store file that is too long only the header is read, so that its types are known. Its entries are checked
     // against their state schemas, so a value that is no literal but a bare name becomes a name node and a block a block node.
-    internal static GesStoreSyntax ReadStore(string text)
+    internal static GesStoreSyntax ReadStore(string text, int maximumInputScalars = MaximumInputScalars, int maximumItems = MaximumItems)
     {
-        var reader = new GesDocumentReader(text, references: true, names: true);
+        var reader = new GesDocumentReader(text, references: true, names: true, maximumItems);
         var items = new List<GesStoreItem>();
         var typeNames = new List<string>();
-        reader.ReadStoreFile(items, typeNames, GesText.CountScalars(text) > MaximumInputScalars, out var isStore, out var headerOffset);
+        reader.ReadStoreFile(items, typeNames, maximumInputScalars, out var isStore, out var headerOffset);
         return new GesStoreSyntax(text, isStore, typeNames.ToArray(), headerOffset, items.ToArray(), reader._error)
         {
             BlockHeads = reader._blockHeads.ToArray()
         };
     }
 
-    private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, bool tooLong, out bool isStore, out int headerOffset)
+    private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, int maximumInputScalars, out bool isStore, out int headerOffset)
     {
         if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
         SkipWhitespace();
@@ -85,7 +90,8 @@ internal sealed class GesDocumentReader
         isStore = IsStoreHeader();
         if (!isStore) return;
         var readable = ReadStoreHeader(typeNames);
-        if (tooLong) _error = InputLimit();
+        var tooLong = IsTooLong(_text, maximumInputScalars);
+        if (tooLong) _error = InputLimit(maximumInputScalars);
         if (!readable || tooLong) return;
         SkipSpacesAndComments();
         if (_position < _text.Length && !AtLineBreak)
@@ -104,9 +110,9 @@ internal sealed class GesDocumentReader
                 Fail(Code.MisplacedSchemaHeader, itemStart);
                 return;
             }
-            if (_items >= MaximumItems)
+            if (_items >= _maximumItems)
             {
-                Limit("MaxLiteralItems", MaximumItems, itemStart);
+                Limit("MaxLiteralItems", _maximumItems, itemStart);
                 return;
             }
             _items++;
@@ -217,7 +223,7 @@ internal sealed class GesDocumentReader
             var itemStart = _position;
             if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, itemStart) is not null;
             if (_text[_position] == '@') return Fail(Code.UnexpectedToken, itemStart) is not null;
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, itemStart) is not null;
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, itemStart) is not null;
             _items++;
             if (IsItemWord("import"))
             {
@@ -273,7 +279,7 @@ internal sealed class GesDocumentReader
             if (IsItemWord("module")) return Fail(Code.UnexpectedModule, entryStart, entryStart + 6) is not null;
             if (IsItemWord("import")) return Fail(Code.UnexpectedToken, entryStart, entryStart + 6) is not null;
             if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, entryStart) is not null;
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, entryStart) is not null;
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, entryStart) is not null;
             _items++;
             if (!ReadStoreEntry(section, name, nameStart, items)) return false;
             var separator = Separator('}', open);
@@ -410,7 +416,7 @@ internal sealed class GesDocumentReader
             // Store headers and module blocks belong only to store files.
             if (IsStoreHeader()) return Fail(Code.InvalidSchemaHeader, entryStart);
             if (IsItemWord("module")) return Fail(Code.UnexpectedModule, entryStart, entryStart + 6);
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, entryStart);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, entryStart);
             _items++;
             if (record && _text[entryStart] == '@') return Fail(Code.InvalidKey, entryStart);
             var key = ReadEntryKey(out var isHandle, out var identity);
@@ -594,7 +600,7 @@ internal sealed class GesDocumentReader
         var pending = _position == headEnd ? plain : Error(Code.UnexpectedToken, _position);
         _blockHeads.Add(start);
         if (depth >= MaximumDepth) return Limit("MaxLiteralDepth", MaximumDepth, start);
-        if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, start);
+        if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, start);
         _items++;
         GesDocumentNode? positional = null;
         var labels = new List<string>();
@@ -605,7 +611,7 @@ internal sealed class GesDocumentReader
         {
             while (true)
             {
-                if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
                 _items++;
                 if (LabelEnd() is var labelEnd && labelEnd >= 0)
                 {
@@ -648,7 +654,7 @@ internal sealed class GesDocumentReader
         {
             open = _position;
             if (depth + 1 >= MaximumDepth) return Limit("MaxLiteralDepth", MaximumDepth, open);
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, open);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, open);
             _items++;
             _position++;
             _bodies++;
@@ -695,7 +701,7 @@ internal sealed class GesDocumentReader
         var values = new List<GesDocumentNode>();
         while (_position < _text.Length)
         {
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
             _items++;
             if (ReadValue(depth, block: true) is not { } item) return null;
             values.Add(item);
@@ -879,7 +885,7 @@ internal sealed class GesDocumentReader
         {
             while (_position < _text.Length)
             {
-                if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                if (_items++ >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
                 var saved = _position;
                 var label = ReadKey();
                 SkipSpacesAndComments();
@@ -926,7 +932,7 @@ internal sealed class GesDocumentReader
         {
             while (_position < _text.Length)
             {
-                if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                if (_items++ >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
                 if (handler)
                 {
                     var labelStart = _position;
@@ -984,7 +990,7 @@ internal sealed class GesDocumentReader
         if (Consume(')')) return GesDocumentNode.HandlerSet([]);
         while (_position < _text.Length)
         {
-            if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            if (_items++ >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
             var handlerStart = _position;
             var name = ReadName();
             if (name is null || !GesText.IsMessageName(name)) return Fail(Code.InvalidLiteral, formStart);
@@ -999,7 +1005,7 @@ internal sealed class GesDocumentReader
             {
                 while (_position < _text.Length)
                 {
-                    if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                    if (_items++ >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
                     var labelStart = _position;
                     var label = ReadName();
                     if (label is null) return Fail(Code.InvalidLiteral, formStart);
@@ -1056,7 +1062,7 @@ internal sealed class GesDocumentReader
         if (Consume(')')) return GesDocumentNode.Spatial(point, x, y, z, GesQuantityUnit.UnitNone);
         while (_position < _text.Length)
         {
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
             _items++;
             var hasLabel = _text[_position] is 'x' or 'y' or 'z';
             if (labeled.HasValue && labeled != hasLabel) return Fail(Code.InvalidLiteral, formStart);
@@ -1109,7 +1115,7 @@ internal sealed class GesDocumentReader
         var rolls = new List<int>();
         while (_position < _text.Length)
         {
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
             _items++;
             if (_text[_position] is < '0' or > '9') return Fail(Code.InvalidLiteral, formStart);
             if (ReadValue(0) is not { } roll) return null;
@@ -1135,7 +1141,7 @@ internal sealed class GesDocumentReader
         var bytes = new List<byte>();
         while (_position < _text.Length)
         {
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
             _items++;
             if (_text[_position] is < '0' or > '9') return Fail(Code.InvalidLiteral, formStart);
             if (ReadValue(0) is not { } item) return null;
@@ -1189,7 +1195,7 @@ internal sealed class GesDocumentReader
         var values = new List<GesDocumentNode>();
         while (_position < _text.Length)
         {
-            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            if (_items >= _maximumItems) return Limit("MaxLiteralItems", _maximumItems, _position);
             _items++;
             if (isMap)
             {

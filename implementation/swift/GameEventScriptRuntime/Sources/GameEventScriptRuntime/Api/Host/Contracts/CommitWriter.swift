@@ -111,7 +111,9 @@ public final class GesStorageCommit {
     /// - Returns: The store document, or an empty text when no type is printed.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice or a type the host's own storage does not
     ///   keep: an unknown type, a cache or one with a native source; ``GesApiError/invalidOperation(_:)`` when the call of the
-    ///   writer has ended.
+    ///   writer has ended; ``GesDocumentError`` with `document.limitExceeded` when the host could not load the document back
+    ///   because it exceeds the host's ``GameEventScriptHost/storeDocumentLimits`` or nests too deep, which leaving the writer
+    ///   rejects the transaction.
     public func printStores(_ types: [String]? = nil, format: GesDocumentFormat = .init()) throws -> String {
         if !active { throw GesApiError.invalidOperation("A storage commit is valid only while its commit writer is called.") }
         return try owner.printCommitStores(types, format: format)

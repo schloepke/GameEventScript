@@ -37,6 +37,7 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Void Reset(System.Boolean keepStorage)
   method System.Void SubmitChangeRequest(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.IGesChangeAnswerSink sink)
   method static GameEventScript.Api.GesHostBuilder CreateBuilder()
+  property GameEventScript.Api.GesDocumentLimits StoreDocumentLimits { get set }
   property System.Boolean IsIdle { get }
   property System.Boolean IsReady { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesTimerInfo> PendingTimers { get }
@@ -914,6 +915,12 @@ sealed class GameEventScript.Api.GesDocumentFormat
   property System.Boolean PrefixedUnits { get set }
   property System.Int32 Indentation { get set }
   property System.Int32 LineWidth { get set }
+sealed class GameEventScript.Api.GesDocumentLimits
+  ctor GesDocumentLimits()
+  property GameEventScript.Api.GesDocumentLimits Default { get }
+  property GameEventScript.Api.GesDocumentLimits Stores { get }
+  property System.Int32 MaxInputScalars { get set }
+  property System.Int32 MaxItems { get set }
 sealed class GameEventScript.Api.GesDocumentSchema
   ctor GesDocumentSchema(GameEventScript.Api.GesDocumentSchemaKind kind, System.String name)
   method GameEventScript.Api.GesDocumentSchema <Clone>$()
@@ -1213,6 +1220,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithRuntimeLimits(GameEventScript.Api.GesRuntimeLimits limits)
   method GameEventScript.Api.GesHostBuilder WithRuntimeObserver(GameEventScript.Api.IGesRuntimeObserver observer)
   method GameEventScript.Api.GesHostBuilder WithStorageLimit(System.Int64 bytes)
+  method GameEventScript.Api.GesHostBuilder WithStoreDocumentLimits(GameEventScript.Api.GesDocumentLimits limits)
   method GameEventScript.Api.GesHostBuilder WithStoreListener(System.String typeName, GameEventScript.Api.IGesStoreListener listener)
   method GameEventScript.Api.GesHostBuilder WithWallClock(GameEventScript.Api.IGesWallClock clock)
 static class GameEventScript.Api.GesHostLibrary
@@ -2036,11 +2044,11 @@ sealed class GameEventScript.Api.GesStore
   method System.String Print(GameEventScript.Api.GesDocumentFormat format)
   method System.Void Resolve(GameEventScript.Api.GesHandleResolveCall call)
   method static GameEventScript.Api.GesStore Create(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> entries)
-  method static GameEventScript.Api.GesStore Read(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreRoot> roots, GameEventScript.Api.IGesStoreFiles files, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
-  method static GameEventScript.Api.GesStore Read(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSourceRoot> roots, GameEventScript.Api.IGesStoreSource source, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
-  method static GameEventScript.Runtime.Values.GesValue ReadState(GameEventScript.Api.GesHandleType type, System.String text, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> stores)
-  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> Read(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> types, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreRoot> roots, GameEventScript.Api.IGesStoreFiles files, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
-  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> Read(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> types, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSourceRoot> roots, GameEventScript.Api.IGesStoreSource source, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
+  method static GameEventScript.Api.GesStore Read(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreRoot> roots, GameEventScript.Api.IGesStoreFiles files, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies, GameEventScript.Api.GesDocumentLimits limits)
+  method static GameEventScript.Api.GesStore Read(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSourceRoot> roots, GameEventScript.Api.IGesStoreSource source, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies, GameEventScript.Api.GesDocumentLimits limits)
+  method static GameEventScript.Runtime.Values.GesValue ReadState(GameEventScript.Api.GesHandleType type, System.String text, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> stores, GameEventScript.Api.GesDocumentLimits limits)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> Read(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> types, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreRoot> roots, GameEventScript.Api.IGesStoreFiles files, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies, GameEventScript.Api.GesDocumentLimits limits)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> Read(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> types, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSourceRoot> roots, GameEventScript.Api.IGesStoreSource source, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies, GameEventScript.Api.GesDocumentLimits limits)
   method static System.String Print(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> stores, GameEventScript.Api.GesDocumentFormat format)
   property GameEventScript.Api.GesHandleType Type { get }
   property GameEventScript.Api.GesStoreEntry Item { get }

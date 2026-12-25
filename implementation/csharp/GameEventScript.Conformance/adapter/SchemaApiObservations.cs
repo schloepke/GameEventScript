@@ -427,7 +427,7 @@ internal static class SchemaApiObservations
     // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static object Stores(GesSchemaSet set, JsonElement input)
     {
-        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create", "format", "state");
+        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create", "format", "state", "limits");
         List<IReadOnlyList<GesStore>> read;
         try
         {
@@ -447,7 +447,7 @@ internal static class SchemaApiObservations
         {
             try
             {
-                var value = GesStore.ReadState(set.HandleType(state.GetProperty("type").GetString()!), state.GetProperty("text").GetString()!, read.SelectMany(group => group).ToArray());
+                var value = GesStore.ReadState(set.HandleType(state.GetProperty("type").GetString()!), state.GetProperty("text").GetString()!, read.SelectMany(group => group).ToArray(), DocumentLimits(input.GetProperty("limits")));
                 return new { state = RuntimeValues.Encode(value) };
             }
             catch (GesStoreException exception)
@@ -491,12 +491,26 @@ internal static class SchemaApiObservations
     // Reads the stores of a store input in order, each with every earlier one as a dependency; the first failure throws.
     internal static List<GesStore> ReadStores(GesSchemaSet set, JsonElement input) => ReadGroups(set, input).SelectMany(group => group).ToList();
 
+    // The limits of store documents, or null where the request leaves them out; an absent member is that of every document.
+    internal static GesDocumentLimits? DocumentLimits(JsonElement limits)
+    {
+        if (limits.ValueKind == JsonValueKind.Null) return null;
+        RuntimeValues.Fields(limits, "scalars", "items");
+        var (scalars, items) = (limits.GetProperty("scalars"), limits.GetProperty("items"));
+        return new GesDocumentLimits
+        {
+            MaxInputScalars = scalars.ValueKind == JsonValueKind.Null ? GesDocumentLimits.Default.MaxInputScalars : scalars.GetInt32(),
+            MaxItems = items.ValueKind == JsonValueKind.Null ? GesDocumentLimits.Default.MaxItems : items.GetInt32(),
+        };
+    }
+
     // Reads the stores of a store input in order, each read with one or several types; the first failure throws.
     private static List<IReadOnlyList<GesStore>> ReadGroups(GesSchemaSet set, JsonElement input)
     {
         var table = input.GetProperty("files").EnumerateArray()
             .Select(file => new StoreFile(file.GetProperty("root").GetString()!, file.GetProperty("path").GetString()!, file.GetProperty("text").GetString()!,
                 file.GetProperty("version").ValueKind == JsonValueKind.Null ? null : file.GetProperty("version").GetInt64())).ToArray();
+        var limits = DocumentLimits(input.GetProperty("limits"));
         var files = new StoreFiles(table);
         var source = new StoreSource(table, input.GetProperty("latest").ValueKind == JsonValueKind.Null ? null : input.GetProperty("latest").GetInt64());
         var read = new List<IReadOnlyList<GesStore>>();
@@ -509,13 +523,13 @@ internal static class SchemaApiObservations
             {
                 var roots = store.GetProperty("sources").EnumerateArray()
                     .Select(root => new GesStoreSourceRoot(GesHandle.Parse(root.GetProperty("handle").GetString()!), root.GetProperty("path").GetString()!)).ToArray();
-                group = GesStore.Read(types, roots, source, known.ToArray());
+                group = GesStore.Read(types, roots, source, known.ToArray(), limits);
             }
             else
             {
                 var roots = store.GetProperty("roots").EnumerateArray()
                     .Select(root => new GesStoreRoot(root.GetProperty("name").GetString()!, root.GetProperty("path").GetString()!)).ToArray();
-                group = GesStore.Read(types, roots, files, known.ToArray());
+                group = GesStore.Read(types, roots, files, known.ToArray(), limits);
             }
 
             read.Add(group);

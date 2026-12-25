@@ -77,8 +77,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `PrintStores` prints whole types as they will be. A throw rejects the whole transaction with `#sourceFailed`; a fatal error
   moves nothing and reaches the application. The writer's and a native source's `Commit` count as callbacks of the host, which
   refuses to pump, reset, load, print or snapshot stores in them, also during a load outside the pump.
+- Store document limits in both runtimes (specs/HostRuntime.md#store-document-limits): `GesDocumentLimits` with `MaxInputScalars` and
+  `MaxItems`, `GesHostBuilder.WithStoreDocumentLimits(limits)` and the property `StoreDocumentLimits`, which can change while the host
+  runs (Swift `withStoreDocumentLimits(_:)`, `storeDocumentLimits`), and an optional `limits` of `GesStore.Read` and `ReadState`.
 
 ### Changed
+- `LoadStores` takes documents of up to 16,777,216 characters and 1,048,576 items in both runtimes instead of 1,048,576 and 65,536.
+  The largest ones take gigabytes of memory, so an application that loads texts it did not write should set the host's
+  `StoreDocumentLimits` to `GesDocumentLimits.Default`, the limits of all other documents, which stay as they are.
 - Transactions, change requests and commits of a host's own storage take less time in both runtimes, because a state is checked and
   normalized in one walk that keeps the parts the change leaves alone. A commit of a small entry takes about a fifth of the time in
   Swift and less than half in C#, both without allocating. For an entry of thousands of nested values the cost follows the change
@@ -101,6 +107,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   length: a state document read alone or imported by a store reports `document.limitExceeded` instead of `store.importKind`, and
   `ges document check` names the limit instead of asking for `--schema`. For a store file over the limit `ges document check --schema`
   reports the limit; it reported nothing.
+- `PrintStores` of a host no longer returns a document that the same host cannot load, in both runtimes: one with too many characters or
+  items, or a value nested more than 64 levels deep, is refused with `document.limitExceeded` as a `GesDocumentException` (Swift
+  `GesDocumentError`). A file saved from it was unreadable at the next start. Inside a commit writer the error rejects
+  the transaction with `#sourceFailed`, unless the writer catches it (specs/HostRuntime.md#store-document-limits).
 - `|`, `&` and `-` keep the handle keys of Maps in both runtimes; they turned them into Texts, so `(m | t)[h]` gave `nothing`. A handle
   and the Text of its characters are different keys, and an equal handle on the right of `|` replaces the left one with its version.
   `map - handle` removes the entry of the handle, and the key lists of `map | list`, `map & list` and `map - list` may hold handles; all

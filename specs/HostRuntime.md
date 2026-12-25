@@ -980,7 +980,8 @@ keeps its entries. A name given twice is an argument error; a name the readable 
 does not name is `store.typeNotInHeader` at the header, before anything is read.
 
 The document is read as one root, as [reading a store](Documents.md#reading-a-store)
-describes, with the document as the root file and no file it may import; reading errors
+describes, with the document as the root file and no file it may import, within the host's
+[store document limits](#store-document-limits); reading errors
 throw `GesStoreException` (Swift `GesStoreError`) and load nothing. An entry of a type tied to its root in the host's storage
 needs [its root](#entries-and-their-root), else the load is rejected with `#missingRoot`; any other `keyed by` entry loads as it
 is written, with or without its root. An internal type is
@@ -1088,7 +1089,9 @@ host without a type of `WithHandleStorage` never calls it.
 - **Printing.** `PrintStores(types, format)` (Swift `printStores(_:format:)`) prints types of the host's own storage as they
   will be after the transaction, unchanged types included: exactly the text the host's [`PrintStores`](#printing-stores)
   gives once it is committed. A type the host's own storage does not keep, one with a native source included, and a name
-  given twice are argument errors. Each call prints the whole types.
+  given twice are argument errors. A text over the host's [store document limits](#store-document-limits) is refused as there,
+  and that error rejects the transaction when it leaves the writer; a writer that catches it may print otherwise, for example
+  each type alone. Each call prints the whole types.
 - **During the call.** `StoredState` and `StoredEntries` read the state before the transaction. The host refuses to pump,
   start, reset, load, print or snapshot its stores, whether it pumps or loads. The same holds during the `Commit` of a
   native source. The commit object and, in C#, its lists end with the call; using them afterwards is a usage error, C#
@@ -1141,10 +1144,42 @@ entries throws a runtime error.
 
 The host refuses `PrintStores` from its own callbacks, while it pumps or starts, and
 while a script handler is paused, with `InvalidOperationException` (Swift
-`GesApiError.invalidOperation`).
+`GesApiError.invalidOperation`), and a document it could not load because of its
+[store document limits](#store-document-limits).
 
 Entries that no host owns print the same document through
 [stores created from them](Documents.md#creating-and-printing-stores). *Since: 0.7.0.*
+
+### Store document limits
+
+> **Since: Unreleased**
+
+The *store document limits* of a host bound the documents it loads and prints: how many input scalars and how many items one
+document may have, counted as [document limits](Documents.md#limits) are. They have higher defaults than any other document:
+
+| Limits (`GesDocumentLimits`) | Input scalars | Items | Apply by default to |
+| --- | --- | --- | --- |
+| `Stores` (Swift `stores`) | 16,777,216 | 1,048,576 | [`LoadStores`](#loading-stores), [`PrintStores`](#printing-stores) and the `PrintStores` of a [commit writer](#commit-writer) |
+| `Default` (Swift `default`) | 1,048,576 | 65,536 | every other document, [stores read](Documents.md#reading-a-store) without a host included |
+
+A value of 0 or less is no limit. The builder sets the limits with `WithStoreDocumentLimits(limits)` (Swift
+`withStoreDocumentLimits(_:)`), and `StoreDocumentLimits` (Swift `storeDocumentLimits`) reads and changes them on the host. The
+nesting limit of 64 and the Range total are fixed and no part of them.
+
+- **What a host prints, it can load.** A print whose document is over these limits or nests deeper than 64 levels throws the
+  error a load of it would report, `GesDocumentException` (Swift `GesDocumentError`) with `document.limitExceeded`, the
+  position in the refused text, the limit's name and its value, instead of returning the text. The host stays as it was. A state
+  the storage accepts can nest too deeply for a document: a Record or Message without a declared place writes an explicit form of two levels.
+- **Exactly the reader's count.** A document at a limit is printed, and one scalar or item more refuses it. Both counts depend on
+  the text and so on the layout options. A loaded document can print longer than it was, over the limit: the print writes the
+  content hash that a [pin](Documents.md#references) may leave out, and its own layout.
+- **In a commit writer** the refused print is an ordinary error: when it leaves the writer, the transaction is rejected with
+  `#sourceFailed` and changes nothing. A host whose writer prints nothing refuses no transaction because of these limits.
+- **Changing them** applies to the next load or print, each of which reads them once when it starts, and has no other effect.
+  So a commit writer that changes them has the new ones in the next print, of the same commit too, while a load that called the
+  writer has already read its document.
+
+One document may hold several types, which then share its limits; each type printed alone has them for itself.
 
 ### Transaction log
 

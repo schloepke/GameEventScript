@@ -7,7 +7,14 @@
 @_spi(Syntax) public struct GesDocumentReader {
     private typealias Code = GesDocumentDiagnostic
 
+    /// The limits of a document unless its reader is given others, which are those of the literal parsing API.
+    @_spi(Syntax) public static let maximumInputScalars = 1_048_576
+
+    /// The most entries and items of a document unless its reader is given another limit.
+    @_spi(Syntax) public static let maximumItems = 65_536
+
     private let bytes: [UInt8]
+    private let maximumItems: Int
     // Whether store references and pinned handles may appear, as in the documents of a store.
     private let references: Bool
     // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
@@ -23,35 +30,47 @@
     private var error: GesDocumentDiagnostic?
     private var blockHeads: [Int] = []
 
-    private init(_ bytes: [UInt8], references: Bool, names: Bool = false) {
+    private init(_ bytes: [UInt8], references: Bool, names: Bool = false, maximumItems: Int = Self.maximumItems) {
         self.bytes = bytes
+        self.maximumItems = maximumItems
         self.references = references
         self.names = names
     }
 
     /// Reads a document; with `references`, a state document of a store entry, whose values may be references. With
     /// `names`, for a schema check, a value that is no literal but a bare name becomes a name node and a block a block
-    /// node (specs/Documents.md#blocks).
-    @_spi(Syntax) public static func read(_ text: String, references: Bool = false, names: Bool = false) -> GesDocumentSyntax {
+    /// node (specs/Documents.md#blocks). Only the files of a store take other limits than the literal parsing ones.
+    @_spi(Syntax) public static func read(
+        _ text: String,
+        references: Bool = false,
+        names: Bool = false,
+        maximumInputScalars: Int = maximumInputScalars,
+        maximumItems: Int = maximumItems
+    ) -> GesDocumentSyntax {
         let bytes = Array(text.utf8)
-        if text.unicodeScalars.count > 1_048_576 { return GesDocumentSyntax(bytes: bytes, root: nil, schema: .none, diagnostic: inputLimit()) }
-        var reader = Self(bytes, references: references, names: names)
+        if isTooLong(bytes, text, maximumInputScalars) {
+            return GesDocumentSyntax(bytes: bytes, root: nil, schema: .none, diagnostic: inputLimit(maximumInputScalars))
+        }
+        var reader = Self(bytes, references: references, names: names, maximumItems: maximumItems)
         let (root, schema) = reader.document()
         let diagnostic = reader.error ?? (root == nil ? reader.diagnostic(Code.invalidLiteral, reader.position) : nil)
         return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic, hasNames: reader.hasNames, blockHeads: reader.blockHeads)
     }
 
-    private static func inputLimit() -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576) }
+    // A text has no more scalars than bytes, so only a longer one is counted.
+    private static func isTooLong(_ bytes: [UInt8], _ text: String, _ maximum: Int) -> Bool { bytes.count > maximum && text.unicodeScalars.count > maximum }
+
+    private static func inputLimit(_ maximum: Int) -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: maximum) }
 
     /// Reads a store file. A text without a `:Store` header is no store file, however long it is; reading reports no error for
     /// it. Of a store file that is too long only the header is read, so that its types are known. Its entries are checked
     /// against their state schemas, so a value that is no literal but a bare name becomes a name node and a block a block node.
-    @_spi(Syntax) public static func readStore(_ text: String) -> GesStoreSyntax {
+    @_spi(Syntax) public static func readStore(_ text: String, maximumInputScalars: Int = maximumInputScalars, maximumItems: Int = maximumItems) -> GesStoreSyntax {
         let bytes = Array(text.utf8)
-        var reader = Self(bytes, references: true, names: true)
+        var reader = Self(bytes, references: true, names: true, maximumItems: maximumItems)
         var items: [GesStoreItem] = []
         var typeNames: [String] = []
-        let (isStore, headerOffset) = reader.storeFile(&items, &typeNames, tooLong: text.unicodeScalars.count > 1_048_576)
+        let (isStore, headerOffset) = reader.storeFile(&items, &typeNames, text, maximumInputScalars)
         return GesStoreSyntax(
             bytes: bytes,
             isStore: isStore,
@@ -63,13 +82,14 @@
         )
     }
 
-    private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String], tooLong: Bool) -> (isStore: Bool, headerOffset: Int) {
+    private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String], _ text: String, _ maximumInputScalars: Int) -> (isStore: Bool, headerOffset: Int) {
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { position = 3 }
         whitespace()
         let headerOffset = position
         guard isStoreHeader() else { return (false, headerOffset) }
         let readable = storeHeader(&typeNames)
-        if tooLong { error = Self.inputLimit() }
+        let tooLong = Self.isTooLong(bytes, text, maximumInputScalars)
+        if tooLong { error = Self.inputLimit(maximumInputScalars) }
         guard readable && !tooLong else { return (true, headerOffset) }
         spacesAndComments()
         if position < bytes.count && !atLineBreak {
@@ -87,7 +107,7 @@
         while position < bytes.count {
             let itemStart = position
             if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, itemStart) != nil }
-            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, itemStart) != nil }
+            if self.items >= maximumItems { return setLimit("MaxLiteralItems", maximumItems, itemStart) != nil }
             self.items += 1
             if bytes[position] == 64 {
                 if !section(&items) { return false }
@@ -173,7 +193,7 @@
             let itemStart = position
             if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, itemStart) != nil }
             if bytes[position] == 64 { return fail(Code.unexpectedToken, itemStart) != nil }
-            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, itemStart) != nil }
+            if self.items >= maximumItems { return setLimit("MaxLiteralItems", maximumItems, itemStart) != nil }
             self.items += 1
             if isItemWord("import") {
                 if !storeImport(name, &items) { return false }
@@ -220,7 +240,7 @@
             if isItemWord("module") { return fail(Code.unexpectedModule, entryStart, end: entryStart + 6) != nil }
             if isItemWord("import") { return fail(Code.unexpectedToken, entryStart, end: entryStart + 6) != nil }
             if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, entryStart) != nil }
-            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, entryStart) != nil }
+            if self.items >= maximumItems { return setLimit("MaxLiteralItems", maximumItems, entryStart) != nil }
             self.items += 1
             if !storeEntry(section, name, nameStart, &items) { return false }
             let next = separator(125, open)
@@ -351,7 +371,7 @@
             // Store headers and module blocks belong only to store files.
             if isStoreHeader() { return (fail(Code.invalidSchemaHeader, entryStart), schema) }
             if isItemWord("module") { return (fail(Code.unexpectedModule, entryStart, end: entryStart + 6), schema) }
-            if items >= 65536 { return (setLimit("MaxLiteralItems", 65536, entryStart), schema) }
+            if items >= maximumItems { return (setLimit("MaxLiteralItems", maximumItems, entryStart), schema) }
             items += 1
             if record && bytes[entryStart] == 64 { return (fail(Code.invalidKey, entryStart), schema) }
             let entryKey = entryKey()
@@ -518,7 +538,7 @@
         let pending = position == headEnd ? plain : diagnostic(Code.unexpectedToken, position)
         blockHeads.append(start)
         if depth >= 64 { return setLimit("MaxLiteralDepth", 64, start) }
-        if items >= 65536 { return setLimit("MaxLiteralItems", 65536, start) }
+        if items >= maximumItems { return setLimit("MaxLiteralItems", maximumItems, start) }
         items += 1
         var parts = BlockParts()
         if bytes[position] != 123 && !blockParts(&parts, depth: depth + 1) { return nil }
@@ -527,7 +547,7 @@
         if position < bytes.count && bytes[position] == 123 {
             open = position
             if depth + 1 >= 64 { return setLimit("MaxLiteralDepth", 64, open) }
-            if items >= 65536 { return setLimit("MaxLiteralItems", 65536, open) }
+            if items >= maximumItems { return setLimit("MaxLiteralItems", maximumItems, open) }
             items += 1
             position += 1
             bodies += 1
@@ -1384,8 +1404,8 @@
     }
 
     private mutating func item() -> Bool {
-        if items >= 65536 {
-            setLimit("MaxLiteralItems", 65536, position)
+        if items >= maximumItems {
+            setLimit("MaxLiteralItems", maximumItems, position)
             return false
         }
         items += 1

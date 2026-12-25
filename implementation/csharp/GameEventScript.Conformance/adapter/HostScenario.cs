@@ -30,7 +30,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         {
             var operation = action.GetProperty("operation").GetString();
             var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
-                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease"
+                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease" or "setStoreDocumentLimits"
                 ? ""
                 : action.GetProperty("target").GetString()!;
             try
@@ -49,6 +49,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "wantsMessage" => Wants(action.GetProperty("target")),
                     "handlerRevisionChanged" => HandlerRevisionChanged(),
                     "setStorageLimit" => SetStorageLimit(target),
+                    "setStoreDocumentLimits" => SetStoreDocumentLimits(action.GetProperty("target")),
                     "loadStores" => LoadStores(action.GetProperty("target")),
                     "printStores" => PrintStores(action.GetProperty("target")),
                     "submitChangeRequest" => changes.Submit(host, action.GetProperty("target")),
@@ -69,6 +70,11 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             catch (GesStoreException exception)
             {
                 results.Add(new { result = (bool?)null, errors = exception.Diagnostics.Select(StoreDiagnostic).ToArray<object>() });
+            }
+            catch (GesDocumentException exception)
+            {
+                // A print that the host could not load.
+                results.Add(new { result = (bool?)null, errors = new object[] { new { phase = "store", code = exception.Code, line = exception.Line, column = exception.Column } } });
             }
         }
     }
@@ -103,6 +109,13 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
     private bool SetStorageLimit(string? target)
     {
         host.StorageLimit = long.Parse(target!, NumberStyles.None, CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    // Sets the limits of the store documents the host loads and prints.
+    private bool SetStoreDocumentLimits(JsonElement target)
+    {
+        host.StoreDocumentLimits = SchemaApiObservations.DocumentLimits(target)!;
         return true;
     }
 
@@ -289,6 +302,12 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     RuntimeValues.Fields(wanted, "name", "tags");
                     if (string.IsNullOrEmpty(wanted.GetProperty("name").GetString()) || wanted.GetProperty("tags").EnumerateArray().Any(tag => tag.ValueKind != JsonValueKind.String))
                         throw new ArgumentException("Invalid wanted message.");
+                    continue;
+                }
+
+                if (operation == "setStoreDocumentLimits")
+                {
+                    if (SchemaApiObservations.DocumentLimits(action.GetProperty("target")) is null) throw new ArgumentException("Invalid store document limits.");
                     continue;
                 }
 

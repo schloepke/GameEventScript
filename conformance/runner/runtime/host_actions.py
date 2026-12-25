@@ -5,14 +5,14 @@ import re
 
 from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
-from checks.lifecycle_checks import duration
+from checks.lifecycle_checks import document_limits, duration
 from checks import change_checks, lease_checks
 from runtime.native_handlers import tags as tag_names
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'setStoreDocumentLimits', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
-# A Program load fails while linking; a store load fails while reading its document.
-ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
+# A Program load fails while linking; a store load while reading its document, a store print because the host could not load it.
+ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',), 'printStores': ('store',)}
 TYPE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 # A message name as Wants takes it: an ordinary name, or a system endpoint name, which Wants answers with false.
@@ -34,6 +34,8 @@ def actions(raw, programs, deferred, handlers):
         if operation in ('advanceMicroseconds', 'setStorageLimit'):
             # A storage limit is a nonnegative Int64 byte count like a duration; 0 means no limit.
             duration(target)
+        elif operation == 'setStoreDocumentLimits':
+            target = document_limits(target)
         elif operation == 'reportChanges':
             changes(target)
         elif operation == 'acceptSubscription':
@@ -71,7 +73,7 @@ def actions(raw, programs, deferred, handlers):
         # `expectError` constrains the first diagnostic; `expectErrors` lists every diagnostic in order.
         if 'expectError' in action or 'expectErrors' in action:
             if operation not in ERROR_PHASES or 'expectResult' in action or ('expectError' in action and 'expectErrors' in action):
-                raise InvalidDocument('Only loads support an exclusive error expectation')
+                raise InvalidDocument('Only loads and store prints support an exclusive error expectation')
             expected = action['expectErrors'] if 'expectErrors' in action else [action['expectError']]
             if not isinstance(expected, list) or not expected:
                 raise InvalidDocument('Expected load diagnostics')

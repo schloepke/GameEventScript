@@ -7,6 +7,7 @@ from checks.runtime_checks import value
 from checks.value_api_checks import input_value, literal_text
 from checks import handle_ids, lease_checks, numeric_checks
 from checks.document_api_checks import print_format
+from checks.lifecycle_checks import document_limits
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 HASH = re.compile(r'[0-9a-f]{16}')
@@ -476,7 +477,7 @@ def revision(raw, label):
 # `format` gives the layout options of either print. `state` reads a state document of a handle type alone, against every
 # store read before (specs/Documents.md#state-documents).
 def store_input(raw):
-    closed(raw, {'files', 'stores', 'latest', 'index', 'print', 'create', 'format', 'state'}, 'store input')
+    closed(raw, {'files', 'stores', 'latest', 'index', 'print', 'create', 'format', 'state', 'limits'}, 'store input')
     state = None
     if 'state' in raw:
         closed(raw['state'], {'type', 'text'}, 'state document')
@@ -534,7 +535,8 @@ def store_input(raw):
             raise InvalidDocument('A store has a list of roots')
         read.append({'types': names, 'roots': [store_root(root, 'store root') for root in roots], 'sources': None})
     return {'files': table, 'stores': read, 'latest': latest, 'index': index, 'print': raw.get('print', False), 'create': create,
-            'format': print_format(raw['format']) if 'format' in raw else None, 'state': state}
+            'format': print_format(raw['format']) if 'format' in raw else None, 'state': state,
+            'limits': document_limits(raw['limits']) if 'limits' in raw else None}
 
 
 # A store created from entries: its handle type and each entry's handle text and state.

@@ -31,12 +31,14 @@ public sealed partial class GameEventScriptHost
     /// The host is executing a callback, pumping, or has a paused script handler.
     /// </exception>
     /// <exception cref="GesStoreException">
-    /// The document cannot be read for the types, or its header does not name a requested type; nothing was loaded.
+    /// The document cannot be read for the types, for example because it exceeds <see cref="StoreDocumentLimits"/>, or its header
+    /// does not name a requested type; nothing was loaded.
     /// </exception>
     public GesStoreLoadResult LoadStores(string document, IReadOnlyList<string>? types = null)
     {
         if (document is null) throw new ArgumentNullException(nameof(document));
-        var names = LoadedTypeNames(document, types);
+        var limits = StoreDocumentLimits;
+        var names = LoadedTypeNames(document, types, limits);
         RequireStoreAccess("load stores");
 
         // A type the host cannot replace rejects the whole load before the document is read.
@@ -69,7 +71,7 @@ public sealed partial class GameEventScriptHost
             }
         }
 
-        var read = new GesStore.Reading(handleTypes.ToArray(), (root, path) => path == LoadedDocumentPath ? document : null, new(StringComparer.Ordinal), builder, missingRoots: true)
+        var read = new GesStore.Reading(handleTypes.ToArray(), (root, path) => path == LoadedDocumentPath ? document : null, new(StringComparer.Ordinal), limits, builder, missingRoots: true)
             .Run([new GesStoreRoot("", LoadedDocumentPath)], null);
         return CommitLoad(read, GesTransactionReason.None);
     }
@@ -82,7 +84,7 @@ public sealed partial class GameEventScriptHost
         foreach (var type in types)
             if (type is { IsInternal: true } && StateConstructor(type) is { } constructor)
                 (constructors ??= new(StringComparer.Ordinal))[type.Name] = constructor;
-        return GesStore.Read(types, roots, files, null, constructors is null ? null : new InternalStates(this, constructors));
+        return GesStore.Read(types, roots, files, null, null, constructors is null ? null : new InternalStates(this, constructors));
     }
 
     // The internal handle type that a loaded Program declares under the name, or null.
@@ -91,9 +93,9 @@ public sealed partial class GameEventScriptHost
 
     // The requested names, or the types of the header the host knows; a header that cannot be read yields none, so that
     // reading reports its error. A requested type the readable header does not name is store.typeNotInHeader.
-    private string[] LoadedTypeNames(string document, IReadOnlyList<string>? types)
+    private string[] LoadedTypeNames(string document, IReadOnlyList<string>? types, GesDocumentLimits limits)
     {
-        var syntax = GesDocumentReader.ReadStore(document);
+        var syntax = GesDocumentReader.ReadStore(document, limits.Scalars, limits.Items);
         var readable = syntax.IsStore && syntax.Diagnostic is null;
         if (types is null) return readable ? Array.FindAll(syntax.TypeNames, HandleResolvers.ContainsKey) : [];
         var names = new string[types.Count];

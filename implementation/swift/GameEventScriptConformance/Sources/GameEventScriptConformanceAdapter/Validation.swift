@@ -312,6 +312,10 @@ enum Validation {
                     _ = try strings(target.required("tags"))
                     continue
                 }
+                if operation == "setStoreDocumentLimits" {
+                    try require(SchemaApiObservations.documentLimits(action.required("target")) != nil)
+                    continue
+                }
                 if operation == "loadStores" || operation == "printStores" {
                     // A store load names its document or the printed text; both store actions may name distinct types.
                     let target = try action.required("target")

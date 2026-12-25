@@ -90,6 +90,23 @@ extension GesDocumentFormatter {
             }
         }
 
+        // At least the items a reader counts: each follows a comma, an opening bracket or a line break. A block, which starts its own
+        // line, counts its head and its first part as well. The same characters within a text only raise the bound. The loop has
+        // no branch, which lets the compiler vectorize it.
+        func itemBound(blocks: Bool) -> Int {
+            bytes.withUnsafeBufferPointer { bytes in
+                var bound = 0
+                var lines = 0
+                for byte in bytes {
+                    // Clearing bit 2 makes `,` a `(`, setting bit 5 makes `[` a `{`.
+                    bound &+= byte & 0xFB == 40 ? 1 : 0
+                    bound &+= byte | 0x20 == 123 ? 1 : 0
+                    lines &+= byte == 10 ? 1 : 0
+                }
+                return bound + (blocks ? 3 * lines : lines)
+            }
+        }
+
         // Whether the text from a position on holds a byte. The loop never ends early, which lets the compiler vectorize it.
         private func holds(_ sought: UInt8, from position: Int) -> Bool {
             bytes.withUnsafeBufferPointer { bytes in

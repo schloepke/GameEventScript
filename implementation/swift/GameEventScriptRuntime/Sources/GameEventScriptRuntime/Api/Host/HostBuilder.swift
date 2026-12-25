@@ -332,6 +332,15 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var storeDocumentLimits = GesDocumentLimits.stores
+
+    /// Sets how large a store document subsequently built hosts load and print (specs/HostRuntime.md#store-document-limits); a
+    /// print the host could not load back is refused. ``GesDocumentLimits/stores`` by default. Returns this builder.
+    @discardableResult public func withStoreDocumentLimits(_ limits: GesDocumentLimits) -> Self {
+        storeDocumentLimits = limits
+        return self
+    }
+
     private var conflictTextLimit = GesStorage.defaultConflictTextLimit
 
     /// Sets the most UTF-8 bytes of one printed value of a parked conflict in subsequently built hosts
@@ -381,6 +390,7 @@ public final class GesHostBuilder {
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
         if let commitWriter { host.storage.setCommitWriter(commitWriter) }
         host.storage.limit = storageLimit
+        host.storage.documentLimits = storeDocumentLimits
         host.modelChecks = modelChecks
         if let wallClock { host.wallClock = wallClock }
         host.handleCache = GesHandleCache(limit: handleCacheLimit)

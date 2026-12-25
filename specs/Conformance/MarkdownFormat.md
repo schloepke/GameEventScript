@@ -460,7 +460,7 @@ order before emits. `expectResult` compares the portable boolean operation
 result. Repeated detach/unsubscribe operations return false after the first
 state change; load/subscribe ensure the target is active and return true.
 
-Only `loadProgram` accepts `expectError` and `expectErrors`, which are mutually
+Of these four, only `loadProgram` accepts `expectError` and `expectErrors`, which are mutually
 exclusive with `expectResult`. It uses the structured diagnostic fields described below,
 requires `phase: link` and a `code`, and may constrain context such as
 `programName`:
@@ -580,6 +580,17 @@ optional `types`) loads the text of the scenario's last successful print, or an 
 *Since: Unreleased —* `printStores: { committed: true }`, without other members, prints the types of the host's own storage and
 reports true when the text is the one the [commit writer](../HostRuntime.md#commit-writer) of the [handle setup](#handle-setup) got from
 its last commit's `PrintStores` during the call; it reports false before any commit.
+
+*Since: Unreleased —* a print that the host could not load ([store document limits](../HostRuntime.md#store-document-limits)) reports
+the diagnostic of its `document.limitExceeded` in phase `store` with `code`, `line` and `column`, which `expectError` and
+`expectErrors` constrain as for `loadStores`.
+
+> **Since: Unreleased** — store document limits action
+
+`setStoreDocumentLimits: { scalars: 60, items: 4 }` sets the host's
+[store document limits](../HostRuntime.md#store-document-limits), which apply to its next load or print. Both members are optional
+Int32 integers: a member left out is the limit of every document, and 0 or less is no limit. It is allowed in `stepActions` and
+native-handler actions, accepts `expectResult` and reports true.
 
 > **Since: 0.7.0** — change request actions
 
@@ -908,6 +919,7 @@ handles:
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, a route named `fail` throws, and a route named `subscribed` keeps the whole store of its types current like a [static subscription](../Network.md#static-subscriptions), so it covers every watch; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
 | `listeners` | mapping of type names without `@` to `record`, `fail` or a non-empty list of them | no | [store listeners](../HostRuntime.md#store-listeners) of owned types, one per mode in list order: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
 | `commitWriter` | non-empty sequence of `write` and `fail` | no | the host's [commit writer](../HostRuntime.md#commit-writer), what it does in each call, the last mode repeating: `write` records the call as a `commits` item and returns, `fail` records it and throws; requires the optional capability `commit-writer`; only `scriptApi` cases (*Since: Unreleased*) |
+| `storeDocumentLimits` | mapping with any of `scalars` and `items` | no | the builder's [store document limits](../HostRuntime.md#store-document-limits), read as for the action `setStoreDocumentLimits`; without the field the host has its defaults; only `scriptApi` cases (*Since: Unreleased*) |
 
 The `issues` of a validator's or participant's decision are either `{ operation, detail }` items or `{ entry, path,
 detail }` items: issues at [places](../HostRuntime.md#issues-at-places), `entry` a handle text and `path` a
@@ -962,7 +974,7 @@ resolvedRefs:
 `resolvedRefs` without `resolveRefs` is invalid. Every host of the case reports the same entries.
 
 `stores` has the shape of a [`schemaApi` store input](#schemaapi) without `index`, `print` and `create`: `files` and `stores`, optionally
-`refs` and `latest`. The host reads them against `hostSchemas` and registers each store as the resolver of its type;
+`refs`, `latest` and `limits`. The host reads them against `hostSchemas` and registers each store as the resolver of its type;
 the other selected types get scripted resolvers. A type with a store has no answers or listing.
 
 Each `lists` entry names a `type` without `@`, an optional `root` (the text form of a root handle) and `handles`, the
@@ -1342,6 +1354,9 @@ does; its optional `print`, `true` or a print-format mapping as for `documentApi
 `GesSchemaDocument.Print` and those layout options. Its expectation then holds `printed`, the exact text, and the printed
 text must read back to the expected `value`. A store input's optional `format` is such a mapping for its `print` or
 `create` print.
+
+*Since: Unreleased —* a store input's optional `limits`, a mapping with any of `scalars` and `items` as for the action
+`setStoreDocumentLimits`, are the limits of each of its files and of its state document.
 
 *Since: 0.7.0 —* visibility rules. `visible` tests the [visibility rule](../Network.md#visibility-rules) of a
 store of `network`: `store` names its handle type without `@`, `state` is an entry's full state and `self` its

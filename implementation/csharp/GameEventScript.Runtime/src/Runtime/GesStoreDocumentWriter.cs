@@ -1,7 +1,11 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
@@ -41,11 +45,22 @@ internal sealed class GesStoreDocumentWriter
     // Whether the entries of the current section have begun.
     private bool _opened;
 
+    // The nesting of the deepest value that is no part of a short line. A reader counts the entry's Map, at most two levels for each
+    // level of a value (`:Record("Name", [...])`) and two more for a leaf in its explicit form: 63 of its 64 levels for a value of
+    // 30. Each level takes an opening and a closing character, so an entry on a line of up to 127 never has more than 63 either.
+    private long _deepest;
+    private const long SurelyReadDepth = 30;
+    private readonly bool _isWide;
+
+    // Debug builds read texts up to this length again to check the bounds; longer ones would slow each commit too much.
+    private const int CheckedLength = 16_384;
+
     internal GesStoreDocumentWriter(IReadOnlyList<string> typeNames, GesDocumentFormat format)
     {
         _format = format;
         _sections = typeNames.Count > 1;
         _level = _sections ? 1 : 0;
+        _isWide = format.LineWidth > 127;
         for (var index = 0; index < typeNames.Count; index++) _builder.Append(index == 0 ? ":Store(@" : ", @").Append(typeNames[index]);
         if (typeNames.Count > 0) _builder.Append(")\n");
     }
@@ -85,16 +100,88 @@ internal sealed class GesStoreDocumentWriter
         if (remaining < 0 || !Inline(fields, GesDocumentFormatter.Stop(start, remaining)) || !GesDocumentFormatter.Fits(_builder, start, remaining))
         {
             _builder.Length = start;
+            Deepen(fields);
             Block(fields);
+        }
+        else if (_isWide)
+        {
+            Deepen(fields);
         }
 
         _builder.Append('\n');
     }
 
+    // The printed text, whose size nothing checks.
     internal string Finish()
     {
         End();
         return _builder.ToString();
+    }
+
+    // The printed text, which the store reader takes with these limits (specs/HostRuntime.md#store-document-limits): cheap upper
+    // bounds say when it surely does, and otherwise the reader itself decides. Throws its limit error.
+    internal string Finish(GesDocumentLimits limits)
+    {
+        var text = Finish();
+        if (SurelyReads(text, limits))
+        {
+            Debug.Assert(text.Length > CheckedLength || Refusal(text, limits) is null, "The bounds let a store document through that the reader refuses.");
+            return text;
+        }
+
+        if (Refusal(text, limits) is not { } refusal) return text;
+        var (line, column) = GesDocumentSyntax.Location(text, refusal.Start);
+        throw new GesDocumentException(refusal.Code, line, column, refusal.LimitName, refusal.LimitValue);
+    }
+
+    // The limit that keeps the reader from taking the text. Its other errors are no matter of size.
+    private static GesDocumentDiagnostic? Refusal(string text, GesDocumentLimits limits)
+        => GesDocumentReader.ReadStore(text, limits.Scalars, limits.Items).Diagnostic is { LimitName: not null } diagnostic ? diagnostic : null;
+
+    // A text has no more scalars than UTF-16 units and no more items than characters, so a text within both limits by its length
+    // alone needs no look at it.
+    private bool SurelyReads(string text, GesDocumentLimits limits)
+    {
+        if (_deepest > SurelyReadDepth) return false;
+        if (text.Length > limits.Scalars && GesText.CountScalars(text) > limits.Scalars) return false;
+        return text.Length <= limits.Items || ItemBound(text, _format.Blocks) <= limits.Items;
+    }
+
+    // At least the items the reader counts: each follows a comma, an opening bracket or a line break. A block, which starts its own
+    // line, counts its head and its first part as well. The same characters within a text only raise the bound.
+    private static long ItemBound(string text, bool blocks)
+    {
+        // Vectors, because a loop over single characters costs about a sixth of the print.
+        var units = MemoryMarshal.Cast<char, ushort>(text.AsSpan());
+        var vectors = MemoryMarshal.Cast<ushort, Vector<ushort>>(units);
+        long bound = 0;
+        long lines = 0;
+        for (var start = 0; start < vectors.Length; start += ushort.MaxValue)
+        {
+            var bounds = Vector<ushort>.Zero;
+            var breaks = Vector<ushort>.Zero;
+            foreach (var vector in vectors.Slice(start, Math.Min(ushort.MaxValue, vectors.Length - start)))
+            {
+                // A hit is all ones, so subtracting it counts one. Clearing bit 2 makes `,` a `(`, setting bit 5 makes `[` a `{`.
+                bounds -= Vector.Equals(vector & new Vector<ushort>(0xFFFB), new Vector<ushort>('('));
+                bounds -= Vector.Equals(vector | new Vector<ushort>(0x20), new Vector<ushort>('{'));
+                breaks -= Vector.Equals(vector, new Vector<ushort>('\n'));
+            }
+
+            for (var lane = 0; lane < Vector<ushort>.Count; lane++)
+            {
+                bound += bounds[lane];
+                lines += breaks[lane];
+            }
+        }
+
+        foreach (var unit in units[(vectors.Length * Vector<ushort>.Count)..])
+        {
+            if (unit == '\n') lines++;
+            else if (unit is ',' or '[' or '(' or '{') bound++;
+        }
+
+        return bound + (blocks ? 3 * lines : lines);
     }
 
     private void End()
@@ -104,6 +191,12 @@ internal sealed class GesStoreDocumentWriter
     }
 
     private bool IsWritten(int field, GesValue[] fields) => !fields[field].IsNothing && !(_store!.HasDefaults && fields[field].EqualsValue(in _store.Defaults[field]));
+
+    // Apart from the loops that write the fields, whose compiled code it would slow down.
+    private void Deepen(GesValue[] fields)
+    {
+        foreach (var column in _columns) _deepest = Math.Max(_deepest, fields[column.Field].NestingDepth);
+    }
 
     private bool Inline(GesValue[] fields, int stop)
     {

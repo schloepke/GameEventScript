@@ -479,6 +479,21 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private GesDocumentLimits _storeDocumentLimits = GesDocumentLimits.Stores;
+
+    /// <summary>
+    /// Configures how large a store document subsequently built hosts load and print
+    /// (specs/HostRuntime.md#store-document-limits): a print the host could not load back is refused.
+    /// </summary>
+    /// <param name="limits">The limits; <see cref="GesDocumentLimits.Stores"/> by default.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="limits"/> is <see langword="null"/>.</exception>
+    public GesHostBuilder WithStoreDocumentLimits(GesDocumentLimits limits)
+    {
+        _storeDocumentLimits = limits ?? throw new ArgumentNullException(nameof(limits));
+        return this;
+    }
+
     private int _conflictTextLimit = GesStorage.DefaultConflictTextLimit;
 
     /// <summary>
@@ -535,6 +550,7 @@ public sealed class GesHostBuilder
 
         if (_commitWriter is { } writer) host.Storage.SetCommitWriter(writer);
         host.Storage.Limit = _storageLimit;
+        host.StoreDocumentLimits = _storeDocumentLimits;
         host.Storage.ConflictTextLimit = _conflictTextLimit;
         host.Storage.Keys.Window = _idempotencyWindow;
         if (_changeRoutes is { } routes)

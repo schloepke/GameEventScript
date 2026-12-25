@@ -146,7 +146,7 @@ public struct GesDocumentFormat: Hashable, Sendable {
     }
 }
 
-/// GES document text is invalid or exceeds a fixed literal parsing limit.
+/// GES document text is invalid or exceeds a limit.
 public struct GesDocumentError: Error, Hashable, Sendable {
     /// The stable error code, such as `document.unquotedText`; see the GES document specification.
     public let code: String

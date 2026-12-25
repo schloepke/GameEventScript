@@ -5,7 +5,7 @@ using System;
 
 namespace GameEventScript.Api;
 
-/// <summary>GES document text is invalid or exceeds a fixed literal parsing limit.</summary>
+/// <summary>GES document text is invalid or exceeds a limit.</summary>
 public sealed class GesDocumentException : Exception
 {
     /// <summary>Creates a document error at a source position.</summary>

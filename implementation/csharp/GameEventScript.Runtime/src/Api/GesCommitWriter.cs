@@ -194,6 +194,10 @@ public sealed class GesStorageCommit
     /// unknown type, a cache or one with a native source.
     /// </exception>
     /// <exception cref="InvalidOperationException">The call of the writer has ended.</exception>
+    /// <exception cref="GesDocumentException">
+    /// The host could not load the document back: it exceeds the host's <see cref="GameEventScriptHost.StoreDocumentLimits"/> or
+    /// nests too deep (<c>document.limitExceeded</c>). Leaving the writer, the exception rejects the transaction.
+    /// </exception>
     public string PrintStores(IReadOnlyList<string>? types = null, GesDocumentFormat? format = null)
     {
         RequireActive();

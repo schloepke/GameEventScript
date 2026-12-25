@@ -14,6 +14,14 @@ def duration(value, allow_none=False):
         raise InvalidDocument('Expected canonical nonnegative Int64 duration')
 
 
+def document_limits(raw):
+    """The limits of store documents: absent members are None, the adapter's default; 0 or less means no limit."""
+    closed(raw, {'scalars', 'items'}, 'store document limits')
+    if any(type(limit) is not int or not -2**31 <= limit < 2**31 for limit in raw.values()):
+        raise InvalidDocument('A store document limit is an Int32')
+    return {'scalars': raw.get('scalars'), 'items': raw.get('items')}
+
+
 def validate(case, raw, observation=False):
     if 'hostReady' in raw and type(raw['hostReady']) is not bool:
         raise InvalidDocument('hostReady must be Boolean')

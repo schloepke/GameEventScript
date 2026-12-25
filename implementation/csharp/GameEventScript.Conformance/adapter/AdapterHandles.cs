@@ -78,7 +78,9 @@ internal sealed class AdapterHandles
             "routes",
             "listeners",
             "leases",
-            "commitWriter");
+            "commitWriter",
+            "storeDocumentLimits");
+        _ = SchemaApiObservations.DocumentLimits(store.GetProperty("storeDocumentLimits"));
         AdapterChanges.Validate(store);
         if (store.GetProperty("listeners").ValueKind != JsonValueKind.Object || store.GetProperty("listeners").EnumerateObject().Any(item =>
                 item.Value.ValueKind != JsonValueKind.Array || item.Value.GetArrayLength() == 0 || item.Value.EnumerateArray().Any(mode => mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("record" or "fail"))))
@@ -223,6 +225,7 @@ internal sealed class AdapterHandles
         foreach (var item in _store.GetProperty("listeners").EnumerateObject())
             foreach (var mode in item.Value.EnumerateArray())
                 builder.WithStoreListener(item.Name, new RecordingListener(_storeChanges, mode.GetString() == "fail"));
+        if (SchemaApiObservations.DocumentLimits(_store.GetProperty("storeDocumentLimits")) is { } limits) builder.WithStoreDocumentLimits(limits);
         if (_store.GetProperty("commitWriter") is { ValueKind: JsonValueKind.Array } writes)
             builder.WithCommitWriter(_writer = new RecordingWriter(writes.EnumerateArray().Select(mode => mode.GetString() == "fail").ToArray()));
     }

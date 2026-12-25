@@ -3810,6 +3810,191 @@ schema:
 
 ---
 
+## Test: the limits of a read hold for each of its files
+
+The limits belong to one text: three files with nine items and more scalars together read within a limit of four items, the count of `more.gesd`, and of the scalars of the longest file. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-limits-per-file
+schemaApi:
+  sources: ["schema :Item as { n: :Number integer between 0 and 9 default 0, next: @Item optional }\nhandle @Item of :Item with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "items.gesd"
+        text: ":Store(@Item)\nimport 'more.gesd'\na: import 'state.gesd'\n"
+      - root: "content"
+        path: "more.gesd"
+        text: ":Store(@Item)\nb: [n: 2]\nc: [n: 3]\n"
+      - root: "content"
+        path: "state.gesd"
+        text: ":Schema(:Item)\nn: 1, next: @b\n"
+    stores:
+      - type: "Item"
+        roots:
+          - name: "content"
+            path: "items.gesd"
+    limits: { scalars: 56, items: 4 }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "a"
+        handle: "@Item:a"
+        origin:
+          root: "content"
+          path: "items.gesd"
+          line: 3
+          column: 1
+        value:
+          type: ":Item"
+          entries:
+            - key: "n"
+              value:
+                type: ":Number.int64"
+                value: "1"
+            - key: "next"
+              value:
+                type: ":Handle"
+                value: "@Item:b"
+      - id: "b"
+        handle: "@Item:b"
+        origin:
+          root: "content"
+          path: "more.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":Item"
+          entries:
+            - key: "n"
+              value:
+                type: ":Number.int64"
+                value: "2"
+      - id: "c"
+        handle: "@Item:c"
+        origin:
+          root: "content"
+          path: "more.gesd"
+          line: 3
+          column: 1
+        value:
+          type: ":Item"
+          entries:
+            - key: "n"
+              value:
+                type: ":Number.int64"
+                value: "3"
+    sources: []
+```
+
+---
+
+## Test: a read refuses each file over its limits
+
+With one item less than `more.gesd` has, that file is `document.limitExceeded` at the item beyond, while the other files keep within it. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-limits-refuse-file
+schemaApi:
+  sources: ["schema :Item as { n: :Number integer between 0 and 9 default 0, next: @Item optional }\nhandle @Item of :Item with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "items.gesd"
+        text: ":Store(@Item)\nimport 'more.gesd'\na: import 'state.gesd'\n"
+      - root: "content"
+        path: "more.gesd"
+        text: ":Store(@Item)\nb: [n: 2]\nc: [n: 3]\n"
+      - root: "content"
+        path: "state.gesd"
+        text: ":Schema(:Item)\nn: 1, next: @b\n"
+    stores:
+      - type: "Item"
+        roots:
+          - name: "content"
+            path: "items.gesd"
+    limits: { items: 3 }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.limitExceeded"
+        location:
+          root: "content"
+          path: "more.gesd"
+          line: 3
+          column: 5
+```
+
+---
+
+## Test: a state document read alone keeps to the limits
+
+The limits of the files are given for the state document too, whose text is longer than each of them. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-limits-state-document
+schemaApi:
+  sources: ["schema :Item as { n: :Number integer between 0 and 9 default 0, next: @Item optional }\nhandle @Item of :Item with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "items.gesd"
+        text: ":Store(@Item)\nimport 'more.gesd'\na: import 'state.gesd'\n"
+      - root: "content"
+        path: "more.gesd"
+        text: ":Store(@Item)\nb: [n: 2]\nc: [n: 3]\n"
+      - root: "content"
+        path: "state.gesd"
+        text: ":Schema(:Item)\nn: 1, next: @b\n"
+    stores:
+      - type: "Item"
+        roots:
+          - name: "content"
+            path: "items.gesd"
+    state:
+      type: "Item"
+      text: { prefix: ":Schema(:Item)\nn: 1", repeat: " ", count: 56 }
+    limits: { scalars: 56 }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.limitExceeded"
+        location:
+          root: ""
+          path: ""
+          line: 1
+          column: 1
+```
+
+---
+
 ## Test: positions far into a long file
 
 Every error stands at the line and column of its own place in a file of a hundred entries, most of them on one line: characters of several code units count as one column, a CRLF, CR or LF as one line break and a byte order mark not at all.

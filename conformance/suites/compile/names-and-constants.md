@@ -799,3 +799,47 @@ error:
   phase: parse
   code: parse.syntax
 ```
+
+---
+
+## Test: extension calls check their function name and labels
+
+This case verifies that extension calls and tests report repeated labels and names with a subscript suffix like calls of functions, with and without parentheses.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: extension-call-names
+kind: compileError
+```
+
+### Source code under test
+
+```ges
+on Start(value) {
+  let first be :test.echo(a: 1, a: 2)
+  let second be :test.echo a: 1 a: 2 a: 3
+  let third be :test.echo_1(1)
+  let fourth be value is :test.echo_1
+  let fifth be value is not :test.echo_1
+  let sixth be :test.echo(a_1: 1)
+  let seventh be value[:test.echo_1 a: 1 a: 2]
+  emit Done(first, second, third, fourth, fifth, sixth, seventh)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: validate, code: validate.duplicatePublishArgument, symbol: test.echo, line: 2, column: 33 }
+  - { phase: validate, code: validate.duplicatePublishArgument, symbol: test.echo, line: 3, column: 33 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.echo_1, line: 4, column: 16 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.echo_1, line: 5, column: 17 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.echo_1, line: 6, column: 16 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.echo, line: 7, column: 27 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.echo_1, line: 8, column: 24 }
+  - { phase: validate, code: validate.duplicatePublishArgument, symbol: test.echo_1, line: 8, column: 42 }
+```

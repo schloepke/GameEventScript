@@ -3224,3 +3224,37 @@ errors:
   - { phase: "parse", code: "parse.syntax", line: 82, column: 28 }
   - { phase: "parse", code: "parse.syntax", line: 83, column: 28 }
 ```
+
+---
+
+## Test: tests refuse the namespaces of the math intrinsics
+
+This case verifies that `is` refuses an extension of the namespaces `integer` and `degree`, as a call does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: math-namespace-test
+kind: compileError
+level: atomic
+```
+
+### Source code under test
+
+```ges
+on Start(value) {
+  let first be value is :integer.whole
+  let second be value is not :degree.right
+  emit Done(first, second)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: parse, code: parse.syntax, line: 2, column: 25 }
+  - { phase: parse, code: parse.syntax, line: 3, column: 30 }
+```

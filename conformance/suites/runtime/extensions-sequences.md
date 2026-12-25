@@ -758,3 +758,59 @@ steps:
               type: ":Number.int64"
               value: "9"
 ```
+
+---
+
+## Test: extension calls as an index
+
+This case verifies that an extension call is an index expression in brackets, with and without parentheses, and that selector steps may follow it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: extension-call-index
+kind: scriptApi
+level: scenario
+compile:
+  binaryRoundTrip: true
+```
+
+### Source code under test
+
+```ges
+on Start() {
+  let rows be [[1, 2], [3, 4, 5]]
+  emit Done(
+    grouped: rows[:test.echo(2)],
+    short: rows[:test.echo 1],
+    member: rows[:test.echo([id: 2]).id][1],
+    sum: [10, 20, 30][:test.echo(1) + 1],
+    steps: rows[:test.echo(2) :reverse],
+    key: [a: 7][:test.echo('a')]
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - name: Done
+        args:
+          - { name: grouped, value: { type: ":List", items: [{ type: ":Number.int64", value: "3" }, { type: ":Number.int64", value: "4" }, { type: ":Number.int64", value: "5" }] } }
+          - { name: short, value: { type: ":List", items: [{ type: ":Number.int64", value: "1" }, { type: ":Number.int64", value: "2" }] } }
+          - { name: member, value: { type: ":Number.int64", value: "3" } }
+          - { name: sum, value: { type: ":Number.int64", value: "20" } }
+          - { name: steps, value: { type: ":List", items: [{ type: ":Number.int64", value: "5" }, { type: ":Number.int64", value: "4" }, { type: ":Number.int64", value: "3" }] } }
+          - { name: key, value: { type: ":Number.int64", value: "7" } }
+```

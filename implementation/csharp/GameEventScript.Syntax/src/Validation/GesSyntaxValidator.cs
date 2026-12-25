@@ -731,6 +731,11 @@ internal static class GesSyntaxValidator
                     else Elements(node, scope, false, shadow);
 
                     return;
+                case NodeKind.ExtensionCallExpression:
+                    if (validate) Arguments(node, ExtensionName(node, node.FirstToken), GesSyntaxSymbolKind.GlobalDefinition, ArgumentOwner.Call, scope, shadow);
+                    else Elements(node, scope, false, shadow);
+
+                    return;
                 case NodeKind.MessageExpression:
                     if (validate)
                     {
@@ -872,6 +877,29 @@ internal static class GesSyntaxValidator
             return false;
         }
 
+        // Checks the function name of an extension reference and returns the whole name, such as `math.distance`. Namespace,
+        // dot and function name are contiguous tokens.
+        private string ExtensionName(GesSyntaxNode node, int extension)
+        {
+            var function = Text(extension + 2);
+            var name = $"{Text(extension)[1..]}.{function}";
+            if (!GesText.IsCallableName(function)) Report(InvalidIdentifierCase, $"Extension function '{name}' must use identifier casing (function names start lowercase)", name, GesSyntaxSymbolKind.GlobalDefinition, Range(node));
+            return name;
+        }
+
+        // The first token of a type operation's extension reference, or -1. Only such a reference has a dot of its own there.
+        private int ExtensionReference(GesSyntaxNode node)
+        {
+            var child = 0;
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+            {
+                if (child < node.Children.Count && node.Children[child].FirstToken == token) token = node.Children[child++].EndToken - 1;
+                else if (_tokens[token].Kind == Dot) return token - 1;
+            }
+
+            return -1;
+        }
+
         // Call and message arguments: repeated labels, label spellings and the argument values.
         private void Arguments(GesSyntaxNode node, string symbol, GesSyntaxSymbolKind labelKind, ArgumentOwner owner, Scope scope, bool shadow)
         {
@@ -996,6 +1024,7 @@ internal static class GesSyntaxValidator
                     var name = Text(target);
                     if (!GesText.IsCallableName(name)) Report(InvalidIdentifierCase, $"Predicate test target '{name}' must use identifier casing (start lowercase)", name, GesSyntaxSymbolKind.Predicate, Range(node));
                 }
+                else if (ExtensionReference(node) is >= 0 and var extension) ExtensionName(node, extension);
                 else if (Child(node, NodeKind.TypeReference) is { } type && Text(type.FirstToken)[0] == ':')
                 {
                     RemovedType(GesText.CanonicalTypeName(Text(type.FirstToken)[1..]), Range(node));

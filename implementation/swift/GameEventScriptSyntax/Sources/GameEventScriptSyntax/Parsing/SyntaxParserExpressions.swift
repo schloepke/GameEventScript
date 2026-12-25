@@ -558,7 +558,7 @@ extension GesSyntaxParser {
     }
 
     func isExtensionOperandStart() -> Bool {
-        !(choiceConditionDepth == delimiterDepth && current.isIdentifier("then")) && (current.isNumber || current.isName || Self.extensionOperandKinds.contains(currentKind))
+        !isPipelineSelector && !(choiceConditionDepth == delimiterDepth && current.isIdentifier("then")) && (current.isNumber || current.isName || Self.extensionOperandKinds.contains(currentKind))
     }
 
     func postfixSuffixes(_ base: Expression, _ start: GesSyntaxTreeBuilder.Checkpoint) throws -> Expression {
@@ -1230,7 +1230,8 @@ extension GesSyntaxParser {
     // Returns whether the selector is an object-pattern match.
     func selector() throws -> Bool {
         let start = current
-        if !currentKind.isSelector {
+        // An extension call is an index expression unless its namespace is a selector word.
+        if !currentKind.isSelector || isExtensionCallStart() && !Self.pipelineSelectors.contains(current.text) {
             _ = try expression()
             return false
         }

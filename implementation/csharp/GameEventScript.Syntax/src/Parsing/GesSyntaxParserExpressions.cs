@@ -1529,10 +1529,7 @@ internal sealed partial class GesSyntaxParser
     {
         var start = _tree.Mark();
         var startToken = CurrentIndex;
-        var extensionToken = Current;
-        var extensionName = ParseExtensionSymbol().Text[1..];
-        if (extensionName is "integer" or "degree") throw new ParseException($"Standard extension namespace ':{extensionName}' is not supported; use direct math intrinsics.", extensionToken);
-
+        ParseExtensionSymbol();
         SkipNewLines();
 
         var depth = 0;

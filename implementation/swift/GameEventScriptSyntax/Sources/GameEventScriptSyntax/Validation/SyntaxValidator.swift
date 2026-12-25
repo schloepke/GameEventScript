@@ -606,6 +606,12 @@
             switch node.kind {
             case .assemblyBlock: if validate { elements(node, scope, validate: true, shadow: false) }
             case .callExpression, .messageExpression: call(node, scope, validate: validate, shadow: shadow)
+            case .extensionCallExpression:
+                if validate {
+                    arguments(node, extensionName(node, node.firstToken), .globalDefinition, Self.callLabelMessage, scope, shadow: shadow)
+                } else {
+                    elements(node, scope, validate: false, shadow: shadow)
+                }
             case .handlerLiteralExpression: if validate { handlerLiteral(text(ownToken(node, .messageName)), range(node), parameters(node), ranged: true) }
             case .typeConstructorExpression: typeConstructor(node, scope, validate: validate, shadow: shadow)
             case .typeOperationExpression: typeOperation(node, scope, validate: validate, shadow: shadow)
@@ -639,12 +645,32 @@
             if node.kind == .callExpression {
                 let name = text(ownToken(node, .callTarget))
                 callableCase(name, "Call target '\(name)' must use identifier casing (predicate/function names start lowercase)", name, .globalDefinition, range(node))
-                arguments(node, name, .globalDefinition, { "Call argument label '\($0)' must use identifier casing" }, scope, shadow: shadow)
+                arguments(node, name, .globalDefinition, Self.callLabelMessage, scope, shadow: shadow)
             } else {
                 let message = text(ownToken(node, .messageName))
                 messageCase(message, "Message literal '\(message)' must be segments of ASCII letters or digits that start uppercase, joined by single underscores", message, .message, range(node))
                 arguments(node, message, .message, { "Message literal '\(message)' declares invalid argument name '\($0)'" }, scope, shadow: shadow)
             }
+        }
+
+        static func callLabelMessage(_ label: String) -> String { "Call argument label '\(label)' must use identifier casing" }
+
+        // Checks the function name of an extension reference and returns the whole name, such as `math.distance`. Namespace,
+        // dot and function name are contiguous tokens.
+        @discardableResult func extensionName(_ node: GesSyntaxNode, _ first: Int) -> String {
+            let function = text(first + 2)
+            let name = text(first).dropFirst() + "." + function
+            callableCase(function, "Extension function '\(name)' must use identifier casing (function names start lowercase)", String(name), .globalDefinition, range(node))
+            return String(name)
+        }
+
+        // The first token of a type operation's extension reference. Only such a reference has a dot of its own there.
+        func extensionReference(_ node: GesSyntaxNode) -> Int? {
+            var found: Int?
+            elements(node) { element, token in
+                if element == nil && found == nil && self.tokens[token].kind == .dot { found = token - 1 }
+            }
+            return found
         }
 
         func arguments(_ node: GesSyntaxNode, _ symbol: String, _ labelKind: GesSyntaxSymbolKind, _ labelMessage: (String) -> String, _ scope: Scope, shadow: Bool) {
@@ -712,6 +738,8 @@
                 } else if target >= 0 {
                     let name = text(target)
                     callableCase(name, "Predicate test target '\(name)' must use identifier casing (start lowercase)", name, .predicate, range(node))
+                } else if let reference = extensionReference(node) {
+                    extensionName(node, reference)
                 } else if let type = child(node, .typeReference), text(type.firstToken).unicodeScalars.first == ":" {
                     removedType(GesSyntaxValidator.canonicalTypeName(String(text(type.firstToken).dropFirst())), range(node))
                 }

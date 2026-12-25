@@ -1376,8 +1376,7 @@ internal sealed partial class GesSyntaxParser
 
     private bool IsTypeConstructorStart() => Current.Kind == TypeName && _reader.PeekSignificant(1).Kind == LeftParen;
 
-    // Returns the namespace token of the symbol, such as `:math`.
-    private GesToken ParseExtensionSymbol()
+    private void ParseExtensionSymbol()
     {
         var extensionToken = Advance();
         SkipNewLines();
@@ -1386,7 +1385,7 @@ internal sealed partial class GesSyntaxParser
         var functionToken = ExpectExtensionFunctionName();
         if (extensionToken.EndLine != dot.Line || extensionToken.EndColumn != dot.Column || dot.EndLine != functionToken.Line || dot.EndColumn != functionToken.Column)
             throw new ParseException("Extension names must be contiguous: :namespace.name.", extensionToken);
-        return extensionToken;
+        if (extensionToken.Text is ":integer" or ":degree") throw new ParseException($"Standard extension namespace '{extensionToken.Text}' is not supported; use direct math intrinsics.", extensionToken);
     }
 
     private bool IsExtensionUnaryArgumentStart() => !IsPipelineSelectorStart() && IsExtensionOperandKind(Current.Kind);

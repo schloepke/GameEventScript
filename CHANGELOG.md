@@ -93,6 +93,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   invalid answer while the load lists or resolves its entries, as specified and as in Swift; it threw the failure.
 - Swift: a keyword as a quantity unit, such as `:Quantity(when)`, is `parse.syntax` at the parenthesis, as in C#, also inside a
   compound unit; it was reported as `compile.unsupportedConstruct` or `validate.invalidTypeConstructor` at another place.
+- Extension calls are checked like calls of functions: a repeated argument label, as in `:a.f(a: 1, a: 2)`, is
+  `validate.duplicatePublishArgument`, and a function name or label with a subscript suffix, as in `:a.f_1(1)`, `1 is :a.f_1` or
+  `:a.f(a_1: 1)`, is `validate.invalidIdentifierCase`. Both compilers built an invalid program; the C# compiler ended with an unhandled exception.
+- C#: `is` refuses the extension namespaces `integer` and `degree`, as in `1 is :integer.f`, with `parse.syntax`, as a call does and as in Swift.
+- Swift: an extension call is an index in brackets, as in `y[:a.b(1)]`, and selector steps may follow an extension call without
+  parentheses, as in `y[:select v => :a.b :reverse]`, as specified and as in C#; both were `parse.syntax`.
 - Swift: a document or store printed with the line width `Int.max` puts a value with a line feed in block form, as in C#.
 
 ## [0.7.0] — 2026-12-21

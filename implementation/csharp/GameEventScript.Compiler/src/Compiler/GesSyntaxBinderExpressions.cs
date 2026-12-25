@@ -346,11 +346,17 @@ internal sealed partial class GesSyntaxBinder
 
     private static (string ExtensionName, string FunctionName) ExtensionSymbol(ref Cursor c)
     {
-        var extension = c.Advance();
-        c.SkipNewLines();
+        // The last segment of the path is the function.
+        var extensionName = c.Advance().Text[1..];
         c.Expect(Dot);
-        c.SkipNewLines();
-        return (extension.Text[1..], c.Advance().Text);
+        var functionName = c.Advance().Text;
+        while (c.Match(Dot))
+        {
+            extensionName += "." + functionName;
+            functionName = c.Advance().Text;
+        }
+
+        return (extensionName, functionName);
     }
 
     private GesExpressionNode BindUnary(GesSyntaxNode node)

@@ -87,7 +87,7 @@ Consequences:
   arguments, use `TagName` without `_`. They start with a lowercase ASCII letter
   and remain case-sensitive: `#ready` and `#isReady` are valid; `#Ready` is not.
 - Declared constants are written as `$ConstantName`. Type names use `TypeName`.
-  A linked extension binding is `LowerName.LowerName`.
+  A linked extension binding is two or more `LowerName` joined by `.`.
 - Module declarations use `ModuleName`; every dot-separated component is
   entirely lowercase apart from optional digits after its first letter.
 - API normalization trims ASCII space and tab only. It does not reinterpret

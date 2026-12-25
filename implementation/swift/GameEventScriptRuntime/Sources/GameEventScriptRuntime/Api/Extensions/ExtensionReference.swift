@@ -3,7 +3,7 @@
 
 /// Normalized extension namespace, function and ordered argument labels used during host linking.
 public struct GesExtensionReference {
-    /// Normalized lowercase extension namespace.
+    /// Normalized lowercase extension namespace, whose segments are joined by dots, such as `navigation.core`.
     public let extensionName: String
     /// Normalized lowercase function name.
     public let functionName: String
@@ -12,13 +12,19 @@ public struct GesExtensionReference {
     /// Canonical namespace.function(labels) identity.
     public let signatureID: String
 
-    /// Validates and normalizes namespace, function and parameter labels.
+    /// Validates and normalizes the dotted namespace, function and parameter labels.
     ///
     /// - Throws: An API or message error for invalid identifiers.
     public init(extensionName: String, functionName: String, argumentLabels: [String] = []) throws {
-        self.extensionName = try GesExternalTypeNames.identifier(extensionName)
+        self.extensionName = try GesExternalTypeNames.extensionName(extensionName)
         self.functionName = try GesExternalTypeNames.identifier(functionName)
         self.argumentLabels = try argumentLabels.map { try GesMessageSignature.normalizeParameterName($0) }
         signatureID = self.extensionName + "." + self.functionName + "(" + self.argumentLabels.joined(separator: ",") + ")"
+    }
+
+    /// The reference of a Program's import name, whose last dot separates the function, or nil for a name without one.
+    static func fromImport(_ name: String, _ argumentLabels: [String]) throws -> Self? {
+        guard let separator = name.lastIndex(of: "."), separator != name.startIndex, name.index(after: separator) != name.endIndex else { return nil }
+        return try .init(extensionName: String(name[..<separator]), functionName: String(name[name.index(after: separator)...]), argumentLabels: argumentLabels)
     }
 }

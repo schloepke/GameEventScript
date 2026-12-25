@@ -9,12 +9,12 @@ internal sealed class RuntimeFixtures : IGesExtensionRegistry
     /// <summary>Resolves only the explicitly supported shared test extension signatures.</summary>
     public IGesExtensionFunction? Resolve(GesExtensionReference reference)
     {
-        if (reference.ExtensionName == "nav" && reference.FunctionName == "isNorth" && reference.ArgumentLabels.Count == 1) return new FixtureFunction("isNorth");
+        if (reference.ExtensionName is "nav" or "nav.core" or "count" && reference.FunctionName == "isNorth" && reference.ArgumentLabels.Count == 1) return new FixtureFunction("isNorth");
         return reference.SignatureId switch
         {
-            "test.echo(_)" => new FixtureFunction("echo"),
+            "test.echo(_)" or "test.nested.echo(_)" or "test.if.empty(_)" or "test.length.distance(_)" or "count.echo(_)" or "zip.echo(_)" or "split.echo(_)" or "shuffle.nested.echo(_)" => new FixtureFunction("echo"),
             "test.notify(_)" => new FixtureFunction("notify"),
-            "test.truth()" => new FixtureFunction("truth"),
+            "test.truth()" or "test.nested.deep.truth()" => new FixtureFunction("truth"),
             "test.failWithRandomScope()" => new FixtureFunction("failWithRandomScope"),
             "test.declaredFault()" => new FixtureFunction("declaredFault"),
             "test.declaredFaultWithRandomScope()" => new FixtureFunction("declaredFaultWithRandomScope"),
@@ -22,7 +22,7 @@ internal sealed class RuntimeFixtures : IGesExtensionRegistry
             "test.toJson(_)" => new FixtureFunction("toJson"),
             "test.fromJson(_)" => new FixtureFunction("fromJson"),
             "test.vectorSum(_)" => new FixtureFunction("vectorSum"),
-            "nav.shortestTurn(from,to)" => new FixtureFunction("shortestTurn"),
+            "nav.shortestTurn(from,to)" or "nav.core.shortestTurn(from,to)" => new FixtureFunction("shortestTurn"),
             "math.floor(_)" => new FixtureFunction("floor"),
             _ => null
         };

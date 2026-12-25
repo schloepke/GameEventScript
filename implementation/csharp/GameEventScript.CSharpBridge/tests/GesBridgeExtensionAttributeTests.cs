@@ -143,6 +143,30 @@ public sealed class GesBridgeExtensionAttributeTests
         public static long Storage() => 0;
     }
 
+    [GesExtension("host.time")]
+    private static class NestedHostNamespaceExtensions
+    {
+        [GesFunction("zone")]
+        public static long Zone() => 0;
+    }
+
+    [GesExtension("navigation.core")]
+    private static class NestedNavigationExtensions
+    {
+        [GesFunction("half")]
+        public static double Half([GesParam("value", GesBytecodeTypeKind.Float)] double value) => value / 2;
+
+        [GesPredicate("isFar")]
+        public static bool IsFar([GesParam("_", GesBytecodeTypeKind.Float)] double value) => value > 10;
+    }
+
+    [GesExtension("navigation..core")]
+    private static class MalformedNamespaceExtensions
+    {
+        [GesFunction("half")]
+        public static double Half([GesParam("value", GesBytecodeTypeKind.Float)] double value) => value / 2;
+    }
+
     [GesExtension("wide")]
     private static class WideExtensions
     {
@@ -312,5 +336,22 @@ public sealed class GesBridgeExtensionAttributeTests
     {
         var error = Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(HostNamespaceExtensions)));
         StringAssert.Contains(error.Message, "cannot use the namespace 'host'");
+        Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(NestedHostNamespaceExtensions)));
+    }
+
+    [TestMethod]
+    public void NestedNamespacesAreNamespacesOfTheirOwn()
+    {
+        var registry = GesBridgeExtensionRegistry.Create(typeof(NavigationExtensions), typeof(NestedNavigationExtensions));
+        var (seen, result) = Run(
+            "emit Seen(a: :navigation.core.half(value: 5), b: 11 is :navigation.core.isFar, c: 150m is :navigation.isFar, d: 9 is :navigation.core.isFar)",
+            registry);
+        Assert.AreEqual(GesExecutionState.Completed, result.State);
+        Assert.AreEqual(2.5, seen!.Arguments[0].AsNumber());
+        Assert.IsTrue(seen.Arguments[1].AsBoolean());
+        Assert.IsTrue(seen.Arguments[2].AsBoolean());
+        Assert.IsFalse(seen.Arguments[3].AsBoolean());
+        Assert.IsNull(registry.Resolve(new GesExtensionReference("navigation", "half", ["value"])));
+        Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(MalformedNamespaceExtensions)));
     }
 }

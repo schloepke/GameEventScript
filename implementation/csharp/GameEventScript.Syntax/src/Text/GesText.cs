@@ -78,6 +78,14 @@ internal static class GesText
     internal static bool IsCallableName(string value)
         => IsLowerName(value, allowSubscript: false);
 
+    // An extension namespace: one or more callable names joined by dots, such as `navigation.core`.
+    internal static bool IsExtensionNamespace(string value)
+    {
+        foreach (var segment in value.Split('.'))
+            if (!IsCallableName(segment)) return false;
+        return true;
+    }
+
     internal static bool IsArgumentLabel(string value)
         => IsLowerName(value, allowSubscript: false);
 

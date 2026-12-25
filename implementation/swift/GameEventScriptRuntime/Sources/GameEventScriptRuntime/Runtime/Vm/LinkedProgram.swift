@@ -203,8 +203,9 @@ final class GesLinkedProgram {
             case .outboundMessage: if binding.id != .max { outbound[binding.id] = try .init(name: name, parameters: labels) }
             case .extensionCall:
                 if binding.id == .max { continue }
-                let parts = name.split(separator: ".")
-                let reference = try GesExtensionReference(extensionName: String(parts[0]), functionName: String(parts[1]), argumentLabels: labels)
+                guard let reference = try GesExtensionReference.fromImport(name, labels) else {
+                    throw GesDynamicLinkError(code: "link.invalidExtensionReference", program: program.moduleName, message: "External extension reference '\(name)' has an invalid name.")
+                }
                 guard let function = try extensions?.resolve(reference) else {
                     throw GesDynamicLinkError(
                         code: "link.missingExtension",

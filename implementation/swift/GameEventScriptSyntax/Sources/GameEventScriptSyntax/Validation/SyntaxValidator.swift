@@ -338,9 +338,13 @@
             }
         }
 
+        // Whether a selector starts with a selector word of its own; an index expression may start with one too, as
+        // `:count.words(text)` does.
+        func ownsFirstToken(_ node: GesSyntaxNode) -> Bool { node.children.first?.firstToken != node.firstToken }
+
         // `:shuffle`, `:choose … at random` and `:choose … weighted by` draw from the host's random generator.
         func isRandomSelector(_ node: GesSyntaxNode) -> Bool {
-            let first = text(node.firstToken)
+            let first = ownsFirstToken(node) ? text(node.firstToken) : ""
             if first == ":shuffle" { return true }
             if first != ":choose" { return false }
             var child = 0
@@ -655,13 +659,19 @@
 
         static func callLabelMessage(_ label: String) -> String { "Call argument label '\(label)' must use identifier casing" }
 
-        // Checks the function name of an extension reference and returns the whole name, such as `math.distance`. Namespace,
-        // dot and function name are contiguous tokens.
+        // Checks the names behind the first dot of an extension reference and returns the whole name, such as
+        // `navigation.core.distance`. Its segments and dots are contiguous tokens.
         @discardableResult func extensionName(_ node: GesSyntaxNode, _ first: Int) -> String {
-            let function = text(first + 2)
-            let name = text(first).dropFirst() + "." + function
-            callableCase(function, "Extension function '\(name)' must use identifier casing (function names start lowercase)", String(name), .globalDefinition, range(node))
-            return String(name)
+            var name = String(text(first).dropFirst())
+            var valid = true
+            var dot = first + 1
+            while dot + 1 < node.endToken && tokens[dot].kind == .dot {
+                valid = valid && GesNames.plain(text(dot + 1))
+                name += "." + text(dot + 1)
+                dot += 2
+            }
+            if !valid { report(invalidIdentifierCase, "Extension name '\(name)' must use identifier casing (names start lowercase)", name, .globalDefinition, range(node)) }
+            return name
         }
 
         // The first token of a type operation's extension reference. Only such a reference has a dot of its own there.
@@ -848,7 +858,7 @@
             let anchor = span(node)
             let bindings = ownTokens(node, .selectorBinding)
             let weights = ownTokens(node, .weightBinding)
-            let operation = keyword.kind.isSelector ? keyword.text : ""
+            let operation = ownsFirstToken(node) && keyword.kind.isSelector ? keyword.text : ""
             if operation == ":split" || Self.combined.contains(operation) { return elements(node, scope, validate: validate, shadow: shadow) }
             if Self.patterns.contains(operation) {
                 // Patterns bind nothing; their face values and object values are ordinary expressions of the enclosing scope.

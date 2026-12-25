@@ -1088,9 +1088,9 @@ internal static class GesAstValidator
 
                 case GesExtensionCallExpressionNode extensionCall:
                     // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
-                    if (extensionCall.ExtensionName == GesHostLibrary.Namespace && !(callables.HostLibrary && GesHostLibrary.HasFunction(extensionCall.FunctionName, extensionCall.Arguments.Count)))
-                        errors.Add(parsedScriptContext, $"':host.{extensionCall.FunctionName}' is not a function of the standard host library this compilation offers",
-                            $"host.{extensionCall.FunctionName}", GesDiagnosticSymbolKind.Function, GesDiagnosticCodes.ValidateMissingCallable, extensionCall);
+                    if (GesHostLibrary.Owns(extensionCall.ExtensionName) && !(callables.HostLibrary && GesHostLibrary.HasFunction(extensionCall.ExtensionName, extensionCall.FunctionName, extensionCall.Arguments.Count)))
+                        errors.Add(parsedScriptContext, $"':{extensionCall.ExtensionName}.{extensionCall.FunctionName}' is not a function of the standard host library this compilation offers",
+                            $"{extensionCall.ExtensionName}.{extensionCall.FunctionName}", GesDiagnosticSymbolKind.Function, GesDiagnosticCodes.ValidateMissingCallable, extensionCall);
                     for (var argumentIndex = 0; argumentIndex < extensionCall.Arguments.Count; argumentIndex++)
                     {
                         var argument = extensionCall.Arguments[argumentIndex];
@@ -1118,9 +1118,9 @@ internal static class GesAstValidator
                     continue;
 
                 case GesExtensionPredicateExpressionNode extensionPredicate:
-                    if (extensionPredicate.ExtensionName == GesHostLibrary.Namespace)
-                        errors.Add(parsedScriptContext, $"':host.{extensionPredicate.FunctionName}' is not a predicate of the standard host library",
-                            $"host.{extensionPredicate.FunctionName}", GesDiagnosticSymbolKind.Predicate, GesDiagnosticCodes.ValidateMissingCallable, extensionPredicate);
+                    if (GesHostLibrary.Owns(extensionPredicate.ExtensionName))
+                        errors.Add(parsedScriptContext, $"':{extensionPredicate.ExtensionName}.{extensionPredicate.FunctionName}' is not a predicate of the standard host library",
+                            $"{extensionPredicate.ExtensionName}.{extensionPredicate.FunctionName}", GesDiagnosticSymbolKind.Predicate, GesDiagnosticCodes.ValidateMissingCallable, extensionPredicate);
                     expression = extensionPredicate.Value;
                     continue;
 

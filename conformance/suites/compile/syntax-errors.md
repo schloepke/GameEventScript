@@ -3258,3 +3258,72 @@ errors:
   - { phase: parse, code: parse.syntax, line: 2, column: 25 }
   - { phase: parse, code: parse.syntax, line: 3, column: 30 }
 ```
+
+---
+
+## Test: malformed nested extension names
+
+This case verifies that the segments of an extension name are contiguous plain names, that other keywords need backticks and that the namespaces of the math intrinsics stay refused with more segments.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: malformed-nested-extension-names
+kind: compileError
+level: atomic
+```
+
+### Source code under test
+
+```ges
+on Start(y) { emit A(:a.b.if(1)) }
+on Start(y) { emit A(:a.b.empty) }
+on Start(y) { emit A(:a.b.to(1)) }
+on Start(y) { emit A(:a.b .c) }
+on Start(y) { emit A(:a.b. c) }
+on Start(y) { emit A(:a. b.c) }
+on Start(y) { emit A(:a.b..c) }
+on Start(y) { emit A(:a.b.C) }
+on Start(y) { emit A(:a.B.c) }
+on Start(y) { emit A(:a.b.5) }
+on Start(y) { emit A(:a.b.@id) }
+on Start(y) { emit A(:a.b.) }
+on Start(y) { emit A(:integer.a.b(1)) }
+on Start(y) { emit A(y is :degree.a.b) }
+on Start(y) { emit A(y is :a.b .c) }
+on Start(y) { emit A(:a.b.
+  c) }
+on Start(y) { emit A(:a.b
+  .c) }
+on Start(y) { emit A(y[:count .f(1)]) }
+on Start(y) { emit A(y[:zip. f(1)]) }
+on Start(y) { emit A(:a.`b`.``) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: parse, code: parse.syntax, line: 1, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 2, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 3, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 4, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 5, column: 22 }
+  - { phase: parse, code: parse.syntax, line: 6, column: 22 }
+  - { phase: parse, code: parse.syntax, line: 7, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 8, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 9, column: 22 }
+  - { phase: parse, code: parse.syntax, line: 10, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 11, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 12, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 13, column: 22 }
+  - { phase: parse, code: parse.syntax, line: 14, column: 27 }
+  - { phase: parse, code: parse.syntax, line: 15, column: 32 }
+  - { phase: parse, code: parse.syntax, line: 16, column: 22 }
+  - { phase: parse, code: parse.syntax, line: 19, column: 3 }
+  - { phase: parse, code: parse.syntax, line: 20, column: 24 }
+  - { phase: parse, code: parse.syntax, line: 21, column: 24 }
+  - { phase: parse, code: parse.syntax, line: 22, column: 29 }
+```

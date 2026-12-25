@@ -814,3 +814,161 @@ steps:
           - { name: steps, value: { type: ":List", items: [{ type: ":Number.int64", value: "5" }, { type: ":Number.int64", value: "4" }, { type: ":Number.int64", value: "3" }] } }
           - { name: key, value: { type: ":Number.int64", value: "7" } }
 ```
+
+---
+
+## Test: nested extension namespaces in every call position
+
+This case verifies that the longest dotted path names the function, with parentheses, without them, with labels, after `of`, after `is`, inside selectors, as an operand and in inline assembly, and that a field of a result needs parentheses.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-extension-calls
+kind: scriptApi
+level: scenario
+compile:
+  binaryRoundTrip: true
+```
+
+### Source code under test
+
+```ges
+function through(_ value) be :test.nested.echo(value)
+predicate north(_ value) be value is :nav.core.isNorth
+
+on Start() {
+  let rows be [[1, 2], [3, 4, 5]]
+  let assembled be asm {
+    CallExternal assembled, :test.nested.echo(14)
+  }
+  emit Done(
+    grouped: :test.nested.echo(1),
+    short: :test.nested.echo 2 + 1,
+    tagged: :test.nested.echo of 4,
+    labeled: :nav.core.shortestTurn(from: 10°, to: 30°),
+    ungrouped: :nav.core.shortestTurn from: 30° to: 10°,
+    bare: :test.nested.deep.truth,
+    parentheses: :test.nested.deep.truth(),
+    tested: 0° is :nav.core.isNorth,
+    negated: 90° is not :nav.core.isNorth,
+    declared: 90° is north,
+    called: through(5),
+    member: :test.nested.echo([id: 6]).id,
+    shortMember: (:test.nested.echo [id: 7]).id,
+    indexed: :test.nested.echo(rows)[2][:count],
+    index: rows[:test.nested.echo(2) :reverse],
+    selected: [8, 90][:filter v where v is not :nav.core.isNorth :select v => :test.nested.echo v],
+    operand: :test.nested.echo :test.echo :test.nested.echo 9,
+    keywords: :test.`if`.`empty`(10) + :test.length.distance 11,
+    parsed: parse ':test.nested.echo(1)',
+    assembled: assembled
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - name: Done
+        args:
+          - { name: grouped, value: { type: ":Number.int64", value: "1" } }
+          - { name: short, value: { type: ":Number.int64", value: "3" } }
+          - { name: tagged, value: { type: ":Number.int64", value: "4" } }
+          - { name: labeled, value: { type: ":Quantity.int64", value: "20", unit: "°" } }
+          - { name: ungrouped, value: { type: ":Quantity.int64", value: "-20", unit: "°" } }
+          - { name: bare, value: { type: ":Boolean", value: true } }
+          - { name: parentheses, value: { type: ":Boolean", value: true } }
+          - { name: tested, value: { type: ":Boolean", value: true } }
+          - { name: negated, value: { type: ":Boolean", value: true } }
+          - { name: declared, value: { type: ":Boolean", value: false } }
+          - { name: called, value: { type: ":Number.int64", value: "5" } }
+          - { name: member, value: { type: ":Number.int64", value: "6" } }
+          - { name: shortMember, value: { type: ":Number.int64", value: "7" } }
+          - { name: indexed, value: { type: ":Number.int64", value: "3" } }
+          - { name: index, value: { type: ":List", items: [{ type: ":Number.int64", value: "5" }, { type: ":Number.int64", value: "4" }, { type: ":Number.int64", value: "3" }] } }
+          - { name: selected, value: { type: ":List", items: [{ type: ":Number.int64", value: "90" }] } }
+          - { name: operand, value: { type: ":Number.int64", value: "9" } }
+          - { name: keywords, value: { type: ":Number.int64", value: "21" } }
+          - { name: parsed, value: { type: ":Text", value: ":test.nested.echo(1)" } }
+          - { name: assembled, value: { type: ":Number.int64", value: "14" } }
+```
+
+---
+
+## Test: extension namespaces spelled like selector words
+
+This case verifies that a selector word that a dot and a name follow is an extension namespace in brackets as elsewhere, and that the selector keeps its meaning.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: selector-word-namespaces
+kind: scriptApi
+level: scenario
+compile:
+  binaryRoundTrip: true
+```
+
+### Source code under test
+
+```ges
+on Start() {
+  let rows be [[1, 2], [3, 4, 5]]
+  emit Done(
+    index: rows[:count.echo(2)],
+    short: rows[:count.echo 1],
+    combined: rows[:zip.echo(1)],
+    split: rows[:split.echo(1)],
+    steps: rows[:count.echo(2) :count],
+    after: rows[:select row => :count.echo row[:count] :reverse],
+    literal: [:zip.echo(6), :count.echo(7)],
+    operand: :test.echo :count.echo 8,
+    nested: rows[:shuffle.nested.echo(2)][:last],
+    tested: 0° is :count.isNorth,
+    plain: rows[:count],
+    zipped: [:zip [1], [2]][:first][:sum]
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - name: Done
+        args:
+          - { name: index, value: { type: ":List", items: [{ type: ":Number.int64", value: "3" }, { type: ":Number.int64", value: "4" }, { type: ":Number.int64", value: "5" }] } }
+          - { name: short, value: { type: ":List", items: [{ type: ":Number.int64", value: "1" }, { type: ":Number.int64", value: "2" }] } }
+          - { name: combined, value: { type: ":List", items: [{ type: ":Number.int64", value: "1" }, { type: ":Number.int64", value: "2" }] } }
+          - { name: split, value: { type: ":List", items: [{ type: ":Number.int64", value: "1" }, { type: ":Number.int64", value: "2" }] } }
+          - { name: steps, value: { type: ":Number.int64", value: "3" } }
+          - { name: after, value: { type: ":List", items: [{ type: ":Number.int64", value: "3" }, { type: ":Number.int64", value: "2" }] } }
+          - { name: literal, value: { type: ":List", items: [{ type: ":Number.int64", value: "6" }, { type: ":Number.int64", value: "7" }] } }
+          - { name: operand, value: { type: ":Number.int64", value: "8" } }
+          - { name: nested, value: { type: ":Number.int64", value: "5" } }
+          - { name: tested, value: { type: ":Boolean", value: true } }
+          - { name: plain, value: { type: ":Number.int64", value: "2" } }
+          - { name: zipped, value: { type: ":Number.int64", value: "3" } }
+```

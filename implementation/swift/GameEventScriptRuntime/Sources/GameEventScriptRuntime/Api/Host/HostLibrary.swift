@@ -17,7 +17,7 @@
 /// per logical message, at the first call, so that every handler of the message and every call in it sees the same instant
 /// (specs/HostRuntime.md#wall-clock). A reading outside the years 0001 to 9999 is `nothing`.
 public enum GesHostLibrary {
-    /// The extension namespace of the functions.
+    /// The extension namespace of the functions. It and every namespace below it, such as `host.time`, belong to GES.
     public static let namespace = "host"
 
     nonisolated(unsafe) static let storageDefinition = try! GesExternalTypeDefinition(
@@ -47,9 +47,13 @@ public enum GesHostLibrary {
             && resolved.fields.map(\.name) == storageDefinition.fields.map(\.name) && resolved.fields.map(\.kind) == storageDefinition.fields.map(\.kind)
     }
 
-    /// Whether the library has a function of this name and argument count.
+    /// Whether an extension namespace belongs to GES: `host` and every one below it.
     @_spi(Compiler)
-    public static func hasFunction(_ name: String, _ argumentCount: Int) -> Bool { (name == "storage" || name == "now") && argumentCount == 0 }
+    public static func owns(_ extensionName: String) -> Bool { extensionName == namespace || extensionName.hasPrefix(namespace + ".") }
+
+    /// Whether the library has a function of this namespace, name and argument count.
+    @_spi(Compiler)
+    public static func hasFunction(_ extensionName: String, _ name: String, _ argumentCount: Int) -> Bool { extensionName == namespace && (name == "storage" || name == "now") && argumentCount == 0 }
 
     private struct CatalogOverlay: GesExternalTypeCatalog {
         let next: (any GesExternalTypeCatalog)?
@@ -63,7 +67,7 @@ public enum GesHostLibrary {
         let next: (any GesExtensionRegistry)?
 
         func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? {
-            if reference.extensionName != namespace { return try next?.resolve(reference) }
+            if !owns(reference.extensionName) { return try next?.resolve(reference) }
             switch reference.signatureID {
             case "host.storage()": return StorageFunction()
             case "host.now()": return NowFunction()

@@ -10,6 +10,12 @@ enum GesExternalTypeNames {
         return text
     }
 
+    static func extensionName(_ text: String) throws -> String {
+        let text = GesMessageNames.trim(text)
+        guard GesNames.extensionNamespace(text) else { throw GesApiError.invalidArgument("Invalid extension namespace") }
+        return text
+    }
+
     static func type(_ text: String) throws -> String {
         var text = GesMessageNames.trim(text)
         if text.hasPrefix(":") { text.removeFirst() }

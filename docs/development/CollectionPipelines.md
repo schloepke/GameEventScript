@@ -83,7 +83,7 @@ identify that status rather than claiming completion of the whole feature.
 - `[:entries :filter ... :select ...]` is the same chain as separate brackets.
   `[:]` stays the empty Map. Type annotations, nested expressions and extension
   calls must not be mistaken for selector boundaries.
-- `:namespace.name` is a contiguous qualified name: spaces, comments or newlines
+- `:namespace.name`, with any number of segments, is a contiguous qualified name: spaces, comments or newlines
   inside it are invalid. Whitespace before an argument list remains allowed.
 
 ## Instruction design

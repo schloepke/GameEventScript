@@ -78,7 +78,8 @@ never undocumented bit fields. Opcode-specific immediate ranges are checked.
 
 String and list pool indices, binding IDs and code addresses are compiler-owned.
 Text and tags use literals. Calls use the callable name and ordered argument
-labels. Extensions use their normal namespace and ordered labels. Messages use
+labels. Extensions use their normal namespace, of any number of segments, and
+ordered labels; a dot on the next line begins a directive. Messages use
 normal message signatures and tag syntax. Result-bearing/delayed sends name a
 destination and preserve normal send behavior. Constructors use symbolic types
 and argument labels. A syntax table for each symbolic expansion is required

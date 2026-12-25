@@ -1608,6 +1608,8 @@ orderedArgumentLabels)` data with a canonical SignatureId. It copies labels;
 neither caller-owned input nor a returned collection view may change them.
 Collection adapters must not expose mutable backing storage, and label
 enumeration must remain consistent with SignatureId for the reference lifetime.
+**Since: Unreleased:** `extensionName` is the whole namespace, which may have
+several segments, as in `navigation.core`; `functionName` is one segment.
 
 `ExtensionRegistry.Resolve(reference) -> Optional<ExtensionFunction>` is called
 during Host.Load, not for each invocation. Absence causes a stable link failure.
@@ -1862,7 +1864,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
   `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
   catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
-  namespace `host` at registration with `ArgumentException` (Swift `GesApiError.invalidArgument`).
+  namespace `host` or one below it, such as `host.time`, at registration with `ArgumentException` (Swift
+  `GesApiError.invalidArgument`), and `Extensions` never asks the registry behind it for one.
 - `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` makes a block that writes one
   `validate.invalidVerb`; `Writable`, `AcceptsChanges` and `Unknown` compile it, and the host decides at commit, where a
   block on an `AcceptsChanges` type sends a [change request](#change-requests).
@@ -2307,7 +2310,8 @@ its methods marked `@GesFunction(name, unit:, units:)` or `@GesPredicate(name, u
 The C# Bridge reads the same declarations from `[GesExtension]`, `[GesFunction]`, `[GesPredicate]` and `[GesParam]` through
 Reflection, and both follow one set of rules:
 
-- **Signature.** The namespace comes from the type's annotation and the name from the function's, by default the Swift
+- **Signature.** The namespace comes from the type's annotation, may have several segments as in `navigation.core`
+  (**Since: Unreleased**), and the name from the function's, by default the Swift
   method name. Swift takes the argument labels from the Swift labels, `_` for an unlabeled argument; C# from each
   `[GesParam(name, ...)]`. A predicate has one parameter, a `Bool`/`bool` or optional Boolean result, and is registered with
   one unlabeled argument, as `value is :namespace.name` calls it. The generated or reflected signatures and the code cannot

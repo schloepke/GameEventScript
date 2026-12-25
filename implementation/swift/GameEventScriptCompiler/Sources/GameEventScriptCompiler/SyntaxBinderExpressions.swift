@@ -254,11 +254,15 @@ extension GesSyntaxBinder {
     }
 
     func extensionSymbol(_ c: inout Cursor) throws -> (String, String) {
-        let namespace = String(try c.advance().text.dropFirst())
-        try c.newlines()
+        // The last segment of the path is the function.
+        var namespace = String(try c.advance().text.dropFirst())
         try c.expect(.dot)
-        try c.newlines()
-        return (namespace, try c.advance().text)
+        var function = try c.advance().text
+        while try c.match(.dot) {
+            namespace += "." + function
+            function = try c.advance().text
+        }
+        return (namespace, function)
     }
 
     func unary(_ unary: GesSyntaxNode) throws -> GesExpression {

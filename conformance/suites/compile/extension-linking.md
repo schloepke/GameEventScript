@@ -146,3 +146,89 @@ errors:
     line: null
     column: null
 ```
+
+---
+
+## Test: Missing nested extension names the whole path
+
+A nested namespace is a namespace of its own: a function that only the namespace above it has does not link. Every call site names the whole path; that of a test covers its operand.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: missing-nested-extension
+sources:
+  - name: missing-nested-extension.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Boot(bot) {
+  publish Probe(value: :test.deep.echo(bot), again: bot is :test.deep.echo)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: link
+    code: link.missingExtension
+    symbol: test.deep.echo(_)
+    sourceName: missing-nested-extension.ges
+    line: 2
+    column: 24
+    endLine: 2
+    endColumn: 44
+  - phase: link
+    code: link.missingExtension
+    symbol: test.deep.echo(_)
+    sourceName: missing-nested-extension.ges
+    line: 2
+    column: 53
+    endLine: 2
+    endColumn: 56
+```
+
+---
+
+## Test: A field behind an extension call without parentheses is a longer path
+
+`:test.truth.id` names the function `id` in the namespace `test.truth`, not a field of what `:test.truth` gives; that needs `:test.truth().id`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: missing-extension-field-path
+sources:
+  - name: missing-extension-field-path.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start {
+  publish Probe(field: :test.truth().id, path: :test.truth.id)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: link
+    code: link.missingExtension
+    symbol: test.truth.id()
+    sourceName: missing-extension-field-path.ges
+    line: 2
+    column: 48
+    endLine: 2
+    endColumn: 62
+```

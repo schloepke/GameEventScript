@@ -262,7 +262,8 @@ internal static class GesSourceHighlighting
             case GesSyntaxNodeKind.ModuleDeclaration when token.Kind is not (GesTokenKind.Module or GesTokenKind.NewLine or GesTokenKind.EndOfFile):
                 kinds[index] = GesSyntaxKind.Module;
                 break;
-            case GesSyntaxNodeKind.ExtensionCallExpression when token.Kind == GesTokenKind.Dot && index > 0 && tokens[index - 1].Kind == GesTokenKind.Selector:
+            // The path of an extension name, in a call or after `is`; these nodes have no other dots of their own.
+            case GesSyntaxNodeKind.ExtensionCallExpression or GesSyntaxNodeKind.TypeOperationExpression when token.Kind == GesTokenKind.Dot:
                 kinds[index] = GesSyntaxKind.Builtin;
                 if (index + 1 < tokens.Count) kinds[index + 1] = GesSyntaxKind.Builtin;
                 break;

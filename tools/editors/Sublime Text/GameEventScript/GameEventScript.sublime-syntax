@@ -370,7 +370,7 @@
         3: "variable.other.gameeventscript"
         5: "keyword.other.definition.gameeventscript"
     -
-      "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b"
+      "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b(?!\\.[a-z`])"
       "scope": "support.function.selector.pipeline.gameeventscript"
   "extensions-and-types":
     -
@@ -439,7 +439,7 @@
       "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])"
       "scope": "support.type.primitive.gameeventscript"
     -
-      "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][a-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)+"
+      "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][A-Za-z0-9]*(?:\\.(?:[a-z][A-Za-z0-9]*|`[a-z][A-Za-z0-9]*`))+"
       "scope": "support.function.extension.gameeventscript"
     -
       "match": ":[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?=$|[^A-Za-z0-9_])"

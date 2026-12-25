@@ -57,10 +57,15 @@ public sealed class GameEventScriptProgramFormatTests
             .WithDebugInfo()
             .Compile();
         var multiHash = Sha256(multipleSources.Encode());
+        var nestedExtensionHash = Sha256(new GesProgramBuilder()
+            .AddScript("module nestedextension\non Start(value) {\n  emit Done(value: :test.nested.echo(value))\n}\n")
+            .WithDebugInfo(GesDebugInfoOptions.None)
+            .Compile().Encode());
         Assert.AreEqual("58B9A2C558CFA5711E9967D6FFF5C3AAC99F2D4AE3DF59BA8CFEBADCAC6D53B5", emptyHash);
         Assert.AreEqual("2B7082CDE65F79533135A6B4FA54CB984B146FD84034DFD36C9E0459454B2050", runtimeHash);
         Assert.AreEqual("15A52F001A8F75A36EAFF7ECEAD9233268706038ED557CC3815CF2035188EDAC", debugHash);
         Assert.AreEqual("3F903994FAA14EE5AAF0F8C53415BFDB76F2C422444C431B18716B62C03D5D01", multiHash);
+        Assert.AreEqual("1E1082D57746BD493F3EE6BDA57473AB7DF735120CDFE928EC51CF4C0768F725", nestedExtensionHash);
     }
 
     [TestMethod]

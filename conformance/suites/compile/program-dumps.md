@@ -2069,3 +2069,132 @@ Probe_1:			 // handler Probe as message
 // -------------------------------------------------------------------------------
 
 ```
+
+---
+
+## Test: nested extension names appear as whole paths
+
+This snapshot checks that the dump writes the whole path of an extension function, in the text segment, in the bind segment and as operand of a call.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-extension-names
+```
+
+### Source code under test
+
+```ges
+module nestedextensionsdump
+
+on Probe(value) {
+  let assembled be asm {
+    CallExternal assembled, :test.nested.echo(value)
+  }
+  emit Seen(value: :test.nested.echo(value), tested: value is :nav.core.isNorth, truth: :test.nested.deep.truth, assembled)
+}
+```
+
+### Expected Game Event Script Assembler
+
+```gesa
+// -------------------------------------------------------------------------------
+//  Module: nestedextensionsdump
+//  Type: Game Event Script Assembler
+//  Format version: 1.0
+// -------------------------------------------------------------------------------
+
+.gesb 1
+.module "nestedextensionsdump"
+.program-version 0
+
+// -------------------------------------------------------------------------------
+.region "Source: compile.program-dumps.nested-extension-names.ges"
+
+.segment source "compile.program-dumps.nested-extension-names.ges"
+
+module nestedextensionsdump
+
+on Probe(value) {
+  let assembled be asm {
+    CallExternal assembled, :test.nested.echo(value)
+  }
+  emit Seen(value: :test.nested.echo(value), tested: value is :nav.core.isNorth, truth: :test.nested.deep.truth, assembled)
+}
+
+.region-end "Source: compile.program-dumps.nested-extension-names.ges"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Text"
+
+.segment text
+
+T_value:			.text "value"
+T_Probe:			.text "Probe"
+T_tested:			.text "tested"
+T_truth:			.text "truth"
+T_4:				.text "_"
+T_Seen:				.text "Seen"
+T_test_nested_echo:	.text "test.nested.echo"
+T_nav_core_isNorth:	.text "nav.core.isNorth"
+T_test_nested_deep_truth:	.text "test.nested.deep.truth"
+T_nestedextensionsdump:	.text "nestedextensionsdump"
+
+.region-end "Text"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Lists"
+
+.segment lists
+
+Args_0:				.registers [r0]
+Args_1:				.registers []
+U16_2:				.u16 [0, 2, 3, 4]
+U16_3:				.u16 [4]
+Args_4:				.registers [r2, r3, r4, r1]
+
+.region-end "Lists"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Bindings"
+
+.segment bind
+
+Handler_Probe:		.bind MessageHandler id=0 name=T_Probe args=[T_value] entry=Probe // "Probe(value)"
+Outbound_Seen:		.bind OutboundMessage id=0 name=T_Seen args=[T_value, T_tested, T_truth, T_4] // "Seen(value, tested, truth, _)"
+Extension_test_nested_echo:	.bind ExtensionCall id=0 name=T_test_nested_echo args=[T_4] // "test.nested.echo(_)"
+Extension_nav_core_isNorth:	.bind ExtensionCall id=1 name=T_nav_core_isNorth args=[T_4] // "nav.core.isNorth(_)"
+Extension_test_nested_deep_truth:	.bind ExtensionCall id=2 name=T_test_nested_deep_truth args=[] // "test.nested.deep.truth()"
+
+.region-end "Bindings"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Code"
+
+.segment code
+
+.source-line "compile.program-dumps.nested-extension-names.ges" 3 | on Probe(value) {
+Probe:				 // handler Probe(value)
+					RegisterLocals #4
+
+.source-line "compile.program-dumps.nested-extension-names.ges" 5 |     CallExternal assembled, :test.nested.echo(value)
+					CallExternal r1(assembled), Extension_test_nested_echo, Args_0 // "test.nested.echo(_)"
+
+.source-line "compile.program-dumps.nested-extension-names.ges" 7 |   emit Seen(value: :test.nested.echo(value), tested: value is :nav.core.isNorth, truth: :test.nested.deep.truth, assembled)
+					CallExternal r2, Extension_test_nested_echo, Args_0 // "test.nested.echo(_)"
+					CallExternal r3, Extension_nav_core_isNorth, Args_0 flags=NormalizeResultAsPredicate // "nav.core.isNorth(_)"
+					CallExternal r4, Extension_test_nested_deep_truth, Args_1 // "test.nested.deep.truth()"
+					EmitMessage Outbound_Seen, Args_4 // "Seen(value, tested, truth, _)"
+
+.source-line "compile.program-dumps.nested-extension-names.ges" 3 | on Probe(value) {
+					ReturnVoid
+
+.region-end "Code"
+// -------------------------------------------------------------------------------
+
+```

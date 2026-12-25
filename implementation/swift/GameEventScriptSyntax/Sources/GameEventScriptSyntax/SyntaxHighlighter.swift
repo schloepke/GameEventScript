@@ -264,7 +264,8 @@ enum GesSourceHighlighting {
         switch node.kind {
         case .moduleDeclaration where token.kind != .module && token.kind != .newLine && token.kind != .endOfFile:
             kinds[index] = .module
-        case .extensionCallExpression where token.kind == .dot && index > 0 && tokens[index - 1].kind == .selector:
+        // The path of an extension name, in a call or after `is`; these nodes have no other dots of their own.
+        case .extensionCallExpression where token.kind == .dot, .typeOperationExpression where token.kind == .dot:
             kinds[index] = .builtin
             if index + 1 < tokens.count { kinds[index + 1] = .builtin }
         // The second word of an intrinsic such as `angle between`.

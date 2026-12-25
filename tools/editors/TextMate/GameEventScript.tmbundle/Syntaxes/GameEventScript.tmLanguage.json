@@ -637,7 +637,7 @@
           }
         },
         {
-          "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b",
+          "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b(?!\\.[a-z`])",
           "name": "support.function.selector.pipeline.gameeventscript"
         }
       ]
@@ -776,8 +776,8 @@
           "name": "support.type.primitive.gameeventscript"
         },
         {
-          "comment": "Extension names such as :math.distance; the parser classifies them as built-ins.",
-          "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][a-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)+",
+          "comment": "Extension names such as :math.distance and :navigation.core.distance; the parser classifies them as built-ins.",
+          "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][A-Za-z0-9]*(?:\\.(?:[a-z][A-Za-z0-9]*|`[a-z][A-Za-z0-9]*`))+",
           "name": "support.function.extension.gameeventscript"
         },
         {

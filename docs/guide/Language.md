@@ -383,6 +383,12 @@ projections are not executed for remaining elements.
 Extension names are contiguous: write `:board.cards(...)`, never
 `:board . cards(...)`. Whitespace before the argument list remains allowed.
 
+> **Since: Unreleased** — nested namespaces
+
+A larger library may nest its namespaces, as in `:board.discard.top(...)`. The
+last name is always the function, so read a field of a result behind
+parentheses: `:board.top().id`, not `:board.top.id`.
+
 ## Schedule work and communicate
 
 `emit` delivers locally. `publish` also crosses the configured host publish

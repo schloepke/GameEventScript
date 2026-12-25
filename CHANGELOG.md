@@ -47,6 +47,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a third for a few large nested ones; the printed bytes are unchanged. Printing a `GesDocument` gains as well.
 
 ### Added
+- Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline
+  assembly (specs/Language.md#extensions). `[GesExtension("navigation.core")]`, Swift `@GesExtension("navigation.core")`,
+  `GesBridgeExtension` and `GesExtensionReference` take such a namespace. The longest dotted path is the name, so
+  `:clock.now.id`, which was `parse.syntax`, names a function `id` in `clock.now` and fails to load with
+  `link.missingExtension` if there is none; a field of the result is `:clock.now().id`, as before. Every namespace below `host` is reserved like `host` itself.
+  Programs with such calls need this version to load; all others keep their bytes.
+- An extension namespace may be spelled like a selector word everywhere: `items[:count.words(text)]` and `[:zip.f(1)]` were
+  `parse.syntax` in brackets.
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):
   `new GesTagName("tracked")`, Swift `try GesTagName("tracked")`, taken by `GesValue.GesTag` (Swift `GesValue.tag`),
   `GesMessageTags`, `Wants` and `HasTag` without checking it again. It gives its text, and is equal and ordered by it.

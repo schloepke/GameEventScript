@@ -82,7 +82,12 @@ instructions or side tables; extension and external-type implementation code is
 not serialized into the script binary. Export bind kinds occupy `0x10` through
 `0x1F`; import bind kinds occupy `0x20` through `0x2F`. Extension-call import
 names are stored as `extension.function`; external-type import names
-are stored as the type name.
+are stored as the type name. **Since: Unreleased:** the namespace of an extension
+may have several segments, as in `navigation.core.distance`; the last dot
+separates the function. Such a name has two or more segments joined by single
+dots, each a lowercase ASCII letter followed by ASCII letters or digits;
+anything else is an invalid Program. Readers of earlier versions reject a Program
+with a longer name with `decode.invalidProgram`; names of two segments are unchanged.
 
 **Since: 0.7.0:** every [handle type](Language.md#handles) a Program names is a
 `HandleType` import (`0x22`) whose name is the handle type name without `@`. Its argument-name

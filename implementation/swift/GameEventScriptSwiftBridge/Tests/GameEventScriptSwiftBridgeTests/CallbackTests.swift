@@ -90,4 +90,35 @@ final class CallbackTests: XCTestCase {
         XCTAssertNoThrow(try GesBridgeExtension(namespace: "app", name: "value", parameters: ["_", "_"]) { _ in })
         XCTAssertThrowsError(try GesValueArguments().nativeValue(at: 0, as: Int?.self))
     }
+
+    func testNestedNamespacesAreNamespacesOfTheirOwn() throws {
+        let nested = try GesBridgeExtension(namespace: "navigation.core", name: "distance", parameters: ["from"]) { try $0.setNativeValue(42) }
+        XCTAssertEqual(nested.reference.extensionName, "navigation.core")
+        XCTAssertEqual(nested.reference.functionName, "distance")
+        XCTAssertEqual(nested.reference.signatureID, "navigation.core.distance(from)")
+        let registry = try GesBridgeExtensionRegistry([nested])
+        XCTAssertNotNil(try registry.resolve(.init(extensionName: " navigation.core ", functionName: "distance", argumentLabels: ["from"])))
+        XCTAssertNil(try registry.resolve(.init(extensionName: "navigation", functionName: "distance", argumentLabels: ["from"])))
+        for name in ["", ".", "a.", ".a", "a..b", "a.B", "a.b_1", "a. b", "a.1"] { XCTAssertThrowsError(try GesBridgeExtension(namespace: name, name: "distance") { _ in }, name) }
+        XCTAssertThrowsError(try GesBridgeExtension(namespace: "navigation", name: "core.distance") { _ in })
+        XCTAssertThrowsError(try GesBridgeExtensionRegistry([GesBridgeExtension(namespace: "host.time", name: "zone") { _ in }]))
+        XCTAssertNoThrow(try GesBridgeExtensionRegistry([GesBridgeExtension(namespace: "hosted.time", name: "zone") { _ in }]))
+    }
+
+    func testTheHostLibraryKeepsEveryNamespaceBelowHost() throws {
+        final class RecordingRegistry: GesExtensionRegistry {
+            var asked: [String] = []
+
+            func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? {
+                asked.append(reference.extensionName)
+                return nil
+            }
+        }
+
+        let recording = RecordingRegistry()
+        let registry = GesHostLibrary.extensions(next: recording)
+        XCTAssertNotNil(try registry.resolve(.init(extensionName: "host", functionName: "storage", argumentLabels: [])))
+        for name in ["host.time", "host.host", "hosted.time", "app.host"] { XCTAssertNil(try registry.resolve(.init(extensionName: name, functionName: "storage", argumentLabels: []))) }
+        XCTAssertEqual(recording.asked, ["hosted.time", "app.host"])
+    }
 }

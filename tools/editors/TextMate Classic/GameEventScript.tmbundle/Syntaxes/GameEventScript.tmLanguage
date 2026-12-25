@@ -998,7 +998,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>:(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\b</string>
+					<string>:(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\b(?!\.[a-z`])</string>
 					<key>name</key>
 					<string>support.function.selector.pipeline.gameeventscript</string>
 				</dict>
@@ -1217,9 +1217,9 @@
 				</dict>
 				<dict>
 					<key>comment</key>
-					<string>Extension names such as :math.distance; the parser classifies them as built-ins.</string>
+					<string>Extension names such as :math.distance and :navigation.core.distance; the parser classifies them as built-ins.</string>
 					<key>match</key>
-					<string>(?&lt;![A-Za-z0-9_`)\]]):[a-z][a-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+</string>
+					<string>(?&lt;![A-Za-z0-9_`)\]]):[a-z][A-Za-z0-9]*(?:\.(?:[a-z][A-Za-z0-9]*|`[a-z][A-Za-z0-9]*`))+</string>
 					<key>name</key>
 					<string>support.function.extension.gameeventscript</string>
 				</dict>

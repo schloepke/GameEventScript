@@ -10,10 +10,16 @@ struct RuntimeFixtures: GesExtensionRegistry, GesExternalTypeRegistry {
     // The fixtures follow the standard host and geometry libraries, which resolve :HostStorage, :Box, :Poly and :Disc in front of them.
     nonisolated(unsafe) static let fixtures = try! GesDeclaredExternalTypeCatalog([aim(), probe(), spatialProbe(), optionalProbe(), declaredProbe(), readProbe(), numberProbe()])
     nonisolated(unsafe) static let catalog = GesHostLibrary.catalog(next: GesGeometryLibrary.catalog(next: fixtures))
+    // The functions of nested namespaces and of those spelled like selector words do what a one-level function does.
+    static let nested = [
+        "test.nested.echo": "test.echo", "test.if.empty": "test.echo", "test.length.distance": "test.echo", "count.echo": "test.echo", "zip.echo": "test.echo", "split.echo": "test.echo",
+        "shuffle.nested.echo": "test.echo", "test.nested.deep.truth": "test.truth", "nav.core.shortestTurn": "nav.shortestTurn", "nav.core.isNorth": "nav.isNorth", "count.isNorth": "nav.isNorth",
+    ]
     var mismatch = false
 
     func resolve(_ reference: GesExtensionReference) -> (any GesExtensionFunction)? {
-        let name = reference.extensionName + "." + reference.functionName
+        let path = reference.extensionName + "." + reference.functionName
+        let name = Self.nested[path] ?? path
         let labels = reference.argumentLabels
         let unlabeled = labels.allSatisfy { $0 == "_" }
         let allowed: Bool

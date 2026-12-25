@@ -53,8 +53,11 @@
         return text.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { part in part.utf8.first.map(lower) == true && part.utf8.allSatisfy { lower($0) || digit($0) } }
     }
 
-    @_spi(Syntax) public static func extensionName(_ text: String) -> Bool {
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count == 2 && parts.allSatisfy { plain(String($0)) }
+    /// The import name of an extension function: its namespace and, behind the last dot, the function.
+    @_spi(Syntax) public static func extensionName(_ text: String) -> Bool { text.utf8.contains(46) && extensionNamespace(text) }
+
+    /// An extension namespace: one or more plain names joined by dots, such as `navigation.core`.
+    @_spi(Syntax) public static func extensionNamespace(_ text: String) -> Bool {
+        text.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { plain(String($0)) }
     }
 }

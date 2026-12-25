@@ -1376,19 +1376,28 @@ internal sealed partial class GesSyntaxParser
 
     private bool IsTypeConstructorStart() => Current.Kind == TypeName && _reader.PeekSignificant(1).Kind == LeftParen;
 
+    // A dotted path such as `:navigation.core.distance`: the longest one is the name, and its last segment the function. A dot
+    // continues the path only directly behind a segment, so a directive on the next line of inline assembly stays apart.
     private void ParseExtensionSymbol()
     {
         var extensionToken = Advance();
         SkipNewLines();
-        var dot = Expect(Dot);
-        SkipNewLines();
-        var functionToken = ExpectExtensionFunctionName();
-        if (extensionToken.EndLine != dot.Line || extensionToken.EndColumn != dot.Column || dot.EndLine != functionToken.Line || dot.EndColumn != functionToken.Column)
-            throw new ParseException("Extension names must be contiguous: :namespace.name.", extensionToken);
+        var previous = extensionToken;
+        do
+        {
+            var dot = Expect(Dot);
+            SkipNewLines();
+            var segment = ExpectExtensionFunctionName();
+            if (!IsContiguous(previous, dot) || !IsContiguous(dot, segment)) throw new ParseException("Extension names must be contiguous: :namespace.name.", extensionToken);
+            previous = segment;
+        } while (Is(Dot) && IsContiguous(previous, Current));
+
         if (extensionToken.Text is ":integer" or ":degree") throw new ParseException($"Standard extension namespace '{extensionToken.Text}' is not supported; use direct math intrinsics.", extensionToken);
     }
 
-    private bool IsExtensionUnaryArgumentStart() => !IsPipelineSelectorStart() && IsExtensionOperandKind(Current.Kind);
+    private static bool IsContiguous(GesToken left, GesToken right) => left.EndLine == right.Line && left.EndColumn == right.Column;
+
+    private bool IsExtensionUnaryArgumentStart() => !IsPipelineSelectorStart() && (IsExtensionOperandKind(Current.Kind) || IsExtensionCallStart());
 
     // The tokens that start the single operand of an unparenthesized extension call; Swift `extensionOperandKinds` copies
     // them, checked by scripts/verify-swift-parser-tokens.py.

@@ -27,7 +27,7 @@ namespace GameEventScript.Api;
 /// </remarks>
 public static class GesHostLibrary
 {
-    /// <summary>The extension namespace of the functions.</summary>
+    /// <summary>The extension namespace of the functions. It and every namespace below it, such as <c>host.time</c>, belong to GES.</summary>
     public const string Namespace = "host";
 
     private static readonly GesExternalTypeDefinition StorageDefinition = new(
@@ -52,8 +52,12 @@ public static class GesHostLibrary
     /// <summary>Whether a compiler catalog offers the library, so that scripts may call <c>:host</c>.</summary>
     internal static bool IsOffered(IGesExternalTypeCatalog catalog) => ReferenceEquals(catalog.Resolve("HostStorage"), StorageDefinition);
 
-    /// <summary>Whether the library has a function of this name and argument count.</summary>
-    internal static bool HasFunction(string name, int argumentCount) => name is "storage" or "now" && argumentCount == 0;
+    /// <summary>Whether an extension namespace belongs to GES: <c>host</c> and every one below it.</summary>
+    internal static bool Owns(string extensionName) => extensionName == Namespace || extensionName.StartsWith(Namespace + ".", StringComparison.Ordinal);
+
+    /// <summary>Whether the library has a function of this namespace, name and argument count.</summary>
+    internal static bool HasFunction(string extensionName, string name, int argumentCount)
+        => extensionName == Namespace && name is "storage" or "now" && argumentCount == 0;
 
     private sealed class CatalogOverlay(IGesExternalTypeCatalog? next) : IGesExternalTypeCatalog
     {
@@ -81,7 +85,7 @@ public static class GesHostLibrary
         public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         {
             if (reference is null) throw new ArgumentNullException(nameof(reference));
-            if (reference.ExtensionName != Namespace) return next?.Resolve(reference);
+            if (!Owns(reference.ExtensionName)) return next?.Resolve(reference);
             return reference.SignatureId switch
             {
                 "host.storage()" => Storage,

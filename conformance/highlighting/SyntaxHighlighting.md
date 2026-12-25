@@ -418,6 +418,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"nested extension names","language":"ges","source":"on Probe(z) {\nlet d be :navigation.core.distance(x: 1).length\nlet seen be d is :sensor.radar.visible\nlet f be [:myNav.`if`.f 1, d[:count.words(d) :count]]\nlet g be asm {\n  CallExternal g, :ui.text.f(d)\n}\n}","expect":[{"text":":navigation.core.distance","kind":"builtin"},{"text":".","occurrence":2,"kind":"symbol"},{"text":"length","kind":"identifier"},{"text":":sensor.radar.visible","kind":"builtin"},{"text":":myNav.`if`.f","kind":"builtin"},{"text":":count.words","kind":"builtin"},{"text":":count","occurrence":1,"kind":"builtin"},{"text":":ui.text.f","kind":"builtin"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"names in backticks and keyword-like field names","language":"ges","source":"record :Shape as { length: :Number, `if`: :Number, half: :Number computed by `length` / 2 }\nlet s be :Shape(length: 2, `if`: 1)\nlet t be s.length + s.`if` + pi","expect":[{"text":"length","occurrence":0,"kind":"identifier"},{"text":"`if`","occurrence":0,"kind":"identifier"},{"text":"`length`","kind":"identifier"},{"text":"length","occurrence":2,"kind":"identifier"},{"text":"length","occurrence":3,"kind":"identifier"},{"text":"`if`","occurrence":2,"kind":"identifier"},{"text":"pi","kind":"number"}]}
 ```
 

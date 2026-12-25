@@ -684,3 +684,42 @@ error:
   phase: validate
   code: validate.unresolvedVariable
 ```
+
+---
+
+## Test: an extension namespace spelled like a random selector draws nothing
+
+`request.changes[:shuffle]` draws random values, but `:shuffle.nested.echo(1)` is an extension call, whatever its namespace is called.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: random-word-namespace-in-handler
+kind: bytecode
+sources:
+  - name: random-word-namespace-in-handler.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Target {
+  let first be request.changes[:shuffle.nested.echo(1)]
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+opcodes:
+  contains: ["CallExternal"]
+  excludes: ["Shuffle"]
+```

@@ -131,7 +131,23 @@ private enum RandomArena {
     static func only(_ random: GesRandomGenerator) -> Int { Int(random.nextInclusiveInteger(1, 6)) }
 }
 
+@GesExtension("navigation.core")
+private enum NestedNavigation {
+    @GesFunction
+    static func half(_ value: Double) -> Double { value / 2 }
+
+    @GesPredicate
+    static func isFar(_ value: Double) -> Bool { value > 10 }
+}
+
 final class AnnotationTests: XCTestCase {
+    func testAnnotatedNestedNamespacesRegister() throws {
+        let extensions = try NestedNavigation.gesExtensions()
+        XCTAssertEqual(extensions.map(\.reference.signatureID), ["navigation.core.half(_)", "navigation.core.isFar(_)"])
+        XCTAssertEqual(extensions.map(\.reference.extensionName), ["navigation.core", "navigation.core"])
+        XCTAssertNoThrow(try GesBridgeExtensionRegistry(extensions))
+    }
+
     func testRandomGeneratorParametersAreNoScriptArguments() throws {
         let extensions = try RandomArena.gesExtensions()
         XCTAssertEqual(

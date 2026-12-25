@@ -115,9 +115,9 @@ internal static class GesExternalTypeNames
     public static string NormalizeExtensionName(string? name)
     {
         var normalized = NormalizeName(name, "name");
-        if (!GesText.IsTagName(normalized))
+        if (!GesText.IsExtensionNamespace(normalized))
         {
-            throw new ArgumentException($"GameEventScript extension name '{normalized}' must start with a lower-case ASCII letter and contain ASCII letters or digits.", nameof(name));
+            throw new ArgumentException($"GameEventScript extension name '{normalized}' must be segments joined by dots that start with a lower-case ASCII letter and contain ASCII letters or digits.", nameof(name));
         }
 
         return normalized;

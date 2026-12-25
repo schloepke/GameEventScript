@@ -356,10 +356,14 @@ internal static class GesSyntaxValidator
             }
         }
 
+        // Whether a selector starts with a selector word of its own; an index expression may start with one too, as
+        // `:count.words(text)` does.
+        private static bool OwnsFirstToken(GesSyntaxNode node) => node.Children.Count == 0 || node.Children[0].FirstToken != node.FirstToken;
+
         // `:shuffle`, `:choose … at random` and `:choose … weighted by` draw from the host's random generator.
         private bool IsRandomSelector(GesSyntaxNode node)
         {
-            var first = Text(node.FirstToken);
+            var first = OwnsFirstToken(node) ? Text(node.FirstToken) : "";
             if (first == ":shuffle") return true;
             if (first != ":choose") return false;
             var child = 0;
@@ -877,13 +881,19 @@ internal static class GesSyntaxValidator
             return false;
         }
 
-        // Checks the function name of an extension reference and returns the whole name, such as `math.distance`. Namespace,
-        // dot and function name are contiguous tokens.
+        // Checks the names behind the first dot of an extension reference and returns the whole name, such as
+        // `navigation.core.distance`. Its segments and dots are contiguous tokens.
         private string ExtensionName(GesSyntaxNode node, int extension)
         {
-            var function = Text(extension + 2);
-            var name = $"{Text(extension)[1..]}.{function}";
-            if (!GesText.IsCallableName(function)) Report(InvalidIdentifierCase, $"Extension function '{name}' must use identifier casing (function names start lowercase)", name, GesSyntaxSymbolKind.GlobalDefinition, Range(node));
+            var name = Text(extension)[1..];
+            var valid = true;
+            for (var dot = extension + 1; dot + 1 < node.EndToken && _tokens[dot].Kind == Dot; dot += 2)
+            {
+                valid &= GesText.IsCallableName(Text(dot + 1));
+                name = $"{name}.{Text(dot + 1)}";
+            }
+
+            if (!valid) Report(InvalidIdentifierCase, $"Extension name '{name}' must use identifier casing (names start lowercase)", name, GesSyntaxSymbolKind.GlobalDefinition, Range(node));
             return name;
         }
 
@@ -1087,7 +1097,7 @@ internal static class GesSyntaxValidator
             var bindings = OwnTokens(node, GesSyntaxRole.SelectorBinding);
             var weights = OwnTokens(node, GesSyntaxRole.WeightBinding);
             var accumulator = OwnToken(node, GesSyntaxRole.FoldAccumulator);
-            var operation = keyword.Kind is Selector or SelectorAny or SelectorAll or SelectorFilter or SelectorHas or SelectorTake or SelectorDrop or SelectorCount or SelectorChoose or
+            var operation = OwnsFirstToken(node) && keyword.Kind is Selector or SelectorAny or SelectorAll or SelectorFilter or SelectorHas or SelectorTake or SelectorDrop or SelectorCount or SelectorChoose or
                 SelectorDraw or SelectorShuffle or SelectorReverse or SelectorSum or SelectorAverage or SelectorSelect or SelectorContains or SelectorSort
                 ? keyword.Text
                 : "";

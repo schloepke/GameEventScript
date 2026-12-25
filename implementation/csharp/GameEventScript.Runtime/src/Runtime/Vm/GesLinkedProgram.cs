@@ -300,11 +300,9 @@ internal sealed class GesLinkedProgram
             var bind = ExtensionCallBinds[bindId];
             if (bind.Kind != ExtensionCall || bind.Id != bindId) continue;
             var fullName = FetchString(bind.Name);
-            var separator = fullName.IndexOf('.');
-            if (separator <= 0 || separator >= fullName.Length - 1)
-                throw LinkError(GesDiagnosticCodes.LinkInvalidExtensionReference,
-                    $"External extension reference '{fullName}' has an invalid name.", fullName);
-            var reference = new GesExtensionReference(fullName[..separator], fullName[(separator + 1)..], ReadStrings(bind.ArgumentNames));
+            var reference = GesExtensionReference.FromImport(fullName, ReadStrings(bind.ArgumentNames)) ?? throw LinkError(
+                GesDiagnosticCodes.LinkInvalidExtensionReference,
+                $"External extension reference '{fullName}' has an invalid name.", fullName);
             result[bindId] = registry.Resolve(reference) ?? throw CallSiteLinkError(
                 GesDiagnosticCodes.LinkMissingExtension,
                 $"Unknown extension :{reference.SignatureId}",

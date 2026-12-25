@@ -653,9 +653,9 @@ final class GesAstValidator {
         switch e.kind {
         case .unary(let op, let a):
             // `host` belongs to GES and has no predicate.
-            if op == .predicate, case .extensionCall(let ns, let function, let args) = a.kind, ns == GesHostLibrary.namespace {
-                let message = "':host.\(function)' is not a predicate of the standard host library"
-                report("validate.missingCallable", e.location, symbol: "host.\(function)", kind: .predicate, message: message)
+            if op == .predicate, case .extensionCall(let ns, let function, let args) = a.kind, GesHostLibrary.owns(ns) {
+                let message = "':\(ns).\(function)' is not a predicate of the standard host library"
+                report("validate.missingCallable", e.location, symbol: "\(ns).\(function)", kind: .predicate, message: message)
                 arguments(args, types)
             } else {
                 expression(a, types)
@@ -677,9 +677,9 @@ final class GesAstValidator {
         case .combined(_, let items), .list(let items): for item in items { expression(item, types) }
         case .extensionCall(let ns, let function, let args):
             // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
-            if ns == GesHostLibrary.namespace && !(hostLibrary && GesHostLibrary.hasFunction(function, args.count)) {
-                let message = "':host.\(function)' is not a function of the standard host library this compilation offers"
-                report("validate.missingCallable", e.location, symbol: "host.\(function)", kind: .function, message: message)
+            if GesHostLibrary.owns(ns) && !(hostLibrary && GesHostLibrary.hasFunction(ns, function, args.count)) {
+                let message = "':\(ns).\(function)' is not a function of the standard host library this compilation offers"
+                report("validate.missingCallable", e.location, symbol: "\(ns).\(function)", kind: .function, message: message)
             }
             for argument in args { expression(argument.value, types) }
         case .assembly(let block): for line in block.lines { for operand in line.operands { expression(operand, types) } }

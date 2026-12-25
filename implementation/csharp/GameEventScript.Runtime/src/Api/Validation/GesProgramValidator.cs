@@ -870,17 +870,17 @@ internal static class GesProgramValidator
     {
         var slice = strings.Slices[stringIndex];
         var data = strings.Data.AsSpan();
-        var separator = -1;
-        for (var index = slice.Start; index < slice.Start + slice.Length; index++)
+        var end = slice.Start + slice.Length;
+        var segment = slice.Start;
+        for (var index = slice.Start; index < end; index++)
         {
             if (data[index] != (byte)'.') continue;
-            if (separator >= 0) return false;
-            separator = index;
+            if (!IsPortablePlainNameRange(data, segment, index)) return false;
+            segment = index + 1;
         }
 
-        if (separator <= slice.Start || separator >= slice.Start + slice.Length - 1) return false;
-        return IsPortablePlainNameRange(data, slice.Start, separator) &&
-               IsPortablePlainNameRange(data, separator + 1, slice.Start + slice.Length);
+        // Two or more segments: the namespace and, behind the last dot, the function.
+        return segment > slice.Start && IsPortablePlainNameRange(data, segment, end);
     }
 
     private static bool IsPortablePlainNameRange(ReadOnlySpan<byte> data, int start, int end)

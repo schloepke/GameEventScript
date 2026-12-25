@@ -25,7 +25,8 @@ public macro GesField(_ name: String? = nil, typeName: String? = nil, unit: GesQ
 public macro GesConstruct() = #externalMacro(module: "GameEventScriptSwiftBridgeMacros", type: "GesConstructMacro")
 
 /// Generates `gesExtensions()` on an enum, struct or final class: the `GesBridgeExtension` list of its `@GesFunction` and
-/// `@GesPredicate` methods in the extension namespace `namespace`, so that signature and implementation cannot drift apart.
+/// `@GesPredicate` methods in the extension namespace `namespace`, such as `math` or the nested `navigation.core`, so that
+/// signature and implementation cannot drift apart.
 /// Static methods yield `static func gesExtensions() throws -> [GesBridgeExtension]`; instance methods yield an instance
 /// `func gesExtensions() throws -> [GesBridgeExtension]` with the static ones as well, whose closures retain the instance (a
 /// struct is copied, a class referenced) for as long as the registry holds them. Arguments convert strictly through

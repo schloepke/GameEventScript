@@ -244,9 +244,11 @@ Names are intentionally narrow:
   the name after `.` in member access accept the same keyword-like words, so
   `record :Shape as { length: :Number }` declares a field that `s.length` reads.
   A map literal key is always a plain name; even
-  `to:` does not start a map entry. An extension function name after
-  `:namespace.` is a plain name or a prefix intrinsic name, so `:ns.empty(1)`
-  is not an extension call.
+  `to:` does not start a map entry. Every segment of an extension name after
+  its first is a plain name or a prefix intrinsic name, so `:ns.empty(1)` is not
+  an extension call; ``:ns.`empty`(1)`` is one. The first segment is any
+  lowercase word except `integer` and `degree`, so `:if.empty` needs backticks
+  only for its second one.
 - Local binding names use that same lower-name form and may additionally end in
   one canonical derivation suffix `_0`, `_1`, and so on. Leading zeroes are
   forbidden except for `_0`; `_01` is invalid. This suffix is available only to
@@ -264,7 +266,8 @@ Names are intentionally narrow:
 - Built-in and custom type names follow the same rule as message names, for
   example `:Unit` or `:Unit_Weapon`. Type references, generated collection
   forms, and type constructors use `:` followed by that name.
-- Extension references use lowercase `:namespace.function` components.
+- Extension references use lowercase `:namespace.function` components; the
+  namespace may have several, as in `:navigation.core.distance`.
 - A module name is one or more dot-separated components. Every component starts
   with a lowercase ASCII letter and continues with lowercase ASCII letters or
   digits. Uppercase letters, `_`, and `-` are forbidden.
@@ -3693,6 +3696,20 @@ argument model as script callables and may use any of these source shapes:
 :clock.now
 ```
 
+> **Since: Unreleased** — nested namespaces
+
+A namespace may have any number of segments: `:navigation.core.distance(a, b)`
+calls `distance` in the namespace `navigation.core`. The longest dotted path is
+the name and its last segment the function, in every place an extension is
+named: a call in each of its shapes, `value is :sensor.radar.visible`, an index
+or selector operand and [inline assembly](InlineAssembly.md). A namespace has no
+relation to the one above it: `:navigation.distance` and
+`:navigation.core.distance` are two functions, and neither needs the other.
+
+`:clock.now.id` therefore names the function `id` in the namespace `clock.now`,
+not a field of what `:clock.now` gives; that is `:clock.now().id` or
+`(:clock.now).id`.
+
 The unlabeled unary form accepts any unary expression, including `parse`:
 `:test.echo parse value` has the same argument as `:test.echo(parse value)`.
 A following binary operator remains outside that unary argument; for example,
@@ -3706,9 +3723,10 @@ ordinary function call. Parenthesis-free calls retain their existing argument
 binding; use `(:board.top #discard).id` to access the result of that form.
 
 The compiler binds an extension by namespace, function name, and ordered
-argument labels. The declarative compiler registry must contain that exact
-signature. Runtime linking then resolves the same identity against the host
-registry; no reflection or host-language callable is part of source semantics.
+argument labels. It has no catalog of the extensions a host registers, so it
+does not check that one with this signature exists. Loading resolves the same
+identity against the registry of the host; no reflection or host-language
+callable is part of source semantics.
 `value is :extension.predicate` is permitted only for a unary extension with one
 unlabeled argument, and its result is normalized to boolean or `nothing`.
 
@@ -3724,9 +3742,10 @@ Built-in math intrinsics are opcodes rather than standard extensions:
 - `series fibonacci`
 - `series factorial`
 
-Unknown extension signatures are static errors. A known compile-time signature
-that cannot be linked by a particular Host is a link error, not a language
-evaluation result.
+A call or test of an extension the Host does not register, or registers with
+other labels, compiles and fails to load with `link.missingExtension`
+([call sites](Diagnostics.md#link-call-sites)); it is not a language evaluation
+result. Only the namespace `host`, which GES owns, is checked when compiling.
 
 ### Standard host library
 
@@ -3735,7 +3754,9 @@ evaluation result.
 The extension namespace `host` belongs to GES. A host that offers the *standard host library* gives the compiler its
 catalog and the host its function; without it, and for every name the library does not have, a `:host` call is
 `validate.missingCallable`. An embedding cannot register its own extension in it: the Bridge registries reject one at
-registration ([Public API](PublicApi.md#handle-sources)).
+registration ([Public API](PublicApi.md#handle-sources)). Every namespace below `host`, such as `host.time`, belongs to GES
+as well and follows the same rules (**Since: Unreleased**); the library has no function there. `hosted` and `app.host` are
+ordinary namespaces.
 
 | Call | Result |
 | --- | --- |
@@ -4105,7 +4126,7 @@ seeded_random_expression ::= 'random' 'with' expression expression
 dice_expression ::= 'roll' 'dice' POSITIVE_INTEGER 'd' POSITIVE_INTEGER
 series_expression ::= 'series' ('fibonacci' | 'factorial')
 
-extension_reference ::= ':' LOWER_NAME '.' LOWER_NAME
+extension_reference ::= ':' LOWER_NAME ('.' LOWER_NAME)+
 extension_call_expression ::= extension_reference (parenthesized_arguments postfix_suffix* |
                               ['of' expression ('and' expression)* |
                               argument_label ':' expression (argument_label ':' expression)* |
@@ -4213,9 +4234,16 @@ ordinary binding scope. Types and qualified extensions inside expressions are
 not selector delimiters. `[:]` remains the empty Map literal.
 
 An extension's qualified name `:namespace.name` must be contiguous. Whitespace,
-comments and line breaks cannot occur between the colon, namespace, dot and
-function name. Whitespace may precede an argument list, as in
-`:board.cards (zone: #draw)`.
+comments and line breaks cannot occur between the colon, the segments of the
+namespace, the dots and the function name. Whitespace may precede an argument
+list, as in `:board.cards (zone: #draw)`.
+
+> **Since: Unreleased** — namespaces spelled like selector words
+
+A selector word that a dot and a segment follow without a gap is an extension
+namespace, in brackets as elsewhere: `items[:count.words(text)]` reads
+`items` at the index the extension gives, and `[:zip.f(1)]` is a List of one
+element. `items[:count]` stays the selector.
 
 ## Combined collection sources and component bindings
 

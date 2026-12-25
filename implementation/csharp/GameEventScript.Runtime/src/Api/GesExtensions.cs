@@ -56,23 +56,23 @@ public sealed class GesExtensionReference
     /// <summary>
     /// Creates a reference, normalizing the names and copying the argument labels in their given order.
     /// </summary>
-    /// <param name="extensionName">The lower-case extension namespace, such as <c>math</c>; <see langword="null"/> becomes the empty string.</param>
+    /// <param name="extensionName">The lower-case extension namespace, such as <c>math</c> or the nested <c>navigation.core</c>; <see langword="null"/> becomes the empty string.</param>
     /// <param name="functionName">The lower-case function name, such as <c>distance</c>; <see langword="null"/> becomes the empty string.</param>
     /// <param name="argumentLabels">
     /// The argument labels in call order; a <see langword="null"/> or blank label becomes <c>_</c>, a positional
     /// argument. <see langword="null"/> means no arguments.
     /// </param>
-    /// <exception cref="ArgumentException">A name or label violates the lower-case ASCII identifier grammar.</exception>
+    /// <exception cref="ArgumentException">A name, a segment of the dotted namespace or a label violates the lower-case ASCII identifier grammar.</exception>
     public GesExtensionReference(string? extensionName, string? functionName, IEnumerable<string?>? argumentLabels)
     {
-        ExtensionName = NormalizeName(extensionName);
+        ExtensionName = extensionName is null ? string.Empty : GesExternalTypeNames.NormalizeExtensionName(extensionName);
         FunctionName = NormalizeName(functionName);
         ArgumentLabels = GesReadOnlyArray<string>.FromOwnedArray(NormalizeArgumentLabels(argumentLabels));
         SignatureId = CreateSignatureId(ExtensionName, FunctionName, ArgumentLabels);
     }
 
     /// <summary>
-    /// Gets the normalized extension namespace.
+    /// Gets the normalized extension namespace, whose segments are joined by dots.
     /// </summary>
     public string ExtensionName { get; }
 
@@ -90,6 +90,13 @@ public sealed class GesExtensionReference
     /// Gets the canonical identity <c>extension.function(label,...)</c>, with the labels in call order.
     /// </summary>
     public string SignatureId { get; }
+
+    /// <summary>The reference of a Program's import name, whose last dot separates the function, or null for a name without one.</summary>
+    internal static GesExtensionReference? FromImport(string name, IEnumerable<string?> argumentLabels)
+    {
+        var separator = name.LastIndexOf('.');
+        return separator <= 0 || separator == name.Length - 1 ? null : new GesExtensionReference(name[..separator], name[(separator + 1)..], argumentLabels);
+    }
 
     private static string NormalizeName(string? name)
         => name is null ? string.Empty : GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));

@@ -285,3 +285,44 @@ on Reset(reactor as @Reactor(:Hot)) {
 gesBlock: expect
 error: { phase: validate, code: validate.invalidVerb, sourceName: projection-verb-whole-entry.ges, line: 3, column: 17 }
 ```
+
+---
+
+## Test: every namespace below host is reserved
+
+The namespaces below `host` belong to GES as well. The library has no function there, so a call or a test is `validate.missingCallable`; `:hosted` and `:app.host` are ordinary namespaces.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-host-functions
+sources:
+  - name: nested-host-functions.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Probe(value) {
+  let first be :host.time.now()
+  let second be :host.host.storage()
+  let third be :host.now.deep.now 1
+  let fourth be value is :host.time.late
+  let fifth be [:hosted.now(), :app.host.now(), value is :app.host.late]
+  emit Out(first, second, third, fourth, fifth)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: validate, code: validate.missingCallable, symbol: host.time.now, sourceName: nested-host-functions.ges, line: 3, column: 16 }
+  - { phase: validate, code: validate.missingCallable, symbol: host.host.storage, sourceName: nested-host-functions.ges, line: 4, column: 17 }
+  - { phase: validate, code: validate.missingCallable, symbol: host.now.deep.now, sourceName: nested-host-functions.ges, line: 5, column: 16 }
+  - { phase: validate, code: validate.missingCallable, symbol: host.time.late, sourceName: nested-host-functions.ges, line: 6, column: 17 }
+```

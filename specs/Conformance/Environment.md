@@ -20,6 +20,10 @@ The fixed V1 extension registry contains:
 | `:nav.shortestTurn from: _ to: _` | two numeric angles | `((to - from + 540) mod 360) - 180` in degrees |
 | `value is :nav.isNorth` / `:nav.isNorth value` | one numeric angle | true when the angle wrapped to `[0,360)` is at most 45 or at least 315 |
 | `:test.vectorSum _` | one vector | `x + y + z` as Binary64 with the vector unit; otherwise `nothing` |
+| `:test.nested.echo _`, `` :test.`if`.`empty` _ ``, `:test.length.distance _`, `:count.echo _`, `:zip.echo _`, `:split.echo _`, `:shuffle.nested.echo _` | exactly one value | as `:test.echo` |
+| `:test.nested.deep.truth()` | no values | as `:test.truth()` |
+| `:nav.core.shortestTurn from: _ to: _` | two numeric angles | as `:nav.shortestTurn` |
+| `value is :nav.core.isNorth` / `value is :count.isNorth` | one numeric angle | as `:nav.isNorth` |
 | `:test.toJson _` | exactly one value | invokes the product value-envelope writer; stable codec failures become declared faults with the same code |
 | `:test.fromJson _` | exactly one Text value | invokes the product value-envelope reader; non-Text yields Nothing and stable codec failures become declared faults |
 | `:test.echo _` | exactly one value | the same value and value kind without conversion; otherwise `nothing` |

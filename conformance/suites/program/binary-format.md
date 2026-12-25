@@ -5635,3 +5635,285 @@ binary:
   outcome: validationError
   errorCode: InvalidOperand
 ```
+
+---
+
+## Test: valid-nested-extension
+
+An extension import name has two or more segments. The last dot separates the function, here `echo` in the namespace `test.nested`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: valid-nested-extension
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-valid-nested-extension
+  resourceId: gesb-v1.valid-nested-extension
+  relativePath: GesbV1/valid-nested-extension.gesb
+  sha256: 1E1082D57746BD493F3EE6BDA57473AB7DF735120CDFE928EC51CF4C0768F725
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "Canonical compilation of a call in a nested extension namespace."
+  compareCompiledRuntime: true
+```
+
+### Source code under test
+
+```ges
+module nestedextension
+on Start(value) {
+  emit Done(value: :test.nested.echo(value))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| execute | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: 1E1082D57746BD493F3EE6BDA57473AB7DF735120CDFE928EC51CF4C0768F725
+  moduleName: nestedextension
+steps:
+  execute:
+    input:
+      args:
+        - name: value
+          value: { type: ":Number.int64", value: "2" }
+    local:
+      - name: Done
+        args:
+          - name: value
+            value: { type: ":Number.int64", value: "2" }
+```
+
+---
+
+## Test: The extension import name test..ested.echo is a semantic validation error
+
+A segment of an extension import name is never empty.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-extension-name-doubled-dot
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-extension-name-doubled-dot
+  resourceId: gesb-v1.invalid-extension-name-doubled-dot
+  relativePath: GesbV1/invalid-extension-name-doubled-dot.gesb
+  sha256: FCF104B00C2F4855248B38FFD88CB605C158B348B263A059BE0A0539D9F0AEFC
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the string constant test.nested.echo with test..ested.echo"
+```
+
+### Source code under test
+
+```ges
+module nestedextension
+on Start(value) {
+  emit Done(value: :test.nested.echo(value))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+  entryIndex: 2
+```
+
+---
+
+## Test: The extension import name .est.nested.echo is a semantic validation error
+
+An extension import name starts with a segment.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-extension-name-leading-dot
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-extension-name-leading-dot
+  resourceId: gesb-v1.invalid-extension-name-leading-dot
+  relativePath: GesbV1/invalid-extension-name-leading-dot.gesb
+  sha256: C051A8C6097747E0D048F1FBAA2ADA1570D4769B81F4678BFD57F87C8D4BF935
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the string constant test.nested.echo with .est.nested.echo"
+```
+
+### Source code under test
+
+```ges
+module nestedextension
+on Start(value) {
+  emit Done(value: :test.nested.echo(value))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+  entryIndex: 2
+```
+
+---
+
+## Test: The extension import name test.nested.ech. is a semantic validation error
+
+The function behind the last dot of an extension import name is never empty.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-extension-name-trailing-dot
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-extension-name-trailing-dot
+  resourceId: gesb-v1.invalid-extension-name-trailing-dot
+  relativePath: GesbV1/invalid-extension-name-trailing-dot.gesb
+  sha256: 3BC04E73F7BC4CDB1BE4E2489158468FE37A51725BD6BA5E75E832CE6C6B64D6
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the string constant test.nested.echo with test.nested.ech."
+```
+
+### Source code under test
+
+```ges
+module nestedextension
+on Start(value) {
+  emit Done(value: :test.nested.echo(value))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+  entryIndex: 2
+```
+
+---
+
+## Test: The extension import name testxnestedxecho is a semantic validation error
+
+An extension import name has a namespace, so one segment is not enough.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-extension-name-one-segment
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-extension-name-one-segment
+  resourceId: gesb-v1.invalid-extension-name-one-segment
+  relativePath: GesbV1/invalid-extension-name-one-segment.gesb
+  sha256: E5FD93068E27ED485A0AB06AB48255E0A4C5DB7C52104392DA78E7167A55A356
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the string constant test.nested.echo with testxnestedxecho"
+```
+
+### Source code under test
+
+```ges
+module nestedextension
+on Start(value) {
+  emit Done(value: :test.nested.echo(value))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+  entryIndex: 2
+```
+
+---
+
+## Test: The extension import name test.Nested.echo is a semantic validation error
+
+Every segment of an extension import name starts with a lowercase letter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-extension-name-uppercase-segment
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-extension-name-uppercase-segment
+  resourceId: gesb-v1.invalid-extension-name-uppercase-segment
+  relativePath: GesbV1/invalid-extension-name-uppercase-segment.gesb
+  sha256: 8D6EF6FE372BFC75CA2258770040F16F47092005107ACF7B12C64000B878B13F
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the string constant test.nested.echo with test.Nested.echo"
+```
+
+### Source code under test
+
+```ges
+module nestedextension
+on Start(value) {
+  emit Done(value: :test.nested.echo(value))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+  entryIndex: 2
+```

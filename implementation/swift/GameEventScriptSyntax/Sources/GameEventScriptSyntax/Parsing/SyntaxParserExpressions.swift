@@ -558,7 +558,7 @@ extension GesSyntaxParser {
     }
 
     func isExtensionOperandStart() -> Bool {
-        !isPipelineSelector && !(choiceConditionDepth == delimiterDepth && current.isIdentifier("then")) && (current.isNumber || current.isName || Self.extensionOperandKinds.contains(currentKind))
+        !isPipelineSelector && !(choiceConditionDepth == delimiterDepth && current.isIdentifier("then")) && (current.isNumber || current.isName || Self.extensionOperandKinds.contains(currentKind) || isExtensionCallStart())
     }
 
     func postfixSuffixes(_ base: Expression, _ start: GesSyntaxTreeBuilder.Checkpoint) throws -> Expression {
@@ -1154,23 +1154,32 @@ extension GesSyntaxParser {
         currentKind.isSelector && peekKind() == .dot && (peekKind(2) == .identifier || Self.intrinsicNames.contains(peekKind(2)))
     }
 
+    // A dotted path such as `:navigation.core.distance`: the longest one is the name, and its last segment the function. A dot
+    // continues the path only directly behind a segment, so a directive on the next line of inline assembly stays apart.
     func extensionSymbol() throws {
         let t = take()
-        let ns = String(t.text.dropFirst())
         newlines()
-        let dot = current
-        try expect(.dot)
-        newlines()
-        // Identifiers and prefix intrinsic names; other keywords are not names.
-        guard currentKind == .identifier || Self.intrinsicNames.contains(currentKind) else { throw failure("Expected extension function.") }
-        let functionToken = take()
-        if t.endLine != dot.line || t.endColumn != dot.column || dot.endLine != functionToken.line || dot.endColumn != functionToken.column { throw failure("Extension names must be contiguous.", t) }
-        if ["integer", "degree"].contains(ns) { throw failure("Use direct math intrinsics.", t) }
+        var previous = t
+        repeat {
+            let dot = current
+            try expect(.dot)
+            newlines()
+            // Identifiers and prefix intrinsic names; other keywords are not names.
+            guard currentKind == .identifier || Self.intrinsicNames.contains(currentKind) else { throw failure("Expected extension function.") }
+            let segment = take()
+            if !Self.isContiguous(previous, dot) || !Self.isContiguous(dot, segment) { throw failure("Extension names must be contiguous.", t) }
+            previous = segment
+        } while currentKind == .dot && Self.isContiguous(previous, current)
+
+        if [":integer", ":degree"].contains(t.text) { throw failure("Use direct math intrinsics.", t) }
     }
 
-    var isCombinedSelector: Bool { currentKind == .selector && Self.combinedSelectors.contains(current.text) }
+    static func isContiguous(_ left: GesToken, _ right: GesToken) -> Bool { left.endLine == right.line && left.endColumn == right.column }
 
-    var isPipelineSelector: Bool { currentKind.isSelector && peekKind() != .dot && (isCombinedSelector || Self.pipelineSelectors.contains(current.text)) }
+    // A selector word that a dot and a name follow is the namespace of an extension call, such as `:count.words(text)`.
+    var isCombinedSelector: Bool { currentKind == .selector && Self.combinedSelectors.contains(current.text) && !isExtensionCallStart() }
+
+    var isPipelineSelector: Bool { currentKind.isSelector && !isExtensionCallStart() && (isCombinedSelector || Self.pipelineSelectors.contains(current.text)) }
 
     // Each step extends the expression of the steps before it.
     func pipelineSteps(_ base: Expression?) throws -> Expression {
@@ -1181,7 +1190,7 @@ extension GesSyntaxParser {
             let start = index
             if isCombinedSelector {
                 result = try combinedStep(result, start)
-            } else if matchSelector(":split") {
+            } else if !isExtensionCallStart() && matchSelector(":split") {
                 guard let input = result else { throw failure("Selector requires a source.", tokens[start]) }
                 newlines()
                 try expect(.on)
@@ -1230,8 +1239,7 @@ extension GesSyntaxParser {
     // Returns whether the selector is an object-pattern match.
     func selector() throws -> Bool {
         let start = current
-        // An extension call is an index expression unless its namespace is a selector word.
-        if !currentKind.isSelector || isExtensionCallStart() && !Self.pipelineSelectors.contains(current.text) {
+        if !currentKind.isSelector || isExtensionCallStart() {
             _ = try expression()
             return false
         }

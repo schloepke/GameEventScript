@@ -88,6 +88,7 @@ here. Add or update this matrix in the same change as new portable behavior.
 | Portable external-type catalog duplicate rejection | `api.external-types/duplicate-type-name` |
 | Canonical binding, message-name and embedded-source dumps | `compile.program-dumps/compact-bindings`, `compile.program-dumps/message-name-and-source` |
 | Canonical GESA binary64 immediates: exponent spelling, decimal/scientific boundaries, exact significant digits, zero, subnormal/normal limits, infinity, Percentage ratios and staged operands | Binary fixtures: `compile.program-dumps/float-exponents`, `float-notation-boundaries`, `float-extremes`, `float-staging`; native compiler: `float-source` |
+| Nested extension namespaces: call positions, selector words, malformed names, link failures, `host`, dump and import names | `runtime.extensions-sequences/nested-extension-calls`, `selector-word-namespaces`, `compile.syntax-errors/malformed-nested-extension-names`, `compile.extension-linking/missing-nested-extension`, `compile.ownership/nested-host-functions`, `compile.program-dumps/nested-extension-names`, `program.binary-format/valid-nested-extension` |
 | Fixed extension environment (`echo`, `fail`, `floor`, navigation) | `runtime.atomic.external-access/case-0010`, `runtime.atomic.control-flow/case-0002`, `runtime.extensions-sequences/case-0001` |
 
 The complete portable `.gesb` fixture manifest is

@@ -761,7 +761,9 @@ internal sealed partial class GesSyntaxParser
         }
     }
 
-    private bool IsCombinedSelector() => Current.Text is ":cartesian" or ":lockstep" or ":zip" or ":union" or ":intersect" or ":difference";
+    // A selector word that a dot and a name follow is the namespace of an extension call, such as `:count.words(text)`.
+    private bool IsCombinedSelector()
+        => Current.Text is ":cartesian" or ":lockstep" or ":zip" or ":union" or ":intersect" or ":difference" && !IsExtensionCallStart();
 
     private bool IsPipelineSelectorStart()
         => !IsExtensionCallStart() && (IsCombinedSelector() || Current.Text is
@@ -778,7 +780,7 @@ internal sealed partial class GesSyntaxParser
             _tree.StartNode(GesSyntaxNodeKind.CollectionSelector);
             var start = Current;
             var startToken = CurrentIndex;
-            if (MatchSelector(":split"))
+            if (!IsExtensionCallStart() && MatchSelector(":split"))
             {
                 if (source is not { } input) throw new ParseException("Split requires a source.", start);
                 Expect(On);
@@ -822,6 +824,7 @@ internal sealed partial class GesSyntaxParser
     {
         var start = CurrentIndex;
         SkipNewLines();
+        if (IsExtensionCallStart()) return Selected(ParseExpression().Depth, start);
         if (MatchSelector(":foreach") || Match(SelectorAny, SelectorAll) || Match(SelectorFilter) || Match(SelectorSelect))
             return Selected(Previous.Kind == SelectorSelect || Previous.Text == ":foreach" ? ParseBoundProjection() : ParseBoundWhere(), start);
 

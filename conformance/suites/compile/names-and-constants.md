@@ -843,3 +843,44 @@ errors:
   - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.echo_1, line: 8, column: 24 }
   - { phase: validate, code: validate.duplicatePublishArgument, symbol: test.echo_1, line: 8, column: 42 }
 ```
+
+---
+
+## Test: nested extension calls check every segment and their labels
+
+This case verifies that a segment with a subscript suffix is reported once per call with the whole name, in calls and tests, and that repeated labels name the nested function.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-extension-call-names
+kind: compileError
+```
+
+### Source code under test
+
+```ges
+on Start(value) {
+  let first be :test.nested_1.echo(1)
+  let second be :test.nested_1.deep.echo_2 1
+  let third be value is :test.nested_1.echo
+  let fourth be value is not :test.nested.`echo_1`
+  let fifth be :test.nested.echo(a: 1, a: 2)
+  let sixth be value[:count.echo_1(1)]
+  emit Done(first, second, third, fourth, fifth, sixth)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.nested_1.echo, line: 2, column: 16 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.nested_1.deep.echo_2, line: 3, column: 17 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.nested_1.echo, line: 4, column: 16 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: test.nested.echo_1, line: 5, column: 17 }
+  - { phase: validate, code: validate.duplicatePublishArgument, symbol: test.nested.echo, line: 6, column: 40 }
+  - { phase: validate, code: validate.invalidIdentifierCase, symbol: count.echo_1, line: 7, column: 22 }
+```

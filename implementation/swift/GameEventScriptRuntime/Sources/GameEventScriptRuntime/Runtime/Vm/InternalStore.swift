@@ -44,6 +44,7 @@ final class GesInternalStore: GesHandleResolver {
     @exclusivity(unchecked) private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
     private var listBounds: [Int64] = []
+    private var keptFields: [Bool] = []
     // What the store knows of the places its Programs' verbs write inside a field, by the path's text.
     private var places: [String: GesStoredPlace] = [:]
     // The computed fields of the schemas an external store's state reaches, by name, which a resolved state carries and the
@@ -135,6 +136,7 @@ final class GesInternalStore: GesHandleResolver {
             let alternatives = schema.fields.first { $0.name == name }!.alternatives
             return alternatives.count == 1 && alternatives[0].kind == .list ? alternatives[0].max ?? 0 : 0
         }
+        keptFields = names.map { name in GesSchemaRules.keepsNothing(schema.fields.first { $0.name == name }!) }
         computed = Self.reachedComputed(type, schema)
         columns = [[GesValue]](repeating: [], count: names.count)
         hasDefaults = true
@@ -361,18 +363,22 @@ final class GesInternalStore: GesHandleResolver {
         return record
     }
 
+    // Whether the state Record of an external entry holds a field without a value as nothing: a required one of a type with
+    // `:Nothing`.
+    private func keepsNothing(_ field: Int) -> Bool { field < keptFields.count && keptFields[field] }
+
     // The state Record of an external entry from fields in canonical order; a schema state leaves absent optional fields out.
     func stateRecord(_ fields: ArraySlice<GesValue>) -> GesValue {
         var keys: [String] = []
         var values: [GesValue] = []
         var count = 0
-        for value in fields where !value.isNothing { count += 1 }
+        for (field, value) in fields.enumerated() where !value.isNothing || keepsNothing(field) { count += 1 }
         if count == fieldNames.count { return GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: fieldNames, values: Array(fields))) }
         keys.reserveCapacity(count)
         values.reserveCapacity(count)
         var name = 0
         for value in fields {
-            if !value.isNothing {
+            if !value.isNothing || keepsNothing(name) {
                 keys.append(fieldNames[name])
                 values.append(value)
             }

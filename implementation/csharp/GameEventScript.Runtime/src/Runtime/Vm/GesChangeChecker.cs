@@ -157,7 +157,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
     // the owner's committed one is merged away, but none below a List element, whose index may name another element by now.
-    // A replay that failed rejects the request with #conflict, and so do the other conflicts unless every one is on a type
+    // A replay that failed rejects the request with #conflict unless its source failed, and so do the other conflicts unless every one is on a type
     // declared `conflicts keep` that the host stores itself: those stay in Conflicts, which the host parks
     // (specs/HostRuntime.md#parked-conflicts).
     private void CheckConflicts()
@@ -165,8 +165,13 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         var mismatches = Conflicts;
         if (storage.Rejected)
         {
-            storage.Override(GesTransactionReason.Conflict);
-            AddConflictIssues();
+            // A source that failed says nothing about the entries, and a repeat of the request may succeed.
+            if (storage.Reason != GesTransactionReason.SourceFailed)
+            {
+                storage.Override(GesTransactionReason.Conflict);
+                AddConflictIssues();
+            }
+
             mismatches.Clear();
             return;
         }
@@ -260,7 +265,8 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
-    // entry the source hides from the host rejects the request, and a source that throws ends the frame.
+    // entry the source hides from the host, a source that fails and an invalid answer reject the request, and only a fatal error of
+    // the source goes through.
     internal bool Shadow(GesInternalStore store, GesHandle key)
     {
         if (store.Source is null || storage.HasRow(store, key)) return true;
@@ -272,8 +278,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
 
         GesHandleState state;
         try { state = GesHandleStates.Resolve(binding, _resolveCall ??= new GesHandleResolveCall(), key, null, 0, modelChecks); }
-        catch (GesFatalRuntimeException) { throw; }
-        catch (Exception)
+        catch (Exception exception) when (GesHandleStates.IsSourceFailure(exception))
         {
             storage.Reject(GesTransactionReason.SourceFailed);
             return false;
@@ -296,8 +301,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         if (bindings.TryGetValue(store.Type.Name, out var binding))
         {
             try { handles = GesHandleStates.Handles(binding, root); }
-            catch (GesFatalRuntimeException) { throw; }
-            catch (Exception) { handles = null; }
+            catch (Exception exception) when (GesHandleStates.IsSourceFailure(exception)) { handles = null; }
         }
 
         if (handles is null)

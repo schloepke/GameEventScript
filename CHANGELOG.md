@@ -68,6 +68,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `#sourceFailed` leaves the key of a keyed transaction or change request free, so a repeat runs anew instead of repeating the
   failure (specs/HostRuntime.md#idempotency-keys). This includes a native source whose `Commit` throws, which so promises that it
   kept nothing.
+- A native source that fails while a host checks a change request rejects the request with `#sourceFailed` in both runtimes: an
+  ordinary error while it lists or resolves entries, or an invalid answer, as for `LoadStores` (specs/HostRuntime.md#change-requests).
+  Nothing changes, the key stays free, and the rest of the frame goes on; the failure ended `RunToCompletion` with
+  `runtime.handleResolveFailed` or `runtime.invalidHandleState`, and the host refused to load and print stores afterwards. A
+  compensation whose source fails answers `#conflict`, `GesChangeCheck.Check` gives `SourceFailed` instead of throwing, and a failed
+  source is no longer reported as `#conflict` when a base mismatched too. A fatal error still reaches the application with its own
+  code, now with nothing left open.
 
 ### Fixed
 - `|`, `&` and `-` keep the handle keys of Maps in both runtimes; they turned them into Texts, so `(m | t)[h]` gave `nothing`. A handle
@@ -99,6 +106,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - C#: `is` refuses the extension namespaces `integer` and `degree`, as in `1 is :integer.f`, with `parse.syntax`, as a call does and as in Swift.
 - Swift: an extension call is an index in brackets, as in `y[:a.b(1)]`, and selector steps may follow an extension call without
   parentheses, as in `y[:select v => :a.b :reverse]`, as specified and as in C#; both were `parse.syntax`.
+- A stored state keeps `nothing` in a required field whose type takes it, such as `a: :Number | :Nothing`, and a document or change may
+  leave the field out, as specified (specs/Schemas.md#rules). Both runtimes rejected every load, transaction and change request on
+  such an entry with `#fieldRule`. States that could be stored keep their bytes, hashes and printed form.
 - Swift: a document or store printed with the line width `Int.max` puts a value with a line feed in block form, as in C#.
 
 ## [0.7.0] — 2026-12-21

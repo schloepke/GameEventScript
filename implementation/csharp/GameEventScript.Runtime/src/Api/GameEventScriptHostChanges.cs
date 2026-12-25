@@ -357,18 +357,28 @@ public sealed partial class GameEventScriptHost
         _compensationImages.MaxImages = _limits.MaxCompensationImages;
     }
 
-    // Decides the oldest submitted request or compensation.
+    // Decides the oldest submitted request or compensation. A fatal error on the way reaches the caller of the pump and leaves
+    // neither an open block nor staged entries behind.
     private void ProcessNextChange()
     {
         var work = _changeWork!.Dequeue();
-        if (work.Compensation is { } compensation)
+        try
         {
-            var answer = Compensate(compensation);
-            work.CompensationSink!.CompensationAnswered(compensation, answer);
-            return;
-        }
+            if (work.Compensation is { } compensation)
+            {
+                var answer = Compensate(compensation);
+                work.CompensationSink!.CompensationAnswered(compensation, answer);
+                return;
+            }
 
-        ProcessChangeRequest(work.Request!, work.Sink!);
+            ProcessChangeRequest(work.Request!, work.Sink!);
+        }
+        catch
+        {
+            Storage.Discard();
+            _changeScratch?.Clear();
+            throw;
+        }
     }
 
     // Whether the key of a party's request already has a first result here, settled or pending, which a repeat receives.

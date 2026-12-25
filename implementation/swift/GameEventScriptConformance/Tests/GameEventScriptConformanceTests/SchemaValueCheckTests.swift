@@ -189,8 +189,19 @@ final class SchemaValueCheckTests: XCTestCase {
         XCTAssertLessThan(outcomes[3], total / 10, "\(outcomes)")
     }
 
+    // The full check records the choices of the unions inside a value that occurs twice only at its first place, so it gets a copy
+    // whose parts share no storage.
     private static func full(_ type: GesHandleType, _ record: GesValue, derive: Bool) -> GesValue? {
-        try? GesHandleStates.fullyChecked(type, nil, record, GesHandleStates.Symbol(text: ""), type.resolved.state!, derive: derive)
+        try? GesHandleStates.fullyChecked(type, nil, unshared(record), GesHandleStates.Symbol(text: ""), type.resolved.state!, derive: derive)
+    }
+
+    private static func unshared(_ value: GesValue) -> GesValue {
+        if value.externalValue != nil { return value }
+        if value.kind == .list { return .list(value.asList.map(unshared)) }
+        guard let map = value.asMap else { return value }
+        let values = (0..<map.length).map { unshared(map.value(at: $0)) }
+        if let name = value.customTypeName { return .record(typeName: name, keys: (0..<map.length).map { map.key(at: $0) }, values: values) }
+        return try! .map(keyValues: (0..<map.length).map { map.keyValue(at: $0) }, values: values)
     }
 
     // The fields of a commit's row, checked beside those the entry had before, give the normal form of the Record they make.
@@ -204,10 +215,12 @@ final class SchemaValueCheckTests: XCTestCase {
             slot = store.insert(0, try GesHandle(typeName: type.name, id: .integer(1)))
             store.readState(earlier, into: &fields, 0)
             store.write(slot, fields[...], 0, true)
-            if full(type, store.record(slot), derive: true) != nil { _ = store.state(slot) }
+            // Swift gives the stored Record instead of an error, so a check that fails has to show here.
+            if full(type, store.record(slot), derive: true) == nil && !takesAnotherAlternative(type, store.record(slot)) { return "\(type.name): the stored \(store.record(slot)) does not fit" }
+            _ = store.state(slot)
         }
         for field in fields.indices { fields[field] = map.get(store.fieldName(field)) ?? .nothing }
-        // A row leaves out a field that holds nothing, which the full check may refuse where a Record says so.
+        // A row does not tell a field that holds nothing from one that is left out.
         let expected = full(type, store.stateRecord(fields[...]), derive: false)
         let fits = store.normalize(&fields, slot)
         let actual = store.stateRecord(fields[...])
@@ -224,8 +237,15 @@ final class SchemaValueCheckTests: XCTestCase {
             }
         }
         let read = full(type, actual, derive: true)
-        if fits, bytes == 0, same(store.stateRecord(kept[...]), actual), read.map({ same($0, store.state(of: actual, slot)) }) ?? true { return nil }
+        if fits, bytes == 0, same(store.stateRecord(kept[...]), actual), read.map({ same($0, store.state(of: actual, slot)) }) ?? takesAnotherAlternative(type, actual) { return nil }
         return "\(type.name): the fields of \(record) give \(fits ? "\(actual)" : "(fails)"), expected \(expected)"
+    }
+
+    // Normalizing turns a Map that fits the Map or Flags alternative of a union into a Record of the schema beside it, which then
+    // may not fit; only these unions of the own set have such alternatives.
+    private static func takesAnotherAlternative(_ type: GesHandleType, _ record: GesValue) -> Bool {
+        guard type.stateName == "Unions", let failure = GesSchemaValueCheck.failing(record.asMap!, type.resolved.state!, type.names).failure else { return false }
+        return ["flags", "free", "lists"].contains(failure.path)
     }
 
     // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.

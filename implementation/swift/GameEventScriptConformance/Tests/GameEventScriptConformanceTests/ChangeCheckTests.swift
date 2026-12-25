@@ -102,11 +102,16 @@ final class ChangeCheckTests: XCTestCase {
             guard case .invalidOperation = error as? GesApiError else { return XCTFail("Expected invalidOperation, got \(error)") }
         }
         XCTAssertEqual(try GesChangeCheck.check(Self.set(1, 0.25, nil), reader: Reader(type, Movers(authority: .cache))).reason, .notOwned)
-        // A resolver that throws ends the check as it ends the host's frame.
+        // A resolver that fails or answers with an invalid state rejects the request as in a host, and a fatal error reaches the caller.
         let failing = Movers()
-        failing.fails = true
+        failing.failure = GesApiError.invalidOperation("The source fails.")
+        XCTAssertEqual(try GesChangeCheck.check(Self.set(1, 0.25, nil), reader: Reader(type, failing)).reason, .sourceFailed)
+        let invalid = Movers()
+        invalid.states[try Self.entry(1)] = .integer(1)
+        XCTAssertEqual(try GesChangeCheck.check(Self.set(1, 0.25, nil), reader: Reader(type, invalid)).reason, .sourceFailed)
+        failing.failure = try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.")
         XCTAssertThrowsError(try GesChangeCheck.check(Self.set(1, 0.25, nil), reader: Reader(type, failing))) { error in
-            XCTAssertEqual((error as? any GesFatalRuntimeError)?.diagnostic.code, "runtime.handleResolveFailed")
+            XCTAssertEqual((error as? any GesFatalRuntimeError)?.diagnostic.code, "disk.unknown")
         }
         let hidden = Movers()
         hidden.hidden = true
@@ -155,14 +160,14 @@ final class ChangeCheckTests: XCTestCase {
     /// The embedding's own state of one type, read as an authoritative resolver.
     private final class Movers: GesHandleResolver {
         var states: [GesHandle: GesValue] = [:]
-        var fails = false
+        var failure: (any Error)?
         var hidden = false
         let authority: GesHandleAuthority
 
         init(authority: GesHandleAuthority = .authoritative) { self.authority = authority }
 
         func resolve(_ call: GesHandleResolveCall) throws {
-            if fails { throw GesApiError.invalidOperation("The source fails.") }
+            if let failure { throw failure }
             if hidden { return try call.setNotVisible() }
             if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() }
         }

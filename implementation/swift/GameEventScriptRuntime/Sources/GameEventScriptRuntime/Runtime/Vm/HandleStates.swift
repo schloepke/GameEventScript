@@ -507,6 +507,10 @@ public enum GesHandleStates {
         GesRuntimeError(diagnostic: .init(phase: .runtime, code: code, message: message, symbol: symbol, technicalDetails: inner.map { String(describing: $0) }), isAnswerFailure: true)
     }
 
+    // Whether what `resolve` or `handles` threw is an ordinary error or an invalid answer of the source itself, which rejects a
+    // store load or a change request with #sourceFailed (specs/HostRuntime.md#change-requests); a fatal error goes through both.
+    static func isSourceFailure(_ error: any Error) -> Bool { (error as? GesRuntimeError)?.isAnswerFailure ?? !(error is any GesFatalRuntimeError) }
+
     // A fatal error as a resolver threw it, also one that another host made of an answer of its own resolver.
     private static func fatal(_ thrown: any GesFatalRuntimeError) -> any GesFatalRuntimeError {
         (thrown as? GesRuntimeError).map { GesRuntimeError(diagnostic: $0.diagnostic) } ?? thrown

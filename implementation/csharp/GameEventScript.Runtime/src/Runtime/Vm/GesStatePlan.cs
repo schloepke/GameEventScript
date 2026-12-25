@@ -500,6 +500,12 @@ internal sealed class GesStatePlan
                 result.DerivedFill = Kept(GesSchemaValues.FillElement(list, field, declarations, true));
             }
 
+            if (GesSchemaRules.KeepsNothing(field))
+            {
+                result.Fallback = result.DerivedFallback = GesValue.GesNothing();
+                return;
+            }
+
             var siblings = new List<int>();
             var current = field;
             for (var depth = 0; depth <= declaration.Fields.Length && current.Default is { } fallback; depth++)
@@ -852,6 +858,8 @@ internal sealed class GesStatePlan
                 var outcome = given.IsNothing ? Missing(state, in field) : FieldValue(in given, in field, in committed is null ? ref Absent : ref committed.Field(slot, index), in Absent);
                 if (outcome == Outcome.Same) continue;
                 if (outcome != Outcome.Changed) return outcome;
+                // A required field that may hold nothing keeps it.
+                if (given.IsNothing && _value.IsNothing) continue;
                 (changed ??= []).Add((index, _value));
             }
 

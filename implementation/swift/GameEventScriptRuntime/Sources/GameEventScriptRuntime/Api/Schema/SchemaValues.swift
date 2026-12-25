@@ -1243,7 +1243,7 @@ public enum GesSchemaValues {
             let index = path.step(last).index
             if index > 0 && !(declared.alternatives.count == 1 && declared.alternatives[0].kind == .list) { return nil }
             if absent { return .absent }
-            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, type.declarations, false)
+            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, type.declarations, false, true)
             if index > 0 {
                 guard value.valueKind == .list else { return nil }
                 let items = Array(value.asList)
@@ -1251,7 +1251,7 @@ public enum GesSchemaValues {
                 value = items[index - 1]
             }
         } else {
-            value = try normalizeState(stateSchema, state, "", type.declarations)
+            value = try normalizeState(stateSchema, state, "", type.declarations, complete: true)
         }
         let json = try GesJson.write(try GesMessageJsonCodec().encode(value, 0))
         return GesChangeBase(hash: fnv(json.utf8))
@@ -1308,7 +1308,7 @@ public enum GesSchemaValues {
     /// and hashed. `GesContentHashWriter` writes the same bytes directly and takes this path for every value it gives up
     /// on, so this path alone reports failures.
     static func jsonContentHash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration]) throws -> GesHash32 {
-        let normalized = try normalizeState(schema, state, "", declarations)
+        let normalized = try normalizeState(schema, state, "", declarations, complete: true)
         let json = try GesJson.write(try GesMessageJsonCodec().encode(normalized, 0))
         return GesHash32(bytes: GesSha256.digest(Array(json.utf8)))!
     }
@@ -1532,13 +1532,16 @@ public enum GesSchemaValues {
 
     /// The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared
     /// keys left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a
-    /// state a script reads (specs/HostRuntime.md#handles).
+    /// state a script reads (specs/HostRuntime.md#handles). A required field with a `:Nothing` alternative that the value
+    /// leaves out counts as nothing; `complete` rejects it instead, as a content hash covers the values as given
+    /// (specs/Schemas.md#content-hash).
     static func normalizeState(
         _ schema: GesResolvedDeclaration,
         _ value: GesValue,
         _ path: String,
         _ declarations: [String: GesResolvedDeclaration],
-        derive derived: Bool = false
+        derive derived: Bool = false,
+        complete: Bool = false
     ) throws -> GesValue {
         guard let fields = value.asMap else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
         var keys: [String] = []
@@ -1547,13 +1550,14 @@ public enum GesSchemaValues {
         values.reserveCapacity(schema.fields.count)
         for field in schema.fields {
             let fieldPath = path.isEmpty ? field.name : path + "." + field.name
-            guard let held = heldState(schema, field, fields) else {
-                if field.marker == .optional { continue }
+            let given = heldState(schema, field, fields)
+            if given == nil && field.marker == .optional { continue }
+            guard let held = given ?? (!complete && GesSchemaRules.keepsNothing(field) ? .nothing : nil) else {
                 throw GesWireError(code: GesWireError.missingField, path: fieldPath)
             }
             if held.isNothing && field.marker == .optional { continue }
             keys.append(field.name)
-            values.append(try stateElement(field.alternatives, fillState(field, held), fieldPath, declarations, derived))
+            values.append(try stateElement(field.alternatives, fillState(field, held), fieldPath, declarations, derived, complete))
         }
         if derived && !schema.computed.isEmpty { derive(schema.computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
         return .record(typeName: schema.name, keys: keys, values: values)
@@ -1591,13 +1595,13 @@ public enum GesSchemaValues {
     /// The element a fixed List's literal default fills a shorter List of the field with, as normalizing leaves it; nil when it
     /// does not fit.
     static func fillElement(_ list: GesResolvedType, _ field: GesResolvedField, _ declarations: [String: GesResolvedDeclaration], derive: Bool) -> GesValue? {
-        try? stateElement(list.element!, typeLiteral(list.element![0], field.defaultValue!), "", declarations, derive)
+        try? stateElement(list.element!, typeLiteral(list.element![0], field.defaultValue!), "", declarations, derive, false)
     }
 
     /// The literal default of a field, or of the sibling it takes its default from, as normalizing leaves it; nil when it does
     /// not fit.
     static func defaultState(_ field: GesResolvedField, _ literal: GesValue, _ declarations: [String: GesResolvedDeclaration], derive: Bool) -> GesValue? {
-        try? stateElement(field.alternatives, fillState(field, literal), "", declarations, derive)
+        try? stateElement(field.alternatives, fillState(field, literal), "", declarations, derive, false)
     }
 
     /// The elements followed by copies of the fill element up to the count.
@@ -1621,7 +1625,8 @@ public enum GesSchemaValues {
         _ value: GesValue,
         _ path: String,
         _ declarations: [String: GesResolvedDeclaration],
-        _ derived: Bool
+        _ derived: Bool,
+        _ complete: Bool
     ) throws -> GesValue {
         if value.isNothing { return value }
         for type in alternatives {
@@ -1630,10 +1635,10 @@ public enum GesSchemaValues {
                 guard let reference = type.reference, value.asMap != nil else { break }
                 var declaration = reference
                 if let name = value.customTypeName, name != reference.name, let named = declarations[name] { declaration = named }
-                if declaration.kind == .schema && !declaration.isAbstract { return try normalizeState(declaration, value, path, declarations, derive: derived) }
+                if declaration.kind == .schema && !declaration.isAbstract { return try normalizeState(declaration, value, path, declarations, derive: derived, complete: complete) }
             case .list:
                 guard let element = type.element, let items = value.listValue else { break }
-                return .list(try items.map { try stateElement(element, $0, path + "[]", declarations, derived) })
+                return .list(try items.map { try stateElement(element, $0, path + "[]", declarations, derived, complete) })
             case .map:
                 guard let element = type.element, value.customTypeName == nil, let map = value.asMap else { break }
                 var keys: [GesValue] = []
@@ -1642,7 +1647,7 @@ public enum GesSchemaValues {
                 values.reserveCapacity(map.length)
                 for index in 0..<map.length {
                     keys.append(map.keyValue(at: index))
-                    values.append(try stateElement(element, map.value(at: index), path + "[]", declarations, derived))
+                    values.append(try stateElement(element, map.value(at: index), path + "[]", declarations, derived, complete))
                 }
                 return try .map(keyValues: keys, values: values)
             default:

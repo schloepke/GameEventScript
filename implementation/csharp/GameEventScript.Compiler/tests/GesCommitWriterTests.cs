@@ -335,41 +335,109 @@ public sealed class GesCommitWriterTests
         }
     }
 
-    // A source that throws while a change request replays raises its failure like a handler's read, instead of rejecting the
-    // request: the frame ends, nothing changes and no answer follows (specs/HostRuntime.md#change-requests).
+    // A source that fails while a change request replays rejects it with #sourceFailed, an invalid answer included, as it does a store
+    // load; a fatal error reaches the caller of the pump with its own code. Both change nothing, close the block, free the key and
+    // leave the host usable, and an ordinary failure does not keep the frame from the next request
+    // (specs/HostRuntime.md#change-requests).
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public void ASourceThatThrowsWhileARequestReplaysEndsTheFrame(bool lists)
+    public void ASourceThatFailsWhileARequestReplaysRejectsIt(bool lists)
     {
         var source = new Objects();
         source.States[Flow(1)] = FlowState("one", 1);
         source.States[Flow(2)] = FlowState("two", 2);
         var observer = new Observer();
-        var host = Start(GameEventScriptHost.CreateBuilder().WithRuntimeObserver(observer).WithHandleSource(FlowType, source));
+        var host = Start(GameEventScriptHost.CreateBuilder().WithRuntimeObserver(observer).WithHandleSource(FlowType, source).WithHandleStorage(PlainType));
         GesChangeOperation[] operations = lists
             ? [new(GesChangeVerb.RemoveAll, "Flow", null, null, default)]
             : [new(GesChangeVerb.Add, "Flow", Flow(1), "points", GesValue.GesInteger(1)), new(GesChangeVerb.Add, "Flow", Flow(2), "points", GesValue.GesInteger(1))];
+        var key = GesValue.GesText("k");
+        GesHandle[] keys = [Flow(1), Flow(2)];
 
-        foreach (var fatal in new[] { false, true })
+        foreach (var failure in new[] { "ordinary", "invalid", "fatal", "other host" })
         {
-            void Fail() => throw (fatal ? new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.") : new IOException("The disk is full."));
+            var id = host.LastTransactionId;
+            var logged = observer.Transactions;
             var resolved = 0;
-            if (lists) source.OnList = Fail;
+            void Fail()
+            {
+                if (failure == "ordinary") throw new IOException("The disk is full.");
+                else if (failure == "fatal") throw new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.");
+                else Failing().PrintStores(["Flow"]);
+            }
+
+            if (failure == "invalid") source.States[Flow(2)] = GesValue.GesInteger(1);
+            else if (lists) source.OnList = Fail;
             else source.OnResolve = () => { if (++resolved == 2) Fail(); };
             var answers = new Answers();
-            host.SubmitChangeRequest(new GesChangeRequest(1, ++transaction, operations), answers);
-            var fault = Assert.Throws<GesFatalRuntimeException>(() => host.RunToCompletion());
-            Assert.AreEqual(fatal ? "disk.unknown" : GesDiagnosticCodes.RuntimeHandleResolveFailed, fault.Diagnostic.Code);
+            host.SubmitChangeRequest(new GesChangeRequest(1, ++transaction, operations, key: key), answers);
+            host.SubmitChangeRequest(new GesChangeRequest(1, ++transaction, [Set(Plain("a"), Label(failure))]), answers);
+            if (failure is "ordinary" or "invalid")
+            {
+                host.RunToCompletion();
+                CollectionAssert.AreEqual(new[] { GesTransactionReason.SourceFailed, GesTransactionReason.None }, answers.Reasons, failure);
+                Assert.AreEqual((id + 2, logged + 2), (host.LastTransactionId, observer.Transactions));
+            }
+            else
+            {
+                var fault = Assert.Throws<GesFatalRuntimeException>(() => host.RunToCompletion());
+                Assert.AreEqual(failure == "fatal" ? "disk.unknown" : GesDiagnosticCodes.RuntimeHandleResolveFailed, fault.Diagnostic.Code);
+                Assert.IsEmpty(answers.Reasons);
+                Assert.AreEqual((id, logged), (host.LastTransactionId, observer.Transactions));
+                Assert.IsFalse(host.Storage.InBlock);
+                Assert.IsNotNull(host.PrintStores(["Plain"]));
+                host.RunToCompletion();
+                CollectionAssert.AreEqual(new[] { GesTransactionReason.None }, answers.Reasons, failure);
+            }
+
             source.OnList = source.OnResolve = null;
-            Assert.IsEmpty(answers.Reasons);
-            Assert.AreEqual((0L, 0, 0), (host.LastTransactionId, observer.Transactions, source.Commits));
+            source.States[Flow(2)] = FlowState("two", 2);
+            Assert.AreEqual(0, source.Commits);
+            CollectionAssert.AreEquivalent(keys, source.States.Keys);
+            Assert.AreEqual($":Store(@Plain)\na: [label: \"{failure}\"]\n", host.PrintStores(["Plain"]));
         }
 
-        Assert.AreEqual(GesTransactionReason.None, Submit(host, operations));
-        Assert.AreEqual((1L, 1), (host.LastTransactionId, source.Commits));
+        var last = new Answers();
+        host.SubmitChangeRequest(new GesChangeRequest(1, ++transaction, operations, key: key), last);
+        host.RunToCompletion();
+        Assert.AreEqual((GesTransactionReason.None, 1), (last.Reasons.Single(), source.Commits));
         Assert.HasCount(lists ? 0 : 2, source.States);
     }
+
+    // A compensation reads the source as a request does: a failure answers #conflict, the first answer a repeat gets again, and a
+    // fatal error leaves no answer behind.
+    [TestMethod]
+    public void ASourceThatFailsWhileACompensationReadsAnswersConflict()
+    {
+        foreach (var fatal in new[] { true, false })
+        {
+            var source = new Objects();
+            source.States[Flow(1)] = FlowState("one", 1);
+            var host = Start(GameEventScriptHost.CreateBuilder().WithHandleSource(FlowType, source).WithCompensationWindow(1_000_000));
+            var applied = new Answers();
+            host.SubmitChangeRequest(new GesChangeRequest(1, 7, [new(GesChangeVerb.Add, "Flow", Flow(1), "points", GesValue.GesInteger(1))]), applied);
+            host.RunToCompletion();
+            Assert.AreEqual(GesTransactionReason.None, applied.Reasons.Single());
+            var request = new GesCompensationRequest(1, 7, "Flow");
+            source.OnResolve = () => throw (fatal ? new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.") : new IOException("The disk is full."));
+            var answers = new Answers();
+            host.CompensateChangeRequest(request, answers);
+            if (fatal) Assert.AreEqual("disk.unknown", Assert.Throws<GesFatalRuntimeException>(() => host.RunToCompletion()).Diagnostic.Code);
+            else host.RunToCompletion();
+            Assert.IsFalse(host.Storage.InBlock);
+            Assert.HasCount(fatal ? 0 : 1, answers.Reasons);
+            source.OnResolve = null;
+            host.CompensateChangeRequest(request, answers);
+            host.RunToCompletion();
+            CollectionAssert.AreEqual(fatal ? [GesTransactionReason.None] : new[] { GesTransactionReason.Conflict, GesTransactionReason.Conflict }, answers.Reasons);
+            Assert.AreEqual(fatal ? 1 : 2, source.States[Flow(1)]["points"].AsNumber());
+        }
+    }
+
+    // A host whose own source fails, whose failure is fatal for a host that asks it.
+    private static GameEventScriptHost Failing()
+        => Start(GameEventScriptHost.CreateBuilder().WithHandleSource(FlowType, new Objects { OnList = () => throw new IOException("The disk is full.") }));
 
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.
     [TestMethod]

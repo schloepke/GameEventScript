@@ -107,9 +107,11 @@ public sealed class GesChangeCheckTests
         Assert.ThrowsExactly<InvalidOperationException>(() => GesChangeCheck.Check(Set(1, 0.25, null, "Drone"), new Reader(Mover, new Movers(), answerAnyName: true)));
         Assert.AreEqual(GesTransactionReason.NotOwned, GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, new Movers(GesHandleAuthority.Cache))).Reason);
         var failing = new Movers { Fails = true };
-        // A resolver that throws ends the check as it ends the host's frame.
-        var fault = Assert.Throws<GesFatalRuntimeException>(() => GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, failing)));
-        Assert.AreEqual("runtime.handleResolveFailed", fault.Diagnostic.Code);
+        // A resolver that fails or answers with an invalid state rejects the request as in a host, and a fatal error reaches the caller.
+        Assert.AreEqual(GesTransactionReason.SourceFailed, GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, failing)).Reason);
+        Assert.AreEqual(GesTransactionReason.SourceFailed, GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, new Movers { [Entry(1)] = GesValue.GesInteger(1) })).Reason);
+        var fatal = new Movers { IsFatal = true };
+        Assert.AreEqual("disk.unknown", Assert.Throws<GesFatalRuntimeException>(() => GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, fatal))).Diagnostic.Code);
         var hidden = new Movers(hidden: true) { [Entry(1)] = Motion(0.5) };
         Assert.AreEqual(GesTransactionReason.SourceFailed, GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, hidden)).Reason);
     }
@@ -158,10 +160,13 @@ public sealed class GesChangeCheckTests
     {
         internal bool Fails { get; init; }
 
+        internal bool IsFatal { get; init; }
+
         public GesHandleAuthority Authority => authority;
 
         public void Resolve(GesHandleResolveCall call)
         {
+            if (IsFatal) throw new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.");
             if (Fails) throw new InvalidOperationException("The source fails.");
             if (hidden)
             {

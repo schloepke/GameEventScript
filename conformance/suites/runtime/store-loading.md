@@ -1417,3 +1417,108 @@ steps:
         args:
           - { name: count, value: { type: ":Number.int64", value: "3" } }
 ```
+
+---
+
+## Test: a required field that takes nothing keeps it in the stored state
+
+A field `:Number | :Nothing` holds `nothing` in the state whether the document says so or leaves it out, also in the record
+of a record default, and with and without computed fields. A block writes the entry like any other, the print leaves the
+field out like every `nothing`, and the printed text loads back into the same state. An optional field without a value is no
+part of the state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-required-nothing
+sources:
+  - name: store-load-required-nothing.ges
+    program: main
+handles:
+  schemas: ["schema :Inner as { n: :Number | :Nothing, k: :Number default 1 }\nschema :Plain as { a: :Number | :Nothing, o: :Number optional, b: :Number default 0, inner: :Inner default [k: 2] }\nschema :Counted as {\n  a: :Number | :Nothing, o: :Number optional, b: :Number default 0, inner: :Inner default [k: 2]\n  c: :Number computed by b + 1\n}\nhandle @Plain of :Plain with id :Number integer between 0 and 9\nhandle @Counted of :Counted with id :Number integer between 0 and 9 versioned by revision\n"]
+  resolvers: []
+  storage: [Plain, Counted]
+  access: { Plain: writable, Counted: writable }
+stepActions:
+  loaded:
+    - loadStores: { document: ":Store(@Counted, @Plain)\n@Counted {\n  1: [b: 3]\n  2: [a: nothing, b: 3]\n  3: [a: 7]\n}\n@Plain {\n  1: [b: 3]\n  2: [a: nothing, b: 3]\n}\n" }
+      expectResult: true
+  printed:
+    - printStores: {}
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(plain as @Plain, counted as @Counted) {
+  emit Out(plain: plain as :Plain, counted: counted as :Counted)
+}
+on Write(plain as @Plain, counted as @Counted) {
+  let first be transaction { add 1 to plain.b }
+  let second be transaction { add 1 to counted.b }
+  emit Out(first: first.reason, second: second.reason, plain: plain as :Plain, counted: counted as :Counted)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| loaded | Look | completion | |
+| given | Look | completion | |
+| written | Write | completion | |
+| printed | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  loaded:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:1" } }
+        - { name: counted, value: { type: ":Handle", value: "@Counted:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: plain, value: { type: ":Plain", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "3" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+          - { name: counted, value: { type: ":Counted", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "3" } }, { key: c, value: { type: ":Number.int64", value: "4" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+  given:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:2" } }
+        - { name: counted, value: { type: ":Handle", value: "@Counted:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: plain, value: { type: ":Plain", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "3" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+          - { name: counted, value: { type: ":Counted", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "3" } }, { key: c, value: { type: ":Number.int64", value: "4" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+  written:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:1" } }
+        - { name: counted, value: { type: ":Handle", value: "@Counted:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: first, value: { type: ":Nothing" } }
+          - { name: second, value: { type: ":Nothing" } }
+          - { name: plain, value: { type: ":Plain", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "4" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+          - { name: counted, value: { type: ":Counted", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "4" } }, { key: c, value: { type: ":Number.int64", value: "5" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+  printed:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:1" } }
+        - { name: counted, value: { type: ":Handle", value: "@Counted:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: plain, value: { type: ":Plain", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "4" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+          - { name: counted, value: { type: ":Counted", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "4" } }, { key: c, value: { type: ":Number.int64", value: "5" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
+```

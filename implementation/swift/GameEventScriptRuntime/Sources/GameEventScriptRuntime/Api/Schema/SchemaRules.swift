@@ -20,6 +20,10 @@ enum GesSchemaRules {
         field.defaultValue == nil && field.marker != .optional && !field.alternatives.contains { $0.kind == .nothing }
     }
 
+    // Whether a state keeps the field with `nothing` where it is left out: a required one with a `:Nothing` alternative, which
+    // takes no default (specs/Schemas.md#rules).
+    static func keepsNothing(_ field: GesResolvedField) -> Bool { field.marker != .optional && field.alternatives.contains { $0.kind == .nothing } }
+
     // The fixed List of a field whose literal default fills a shorter List (specs/Schemas.md#fixed-lists), or nil.
     static func filled(_ field: GesResolvedField) -> GesResolvedType? {
         guard field.alternatives.count == 1, field.alternatives[0].exact, let fallback = field.defaultValue, fallback.kind != .field else { return nil }

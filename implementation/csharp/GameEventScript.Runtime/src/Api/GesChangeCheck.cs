@@ -32,15 +32,15 @@ public static class GesChangeCheck
     /// </returns>
     /// <remarks>
     /// The function reads each entry it changes once through its type's resolver, and the handles of a <c>removeAll</c>
-    /// through <see cref="IGesHandleResolver.Handles(GesHandle?)"/>; a resolver that answers <c>notVisible</c> or does not enumerate
-    /// rejects the request with <see cref="GesTransactionReason.SourceFailed"/>, and one that throws raises
-    /// <c>runtime.handleResolveFailed</c>, as it ends an owner host's frame. Conflicts never park, since
+    /// through <see cref="IGesHandleResolver.Handles(GesHandle?)"/>; a resolver that answers <c>notVisible</c>, does not enumerate,
+    /// throws an ordinary exception or gives an invalid answer rejects the request with
+    /// <see cref="GesTransactionReason.SourceFailed"/>, as in an owner host. Conflicts never park, since
     /// parking writes the owner's <c>@Conflict</c> store; the caller keeps idempotency keys, rights, the decision, the commit
     /// and its log itself. The call allocates its result and a working set the size of the request.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> or <paramref name="reader"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The reader answers a type of another name, or no resolver for its type.</exception>
-    /// <exception cref="GesFatalRuntimeException">A resolver or an external getter failed (<c>runtime.handleResolveFailed</c>).</exception>
+    /// <exception cref="GesFatalRuntimeException">A resolver threw it, or an external getter failed.</exception>
     public static GesChangeCheckResult Check(GesChangeRequest request, IGesChangeReader reader)
     {
         if (request is null) throw new ArgumentNullException(nameof(request));

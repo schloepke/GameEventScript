@@ -49,6 +49,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private GesValue[] _defaults = [];
     // The element bound of each list field of an external store's schema; 0 for none.
     private long[] _listBounds = [];
+    private bool[] _keepsNothing = [];
     // The computed fields of the schemas an external store's state reaches, by name, which a resolved state carries and the
     // stored fields leave out; null when none has any.
     private Dictionary<string, GesResolvedComputed[]>? _computed;
@@ -101,6 +102,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         _fieldNames = names;
         _defaults = defaults;
         _listBounds = bounds;
+        _keepsNothing = Array.ConvertAll(names, name => GesSchemaRules.KeepsNothing(Array.Find(schema.Fields, field => field.Name == name)!));
         _computed = ReachedComputed(schema);
         _columns = new GesValue[names.Length][];
         for (var field = 0; field < _columns.Length; field++) _columns[field] = [];
@@ -400,7 +402,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         var count = _fieldNames.Length;
         if (External)
             for (var field = 0; field < _fieldNames.Length; field++)
-                if (_columns[field][slot].IsNothing) count--;
+                if (_columns[field][slot].IsNothing && !KeepsNothing(field)) count--;
         var keys = count == _fieldNames.Length ? _fieldNames : new string[count];
         var values = new GesValue[count];
         for (int field = 0, place = 0; place < count; field++)
@@ -408,7 +410,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
             ref readonly var value = ref _columns[field][slot];
             if (count < _fieldNames.Length)
             {
-                if (value.IsNothing) continue;
+                if (value.IsNothing && !KeepsNothing(field)) continue;
                 keys[place] = _fieldNames[field];
             }
 
@@ -419,12 +421,16 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return record;
     }
 
+    // Whether the state Record of an external entry holds a field without a value as nothing: a required one of a type with
+    // `:Nothing`.
+    private bool KeepsNothing(int field) => field < _keepsNothing.Length && _keepsNothing[field];
+
     // The state Record of an external entry from fields in canonical order; a schema state leaves absent optional fields out.
     internal GesValue StateRecord(ReadOnlySpan<GesValue> fields)
     {
         var count = 0;
         for (var field = 0; field < fields.Length; field++)
-            if (!fields[field].IsNothing) count++;
+            if (!fields[field].IsNothing || KeepsNothing(field)) count++;
         var record = new GesValue();
         if (count == _fieldNames.Length)
         {
@@ -437,7 +443,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         count = 0;
         for (var field = 0; field < fields.Length; field++)
         {
-            if (fields[field].IsNothing) continue;
+            if (fields[field].IsNothing && !KeepsNothing(field)) continue;
             keys[count] = _fieldNames[field];
             values[count++] = fields[field];
         }

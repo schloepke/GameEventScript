@@ -1072,7 +1072,7 @@ None of these is a script fault:
 | `#storageLimit` | the commit would exceed the host's [storage limit](HostRuntime.md#storage) |
 | `#notOwned` | this host does not own the store: a cache or no source |
 | `#readOnly` | this host owns the store through a read-only source |
-| `#sourceFailed` | a writable native source or the host's [commit writer](HostRuntime.md#commit-writer) refused the changes |
+| `#sourceFailed` | a writable native source or the host's [commit writer](HostRuntime.md#commit-writer) refused the changes, or a source failed to give the entries of a [change request](HostRuntime.md#change-requests) |
 | `#severalSources` | the block writes the types of more than one source; the host's own storage counts as one |
 | `#noRight` | the owner found that the author may not change the type ([change requests](HostRuntime.md#change-requests)) |
 | `#refused` | the owner refused the change request; `detail` may hold a tag saying why |

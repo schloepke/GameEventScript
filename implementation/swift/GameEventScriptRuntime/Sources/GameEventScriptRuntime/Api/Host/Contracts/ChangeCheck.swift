@@ -11,11 +11,10 @@ public enum GesChangeCheck {
     /// nothing and keeps nothing.
     ///
     /// The function reads each entry it changes once through its type's resolver, and the handles of a `removeAll`
-    /// through `GesHandleResolver.handles(_:)`; a resolver that answers `notVisible` or does not enumerate rejects the
-    /// request with `GesTransactionReason.sourceFailed`, and one that throws raises `runtime.handleResolveFailed`, as it
-    /// ends an owner host's frame. Conflicts never park, since parking writes the owner's
-    /// `@Conflict` store; the caller keeps idempotency keys, rights, the decision, the commit and its log itself. The call
-    /// allocates its result and a working set the size of the request.
+    /// through `GesHandleResolver.handles(_:)`; a resolver that answers `notVisible`, does not enumerate, throws an
+    /// ordinary error or gives an invalid answer rejects the request with `GesTransactionReason.sourceFailed`, as in an
+    /// owner host. Conflicts never park, since parking writes the owner's `@Conflict` store; the caller keeps idempotency
+    /// keys, rights, the decision, the commit and its log itself. The call allocates its result and a working set the size of the request.
     ///
     /// - Parameters:
     ///   - request: The request.

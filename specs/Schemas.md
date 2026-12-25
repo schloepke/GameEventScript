@@ -1707,7 +1707,8 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   positive Int32. Anything else is `schema.invalidConstraint` or `schema.invalidBound`.
 - A field with a [default](#defaults) may be left out, in a value and in a document, which gives it its default.
 - A field with a `:Nothing` alternative may be left out, in a value and in a document, which
-  counts as `nothing`. A Message holds every argument of its signature, with `nothing` where one
+  counts as `nothing`; a [state](HostRuntime.md#handles) a host reads or stores holds the field as `nothing` then, unless it is
+  `optional`. A Message holds every argument of its signature, with `nothing` where one
   is absent, since its labels and their order are its signature.
 - A schema reference names a `schema`; references must not form a cycle, except through a
   [recursive List](#recursion). Nesting is

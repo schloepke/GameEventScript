@@ -27,6 +27,11 @@ internal static class GesSchemaRules
         => field.Default is null && field.Marker != GesSchemaFieldMarker.Optional
             && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing);
 
+    // Whether a state keeps the field with `nothing` where it is left out: a required one with a `:Nothing` alternative, which
+    // takes no default (specs/Schemas.md#rules).
+    internal static bool KeepsNothing(GesResolvedField field)
+        => field.Marker != GesSchemaFieldMarker.Optional && Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing);
+
     // The fixed List of a field whose literal default fills a shorter List (specs/Schemas.md#fixed-lists), or null.
     internal static GesResolvedType? Filled(GesResolvedField field)
         => field.Alternatives is [{ Exact: true } fixedList] && field.Default is { Kind: not GesSchemaDefaultKind.Field } ? fixedList : null;

@@ -1238,10 +1238,12 @@ the route and the other checks:
    element of a List. The other verbs combine with any concurrent change and need none, and neither does an operation whose
    place an [earlier one replaced](#change-bases).
 4. *Replay.* The host stages the operations as the verbs of a block do, on the current state, with a native source's
-   entries loaded as a block loads them: a source that hides an entry, or that does not list its entries for a `RemoveAll`,
-   rejects the request with `#sourceFailed`. A source that throws, or whose answer is invalid, gives the failure a
-   [read](#handles) of its type gives, `runtime.handleResolveFailed` for an ordinary error; it ends the frame and reaches its
-   caller, and the request changes nothing and gets no answer. Operands are not cast as a
+   entries loaded as a block loads them. A source that hides an entry, does not list its entries for a `RemoveAll`, throws an
+   ordinary error or gives an invalid answer rejects the request with `#sourceFailed`, as it does a
+   [store load](#loading-stores), and the frame goes on. A fatal error the source throws (C# `GesFatalRuntimeException`, Swift
+   `GesFatalRuntimeError`) keeps its own code, ends the frame and reaches its caller: the request changes nothing, takes no
+   transaction id and gets no answer, and its [key](#idempotency-keys) stays free. *Since: Unreleased — failures of the
+   source.* Operands are not cast as a
    script's values are: a field the record lacks, a value of another kind and a value outside the field's rule are
    `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
    the List, `Append` beyond the `max` of the List at the path and `RemoveFirst` on an empty List are `#indexOutOfBounds`.
@@ -1253,7 +1255,7 @@ the route and the other checks:
 5. *Bases.* A mismatched path whose staged value gives the same base as the committed one is *merged away*: the request
    makes the change that already happened. A path that goes on below an element of a List is never merged away, since the
    index may name another element by now. Any other mismatched path, and a replay that failed while a base mismatched,
-   is `#conflict`, which then replaces the replay's own reason. When every remaining conflict is on a type declared
+   is `#conflict`, which then replaces the replay's own reason except `#sourceFailed`. When every remaining conflict is on a type declared
    `conflicts keep` whose source is not read-only, and the replay succeeded, the host [parks](#parked-conflicts) them
    instead, and the later checks do not run.
 6. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
@@ -1382,9 +1384,9 @@ The *reader* (`IGesChangeReader`, Swift `GesChangeReader`) gives the caller's ow
 handle type of a name the request changes, or none, and `Resolver(type)` the resolver of its committed entries. A name
 without a type, a type without state, an internal type and a type whose resolver's authority is a cache are
 `#notOwned`, as a type without an owned source is for a host; a reader that answers a type of another name is an
-invalid operation. The function reads each entry once through the resolver, and one that hides an entry, does not
-enumerate or throws has the consequences the [replay](#change-requests) gives a native source; a failure reaches the caller of
-the function. It does not check whether an entry has [its
+invalid operation. The function reads each entry once through the resolver, whose failures have the consequences the
+[replay](#change-requests) gives those of a native source: `#sourceFailed`, or a fatal error that reaches the caller of the
+function. It does not check whether an entry has [its
 root](#entries-and-their-root), which is the caller's matter like the removal of the entries that go with a removed root.
 It also takes every operand as it is, as a host does: [trimmed text](Network.md#trimmed-text) is the matter of the server's connection,
 so a request built or submitted without one keeps the white space of its Texts.
@@ -1779,7 +1781,7 @@ of the schema, else it is a conflict. Every other entry gets
 its before-image back when it is still as the request left it: at the same revision in the host's own storage, with the
 same state in a native source; a removed entry is created again and a created one removed. The restored entries commit as
 one new transaction with watchers and log entry, exempt from the storage limit; a commit the source or
-the [commit writer](#commit-writer) refuses answers `#conflict`. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
+the [commit writer](#commit-writer) refuses answers `#conflict`, and so does a source that fails to give an entry. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
 value disables the bound), at least one per applied request and one per transaction id of a keyed repeat that shares
 its compensation, and drops the oldest requests' images beyond it; a request with more images than the bound keeps none,
 so its compensation answers `#expired`, and a repeat for which even that leaves no room shares nothing, so its

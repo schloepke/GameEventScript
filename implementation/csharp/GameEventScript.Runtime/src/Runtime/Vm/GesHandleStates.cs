@@ -559,6 +559,10 @@ internal static class GesHandleStates
             TechnicalDetails: inner is null ? null : GesRuntimeExceptionText.Describe(inner)), inner)
         { IsAnswerFailure = true };
 
+    // Whether what Resolve or Handles threw is an ordinary error or an invalid answer of the source itself, which rejects a store
+    // load or a change request with #sourceFailed (specs/HostRuntime.md#change-requests); a fatal error goes through both.
+    internal static bool IsSourceFailure(Exception exception) => exception is not GesFatalRuntimeException or GesVmException { IsAnswerFailure: true };
+
     // A fatal error a resolver threw that another host made of an answer of its own resolver.
     private static GesVmException Fatal(GesVmException thrown) => new(thrown.Diagnostic, thrown);
 

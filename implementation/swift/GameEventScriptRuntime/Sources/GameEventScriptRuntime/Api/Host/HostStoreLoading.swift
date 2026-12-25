@@ -190,9 +190,7 @@ extension GameEventScriptHost {
                 storage.shadow(store, handle, state.state)
             }
             return true
-        } catch let fault as any GesFatalRuntimeError where (fault as? GesRuntimeError)?.isAnswerFailure != true {
-            throw fault
-        } catch {
+        } catch  where GesHandleStates.isSourceFailure(error) {
             storage.reject(.sourceFailed)
             return false
         }

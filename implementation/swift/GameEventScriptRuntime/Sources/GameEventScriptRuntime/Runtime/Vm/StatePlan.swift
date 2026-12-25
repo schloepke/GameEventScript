@@ -415,6 +415,11 @@ private final class GesStatePlanBuilder {
             result.fill = Self.kept(GesSchemaValues.fillElement(list, field, declarations, derive: false))
             result.derivedFill = Self.kept(GesSchemaValues.fillElement(list, field, declarations, derive: true))
         }
+        if GesSchemaRules.keepsNothing(field) {
+            result.fallback = .nothing
+            result.derivedFallback = .nothing
+            return
+        }
         var current = field
         for _ in 0...declaration.fields.count {
             guard let fallback = current.defaultValue else {
@@ -718,7 +723,10 @@ private struct GesStateWalk {
                 outcome = self.field(given, field, GesStateTwin())
             }
             if outcome == .same { continue }
-            if outcome == .changed { changed.append((index, take())) } else { return outcome }
+            if outcome != .changed { return outcome }
+            // A required field that may hold nothing keeps it.
+            if given.pointee.isNothing && value.isNothing { continue }
+            changed.append((index, take()))
         }
         return changed.isEmpty ? .same : .changed
     }

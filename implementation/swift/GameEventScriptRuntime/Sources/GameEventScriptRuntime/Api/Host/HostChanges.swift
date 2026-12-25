@@ -300,15 +300,21 @@ extension GameEventScriptHost {
         }
     }
 
-    // Decides the oldest submitted request or compensation.
+    // Decides the oldest submitted request or compensation. A fatal error on the way reaches the caller of the pump and leaves
+    // neither an open block nor staged entries behind.
     func processNextChange() throws {
         let work = changeWork.removeFirst()
-        if let compensation = work.compensation {
-            let answer = try compensate(compensation)
-            work.compensationSink!.compensationAnswered(compensation, reason: answer)
-            return
+        do {
+            if let compensation = work.compensation {
+                let answer = try compensate(compensation)
+                work.compensationSink!.compensationAnswered(compensation, reason: answer)
+                return
+            }
+            try processChangeRequest(work.request!, work.sink!)
+        } catch {
+            storage.discard()
+            throw error
         }
-        try processChangeRequest(work.request!, work.sink!)
     }
 
     /// Whether the key of a party's request already has a first result here, settled or pending, which a repeat receives.

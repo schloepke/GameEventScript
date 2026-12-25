@@ -216,16 +216,29 @@ public sealed class GesSchemaValueCheckTests
         Assert.IsLessThan(total / 10, outcomes[3], string.Join(", ", outcomes));
     }
 
+    // The full check records the choices of the unions inside a value that occurs twice only at its first place, so it gets a copy
+    // whose parts share no storage.
     private static GesValue? Full(GesHandleType type, GesValue record, bool derive)
     {
         try
         {
-            return GesHandleStates.FullyChecked(type, null, record, new GesHandleStates.Symbol(""), type.Resolved.State!, derive);
+            return GesHandleStates.FullyChecked(type, null, Unshared(record), new GesHandleStates.Symbol(""), type.Resolved.State!, derive);
         }
         catch (GesVmException)
         {
             return null;
         }
+    }
+
+    private static GesValue Unshared(GesValue value)
+    {
+        if (value.ExternalValue is not null) return value;
+        if (value.ObjectValue is GesValue[] items) return GesValue.GesList(items.Select(Unshared).ToArray());
+        if (value.AsMap() is not { } map) return value;
+        var values = Enumerable.Range(0, map.Length).Select(index => Unshared(map.ValueAt(index))).ToArray();
+        return value.CustomTypeName is { } name
+            ? GesValue.GesRecord(name, Enumerable.Range(0, map.Length).Select(map.KeyAt).ToArray(), values)
+            : GesValue.GesMapOfKeys(Enumerable.Range(0, map.Length).Select(map.KeyValueAt).ToArray(), values);
     }
 
     // The fields of a commit's row, checked beside those the entry had before, give the normal form of the Record they make.
@@ -242,11 +255,11 @@ public sealed class GesSchemaValueCheckTests
             slot = store.Insert(0, GesHandle.Create(type.Name, GesValue.GesInteger(1)));
             store.ReadState(in earlier, fields);
             store.Write(slot, fields, 0, true);
-            if (Full(type, store.Record(slot), true) is not null) store.State(slot);
+            if (!TakesAnotherAlternative(type, store.Record(slot))) store.State(slot);
         }
 
         for (var field = 0; field < fields.Length; field++) fields[field] = map.Get(store.FieldName(field)) ?? default;
-        // A row leaves out a field that holds nothing, which the full check may refuse where a Record says so.
+        // A row does not tell a field that holds nothing from one that is left out.
         var expected = Full(type, store.StateRecord(fields), false);
         var fits = store.Normalize(fields, slot);
         var actual = store.StateRecord(fields);
@@ -260,11 +273,16 @@ public sealed class GesSchemaValueCheckTests
             var bytes = slot < 0 ? 0 : GesInternalStore.EntryBytesOf(store.Key(slot), fields) - GesInternalStore.EntryBytesOf(store.Key(slot), kept);
             for (var field = 0; field < fields.Length && slot >= 0; field++)
                 bytes += GesInternalStore.ValueBytes(in fields[field]) - GesInternalStore.ValueBytes(in store.Field(slot, field)) - GesInternalStore.MoreBytes(in fields[field], in store.Field(slot, field));
-            if (fits && bytes == 0 && Same(store.StateRecord(kept), actual) && (read is not { } derived || Same(store.State(in actual, slot), derived))) return null;
+            if (fits && bytes == 0 && Same(store.StateRecord(kept), actual) && (read is { } derived ? Same(store.State(in actual, slot), derived) : TakesAnotherAlternative(type, actual))) return null;
         }
         else if (!fits) return null;
         return $"{type.Name}: the fields of {record} give {(fits ? actual : "(fails)")}, expected {Text(expected)}";
     }
+
+    // Normalizing turns a Map that fits the Map or Flags alternative of a union into a Record of the schema beside it, which then
+    // may not fit; only these unions of the own set have such alternatives.
+    private static bool TakesAnotherAlternative(GesHandleType type, GesValue record)
+        => type.StateName == "Unions" && GesSchemaValueCheck.Failing(record.AsMap()!, type.Resolved.State!, out _) is { Path: "flags" or "free" or "lists" };
 
     // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
     private static bool Same(GesValue left, GesValue right)

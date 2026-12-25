@@ -1441,7 +1441,7 @@ public static class GesSchemaValues
     // this path alone reports failures.
     internal static GesHash32 JsonContentHash(GesResolvedDeclaration schema, GesValue state, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
-        var normalized = NormalizeState(schema, state, "", declarations);
+        var normalized = NormalizeState(schema, state, "", declarations, complete: true);
         var json = GameEventScript.Runtime.GesJson.Write(new GameEventScript.Runtime.GesMessageJsonCodec().Encode(normalized, 0));
         using var sha256 = SHA256.Create();
         return GesHash32.FromBytes(sha256.ComputeHash(Encoding.UTF8.GetBytes(json)));
@@ -1773,7 +1773,7 @@ public static class GesSchemaValues
     {
         if (type.Resolved.State is not { } stateSchema) return null;
         GesValue value;
-        if (path.IsEntry) value = NormalizeState(stateSchema, state, "", type.Declarations);
+        if (path.IsEntry) value = NormalizeState(stateSchema, state, "", type.Declarations, complete: true);
         else
         {
             // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
@@ -1815,7 +1815,7 @@ public static class GesSchemaValues
             if (absent) return GesChangeBase.Absent;
             value = held.Kind == GesBytecodeTypeKind.Nothing && declared.Marker == GesSchemaFieldMarker.Optional
                 ? default
-                : StateElement(declared.Alternatives, FillState(declared, held), declared.Name, type.Declarations, false);
+                : StateElement(declared.Alternatives, FillState(declared, held), declared.Name, type.Declarations, false, true);
             if (index > 0)
             {
                 if (value.ValueKind != GesBytecodeTypeKind.List) return null;
@@ -1854,8 +1854,16 @@ public static class GesSchemaValues
 
     // The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared keys
     // left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a state a
-    // script reads (specs/HostRuntime.md#handles).
-    internal static GesValue NormalizeState(GesResolvedDeclaration schema, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive = false)
+    // script reads (specs/HostRuntime.md#handles). A required field with a `:Nothing` alternative that the value leaves out
+    // counts as nothing; `complete` rejects it instead, as a content hash covers the values as given
+    // (specs/Schemas.md#content-hash).
+    internal static GesValue NormalizeState(
+        GesResolvedDeclaration schema,
+        GesValue value,
+        string path,
+        IReadOnlyDictionary<string, GesResolvedDeclaration> declarations,
+        bool derive = false,
+        bool complete = false)
     {
         if (value.AsMap() is not { } fields) throw new GesWireException(GesWireException.TypeMismatch, path);
         var keys = new List<string>(schema.Fields.Length);
@@ -1866,12 +1874,12 @@ public static class GesSchemaValues
             if (!HeldState(schema, field, fields, out var held))
             {
                 if (field.Marker == GesSchemaFieldMarker.Optional) continue;
-                throw new GesWireException(GesWireException.MissingField, fieldPath);
+                if (complete || !GesSchemaRules.KeepsNothing(field)) throw new GesWireException(GesWireException.MissingField, fieldPath);
             }
 
             if (held.Kind == GesBytecodeTypeKind.Nothing && field.Marker == GesSchemaFieldMarker.Optional) continue;
             keys.Add(field.Name);
-            values.Add(StateElement(field.Alternatives, FillState(field, held), fieldPath, declarations, derive));
+            values.Add(StateElement(field.Alternatives, FillState(field, held), fieldPath, declarations, derive, complete));
         }
 
         if (derive && schema.Computed.Length > 0) Derive(schema.Computed, keys, values);
@@ -1940,7 +1948,7 @@ public static class GesSchemaValues
     {
         try
         {
-            return StateElement(alternatives, value, "", declarations, derive);
+            return StateElement(alternatives, value, "", declarations, derive, false);
         }
         catch (GesWireException)
         {
@@ -1966,7 +1974,7 @@ public static class GesSchemaValues
 
     // Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and Map
     // values normalize element by element.
-    private static GesValue StateElement(GesResolvedType[] alternatives, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive)
+    private static GesValue StateElement(GesResolvedType[] alternatives, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive, bool complete)
     {
         if (value.Kind == GesBytecodeTypeKind.Nothing) return value;
         foreach (var type in alternatives)
@@ -1977,14 +1985,14 @@ public static class GesSchemaValues
                 {
                     var declaration = reference;
                     if (value.CustomTypeName is { } name && name != reference.Name && declarations.TryGetValue(name, out var named)) declaration = named;
-                    if (declaration.Kind == GesSchemaKind.Schema && !declaration.Abstract) return NormalizeState(declaration, value, path, declarations, derive);
+                    if (declaration.Kind == GesSchemaKind.Schema && !declaration.Abstract) return NormalizeState(declaration, value, path, declarations, derive, complete);
                     break;
                 }
                 case GesSchemaTypeKind.List when type.Element is { } element && value.Kind == GesBytecodeTypeKind.List && value.ObjectValue is GesValue[] items:
                 {
                     var normalized = new GesValue[items.Length];
                     for (var index = 0; index < items.Length; index++)
-                        normalized[index] = StateElement(element, items[index], path + "[]", declarations, derive);
+                        normalized[index] = StateElement(element, items[index], path + "[]", declarations, derive, complete);
                     return GesValue.GesList(normalized);
                 }
                 case GesSchemaTypeKind.Map when type.Element is { } mapElement && value.AsMap() is { } map && value.CustomTypeName is null:
@@ -1994,7 +2002,7 @@ public static class GesSchemaValues
                     for (var index = 0; index < map.Length; index++)
                     {
                         keys[index] = map.KeyValueAt(index);
-                        values[index] = StateElement(mapElement, map.ValueAt(index), path + "[]", declarations, derive);
+                        values[index] = StateElement(mapElement, map.ValueAt(index), path + "[]", declarations, derive, complete);
                     }
 
                     return GesValue.GesMapOfKeys(keys, values);

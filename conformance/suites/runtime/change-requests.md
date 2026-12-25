@@ -2077,3 +2077,116 @@ steps:
             proposed: { type: ":Profile", entries: [{ key: card, value: { type: ":Card", entries: [{ key: bio, value: { type: ":Text", value: "x" } }, { key: displayName, value: { type: ":Text", value: "y" } }] } }, { key: favorites, value: { type: ":List", items: [] } }, { key: level, value: { type: ":Number.int64", value: "4" } }] }
             fields: [card.bio, level, card.displayName]
 ```
+
+---
+
+## Test: a source that fails rejects a request and the frame goes on
+
+A native source that throws an ordinary error, gives an invalid answer or does not list its entries rejects the request
+with `#sourceFailed` and changes nothing, also the entries it gave before. The key stays free, so a repeat runs, and the
+requests and messages behind it are processed in the same frame. The failure is no `#conflict` when a base mismatched before
+it. A script that reads such an entry fails as before.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: source-fails-in-change-request
+sources:
+  - name: source-fails-in-change-request.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:1", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:2", fail: true }
+    - { handle: "@Target:2", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 7\n" }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Gamma'\nstrength: 101\n" }
+    - { handle: "@Target:4", fail: true }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        key: "'k'"
+        operations:
+          - { verb: add, type: Target, entry: "@Target:1", path: strength, value: "1" }
+          - { verb: add, type: Target, entry: "@Target:2", path: strength, value: "1" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        key: "'k'"
+        operations:
+          - { verb: add, type: Target, entry: "@Target:1", path: strength, value: "1" }
+          - { verb: add, type: Target, entry: "@Target:2", path: strength, value: "1" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "1" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations: [{ verb: removeAll, type: Target }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        operations:
+          - { verb: set, type: Target, entry: "@Target:1", path: strength, value: "3", base: "bytes:2a" }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: "3" }
+      expectResult: true
+  after:
+    - printStores: {}
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) {
+  emit Out(strength: target.strength)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+| after | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:1" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "43" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: sourceFailed }
+      - { id: 2, author: 2, transaction: 2, status: applied }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: sourceFailed }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: sourceFailed }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: sourceFailed }
+  after:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }]
+    local: []
+    changeAnswers: []
+    diagnostics:
+      - phase: runtime
+        code: runtime.handleResolveFailed
+        symbol: "@Target:4"
+        programName: "main"
+        handlerName: "Read(target)"
+```

@@ -329,58 +329,118 @@ final class CommitWriterTests: XCTestCase {
         }
     }
 
-    // A source that throws while a change request replays raises its failure like a handler's read, instead of rejecting the
-    // request: the frame ends, nothing changes and no answer follows (specs/HostRuntime.md#change-requests).
-    func testASourceThatThrowsWhileARequestReplaysEndsTheFrame() throws {
+    // A source that fails while a change request replays rejects it with #sourceFailed, an invalid answer included, as it does a store
+    // load; a fatal error reaches the caller of the pump with its own code. Both change nothing, close the block, free the key and
+    // leave the host usable, and an ordinary failure does not keep the frame from the next request
+    // (specs/HostRuntime.md#change-requests).
+    func testASourceThatFailsWhileARequestReplaysRejectsIt() throws {
         for lists in [true, false] {
             let source = Objects()
             source.states[try Self.flow(1)] = Self.flowState("one", 1)
             source.states[try Self.flow(2)] = Self.flowState("two", 2)
             let observer = Observer()
-            let host = try GameEventScriptHost.makeBuilder().withRuntimeObserver(observer).withHandleSource(source, for: types["Flow"]!).build().startForTest()
+            let host = try GameEventScriptHost.makeBuilder().withRuntimeObserver(observer).withHandleSource(source, for: types["Flow"]!).withHandleStorage(types["Plain"]!).build().startForTest()
             let operations =
                 lists
                 ? [try GesChangeOperation(verb: .removeAll, typeName: "Flow", entry: nil, path: nil, operand: .nothing)]
                 : [try Self.operation(.add, Self.flow(1), "points", .integer(1)), try Self.operation(.add, Self.flow(2), "points", .integer(1))]
 
-            for fatal in [false, true] {
-                func fail() throws {
-                    if fatal { throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.") }
-                    throw DiskError()
+            for failure in ["ordinary", "invalid", "fatal", "other host"] {
+                let label = "\(failure), lists \(lists)"
+                let id = host.lastTransactionId
+                let logged = observer.transactions
+                let second = try Self.flow(2)
+                let fail = {
+                    switch failure {
+                    case "ordinary": throw DiskError()
+                    case "fatal": throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.")
+                    default: _ = try self.failingHost().printStores(["Flow"])
+                    }
                 }
-
-                var resolved = 0
-                if lists {
+                if failure == "invalid" {
+                    source.states[second] = .integer(1)
+                } else if lists {
                     source.onList = fail
                 } else {
+                    var resolved = 0
                     source.onResolve = {
                         resolved += 1
                         if resolved == 2 { try fail() }
                     }
                 }
                 let answers = Answers()
-                transaction += 1
-                host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction, operations: operations), sink: answers)
-                XCTAssertThrowsError(try host.runToCompletion()) { error in
-                    XCTAssertEqual((error as? any GesFatalRuntimeError)?.diagnostic.code, fatal ? "disk.unknown" : GesDiagnosticCodes.runtimeHandleResolveFailed)
+                transaction += 2
+                host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction - 1, operations: operations, key: .text("k")), sink: answers)
+                host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction, operations: [Self.operation(.set, Self.plain("a"), nil, Self.label(failure))]), sink: answers)
+                if failure == "ordinary" || failure == "invalid" {
+                    _ = try host.runToCompletion()
+                    XCTAssertEqual(answers.reasons, [.sourceFailed, .none], label)
+                    XCTAssertEqual(host.lastTransactionId, id + 2, label)
+                    XCTAssertEqual(observer.transactions, logged + 2, label)
+                } else {
+                    XCTAssertThrowsError(try host.runToCompletion(), label) { error in
+                        XCTAssertEqual((error as? any GesFatalRuntimeError)?.diagnostic.code, failure == "fatal" ? "disk.unknown" : GesDiagnosticCodes.runtimeHandleResolveFailed, label)
+                    }
+                    XCTAssertEqual(answers.reasons, [], label)
+                    XCTAssertEqual(host.lastTransactionId, id, label)
+                    XCTAssertEqual(observer.transactions, logged, label)
+                    XCTAssertNoThrow(try host.printStores(["Plain"]), label)
+                    _ = try host.runToCompletion()
+                    XCTAssertEqual(answers.reasons, [.none], label)
                 }
                 source.onList = {}
                 source.onResolve = {}
-                XCTAssertEqual(answers.reasons, [])
-                XCTAssertEqual(host.lastTransactionId, 0)
-                XCTAssertEqual(observer.transactions, 0)
-                XCTAssertEqual(source.commits, 0)
+                source.states[second] = Self.flowState("two", 2)
+                XCTAssertEqual(source.commits, 0, label)
+                XCTAssertEqual(source.states.count, 2, label)
+                XCTAssertEqual(try host.printStores(["Plain"]), ":Store(@Plain)\na: [label: \"\(failure)\"]\n", label)
             }
 
-            let answers = Answers()
+            let last = Answers()
             transaction += 1
-            host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction, operations: operations), sink: answers)
+            host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: transaction, operations: operations, key: .text("k")), sink: last)
             _ = try host.runToCompletion()
-            XCTAssertEqual(answers.reasons, [.none])
-            XCTAssertEqual(host.lastTransactionId, 1)
+            XCTAssertEqual(last.reasons, [.none])
             XCTAssertEqual(source.commits, 1)
             XCTAssertEqual(source.states.count, lists ? 0 : 2)
         }
+    }
+
+    // A compensation reads the source as a request does: a failure answers #conflict, the first answer a repeat gets again, and a
+    // fatal error leaves no answer behind.
+    func testASourceThatFailsWhileACompensationReadsAnswersConflict() throws {
+        for fatal in [true, false] {
+            let source = Objects()
+            source.states[try Self.flow(1)] = Self.flowState("one", 1)
+            let host = try GameEventScriptHost.makeBuilder().withHandleSource(source, for: types["Flow"]!).withCompensationWindow(1_000_000).build().startForTest()
+            XCTAssertEqual(try submit(host, Self.operation(.add, Self.flow(1), "points", .integer(1))), .none)
+            let request = try GesCompensationRequest(author: 1, transaction: transaction, typeName: "Flow")
+            source.onResolve = {
+                if fatal { throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.") }
+                throw DiskError()
+            }
+            let answers = Answers()
+            host.compensateChangeRequest(request, sink: answers)
+            if fatal {
+                XCTAssertThrowsError(try host.runToCompletion()) { error in XCTAssertEqual((error as? GesExtensionFaultError)?.diagnostic.code, "disk.unknown") }
+            } else {
+                _ = try host.runToCompletion()
+            }
+            XCTAssertNoThrow(try host.printStores())
+            XCTAssertEqual(answers.reasons, fatal ? [] : [.conflict])
+            source.onResolve = {}
+            host.compensateChangeRequest(request, sink: answers)
+            _ = try host.runToCompletion()
+            XCTAssertEqual(answers.reasons, fatal ? [.none] : [.conflict, .conflict])
+            XCTAssertEqual(source.states[try Self.flow(1)]?.asMap?.get("points"), .integer(fatal ? 1 : 2))
+        }
+    }
+
+    // A host whose own source fails, whose failure is fatal for a host that asks it.
+    private func failingHost() throws -> GameEventScriptHost {
+        let source = Objects()
+        source.onList = { throw DiskError() }
+        return try GameEventScriptHost.makeBuilder().withHandleSource(source, for: types["Flow"]!).build().startForTest()
     }
 
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.

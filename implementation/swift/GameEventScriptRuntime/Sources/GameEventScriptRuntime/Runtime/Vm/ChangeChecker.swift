@@ -133,13 +133,16 @@ final class GesChangeChecker {
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
     // the owner's committed one is merged away, but none below a List element, whose index may name another element by now. A
-    // replay that failed rejects the request with #conflict, and so do the other
+    // replay that failed rejects the request with #conflict unless its source failed, and so do the other
     // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those stay in
     // conflicts, which the host parks (specs/HostRuntime.md#parked-conflicts).
     private func checkConflicts() throws {
         if storage.rejected {
-            storage.override(.conflict)
-            addConflictIssues()
+            // A source that failed says nothing about the entries, and a repeat of the request may succeed.
+            if storage.rejection != .sourceFailed {
+                storage.override(.conflict)
+                addConflictIssues()
+            }
             conflicts.removeAll(keepingCapacity: true)
             return
         }
@@ -220,7 +223,8 @@ final class GesChangeChecker {
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
-    // entry the source hides from the host rejects the request, and a source that throws ends the frame.
+    // entry the source hides from the host, a source that fails and an invalid answer reject the request, and only a fatal error of
+    // the source goes through.
     func shadow(_ store: GesInternalStore, _ key: GesHandle) throws -> Bool {
         if store.source == nil || storage.hasRow(store, key) { return true }
         guard let binding = bindings[store.type.name] else {
@@ -229,7 +233,7 @@ final class GesChangeChecker {
         }
 
         let state: GesHandleState
-        do { state = try GesHandleStates.resolve(binding, resolveCall, key, nil, 0, modelChecks: modelChecks) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+        do { state = try GesHandleStates.resolve(binding, resolveCall, key, nil, 0, modelChecks: modelChecks) } catch  where GesHandleStates.isSourceFailure(error) {
             storage.reject(.sourceFailed)
             return false
         }
@@ -247,7 +251,7 @@ final class GesChangeChecker {
         if store.source == nil { return true }
         var handles: [GesHandle]?
         if let binding = bindings[store.type.name] {
-            do { handles = try GesHandleStates.handles(binding, root) } catch let fault as any GesFatalRuntimeError { throw fault } catch { handles = nil }
+            do { handles = try GesHandleStates.handles(binding, root) } catch  where GesHandleStates.isSourceFailure(error) { handles = nil }
         }
 
         guard let handles else {

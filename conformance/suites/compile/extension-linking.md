@@ -151,7 +151,7 @@ errors:
 
 ## Test: Missing nested extension names the whole path
 
-A nested namespace is a namespace of its own: a function that only the namespace above it has does not link. Every call site names the whole path; that of a test covers its operand.
+A nested namespace is a namespace of its own: a function that only the namespace above it has does not link. Every call site names the whole path; that of a test ranges from its operand to the name.
 
 ### Case description
 
@@ -167,7 +167,7 @@ sources:
 
 ```ges
 on Boot(bot) {
-  publish Probe(value: :test.deep.echo(bot), again: bot is :test.deep.echo)
+  publish Probe(value: :test.deep.echo(bot), again: bot is :test.deep.echo, never: bot is not :test.deep.echo)
 }
 ```
 
@@ -191,7 +191,15 @@ errors:
     line: 2
     column: 53
     endLine: 2
-    endColumn: 56
+    endColumn: 75
+  - phase: link
+    code: link.missingExtension
+    symbol: test.deep.echo(_)
+    sourceName: missing-nested-extension.ges
+    line: 2
+    column: 84
+    endLine: 2
+    endColumn: 110
 ```
 
 ---
@@ -231,4 +239,62 @@ errors:
     column: 48
     endLine: 2
     endColumn: 62
+```
+
+---
+
+## Test: A missing extension without arguments ends at its name
+
+The range of a call without parentheses and arguments ends at its name, not at the line break after it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: missing-extension-line-end
+sources:
+  - name: missing-extension-line-end.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(bot) {
+  let first be :test.nope
+  let second be :test.nope
+    and bot
+  let third be :test.nope
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: link
+    code: link.missingExtension
+    symbol: test.nope()
+    sourceName: missing-extension-line-end.ges
+    line: 2
+    column: 16
+    endLine: 2
+    endColumn: 26
+  - phase: link
+    code: link.missingExtension
+    symbol: test.nope()
+    sourceName: missing-extension-line-end.ges
+    line: 3
+    column: 17
+    endLine: 3
+    endColumn: 27
+  - phase: link
+    code: link.missingExtension
+    symbol: test.nope()
+    sourceName: missing-extension-line-end.ges
+    line: 5
+    column: 16
+    endLine: 5
+    endColumn: 26
 ```

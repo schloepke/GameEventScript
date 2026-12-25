@@ -1684,7 +1684,8 @@ state the writer read, not its edited copy, and the path of the operation, which
 `Absent` for Nothing and no base where the rules above give none.
 A whole-entry base takes the state as the owner holds it, with defaults applied: a Map or Record of the state that lacks
 a stored field is an argument error, since the field would take its default and give a base the owner never computes from
-its stored value; only an optional field may be left out or hold Nothing, as the owner's state leaves it out. A
+its stored value, or Nothing for a required field that takes Nothing, which the owner's state holds; only an optional
+field may be left out or hold Nothing, as the owner's state leaves it out. A
 whole-entry base of a Record of another type, such as a projection's, is an argument error too, as is a text that is no
 [change path](#change-paths) and a type without state; the base of a path in a projection's Record is the base of the full
 state at and below every top-level field the projection takes by its bare name

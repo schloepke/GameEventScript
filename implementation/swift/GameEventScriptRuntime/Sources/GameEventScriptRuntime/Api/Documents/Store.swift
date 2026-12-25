@@ -1417,7 +1417,7 @@ public final class GesStore: GesHandleResolver {
                 }
                 // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
                 if GesDocumentNode.firstName(root) != nil { value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName, names: names) }
-                let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
+                let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), type.declarations, chosen: chosen)
                 pending.names = entries.map { ($0, syntax) }
                 if pending.alone {
                     pending.aloneState = state

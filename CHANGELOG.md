@@ -126,6 +126,20 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   leave the field out, as specified (specs/Schemas.md#rules). Both runtimes rejected every load, transaction and change request on
   such an entry with `#fieldRule`. States that could be stored keep their bytes, hashes and printed form.
 - Swift: a document or store printed with the line width `Int.max` puts a value with a line feed in block form, as in C#.
+- A Map stays a Map in a union with a schema, such as `:Map | :Leaf` or `:Flags(#a, #b) | :Leaf`, where the `:Map` or `:Flags` alternative
+  accepts it, as specified (specs/Schemas.md#document-checking): in the state a host keeps, in content hashes and in the bases of change
+  requests, also when equal Maps occur at several places. Storing one with fields the schema does not declare failed in C#, and both
+  runtimes made others a Record of the schema; TypeScript encodes the first alternative that holds the Map. Printed documents write
+  a Record of such a schema as `:Record("Leaf", [...])` where the bare Map would read back as a Map. The hash of a state with such a
+  Map changes.
+- C#: a Text literal that begins with a colon stays a Text before a dot or a bracket, as in `":ab".length`, `[":count", 1]`, and as in
+  Swift; it was read as an extension call or a selector.
+- An extension call without parentheses and argument at the end of a line, such as `let now be :clock.now`, no longer takes the next
+  line's statement, declaration or schema field as its argument in both parsers, which was `parse.syntax` (specs/Language.md#extensions).
+- `link.missingExtension` for a test such as `x is :a.b` covers the test up to the name instead of `x` alone, and a call without
+  arguments ends at its name (specs/Diagnostics.md#link-call-sites). The SourceMap of such programs changes.
+- Swift: loading a schema set frees what it resolved: a load that fails keeps nothing, and a dropped set is freed unless its
+  schemas or handle types name each other in a circle. Every failed load whose sources declare schemas, and every set with handle types, kept memory.
 
 ## [0.7.0] — 2026-12-21
 

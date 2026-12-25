@@ -112,6 +112,7 @@
     // The token start and depth of each expression completed but not yet counted by an enclosing node.
     var completedDepths: [(start: Int, depth: Int)] = []
     var delimiterDepth = 0
+    var inComputedField = false
     var forSourceDepth: Int?
     var choiceConditionDepth: Int?
     var module = ""
@@ -705,6 +706,8 @@
         if matchWord("computed") {
             if hasDefault { throw failure("Computed field cannot have a default.", defaultStart) }
             try expectWord("by")
+            inComputedField = true
+            defer { inComputedField = false }
             _ = try assemblyOrExpression()
             computed = true
         }
@@ -776,9 +779,14 @@
     // Inside a change request handler, `accept` and `reject [#detail]` at the start of a statement decide the request;
     // elsewhere, and when another token follows on the line, they remain names.
     func isDecisionStatementStart() -> Bool {
-        guard inChangeRequest && currentKind == .identifier && (current.text == "accept" || current.text == "reject") else { return false }
-        let next = tokens[min(index + 1, tokens.count - 1)].kind
-        return next == .newLine || next == .semicolon || next == .rightBrace || next == .endOfFile || next == .tag && current.text == "reject"
+        isDecision(at: index)
+    }
+
+    func isDecision(at position: Int) -> Bool {
+        let word = tokens[position]
+        guard inChangeRequest && word.kind == .identifier && (word.text == "accept" || word.text == "reject") else { return false }
+        let next = tokens[min(position + 1, tokens.count - 1)].kind
+        return next == .newLine || next == .semicolon || next == .rightBrace || next == .endOfFile || next == .tag && word.text == "reject"
     }
 
     func decisionStatement() {
@@ -789,8 +797,10 @@
 
     // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
     // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
-    func isRefusalStatementStart() -> Bool {
-        inChangeRequest && currentKind == .identifier && current.text == "refuse" && Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    func isRefusalStatementStart() -> Bool { isRefusal(at: index) }
+
+    func isRefusal(at position: Int) -> Bool {
+        inChangeRequest && tokens[position].kind == .identifier && tokens[position].text == "refuse" && Self.verbOperandKinds.contains(tokens[position + 1].kind)
     }
 
     // The place names fields of the state from the handler's type on; each index is an expression.
@@ -997,9 +1007,37 @@
 
     // The verbs of a transaction are contextual: a verb word starts a verb statement only when an operand follows it on the
     // same line, so a variable named like a verb still reads as an expression.
-    func isVerbStatementStart() -> Bool {
-        guard currentKind == .identifier && Self.isVerbWord(current) else { return false }
-        return Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    func isVerbStatementStart() -> Bool { isVerb(at: index) }
+
+    func isVerb(at position: Int) -> Bool {
+        guard tokens[position].kind == .identifier && Self.isVerbWord(tokens[position]) else { return false }
+        return Self.verbOperandKinds.contains(tokens[position + 1].kind)
+    }
+
+    // Whether the line break ahead ends an extension call without arguments: the next line starts a statement other than an
+    // expression, a declaration or the next field of a record, which no argument and no operator starts.
+    func isLineBreakBeforeStatement() -> Bool {
+        if currentKind != .newLine { return false }
+        var position = index
+        while tokens[position].kind == .newLine { position += 1 }
+        let first = tokens[position]
+        switch first.kind {
+        case .`let`, .`if`, .`for`, .emit, .publish, .on, .constant, .record, .predicate, .function, .module: return true
+        case .transaction: return peekKind(1) != .colon
+        case .keywordRandom: return peekKind(1) == .with
+        default:
+            if isVerb(at: position) || isDecision(at: position) || isRefusal(at: position) { return true }
+            if first.isIdentifier("asm") && peekKind(1) == .leftBrace || first.isIdentifier("handle") && peekKind(1) == .handleTypeName { return true }
+            return isRecordFieldAhead(first)
+        }
+    }
+
+    // In a computed field, `name: :Type` on the next line is a field. A type name with a parenthesis is a type only for a
+    // List or Quantity; elsewhere it builds the value of a labeled argument.
+    func isRecordFieldAhead(_ name: GesToken) -> Bool {
+        guard inComputedField && (name.kind == .identifier || Self.labelKeywords.contains(name.kind)) && peekKind(1) == .colon else { return false }
+        let type = peek(2)
+        return type.kind == .handleTypeName || type.kind == .typeName && (peekKind(3) != .leftParen || type.text == ":List" || type.text == ":Quantity")
     }
 
     static let verbOperandKinds: Set<GesTokenKind> = [

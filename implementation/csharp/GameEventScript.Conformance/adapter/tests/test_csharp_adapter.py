@@ -220,9 +220,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_load_and_store_api_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind in ('loadError', 'externalTypeApi')]
-        self.assertEqual(18, len(cases))
+        self.assertEqual(19, len(cases))
         report = verify(cases, execute(self.command, requests(cases)))
-        self.assertEqual(18, report['summary']['passed'])
+        self.assertEqual(19, report['summary']['passed'])
         load = next(c for c in cases if c.kind == 'loadError' and 'runtimeLimits' in c.metadata)
         load.metadata['runtimeLimits'] = {}
         self.assertEqual(1, verify([load], execute(self.command, requests([load])))['summary']['failed'])

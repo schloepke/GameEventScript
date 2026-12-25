@@ -373,7 +373,8 @@ internal sealed partial class GesSyntaxParser
         if (IsExtensionCallStart())
         {
             ParseExtensionSymbol();
-            return Merged(subject.Depth, subject);
+            // The test calls the extension, so its range is that of the call: from the subject to the function name.
+            return Merged(subject.Depth, subject, Leaf(PreviousIndex));
         }
 
         if (Match(Numeric) || MatchWord("integer") || MatchWord("fractional") || Match(Nothing)) return Merged(subject.Depth, subject);
@@ -763,10 +764,10 @@ internal sealed partial class GesSyntaxParser
 
     // A selector word that a dot and a name follow is the namespace of an extension call, such as `:count.words(text)`.
     private bool IsCombinedSelector()
-        => Current.Text is ":cartesian" or ":lockstep" or ":zip" or ":union" or ":intersect" or ":difference" && !IsExtensionCallStart();
+        => Current.Kind == Selector && Current.Text is ":cartesian" or ":lockstep" or ":zip" or ":union" or ":intersect" or ":difference" && !IsExtensionCallStart();
 
     private bool IsPipelineSelectorStart()
-        => !IsExtensionCallStart() && (IsCombinedSelector() || Current.Text is
+        => IsSelectorKind(Current.Kind) && !IsExtensionCallStart() && (IsCombinedSelector() || Current.Text is
             ":entries" or ":keys" or ":values" or ":bytes" or ":entryBytes" or ":filter" or ":select" or ":foreach" or ":any" or ":all" or ":count" or
             ":sum" or ":average" or ":min" or ":max" or ":argmax" or ":argmin" or ":highest" or ":lowest" or ":fold" or ":reduce" or ":map" or
             ":first" or ":last" or ":single" or ":distinct" or ":order" or ":group" or ":sort" or ":reverse" or ":shuffle" or
@@ -1533,6 +1534,9 @@ internal sealed partial class GesSyntaxParser
         var start = _tree.Mark();
         var startToken = CurrentIndex;
         ParseExtensionSymbol();
+        var nameEnd = PreviousIndex;
+        if (IsLineBreakBeforeStatement()) return WrapNode(start, GesSyntaxNodeKind.ExtensionCallExpression, Node(0, startToken));
+
         SkipNewLines();
 
         var depth = 0;
@@ -1542,7 +1546,10 @@ internal sealed partial class GesSyntaxParser
         else if (IsArgumentLabelStart()) depth = ParseUngroupedLabeledArgumentList();
         else if (IsExtensionUnaryArgumentStart() && !(_choiceConditionDepth == _delimiterDepth && Current.IsWord("then"))) depth = ParseUnaryExpression().Depth;
 
-        var expression = WrapNode(start, GesSyntaxNodeKind.ExtensionCallExpression, Node(depth, startToken));
+        // Without arguments the call ends at its name, before a line break that was read in search of them.
+        var call = Node(depth, startToken);
+        if (nameEnd < PreviousIndex && TokenAt(PreviousIndex).Kind == NewLine) call = new Expression(call.Depth, startToken, nameEnd, Shape.None);
+        var expression = WrapNode(start, GesSyntaxNodeKind.ExtensionCallExpression, call);
         return parenthesized ? ParsePostfixSuffixes(expression, start) : expression;
     }
 

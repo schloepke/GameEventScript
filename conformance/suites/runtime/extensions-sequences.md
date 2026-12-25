@@ -817,6 +817,173 @@ steps:
 
 ---
 
+## Test: Text literals that read like selectors and extension calls
+
+This case verifies that a Text literal stays a literal, also when its content begins with a colon: a member after it reads the literal, and it is an operand and an element like every other Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: colon-text-literals
+kind: scriptApi
+level: scenario
+compile:
+  binaryRoundTrip: true
+```
+
+### Source code under test
+
+```ges
+on Start() {
+  emit Done(
+    member: ":ab".length,
+    spaced: (":test".truth),
+    operand: :test.echo ":count",
+    combined: [":zip", ":union"],
+    chained: [":first", "b"][:first],
+    compared: [":split", "b"][:filter v where v is ":split" :count],
+    index: [`first`: 1][:test.echo ":first"]
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - name: Done
+        args:
+          - { name: member, value: { type: ":Nothing" } }
+          - { name: spaced, value: { type: ":Nothing" } }
+          - { name: operand, value: { type: ":Text", value: ":count" } }
+          - { name: combined, value: { type: ":List", items: [{ type: ":Text", value: ":zip" }, { type: ":Text", value: ":union" }] } }
+          - { name: chained, value: { type: ":Text", value: ":first" } }
+          - { name: compared, value: { type: ":Number.int64", value: "1" } }
+          - { name: index, value: { type: ":Nothing" } }
+```
+
+---
+
+## Test: an extension call without arguments ends at its line
+
+This case verifies that the line break after an extension call without parentheses and arguments separates it from a statement, a declaration and the next field of a record, and that an argument or an operator on the next line still continues the call.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: extension-call-line-end
+kind: scriptApi
+level: scenario
+compile:
+  binaryRoundTrip: true
+```
+
+### Source code under test
+
+```ges
+record :Probe as {
+  first: :Boolean computed by :test.truth
+  second: :Boolean computed by :test.truth
+  third: :Text default 'c'
+}
+handle @Box of :Content with id :Number integer between 0 and 9
+record :Content as { count: :Number }
+function truth() be :test.truth
+handle @Bin of :Content with id :Number integer between 0 and 9
+function holds() be :test.truth
+constant $one be 1
+
+on Start() {
+  let plain be :test.truth
+  let set be :test.nested.deep.truth // a comment
+  let after be 2
+
+  transaction {
+    let inner be :test.truth
+    set @Box(1) to :Content(count: 3)
+    let other be :test.truth
+    add $one to @Box(1).count
+  }
+  let assigned be :test.truth
+  if assigned { emit Step(0) }
+  let counted be :test.truth
+  for i in [1] { emit Step(i) }
+  let drawn be :test.truth
+  random with 3 { emit Step(2) }
+  let raw be :test.truth
+  asm { let seven; LoadInteger seven, 7 }
+  let sent be :test.truth
+  emit Done(
+    values: [plain, set, after, assigned, counted, drawn, raw, sent, truth(), holds()],
+    stored: @Box(1).count,
+    probe: :Probe()
+  )
+  let operand be :test.echo
+    after
+  let listed be :nav.shortestTurn
+    from: 10° to: 30°
+  let tagged be :test.echo
+    of 5
+  let grouped be :test.echo
+    (6)
+  let joined be :test.truth
+    and after > 1
+  let text be :test.truth
+    as :Text
+  emit Continued(operand, listed, tagged, grouped, joined, text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - name: Step
+        args:
+          - { name: "_", value: { type: ":Number.int64", value: "0" } }
+      - name: Step
+        args:
+          - { name: "_", value: { type: ":Number.int64", value: "1" } }
+      - name: Step
+        args:
+          - { name: "_", value: { type: ":Number.int64", value: "2" } }
+      - name: Done
+        args:
+          - { name: "values", value: { type: ":List", items: [{ type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Number.int64", value: "2" }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }] } }
+          - { name: "stored", value: { type: ":Number.int64", value: "4" } }
+          - { name: "probe", value: { type: ":Probe", entries: [{ key: first, value: { type: ":Boolean", value: true } }, { key: second, value: { type: ":Boolean", value: true } }, { key: third, value: { type: ":Text", value: "c" } }] } }
+      - name: Continued
+        args:
+          - { name: "_", value: { type: ":Number.int64", value: "2" } }
+          - { name: "_", value: { type: ":Quantity.int64", value: "20", unit: "°" } }
+          - { name: "_", value: { type: ":Number.int64", value: "5" } }
+          - { name: "_", value: { type: ":Number.int64", value: "6" } }
+          - { name: "_", value: { type: ":Boolean", value: true } }
+          - { name: "_", value: { type: ":Text", value: "true" } }
+```
+
+---
+
 ## Test: nested extension namespaces in every call position
 
 This case verifies that the longest dotted path names the function, with parentheses, without them, with labels, after `of`, after `is`, inside selectors, as an operand and in inline assembly, and that a field of a result needs parentheses.

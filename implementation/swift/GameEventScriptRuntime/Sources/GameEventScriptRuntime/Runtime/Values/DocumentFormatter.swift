@@ -150,10 +150,10 @@ enum GesDocumentFormatter {
             output.indent(level, format)
             output.literal("]")
         case .map:
-            let record = recordOf(types, nil)
+            let record = mapOf(value, names, types)
             writeMapBlock(&output, value.asMap!, level: level, format, commas: commas, names, record, types, record == nil ? node : recordNode(node, record), children)
         default:
-            if let declaration = recordOf(types, value.customTypeName) {
+            if let declaration = mapOf(value, names, types) {
                 writeMapBlock(&output, value.asMap!, level: level, format, commas: commas, names, declaration, nil, recordNode(node, declaration), children)
                 return
             }
@@ -217,7 +217,7 @@ enum GesDocumentFormatter {
         if let name = value.customTypeName {
             target = types.first { $0.kind == .reference && $0.reference.map { GesText.scalarEqual($0.name, name) } == true }
         } else {
-            guard let only = recordOf(types, nil) else { return nil }
+            guard let only = mapOf(value, names, types) else { return nil }
             target = types.first { $0.kind == .reference && $0.reference === only }
         }
         guard let target, let schema = target.reference, let words = schema.headWords, let word = GesSchemaBlocks.field(schema, .word), let tag = map.get(word.name), tag.kind == .tag,
@@ -392,10 +392,10 @@ enum GesDocumentFormatter {
             }
             output.literal("]")
         case .map:
-            let record = recordOf(types, nil)
+            let record = mapOf(value, names, types)
             if !inlineMap(&output, value.asMap!, format, names, record, types, record == nil ? node : recordNode(node, record), children) { return false }
         case .record:
-            if let declaration = recordOf(types, value.customTypeName) {
+            if let declaration = mapOf(value, names, types) {
                 if !inlineMap(&output, value.asMap!, format, names, declaration, nil, recordNode(node, declaration), children) { return false }
                 break
             }
@@ -523,6 +523,30 @@ enum GesDocumentFormatter {
         }
         guard let found, typeName.map({ GesText.scalarEqual(found.name, $0) }) ?? true else { return nil }
         return found
+    }
+
+    // The schema a record value is written as a Map of (specs/Documents.md#recommended-layout), or nil. Beside another
+    // alternative that takes a Map, such as `:Map` or `:Flags`, a Map is one of the schema only where the schema is the first
+    // that holds it, and a Record is written as a Map only where no alternative before its schema holds that Map.
+    private static func mapOf(_ value: GesValue, _ names: GesSchemaSet.Names?, _ types: [GesResolvedType]?) -> GesResolvedDeclaration? {
+        let name = value.customTypeName
+        guard let schema = recordOf(types, name), let names, let types, types.count > 1, GesSchemaValues.takesMapInSeveral(types) else { return recordOf(types, name) }
+        let map = name == nil ? value : GesValue.map(stored(value.asMap!, schema))
+        for type in types {
+            if type.kind == .reference && type.reference === schema {
+                if name != nil || GesSchemaValueCheck.holds(type, map, names) { return schema }
+            } else if GesSchemaValues.takesMap(type) && GesSchemaValueCheck.holds(type, map, names) {
+                return nil
+            }
+        }
+        return schema
+    }
+
+    // The fields a document writes of a record: all but the computed ones.
+    private static func stored(_ map: GesValueMap, _ schema: GesResolvedDeclaration) -> GesValueMap {
+        if schema.computed.isEmpty { return map }
+        let kept = (0..<map.length).filter { !isComputed(schema, map.key(at: $0)) }
+        return GesValueMap(keys: kept.map(map.key(at:)), values: kept.map(map.value(at:)))
     }
 
     // The types of a List's elements, when its types hold exactly one List.

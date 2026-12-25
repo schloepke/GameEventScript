@@ -448,7 +448,7 @@ internal static class GesHandleStates
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
         try
         {
-            return GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, record, chosen), "", type.Declarations, derive);
+            return GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, record, chosen), type.Declarations, chosen, derive);
         }
         catch (GesWireException exception)
         {
@@ -470,7 +470,7 @@ internal static class GesHandleStates
             if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is { } failure)
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
             if (syntax.HasNames) value = GesDocumentReading.Read(text, syntax, out _);
-            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations, derive);
+            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), type.Declarations, chosen, derive);
             return declaration;
         }
         catch (GesDocumentException exception)

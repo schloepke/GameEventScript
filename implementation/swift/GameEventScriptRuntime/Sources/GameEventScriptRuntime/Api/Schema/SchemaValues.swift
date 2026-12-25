@@ -1243,7 +1243,7 @@ public enum GesSchemaValues {
             let index = path.step(last).index
             if index > 0 && !(declared.alternatives.count == 1 && declared.alternatives[0].kind == .list) { return nil }
             if absent { return .absent }
-            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, type.declarations, false, true)
+            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, "", type.declarations, [:], false, type.names)
             if index > 0 {
                 guard value.valueKind == .list else { return nil }
                 let items = Array(value.asList)
@@ -1251,7 +1251,7 @@ public enum GesSchemaValues {
                 value = items[index - 1]
             }
         } else {
-            value = try normalizeState(stateSchema, state, "", type.declarations, complete: true)
+            value = try normalizeState(stateSchema, state, type.declarations, raw: type.names)
         }
         let json = try GesJson.write(try GesMessageJsonCodec().encode(value, 0))
         return GesChangeBase(hash: fnv(json.utf8))
@@ -1277,7 +1277,7 @@ public enum GesSchemaValues {
     ///   `GesApiError.invalidArgument` when `handleType` has no state.
     public static func contentHash(_ handleType: GesHandleType, state: GesValue) throws -> GesHash32 {
         guard let stateSchema = handleType.resolved.state else { throw GesApiError.invalidArgument("'@\(handleType.name)' has no state.") }
-        return try GesContentHashWriter.hash(stateSchema, state, handleType.declarations)
+        return try GesContentHashWriter.hash(stateSchema, state, handleType.declarations, handleType.names)
     }
 
     /// Computes the content hash of a handle's state read through a projection (specs/Schemas.md#projections): the content
@@ -1301,14 +1301,14 @@ public enum GesSchemaValues {
 
     /// The content hash of a Record of the projection.
     static func projectedHash(_ handleType: GesHandleType, _ projection: GesResolvedDeclaration, _ projected: GesValue) throws -> GesHash32 {
-        try GesContentHashWriter.hash(projection, projected, handleType.declarations)
+        try GesContentHashWriter.hash(projection, projected, handleType.declarations, handleType.names)
     }
 
     /// The content hash by its definition: the state normalized, encoded as a product JSON value object, written as text
     /// and hashed. `GesContentHashWriter` writes the same bytes directly and takes this path for every value it gives up
     /// on, so this path alone reports failures.
-    static func jsonContentHash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration]) throws -> GesHash32 {
-        let normalized = try normalizeState(schema, state, "", declarations, complete: true)
+    static func jsonContentHash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration], _ names: GesSchemaSet.Names) throws -> GesHash32 {
+        let normalized = try normalizeState(schema, state, declarations, raw: names)
         let json = try GesJson.write(try GesMessageJsonCodec().encode(normalized, 0))
         return GesHash32(bytes: GesSha256.digest(Array(json.utf8)))!
     }
@@ -1533,15 +1533,30 @@ public enum GesSchemaValues {
     /// The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared
     /// keys left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a
     /// state a script reads (specs/HostRuntime.md#handles). A required field with a `:Nothing` alternative that the value
-    /// leaves out counts as nothing; `complete` rejects it instead, as a content hash covers the values as given
+    /// leaves out counts as nothing. `chosen` holds the alternative the check chose for each union of several, as for
+    /// `documentShapes`, so that a Map of a Map or Flags alternative stays one beside a schema. A value no check has seen comes
+    /// with `raw`, the names of the schema's set: it must hold every required field, also one that takes Nothing
     /// (specs/Schemas.md#content-hash).
     static func normalizeState(
         _ schema: GesResolvedDeclaration,
         _ value: GesValue,
-        _ path: String,
         _ declarations: [String: GesResolvedDeclaration],
-        derive derived: Bool = false,
-        complete: Bool = false
+        chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType] = [:],
+        derive: Bool = false,
+        raw: GesSchemaSet.Names? = nil
+    ) throws -> GesValue {
+        try normalizeState(schema, value, "", "", declarations, chosen, derive, raw)
+    }
+
+    private static func normalizeState(
+        _ schema: GesResolvedDeclaration,
+        _ value: GesValue,
+        _ path: String,
+        _ position: String,
+        _ declarations: [String: GesResolvedDeclaration],
+        _ chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType],
+        _ derived: Bool,
+        _ raw: GesSchemaSet.Names?
     ) throws -> GesValue {
         guard let fields = value.asMap else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
         var keys: [String] = []
@@ -1552,12 +1567,14 @@ public enum GesSchemaValues {
             let fieldPath = path.isEmpty ? field.name : path + "." + field.name
             let given = heldState(schema, field, fields)
             if given == nil && field.marker == .optional { continue }
-            guard let held = given ?? (!complete && GesSchemaRules.keepsNothing(field) ? .nothing : nil) else {
+            guard let held = given ?? (raw == nil && GesSchemaRules.keepsNothing(field) ? .nothing : nil) else {
                 throw GesWireError(code: GesWireError.missingField, path: fieldPath)
             }
             if held.isNothing && field.marker == .optional { continue }
             keys.append(field.name)
-            values.append(try stateElement(field.alternatives, fillState(field, held), fieldPath, declarations, derived, complete))
+            values.append(
+                try stateElement(field.alternatives, fillState(field, held), fieldPath, chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(position, field.name), declarations, chosen, derived, raw)
+            )
         }
         if derived && !schema.computed.isEmpty { derive(schema.computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
         return .record(typeName: schema.name, keys: keys, values: values)
@@ -1595,13 +1612,13 @@ public enum GesSchemaValues {
     /// The element a fixed List's literal default fills a shorter List of the field with, as normalizing leaves it; nil when it
     /// does not fit.
     static func fillElement(_ list: GesResolvedType, _ field: GesResolvedField, _ declarations: [String: GesResolvedDeclaration], derive: Bool) -> GesValue? {
-        try? stateElement(list.element!, typeLiteral(list.element![0], field.defaultValue!), "", declarations, derive, false)
+        try? stateElement(list.element!, typeLiteral(list.element![0], field.defaultValue!), "", "", declarations, [:], derive, nil)
     }
 
     /// The literal default of a field, or of the sibling it takes its default from, as normalizing leaves it; nil when it does
     /// not fit.
     static func defaultState(_ field: GesResolvedField, _ literal: GesValue, _ declarations: [String: GesResolvedDeclaration], derive: Bool) -> GesValue? {
-        try? stateElement(field.alternatives, fillState(field, literal), "", declarations, derive, false)
+        try? stateElement(field.alternatives, fillState(field, literal), "", "", declarations, [:], derive, nil)
     }
 
     /// The elements followed by copies of the fill element up to the count.
@@ -1619,26 +1636,35 @@ public enum GesSchemaValues {
     }
 
     /// Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and Map
-    /// values normalize element by element.
+    /// values normalize element by element. A value takes the alternative a check chose for it, and an unchecked Map the first
+    /// that holds it.
     private static func stateElement(
         _ alternatives: [GesResolvedType],
         _ value: GesValue,
         _ path: String,
+        _ position: String,
         _ declarations: [String: GesResolvedDeclaration],
+        _ chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType],
         _ derived: Bool,
-        _ complete: Bool
+        _ raw: GesSchemaSet.Names?
     ) throws -> GesValue {
         if value.isNothing { return value }
-        for type in alternatives {
+        var taken = chosen.isEmpty ? nil : chosen[GesSchemaDocumentCheck.Choice(position, alternatives)]
+        if let raw, takesMapInSeveral(alternatives, value) { taken = alternatives.first { GesSchemaValueCheck.holds($0, value, raw) } }
+        for type in taken.map({ [$0] }) ?? alternatives {
             switch type.kind {
             case .reference:
                 guard let reference = type.reference, value.asMap != nil else { break }
                 var declaration = reference
                 if let name = value.customTypeName, name != reference.name, let named = declarations[name] { declaration = named }
-                if declaration.kind == .schema && !declaration.isAbstract { return try normalizeState(declaration, value, path, declarations, derive: derived, complete: complete) }
+                if declaration.kind == .schema && !declaration.isAbstract { return try normalizeState(declaration, value, path, position, declarations, chosen, derived, raw) }
             case .list:
                 guard let element = type.element, let items = value.listValue else { break }
-                return .list(try items.map { try stateElement(element, $0, path + "[]", declarations, derived, complete) })
+                return .list(
+                    try items.enumerated().map { index, item in
+                        try stateElement(element, item, path + "[]", chosen.isEmpty ? "" : GesSchemaDocumentCheck.element(position, index), declarations, chosen, derived, raw)
+                    }
+                )
             case .map:
                 guard let element = type.element, value.customTypeName == nil, let map = value.asMap else { break }
                 var keys: [GesValue] = []
@@ -1647,7 +1673,8 @@ public enum GesSchemaValues {
                 values.reserveCapacity(map.length)
                 for index in 0..<map.length {
                     keys.append(map.keyValue(at: index))
-                    values.append(try stateElement(element, map.value(at: index), path + "[]", declarations, derived, complete))
+                    let entry = chosen.isEmpty ? "" : map.handleKey(at: index).map { GesSchemaDocumentCheck.entry(position, $0) } ?? GesSchemaDocumentCheck.element(position, index)
+                    values.append(try stateElement(element, map.value(at: index), path + "[]", chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(entry, "value"), declarations, chosen, derived, raw))
                 }
                 return try .map(keyValues: keys, values: values)
             default:
@@ -1657,6 +1684,25 @@ public enum GesSchemaValues {
         // A field that only takes Records accepts no other value; other values are hashed as they are.
         if value.asMap == nil && alternatives.allSatisfy({ $0.kind == .reference }) { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
         return value
+    }
+
+    /// Whether several alternatives of a union take a Map, which names no schema, so that only their checks tell which one
+    /// does (specs/Schemas.md#record-values).
+    static func takesMapInSeveral(_ alternatives: [GesResolvedType], _ value: GesValue) -> Bool {
+        alternatives.count > 1 && value.kind == .map && takesMapInSeveral(alternatives)
+    }
+
+    static func takesMapInSeveral(_ alternatives: [GesResolvedType]) -> Bool {
+        var count = 0
+        for type in alternatives where takesMap(type) { count += 1 }
+        return count > 1
+    }
+
+    static func takesMap(_ type: GesResolvedType) -> Bool {
+        switch type.kind {
+        case .reference, .map, .flags, .dependent, .box, .disc: true
+        default: false
+        }
     }
 }
 

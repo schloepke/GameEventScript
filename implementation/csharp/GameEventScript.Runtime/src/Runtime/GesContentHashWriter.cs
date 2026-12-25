@@ -385,6 +385,8 @@ internal ref struct GesContentHashWriter
         if (value.Kind != Nothing)
         {
             var record = value.ObjectValue is GesValueMap or GesCustomObject;
+            // Which alternative takes the Map needs a check, which the JSON path makes.
+            if (record && GesSchemaValues.TakesMapInSeveral(alternatives, in value)) throw GiveUp.Instance;
             foreach (var type in alternatives)
             {
                 switch (type.Kind)

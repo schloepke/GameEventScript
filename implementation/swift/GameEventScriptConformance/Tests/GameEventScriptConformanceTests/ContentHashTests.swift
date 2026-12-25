@@ -142,7 +142,7 @@ final class ContentHashTests: XCTestCase {
         for _ in 0..<100 {
             let state = Self.probe([("free", Self.value(&random, 0)), ("inner", Self.bound(1, 2))])
             let projected = try GesSchemaValues.project(projection, state: state)
-            let expected = Self.outcome { try GesSchemaValues.jsonContentHash(projection.declaration, projected, Self.probed.declarations) }
+            let expected = Self.outcome { try GesSchemaValues.jsonContentHash(projection.declaration, projected, Self.probed.declarations, Self.probed.names) }
             XCTAssertEqual(expected, Self.outcome { try GesSchemaValues.contentHash(Self.probed, projection: projection, state: state)! })
         }
     }
@@ -156,7 +156,7 @@ final class ContentHashTests: XCTestCase {
         ]
         let schema = Self.probed.resolved.state!
         for state in failing {
-            let expected = Self.outcome { try GesSchemaValues.jsonContentHash(schema, state, Self.probed.declarations) }
+            let expected = Self.outcome { try GesSchemaValues.jsonContentHash(schema, state, Self.probed.declarations, Self.probed.names) }
             XCTAssertTrue(expected.hasPrefix("error "), expected)
             XCTAssertNil(GesContentHashWriter.tryHash(schema, state, Self.probed.declarations))
             XCTAssertEqual(expected, Self.outcome { try GesSchemaValues.contentHash(Self.probed, state: state) })
@@ -237,7 +237,7 @@ final class ContentHashTests: XCTestCase {
     @discardableResult
     private func assertSame(_ state: GesValue, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         let schema = Self.probed.resolved.state!
-        let expected = Self.outcome { try GesSchemaValues.jsonContentHash(schema, state, Self.probed.declarations) }
+        let expected = Self.outcome { try GesSchemaValues.jsonContentHash(schema, state, Self.probed.declarations, Self.probed.names) }
         let written = GesContentHashWriter.tryHash(schema, state, Self.probed.declarations)
         if expected.hasPrefix("error ") {
             XCTAssertNil(written, expected, file: file, line: line)
@@ -254,7 +254,7 @@ final class ContentHashTests: XCTestCase {
 
     /// The JSON values and the text length of a state's content hash input by its definition.
     private static func json(_ state: GesValue) throws -> GesValue {
-        try GesMessageJsonCodec().encode(try GesSchemaValues.normalizeState(probed.resolved.state!, state, "", probed.declarations), 0)
+        try GesMessageJsonCodec().encode(try GesSchemaValues.normalizeState(probed.resolved.state!, state, probed.declarations), 0)
     }
 
     private static func jsonItems(_ state: GesValue) throws -> Int { count(try json(state)) }

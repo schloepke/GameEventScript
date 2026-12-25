@@ -389,7 +389,7 @@ public enum GesHandleStates {
         let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration, type.names)
         if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
         do {
-            return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, record, chosen: chosen), "", type.declarations, derive: derive)
+            return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, record, chosen: chosen), type.declarations, chosen: chosen, derive: derive)
         } catch let error as GesWireError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit \(expected(type, projection)).", symbol, error)
         }
@@ -415,7 +415,7 @@ public enum GesHandleStates {
             let (failure, chosen, names, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
             if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
             if syntax.hasNames { value = try GesDocumentReading.read(syntax, names: names).0 }
-            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations, derive: derive))
+            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), type.declarations, chosen: chosen, derive: derive))
         } catch let error as GesDocumentError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state document of \(symbol) does not read.", symbol, error)
         } catch let error as GesWireError {

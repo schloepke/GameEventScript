@@ -466,6 +466,14 @@ final class GesResolvedHandle {
         self.syntax = syntax
     }
 
+    /// Lets go of every declaration and handle it names, once its set failed to load.
+    func release() {
+        state = nil
+        root = nil
+        ownId = nil
+        revision = nil
+    }
+
     /// Whether a type with a root names a part of it; one without a part is one per root and keyed by the root's id.
     var hasPart: Bool { root != nil && syntax.id != nil }
 

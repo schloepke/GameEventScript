@@ -35,9 +35,9 @@ struct GesContentHashWriter {
     }
 
     /// The content hash of a Record or Map of the schema, as `GesSchemaValues.jsonContentHash` computes it.
-    static func hash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration]) throws -> GesHash32 {
+    static func hash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration], _ names: GesSchemaSet.Names) throws -> GesHash32 {
         if let hash = tryHash(schema, state, declarations) { return hash }
-        return try GesSchemaValues.jsonContentHash(schema, state, declarations)
+        return try GesSchemaValues.jsonContentHash(schema, state, declarations, names)
     }
 
     /// The content hash, or nil where the writer gives up.
@@ -179,6 +179,8 @@ struct GesContentHashWriter {
     private mutating func element(_ alternatives: [GesResolvedType], _ value: GesValue, _ depth: Int) throws {
         if !value.isNothing {
             let record = value.kind == .map || value.kind == .record
+            // Which alternative takes the Map needs a check, which the JSON path makes.
+            if record && GesSchemaValues.takesMapInSeveral(alternatives, value) { throw GiveUp() }
             for type in alternatives {
                 switch type.kind {
                 case .reference:

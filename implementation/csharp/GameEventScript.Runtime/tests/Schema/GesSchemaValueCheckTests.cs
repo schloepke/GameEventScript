@@ -94,6 +94,7 @@ public sealed class GesSchemaValueCheckTests
           frame: :Box(m) computed by :Box(lower: :Point(x: 0m, y: 0m), upper: :Point(x: 1m, y: 1m))
         }
         schema :Tree as { name: :Text max 4 default 't', kids: :List(:Tree) max 3 depth 3 default [], size: :Number computed by kids[:count] }
+        schema :Branch as { name: :Text max 4 default 't', kids: :List(:Branch | :Map) max 3 depth 3 default [] }
         schema :Defaults as {
           base: :Number between -1.5 and 2.5 default 0.5
           copy: :Number between -1.5 and 2.5 default base
@@ -117,6 +118,8 @@ public sealed class GesSchemaValueCheckTests
           deep: :List(:List(:Leaf | :Other) max 2 | :Leaf) max 3 optional
           shape: :Box(m) | :Shape | :Number optional
           flags: :Flags(#a, #b) | :Leaf optional
+          held: :Leaf | :Map(@Plan0 → :Leaf | :Twin) max 2 optional
+          tree: :Map | :Branch optional
         }
         schema :Kinds as {
           big: :Number integer between -9000000000000000000 and 9000000000000000000 optional
@@ -155,7 +158,7 @@ public sealed class GesSchemaValueCheckTests
         {
             var own = source.Name == "plan.gess";
             string[] names = own
-                ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Defaults", "Unions", "Kinds"]
+                ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds"]
                 : [.. GesSchemaSet.Parse(source).Schemas.Select(schema => schema.Declaration).Where(declaration => declaration is { Kind: GesSchemaKind.Schema, Abstract: false, IsProjection: false }).Select(declaration => declaration.Name)];
             var handles = string.Join("\n", names.Select((name, index) => $"handle @Plan{index} of :{name} with id :Number integer between 0 and 9"));
             GesSchemaSet set;
@@ -216,29 +219,80 @@ public sealed class GesSchemaValueCheckTests
         Assert.IsLessThan(total / 10, outcomes[3], string.Join(", ", outcomes));
     }
 
-    // The full check records the choices of the unions inside a value that occurs twice only at its first place, so it gets a copy
-    // whose parts share no storage.
+    // One value object at several places of a state: each place takes its own choices, also those of the unions inside it.
+    [TestMethod]
+    public void AValueThatOccursTwiceTakesItsChoicesAtEveryPlace()
+    {
+        var type = Single("""
+            schema :Small as { a: :Number }
+            schema :Large as { a: :Number, b: :Number default 5 }
+            schema :Holder as { item: :Small | :Large | :Map, more: :List(:Small | :Large) max 2 optional }
+            schema :State as { first: :Holder | :Nothing, second: :Holder | :Nothing, all: :List(:Holder | :Small) max 4 optional }
+            """);
+        var large = GesValue.GesMap(["a", "b"], [GesValue.GesInteger(1), GesValue.GesInteger(2)]);
+        var holder = GesValue.GesMap(["item", "more"], [large, GesValue.GesList([large, large])]);
+        var state = GesValue.GesRecord("State", ["first", "second", "all"], [holder, holder, GesValue.GesList([holder, holder])]);
+        const string Large = ":Record(\"Large\", [a: 1, b: 2])";
+        const string Holder = $":Record(\"Holder\", [item: {Large}, more: [{Large}, {Large}]])";
+        const string Expected = $":Record(\"State\", [all: [{Holder}, {Holder}], first: {Holder}, second: {Holder}])";
+        Assert.AreEqual(Expected, Full(type, state, false).ToString());
+        Assert.AreEqual(Expected, GesHandleStates.Normalized(type, state).ToString());
+    }
+
+    // The answer for a value at one place holds for another only at the same depth of its recursive Lists, and for a value of the
+    // same kind: a Text and a Tag may share their characters.
+    [TestMethod]
+    public void AValueThatOccursTwiceIsCheckedForEachPlace()
+    {
+        var tree = Single("schema :State as { kids: :List(:State | :Map) max 2 depth 3 default [] }");
+        var leaf = GesValue.GesMap(["kids"], [GesValue.GesList([GesValue.GesMap([], [])])]);
+        var node = GesValue.GesMap(["kids"], [GesValue.GesList([leaf])]);
+        // One level below, the List of the leaf is too deep for a State, so the leaf is a Map there.
+        const string Leaf = ":Record(\"State\", [kids: [:Record(\"State\", [kids: []])]])";
+        const string Node = ":Record(\"State\", [kids: [[kids: [[:]]]]])";
+        Assert.AreEqual($":Record(\"State\", [kids: [{Leaf}, {Node}]])", Full(tree, GesValue.GesRecord("State", ["kids"], [GesValue.GesList([leaf, node])]), false).ToString());
+        Assert.AreEqual($":Record(\"State\", [kids: [{Node}, {Leaf}]])", Full(tree, GesValue.GesRecord("State", ["kids"], [GesValue.GesList([node, leaf])]), false).ToString());
+
+        var words = Single("schema :State as { words: :List(:Text max 4 | :Number) max 2 }");
+        Assert.IsNull(Full(words, GesValue.GesRecord("State", ["words"], [GesValue.GesList([GesValue.GesText("one"), GesValue.GesTag("one")])]), false));
+    }
+
+    // A Map stays the alternative that took it, also beside a schema whose fields it lacks (specs/Schemas.md#document-checking).
+    [TestMethod]
+    public void AMapOfAMapAlternativeStaysAMapBesideASchema()
+    {
+        var type = Single("""
+            schema :Leaf as { a: :Number, twice: :Number computed by a * 2 }
+            schema :State as { free: :Map | :Leaf, late: :Leaf | :Map, flags: :Flags(#a, #b) | :Leaf, items: :List(:Map | :Leaf) max 4 }
+            """);
+        var free = GesValue.GesMap(["a"], [GesValue.GesInteger(1)]);
+        var other = GesValue.GesMap(["k"], [GesValue.GesInteger(1)]);
+        var flags = GesValue.GesMap(["a"], [GesValue.GesBoolean(true)]);
+        var leaf = GesValue.GesRecord("Leaf", ["a"], [GesValue.GesInteger(3)]);
+        var state = GesValue.GesRecord("State", ["free", "late", "flags", "items"], [free, other, flags, GesValue.GesList([other, leaf, free])]);
+        const string Stored = ":Record(\"State\", [flags: [a: true], free: [a: 1], items: [[k: 1], :Record(\"Leaf\", [a: 3]), [a: 1]], late: [k: 1]])";
+        const string Derived = ":Record(\"State\", [flags: [a: true], free: [a: 1], items: [[k: 1], :Record(\"Leaf\", [a: 3, twice: 6]), [a: 1]], late: [k: 1]])";
+        Assert.AreEqual(Stored, Full(type, state, false).ToString());
+        Assert.AreEqual(Derived, Full(type, state, true).ToString());
+        Assert.AreEqual(Stored, GesHandleStates.Normalized(type, state).ToString());
+        Assert.AreEqual(Derived, GesHandleStates.Derived(type, state).ToString());
+        // The hash of the state as an application holds it is that of the state the host keeps.
+        Assert.AreEqual(GesSchemaValues.ContentHash(type, GesHandleStates.Normalized(type, state)!.Value), GesSchemaValues.ContentHash(type, state));
+    }
+
+    private static GesHandleType Single(string schemas)
+        => GesSchemaSet.Parse(new GesSchemaSource("single.gess", schemas), new GesSchemaSource("handle.gess", "handle @State of :State with id :Number integer between 0 and 9")).HandleTypes[0];
+
     private static GesValue? Full(GesHandleType type, GesValue record, bool derive)
     {
         try
         {
-            return GesHandleStates.FullyChecked(type, null, Unshared(record), new GesHandleStates.Symbol(""), type.Resolved.State!, derive);
+            return GesHandleStates.FullyChecked(type, null, record, new GesHandleStates.Symbol(""), type.Resolved.State!, derive);
         }
         catch (GesVmException)
         {
             return null;
         }
-    }
-
-    private static GesValue Unshared(GesValue value)
-    {
-        if (value.ExternalValue is not null) return value;
-        if (value.ObjectValue is GesValue[] items) return GesValue.GesList(items.Select(Unshared).ToArray());
-        if (value.AsMap() is not { } map) return value;
-        var values = Enumerable.Range(0, map.Length).Select(index => Unshared(map.ValueAt(index))).ToArray();
-        return value.CustomTypeName is { } name
-            ? GesValue.GesRecord(name, Enumerable.Range(0, map.Length).Select(map.KeyAt).ToArray(), values)
-            : GesValue.GesMapOfKeys(Enumerable.Range(0, map.Length).Select(map.KeyValueAt).ToArray(), values);
     }
 
     // The fields of a commit's row, checked beside those the entry had before, give the normal form of the Record they make.
@@ -255,7 +309,7 @@ public sealed class GesSchemaValueCheckTests
             slot = store.Insert(0, GesHandle.Create(type.Name, GesValue.GesInteger(1)));
             store.ReadState(in earlier, fields);
             store.Write(slot, fields, 0, true);
-            if (!TakesAnotherAlternative(type, store.Record(slot))) store.State(slot);
+            store.State(slot);
         }
 
         for (var field = 0; field < fields.Length; field++) fields[field] = map.Get(store.FieldName(field)) ?? default;
@@ -273,16 +327,11 @@ public sealed class GesSchemaValueCheckTests
             var bytes = slot < 0 ? 0 : GesInternalStore.EntryBytesOf(store.Key(slot), fields) - GesInternalStore.EntryBytesOf(store.Key(slot), kept);
             for (var field = 0; field < fields.Length && slot >= 0; field++)
                 bytes += GesInternalStore.ValueBytes(in fields[field]) - GesInternalStore.ValueBytes(in store.Field(slot, field)) - GesInternalStore.MoreBytes(in fields[field], in store.Field(slot, field));
-            if (fits && bytes == 0 && Same(store.StateRecord(kept), actual) && (read is { } derived ? Same(store.State(in actual, slot), derived) : TakesAnotherAlternative(type, actual))) return null;
+            if (fits && bytes == 0 && Same(store.StateRecord(kept), actual) && read is { } derived && Same(store.State(in actual, slot), derived)) return null;
         }
         else if (!fits) return null;
         return $"{type.Name}: the fields of {record} give {(fits ? actual : "(fails)")}, expected {Text(expected)}";
     }
-
-    // Normalizing turns a Map that fits the Map or Flags alternative of a union into a Record of the schema beside it, which then
-    // may not fit; only these unions of the own set have such alternatives.
-    private static bool TakesAnotherAlternative(GesHandleType type, GesValue record)
-        => type.StateName == "Unions" && GesSchemaValueCheck.Failing(record.AsMap()!, type.Resolved.State!, out _) is { Path: "flags" or "free" or "lists" };
 
     // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
     private static bool Same(GesValue left, GesValue right)
@@ -395,7 +444,7 @@ public sealed class GesSchemaValueCheckTests
             var syntax = GesDocumentReader.Read(text);
             var value = GesDocumentReading.Read(text, syntax, out _);
             if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is not null) return null;
-            return GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
+            return GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), type.Declarations, chosen);
         }
         catch (Exception exception) when (exception is ArgumentException or GesDocumentException or GesWireException)
         {

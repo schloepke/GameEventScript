@@ -14,7 +14,7 @@ namespace GameEventScript.Runtime.Vm;
 // The state schema of a handle type, compiled into flat tables, against which one walk both checks a state and normalizes it
 // (specs/HostRuntime.md#handles). The walk gives exactly what GesSchemaValueCheck, GesSchemaValues.DocumentShapes and
 // GesSchemaValues.NormalizeState give together, or leaves the state to them: they stay the authority that reports why a state
-// does not fit, and for the rare unions whose result depends on more than the alternative that holds. A part that already is in
+// does not fit. A part that already is in
 // normal form is kept as it is. Built once per type and immutable, so hosts on other threads share it.
 internal sealed class GesStatePlan
 {
@@ -164,9 +164,6 @@ internal sealed class GesStatePlan
         internal GesQuantityUnit Unit;
         internal bool IsPercentage;
         internal bool IsExact;
-
-        // Whether normalizing may take another alternative of the union than the check chose.
-        internal bool Rival;
 
         // Whether the normal form of a value of the alternatives, or of the elements, is in normal form itself, so that a part
         // which a committed state already holds needs no second look.
@@ -341,15 +338,15 @@ internal sealed class GesStatePlan
         return field.Fallback is { } fallback && new Walk(this, false).Keeps(in fallback, field.First, field.Count);
     }
 
-    // What the walk leaves to the full check may give a state that does not fit when checked again: a union whose value takes
-    // another alternative, a fixed List that is shorter than declared and a List with depth inside a union.
+    // What the walk leaves to the full check may give a state that does not fit when checked again: a fixed List that is shorter
+    // than declared and a List with depth inside a union.
     private bool IsStable(int first, int count, bool isFilled = false)
     {
         if (count > 1 && Nests(first, count)) return false;
         for (var index = first; index < first + count; index++)
         {
             ref var node = ref _nodes[index];
-            if (node.Rival || node.IsExact && !isFilled) return false;
+            if (node.IsExact && !isFilled) return false;
             switch (node.Kind)
             {
                 case NodeKind.Record when !_records[node.First].IsStable: return false;
@@ -596,7 +593,6 @@ internal sealed class GesStatePlan
                     break;
                 case GesSchemaTypeKind.Flags:
                     node.Kind = NodeKind.Flags;
-                    node.Rival = Array.Exists(types, TakesMap);
                     break;
                 case GesSchemaTypeKind.Reference:
                     var reference = type.Reference!;
@@ -609,7 +605,6 @@ internal sealed class GesStatePlan
                     break;
                 case GesSchemaTypeKind.List when type.Element is { } element:
                     node.Kind = NodeKind.List;
-                    node.Rival = Array.Find(types, TakesList) != type;
                     node.IsExact = type.Exact;
                     if (type.Recursion is { } recursion)
                     {
@@ -623,20 +618,10 @@ internal sealed class GesStatePlan
                     node.First = AddAlternatives(element);
                     node.Count = element.Length;
                     break;
-                case GesSchemaTypeKind.List:
-                    node.Rival = Array.Exists(types, TakesList);
-                    break;
                 case GesSchemaTypeKind.Map when type.Handle is not null:
                     node.Kind = NodeKind.Map;
-                    node.Rival = Array.Find(types, TakesMap) != type;
                     node.First = AddAlternatives(type.Element!);
                     node.Count = type.Element!.Length;
-                    break;
-                case GesSchemaTypeKind.Map:
-                    node.Rival = Array.Exists(types, TakesMap);
-                    break;
-                case GesSchemaTypeKind.Dependent:
-                    node.Rival = Array.Exists(types, other => TakesMap(other) || TakesList(other));
                     break;
                 case var temporal when temporal != GesSchemaTypeKind.Duration && GesSchemaTypeNames.IsTemporal(temporal):
                     node.Kind = NodeKind.Temporal;
@@ -651,10 +636,6 @@ internal sealed class GesStatePlan
 
         private void AddAxis(GesResolvedAxis[] declared, string name)
             => Axes.Add(Array.Find(declared, candidate => candidate.Axis == name) is { } axis ? Number.Of(axis.Constraints) : Number.Zero);
-
-        private static bool TakesMap(GesResolvedType type) => type.Kind == GesSchemaTypeKind.Reference || type.Kind == GesSchemaTypeKind.Map && type.Element is not null;
-
-        private static bool TakesList(GesResolvedType type) => type.Kind == GesSchemaTypeKind.List && type.Element is not null;
     }
 
     // One walk over a state, which reads values in place.
@@ -947,7 +928,7 @@ internal sealed class GesStatePlan
             {
                 var before = _visits;
                 var outcome = Alternative(in state, in _plan._nodes[index], in Absent, in Absent);
-                if (outcome != Outcome.Fails) return _plan._nodes[index].Rival ? Outcome.Unknown : outcome;
+                if (outcome != Outcome.Fails) return outcome;
                 _wasted += _visits - before;
                 if (_wasted > MostWasted && _wasted > _visits - _visits / 8) return Outcome.Unknown;
             }

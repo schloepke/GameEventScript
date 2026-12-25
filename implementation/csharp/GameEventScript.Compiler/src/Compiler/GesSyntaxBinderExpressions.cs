@@ -263,7 +263,8 @@ internal sealed partial class GesSyntaxBinder
         if (IsExtensionSymbolStart(ref c))
         {
             var (extensionName, functionName) = ExtensionSymbol(ref c);
-            return Merge(new GesExtensionPredicateExpressionNode(subject, extensionName, functionName), subject);
+            // The call ranges from the subject to the function name.
+            return Set(new GesExtensionPredicateExpressionNode(subject, extensionName, functionName), MergeRanges(subject.SourceRange, Range(c.Previous)));
         }
 
         if (c.Match(Numeric)) return Merge(new GesTypeCheckExpressionNode(subject, "numeric"), subject);
@@ -342,7 +343,7 @@ internal sealed partial class GesSyntaxBinder
     }
 
     private static bool IsExtensionSymbolStart(ref Cursor c)
-        => c.IsOwnToken && c.Current.Kind != TypeName && c.Current.Text.StartsWith(":", StringComparison.Ordinal) && c.PeekSignificant(1).Kind == Dot;
+        => c.IsOwnToken && GesSyntaxParser.IsSelectorKind(c.Current.Kind) && c.PeekSignificant(1).Kind == Dot;
 
     private static (string ExtensionName, string FunctionName) ExtensionSymbol(ref Cursor c)
     {
@@ -548,6 +549,7 @@ internal sealed partial class GesSyntaxBinder
         var c = new Cursor(this, node);
         var start = c.Current;
         var (extensionName, functionName) = ExtensionSymbol(ref c);
+        var name = c.Previous;
         c.SkipNewLines();
         GesArgumentListNode arguments;
         if (c.Match(LeftParen)) arguments = ArgumentsAfterLeftParen(ref c);
@@ -571,7 +573,7 @@ internal sealed partial class GesSyntaxBinder
             arguments = new GesArgumentListNode(list);
         }
         else if (!c.AtEnd) arguments = new GesArgumentListNode([new GesArgumentNode(null, Operand(ref c))]);
-        else arguments = GesArgumentListNode.Empty;
+        else return Set(new GesExtensionCallExpressionNode(extensionName, functionName, GesArgumentListNode.Empty), start, name); // Before a line break read in search of arguments.
 
         return Set(new GesExtensionCallExpressionNode(extensionName, functionName, arguments), start, c.Previous);
     }

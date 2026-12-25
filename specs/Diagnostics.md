@@ -213,7 +213,8 @@ with the same code, message and `symbol` (the signature ID, such as
 the instructions that use the import's binding (`CallExternal` for extensions,
 `CreateExternalType` for external type constructors); the shortest SourceMap
 entry covering an instruction gives its source range, so a call site is the
-call expression. Equal ranges count once, ordered by source ID, start and
+call expression: a call without arguments ends at its name, and a test
+`value is :sensor.visible` ranges from its operand to that name. Equal ranges count once, ordered by source ID, start and
 length. The location takes its source name, source ID, line and end line from
 the SourceMap and its Unicode-scalar columns from the SourceArchive; without a
 SourceArchive the columns are absent. Without a SourceMap, or when no

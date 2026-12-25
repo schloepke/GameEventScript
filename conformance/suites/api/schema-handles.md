@@ -1146,6 +1146,78 @@ schema: {"handle": {"canonical": "gess1\nhandle Contacted\nid Number integer bet
 
 ---
 
+## Test: a missing field that takes nothing
+
+The hash covers the state as given, and a host's state holds such a field as `nothing`, so leaving it out is `wire.missingField` like any other required field, although a document and a value to encode may leave it out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: content-hash-missing-nothing
+schemaApi:
+  sources: ["schema :Note as { text: :Text max 8, level: :Number | :Nothing }\nhandle @Noted of :Note with id :Number integer between 0 and 9 versioned by hash(#ges)\n"]
+  handle: "Noted"
+  contentHash: {"type": ":Note", "entries": [{"key": "text", "value": {"type": ":Text", "value": "hi"}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Noted\nid Number integer between 0e0 9e0\nversion hash(#ges)\n", "hash": "836491365d18d31c"}, "contentHash": {"error": {"code": "wire.missingField", "path": "level"}}}
+```
+
+---
+
+## Test: a required field of nothing
+
+`nothing` in a required field that takes it is hashed.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: content-hash-required-nothing
+schemaApi:
+  sources: ["schema :Note as { text: :Text max 8, level: :Number | :Nothing }\nhandle @Noted of :Note with id :Number integer between 0 and 9 versioned by hash(#ges)\n"]
+  handle: "Noted"
+  contentHash: {"type": ":Note", "entries": [{"key": "text", "value": {"type": ":Text", "value": "hi"}}, {"key": "level", "value": {"type": ":Nothing"}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Noted\nid Number integer between 0e0 9e0\nversion hash(#ges)\n", "hash": "836491365d18d31c"}, "contentHash": "95adc6b1c8c208f818c20f51432c9ba7f76402dcbed800d2bf1b6181e4fce1eb"}
+```
+
+---
+
+## Test: a Map beside a schema in a union
+
+A Map without a type name is hashed as the first alternative that holds it, as the state of a host keeps it: the flags and the value of `:Map` stay Maps, and the first element is a `:Leaf` with its default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: content-hash-union-map
+schemaApi:
+  sources: ["schema :Leaf as { a: :Number, b: :Number default 5 }\nschema :Mixed as { flags: :Flags(#a, #b) | :Leaf, free: :Map | :Leaf, items: :List(:Leaf | :Map) max 4 }\nhandle @Mixes of :Mixed with id :Number integer between 0 and 9 versioned by hash(#ges)\n"]
+  handle: "Mixes"
+  contentHash: {"type": ":Mixed", "entries": [{"key": "flags", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Boolean", "value": true}}]}}, {"key": "free", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "1"}}]}}, {"key": "items", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "2"}}]}, {"type": ":Map", "entries": [{"key": "k", "value": {"type": ":Number.int64", "value": "3"}}]}, {"type": ":Leaf", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "4"}}, {"key": "b", "value": {"type": ":Number.int64", "value": "6"}}]}]}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Mixes\nid Number integer between 0e0 9e0\nversion hash(#ges)\n", "hash": "a969dff115bf9d02"}, "contentHash": "61e7a614a81add1e5fca69ad20c29f5ce244073733052079a130e8187dc6e0cc"}
+```
+
+---
+
 ## Test: a scalar of another kind
 
 Scalar kinds and ranges are not checked; the hash covers the values as given.

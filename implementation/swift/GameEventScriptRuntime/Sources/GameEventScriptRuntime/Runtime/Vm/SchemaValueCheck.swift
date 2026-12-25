@@ -22,14 +22,16 @@ final class GesSchemaValueCheck {
         case key(GesHandle)
     }
 
+    // A container by its storage, which an immutable value shares between its copies, checked at the depth of its recursive Lists.
     private struct Attempt: Hashable {
         let type: ObjectIdentifier
         let value: ObjectIdentifier
+        let depths: [Int]
     }
 
-    // A union that chose an alternative for a value at its exact path.
+    // A union that chose an alternative for a value at its exact path, or in `held` at that behind the container's.
     private struct Made {
-        let position: String
+        var position: String
         let alternatives: [GesResolvedType]
         let alternative: GesResolvedType
         let attempt: Attempt?
@@ -37,13 +39,16 @@ final class GesSchemaValueCheck {
 
     private var steps: [Step] = []
     // What each alternative of a union answered for a container value, and the unions it chose directly, so nested unions stay
-    // linear; keyed by the container's storage, which an immutable value shares between its copies.
+    // linear. A value may occur at several places, so the positions of the unions follow the container's own.
     private var held: [Attempt: [Made]?] = [:]
     private var direct: [Made] = []
     private var chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType] = [:]
     private var choices: [(union: GesSchemaDocumentCheck.Choice, replaced: GesResolvedType?)] = []
     private var filled: Set<ObjectIdentifier> = []
     private var levels: [ObjectIdentifier: Int] = [:]
+    // The schemas whose recursive Lists the check has met, and how many Records of each enclose the value being checked.
+    private var recursions: [ObjectIdentifier] = []
+    private var depths: [Int] { recursions.map { levels[$0] ?? 0 } }
     // The names of the schema set, which a type value must name.
     private let names: GesSchemaSet.Names
 
@@ -125,13 +130,13 @@ final class GesSchemaValueCheck {
     // The first alternative that holds decides; a single type reports its own error.
     private func union(_ alternatives: [GesResolvedType], _ value: GesValue) throws {
         if alternatives.count == 1 { return try type(alternatives[0], value) }
-        let storage = value.payloadIdentity
+        let storage = value.kind == .list || value.kind == .map || value.kind == .record || value.kind == .external ? value.payloadIdentity : nil
         for alternative in alternatives {
-            let attempt = storage.map { Attempt(type: ObjectIdentifier(alternative), value: $0) }
+            var attempt = storage.map { Attempt(type: ObjectIdentifier(alternative), value: $0, depths: depths) }
             var holds: Bool
             if let attempt, let cached = held[attempt] {
                 holds = cached != nil
-                if let cached { repeatChoices(cached) }
+                if let cached, !cached.isEmpty { repeatChoices(cached, position()) }
             } else {
                 let mark = choices.count
                 let first = direct.count
@@ -139,7 +144,7 @@ final class GesSchemaValueCheck {
                 var made: [Made]?
                 do {
                     try type(alternative, value)
-                    made = Array(direct[first...])
+                    made = within(first)
                 } catch is Failure {
                     // The next alternative may hold; the unions inside this one chose nothing.
                     revert(mark)
@@ -147,7 +152,12 @@ final class GesSchemaValueCheck {
                 }
                 direct.removeSubrange(first...)
                 holds = made != nil
-                if let attempt { held[attempt] = .some(made) }
+                if let storage {
+                    // The check may have met the recursive List that decided only now.
+                    let checked = Attempt(type: ObjectIdentifier(alternative), value: storage, depths: depths)
+                    held[checked] = .some(made)
+                    attempt = checked
+                }
             }
             if holds {
                 let position = self.position()
@@ -159,10 +169,23 @@ final class GesSchemaValueCheck {
         throw Failure(code: GesSchemaRules.fieldType)
     }
 
-    private func repeatChoices(_ made: [Made]) {
+    // The unions chosen directly inside the value being checked, by their positions behind its own.
+    private func within(_ first: Int) -> [Made] {
+        if direct.count == first { return [] }
+        let length = position().utf8.count
+        return direct[first...].map { union in
+            var union = union
+            union.position = String(decoding: union.position.utf8.dropFirst(length), as: UTF8.self)
+            return union
+        }
+    }
+
+    // Chooses for the unions inside a value at `position` what they chose where the value was checked.
+    private func repeatChoices(_ made: [Made], _ position: String) {
         for union in made {
-            choose(GesSchemaDocumentCheck.Choice(union.position, union.alternatives), union.alternative)
-            if let attempt = union.attempt, let inner = held[attempt], let inner { repeatChoices(inner) }
+            let place = position + union.position
+            choose(GesSchemaDocumentCheck.Choice(place, union.alternatives), union.alternative)
+            if let attempt = union.attempt, let inner = held[attempt], let inner { repeatChoices(inner, place) }
         }
     }
 
@@ -226,7 +249,11 @@ final class GesSchemaValueCheck {
         case .list:
             try require(kind == .list)
             let items = value.asList
-            let reached = type.recursion.map { levels[ObjectIdentifier($0)] ?? 0 } ?? 0
+            var reached = 0
+            if let recursion = type.recursion.map(ObjectIdentifier.init) {
+                reached = levels[recursion] ?? 0
+                if !recursions.contains(recursion) { recursions.append(recursion) }
+            }
             try rule(GesSchemaRules.list(type, items.count, reached: reached, filled: filled.contains(ObjectIdentifier(type))))
             if let element = type.element {
                 for (index, item) in items.enumerated() {

@@ -12,7 +12,7 @@ namespace GameEventScript.Compiler;
 internal sealed partial class GesSyntaxBinder
 {
     private static bool IsCombinedSelector(ref Cursor c)
-        => c.IsOwnToken && c.Current.Text is ":cartesian" or ":lockstep" or ":zip" or ":union" or ":intersect" or ":difference";
+        => c.Is(Selector) && c.Current.Text is ":cartesian" or ":lockstep" or ":zip" or ":union" or ":intersect" or ":difference";
 
     // Each pipeline step is one selector node that extends the expression of the steps before it.
     private GesExpressionNode PipelineSteps(ref Cursor c, GesExpressionNode? source)

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
@@ -30,8 +31,8 @@ internal sealed class GesSchemaValueCheck
     private readonly List<Step> _steps = new();
 
     // What each alternative of a union answered for a container value, and the unions it chose directly, so nested unions stay
-    // linear; keyed by the container's storage, which an immutable value shares between its copies.
-    private readonly Dictionary<(GesResolvedType Type, object Value), Made[]?> _held = new();
+    // linear. A value may occur at several places, so the positions of the unions follow the container's own.
+    private readonly Dictionary<Attempt, Made[]?> _held = new();
     private readonly List<Made> _direct = new();
 
     private readonly Dictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> _chosen = new();
@@ -40,12 +41,32 @@ internal sealed class GesSchemaValueCheck
     private readonly HashSet<GesResolvedType> _filled = new();
     private readonly Dictionary<GesResolvedDeclaration, int> _levels = new();
 
+    // The schemas whose recursive Lists the check has met, and how many Records of each enclose the value being checked; null
+    // when that has changed.
+    private readonly List<GesResolvedDeclaration> _recursions = new();
+    private string? _depths = "";
+
     // The names of the schema set, which a type value must name.
     private readonly GesFileScope _scope;
 
     private GesSchemaValueCheck(GesFileScope scope) => _scope = scope;
 
-    private readonly record struct Made(string Position, GesResolvedType[] Alternatives, GesResolvedType Alternative, object? Value);
+    // A container by its storage, which an immutable value shares between its copies, checked at the depth of its recursive Lists.
+    private readonly struct Attempt(GesResolvedType type, object value, string depths) : IEquatable<Attempt>
+    {
+        private readonly GesResolvedType _type = type;
+        private readonly object _value = value;
+        private readonly string _depths = depths;
+
+        public bool Equals(Attempt other) => ReferenceEquals(_type, other._type) && ReferenceEquals(_value, other._value) && _depths == other._depths;
+
+        public override bool Equals(object? other) => other is Attempt attempt && Equals(attempt);
+
+        public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(_type), RuntimeHelpers.GetHashCode(_value), _depths);
+    }
+
+    // A union that chose an alternative for a value at its exact position, or in _held at that behind the container's.
+    private readonly record struct Made(string Position, GesResolvedType[] Alternatives, GesResolvedType Alternative, Attempt? Attempt);
 
     // The first error of the fields of a Record or Map against the schema, as a wire error with the code of the document check
     // and the value path of the field that fails, or null with the alternative each union of several chose.
@@ -111,6 +132,7 @@ internal sealed class GesSchemaValueCheck
     {
         _levels.TryGetValue(schema, out var level);
         _levels[schema] = level + 1;
+        _depths = null;
         try
         {
             CheckFields(map, schema);
@@ -119,6 +141,7 @@ internal sealed class GesSchemaValueCheck
         {
             if (level == 0) _levels.Remove(schema);
             else _levels[schema] = level;
+            _depths = null;
         }
     }
 
@@ -175,14 +198,15 @@ internal sealed class GesSchemaValueCheck
             return;
         }
 
-        var storage = value.ObjectValue;
+        var isContainer = value.Kind is GesBytecodeTypeKind.List or GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Custom;
         foreach (var alternative in alternatives)
         {
             bool holds;
-            if (storage is not null && _held.TryGetValue((alternative, storage), out var cached))
+            Attempt? attempt = isContainer ? new Attempt(alternative, value.ObjectValue!, Depths()) : null;
+            if (attempt is { } known && _held.TryGetValue(known, out var cached))
             {
                 holds = cached is not null;
-                if (cached is not null) Repeat(cached);
+                if (cached is { Length: > 0 }) Repeat(cached, Position());
             }
             else
             {
@@ -193,8 +217,7 @@ internal sealed class GesSchemaValueCheck
                 try
                 {
                     Type(alternative, value);
-                    made = new Made[_direct.Count - direct];
-                    _direct.CopyTo(direct, made, 0, made.Length);
+                    made = Within(direct);
                 }
                 catch (Failure)
                 {
@@ -205,14 +228,19 @@ internal sealed class GesSchemaValueCheck
 
                 _direct.RemoveRange(direct, _direct.Count - direct);
                 holds = made is not null;
-                if (storage is not null) _held[(alternative, storage)] = made;
+                if (isContainer)
+                {
+                    // The check may have met the recursive List that decided only now.
+                    attempt = new Attempt(alternative, value.ObjectValue!, Depths());
+                    _held[attempt.Value] = made;
+                }
             }
 
             if (holds)
             {
                 var position = Position();
                 Choose((position, alternatives), alternative);
-                _direct.Add(new Made(position, alternatives, alternative, storage));
+                _direct.Add(new Made(position, alternatives, alternative, attempt));
                 return;
             }
         }
@@ -220,13 +248,39 @@ internal sealed class GesSchemaValueCheck
         throw Fail(GesSchemaRules.FieldType);
     }
 
-    private void Repeat(Made[] made)
+    // The unions chosen directly inside the value being checked, by their positions behind its own.
+    private Made[] Within(int first)
+    {
+        if (_direct.Count == first) return [];
+        var length = Position().Length;
+        var made = new Made[_direct.Count - first];
+        for (var index = 0; index < made.Length; index++)
+        {
+            var union = _direct[first + index];
+            made[index] = union with { Position = union.Position.Substring(length) };
+        }
+
+        return made;
+    }
+
+    // Chooses for the unions inside a value at `position` what they chose where the value was checked.
+    private void Repeat(Made[] made, string position)
     {
         foreach (var union in made)
         {
-            Choose((union.Position, union.Alternatives), union.Alternative);
-            if (union.Value is not null && _held.TryGetValue((union.Alternative, union.Value), out var inner) && inner is not null) Repeat(inner);
+            var place = position + union.Position;
+            Choose((place, union.Alternatives), union.Alternative);
+            if (union.Attempt is { } attempt && _held.TryGetValue(attempt, out var inner) && inner is not null) Repeat(inner, place);
         }
+    }
+
+    private string Depths()
+    {
+        if (_depths is not null) return _depths;
+        if (_recursions.Count == 0) return _depths = "";
+        var builder = new StringBuilder();
+        foreach (var recursion in _recursions) builder.Append(_levels.TryGetValue(recursion, out var level) ? level : 0).Append(',');
+        return _depths = builder.ToString();
     }
 
     private void Choose((string Position, GesResolvedType[] Alternatives) union, GesResolvedType alternative)
@@ -291,7 +345,17 @@ internal sealed class GesSchemaValueCheck
             {
                 Require(kind == GesBytecodeTypeKind.List);
                 var items = value.AsList();
-                var reached = type.Recursion is { } recursion && _levels.TryGetValue(recursion, out var level) ? level : 0;
+                var reached = 0;
+                if (type.Recursion is { } recursion)
+                {
+                    _levels.TryGetValue(recursion, out reached);
+                    if (!_recursions.Contains(recursion))
+                    {
+                        _recursions.Add(recursion);
+                        _depths = null;
+                    }
+                }
+
                 Rule(GesSchemaRules.List(type, items.Length, reached, _filled.Contains(type)));
                 if (type.Element is { } element)
                 {

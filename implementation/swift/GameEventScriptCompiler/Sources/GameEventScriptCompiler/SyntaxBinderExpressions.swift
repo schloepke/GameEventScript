@@ -201,7 +201,9 @@ extension GesSyntaxBinder {
         if try c.match(.empty) { return ranged(.unary(.empty, input), input) }
         if c.isOwnToken && c.current.kind.isSelector && c.peekSignificant(1).kind == .dot {
             let (ns, function) = try extensionSymbol(&c)
-            return ranged(.unary(.predicate, .init(.extensionCall(ns, function, [.init(label: "_", value: input)]), input.location)), input)
+            // The call ranges from the subject to the function name.
+            let call = combined(.extensionCall(ns, function, [.init(label: "_", value: input)]), input, nil, c.previous)
+            return ranged(.unary(.predicate, call), call)
         }
         if try c.matchWord("between") {
             try c.newlines()
@@ -376,6 +378,7 @@ extension GesSyntaxBinder {
         var c = cursor(call)
         let start = c.current
         let (ns, function) = try extensionSymbol(&c)
+        let name = c.previous
         try c.newlines()
         if c.is(.leftParen) { return node(.extensionCall(ns, function, try arguments(&c)), start, c.previous) }
         var operands: [GesArgument] = []
@@ -387,7 +390,8 @@ extension GesSyntaxBinder {
         } else if !c.atEnd {
             operands = [.init(label: "_", value: try expression(&c))]
         }
-        return node(.extensionCall(ns, function, operands), start, c.previous)
+        // Without arguments the call ends at its name, before a line break read in search of them.
+        return node(.extensionCall(ns, function, operands), start, operands.isEmpty ? name : c.previous)
     }
 
     func arguments(_ c: inout Cursor) throws -> [GesArgument] {

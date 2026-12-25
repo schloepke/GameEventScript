@@ -1477,8 +1477,12 @@ The content hash of a type `versioned by hash(#ges)` is SHA-256 over the UTF-8 b
 - Text is hashed as it is, without Unicode normalization, so precomposed and decomposed spellings differ.
 
 The state, and each value of a field that only takes Records, must be a Record or Map (`wire.typeMismatch` with its
-path), and a field without default that is not optional must be present (`wire.missingField`). Other kinds and ranges
-are not checked; the hash covers the values as given.
+path), and a field without default that is not optional must be present (`wire.missingField`). That includes a required
+field with a `:Nothing` alternative: the hash covers it as `nothing`, and the state must hold it so. A state a host stores
+does ([Rules](#rules)), and hashing, like the [base of a whole entry](HostRuntime.md#change-requests), does not complete
+one that leaves it out. Other kinds and ranges are not checked; the hash covers the values as given. A Map without a type
+name in a union counts as its first alternative that holds the Map, as in [document checking](#document-checking), or as
+the first schema of the union where none does.
 
 The state `[label: "Alpha", strength: 42]` of `:Contact` is
 
@@ -1781,7 +1785,7 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
 - A field with a [default](#defaults) may be left out, in a value and in a document, which gives it its default.
 - A field with a `:Nothing` alternative may be left out, in a value and in a document, which
   counts as `nothing`; a [state](HostRuntime.md#handles) a host reads or stores holds the field as `nothing` then, unless it is
-  `optional`. A Message holds every argument of its signature, with `nothing` where one
+  `optional`. Only the [content hash](#content-hash) of a state from outside a host needs it written. A Message holds every argument of its signature, with `nothing` where one
   is absent, since its labels and their order are its signature.
 - A schema reference names a `schema`; references must not form a cycle, except through a
   [recursive List](#recursion). Nesting is
@@ -3112,7 +3116,9 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
   bare name, an alternative that takes no name reports the plain reading error and counts like `document.fieldType`.
   Without one it is `document.fieldType` at the value (*Since: 0.7.0* — the error of the alternative that got
   furthest). A Map
-  or a Record of that type satisfies a schema alternative when all its fields check. A
+  or a Record of that type satisfies a schema alternative when all its fields check. A Map that a `:Map` or `:Flags`
+  alternative accepts stays a Map, also in the state a host keeps, even where a later alternative is a schema it would
+  satisfy. A
   model reads the alternative the check chose, also for each element of an explicit form
   such as `:List(...)`: a Map that a schema alternative of a union accepted reads as a Record
   of that schema, so `[value: 42]` that only `:Large` accepts is no `:Small` whose fields

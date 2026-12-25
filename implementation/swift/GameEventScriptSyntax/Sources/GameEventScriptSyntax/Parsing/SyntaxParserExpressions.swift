@@ -332,7 +332,8 @@ extension GesSyntaxParser {
         if match(.empty) { return try ranged(input) }
         if isExtensionCallStart() {
             try extensionSymbol()
-            return try ranged(input)
+            // The test calls the extension, so its range is that of the call: from the subject to the function name.
+            return input.start < 0 ? try ranged(input) : try combined(input)
         }
         if matchWord("between") { return try betweenTest(input) }
         if matchWord("at") {
@@ -534,13 +535,18 @@ extension GesSyntaxParser {
         let checkpoint = mark()
         let start = index
         try extensionSymbol()
+        let nameEnd = previousIndex
+        if isLineBreakBeforeStatement() { return wrap(checkpoint, .extensionCallExpression, try node(start)) }
         newlines()
         if currentKind == .leftParen {
             try arguments()
             return try postfixSuffixes(wrap(checkpoint, .extensionCallExpression, try node(start)), checkpoint)
         }
         try extensionOperands()
-        return wrap(checkpoint, .extensionCallExpression, try node(start))
+        // Without arguments the call ends at its name, before a line break that was read in search of them.
+        var call = try node(start)
+        if nameEnd < previousIndex && previous.kind == .newLine { call.end = nameEnd }
+        return wrap(checkpoint, .extensionCallExpression, call)
     }
 
     // The operands of an unparenthesized extension call: `of` operands, labeled arguments or one operand.

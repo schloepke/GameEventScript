@@ -1522,3 +1522,105 @@ steps:
           - { name: plain, value: { type: ":Plain", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "4" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
           - { name: counted, value: { type: ":Counted", entries: [{ key: a, value: { type: ":Nothing" } }, { key: b, value: { type: ":Number.int64", value: "4" } }, { key: c, value: { type: ":Number.int64", value: "5" } }, { key: inner, value: { type: ":Inner", entries: [{ key: k, value: { type: ":Number.int64", value: "2" } }, { key: n, value: { type: ":Nothing" } }] } }] } }
 ```
+
+---
+
+## Test: a Map of a Map or Flags alternative stays a Map beside a schema
+
+The first alternative that holds a Map without a type name decides, also in the stored state: a Map that `:Map` or
+`:Flags` took is no Record of the schema beside it, with its computed fields or without the keys the schema lacks. A Record
+of the schema stays one, a block that writes another field keeps both, and the printed text loads back into the same state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-map-beside-schema
+sources:
+  - name: store-load-map-beside-schema.ges
+    program: main
+handles:
+  schemas: ["schema :Leaf as { a: :Number, twice: :Number computed by a * 2 }\nschema :Part as { free: :Map | :Leaf, late: :Leaf | :Map }\nschema :Plain as { flags: :Flags(#a, #b) | :Leaf, items: :List(:Map | :Leaf) max 4, part: :Part, b: :Number default 0 }\nhandle @Plain of :Plain with id :Number integer between 0 and 9\n"]
+  resolvers: []
+  storage: [Plain]
+  access: { Plain: writable }
+stepActions:
+  loaded:
+    - loadStores: { document: ":Store(@Plain)\n@Plain {\n  1: [flags: [a: true], items: [[a: 1], :Record(\"Leaf\", [a: 2]), [k: 3]], part: [free: [a: 4], late: [k: 5]]]\n  2: [flags: [a: 6], items: [], part: [free: :Record(\"Leaf\", [a: 7]), late: [a: 8]]]\n}\n" }
+      expectResult: true
+  printed:
+    - printStores: {}
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(plain as @Plain) {
+  emit Out(flags: plain.flags, items: plain.items, part: plain.part)
+}
+on Write(plain as @Plain) {
+  let block be transaction { add 1 to plain.b }
+  emit Out(reason: block.reason, flags: plain.flags, items: plain.items, part: plain.part)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| loaded | Look | completion | |
+| schema | Look | completion | |
+| written | Write | completion | |
+| printed | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  loaded:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: flags, value: { type: ":Map", entries: [{ key: a, value: { type: ":Boolean", value: true } }] } }
+          - { name: items, value: { type: ":List", items: [{ type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "1" } }] }, { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "2" } }, { key: twice, value: { type: ":Number.int64", value: "4" } }] }, { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "3" } }] }] } }
+          - { name: part, value: { type: ":Part", entries: [{ key: free, value: { type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "4" } }] } }, { key: late, value: { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "5" } }] } }] } }
+  schema:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: flags, value: { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "6" } }, { key: twice, value: { type: ":Number.int64", value: "12" } }] } }
+          - { name: items, value: { type: ":List", items: [] } }
+          - { name: part, value: { type: ":Part", entries: [{ key: free, value: { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "7" } }, { key: twice, value: { type: ":Number.int64", value: "14" } }] } }, { key: late, value: { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "8" } }, { key: twice, value: { type: ":Number.int64", value: "16" } }] } }] } }
+  written:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: reason, value: { type: ":Nothing" } }
+          - { name: flags, value: { type: ":Map", entries: [{ key: a, value: { type: ":Boolean", value: true } }] } }
+          - { name: items, value: { type: ":List", items: [{ type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "1" } }] }, { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "2" } }, { key: twice, value: { type: ":Number.int64", value: "4" } }] }, { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "3" } }] }] } }
+          - { name: part, value: { type: ":Part", entries: [{ key: free, value: { type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "4" } }] } }, { key: late, value: { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "5" } }] } }] } }
+  printed:
+    input:
+      args:
+        - { name: plain, value: { type: ":Handle", value: "@Plain:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: flags, value: { type: ":Map", entries: [{ key: a, value: { type: ":Boolean", value: true } }] } }
+          - { name: items, value: { type: ":List", items: [{ type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "1" } }] }, { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "2" } }, { key: twice, value: { type: ":Number.int64", value: "4" } }] }, { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "3" } }] }] } }
+          - { name: part, value: { type: ":Part", entries: [{ key: free, value: { type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "4" } }] } }, { key: late, value: { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "5" } }] } }] } }
+```

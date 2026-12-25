@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBytecodeTypeKind;
 
@@ -194,13 +195,13 @@ internal static class GesDocumentFormatter
                 Indent(builder, level, format);
                 builder.Append(']');
                 break;
-            case GesValueMap map when RecordOf(types, null) is { } declaration:
+            case GesValueMap map when MapOf(in value, scope, types) is { } declaration:
                 WriteMapBlock(builder, map, level, format, commas, scope, declaration, types, RecordNode(node, declaration), children);
                 break;
             case GesValueMap map:
                 WriteMapBlock(builder, map, level, format, commas, scope, null, types, node, children);
                 break;
-            case GesCustomObject record when RecordOf(types, record.TypeName) is { } declaration:
+            case GesCustomObject record when MapOf(in value, scope, types) is { } declaration:
                 WriteMapBlock(builder, record.Map, level, format, commas, scope, declaration, null, RecordNode(node, declaration), children);
                 break;
             case GesCustomObject record:
@@ -291,7 +292,7 @@ internal static class GesDocumentFormatter
         {
             case GesValueMap fields when value.Kind == Map:
                 map = fields;
-                if (RecordOf(types, null) is not { } only) return null;
+                if (MapOf(in value, scope, types) is not { } only) return null;
                 target = Array.Find(types, type => type.Kind == GesSchemaTypeKind.Reference && type.Reference == only);
                 break;
             case GesCustomObject record:
@@ -493,10 +494,10 @@ internal static class GesDocumentFormatter
                 builder.Append(']');
                 break;
             case Map when value.ObjectValue is GesValueMap map:
-                var fields = RecordOf(types, null);
+                var fields = MapOf(in value, scope, types);
                 if (!AppendInlineMap(builder, map, format, stop, scope, fields, types, fields is null ? node : RecordNode(node, fields), children)) return false;
                 break;
-            case Custom when value.ObjectValue is GesCustomObject record && RecordOf(types, record.TypeName) is { } declaration:
+            case Custom when value.ObjectValue is GesCustomObject record && MapOf(in value, scope, types) is { } declaration:
                 if (!AppendInlineMap(builder, record.Map, format, stop, scope, declaration, null, RecordNode(node, declaration), children)) return false;
                 break;
             case Custom when value.ObjectValue is GesCustomObject record:
@@ -657,6 +658,43 @@ internal static class GesDocumentFormatter
         }
 
         return found is not null && (typeName is null || found.Name == typeName) ? found : null;
+    }
+
+    // The schema a record value is written as a Map of (specs/Documents.md#recommended-layout), or null. Beside another
+    // alternative that takes a Map, such as `:Map` or `:Flags`, a Map is one of the schema only where the schema is the first
+    // that holds it, and a Record is written as a Map only where no alternative before its schema holds that Map.
+    private static GesResolvedDeclaration? MapOf(in GesValue value, GesFileScope? scope, GesResolvedType[]? types)
+    {
+        var record = value.ObjectValue as GesCustomObject;
+        var schema = RecordOf(types, record?.TypeName);
+        if (schema is null || scope is null || types!.Length == 1 || !GesSchemaValues.TakesMapInSeveral(types)) return schema;
+        var map = record is null ? value : GesValue.GesMap(Stored(record.Map, schema));
+        foreach (var type in types)
+        {
+            if (type.Reference == schema && type.Kind == GesSchemaTypeKind.Reference)
+            {
+                if (record is not null || GesSchemaValueCheck.Holds(type, map, scope)) return schema;
+            }
+            else if (GesSchemaValues.TakesMap(type) && GesSchemaValueCheck.Holds(type, map, scope)) return null;
+        }
+
+        return schema;
+    }
+
+    // The fields a document writes of a record: all but the computed ones.
+    private static GesValueMap Stored(GesValueMap map, GesResolvedDeclaration schema)
+    {
+        if (schema.Computed.Length == 0) return map;
+        var keys = new List<string>(map.Length);
+        var values = new List<GesValue>(map.Length);
+        for (var index = 0; index < map.Length; index++)
+        {
+            if (IsComputed(schema, map.KeyAt(index))) continue;
+            keys.Add(map.KeyAt(index));
+            values.Add(map.ValueAt(index));
+        }
+
+        return new GesValueMap(keys.ToArray(), values.ToArray());
     }
 
     // The types of a List's elements, when its types hold exactly one List.

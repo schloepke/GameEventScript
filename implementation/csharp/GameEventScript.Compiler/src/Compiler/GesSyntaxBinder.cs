@@ -201,10 +201,10 @@ internal sealed partial class GesSyntaxBinder
 
     private GesSourceLocation Range(GesToken start, GesToken end) => new(_sourceName, start.Line, start.Column, end.EndLine, end.EndColumn, _moduleName, _sourceId);
 
-    private GesSourceLocation? MergeRanges(GesScriptNode? first, GesScriptNode? last = null)
+    private GesSourceLocation? MergeRanges(GesScriptNode? first, GesScriptNode? last = null) => MergeRanges(first?.SourceRange, (last ?? first)?.SourceRange);
+
+    private GesSourceLocation? MergeRanges(GesSourceLocation? start, GesSourceLocation? end)
     {
-        var start = first?.SourceRange;
-        var end = (last ?? first)?.SourceRange;
         if (start is null || end is null || start.Line is null || start.Column is null) return null;
 
         var endLine = end.EndLine ?? end.Line;

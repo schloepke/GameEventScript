@@ -175,7 +175,7 @@ public sealed class GesContentHashTests
 
     // The JSON values and the text length of a state's content hash input by its definition.
     private static GesValue Json(GesValue state)
-        => new GesMessageJsonCodec().Encode(GesSchemaValues.NormalizeState(Probed.Resolved.State!, state, "", Probed.Declarations), 0);
+        => new GesMessageJsonCodec().Encode(GesSchemaValues.NormalizeState(Probed.Resolved.State!, state, Probed.Declarations, null), 0);
 
     private static int JsonItems(GesValue state) => Count(Json(state));
 

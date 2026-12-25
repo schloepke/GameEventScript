@@ -3715,6 +3715,20 @@ The unlabeled unary form accepts any unary expression, including `parse`:
 A following binary operator remains outside that unary argument; for example,
 `:test.echo parse value + 1` means `(:test.echo(parse value)) + 1`.
 
+> **Since: Unreleased** — calls at the end of a line
+
+A call without parentheses reads its argument also on the next line, except where
+that line begins a statement, a declaration or the next field of a schema. The
+call then has no argument and ends at its name:
+
+```ges
+let now be :clock.now
+let later be now + 5s
+```
+
+An expression that stands alone on the next line is still read as the argument;
+write `:clock.now()` before it.
+
 An extension call with explicit argument parentheses, including `()`, accepts
 postfix member access and collection selectors directly on its result:
 `:board.top(zone: #discard).id` and `:board.cards(zone: #draw)[:count]`.

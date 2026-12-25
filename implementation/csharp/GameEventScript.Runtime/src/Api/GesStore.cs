@@ -1568,7 +1568,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
                 if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(text, root, type.StateName);
 
-                var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
+                var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), type.Declarations, chosen);
                 pending.Names = names;
                 if (pending.Alone)
                 {

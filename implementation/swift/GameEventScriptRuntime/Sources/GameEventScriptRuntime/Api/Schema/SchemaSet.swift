@@ -68,6 +68,17 @@ public final class GesSchemaSet: @unchecked Sendable {
 
     private func load() throws {
         var files: [GesFileScope] = []
+        var orderedHandles: [GesResolvedHandle] = []
+        var loaded = false
+        // A file's scope and what the file declares hold each other, and so do declarations that name each other. A failed
+        // load hands out none of them, so it breaks these cycles too.
+        defer {
+            for file in files { file.releaseDeclarations() }
+            if !loaded {
+                for declaration in ordered { declaration.release() }
+                for handle in orderedHandles { handle.release() }
+            }
+        }
         for source in sources {
             let syntax = GesSchemaSourceReader.read(source.text)
             if let error = syntax.error { throw GesSchemaError(code: error.code, sourceName: source.name, line: error.line, column: error.column, message: error.message) }
@@ -76,7 +87,6 @@ public final class GesSchemaSet: @unchecked Sendable {
         var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
         var networkNames: Set<String> = []
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
-        var orderedHandles: [GesResolvedHandle] = []
         let unions = GesNamedUnions()
         var extensions = GesExtensionNames()
         for file in files {
@@ -158,6 +168,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         }
         for network in networks { networksByName[network.name] = network }
         self.networks = networks
+        loaded = true
     }
 
     // The links of field types that would close a cycle of strong references between the public objects of the set, by the
@@ -851,6 +862,19 @@ final class GesResolvedDeclaration {
         self.tags = tags
     }
 
+    /// Lets go of every declaration and handle it names, once its set failed to load.
+    func release() {
+        fields = []
+        lets = []
+        takes = []
+        members = []
+        openAnchors = []
+        computed = []
+        source = nil
+        paths = []
+        filter = nil
+    }
+
     // The field of a projection of a state that takes the place of a change path or the nearest one above it, through every
     // projection between them, and the leading steps of the path that name that place; nil when the projection does not show it.
     func taking(_ state: GesResolvedDeclaration, _ path: GesChangePath) -> (field: Int, steps: Int)? {
@@ -1324,6 +1348,17 @@ final class GesFileScope {
     func releaseNames() {
         tagSets = [:]
         unions = GesNamedUnions()
+    }
+
+    /// Lets go of everything that holds this scope itself, once the set is loaded or its load failed.
+    func releaseDeclarations() {
+        own = []
+        ownHandles = []
+        handles = [:]
+        ownExtensions = []
+        records = []
+        lets = [:]
+        releaseNames()
     }
 
     /// A let is a literal or a file constant. Its name differs from the fields and other lets of its schema and from the

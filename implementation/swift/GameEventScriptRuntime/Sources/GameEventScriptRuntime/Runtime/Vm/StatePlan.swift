@@ -6,8 +6,7 @@
 /// The state schema of a handle type, compiled into flat tables, against which one walk both checks a state and normalizes it
 /// (specs/HostRuntime.md#handles). The walk gives exactly what GesSchemaValueCheck, GesSchemaValues.documentShapes and
 /// GesSchemaValues.normalizeState give together, or leaves the state to them: they stay the authority that reports why a state
-/// does not fit, and for the rare unions whose result depends on more than the alternative that holds. A part that already is in
-/// normal form is kept as it is. Built with the schema set and immutable, so hosts on other threads share it.
+/// does not fit. A part that already is in normal form is kept as it is. Built with the schema set and immutable, so hosts on other threads share it.
 final class GesStatePlan: @unchecked Sendable {
     /// What the walk found out about a state.
     enum Outcome {
@@ -117,8 +116,6 @@ final class GesStatePlan: @unchecked Sendable {
         var isPercentage = false
         var hasTags = false
         var isExact = false
-        // Whether normalizing may take another alternative of the union than the check chose.
-        var rival = false
         var max = Int.max
         var number = Number()
         // The alternatives of the elements, the axes of a spatial value, or the record.
@@ -246,12 +243,12 @@ final class GesStatePlan: @unchecked Sendable {
         return walk.keeps(fallback, fields[field].first, fields[field].count)
     }
 
-    // What the walk leaves to the full check may give a state that does not fit when checked again: a union whose value takes
-    // another alternative, a fixed List that is shorter than declared and a List with depth inside a union.
+    // What the walk leaves to the full check may give a state that does not fit when checked again: a fixed List that is shorter
+    // than declared and a List with depth inside a union.
     private func isStable(_ first: Int, _ count: Int, isFilled: Bool = false) -> Bool {
         if count > 1 && nests(first, count) { return false }
         for index in first..<first + count {
-            if nodes[index].rival || nodes[index].isExact && !isFilled { return false }
+            if nodes[index].isExact && !isFilled { return false }
             switch nodes[index].kind {
             case .record: if !records[nodes[index].first].isStable { return false }
             case .list, .map:
@@ -506,7 +503,6 @@ private final class GesStatePlanBuilder {
             nodes[index].kind = .geometry
         case .flags:
             nodes[index].kind = .flags
-            nodes[index].rival = types.contains(where: Self.takesMap)
         case .reference:
             let reference = type.reference!
             let taken = types.first { $0.kind == .reference }!.reference!
@@ -518,12 +514,8 @@ private final class GesStatePlanBuilder {
             nodes[index].kind = .record
             nodes[index].first = record(reference)
         case .list:
-            guard let element = type.element else {
-                nodes[index].rival = types.contains(where: Self.takesList)
-                return
-            }
+            guard let element = type.element else { return }
             nodes[index].kind = .list
-            nodes[index].rival = types.first(where: Self.takesList) !== type
             nodes[index].isExact = type.exact
             if let recursion = type.recursion {
                 nodes[index].recursion = record(recursion)
@@ -535,22 +527,13 @@ private final class GesStatePlanBuilder {
             nodes[index].count = count
         case .map where type.handle != nil:
             nodes[index].kind = .map
-            nodes[index].rival = types.first(where: Self.takesMap) !== type
             let (first, count) = alternatives(type.element!)
             nodes[index].first = first
             nodes[index].count = count
-        case .map:
-            nodes[index].rival = types.contains(where: Self.takesMap)
-        case .dependent:
-            nodes[index].rival = types.contains { Self.takesMap($0) || Self.takesList($0) }
         default:
             break
         }
     }
-
-    private static func takesMap(_ type: GesResolvedType) -> Bool { type.kind == .reference || type.kind == .map && type.element != nil }
-
-    private static func takesList(_ type: GesResolvedType) -> Bool { type.kind == .list && type.element != nil }
 }
 
 // One walk over a state. Values are read in place through pointers into the arrays that hold them, which the state keeps alive, so
@@ -823,7 +806,7 @@ private struct GesStateWalk {
                 if wasted > Self.mostWasted && wasted > visits - visits / 8 { return .unknown }
                 continue
             }
-            return nodes[index].rival ? .unknown : outcome
+            return outcome
         }
         return .fails
     }

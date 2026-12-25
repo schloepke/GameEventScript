@@ -724,15 +724,28 @@ function filledState(nodes: readonly SchemaNode[], index: number, value: GesValu
     return filled(value.asList, node.maxCount, fillElement(nodes, index, fallback));
 }
 
+// Whether a Map fits an alternative of a union, as its encoding tries it.
+function holds(nodes: readonly SchemaNode[], alternative: number, map: GesValue): boolean {
+    for (let size = 1024; ; size *= 4)
+        try {
+            encodeNode(new GesBitWriter(new Uint8Array(size)), nodes, alternative, map, true);
+            return true;
+        } catch (error) {
+            if (!(error instanceof GesWireError)) throw error;
+            if (error.code !== GesWireError.bufferTooSmall) return false;
+        }
+}
+
 // Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and handle
-// Map values normalize element by element.
+// Map values normalize element by element. A Map without a type name takes the first alternative that holds it.
 function element(nodes: readonly SchemaNode[], index: number, value: GesValue): GesValue {
     if (value.isNothing) return value;
     const node = nodes[index]!;
     const alternatives: number[] = [];
     if (node.kind === NodeKind.Union) for (let alternative = index + 1; alternative < node.next; alternative = nodes[alternative]!.next) alternatives.push(alternative);
     else alternatives.push(index);
-    for (const alternative of alternatives) {
+    const holding = value.k === Kind.Map && alternatives.length > 1 ? alternatives.find((alternative) => holds(nodes, alternative, value)) : undefined;
+    for (const alternative of holding === undefined ? alternatives : [holding]) {
         const candidate = nodes[alternative]!;
         const map = value.asMap;
         if (isRecord(candidate) && map !== undefined) {

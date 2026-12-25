@@ -79,6 +79,7 @@ final class SchemaValueCheckTests: XCTestCase {
           frame: :Box(m) computed by :Box(lower: :Point(x: 0m, y: 0m), upper: :Point(x: 1m, y: 1m))
         }
         schema :Tree as { name: :Text max 4 default 't', kids: :List(:Tree) max 3 depth 3 default [], size: :Number computed by kids[:count] }
+        schema :Branch as { name: :Text max 4 default 't', kids: :List(:Branch | :Map) max 3 depth 3 default [] }
         schema :Defaults as {
           base: :Number between -1.5 and 2.5 default 0.5
           copy: :Number between -1.5 and 2.5 default base
@@ -102,6 +103,8 @@ final class SchemaValueCheckTests: XCTestCase {
           deep: :List(:List(:Leaf | :Other) max 2 | :Leaf) max 3 optional
           shape: :Box(m) | :Shape | :Number optional
           flags: :Flags(#a, #b) | :Leaf optional
+          held: :Leaf | :Map(@Plan0 → :Leaf | :Twin) max 2 optional
+          tree: :Map | :Branch optional
         }
         schema :Kinds as {
           big: :Number integer between -9000000000000000000 and 9000000000000000000 optional
@@ -138,7 +141,8 @@ final class SchemaValueCheckTests: XCTestCase {
         var failures: [String] = []
         for (number, sources) in groups.enumerated() {
             let own = number == groups.count - 1
-            let names = own ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Defaults", "Unions", "Kinds"] : try GesSchemaSet(sources: sources).schemas.map(\.declaration).filter { $0.kind == .schema && !$0.isAbstract && !$0.isProjection }.map(\.name)
+            let names =
+                own ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds"] : try GesSchemaSet(sources: sources).schemas.map(\.declaration).filter { $0.kind == .schema && !$0.isAbstract && !$0.isProjection }.map(\.name)
             let handles = names.enumerated().map { "handle @Plan\($0.offset) of :\($0.element) with id :Number integer between 0 and 9" }.joined(separator: "\n")
             let set: GesSchemaSet
             do { set = try GesSchemaSet(sources: sources + [GesSchemaSource(name: "plans.gess", text: handles)]) } catch {
@@ -189,19 +193,74 @@ final class SchemaValueCheckTests: XCTestCase {
         XCTAssertLessThan(outcomes[3], total / 10, "\(outcomes)")
     }
 
-    // The full check records the choices of the unions inside a value that occurs twice only at its first place, so it gets a copy
-    // whose parts share no storage.
-    private static func full(_ type: GesHandleType, _ record: GesValue, derive: Bool) -> GesValue? {
-        try? GesHandleStates.fullyChecked(type, nil, unshared(record), GesHandleStates.Symbol(text: ""), type.resolved.state!, derive: derive)
+    // One value object at several places of a state: each place takes its own choices, also those of the unions inside it.
+    func testAValueThatOccursTwiceTakesItsChoicesAtEveryPlace() throws {
+        let set = try Self.single(
+            """
+            schema :Small as { a: :Number }
+            schema :Large as { a: :Number, b: :Number default 5 }
+            schema :Holder as { item: :Small | :Large | :Map, more: :List(:Small | :Large) max 2 optional }
+            schema :State as { first: :Holder | :Nothing, second: :Holder | :Nothing, all: :List(:Holder | :Small) max 4 optional }
+            """
+        )
+        let type = set.handleTypes[0]
+        let large = GesValue.map(keys: ["a", "b"], values: [.integer(1), .integer(2)])
+        let holder = GesValue.map(keys: ["item", "more"], values: [large, .list([large, large])])
+        let state = GesValue.record(typeName: "State", keys: ["first", "second", "all"], values: [holder, holder, .list([holder, holder])])
+        let largeText = ":Record(\"Large\", [a: 1, b: 2])"
+        let holderText = ":Record(\"Holder\", [item: \(largeText), more: [\(largeText), \(largeText)]])"
+        let expected = ":Record(\"State\", [all: [\(holderText), \(holderText)], first: \(holderText), second: \(holderText)])"
+        XCTAssertEqual(Self.full(type, state, derive: false)?.description, expected)
+        XCTAssertEqual(GesHandleStates.normalized(type, state)?.description, expected)
     }
 
-    private static func unshared(_ value: GesValue) -> GesValue {
-        if value.externalValue != nil { return value }
-        if value.kind == .list { return .list(value.asList.map(unshared)) }
-        guard let map = value.asMap else { return value }
-        let values = (0..<map.length).map { unshared(map.value(at: $0)) }
-        if let name = value.customTypeName { return .record(typeName: name, keys: (0..<map.length).map { map.key(at: $0) }, values: values) }
-        return try! .map(keyValues: (0..<map.length).map { map.keyValue(at: $0) }, values: values)
+    // The answer for a value at one place holds for another only at the same depth of its recursive Lists, and for a value of the
+    // same kind.
+    func testAValueThatOccursTwiceIsCheckedForEachPlace() throws {
+        let treeSet = try Self.single("schema :State as { kids: :List(:State | :Map) max 2 depth 3 default [] }")
+        let tree = treeSet.handleTypes[0]
+        let leaf = GesValue.map(keys: ["kids"], values: [.list([.map(keys: [], values: [])])])
+        let node = GesValue.map(keys: ["kids"], values: [.list([leaf])])
+        // One level below, the List of the leaf is too deep for a State, so the leaf is a Map there.
+        let leafText = ":Record(\"State\", [kids: [:Record(\"State\", [kids: []])]])"
+        let nodeText = ":Record(\"State\", [kids: [[kids: [[:]]]]])"
+        XCTAssertEqual(Self.full(tree, .record(typeName: "State", keys: ["kids"], values: [.list([leaf, node])]), derive: false)?.description, ":Record(\"State\", [kids: [\(leafText), \(nodeText)]])")
+        XCTAssertEqual(Self.full(tree, .record(typeName: "State", keys: ["kids"], values: [.list([node, leaf])]), derive: false)?.description, ":Record(\"State\", [kids: [\(nodeText), \(leafText)]])")
+
+        let words = try Self.single("schema :State as { words: :List(:Text max 4 | :Number) max 2 }")
+        XCTAssertNil(Self.full(words.handleTypes[0], .record(typeName: "State", keys: ["words"], values: [.list([.text("one"), try .tag("one")])]), derive: false))
+    }
+
+    // A Map stays the alternative that took it, also beside a schema whose fields it lacks (specs/Schemas.md#document-checking).
+    func testAMapOfAMapAlternativeStaysAMapBesideASchema() throws {
+        let set = try Self.single(
+            """
+            schema :Leaf as { a: :Number, twice: :Number computed by a * 2 }
+            schema :State as { free: :Map | :Leaf, late: :Leaf | :Map, flags: :Flags(#a, #b) | :Leaf, items: :List(:Map | :Leaf) max 4 }
+            """
+        )
+        let type = set.handleTypes[0]
+        let free = GesValue.map(keys: ["a"], values: [.integer(1)])
+        let other = GesValue.map(keys: ["k"], values: [.integer(1)])
+        let flags = GesValue.map(keys: ["a"], values: [.boolean(true)])
+        let leaf = GesValue.record(typeName: "Leaf", keys: ["a"], values: [.integer(3)])
+        let state = GesValue.record(typeName: "State", keys: ["free", "late", "flags", "items"], values: [free, other, flags, .list([other, leaf, free])])
+        let stored = ":Record(\"State\", [flags: [a: true], free: [a: 1], items: [[k: 1], :Record(\"Leaf\", [a: 3]), [a: 1]], late: [k: 1]])"
+        let derived = ":Record(\"State\", [flags: [a: true], free: [a: 1], items: [[k: 1], :Record(\"Leaf\", [a: 3, twice: 6]), [a: 1]], late: [k: 1]])"
+        XCTAssertEqual(Self.full(type, state, derive: false)?.description, stored)
+        XCTAssertEqual(Self.full(type, state, derive: true)?.description, derived)
+        XCTAssertEqual(GesHandleStates.normalized(type, state)?.description, stored)
+        XCTAssertEqual(try GesHandleStates.derived(type, state).description, derived)
+        // The hash of the state as an application holds it is that of the state the host keeps.
+        XCTAssertEqual(try GesSchemaValues.contentHash(type, state: XCTUnwrap(GesHandleStates.normalized(type, state))), try GesSchemaValues.contentHash(type, state: state))
+    }
+
+    private static func single(_ schemas: String) throws -> GesSchemaSet {
+        try GesSchemaSet(sources: [GesSchemaSource(name: "single.gess", text: schemas), GesSchemaSource(name: "handle.gess", text: "handle @State of :State with id :Number integer between 0 and 9")])
+    }
+
+    private static func full(_ type: GesHandleType, _ record: GesValue, derive: Bool) -> GesValue? {
+        try? GesHandleStates.fullyChecked(type, nil, record, GesHandleStates.Symbol(text: ""), type.resolved.state!, derive: derive)
     }
 
     // The fields of a commit's row, checked beside those the entry had before, give the normal form of the Record they make.
@@ -216,7 +275,7 @@ final class SchemaValueCheckTests: XCTestCase {
             store.readState(earlier, into: &fields, 0)
             store.write(slot, fields[...], 0, true)
             // Swift gives the stored Record instead of an error, so a check that fails has to show here.
-            if full(type, store.record(slot), derive: true) == nil && !takesAnotherAlternative(type, store.record(slot)) { return "\(type.name): the stored \(store.record(slot)) does not fit" }
+            if full(type, store.record(slot), derive: true) == nil { return "\(type.name): the stored \(store.record(slot)) does not fit" }
             _ = store.state(slot)
         }
         for field in fields.indices { fields[field] = map.get(store.fieldName(field)) ?? .nothing }
@@ -237,15 +296,8 @@ final class SchemaValueCheckTests: XCTestCase {
             }
         }
         let read = full(type, actual, derive: true)
-        if fits, bytes == 0, same(store.stateRecord(kept[...]), actual), read.map({ same($0, store.state(of: actual, slot)) }) ?? takesAnotherAlternative(type, actual) { return nil }
+        if fits, bytes == 0, same(store.stateRecord(kept[...]), actual), read.map({ same($0, store.state(of: actual, slot)) }) ?? false { return nil }
         return "\(type.name): the fields of \(record) give \(fits ? "\(actual)" : "(fails)"), expected \(expected)"
-    }
-
-    // Normalizing turns a Map that fits the Map or Flags alternative of a union into a Record of the schema beside it, which then
-    // may not fit; only these unions of the own set have such alternatives.
-    private static func takesAnotherAlternative(_ type: GesHandleType, _ record: GesValue) -> Bool {
-        guard type.stateName == "Unions", let failure = GesSchemaValueCheck.failing(record.asMap!, type.resolved.state!, type.names).failure else { return false }
-        return ["flags", "free", "lists"].contains(failure.path)
     }
 
     // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
@@ -342,7 +394,7 @@ final class SchemaValueCheckTests: XCTestCase {
             let value = try GesDocumentReading.read(syntax).0
             let (failure, chosen, _, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
             if failure != nil { return nil }
-            return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
+            return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), type.declarations, chosen: chosen)
         } catch {
             return nil
         }

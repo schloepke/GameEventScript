@@ -145,8 +145,8 @@ public sealed class HostDataReadBenchmarkTests
 
         Step("value check", () => GesSchemaValueCheck.Failing(record.AsMap()!, declaration, out _));
         Step("value shapes", () => GesSchemaValues.DocumentShapes(declaration, record, chosen));
-        Step("normalize, defaults", () => GesSchemaValues.NormalizeState(declaration, shaped, "", type.Declarations, derive: false));
-        Step("normalize, computed", () => GesSchemaValues.NormalizeState(declaration, shaped, "", type.Declarations, derive: true));
+        Step("normalize, defaults", () => GesSchemaValues.NormalizeState(declaration, shaped, type.Declarations, chosen, derive: false));
+        Step("normalize, computed", () => GesSchemaValues.NormalizeState(declaration, shaped, type.Declarations, chosen, derive: true));
         Step("document answer: read syntax", () => GesDocumentReader.Read(text));
         Step("document answer: read values", () => GesDocumentReading.Read(text, syntax, out _));
         Step("document answer: check", () => GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out _));

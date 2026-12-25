@@ -52,6 +52,7 @@ internal sealed partial class GesSyntaxParser
     private int _expressionNesting;
     private int _statementNesting;
     private int _delimiterDepth;
+    private bool _inComputedField;
     private int? _forSourceDepth;
     private int? _choiceConditionDepth;
 
@@ -496,7 +497,9 @@ internal sealed partial class GesSyntaxParser
         {
             if (hasDefault) throw new ParseException("Computed record fields cannot have a default.", defaultToken);
             ExpectWord("by");
-            ParseAssemblyOrExpression();
+            _inComputedField = true;
+            try { ParseAssemblyOrExpression(); }
+            finally { _inComputedField = false; }
         }
 
         if (isUnlabeledConstructorParameter && computed) throw new ParseException("Computed record fields cannot be constructor parameters.", startToken);
@@ -653,12 +656,11 @@ internal sealed partial class GesSyntaxParser
 
     // Inside a change request handler, `accept` and `reject [#detail]` at the start of a statement decide the request;
     // elsewhere, and when another token follows on the line, they remain names.
-    private bool IsDecisionStatementStart()
-    {
-        if (!_inChangeRequest || Current.Kind != Identifier || Current.Text is not ("accept" or "reject")) return false;
-        var next = _reader.Peek(1).Kind;
-        return next is NewLine or Semicolon or RightBrace or EndOfFile || next == Tag && Current.Text == "reject";
-    }
+    private bool IsDecisionStatementStart() => IsDecision(Current, _reader.Peek(1).Kind);
+
+    private bool IsDecision(GesToken word, GesTokenKind next)
+        => _inChangeRequest && word.Kind == Identifier && word.Text is "accept" or "reject" &&
+           (next is NewLine or Semicolon or RightBrace or EndOfFile || next == Tag && word.Text == "reject");
 
     private void ParseDecisionStatement()
     {
@@ -669,8 +671,9 @@ internal sealed partial class GesSyntaxParser
 
     // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
     // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
-    private bool IsRefusalStatementStart()
-        => _inChangeRequest && Current.Kind == Identifier && Current.Text == "refuse" && IsVerbOperandStart(_reader.Peek(1).Kind);
+    private bool IsRefusalStatementStart() => IsRefusal(Current, _reader.Peek(1).Kind);
+
+    private bool IsRefusal(GesToken word, GesTokenKind next) => _inChangeRequest && word.Kind == Identifier && word.Text == "refuse" && IsVerbOperandStart(next);
 
     // The place names fields of the state from the handler's type on; each index is an expression.
     private void ParseRefusalStatement()
@@ -839,10 +842,37 @@ internal sealed partial class GesSyntaxParser
 
     // The verbs of a transaction are contextual: a verb word starts a verb statement only when an operand follows it on the
     // same line, so a variable named like a verb still reads as an expression.
-    private bool IsVerbStatementStart()
+    private bool IsVerbStatementStart() => IsVerb(Current, _reader.Peek(1).Kind);
+
+    private static bool IsVerb(GesToken word, GesTokenKind next) => word.Kind == Identifier && IsVerbWord(word.Text) && IsVerbOperandStart(next);
+
+    // Whether the line break ahead ends an extension call without arguments: the next line starts a statement other than an
+    // expression, a declaration or the next field of a record, which no argument and no operator starts.
+    private bool IsLineBreakBeforeStatement()
     {
-        if (Current.Kind != Identifier || !IsVerbWord(Current.Text)) return false;
-        return IsVerbOperandStart(_reader.Peek(1).Kind);
+        if (!Is(NewLine)) return false;
+        var offset = 1;
+        while (_reader.Peek(offset).Kind == NewLine) offset++;
+        var first = _reader.Peek(offset);
+        var next = _reader.Peek(offset + 1).Kind;
+        var significant = _reader.PeekSignificant(1).Kind;
+        return first.Kind switch
+        {
+            Let or If or For or Emit or Publish or On or Constant or Record or Predicate or Function or Module => true,
+            Transaction => significant != Colon,
+            KeywordRandom => significant == With,
+            _ => IsVerb(first, next) || IsDecision(first, next) || IsRefusal(first, next) || first.IsWord("asm") && significant == LeftBrace ||
+                 first.IsWord("handle") && significant == HandleTypeName || IsRecordFieldAhead(first, significant)
+        };
+    }
+
+    // In a computed field, `name: :Type` on the next line is a field. A type name with a parenthesis is a type only for a
+    // List or Quantity; elsewhere it builds the value of a labeled argument.
+    private bool IsRecordFieldAhead(GesToken name, GesTokenKind next)
+    {
+        if (!_inComputedField || !IsArgumentLabelKind(name.Kind) || next != Colon) return false;
+        var type = _reader.PeekSignificant(2);
+        return type.Kind == HandleTypeName || type.Kind == TypeName && (_reader.PeekSignificant(3).Kind != LeftParen || type.Text is ":List" or ":Quantity");
     }
 
     private static bool IsVerbOperandStart(GesTokenKind kind)
@@ -1371,8 +1401,10 @@ internal sealed partial class GesSyntaxParser
     private bool IsCallExpressionStart() => Current.Kind is Identifier or Message && _reader.Peek(1).Kind == LeftParen;
 
     private bool IsExtensionCallStart()
-        => Current.Text.StartsWith(":", StringComparison.Ordinal) && Current.Kind != TypeName &&
-           _reader.PeekSignificant(1).Kind == Dot && IsExtensionFunctionNameKind(_reader.PeekSignificant(2).Kind);
+        => IsSelectorKind(Current.Kind) && _reader.PeekSignificant(1).Kind == Dot && IsExtensionFunctionNameKind(_reader.PeekSignificant(2).Kind);
+
+    // A selector word, which is also how the namespace of an extension is spelled.
+    internal static bool IsSelectorKind(GesTokenKind kind) => kind is Selector or >= SelectorAny and <= SelectorSort;
 
     private bool IsTypeConstructorStart() => Current.Kind == TypeName && _reader.PeekSignificant(1).Kind == LeftParen;
 

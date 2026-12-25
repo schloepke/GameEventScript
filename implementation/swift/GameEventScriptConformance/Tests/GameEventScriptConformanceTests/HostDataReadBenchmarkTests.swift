@@ -115,8 +115,8 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
             step("value check") { _ = GesSchemaValueCheck.failing(record.asMap!, declaration, type.names) }
             step("value shapes") { _ = GesSchemaValues.documentShapes(declaration, record, chosen: chosen) }
-            try step("normalize, defaults") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: false) }
-            try step("normalize, computed") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: true) }
+            try step("normalize, defaults") { _ = try GesSchemaValues.normalizeState(declaration, shaped, type.declarations, chosen: chosen, derive: false) }
+            try step("normalize, computed") { _ = try GesSchemaValues.normalizeState(declaration, shaped, type.declarations, chosen: chosen, derive: true) }
             step("document answer: read syntax") { _ = GesDocumentReader.read(text) }
             try step("document answer: read values") { _ = try GesDocumentReading.read(syntax) }
             try step("document answer: check") { _ = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names) }

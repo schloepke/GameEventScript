@@ -1727,3 +1727,66 @@ schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' an
 gesBlock: expect
 schema: {"changeBase": "none"}
 ```
+
+---
+
+## Test: a Map in a union takes the first alternative that holds it in the JSON form
+
+A Map without a type name is no Record of the first schema just because the union has one: `marks` stays the Map of its flags, `pick` has the field `b` that only `:Large` declares, and each element of `picks` decides on its own; `b` of the second takes its default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: json-union-entry
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Small as { a: :Number integer between 0 and 9 }\nschema :Large as { a: :Number integer between 0 and 9, b: :Number integer between 0 and 9 default 5 }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  marks: :Flags(#a, #b) | :Small\n  pick: :Small | :Large\n  picks: :List(:Large | :Flags(#c)) max 3\n  owned: :Small | :Map(@Box → :Large) max 2\n}\nhandle @Box of :Crate with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Box\n}\n"], "root": "Crate", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Box", "changeBase": {"state": {"type": ":Crate", "entries": [{"key": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "marks", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Boolean", "value": true}}]}}, {"key": "pick", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "1"}}, {"key": "b", "value": {"type": ":Number.int64", "value": "2"}}]}}, {"key": "picks", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "c", "value": {"type": ":Boolean", "value": true}}]}, {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "4"}}]}]}}, {"key": "owned", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "7"}}]}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "hash:ba3ac7dcb4526d9b"}
+```
+
+---
+
+## Test: a flag Map beside a schema stays a Map
+
+The field alone gives the base that the whole state holds there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: json-union-field
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Small as { a: :Number integer between 0 and 9 }\nschema :Large as { a: :Number integer between 0 and 9, b: :Number integer between 0 and 9 default 5 }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  marks: :Flags(#a, #b) | :Small\n  pick: :Small | :Large\n  picks: :List(:Large | :Flags(#c)) max 3\n  owned: :Small | :Map(@Box → :Large) max 2\n}\nhandle @Box of :Crate with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Box\n}\n"], "root": "Crate", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Box", "changeBase": {"state": {"type": ":Crate", "entries": [{"key": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "marks", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Boolean", "value": true}}]}}, {"key": "pick", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "1"}}, {"key": "b", "value": {"type": ":Number.int64", "value": "2"}}]}}, {"key": "picks", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "c", "value": {"type": ":Boolean", "value": true}}]}, {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "4"}}]}]}}, {"key": "owned", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "7"}}]}}]}, "path": "marks"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "hash:37caaadce45054ed"}
+```
+
+---
+
+## Test: the elements of a List of a union decide one by one
+
+The first element is a Map of flags, the second one a `:Large`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: json-union-elements
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Small as { a: :Number integer between 0 and 9 }\nschema :Large as { a: :Number integer between 0 and 9, b: :Number integer between 0 and 9 default 5 }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  marks: :Flags(#a, #b) | :Small\n  pick: :Small | :Large\n  picks: :List(:Large | :Flags(#c)) max 3\n  owned: :Small | :Map(@Box → :Large) max 2\n}\nhandle @Box of :Crate with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Box\n}\n"], "root": "Crate", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Box", "changeBase": {"state": {"type": ":Crate", "entries": [{"key": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "marks", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Boolean", "value": true}}]}}, {"key": "pick", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "1"}}, {"key": "b", "value": {"type": ":Number.int64", "value": "2"}}]}}, {"key": "picks", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "c", "value": {"type": ":Boolean", "value": true}}]}, {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "4"}}]}]}}, {"key": "owned", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "7"}}]}}]}, "path": "picks"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "hash:fc22f6dfcae00d10"}
+```

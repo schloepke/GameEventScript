@@ -496,8 +496,9 @@ Printed text must satisfy these rules so that every implementation can read it:
   —* A word that an alternative before the one reading the name could read first keeps its explicit form, such as
   `'spacer'`: a schema with a [block form](Schemas.md#block-forms) whose head words contain it, which would read it as a
   lone word, or a [dependent type](Schemas.md#dependent-fields), whose types the document selects. A nested record
-  whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule;
-  every other value keeps its explicit form. *Since: 0.7.0 —* A Box, Poly or Disc of the geometry library is written
+  whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule,
+  unless an alternative before the schema, such as `:Map` or `:Flags`, would accept that Map; every other value,
+  such a record included, keeps its explicit form. *Since: 0.7.0 —* A Box, Poly or Disc of the geometry library is written
   as a document writes it, the Map `[lower: ..., upper: ...]` of its corners, the List of its points and the Map
   `[center: ..., radius: ...]`, each Point in the unit of the value.
 - *Since: 0.7.0 —* blocks. With the blocks option, the schema-directed rule writes a record of a schema with a

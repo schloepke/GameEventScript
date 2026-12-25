@@ -659,6 +659,8 @@ public final class GesStore: GesHandleResolver {
         var kept = false
         // 0 unvisited, 1 on the current pin chain, 2 checked, 3 failed or skipped.
         var state = 0
+        // The link the walk along the pin chain looks at next.
+        var nextLink = 0
         var entry: GesStoreEntry?
         // The check of an entry whose values name entries of a List in another entry, with its text, compared after every entry.
         var names: (check: GesSchemaDocumentCheck, syntax: GesDocumentSyntax)?
@@ -672,6 +674,15 @@ public final class GesStore: GesHandleResolver {
             self.valueStart = valueStart
             id = item.module.isEmpty ? item.key : item.module + "." + item.key
         }
+    }
+
+    // A store file on the import chain with the types read from it and the item that is read next.
+    private struct OpenFile {
+        let key: [UInt8]
+        let file: SourceFile
+        let syntax: GesStoreSyntax
+        let wanted: [String]
+        var nextItem = 0
     }
 
     // The entries of one read type by id. GES compares ids by Unicode scalars, while a String key compares by canonical
@@ -816,6 +827,8 @@ public final class GesStore: GesHandleResolver {
         // The root, path and type of every part of a file read so far.
         private var visited = Set<[UInt8]>()
         private var chain = Set<[UInt8]>()
+        // The files of the import chain being read, the root file first.
+        private var open: [OpenFile] = []
         private var pendingEntries: [Pending] = []
 
         init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], states: GesInternalStates? = nil, missingRoots: Bool = false) {
@@ -829,6 +842,7 @@ public final class GesStore: GesHandleResolver {
         }
 
         mutating func run(_ roots: [GesStoreRoot], _ sources: HandleSources?) throws -> [GesStore] {
+            defer { release() }
             var named = Set<String>()
             var complete = true
             for root in roots {
@@ -838,7 +852,7 @@ public final class GesStore: GesHandleResolver {
                     complete = false
                     continue
                 }
-                if let header = try readStoreFile(root.name, path, nil, -1, names, nil, nil) {
+                if let header = try readStoreFile(root.name, path) {
                     named.formUnion(header)
                 } else {
                     complete = false
@@ -861,6 +875,16 @@ public final class GesStore: GesHandleResolver {
             return types.map { type in
                 let entries = reading[type.name]!.pending.map { $0.entry! }.sorted { idLess($0.id, $1.id) }
                 return GesStore(type, entries, read)
+            }
+        }
+
+        // Entries hold their type's reading and the entries they name, so they form cycles and chains as long as the store. Each is
+        // cut here while `pendingEntries` still holds all entries: they are freed, one after the other and not along a chain.
+        private func release() {
+            for pending in pendingEntries where !pending.links.isEmpty { pending.links = [] }
+            for owner in reading.values {
+                owner.pending = []
+                owner.ids = IdTable()
             }
         }
 
@@ -896,11 +920,51 @@ public final class GesStore: GesHandleResolver {
             return pending!.aloneState
         }
 
-        // Step 1: the parts of a store file of the wanted types and, at each import, the imported file. An import in the body
+        // Step 1: the parts of a root file of the read types and, at each import, the imported file. Returns the header's types,
+        // or nil when the root file failed or holds none of the read types. An import chain can be as long as the store has files,
+        // so its files stand in `open`, not on the native stack.
+        private mutating func readStoreFile(_ root: String, _ path: String) throws -> [String]? {
+            let header = try openStoreFile(root, path, nil, -1, names, nil, nil)
+            while let current = open.last {
+                let depth = open.count
+                let file = current.file
+                let items = current.syntax.items
+                let wanted = current.wanted
+                var next = current.nextItem
+                while next < items.count && open.count == depth {
+                    let item = items[next]
+                    next += 1
+                    switch item.kind {
+                    case .section:
+                        break
+                    case .import where item.section.isEmpty:
+                        if let rooted = imported(file, item) { _ = try openStoreFile(root, rooted, file, item.pathOffset, wanted, nil, current.syntax.typeNames) }
+                    case .import:
+                        if wanted.contains(item.section), let imported = imported(file, item) {
+                            _ = try openStoreFile(root, imported, file, item.pathOffset, [item.section], item.section, nil)
+                        }
+                    case .entry:
+                        if wanted.contains(item.section) { add(Pending(reading[item.section]!, file, item, file, item.value!, item.valueOffset)) }
+                    case .entryImport:
+                        if wanted.contains(item.section) { try readStateDocument(file, item, reading[item.section]!) }
+                    }
+                }
+                // An import opened a file, which is read before the rest of this one.
+                if open.count > depth {
+                    open[depth - 1].nextItem = next
+                    continue
+                }
+                chain.remove(current.key)
+                open.removeLast()
+            }
+            return header
+        }
+
+        // Puts a store file on the import chain when it holds parts of the wanted types that are not read yet. An import in the body
         // of `section` needs that type in the imported header; a root import of a file of several types needs the imported
         // types `within` the importer's. Returns the header's types, or nil when the file failed or holds none of the wanted
         // types.
-        private mutating func readStoreFile(
+        private mutating func openStoreFile(
             _ root: String,
             _ path: String,
             _ importer: SourceFile?,
@@ -940,23 +1004,7 @@ public final class GesStore: GesHandleResolver {
             for name in syntax.typeNames where want.contains(name) && visited.insert(key + [10] + Array(name.utf8)).inserted { wanted.append(name) }
             if wanted.isEmpty { return syntax.typeNames }
             chain.insert(key)
-            for item in syntax.items {
-                switch item.kind {
-                case .section:
-                    break
-                case .import where item.section.isEmpty:
-                    if let rooted = imported(file, item) { _ = try readStoreFile(root, rooted, file, item.pathOffset, wanted, nil, syntax.typeNames) }
-                case .import:
-                    if wanted.contains(item.section), let imported = imported(file, item) {
-                        _ = try readStoreFile(root, imported, file, item.pathOffset, [item.section], item.section, nil)
-                    }
-                case .entry:
-                    if wanted.contains(item.section) { add(Pending(reading[item.section]!, file, item, file, item.value!, item.valueOffset)) }
-                case .entryImport:
-                    if wanted.contains(item.section) { try readStateDocument(file, item, reading[item.section]!) }
-                }
-            }
-            chain.remove(key)
+            open.append(OpenFile(key: key, file: file, syntax: syntax, wanted: wanted))
             return syntax.typeNames
         }
 
@@ -1134,7 +1182,8 @@ public final class GesStore: GesHandleResolver {
                 var counter = 0
                 collect(pending, pending.value, pending.owner.stateTypes, &counter)
             }
-            for pending in pendingEntries where pending.kept { try visit(pending) }
+            var chain: [Pending] = []
+            for pending in pendingEntries where pending.kept { try visit(pending, &chain) }
             // A host snapshot may hold names that a later change of the other entry left without meaning.
             if missingRoots { return }
             for pending in pendingEntries { checkNames(pending) }
@@ -1372,23 +1421,44 @@ public final class GesStore: GesHandleResolver {
             if pinned { pending.links.append(Link(site: site, offset: offset, pinned: true, own: nil, other: entry)) }
         }
 
-        private mutating func visit(_ pending: Pending) throws {
-            if pending.state != 0 { return }
-            pending.state = 1
-            for link in pending.links {
-                guard link.pinned, let target = link.own else { continue }
+        // Checks an entry after the entries it pins. A chain of pins can be as long as the store, so the entries on it stand in
+        // `chain`, not on the native stack; an entry goes on with the link it stopped at once that link's target is checked.
+        private mutating func visit(_ first: Pending, _ chain: inout [Pending]) throws {
+            if first.state != 0 { return }
+            if first.links.isEmpty {
+                first.state = try !first.broken && check(first) ? 2 : 3
+                return
+            }
+            first.state = 1
+            chain.append(first)
+            while let pending = chain.last {
+                if let next = unchecked(pending) {
+                    next.state = 1
+                    chain.append(next)
+                    continue
+                }
+                chain.removeLast()
+                pending.state = try !pending.broken && check(pending) ? 2 : 3
+            }
+        }
+
+        // The next entry on a pin chain: the first pinned one that is not checked yet. An entry that pins itself through the chain or
+        // pins a failed entry is broken, and its other links are not looked at.
+        private mutating func unchecked(_ pending: Pending) -> Pending? {
+            while pending.nextLink < pending.links.count {
+                let link = pending.links[pending.nextLink]
+                guard link.pinned, let target = link.own, target.state != 2 else {
+                    pending.nextLink += 1
+                    continue
+                }
+                if target.state == 0 { return target }
                 if target.state == 1 {
                     report(pending.valueFile, link.offset, GesStoreError.dependencyCycle, "Pinning @\(target.owner.type.name):\(target.id) closes a cycle of pinned references.")
-                    pending.broken = true
-                    break
                 }
-                try visit(target)
-                if target.state == 3 {
-                    pending.broken = true
-                    break
-                }
+                pending.broken = true
+                return nil
             }
-            pending.state = try !pending.broken && check(pending) ? 2 : 3
+            return nil
         }
 
         // Replaces the links by handles, builds the state and checks it against the state schema.

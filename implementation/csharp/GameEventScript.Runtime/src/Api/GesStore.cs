@@ -710,6 +710,9 @@ public sealed partial class GesStore : IGesHandleResolver
         // 0 unvisited, 1 on the current pin chain, 2 checked, 3 failed or skipped.
         internal int State { get; set; }
 
+        // The link the walk along the pin chain looks at next.
+        internal int NextLink { get; set; }
+
         internal GesStoreEntry? Entry { get; set; }
 
         // The check of an entry whose values name entries of a List in another entry, compared after every entry.
@@ -731,6 +734,20 @@ public sealed partial class GesStore : IGesHandleResolver
         internal Pending? Own { get; } = own;
 
         internal GesStoreEntry? Other { get; } = other;
+    }
+
+    // A store file on the import chain with the types read from it and the item that is read next.
+    private sealed class OpenFile(string key, SourceFile file, GesStoreSyntax syntax, HashSet<string> wanted)
+    {
+        internal string Key { get; } = key;
+
+        internal SourceFile File { get; } = file;
+
+        internal GesStoreSyntax Syntax { get; } = syntax;
+
+        internal HashSet<string> Wanted { get; } = wanted;
+
+        internal int NextItem { get; set; }
     }
 
     // The entries of one read type: in reading order, by id and, once the ids are checked, the sorted ids.
@@ -827,6 +844,9 @@ public sealed partial class GesStore : IGesHandleResolver
         // The root, path and type of every part of a file read so far.
         private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
         private readonly HashSet<string> _chain = new(StringComparer.Ordinal);
+
+        // The files of the import chain being read, the root file first.
+        private readonly List<OpenFile> _open = [];
         private readonly List<Pending> _pending = [];
 
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.LoadStores).
@@ -865,7 +885,7 @@ public sealed partial class GesStore : IGesHandleResolver
                     continue;
                 }
 
-                if (ReadStoreFile(root.Name, path, null, -1, new HashSet<string>(_names, StringComparer.Ordinal), null, null) is { } header) named.UnionWith(header);
+                if (ReadStoreFile(root.Name, path) is { } header) named.UnionWith(header);
                 else complete = false;
             }
 
@@ -924,10 +944,54 @@ public sealed partial class GesStore : IGesHandleResolver
             return pending!.AloneState;
         }
 
-        // Step 1: the parts of a store file of the wanted types and, at each import, the imported file. An import in the body of
+        // Step 1: the parts of a root file of the read types and, at each import, the imported file. Returns the header's types, or
+        // null when the root file failed or holds none of the read types. An import chain can be as long as the store has files, so
+        // its files stand in `_open`, not on the native stack.
+        private string[]? ReadStoreFile(string root, string path)
+        {
+            var header = OpenStoreFile(root, path, null, -1, new HashSet<string>(_names, StringComparer.Ordinal), null, null);
+            while (_open.Count > 0)
+            {
+                var depth = _open.Count;
+                var open = _open[depth - 1];
+                var file = open.File;
+                var items = open.Syntax.Items;
+                while (open.NextItem < items.Length && _open.Count == depth)
+                {
+                    var item = items[open.NextItem++];
+                    switch (item.Kind)
+                    {
+                        case GesStoreItemKind.Section:
+                            break;
+                        case GesStoreItemKind.Import when item.Section.Length == 0:
+                            if (Imported(file, item) is { } rooted) OpenStoreFile(root, rooted, file, item.PathOffset, open.Wanted, null, open.Syntax.TypeNames);
+                            break;
+                        case GesStoreItemKind.Import:
+                            if (open.Wanted.Contains(item.Section) && Imported(file, item) is { } imported)
+                                OpenStoreFile(root, imported, file, item.PathOffset, [item.Section], item.Section, null);
+                            break;
+                        case GesStoreItemKind.Entry:
+                            if (open.Wanted.Contains(item.Section)) Add(new Pending(_reading[item.Section], file, item, file, item.Value!));
+                            break;
+                        default:
+                            if (open.Wanted.Contains(item.Section)) ReadStateDocument(file, item, _reading[item.Section]);
+                            break;
+                    }
+                }
+
+                // An import opened a file, which is read before the rest of this one.
+                if (_open.Count > depth) continue;
+                _chain.Remove(open.Key);
+                _open.RemoveAt(depth - 1);
+            }
+
+            return header;
+        }
+
+        // Puts a store file on the import chain when it holds parts of the wanted types that are not read yet. An import in the body of
         // `section` needs that type in the imported header; a root import of a file of several types needs the imported types
         // `within` the importer's. Returns the header's types, or null when the file failed or holds none of the wanted types.
-        private string[]? ReadStoreFile(string root, string path, SourceFile? importer, int importOffset, HashSet<string> want, string? section, string[]? within)
+        private string[]? OpenStoreFile(string root, string path, SourceFile? importer, int importOffset, HashSet<string> want, string? section, string[]? within)
         {
             var key = root + "\n" + path;
             if (_chain.Contains(key))
@@ -974,34 +1038,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 if (want.Contains(name) && _visited.Add(key + "\n" + name)) wanted.Add(name);
             if (wanted.Count == 0) return syntax.TypeNames;
             _chain.Add(key);
-            foreach (var item in syntax.Items)
-            {
-                switch (item.Kind)
-                {
-                    case GesStoreItemKind.Section:
-                        break;
-                    case GesStoreItemKind.Import when item.Section.Length == 0:
-                        if (Imported(file, item) is { } rooted) ReadStoreFile(root, rooted, file, item.PathOffset, wanted, null, syntax.TypeNames);
-                        break;
-                    case GesStoreItemKind.Import:
-                        if (wanted.Contains(item.Section) && Imported(file, item) is { } imported)
-                            ReadStoreFile(root, imported, file, item.PathOffset, [item.Section], item.Section, null);
-                        break;
-                    case GesStoreItemKind.Entry:
-                        if (wanted.Contains(item.Section))
-                        {
-                            var owner = _reading[item.Section];
-                            Add(new Pending(owner, file, item, file, item.Value!));
-                        }
-
-                        break;
-                    default:
-                        if (wanted.Contains(item.Section)) ReadStateDocument(file, item, _reading[item.Section]);
-                        break;
-                }
-            }
-
-            _chain.Remove(key);
+            _open.Add(new OpenFile(key, file, syntax, wanted));
             return syntax.TypeNames;
         }
 
@@ -1221,9 +1258,9 @@ public sealed partial class GesStore : IGesHandleResolver
                 Collect(pending, pending.Value, pending.Owner.StateTypes);
             }
 
-            var stack = new List<Pending>();
+            var chain = new List<Pending>();
             foreach (var pending in _pending)
-                if (pending.Kept) Visit(pending, stack);
+                if (pending.Kept) Visit(pending, chain);
             // A host snapshot may hold names that a later change of the other entry left without meaning.
             if (_missingRoots) return;
             foreach (var pending in _pending) CheckNames(pending);
@@ -1502,31 +1539,51 @@ public sealed partial class GesStore : IGesHandleResolver
             if (pinned) pending.Links.Add(new Link(node, keyIndex, offset, true, null, entry));
         }
 
-        private void Visit(Pending pending, List<Pending> stack)
+        // Checks an entry after the entries it pins. A chain of pins can be as long as the store, so the entries on it stand in
+        // `chain`, not on the native stack; an entry goes on with the link it stopped at once that link's target is checked.
+        private void Visit(Pending first, List<Pending> chain)
         {
-            if (pending.State != 0) return;
-            pending.State = 1;
-            stack.Add(pending);
-            foreach (var link in pending.Links)
+            if (first.State != 0) return;
+            if (first.Links.Count == 0)
             {
-                if (!link.Pinned || link.Own is not { } target) continue;
-                if (target.State == 1)
-                {
-                    Report(pending.ValueFile, link.Offset, GesStoreException.DependencyCycle, $"Pinning @{target.Owner.Type.Name}:{target.Id} closes a cycle of pinned references.");
-                    pending.Broken = true;
-                    break;
-                }
-
-                Visit(target, stack);
-                if (target.State == 3)
-                {
-                    pending.Broken = true;
-                    break;
-                }
+                first.State = !first.Broken && Check(first) ? 2 : 3;
+                return;
             }
 
-            stack.RemoveAt(stack.Count - 1);
-            pending.State = !pending.Broken && Check(pending) ? 2 : 3;
+            first.State = 1;
+            chain.Add(first);
+            while (chain.Count > 0)
+            {
+                var pending = chain[chain.Count - 1];
+                if (Unchecked(pending) is { } next)
+                {
+                    next.State = 1;
+                    chain.Add(next);
+                    continue;
+                }
+
+                chain.RemoveAt(chain.Count - 1);
+                pending.State = !pending.Broken && Check(pending) ? 2 : 3;
+            }
+        }
+
+        // The next entry on a pin chain: the first pinned one that is not checked yet. An entry that pins itself through the chain or
+        // pins a failed entry is broken, and its other links are not looked at.
+        private Pending? Unchecked(Pending pending)
+        {
+            var links = pending.Links;
+            for (; pending.NextLink < links.Count; pending.NextLink++)
+            {
+                var link = links[pending.NextLink];
+                if (!link.Pinned || link.Own is not { } target || target.State == 2) continue;
+                if (target.State == 0) return target;
+                if (target.State == 1)
+                    Report(pending.ValueFile, link.Offset, GesStoreException.DependencyCycle, $"Pinning @{target.Owner.Type.Name}:{target.Id} closes a cycle of pinned references.");
+                pending.Broken = true;
+                return null;
+            }
+
+            return null;
         }
 
         // Replaces the links by handles, builds the state and checks it against the state schema.

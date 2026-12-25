@@ -148,6 +148,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   arguments ends at its name (specs/Diagnostics.md#link-call-sites). The SourceMap of such programs changes.
 - Swift: loading a schema set frees what it resolved: a load that fails keeps nothing, and a dropped set is freed unless its
   schemas or handle types name each other in a circle. Every failed load whose sources declare schemas, and every set with handle types, kept memory.
+- Reading a store whose entries pin each other in a long chain, such as `a: [next: @b~]`, `b: [next: @c~]` and so on, or whose files
+  import each other in one, no longer overflows the native stack in both ports, which ended the process: on a stack of 512 KB from
+  about 3,000 entries. This holds for `GesStore.Read`, `LoadStores` and `document check`.
+- Swift: reading a store frees the entries it read; every load kept about 4 KB per entry.
 
 ## [0.7.0] — 2026-12-21
 

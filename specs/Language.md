@@ -3726,7 +3726,9 @@ The compiler binds an extension by namespace, function name, and ordered
 argument labels. It has no catalog of the extensions a host registers, so it
 does not check that one with this signature exists. Loading resolves the same
 identity against the registry of the host; no reflection or host-language
-callable is part of source semantics.
+callable is part of source semantics. A schema may
+[declare extensions](Schemas.md#extensions); the compiler does not read these
+declarations.
 `value is :extension.predicate` is permitted only for a unary extension with one
 unlabeled argument, and its result is normalized to boolean or `nothing`.
 

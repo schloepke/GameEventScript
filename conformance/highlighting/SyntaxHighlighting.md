@@ -522,6 +522,18 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema extension blocks","language":"gess","source":"extension :chart.sea {\n  function find(_ at: :Point(m), key: near: :Text | far: :Number integer) -> :List(:Boat) optional\n  predicate max(function: @Dock) // near\n}\nschema :Boat as { id: :Text max 8 key }\n","expect":[{"text":"extension","kind":"keyword"},{"text":":chart.sea","kind":"builtin"},{"text":"function","kind":"keyword","occurrence":0},{"text":"find","kind":"function"},{"text":"at","kind":"identifier"},{"text":"key","kind":"identifier","occurrence":0},{"text":"near","kind":"identifier","occurrence":0},{"text":"far","kind":"identifier"},{"text":"integer","kind":"keyword"},{"text":"optional","kind":"keyword"},{"text":"predicate","kind":"keyword"},{"text":"max","kind":"function","occurrence":0},{"text":"function","kind":"identifier","occurrence":1},{"text":"@Dock","kind":"type"},{"text":"max","kind":"keyword","occurrence":1},{"text":"key","kind":"keyword","occurrence":1}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema extension words as names","language":"gess","source":"schema :A as { extension: :Text, function: :Text, predicate: :Tag }\nmessage B(extension: near: :Text | far: :Tag, function: :Boolean)\n","expect":[{"text":"extension","kind":"identifier","occurrence":0},{"text":"function","kind":"identifier","occurrence":0},{"text":"predicate","kind":"identifier"},{"text":"extension","kind":"identifier","occurrence":1},{"text":"near","kind":"identifier"},{"text":"function","kind":"identifier","occurrence":1}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema extension limits","language":"gess","source":"extension :area { function find() -> :Text max 8 }\n","expect":[{"text":":area","kind":"builtin"},{"text":"find","kind":"function"}],"diagnostics":[{"code":"schema.invalidExtension","text":"max","length":1}]}
+```
+
+```highlight
 {"name":"document underscore names","language":"gesd","source":":Schema(:Unit_Weapon)\ndone: :Message(Unit_Fire(v: 1))\non: :Handler(Unit_Fire(v))\n","expect":[{"text":":Unit_Weapon","kind":"type"},{"text":"Unit_Fire","occurrence":0,"kind":"message"},{"text":"Unit_Fire","occurrence":1,"kind":"message"}],"diagnostics":[]}
 ```
 

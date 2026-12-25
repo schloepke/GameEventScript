@@ -18,6 +18,8 @@
     let bytes: [UInt8]
     var position = 0
     private var typeNesting = 0
+    /// Whether an `extension` block is being read, whose types take no limits, anchors or field markers.
+    private var inExtension = false
     var expressionNesting = 0
 
     private init(_ bytes: [UInt8]) { self.bytes = bytes }
@@ -119,13 +121,13 @@
             if written == "handle" {
                 throw Failure(offset: offset, message: "A handle type takes no role; the schemas that name it reach it.", code: Code.invalidHandle)
             }
-            if written == "constant" || written == "parameter" || written == "tags" || written == "type" || written == "network" {
+            if written == "constant" || written == "parameter" || written == "tags" || written == "type" || written == "network" || written == "extension" {
                 throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
             }
             if model != nil && written == "message" {
                 throw Failure(offset: offset, message: "A model root is a schema or message set.", code: Code.invalidRole)
             }
-        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection"].contains(written) && atRoleEnd() {
+        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
@@ -310,10 +312,103 @@
             return try handle(offset)
         case "projection":
             return try projection(offset)
+        case "extension":
+            return try extensionBlock(offset)
         default:
-            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle or projection.")
+            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection or extension.")
         }
         return result
+    }
+
+    /// `extension :namespace { function name(...) -> result [optional], predicate name(...) }` with at least one member. The
+    /// namespace is contiguous, as in a call; its first segment cannot be a word after which a script reads no call.
+    private mutating func extensionBlock(_ offset: Int) throws -> GesSchemaDeclarationSyntax {
+        skipSpaces()
+        let start = position
+        try expect(58)
+        var namespace = try name(GesNames.plain, "namespace")
+        if namespace == "integer" || namespace == "degree" {
+            throw Failure(offset: start, message: "A script cannot call a namespace that begins with '\(namespace)'.", code: Code.invalidExtension)
+        }
+        while consume(46) { namespace += "." + (try name(GesNames.plain, "namespace segment")) }
+        skipTrivia()
+        try expect(123)
+        inExtension = true
+        var result = GesSchemaDeclarationSyntax()
+        result.kind = .extension
+        result.name = namespace
+        result.offset = offset
+        skipSeparators()
+        if position < bytes.count && bytes[position] == 125 { throw failure("An extension declares at least one function or predicate.") }
+        while !consume(125) {
+            result.extensionMembers.append(try extensionMember())
+            try endEntry(125)
+            skipSeparators()
+        }
+        inExtension = false
+        return result
+    }
+
+    private mutating func extensionMember() throws -> GesSchemaExtensionMemberSyntax {
+        var member = GesSchemaExtensionMemberSyntax()
+        member.offset = position
+        if !atWord("function") && !atWord("predicate") { throw failure("Expected 'function' or 'predicate'.") }
+        member.isPredicate = word() == "predicate"
+        skipSpaces()
+        member.name = try name(GesNames.plain, member.isPredicate ? "predicate name" : "function name")
+        skipSpaces()
+        try expect(40)
+        skipTrivia()
+        while !consume(41) {
+            if !member.arguments.isEmpty {
+                try expect(44)
+                skipTrivia()
+            }
+            member.arguments.append(try field(message: true))
+            skipTrivia()
+        }
+        skipSpaces()
+        let arrow = position
+        let hasArrow = consumeArrow()
+        if member.isPredicate {
+            if hasArrow { throw Failure(offset: arrow, message: "A predicate names no result: it gives a Boolean or nothing.") }
+            return member
+        }
+        if !hasArrow { throw Failure(offset: arrow, message: "Expected '->' and the result, ':Nothing' for a function called for its effect.") }
+        skipSpaces()
+        member.resultOffset = position
+        member.result = try union()
+        member.resultOptional = try atFieldClause("optional")
+        if member.resultOptional { _ = word() }
+        try refuseClauses()
+        return member
+    }
+
+    /// Reads `->` or `→`; the reader stays where neither stands.
+    private mutating func consumeArrow() -> Bool {
+        for arrow in ["->", "→"] where bytes[position...].starts(with: arrow.utf8) {
+            position += arrow.utf8.count
+            return true
+        }
+        return false
+    }
+
+    /// The clauses and markers of a field that say how it is encoded, written or related to its record, which nothing around
+    /// an extension's value could keep (specs/Schemas.md#extensions). `integer`, `exact`, `calendar` and `optional` stay.
+    private static let refusedClauses = ["max", "exactly", "depth", "untrimmed", "covering", "between", "wrapping", "step", "delta", "key", "block", "default", "computed"]
+
+    private func refusedClause(_ clause: String) -> Failure {
+        Failure(offset: position, message: "An extension names the kinds and units of its values; '\(clause)' belongs to a field or a named type.", code: Code.invalidExtension)
+    }
+
+    /// Refuses a clause after a complete type or `optional` in an extension; `atFieldClause` fails on each.
+    private mutating func refuseClauses() throws {
+        if !inExtension { return }
+        for written in Self.refusedClauses { _ = try atFieldClause(written) }
+        _ = try atFieldClause("path", "in")
+        _ = try atFieldClause("name", "in")
+        _ = try atFieldClause("argument", "of")
+        if atWord("in") { throw refusedClause("in") }
     }
 
     /// `projection :Name of :Source [as { name, alias: path.to.field }] [where rule]`: the fields a projection takes, separated
@@ -608,10 +703,15 @@
     /// `argument of`, `with roots`, `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
     /// `key`, `block`, `default` and `computed`. On a later line a word before ':' names the next field: no clause is followed
     /// by ':', every field name is.
-    private mutating func atFieldClause(_ written: String, _ second: String? = nil) -> Bool {
+    private mutating func atFieldClause(_ written: String, _ second: String? = nil) throws -> Bool {
         let start = position
         if !atClause(written) { return false }
-        if (position == start || !colonFollows(written.utf8.count)) && (second == nil || atWords(written, second!)) { return true }
+        if (position == start || !colonFollows(written.utf8.count)) && (second == nil || atWords(written, second!)) {
+            if inExtension && written != "integer" && written != "exact" && written != "calendar" && written != "optional" {
+                throw refusedClause(second.map { written + " " + $0 } ?? written)
+            }
+            return true
+        }
         position = start
         return false
     }
@@ -908,10 +1008,10 @@
         let alternatives = try union()
         skipSpaces()
         var marker = GesSchemaFieldMarker.none
-        if atFieldClause("optional") {
+        if try atFieldClause("optional") {
             _ = word()
             marker = .optional
-        } else if atFieldClause("key") {
+        } else if try atFieldClause("key") {
             _ = word()
             marker = .key
         }
@@ -919,7 +1019,7 @@
         var block = GesSchemaBlockPart.none
         var blockOffset = 0
         skipSpaces()
-        if !message && atFieldClause("block") {
+        if try !message && atFieldClause("block") {
             blockOffset = position
             _ = word()
             skipSpaces()
@@ -936,7 +1036,7 @@
         }
         var fallback: GesSchemaDefaultSyntax?
         skipSpaces()
-        if atFieldClause("computed") {
+        if try atFieldClause("computed") {
             if message { throw failure("A message argument is not computed.") }
             if block != .none {
                 throw Failure(offset: blockOffset, message: "A computed field is never written in a document, so it takes no block marker.", code: GesSchemaDiagnostic.invalidBlock)
@@ -951,7 +1051,7 @@
             result.computed = expression
             return result
         }
-        if atFieldClause("default") {
+        if try atFieldClause("default") {
             let start = position
             _ = word()
             skipSpaces()
@@ -960,6 +1060,7 @@
         var result = GesSchemaFieldSyntax(name: fieldName, unlabeled: unlabeled, alternatives: alternatives, marker: marker, defaultValue: fallback, offset: offset)
         result.block = block
         result.blockOffset = blockOffset
+        try refuseClauses()
         return result
     }
 
@@ -1062,12 +1163,13 @@
 
     private mutating func type() throws -> GesSchemaTypeSyntax {
         let result = try typeAndClauses()
-        if atFieldClause("untrimmed") {
+        if try atFieldClause("untrimmed") {
             throw failure(result.kind == .text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.")
         }
-        if atFieldClause("exact") || atFieldClause("calendar") {
+        if try atFieldClause("exact") || atFieldClause("calendar") {
             throw Failure(offset: position, message: result.kind == .duration ? "'exact' or 'calendar' follows ':Duration' directly, once." : "Only a Duration is exact or calendar.", code: GesSchemaDiagnostic.invalidConstraint)
         }
+        try refuseClauses()
         return result
     }
 
@@ -1076,6 +1178,7 @@
         result.offset = position
         // `type at f` and `value of f`: a value whose type the anchor decides (specs/Schemas.md#dependent-fields).
         for (first, second, anchor) in [("type", "at", GesSchemaAnchorKind.typeAt), ("value", "of", GesSchemaAnchorKind.valueOf)] where atWords(first, second) {
+            if inExtension { throw refusedClause(first + " " + second) }
             result.kind = .dependent
             result.anchor = anchor
             (result.anchorName, result.anchorOffset) = try anchorName(first, second)
@@ -1087,6 +1190,7 @@
             if position < bytes.count && bytes[position] == 40 { (result.projection, result.projectionOffset) = try handleProjection() }
             result.versioned = consume(126)
             skipSpaces()
+            try refuseClauses()
             // `in :P [when t (#a, ...)]`: the entry the handle names passes the rule of a filtered projection; `in :P` belongs to
             // the type and stays on its line.
             if atWord("in") {
@@ -1123,6 +1227,7 @@
             skipSpaces()
             // A polygon lies in the plane z = 0, so it has a count and only the axes x and y; a disc lies there too and has a radius.
             if kind == .poly { try maximum(&result) }
+            if inExtension && position < bytes.count && bytes[position] == 123 { throw refusedClause("{") }
             if consume(123) {
                 var axes: [GesSchemaAxisSyntax] = []
                 skipSeparators()
@@ -1159,7 +1264,7 @@
             } else {
                 try maximum(&result)
                 // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
-                if atFieldClause("name", "in") {
+                if try atFieldClause("name", "in") {
                     _ = word()
                     result.anchor = .name
                     (result.anchorName, result.anchorOffset) = try anchorName("name", "in")
@@ -1173,7 +1278,7 @@
         case .text:
             result.kind = .text
             try maximum(&result)
-            result.untrimmed = atFieldClause("untrimmed")
+            result.untrimmed = try atFieldClause("untrimmed")
             if result.untrimmed {
                 _ = word()
                 skipSpaces()
@@ -1195,10 +1300,10 @@
                 typeNesting -= 1
                 skipSpaces()
                 // `exactly n` fixes the length where `max n` bounds it (specs/Schemas.md#fixed-lists).
-                result.exact = atFieldClause("exactly")
+                result.exact = try atFieldClause("exactly")
                 try maximum(&result, result.exact ? "exactly" : "max")
                 try depth(&result)
-                if atFieldClause("covering") {
+                if try atFieldClause("covering") {
                     result.anchor = .covering
                     (result.anchorName, result.anchorOffset) = try anchorName("covering", nil)
                     try coveredList(&result)
@@ -1244,6 +1349,7 @@
         case .message: result.kind = .message
         case .handler:
             result.kind = .handler
+            try refuseClauses()
             if atWord("in") {
                 result.anchor = .handler
                 (result.anchorName, result.anchorOffset) = try anchorName("in", nil)
@@ -1265,12 +1371,12 @@
     /// (specs/Schemas.md#date-and-time); a bound that is no text is the set's error.
     private mutating func readTemporal(_ kind: GesSchemaTypeKind, _ result: inout GesSchemaTypeSyntax) throws {
         result.kind = kind
-        if kind == .duration && (atFieldClause("exact") || atFieldClause("calendar")) {
+        if try kind == .duration && (atFieldClause("exact") || atFieldClause("calendar")) {
             result.durationForm = word() == "exact" ? .exact : .calendar
             skipSpaces()
         }
         try refuseNumberClauses()
-        if atFieldClause("between") {
+        if try atFieldClause("between") {
             _ = word()
             skipSpaces()
             result.constraints.lower = try temporalBound()
@@ -1284,7 +1390,8 @@
     }
 
     private mutating func refuseNumberClauses() throws {
-        for written in ["integer", "wrapping", "step", "delta"] where atFieldClause(written) {
+        for written in ["integer", "wrapping", "step", "delta"] {
+            if try !atFieldClause(written) { continue }
             throw Failure(offset: position, message: "A date and time type takes only a range: between 'from' and 'to'.", code: GesSchemaDiagnostic.invalidConstraint)
         }
     }
@@ -1328,7 +1435,7 @@
     // `name in f [or first] [when t (#a, ...)]` or `argument of f`.
     private mutating func textAnchor(_ type: inout GesSchemaTypeSyntax) throws {
         let anchor: GesSchemaAnchorKind =
-            atFieldClause("path", "in") ? .path : atFieldClause("name", "in") ? .name : atFieldClause("argument", "of") ? .argument : .none
+            try atFieldClause("path", "in") ? .path : atFieldClause("name", "in") ? .name : atFieldClause("argument", "of") ? .argument : .none
         if anchor == .none { return }
         let first = word()
         type.anchor = anchor
@@ -1338,7 +1445,7 @@
             try conditions(&type)
         }
         if anchor != .path { return }
-        if atFieldClause("with", "roots") {
+        if try atFieldClause("with", "roots") {
             _ = word()
             skipSpaces()
             try expectWord("roots")
@@ -1349,7 +1456,7 @@
                 skipSpaces()
             } while consume(44)
         }
-        if atFieldClause("relative") {
+        if try atFieldClause("relative") {
             _ = word()
             skipSpaces()
             type.relative = true
@@ -1366,18 +1473,18 @@
         }
         // `or t (#a: :A, ...)` after `relative to enclosing g`: an enclosing record whose Tag t holds a listed tag starts the
         // path at the listed type.
-        if !type.enclosing.isEmpty && atFieldClause("or") { try tagStarts(&type) }
+        if try !type.enclosing.isEmpty && atFieldClause("or") { try tagStarts(&type) }
     }
 
     // `or first` and `when t (#a, #b)` after an anchor: a value left out stands for the first name, and the Tag field t of the own
     // record with the tags that make the anchor apply.
     private mutating func conditions(_ type: inout GesSchemaTypeSyntax) throws {
-        type.orFirst = orFirst()
+        type.orFirst = try orFirst()
         try when(&type)
     }
 
-    private mutating func orFirst() -> Bool {
-        if !atFieldClause("or", "first") { return false }
+    private mutating func orFirst() throws -> Bool {
+        if try !atFieldClause("or", "first") { return false }
         _ = word()
         skipSpaces()
         _ = word()
@@ -1417,14 +1524,14 @@
             try expect(41)
             skipSpaces()
         }
-        type.orFirst = orFirst()
-        if atFieldClause("unless") { (list.unless, list.unlessOffset) = try anchorName("unless", nil) }
+        type.orFirst = try orFirst()
+        if try atFieldClause("unless") { (list.unless, list.unlessOffset) = try anchorName("unless", nil) }
         type.entryList = list
         try when(&type)
     }
 
     private mutating func when(_ type: inout GesSchemaTypeSyntax) throws {
-        if !atFieldClause("when") { return }
+        if try !atFieldClause("when") { return }
         (type.when, type.whenOffset) = try anchorName("when", nil)
         try expect(40)
         repeat {
@@ -1525,7 +1632,7 @@
 
     /// A whole number, or the name of a let that holds one.
     private mutating func maximum(_ type: inout GesSchemaTypeSyntax, _ keyword: String = "max") throws {
-        if !atFieldClause(keyword) { return }
+        if try !atFieldClause(keyword) { return }
         _ = word()
         skipSpaces()
         if position < bytes.count && GesNames.lower(bytes[position]) {
@@ -1565,7 +1672,7 @@
 
     /// The depth of a recursive List: a whole number from 1 to 999.
     private mutating func depth(_ type: inout GesSchemaTypeSyntax) throws {
-        if !atFieldClause("depth") { return }
+        if try !atFieldClause("depth") { return }
         type.depthOffset = position
         _ = word()
         skipSpaces()
@@ -1590,12 +1697,12 @@
 
     private mutating func constraints() throws -> GesSchemaConstraintsSyntax {
         var result = GesSchemaConstraintsSyntax()
-        if atFieldClause("integer") {
+        if try atFieldClause("integer") {
             _ = word()
             result.integer = true
             skipSpaces()
         }
-        if atFieldClause("wrapping") || atFieldClause("between") {
+        if try atFieldClause("wrapping") || atFieldClause("between") {
             if atWord("wrapping") {
                 _ = word()
                 result.wrapping = true
@@ -1610,13 +1717,13 @@
             result.upper = try value()
             skipSpaces()
         }
-        if atFieldClause("step") {
+        if try atFieldClause("step") {
             _ = word()
             skipSpaces()
             result.step = try value()
             skipSpaces()
         }
-        if atFieldClause("delta") {
+        if try atFieldClause("delta") {
             _ = word()
             skipSpaces()
             try expectWord("within")

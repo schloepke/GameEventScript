@@ -1023,6 +1023,7 @@ GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, 
 | source | `readonly struct GesSchemaSource(string name, string text)` | `struct GesSchemaSource` with `init(name:text:)` |
 | schema set | `sealed class GesSchemaSet` with `static Parse(params GesSchemaSource[])`, `static Parse(string)` | `final class GesSchemaSet` with `init(sources:) throws`, `init(parsing:) throws` |
 | declarations | `Schemas`, `Schema(name)` (a name written `Name`, `:Name` or `Name()`, [roots](Schemas.md#declarations)) | `schemas`, `schema(_:)` |
+| extensions *(Since: Unreleased)* | `Extensions`, a list of `sealed class GesExtensionDeclaration` with `Namespace`, `Name`, `IsPredicate`, `Arguments` (`GesSchemaFieldInfo`), `Result` (`GesSchemaType`), `IsResultOptional`, `Reference` (`GesExtensionReference`), what the [`extension` blocks](Schemas.md#extensions) declare | `extensions`, an array of `final class GesExtensionDeclaration` with `namespace`, `name`, `isPredicate`, `arguments`, `result`, `isResultOptional`, `reference` |
 | document check by header | `CheckDocument(text, parameters)` | `checkDocument(_:parameters:)` |
 | document read as a model reads it | `sealed class GesSchemaDocument` with `static Read(schemas, text, params expected)`, `Schema`, `Value`, `Locate(GesWireException)` and the constant `SchemaMismatch` | `struct GesSchemaDocument` with `init(_:schemas:expected:) throws(GesDocumentError)`, `schema`, `value`, `error(for:)` and the constant `schemaMismatch` |
 | document printed as a model prints it | `static string GesSchemaDocument.Print(schemas, record, GesDocumentFormat? format = null)` | `static func GesSchemaDocument.text(_:schemas:format:) throws(GesApiError) -> String` |
@@ -1609,7 +1610,8 @@ neither caller-owned input nor a returned collection view may change them.
 Collection adapters must not expose mutable backing storage, and label
 enumeration must remain consistent with SignatureId for the reference lifetime.
 **Since: Unreleased:** `extensionName` is the whole namespace, which may have
-several segments, as in `navigation.core`; `functionName` is one segment.
+several segments, as in `navigation.core`; `functionName` is one segment. In
+Swift the reference is `Sendable`.
 
 `ExtensionRegistry.Resolve(reference) -> Optional<ExtensionFunction>` is called
 during Host.Load, not for each invocation. Absence causes a stable link failure.

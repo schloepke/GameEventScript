@@ -41,6 +41,20 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
 
+    def test_extensions_and_formatted_texts_are_compared(self):
+        case = self.cases['extension-model']
+        listed = case.expected['schema']['extensions']
+        self.assertTrue(prepare(case)['extensions'])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'extensions': listed}})[0])
+        for wrong in (None, listed[:-1], [*listed, listed[0]], [listed[1], listed[0], *listed[2:]], [{**listed[0], 'name': 'other'}, *listed[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'extensions': wrong}})[0])
+        case = self.cases['extension-format']
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'formatted': ['']}})[0])
+        # A flag without its result, a result without its flag, and a flag other than true are no valid case.
+        for changes in ({'extensions': True}, {'format': 1}, {'format': False}):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('extension-format', **changes))
+
     def test_ids_are_compared_one_by_one(self):
         source = 'schema :S as { n: :Number }\nhandle @P of :S with id :List(:Text max 3) max 2\n'
         case = self.case('handle-id-message')

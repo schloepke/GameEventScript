@@ -279,6 +279,18 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(['9'], query['column'])
         self.assertIn('&lt;bad&gt;', result)
 
+    def test_schema_extension_blocks_scope_like_the_highlighter(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
+        text = 'extension :chart.sea {\n  function find(_ key: near: :Text) -> :List(:Boat) optional\n  predicate max(function: @Dock)\n}\nschema :A as { extension: :Text max 8, function: :Boolean }\n'
+        tokens = [(token, scope.removesuffix('.gameeventscript.schema')) for token, scope in tokenize(grammar, text)]
+        for expected in (('extension', 'keyword.other'), (':chart.sea', 'support.function.extension'), ('function', 'keyword.other'), ('find', 'entity.name.function'),
+                         ('key', 'variable.parameter'), ('near', 'variable.parameter'), ('optional', 'keyword.other'), ('predicate', 'keyword.other'),
+                         ('max', 'entity.name.function'), ('function', 'variable.parameter'), ('max', 'keyword.other')):
+            self.assertIn(expected, tokens)
+        # Outside a block the words are ordinary field names.
+        self.assertEqual(1, tokens.count(('extension', 'keyword.other')))
+        self.assertEqual(1, tokens.count(('function', 'keyword.other')))
+
     @unittest.skipUnless(shutil.which('bat') or shutil.which('batcat'), 'bat not installed; adapter checks still run')
     def test_bat_loads_all_grammars_and_highlights_embedded_source(self):
         bat = shutil.which('bat') or shutil.which('batcat')

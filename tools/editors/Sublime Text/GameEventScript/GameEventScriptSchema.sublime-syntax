@@ -15,6 +15,8 @@
     -
       "include": "strings"
     -
+      "include": "extensions"
+    -
       "include": "names"
     -
       "include": "types"
@@ -30,6 +32,45 @@
       "include": "messages"
     -
       "include": "punctuation"
+  "extensions":
+    -
+      "match": "\\b(extension)[ \\t]*(:[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)(?![A-Za-z0-9.])(?![ \\t]*:)"
+      "push":
+        -
+          "match": "\\}"
+          "pop": true
+          "captures":
+            0: "punctuation.separator.gameeventscript.schema"
+        -
+          "include": "comments"
+        -
+          "match": "\\b(function|predicate)[ \\t]+([a-z][A-Za-z0-9]*)(?=[ \\t]*\\()"
+          "captures":
+            1: "keyword.other.gameeventscript.schema"
+            2: "entity.name.function.gameeventscript.schema"
+        -
+          "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)"
+          "scope": "variable.parameter.gameeventscript.schema"
+        -
+          "match": "->|→"
+          "scope": "keyword.operator.arrow.gameeventscript.schema"
+        -
+          "include": "strings"
+        -
+          "include": "types"
+        -
+          "include": "tags"
+        -
+          "include": "constants"
+        -
+          "include": "numbers"
+        -
+          "include": "keywords"
+        -
+          "include": "punctuation"
+      "captures":
+        1: "keyword.other.gameeventscript.schema"
+        2: "support.function.extension.gameeventscript.schema"
   "comments":
     -
       "match": "//.*$"

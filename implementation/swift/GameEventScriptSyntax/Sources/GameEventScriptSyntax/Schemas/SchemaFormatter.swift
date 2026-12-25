@@ -64,6 +64,10 @@
                     tags(declaration.tags, &output)
                 }
                 output += "\n"
+            case .extension:
+                output += "extension :\(declaration.name) {\n"
+                for member in declaration.extensionMembers { extensionMember(member, &output) }
+                output += "}\n"
             case .messages:
                 output += "messages \(declaration.name)"
                 if !declaration.fields.isEmpty {
@@ -185,6 +189,27 @@
     }
 
     /// A view or attached type of an `owns` route with its clauses, each part after a space.
+    /// A member stays on one line while it fits; past that each argument takes a line of its own, one level deeper.
+    private static func extensionMember(_ member: GesSchemaExtensionMemberSyntax, _ output: inout String) {
+        func line(_ open: String, _ separator: String, _ close: String) -> String {
+            var text = "  \(member.isPredicate ? "predicate" : "function") \(member.name)(\(open)"
+            for (index, argument) in member.arguments.enumerated() {
+                if index > 0 { text += separator }
+                field(argument, &text, "")
+            }
+            text += close + ")"
+            if member.isPredicate { return text }
+            text += " → "
+            union(member.result, &text, "")
+            if member.resultOptional { text += " optional" }
+            return text
+        }
+
+        var text = line("", ", ", "")
+        if text.unicodeScalars.count > lineWidth && !member.arguments.isEmpty { text = line("\n    ", ",\n    ", "\n  ") }
+        output += text + "\n"
+    }
+
     private static func ownsLine(_ line: GesSchemaOwnsLineSyntax, _ output: inout String) {
         if line.attached { output += " attached" } else if !line.handle.isEmpty || !line.projection.isEmpty { output += " as" }
         if !line.handle.isEmpty { output += " @\(line.handle)" }

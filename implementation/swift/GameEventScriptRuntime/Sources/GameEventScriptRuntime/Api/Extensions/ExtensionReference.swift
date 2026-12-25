@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Normalized extension namespace, function and ordered argument labels used during host linking.
-public struct GesExtensionReference {
+public struct GesExtensionReference: Sendable {
     /// Normalized lowercase extension namespace, whose segments are joined by dots, such as `navigation.core`.
     public let extensionName: String
     /// Normalized lowercase function name.

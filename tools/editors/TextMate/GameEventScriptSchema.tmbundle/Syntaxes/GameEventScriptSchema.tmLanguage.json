@@ -13,6 +13,9 @@
       "include": "#strings"
     },
     {
+      "include": "#extensions"
+    },
+    {
       "include": "#names"
     },
     {
@@ -38,6 +41,73 @@
     }
   ],
   "repository": {
+    "extensions": {
+      "patterns": [
+        {
+          "comment": "An extension block: declared functions and predicates, whose argument names and labels are never keywords.",
+          "begin": "\\b(extension)[ \\t]*(:[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)(?![A-Za-z0-9.])(?![ \\t]*:)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.gameeventscript.schema"
+            },
+            "2": {
+              "name": "support.function.extension.gameeventscript.schema"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.separator.gameeventscript.schema"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "match": "\\b(function|predicate)[ \\t]+([a-z][A-Za-z0-9]*)(?=[ \\t]*\\()",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "entity.name.function.gameeventscript.schema"
+                }
+              }
+            },
+            {
+              "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)",
+              "name": "variable.parameter.gameeventscript.schema"
+            },
+            {
+              "match": "->|→",
+              "name": "keyword.operator.arrow.gameeventscript.schema"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#types"
+            },
+            {
+              "include": "#tags"
+            },
+            {
+              "include": "#constants"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#keywords"
+            },
+            {
+              "include": "#punctuation"
+            }
+          ]
+        }
+      ]
+    },
     "comments": {
       "patterns": [
         {

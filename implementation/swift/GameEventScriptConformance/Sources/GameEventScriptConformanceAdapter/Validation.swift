@@ -90,7 +90,7 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "deltaDecode", "describe", "extensions", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
                             "store", "visible", "leases", "ids",
                         ]
                     )

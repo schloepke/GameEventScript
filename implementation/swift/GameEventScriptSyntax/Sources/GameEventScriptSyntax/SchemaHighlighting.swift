@@ -26,6 +26,10 @@ enum GesSchemaHighlighting {
         var names = false
         // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
         var lease = false
+        // Whether the current token stands in an `extension` block, where a word before ':' is an argument or a label and never a keyword.
+        var inExtension = false
+        // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
+        var member = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -47,6 +51,10 @@ enum GesSchemaHighlighting {
                 afterType = bytes[start..<position].elementsEqual(":Type".utf8)
                 afterDuration = bytes[start..<position].elementsEqual(":Duration".utf8)
                 continue
+            } else if inExtension, previous == "extension", byte == 58, let end = namespaceEnd(bytes, position) {
+                // The namespace of an extension with its colon, as a script writes it in a call.
+                position = end
+                kind = .builtin
             } else if byte == 64 && GesNames.upper(next) {
                 // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
                 position = GesNames.handleProjectionEnd(bytes, GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1)))
@@ -83,6 +91,19 @@ enum GesSchemaHighlighting {
                 position = wordEnd(bytes, position)
                 if GesNames.upper(byte) { position = GesNames.upperNameEnd(bytes, position) }
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
+                if member || inExtension && followedByColon(bytes, position) {
+                    spans.add(start, position, member ? .function : .identifier)
+                    member = false
+                    previous = ""
+                    afterHandler = false
+                    afterType = false
+                    afterDuration = false
+                    continue
+                }
+                // `extension` is a keyword only before a namespace that is no label, `function` and `predicate` before a name and `(`.
+                let opens: Bool = word == "extension" && extensionFollows(bytes, position)
+                if opens { inExtension = true }
+                member = inExtension && (word == "function" || word == "predicate") && memberFollows(bytes, position)
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
@@ -123,6 +144,8 @@ enum GesSchemaHighlighting {
                     || durationForm
                     || block
                     || visibility
+                    || opens
+                    || member
                     || removal
                     || first
                     || leases
@@ -143,6 +166,7 @@ enum GesSchemaHighlighting {
             } else {
                 position += 1
                 while position < bytes.count && bytes[position] & 0xC0 == 0x80 { position += 1 }
+                if byte == 125 { inExtension = false }
             }
             if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) {
                 previous = ""
@@ -191,6 +215,32 @@ enum GesSchemaHighlighting {
         var at = position
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
         return at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
+    }
+
+    // The end of an extension's namespace `:a.b` that starts at `position`, or nil where none does.
+    private static func namespaceEnd(_ bytes: [UInt8], _ position: Int) -> Int? {
+        if position + 1 >= bytes.count || bytes[position] != 58 || !GesNames.lower(bytes[position + 1]) { return nil }
+        var end = wordEnd(bytes, position + 1)
+        while end + 1 < bytes.count && bytes[end] == 46 && GesNames.lower(bytes[end + 1]) { end = wordEnd(bytes, end + 1) }
+        return end
+    }
+
+    // Whether a namespace follows, after optional spaces, the word that ends at `position`; a field's label has a colon of its own.
+    private static func extensionFollows(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        guard let end = namespaceEnd(bytes, at) else { return false }
+        return !followedByColon(bytes, end)
+    }
+
+    // Whether the name of a member and its `(` follow, after spaces, the word that ends at `position`.
+    private static func memberFollows(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        if at == position || at == bytes.count || !GesNames.lower(bytes[at]) { return false }
+        at = wordEnd(bytes, at)
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at < bytes.count && bytes[at] == 40
     }
 
     // Whether a handle type `@Name` follows, after optional spaces, the word that ends at `position`.

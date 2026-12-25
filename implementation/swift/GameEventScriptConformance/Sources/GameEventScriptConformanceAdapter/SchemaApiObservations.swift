@@ -3,6 +3,7 @@
 
 import Foundation
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Reads schema sources and binds them, then encodes, decodes and checks documents as a case requests.
 enum SchemaApiObservations {
@@ -20,6 +21,8 @@ enum SchemaApiObservations {
         do {
             let sources = (input["sources"]?.arrayValue ?? []).enumerated().map { GesSchemaSource(name: "schema\($0.offset).gess", text: $0.element.stringValue ?? "") }
             let set = try GesSchemaSet(sources: sources)
+            if input["extensions"]?.boolValue == true { result["extensions"] = set.extensions.map(describe) }
+            if input["format"]?.boolValue == true { result["formatted"] = sources.map { GesSchemaFormatter.print(GesSchemaSourceReader.read($0.text)) } }
             let parameters = GesSchemaParameters()
             for parameter in input["parameters"]?.arrayValue ?? [] {
                 let name = parameter["name"]?.stringValue ?? ""
@@ -119,17 +122,7 @@ enum SchemaApiObservations {
                 return entry
             }
         }
-        if !schema.fields.isEmpty {
-            result["fields"] = schema.fields.map { field -> [String: Any] in
-                var entry: [String: Any] = ["name": field.name, "alternatives": field.alternatives.map(describe)]
-                if field.isUnlabeled { entry["unlabeled"] = true }
-                if field.isOptional { entry["optional"] = true }
-                if field.isKey { entry["key"] = true }
-                if field.block != .none { entry["block"] = field.block.rawValue }
-                if let fallback = field.defaultValue { entry["default"] = describeDefault(fallback) }
-                return entry
-            }
-        }
+        if !schema.fields.isEmpty { result["fields"] = schema.fields.map(describe) }
         if !schema.computedFields.isEmpty {
             result["computed"] = schema.computedFields.map { field -> [String: Any] in
                 var entry: [String: Any] = ["name": field.name, "kind": field.kind.rawValue]
@@ -151,6 +144,26 @@ enum SchemaApiObservations {
         }
         if !schema.tags.isEmpty { result["tags"] = schema.tags }
         if !schema.members.isEmpty { result["members"] = schema.members.map(\.name) }
+        return result
+    }
+
+    private static func describe(_ field: GesSchemaFieldInfo) -> [String: Any] {
+        var entry: [String: Any] = ["name": field.name, "alternatives": field.alternatives.map(describe)]
+        if field.isUnlabeled { entry["unlabeled"] = true }
+        if field.isOptional { entry["optional"] = true }
+        if field.isKey { entry["key"] = true }
+        if field.block != .none { entry["block"] = field.block.rawValue }
+        if let fallback = field.defaultValue { entry["default"] = describeDefault(fallback) }
+        return entry
+    }
+
+    private static func describe(_ declared: GesExtensionDeclaration) -> [String: Any] {
+        var result: [String: Any] = [
+            "namespace": declared.namespace, "name": declared.name, "signature": declared.reference.signatureID, "result": declared.result.map(describe),
+        ]
+        if declared.isPredicate { result["predicate"] = true }
+        if declared.isResultOptional { result["optional"] = true }
+        if !declared.arguments.isEmpty { result["arguments"] = declared.arguments.map(describe) }
         return result
     }
 

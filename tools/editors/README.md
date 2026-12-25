@@ -147,7 +147,8 @@ the surrounding expression; `ges check` performs validation.
 All three editors provide the same Tab-triggered snippets: `ges-on`, `ges-iflet`,
 `ges-fold`, `ges-reduce`, `ges-after`, `ges-handle`, `ges-transaction` and
 `ges-change-request` for `.ges`, and `gess-block-body`, `gess-block-value`,
-`gess-block-word` and `gess-trim-text` for `.gess`. Tab moves between placeholders.
+`gess-block-word`, `gess-extension`, `gess-function`, `gess-predicate` and
+`gess-trim-text` for `.gess`. Tab moves between placeholders.
 
 ## Repository sources
 

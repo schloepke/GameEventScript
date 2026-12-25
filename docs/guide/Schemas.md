@@ -1169,6 +1169,41 @@ See [Projections](../../specs/Schemas.md#projections),
 [Filtered projections](../../specs/Schemas.md#filtered-projections) and
 [Model stores](../../specs/Schemas.md#model-stores).
 
+## 21. Declare what extensions offer
+
+> **Since: Unreleased**
+
+A script calls functions that your game adds, such as `:navigation.bearing(from: a, to: b)`
+([Extensions](../../specs/Language.md#extensions)). An `extension` block writes down which functions there are, what they take
+and what they give, beside the types they use:
+
+```gess
+schema :Nav_Mark as { name: :Text, position: :Point(m) }
+
+extension :navigation {
+  function bearing(from: :Point(m), to: :Point(m)) → :Quantity(°) optional
+  function marks(near: :Point(m)) → :List(:Nav_Mark)
+  function log(_ text: :Text) → :Nothing
+  predicate reachable(_ target: :Point(m))
+}
+```
+
+`optional` marks a value that may be `nothing`, `_` an argument without a label, and `:Nothing` a function that gives no
+value. Limits such as `max 32` stay out; put them into a named type when they matter to a reader.
+
+The block is a description. `ges schema check` finds mistakes in it, `ges schema format` prints it, and your code reads it:
+
+```csharp
+foreach (var extension in schemas.Extensions)
+    Console.WriteLine($"{extension.Reference.SignatureId}, {extension.Arguments.Count} arguments");
+```
+
+Swift reads `schemas.extensions` in the same way. The compiler does not check a script's calls against it yet, and schema hashes and
+bytes stay the same with or without it. Code generated with values, documents or `--schemas` carries its source texts, so keep
+declarations that a client should not ship in a file of their own.
+
+See [Extensions](../../specs/Schemas.md#extensions).
+
 ## What schemas leave to you
 
 Deciding which objects a client receives belongs to your game. Transport, channels and splitting

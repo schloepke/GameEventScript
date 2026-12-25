@@ -215,6 +215,11 @@ internal static class GesSchemaFormatter
 
                     builder.Append('\n');
                     break;
+                case GesSchemaDeclarationKind.Extension:
+                    builder.Append("extension :").Append(declaration.Name).Append(" {\n");
+                    foreach (var member in declaration.ExtensionMembers) ExtensionMember(member, builder);
+                    builder.Append("}\n");
+                    break;
                 case GesSchemaDeclarationKind.Messages:
                     builder.Append("messages ").Append(declaration.Name);
                     if (declaration.Fields.Length > 0)
@@ -244,6 +249,31 @@ internal static class GesSchemaFormatter
         builder.Append(role);
         if (group != "default") builder.Append('(').Append(group).Append(')');
         builder.Append(' ');
+    }
+
+    // A member stays on one line while it fits; past that each argument takes a line of its own, one level deeper.
+    private static void ExtensionMember(GesSchemaExtensionMemberSyntax member, StringBuilder builder)
+    {
+        var line = Line("", ", ", "");
+        if (Scalars(line) > LineWidth && member.Arguments.Length > 0) line = Line("\n    ", ",\n    ", "\n  ");
+        builder.Append(line).Append('\n');
+
+        string Line(string open, string separator, string close)
+        {
+            var text = new StringBuilder(member.IsPredicate ? "  predicate " : "  function ").Append(member.Name).Append('(').Append(open);
+            for (var index = 0; index < member.Arguments.Length; index++)
+            {
+                if (index > 0) text.Append(separator);
+                Field(member.Arguments[index], text, "");
+            }
+
+            text.Append(close).Append(')');
+            if (member.IsPredicate) return text.ToString();
+            text.Append(" → ");
+            Union(member.Result, text, "");
+            if (member.ResultOptional) text.Append(" optional");
+            return text.ToString();
+        }
     }
 
     private static void With(GesSchemaWithSyntax with, StringBuilder builder)

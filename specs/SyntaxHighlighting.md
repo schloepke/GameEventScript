@@ -149,6 +149,11 @@ letters and digits, as in `self.@root`. *Since: 0.7.0 — handles, meta members,
 A `"` or `'` starts a String that ends after the same quote, where a doubled quote stays inside, or else at the end of
 its line, as in `default "17:00"`. *Since: 0.7.0 — text defaults.*
 
+An [extension block](Schemas.md#extensions) has words of its own. `extension` is Keyword before spaces and a `:` that directly starts a
+dotted path of lowercase names, unless another `:` follows that path; the path with its first `:` is Builtin, as in a
+script. From there to the next `}`, `function` and `predicate` are Keyword before spaces, a lowercase name and `(`; that name is
+Function; and a word before `:` is Identifier, also where it is a keyword elsewhere, as in `key: :Text`. *Since: Unreleased.*
+
 The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.
 Its range covers the scalar at the position, both UTF-16 units of one outside the BMP, or has length zero at the end
 of the text. Binding and generation errors need parameters or roots and are not reported.
@@ -162,7 +167,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | --- | --- | --- | --- | --- |
 | Plain | whitespace, line breaks, a BOM, unrecognized text | whitespace, other words | whitespace, line breaks, a BOM, unquoted words | whitespace, line breaks, a BOM, punctuation |
 | Keyword | keywords such as `transaction`, contextual keywords such as `between`, `from`, `first`, `resolved`, `handle`, the verbs `set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove` where they start a statement, the words of deferred sends such as `change`, `creation`, `removal`, `success`, `failure`, `conflict` and `result` after `emit on`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
-| Builtin | intrinsics, selectors, extension names such as `:namespace.name` and `:navigation.core.distance` as a whole, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | meta members such as `@root` after `.` |
+| Builtin | intrinsics, selectors, extension names such as `:namespace.name` and `:navigation.core.distance` as a whole, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | meta members such as `@root` after `.`, namespaces of `extension` blocks |
 | Identifier | variables, bindings, parameters, fields, members, argument labels, map keys | attribute names before `=` | keys, labels, handler parameters | other words starting in lowercase, such as field and parameter names |
 | Message | message and handler names | — | message names of `:Message` and `:Handler` | other words starting in uppercase |
 | Type | type names such as `:Number` and record types, handle types such as `@Target~` and `@Unit(:UnitDisplay)` | capitalized words that name no label | `:Name` of typed forms and the schema type, the `@Type` of a handle | `:Name`, `@Name` and `@Name~` |
@@ -172,7 +177,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | String | strings, including an unterminated string to the end of the document | dumper strings | quoted Text and keys, also unterminated | text defaults, an unterminated one to the end of its line |
 | Comment | `//` comments | comments, `@` addresses, region lines | `//` comments | `//` comments |
 | Symbol | punctuation, `_` | punctuation | brackets, parentheses, commas, colons | — |
-| Function | function and predicate names where declared, called or tested | — | — | — |
+| Function | function and predicate names where declared, called or tested | — | — | names of declared functions and predicates |
 | Module | the module name of a module declaration | — | — | — |
 | Label | inline-assembly labels | label definitions and references, symbolic register names | — | — |
 | Register | — | registers such as `r1` | — | — |

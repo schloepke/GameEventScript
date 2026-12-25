@@ -53,6 +53,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `:clock.now.id`, which was `parse.syntax`, names a function `id` in `clock.now` and fails to load with
   `link.missingExtension` if there is none; a field of the result is `:clock.now().id`, as before. Every namespace below `host` is reserved like `host` itself.
   Programs with such calls need this version to load; all others keep their bytes.
+  Schemas declare what a namespace offers with `extension :navigation.core { function distance(from: :Point(m), to: :Point(m)) → :Quantity(m) }`,
+  also predicates, overloads by label and `optional` results (specs/Schemas.md#extensions). `ges schema check` and `format`, the
+  highlighters and the editor bundles know the block, and `GesSchemaSet.Extensions` (Swift `extensions`) lists the declarations. The compiler
+  does not check calls against them, and no schema, binding or network hash changes. New error: `schema.invalidExtension`.
 - An extension namespace may be spelled like a selector word everywhere: `items[:count.words(text)]` and `[:zip.f(1)]` were
   `parse.syntax` in brackets.
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

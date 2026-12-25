@@ -26,6 +26,10 @@
 		</dict>
 		<dict>
 			<key>include</key>
+			<string>#extensions</string>
+		</dict>
+		<dict>
+			<key>include</key>
 			<string>#names</string>
 		</dict>
 		<dict>
@@ -59,6 +63,105 @@
 	</array>
 	<key>repository</key>
 	<dict>
+		<key>extensions</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>An extension block: declared functions and predicates, whose argument names and labels are never keywords.</string>
+					<key>begin</key>
+					<string>\b(extension)[ \t]*(:[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*)(?![A-Za-z0-9.])(?![ \t]*:)</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.gameeventscript.schema</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>support.function.extension.gameeventscript.schema</string>
+						</dict>
+					</dict>
+					<key>end</key>
+					<string>\}</string>
+					<key>endCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.separator.gameeventscript.schema</string>
+						</dict>
+					</dict>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#comments</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\b(function|predicate)[ \t]+([a-z][A-Za-z0-9]*)(?=[ \t]*\()</string>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.other.gameeventscript.schema</string>
+								</dict>
+								<key>2</key>
+								<dict>
+									<key>name</key>
+									<string>entity.name.function.gameeventscript.schema</string>
+								</dict>
+							</dict>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\b[a-z][A-Za-z0-9]*(?=[ \t]*:)</string>
+							<key>name</key>
+							<string>variable.parameter.gameeventscript.schema</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>-&gt;|→</string>
+							<key>name</key>
+							<string>keyword.operator.arrow.gameeventscript.schema</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#strings</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#types</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#tags</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#constants</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#numbers</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#keywords</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#punctuation</string>
+						</dict>
+					</array>
+				</dict>
+			</array>
+		</dict>
 		<key>comments</key>
 		<dict>
 			<key>patterns</key>

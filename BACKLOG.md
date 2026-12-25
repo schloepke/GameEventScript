@@ -51,27 +51,27 @@ here.
 
 ## Language
 
-- Declare external types and extensions in source and import them, so Programs
-  compile without a host catalog and bind only at `Host.Load`. A
-  `declaration module gamedata` contains only external declarations, for
-  example `external record :Unit as { id: :Text, mount: :Tag }` with its
-  constructor signatures and `external function :nav.shortestTurn(from:, to:)`;
-  it produces no bytecode. Scripts make them visible with `import gamedata`;
-  importing script modules with code is out of scope. Declarations become
-  strict, but binding through the host stays available so game scripts can
-  stay small; alternatively a game adds a standard import script. The Program
-  stores the used declarations and `Host.Load` checks them against the
-  registry and extensions. Decide whether `WithExternalTypeCatalog` remains as a
-  convenience, and whether the Bridges generate declaration modules. Schedule
-  after the Syntax module rework, on its source-neutral declaration set.
-  Also evaluate importing `.gess` schemas as the source of record shapes, so
-  the compiler checks field names, Tag sets and `:Flags` members (for example a
-  misspelled `#enmy`) against them. Schemas cannot declare external functions
-  and predicates; those stay in declaration modules. With imported schemas,
-  scripts also see tag sets and message sets by name: a `:TagSet` value kind
-  beside `:Type` and `:HandlerSet` would carry a tag set as an enum type
-  (`:Type(:Severity)`, `tone is :Severity`), and `m is GeneratorActions` would
-  test a message against a message set.
+- Import `.gess` schemas into scripts, so Programs compile from schemas alone,
+  without a host catalog, and bind only at `Host.Load`. Schemas are the source of
+  all declarations; there is no declaration module in script source. They already
+  declare functions and predicates in [`extension` blocks](specs/Schemas.md#extensions),
+  which nothing checks yet. Open steps:
+  - check a call's namespace, name and labels against the declarations, then the
+    types of its arguments and result;
+  - declare external types in schemas with their constructor signatures, and
+    decide whether `WithExternalTypeCatalog` remains as a convenience;
+  - use imported schemas as the source of record shapes, so the compiler checks
+    field names, Tag sets and `:Flags` members (for example a misspelled
+    `#enmy`);
+  - let `Host.Load` check the declarations a Program used against the registry
+    and extensions;
+  - compile strictly against the declarations, while binding through the host
+    stays available, so game scripts can stay small.
+  With imported schemas, scripts also see tag sets and message sets by name: a
+  `:TagSet` value kind beside `:Type` and `:HandlerSet` would carry a tag set as
+  an enum type (`:Type(:Severity)`, `tone is :Severity`), and `m is
+  GeneratorActions` would test a message against a message set. Importing script
+  modules with code is out of scope.
 - Offer a C# incremental source generator for `[GesExtension]` and `[GesType]` declarations, so that
   Unity IL2CPP builds need neither Reflection nor `link.xml` entries for annotated types, with the
   same rules as the Reflection registries and the Swift macros. Generated adapters would also lift the

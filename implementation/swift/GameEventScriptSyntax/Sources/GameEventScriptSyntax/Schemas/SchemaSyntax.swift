@@ -237,6 +237,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case handle
     case projection
     case union
+    case `extension`
 }
 
 @_spi(Syntax) public enum GesSchemaRouteClass: Sendable, Equatable {
@@ -700,6 +701,21 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var offset = 0
 }
 
+/// One `function name(...) -> result [optional]` or `predicate name(...)` of an `extension` block.
+@_spi(Syntax) public struct GesSchemaExtensionMemberSyntax: Sendable {
+    @_spi(Syntax) public var name = ""
+    @_spi(Syntax) public var isPredicate = false
+    @_spi(Syntax) public var arguments: [GesSchemaFieldSyntax] = []
+    /// The alternatives of the result, whether `optional` follows them and where they start; empty for a predicate.
+    @_spi(Syntax) public var result: [GesSchemaTypeSyntax] = []
+    @_spi(Syntax) public var resultOptional = false
+    @_spi(Syntax) public var resultOffset = 0
+    @_spi(Syntax) public var offset = 0
+
+    /// The argument labels in order, `_` for an argument without one.
+    @_spi(Syntax) public var labels: [String] { arguments.map { $0.unlabeled ? "_" : $0.name } }
+}
+
 @_spi(Syntax) public struct GesSchemaDeclarationSyntax: Sendable {
     @_spi(Syntax) public var kind = GesSchemaDeclarationKind.constant
     @_spi(Syntax) public var name = ""
@@ -723,6 +739,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The UTF-8 offset of the word `packed`.
     @_spi(Syntax) public var packedOffset = 0
     @_spi(Syntax) public var tags: [String] = []
+    /// The members of an `extension` block, whose namespace without `:` is its name.
+    @_spi(Syntax) public var extensionMembers: [GesSchemaExtensionMemberSyntax] = []
     /// The alternatives of a named type, `type :Name as :A | :B`, one or more.
     @_spi(Syntax) public var union: [GesSchemaTypeSyntax] = []
     @_spi(Syntax) public var members: [String] = []
@@ -820,6 +838,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public static let invalidRoot = "schema.invalidRoot"
     @_spi(Syntax) public static let invalidBlock = "schema.invalidBlock"
     @_spi(Syntax) public static let reservedName = "schema.reservedName"
+    @_spi(Syntax) public static let invalidExtension = "schema.invalidExtension"
 
     @_spi(Syntax) public let code: String
     /// The UTF-8 offset of the error.

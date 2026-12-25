@@ -78,9 +78,10 @@ public final class GesSchemaSet: @unchecked Sendable {
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
         var orderedHandles: [GesResolvedHandle] = []
         let unions = GesNamedUnions()
+        var extensions = GesExtensionNames()
         for file in files {
             if !isBuiltin { try file.checkReservedNames() }
-            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions)
+            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
         }
         for (name, declaration) in tagSets where declaration.kind == .union { unionNames.insert(name) }
@@ -98,6 +99,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         self.names = names
         try unions.resolveAll(declarations)
         for file in files { try file.resolve(declarations, messages) }
+        for file in files { try file.resolveExtensions(declarations) }
         var composed: Set<ObjectIdentifier> = []
         for declaration in ordered where declaration.kind == .schema {
             var path: [GesResolvedDeclaration] = []
@@ -117,6 +119,10 @@ public final class GesSchemaSet: @unchecked Sendable {
         for declaration in ordered {
             for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
         }
+        for declared in extensions.ordered {
+            for argument in declared.arguments { try declared.scope.checkBlockUnion(argument.alternatives) }
+            try declared.scope.checkBlockUnion(declared.result)
+        }
         var visited: [ObjectIdentifier: Int] = [:]
         for declaration in ordered {
             var path: [GesResolvedDeclaration] = []
@@ -135,6 +141,7 @@ public final class GesSchemaSet: @unchecked Sendable {
             declaration.schema = schema
             return schema
         }
+        self.extensions = try extensions.ordered.map(GesExtensionDeclaration.init)
         let cycles = Self.cycleLinks(ordered, orderedHandles)
         for schema in schemas { try schema.complete(cycles[ObjectIdentifier(schema.declaration)] ?? []) }
         for type in handleTypes {
@@ -342,6 +349,10 @@ public final class GesSchemaSet: @unchecked Sendable {
 
     /// The handle types, in source order.
     public private(set) var handleTypes: [GesHandleType] = []
+
+    /// The functions and predicates that the `extension` blocks of all sources declare, in source order. They are no schemas:
+    /// `schemas` does not list them, and no hash or generated code contains them.
+    public private(set) var extensions: [GesExtensionDeclaration] = []
 
     /// A handle type by its exact name, compared by Unicode scalars.
     /// - Parameter name: The handle type's name, with or without the leading `@`.
@@ -926,6 +937,7 @@ final class GesFileScope {
     private var unions = GesNamedUnions()
     private var ownHandles: [GesResolvedHandle] = []
     private var handles: [String: GesResolvedHandle] = [:]
+    var ownExtensions: [GesResolvedExtension] = []
     /// The network declarations of this source, resolved once every declaration has its public description.
     private(set) var networkSyntaxes: [GesSchemaDeclarationSyntax] = []
     /// The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
@@ -954,7 +966,7 @@ final class GesFileScope {
         return GesSourceLocation(sourceName: source.name, line: line, column: column, moduleName: "")
     }
 
-    private static func place(_ location: GesSourceLocation) -> String { "\(location.sourceName)(\(location.line ?? 0),\(location.column ?? 0))" }
+    static func place(_ location: GesSourceLocation) -> String { "\(location.sourceName)(\(location.line ?? 0),\(location.column ?? 0))" }
 
     /// Makes the shared constants of the other sources visible here; a constant of this source must not shadow one.
     func shareConstants(_ shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)]) throws {
@@ -970,7 +982,12 @@ final class GesFileScope {
     /// Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
     /// takes the name of a built-in schema or of a runtime type that generated code uses.
     func checkReservedNames() throws {
-        for declaration in syntax.declarations where declaration.kind != .constant && declaration.kind != .parameter && Self.isReservedName(declaration.name) {
+        for declaration in syntax.declarations {
+            if declaration.kind == .extension {
+                if GesHostLibrary.owns(declaration.name) { throw error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") }
+                continue
+            }
+            if declaration.kind == .constant || declaration.kind == .parameter || !Self.isReservedName(declaration.name) { continue }
             let written = declaration.kind == .handle ? "@" + declaration.name : declaration.kind == .message || declaration.kind == .messages ? declaration.name : ":" + declaration.name
             throw error(Code.reservedName, declaration.offset, "'\(written)' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.")
         }
@@ -990,7 +1007,8 @@ final class GesFileScope {
         _ handles: inout [String: GesResolvedHandle],
         _ orderedHandles: inout [GesResolvedHandle],
         _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)],
-        _ unions: GesNamedUnions
+        _ unions: GesNamedUnions,
+        _ extensions: inout GesExtensionNames
     ) throws {
         for declaration in syntax.declarations {
             switch declaration.kind {
@@ -1030,6 +1048,7 @@ final class GesFileScope {
                 handles[declaration.name] = handle
                 orderedHandles.append(handle)
                 ownHandles.append(handle)
+            case .extension: try declareExtension(declaration, &extensions)
             case .constant:
                 if let first = ownConstants[declaration.name] {
                     let firstLocation = location(first.offset)
@@ -1291,11 +1310,15 @@ final class GesFileScope {
             if declaration.kind != .schema { try resolveArgumentDefaults(declaration) }
         }
         // A declaration holds its scope, so the scope lets go of them once they are resolved; the party values of a network
-        // still name tag sets and named types, so a file that declares some keeps the names until its networks are resolved.
+        // still name tag sets and named types, so a file that declares some keeps the names until its networks are
+        // resolved, and its extensions, which are resolved next, need them too.
         own = []
-        if !networkSyntaxes.contains(where: { !$0.parties.isEmpty }) { releaseNames() }
+        if !resolvesParties && ownExtensions.isEmpty { releaseNames() }
         lets = [:]
     }
+
+    // Whether a network of the file declares party values, which still name tag sets and named types.
+    var resolvesParties: Bool { networkSyntaxes.contains { !$0.parties.isEmpty } }
 
     /// Lets go of the tag sets and named types the file's declarations resolve against.
     func releaseNames() {
@@ -1674,7 +1697,7 @@ final class GesFileScope {
         return result
     }
 
-    private func resolveField(_ field: GesSchemaFieldSyntax, _ index: Int, _ owner: GesSchemaKind, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedField {
+    func resolveField(_ field: GesSchemaFieldSyntax, _ index: Int, _ owner: GesSchemaKind, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedField {
         let alternatives = try resolveUnion(field.alternatives, all)
         if field.marker == .key {
             let first = alternatives[0]
@@ -1778,7 +1801,7 @@ final class GesFileScope {
 
     // A named union stands for its alternatives written in place, which keep its name when it stands alone. Each alternative
     // is checked against those before it as soon as it is resolved.
-    private func resolveUnion(_ alternatives: [GesSchemaTypeSyntax], _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
+    func resolveUnion(_ alternatives: [GesSchemaTypeSyntax], _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
         var result: [GesResolvedType] = []
         var labelOffsets: [Int] = []
         // A named type of one alternative is that type written in place, not a union.

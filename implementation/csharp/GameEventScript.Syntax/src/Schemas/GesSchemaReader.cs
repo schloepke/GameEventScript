@@ -30,6 +30,8 @@ internal sealed partial class GesSchemaSourceReader
     private readonly string _text;
     private int _position;
     private int _typeNesting;
+    // Whether an `extension` block is being read, whose types take no limits, anchors or field markers.
+    private bool _inExtension;
 
     private GesSchemaSourceReader(string text) => _text = text;
 
@@ -134,10 +136,10 @@ internal sealed partial class GesSchemaSourceReader
         if (wire is not null || model is not null)
         {
             if (word == "handle") throw new SyntaxFailure(offset, "A handle type takes no role; the schemas that name it reach it.", Code.InvalidHandle);
-            if (word is "constant" or "parameter" or "tags" or "type" or "network") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
             if (model is not null && word is "message") throw new SyntaxFailure(offset, "A model root is a schema or message set.", Code.InvalidRole);
         }
-        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection") && AtRoleEnd())
+        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection" or "extension") && AtRoleEnd())
             throw new SyntaxFailure(offset, $"'{word}' is no role; a root is marked wire or model.", Code.InvalidRole);
 
         var declaration = ReadDeclaration(offset, wordOffset, word);
@@ -370,9 +372,107 @@ internal sealed partial class GesSchemaSourceReader
                 return ReadHandle(offset);
             case "projection":
                 return ReadProjection(offset);
+            case "extension":
+                return ReadExtension(offset);
             default:
-                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle or projection.");
+                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection or extension.");
         }
+    }
+
+    // `extension :namespace { function name(...) -> result [optional], predicate name(...) }` with at least one member. The
+    // namespace is contiguous, as in a call; its first segment cannot be a word after which a script reads no call.
+    private GesSchemaDeclarationSyntax ReadExtension(int offset)
+    {
+        SkipSpaces();
+        var start = _position;
+        Expect(':');
+        var name = ReadName(GesText.IsCallableName, "namespace");
+        if (name is "integer" or "degree") throw new SyntaxFailure(start, $"A script cannot call a namespace that begins with '{name}'.", Code.InvalidExtension);
+        while (Consume('.')) name += "." + ReadName(GesText.IsCallableName, "namespace segment");
+        SkipTrivia();
+        Expect('{');
+        _inExtension = true;
+        var members = new List<GesSchemaExtensionMemberSyntax>();
+        SkipSeparators();
+        if (_position < _text.Length && _text[_position] == '}') throw Failure("An extension declares at least one function or predicate.");
+        while (!Consume('}'))
+        {
+            members.Add(ReadExtensionMember());
+            EndEntry('}');
+            SkipSeparators();
+        }
+
+        _inExtension = false;
+        return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Extension, Name = name, Offset = offset, ExtensionMembers = members.ToArray() };
+    }
+
+    private GesSchemaExtensionMemberSyntax ReadExtensionMember()
+    {
+        var offset = _position;
+        if (!AtWord("function") && !AtWord("predicate")) throw Failure("Expected 'function' or 'predicate'.");
+        var predicate = ReadWord() == "predicate";
+        SkipSpaces();
+        var name = ReadName(GesText.IsCallableName, predicate ? "predicate name" : "function name");
+        SkipSpaces();
+        Expect('(');
+        var arguments = new List<GesSchemaFieldSyntax>();
+        SkipTrivia();
+        while (!Consume(')'))
+        {
+            if (arguments.Count > 0)
+            {
+                Expect(',');
+                SkipTrivia();
+            }
+
+            arguments.Add(ReadField(message: true));
+            SkipTrivia();
+        }
+
+        SkipSpaces();
+        var arrow = _position;
+        var hasArrow = Consume('→') || Consume('-') && Consume('>');
+        if (predicate)
+        {
+            if (hasArrow) throw new SyntaxFailure(arrow, "A predicate names no result: it gives a Boolean or nothing.");
+            _position = arrow;
+            return new GesSchemaExtensionMemberSyntax { Name = name, IsPredicate = true, Arguments = arguments.ToArray(), Offset = offset };
+        }
+
+        if (!hasArrow) throw new SyntaxFailure(arrow, "Expected '->' and the result, ':Nothing' for a function called for its effect.");
+        SkipSpaces();
+        var resultOffset = _position;
+        var result = ReadUnion();
+        var optional = AtFieldClause("optional");
+        if (optional) ReadWord();
+        RefuseClauses();
+        return new GesSchemaExtensionMemberSyntax
+        {
+            Name = name,
+            Arguments = arguments.ToArray(),
+            Result = result,
+            ResultOptional = optional,
+            ResultOffset = resultOffset,
+            Offset = offset
+        };
+    }
+
+    // The clauses and markers of a field that say how it is encoded, written or related to its record, which nothing around
+    // an extension's value could keep (specs/Schemas.md#extensions). `integer`, `exact`, `calendar` and `optional` stay.
+    private static readonly string[] RefusedClauses = ["max", "exactly", "depth", "untrimmed", "covering", "between", "wrapping", "step", "delta", "key", "block", "default", "computed"];
+
+    private SyntaxFailure RefusedClause(string clause)
+        => new(_position, $"An extension names the kinds and units of its values; '{clause}' belongs to a field or a named type.", Code.InvalidExtension);
+
+    // Refuses a clause after a complete type or `optional` in an extension; AtFieldClause fails on each.
+    private void RefuseClauses()
+    {
+        if (!_inExtension) return;
+        foreach (var word in RefusedClauses) AtFieldClause(word);
+        AtFieldClause("path", "in");
+        AtFieldClause("name", "in");
+        AtFieldClause("argument", "of");
+        if (AtWord("in")) throw RefusedClause("in");
     }
 
     // `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]
@@ -667,7 +767,12 @@ internal sealed partial class GesSchemaSourceReader
     {
         var start = _position;
         if (!AtClause(word)) return false;
-        if ((_position == start || !ColonFollows(word.Length)) && (second is null || AtWords(word, second))) return true;
+        if ((_position == start || !ColonFollows(word.Length)) && (second is null || AtWords(word, second)))
+        {
+            if (_inExtension && word is not ("integer" or "exact" or "calendar" or "optional")) throw RefusedClause(second is null ? word : word + " " + second);
+            return true;
+        }
+
         _position = start;
         return false;
     }
@@ -1158,6 +1263,7 @@ internal sealed partial class GesSchemaSourceReader
             fallback = ReadDefault(start);
         }
 
+        RefuseClauses();
         return new GesSchemaFieldSyntax { Name = name, Unlabeled = unlabeled, Alternatives = alternatives, Marker = marker, Block = block, BlockOffset = blockOffset, Default = fallback, Offset = offset };
     }
 
@@ -1271,6 +1377,7 @@ internal sealed partial class GesSchemaSourceReader
             throw Failure(type.Kind == GesSchemaTypeKind.Text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.");
         if (AtFieldClause("exact") || AtFieldClause("calendar"))
             throw new SyntaxFailure(_position, type.Kind == GesSchemaTypeKind.Duration ? "'exact' or 'calendar' follows ':Duration' directly, once." : "Only a Duration is exact or calendar.", Code.InvalidConstraint);
+        RefuseClauses();
         return type;
     }
 
@@ -1281,6 +1388,7 @@ internal sealed partial class GesSchemaSourceReader
         foreach (var (first, second, anchor) in new[] { ("type", "at", GesSchemaAnchorKind.TypeAt), ("value", "of", GesSchemaAnchorKind.ValueOf) })
         {
             if (!AtWords(first, second)) continue;
+            if (_inExtension) throw RefusedClause(first + " " + second);
             var (anchorName, anchorOffset) = ReadAnchor(first, second);
             return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Dependent, Anchor = anchor, AnchorName = anchorName, AnchorOffset = anchorOffset, Offset = offset };
         }
@@ -1292,6 +1400,7 @@ internal sealed partial class GesSchemaSourceReader
             var projection = _position < _text.Length && _text[_position] == '(' ? ReadHandleProjection(out projectionOffset) : "";
             var versioned = Consume('~');
             SkipSpaces();
+            RefuseClauses();
             // `in :P [when t (#a, ...)]`: the entry the handle names passes the rule of a filtered projection; `in :P` belongs to
             // the type and stays on its line.
             var within = "";
@@ -1474,6 +1583,7 @@ internal sealed partial class GesSchemaSourceReader
             case GesSchemaTypeKind.Message: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Message, Offset = offset };
             case GesSchemaTypeKind.Handler:
             {
+                RefuseClauses();
                 var (set, setOffset) = AtWord("in") ? ReadAnchor("in", null) : ("", 0);
                 return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Handler, Anchor = set.Length > 0 ? GesSchemaAnchorKind.Handler : GesSchemaAnchorKind.None, AnchorName = set, AnchorOffset = setOffset, Offset = offset };
             }
@@ -1805,6 +1915,7 @@ internal sealed partial class GesSchemaSourceReader
         // A polygon lies in the plane z = 0, so it has a count and only the axes x and y; a disc lies there too and has a radius.
         var max = kind == GesSchemaTypeKind.Poly ? ReadMax() : (null, "", 0);
         GesSchemaAxisSyntax[]? axes = null;
+        if (_inExtension && _position < _text.Length && _text[_position] == '{') throw RefusedClause("{");
         if (Consume('{'))
         {
             var list = new List<GesSchemaAxisSyntax>();

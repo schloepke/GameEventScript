@@ -1316,6 +1316,11 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 `error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
+*Since: Unreleased —* extensions. `extensions: true` observes what the [extension blocks](../Schemas.md#extensions) of all sources
+declare; its expectation `extensions` lists them in order, each a mapping with its `signature` and any of `namespace`, `name`,
+`predicate`, `optional`, `arguments` and `result`, the last two as in a `description`. `format: true` prints every source in the
+recommended layout, and its expectation `formatted` lists the exact texts.
+
 *Since: 0.7.0 —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
 its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
 `restrict`) and the `lease` times (`idle` and `grace`) in microseconds.

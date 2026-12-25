@@ -26,5 +26,28 @@
       "trim text from client$0"
     ],
     "description": "Trim the client's Texts"
+  },
+  "Extension block": {
+    "prefix": "gess-extension",
+    "body": [
+      "extension :${1:namespace} {",
+      "  function ${2:name}(${3:value}: :${4:Number}) -> :${5:Number}",
+      "}$0"
+    ],
+    "description": "Extension block"
+  },
+  "Extension function": {
+    "prefix": "gess-function",
+    "body": [
+      "function ${1:name}(${2:value}: :${3:Number}) -> :${4:Number}$0"
+    ],
+    "description": "Extension function"
+  },
+  "Extension predicate": {
+    "prefix": "gess-predicate",
+    "body": [
+      "predicate ${1:name}(${2:value}: :${3:Number})$0"
+    ],
+    "description": "Extension predicate"
   }
 }

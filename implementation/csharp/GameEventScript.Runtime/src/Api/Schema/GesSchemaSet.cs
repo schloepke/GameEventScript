@@ -52,6 +52,7 @@ public sealed class GesSchemaSet
     // Handle types, always written with `@`, have a namespace of their own.
     private readonly Dictionary<string, GesResolvedHandle> _handles = new(StringComparer.Ordinal);
     private readonly List<GesResolvedHandle> _orderedHandles = [];
+    private readonly GesExtensionNames _extensions = new();
     // The named types of all sources, resolved once the set is read.
     private GesNamedUnions _namedTypes = new();
 
@@ -142,6 +143,10 @@ public sealed class GesSchemaSet
         return _handles.TryGetValue(plain, out var handle) ? handle.Public
             : throw new GesSchemaException(Code.UnknownName, "", 0, 0, $"Handle type '@{plain}' is not declared.");
     }
+
+    /// <summary>Gets the functions and predicates that the <c>extension</c> blocks of all sources declare, in source order. They are
+    /// no schemas: <see cref="Schemas"/> does not list them, and no hash or generated code contains them.</summary>
+    public GesReadOnlyArray<GesExtensionDeclaration> Extensions { get; private set; }
 
     // A handle type by its name without `@`, or null.
     internal GesResolvedHandle? FindHandle(string name) => _handles.TryGetValue(name, out var handle) ? handle : null;
@@ -315,7 +320,7 @@ public sealed class GesSchemaSet
         foreach (var file in files)
         {
             if (!Builtin) file.CheckReservedNames();
-            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions);
+            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
         }
         foreach (var (name, declaration) in tagSets)
@@ -325,6 +330,7 @@ public sealed class GesSchemaSet
         unions.ResolveAll(_declarations);
         _namedTypes = unions;
         foreach (var file in files) file.Resolve(_declarations, _messages);
+        foreach (var file in files) file.ResolveExtensions(_declarations);
         var composed = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)
             if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
@@ -345,6 +351,12 @@ public sealed class GesSchemaSet
         foreach (var declaration in _ordered)
             foreach (var field in declaration.Fields)
                 field.Scope.CheckBlockUnion(field.Alternatives);
+        foreach (var extension in _extensions.Ordered)
+        {
+            foreach (var argument in extension.Arguments) extension.Scope.CheckBlockUnion(argument.Alternatives);
+            extension.Scope.CheckBlockUnion(extension.Result);
+        }
+
         var visited = new Dictionary<GesResolvedDeclaration, int>();
         foreach (var declaration in _ordered) CheckNesting(declaration, [], visited);
         CheckComputed();
@@ -373,6 +385,7 @@ public sealed class GesSchemaSet
         }
 
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);
+        Extensions = new GesReadOnlyArray<GesExtensionDeclaration>(_extensions.Ordered.ConvertAll(extension => new GesExtensionDeclaration(extension)));
         var networks = new List<GesNetwork>();
         foreach (var file in files)
         {
@@ -1014,6 +1027,8 @@ internal sealed partial class GesFileScope
     {
         foreach (var declaration in _syntax.Declarations)
         {
+            if (declaration.Kind == GesSchemaDeclarationKind.Extension && GesHostLibrary.Owns(declaration.Name))
+                throw Error(Code.ReservedName, declaration.Offset, $"The namespace ':{declaration.Name}' belongs to GES.");
             if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter || !IsReservedName(declaration.Name)) continue;
             var written = declaration.Kind == GesSchemaDeclarationKind.Handle ? "@" + declaration.Name
                 : declaration.Kind is GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages ? declaration.Name
@@ -1033,7 +1048,8 @@ internal sealed partial class GesFileScope
         Dictionary<string, GesResolvedHandle> handles,
         List<GesResolvedHandle> orderedHandles,
         Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared,
-        GesNamedUnions unions)
+        GesNamedUnions unions,
+        GesExtensionNames extensions)
     {
         _tagSets = tagSets;
         _unions = unions;
@@ -1078,6 +1094,9 @@ internal sealed partial class GesFileScope
                     _ownHandles.Add(handle);
                     break;
                 }
+                case GesSchemaDeclarationKind.Extension:
+                    DeclareExtension(declaration, extensions);
+                    break;
                 case GesSchemaDeclarationKind.Constant:
                     if (_ownConstants.TryGetValue(declaration.Name, out var first))
                     {

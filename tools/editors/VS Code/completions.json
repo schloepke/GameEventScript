@@ -22,6 +22,9 @@
     {"name": "Block head word", "trigger": "gess-block-word", "body": "block word$0"},
     {"name": "Block positional value", "trigger": "gess-block-value", "body": "block value$0"},
     {"name": "Block body", "trigger": "gess-block-body", "body": "block body$0"},
-    {"name": "Trim the client's Texts", "trigger": "gess-trim-text", "body": "trim text from client$0"}
+    {"name": "Trim the client's Texts", "trigger": "gess-trim-text", "body": "trim text from client$0"},
+    {"name": "Extension block", "trigger": "gess-extension", "body": "extension :${1:namespace} {\n  function ${2:name}(${3:value}: :${4:Number}) -> :${5:Number}\n}$0"},
+    {"name": "Extension function", "trigger": "gess-function", "body": "function ${1:name}(${2:value}: :${3:Number}) -> :${4:Number}$0"},
+    {"name": "Extension predicate", "trigger": "gess-predicate", "body": "predicate ${1:name}(${2:value}: :${3:Number})$0"}
   ]
 }

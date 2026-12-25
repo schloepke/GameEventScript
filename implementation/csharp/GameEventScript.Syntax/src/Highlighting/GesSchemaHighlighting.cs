@@ -35,6 +35,10 @@ internal static class GesSchemaHighlighting
         var names = false;
         // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
         var lease = false;
+        // Whether the current token stands in an `extension` block, where a word before ':' is an argument or a label and never a keyword.
+        var extension = false;
+        // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
+        var member = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         while (position < text.Length)
         {
@@ -57,6 +61,12 @@ internal static class GesSchemaHighlighting
                 afterType = string.CompareOrdinal(text, start, ":Type", 0, position - start) == 0 && position - start == 5;
                 afterDuration = string.CompareOrdinal(text, start, ":Duration", 0, position - start) == 0 && position - start == 9;
                 continue;
+            }
+            else if (extension && previous == "extension" && c == ':' && NamespaceEnd(text, position) is var end and > 0)
+            {
+                // The namespace of an extension with its colon, as a script writes it in a call.
+                position = end;
+                kind = GesSyntaxKind.Builtin;
             }
             else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
             {
@@ -110,6 +120,21 @@ internal static class GesSchemaHighlighting
                 position = WordEnd(text, position);
                 if (GesText.IsAsciiUpper(c)) position = GesText.UpperNameEnd(text, position);
                 var word = text.Substring(start, position - start);
+                if (member || extension && FollowedByColon(text, position))
+                {
+                    spans.Add(start, position - start, member ? GesSyntaxKind.Function : GesSyntaxKind.Identifier);
+                    member = false;
+                    previous = "";
+                    afterHandler = false;
+                    afterType = false;
+                    afterDuration = false;
+                    continue;
+                }
+
+                // `extension` is a keyword only before a namespace that is no label, `function` and `predicate` before a name and `(`.
+                var opens = word == "extension" && ExtensionFollows(text, position);
+                extension |= opens;
+                member = extension && word is "function" or "predicate" && MemberFollows(text, position);
 
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
@@ -141,6 +166,7 @@ internal static class GesSchemaHighlighting
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
                     || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
                     || leases
+                    || opens || member
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
                 var selector = word == "all" && start > 0 && text[start - 1] == ':';
@@ -158,6 +184,7 @@ internal static class GesSchemaHighlighting
             {
                 position += char.IsHighSurrogate(c) && position + 1 < text.Length ? 2 : 1;
                 kind = GesSyntaxKind.Plain;
+                if (c == '}') extension = false;
             }
 
             if (kind != GesSyntaxKind.Plain || c is not (' ' or '\t' or '\r' or '\n'))
@@ -212,6 +239,33 @@ internal static class GesSchemaHighlighting
         var at = position;
         while (at < text.Length && text[at] is ' ' or '\t') at++;
         return at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
+    }
+
+    // The end of an extension's namespace `:a.b` that starts at `position`, or 0 where none does.
+    private static int NamespaceEnd(string text, int position)
+    {
+        if (position + 1 >= text.Length || text[position] != ':' || !GesText.IsAsciiLower(text[position + 1])) return 0;
+        var end = WordEnd(text, position + 1);
+        while (end + 1 < text.Length && text[end] == '.' && GesText.IsAsciiLower(text[end + 1])) end = WordEnd(text, end + 1);
+        return end;
+    }
+
+    // Whether a namespace follows, after optional spaces, the word that ends at `position`; a field's label has a colon of its own.
+    private static bool ExtensionFollows(string text, int position)
+    {
+        while (position < text.Length && text[position] is ' ' or '\t') position++;
+        return NamespaceEnd(text, position) is var end and > 0 && !FollowedByColon(text, end);
+    }
+
+    // Whether the name of a member and its `(` follow, after spaces, the word that ends at `position`.
+    private static bool MemberFollows(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        if (at == position || at == text.Length || !GesText.IsAsciiLower(text[at])) return false;
+        at = WordEnd(text, at);
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at < text.Length && text[at] == '(';
     }
 
     // Whether a handle type `@Name` follows, after optional spaces, the word that ends at `position`.

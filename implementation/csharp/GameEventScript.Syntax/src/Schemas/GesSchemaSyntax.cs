@@ -34,7 +34,8 @@ internal enum GesSchemaDeclarationKind : byte
     Network,
     Handle,
     Projection,
-    Union
+    Union,
+    Extension
 }
 
 internal enum GesSchemaRouteClass : byte
@@ -566,6 +567,25 @@ internal sealed class GesSchemaWithSyntax
     internal int Offset { get; init; }
 }
 
+// One `function name(...) -> result [optional]` or `predicate name(...)` of an `extension` block.
+internal sealed class GesSchemaExtensionMemberSyntax
+{
+    internal string Name { get; init; } = "";
+
+    internal bool IsPredicate { get; init; }
+
+    internal GesSchemaFieldSyntax[] Arguments { get; init; } = [];
+
+    // The alternatives of the result, whether `optional` follows them and where they start; empty for a predicate.
+    internal GesSchemaTypeSyntax[] Result { get; init; } = [];
+
+    internal bool ResultOptional { get; init; }
+
+    internal int ResultOffset { get; init; }
+
+    internal int Offset { get; init; }
+}
+
 internal sealed class GesSchemaDeclarationSyntax
 {
     internal GesSchemaDeclarationKind Kind { get; init; }
@@ -602,6 +622,9 @@ internal sealed class GesSchemaDeclarationSyntax
     internal int PackedOffset { get; set; }
 
     internal string[] Tags { get; init; } = [];
+
+    // The members of an `extension` block, whose namespace without `:` is its name.
+    internal GesSchemaExtensionMemberSyntax[] ExtensionMembers { get; init; } = [];
 
     // The alternatives of a named type, `type :Name as :A | :B`, one or more.
     internal GesSchemaTypeSyntax[] Union { get; init; } = [];
@@ -725,6 +748,7 @@ internal sealed class GesSchemaDiagnostic
     internal const string InvalidRoot = "schema.invalidRoot";
     internal const string InvalidBlock = "schema.invalidBlock";
     internal const string ReservedName = "schema.reservedName";
+    internal const string InvalidExtension = "schema.invalidExtension";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)
     {

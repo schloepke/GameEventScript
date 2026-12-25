@@ -15,7 +15,8 @@ every source alike as a fragment and highlight it alike, spans and diagnostics i
 GESA among them, join the corpus sources for this.
 
 With `--mutants N`, N seeded mutants of the GES corpus sources (deleted, duplicated or swapped words, a line break for a
-space, a truncation) join the comparison, so both ports must also reject, recover and highlight broken sources alike.
+space, a truncation) join the comparison, so both ports must also reject, recover and highlight broken sources alike. A
+quarter as many mutants of the corpus schema sources with an `extension` block join too.
 """
 
 import argparse
@@ -306,6 +307,18 @@ def add_mutants(request, template, count):
         request["cases"].append(case)
 
 
+def add_schema_mutants(request, template, texts, count):
+    """Seeded mutants of the schema sources with an `extension` block, which both ports must highlight alike."""
+    import random
+    rng = random.Random(MUTATION_SEED)
+    originals = [text for text in texts if "extension :" in text]
+    for index in range(count):
+        case = copy.deepcopy(template)
+        case["id"] = f"syntax.schema-mutant/case-{index:05d}"
+        case["sources"] = [{"name": "mutant.gess", "program": "main", "text": mutate(rng.choice(originals), rng)}]
+        request["cases"].append(case)
+
+
 def controls(sources, observed):
     # Each mutation must be detected, so a passing comparison is meaningful.
     key = next(key for key, source in sources.items() if len(observed[next(iter(observed))].get(key, [])) > 2)
@@ -366,15 +379,16 @@ def main():
         request["cases"].append(case)
     # The schema texts of the corpus and the schema fixtures take part as GES schemas, so both highlighters must agree on them.
     schemas = [case for case in read_corpus(sorted((ROOT / "conformance/suites").rglob("*.md"))) if case.kind == "schemaApi"]
-    seen = set()
+    seen = {}
     for schema in requests(schemas)["cases"]:
         texts = [text for text in schema["api"].get("sources", []) if text not in seen]
-        seen.update(texts)
+        seen.update(dict.fromkeys(texts))
         if texts:
             case = copy.deepcopy(template)
             case["id"] = schema["id"]
             case["sources"] = [{"name": "schema.gess", "program": "main", "text": text} for text in texts]
             request["cases"].append(case)
+    add_schema_mutants(request, template, seen, args.mutants // 4)
     for path in sorted((ROOT / "conformance/fixtures").rglob("*.gess")):
         case = copy.deepcopy(template)
         case["id"] = "syntax.schema-fixture/" + path.relative_to(ROOT / "conformance/fixtures").as_posix()

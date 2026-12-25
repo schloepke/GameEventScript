@@ -984,6 +984,14 @@ sealed class GameEventScript.Api.GesExtensionCall
   property GameEventScript.Api.GesRuntimeLimits RuntimeLimits { get }
   property GameEventScript.Runtime.Values.GesValue Result { get }
   property GameEventScript.Runtime.Values.GesValueArguments Arguments { get }
+sealed class GameEventScript.Api.GesExtensionDeclaration
+  property GameEventScript.Api.GesExtensionReference Reference { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaFieldInfo> Arguments { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaType> Result { get }
+  property System.Boolean IsPredicate { get }
+  property System.Boolean IsResultOptional { get }
+  property System.String Name { get }
+  property System.String Namespace { get }
 sealed class GameEventScript.Api.GesExtensionFaultException
   ctor GesExtensionFaultException(System.String code, System.String message, System.String symbol, System.Exception innerException)
 sealed class GameEventScript.Api.GesExtensionReference
@@ -1808,6 +1816,7 @@ sealed class GameEventScript.Api.GesSchemaSet
   method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExtensionDeclaration> Extensions { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> HandleTypes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetwork> Networks { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Schemas { get }

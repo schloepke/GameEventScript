@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 // Reads schema sources and binds them, then encodes, decodes and checks documents as a case requests.
 internal static class SchemaApiObservations
@@ -35,6 +36,8 @@ internal static class SchemaApiObservations
             "deltaEncode",
             "deltaDecode",
             "describe",
+            "extensions",
+            "format",
             "document",
             "readDocument",
             "network",
@@ -83,6 +86,8 @@ internal static class SchemaApiObservations
         {
             var sources = input.GetProperty("sources").EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray();
             var set = GesSchemaSet.Parse(sources);
+            if (input.GetProperty("extensions").GetBoolean()) result["extensions"] = set.Extensions.Select(Describe).ToArray();
+            if (input.GetProperty("format").GetBoolean()) result["formatted"] = sources.Select(source => GesSchemaFormatter.Print(GesSchemaSourceReader.Read(source.Text))).ToArray();
             var parameters = new GesSchemaParameters();
             foreach (var parameter in input.GetProperty("parameters").EnumerateArray())
             {
@@ -224,17 +229,7 @@ internal static class SchemaApiObservations
             return entry;
         }).ToArray();
         if (schema.Parameters.Count > 0) result["parameters"] = schema.Parameters.Select(parameter => Unit(new Dictionary<string, object?> { ["name"] = parameter.Name, ["kind"] = parameter.Kind.ToString() }, parameter.Unit)).ToArray();
-        if (schema.Fields.Count > 0) result["fields"] = schema.Fields.Select(field =>
-        {
-            var entry = new Dictionary<string, object?> { ["name"] = field.Name, ["alternatives"] = field.Alternatives.Select(Describe).ToArray() };
-            if (field.IsUnlabeled) entry["unlabeled"] = true;
-            if (field.IsOptional) entry["optional"] = true;
-            if (field.IsKey) entry["key"] = true;
-            if (field.Block != GesSchemaBlockPart.None) entry["block"] = field.Block.ToString();
-            if (field.Default is { } fallback) entry["default"] = DescribeDefault(fallback);
-
-            return entry;
-        }).ToArray();
+        if (schema.Fields.Count > 0) result["fields"] = schema.Fields.Select(Describe).ToArray();
         if (schema.ComputedFields.Count > 0) result["computed"] = schema.ComputedFields.Select(field =>
         {
             var entry = Unit(new Dictionary<string, object?> { ["name"] = field.Name, ["kind"] = field.Kind.ToString() }, field.Unit);
@@ -252,6 +247,32 @@ internal static class SchemaApiObservations
         }).ToArray();
         if (schema.Tags.Count > 0) result["tags"] = schema.Tags.ToArray();
         if (schema.Members.Count > 0) result["members"] = schema.Members.Select(member => member.Name).ToArray();
+        return result;
+    }
+
+    private static Dictionary<string, object?> Describe(GesSchemaFieldInfo field)
+    {
+        var entry = new Dictionary<string, object?> { ["name"] = field.Name, ["alternatives"] = field.Alternatives.Select(Describe).ToArray() };
+        if (field.IsUnlabeled) entry["unlabeled"] = true;
+        if (field.IsOptional) entry["optional"] = true;
+        if (field.IsKey) entry["key"] = true;
+        if (field.Block != GesSchemaBlockPart.None) entry["block"] = field.Block.ToString();
+        if (field.Default is { } fallback) entry["default"] = DescribeDefault(fallback);
+        return entry;
+    }
+
+    private static Dictionary<string, object?> Describe(GesExtensionDeclaration extension)
+    {
+        var result = new Dictionary<string, object?>
+        {
+            ["namespace"] = extension.Namespace,
+            ["name"] = extension.Name,
+            ["signature"] = extension.Reference.SignatureId,
+            ["result"] = extension.Result.Select(Describe).ToArray()
+        };
+        if (extension.IsPredicate) result["predicate"] = true;
+        if (extension.IsResultOptional) result["optional"] = true;
+        if (extension.Arguments.Count > 0) result["arguments"] = extension.Arguments.Select(Describe).ToArray();
         return result;
     }
 

@@ -1087,6 +1087,7 @@ None of these is a script fault:
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
 | `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: 0.7.0* |
 | `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: 0.7.0* |
+| `#documentLimit` | the host's [commit writer](HostRuntime.md#commit-writer) could not print a store document, because the host could not load it again ([store document limits](HostRuntime.md#store-document-limits)); *Since: Unreleased* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
 never become a transaction's reason.
@@ -1132,7 +1133,7 @@ A repeated key does nothing: the body does not run, no transaction id is taken, 
 and `let name be` binds the `@Transaction` handle of the first transaction, whose `status` stays `#pending` while that
 one waits. A repeat whose body differs from the first is still a repeat: it does nothing and reports the first result.
 A result the host decided without deciding the change, `#unreachable`, `#pendingLimit` or `#ownerLimit`, leaves the
-key free, so a retry with it runs anew, and so does `#missingRoot`, `#leased` or `#sourceFailed`, whose cause may be gone by then. A key beyond the host's [bounds](HostRuntime.md#idempotency-keys) rejects the
+key free, so a retry with it runs anew, and so does `#missingRoot`, `#leased`, `#sourceFailed` or `#documentLimit`, whose cause may be gone by then. A key beyond the host's [bounds](HostRuntime.md#idempotency-keys) rejects the
 block with `#ownerLimit`.
 
 #### Parked conflicts

@@ -4,7 +4,7 @@
 @_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
-@testable import GameEventScriptRuntime
+@testable @_spi(Network) import GameEventScriptRuntime
 
 /// The limits of store documents (specs/HostRuntime.md#store-document-limits): a print decides by cheap upper bounds whether a load
 /// of the same host takes its text, so random stores are printed with limits exactly at, one below and one above what the reader
@@ -115,20 +115,95 @@ final class StoreDocumentLimitTests: XCTestCase {
         }
     }
 
-    // A block of a word and its first value, `text "a"`, holds the most items for what separates it: three on a line of its own.
-    func testTheDensestBlocksStayWithinTheBound() throws {
-        let row = "[kind: #row, children: [" + [String](repeating: "[kind: #text, text: 'a']", count: 8).joined(separator: ", ") + "]]"
-        let host = try self.host()
-        XCTAssertTrue(try host.loadStores(":Store(@View)\na: [body: [kind: #row, children: [" + [String](repeating: row, count: 8).joined(separator: ", ") + "]]]\n").isCommitted)
-        let format = GesDocumentFormat(blocks: true)
-        let text = try host.printStores(["View"], format: format)
-        let items = Self.items(text)
-        host.storeDocumentLimits = GesDocumentLimits(maxItems: items)
-        XCTAssertEqual(try host.printStores(["View"], format: format), text)
-        for fewer in 1..<40 {
-            host.storeDocumentLimits = GesDocumentLimits(maxItems: items - fewer)
-            XCTAssertEqual(try refusal { _ = try host.printStores(["View"], format: format) }?.limit, items - fewer)
+    // Texts that hold the most items for what separates them, one for each thing the bound counts: a bound that counts it less lets
+    // such a text through one item over the limit.
+    func testTheDensestTextsStayWithinTheBound() throws {
+        for (item, width) in [("text \"a\"", 100), ("text \"a\" {}", 100), (":Vector(x: 1, y: 2, z: 0)", 10_000), ("[1]", 10_000), ("7", 10_000), ("7", 1)] {
+            let host = try self.host()
+            let blocks = item.hasPrefix("text")
+            if blocks {
+                let leaf = item.hasSuffix("}") ? "[kind: #text, text: 'a', children: []]" : "[kind: #text, text: 'a']"
+                let row = "[kind: #row, children: [" + [String](repeating: leaf, count: 8).joined(separator: ", ") + "]]"
+                let rows = [String](repeating: row, count: 8).joined(separator: ", ")
+                XCTAssertTrue(try host.loadStores(":Store(@View)\na: [body: [kind: #row, children: [" + rows + "]]]\n").isCommitted)
+            } else {
+                XCTAssertTrue(try host.loadStores(":Store(@Bag)\n1: [value: [" + [String](repeating: item, count: 64).joined(separator: ", ") + "]]\n").isCommitted)
+            }
+
+            let types = [blocks ? "View" : "Bag"]
+            let format = GesDocumentFormat(lineWidth: width, blocks: blocks)
+            let text = try host.printStores(types, format: format)
+            XCTAssertGreaterThanOrEqual(text.components(separatedBy: item).count - 1, 64, text)
+            let items = Self.items(text)
+            host.storeDocumentLimits = GesDocumentLimits(maxItems: items)
+            XCTAssertEqual(try host.printStores(types, format: format), text)
+            for fewer in 1..<40 {
+                host.storeDocumentLimits = GesDocumentLimits(maxItems: items - fewer)
+                XCTAssertEqual(try refusal { _ = try host.printStores(types, format: format) }?.limit, items - fewer, "\(item) \(width)")
+            }
         }
+    }
+
+    // The two nesting bounds at their edges: the values that take the most reader levels for their nesting, Records in the List of a
+    // field around every kind of leaf, and the shortest text for its levels, empty Lists on one line with names of one character.
+    func testTheNestingBoundsHoldAtTheirEdges() throws {
+        let hit = try GesMessageSignature(name: "Hit", parameters: ["a"])
+        let leaves: [GesValue] = [
+            .vector(x: 1, y: 2), .dice([1]), .bytes([1]), .integerRange(from: 0, to: 9, step: 2), .date(try GesDate(year: 2026, month: 1, day: 1)), .handler(hit), try .handlerSet([hit]),
+        ]
+        for leaf in leaves {
+            var value = leaf
+            for depth in 1...31 {
+                value = .record(typeName: "R", [("a", value)])
+                // The entry's Map, the List and the leaf take one level each and a Record two, so 64 levels hold 30 Records.
+                if depth < 28 { continue }
+                for width in [1, 10_000] { XCTAssertEqual(try prints(types["Bag"]!, "value", .list([value]), width), depth <= 30, "\(leaf) \(depth) \(width)") }
+            }
+
+            // A leaf takes one level: the entry's Map, 62 Lists and the leaf are 64.
+            var listed = leaf
+            for depth in 1...63 {
+                listed = .list([listed])
+                if depth >= 61 { XCTAssertEqual(try prints(types["Bag"]!, "value", listed, 10_000), depth <= 62, "\(leaf) \(depth)") }
+            }
+        }
+
+        // The 64 levels are the entry's Map and 63 Lists; one List more takes a line of at least 136 characters.
+        let thin = try GesSchemaSet(parsing: "schema :Thin as { a: :List }\nhandle @Thin of :Thin with id :Number integer between 0 and 9\n").handleTypes[0]
+        var list = GesValue.list([])
+        for depth in 2...64 {
+            list = .list([list])
+            if depth < 62 { continue }
+            for width in 120...150 { XCTAssertEqual(try prints(thin, "a", list, width), depth <= 63, "\(depth) \(width)") }
+        }
+    }
+
+    // Whether a host prints an entry with this field, which must then load again.
+    private func prints(_ type: GesHandleType, _ field: String, _ value: GesValue, _ width: Int) throws -> Bool {
+        func storing() throws -> GameEventScriptHost {
+            let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
+            _ = try host.start()
+            return host
+        }
+
+        let host = try storing()
+        let sink = Reasons()
+        let entry = try GesHandle(typeName: type.name, id: .integer(1))
+        let operation = try GesChangeOperation(verb: .set, typeName: type.name, entry: entry, path: nil, operand: .record(typeName: type.name, [(field, value)]))
+        host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: 1, operations: [operation]), sink: sink)
+        _ = try host.runToCompletion()
+        XCTAssertEqual(sink.last, GesTransactionReason.none)
+        let text: String
+        do {
+            text = try host.printStores(format: GesDocumentFormat(indentation: 0, lineWidth: width))
+        } catch let error as GesDocumentError {
+            XCTAssertEqual(error.limitName, "MaxLiteralDepth")
+            return false
+        }
+
+        XCTAssertNil(GesDocumentReader.readStore(text, maximumInputScalars: .max, maximumItems: .max).diagnostic, text)
+        XCTAssertTrue(try storing().loadStores(text).isCommitted, text)
+        return true
     }
 
     // Every nesting around the border at which the reader has to decide, for containers of one and of two reader levels.
@@ -171,7 +246,7 @@ final class StoreDocumentLimitTests: XCTestCase {
         XCTAssertEqual(host.storeDocumentLimits.maxItems, GesDocumentLimits.default.maxItems)
         XCTAssertEqual(try put(host, 1, .integer(1), .text("a")), .none)
         let (text, id, bytes) = (try host.printStores(["Bag"]), host.lastTransactionId, host.storageBytes)
-        XCTAssertEqual(try put(host, 2, .integer(1), .text(String(repeating: "b", count: 130))), .sourceFailed)
+        XCTAssertEqual(try put(host, 2, .integer(1), .text(String(repeating: "b", count: 130))), .documentLimit)
         XCTAssertEqual(try host.printStores(["Bag"]), text)
         XCTAssertEqual(host.lastTransactionId, id + 1)
         XCTAssertEqual(host.storageBytes, bytes)
@@ -189,6 +264,50 @@ final class StoreDocumentLimitTests: XCTestCase {
         }
         XCTAssertEqual(try put(host, 4, .integer(1), .text(String(repeating: "e", count: 130))), .none)
         XCTAssertTrue(try host.loadStores(try host.printStores()).isCommitted)
+    }
+
+    // Only a refused print is #documentLimit, whatever kind of transaction it ends; every other error stays #sourceFailed and a fatal
+    // one fatal, and so does what a native source throws (specs/HostRuntime.md#commit-writer).
+    func testOnlyTheLimitErrorThatLeavesTheWriterIsTheDocumentLimit() throws {
+        let writer = Writer()
+        let host = try self.host { try $0.withCommitWriter(writer) }
+        XCTAssertEqual(try put(host, 1, .integer(1), .integer(1)), .none)
+        let document = ":Store(@Bag)\n2: [name: 'two']\n"
+        let refused = GesDocumentError(code: "document.limitExceeded", line: 1, column: 1, limitName: "MaxLiteralItems", limit: 5)
+        var unread: (any Error)?
+        XCTAssertThrowsError(try GesStore.readState(types["View"]!, text: "body: [kind: #row]", limits: GesDocumentLimits(maxItems: 1))) { unread = $0 }
+        let errors: [(any Error, GesTransactionReason)] = [
+            (refused, .documentLimit),
+            (GesDocumentError(code: "document.limitExceeded", line: 1, column: 1), .sourceFailed),
+            (GesDocumentError(code: "document.duplicateKey", line: 1, column: 1), .sourceFailed),
+            (try XCTUnwrap(unread as? GesStoreError), .sourceFailed),
+            (Wrapped(cause: refused), .sourceFailed),
+        ]
+        for (error, reason) in errors {
+            writer.print = { _ in throw error }
+            let id = host.lastTransactionId
+            let bag = try host.printStores(["Bag"])
+            XCTAssertEqual(try put(host, 2, .integer(1), .integer(1)), reason)
+            let result = try host.loadStores(document)
+            XCTAssertEqual(result.transactionId, id + 2)
+            XCTAssertEqual(result.reason, reason)
+            XCTAssertFalse(result.isCommitted)
+            XCTAssertEqual(try host.printStores(["Bag"]), bag)
+        }
+
+        writer.print = { _ in throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.") }
+        XCTAssertThrowsError(try host.loadStores(document)) { XCTAssertTrue($0 is GesExtensionFaultError) }
+
+        let source = try GameEventScriptHost.makeBuilder().withHandleSource(Refusing(error: refused), for: types["Bag"]!).build()
+        _ = try source.start()
+        XCTAssertEqual(try put(source, 2, .integer(1), .integer(1)), .sourceFailed)
+        XCTAssertEqual(try source.loadStores(document).reason, .sourceFailed)
+    }
+
+    // Every reason has the tag of its name, which scripts, answers and the network share.
+    func testEveryReasonHasItsTag() throws {
+        for reason in GesTransactionReason.allCases.dropFirst() { XCTAssertEqual(reason.tagName, "\(reason)") }
+        XCTAssertTrue(GesTransactionReason.documentLimit.answersChange)
     }
 
     // The hash a pinned handle is written with makes the print longer than the text it was loaded from.
@@ -366,6 +485,23 @@ final class StoreDocumentLimitTests: XCTestCase {
         var print: ((GesStorageCommit) throws -> Void)?
 
         func write(_ commit: GesStorageCommit) throws { try print?(commit) }
+    }
+
+    private struct Wrapped: Error {
+        let cause: GesDocumentError
+    }
+
+    // An empty native source whose commit throws.
+    private final class Refusing: GesHandleSource {
+        let error: GesDocumentError
+
+        init(error: GesDocumentError) { self.error = error }
+
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setMissing() }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { [] }
+
+        func commit(_ changes: [GesHandleChange]) throws { throw error }
     }
 
     private final class Reasons: GesChangeAnswerSink {

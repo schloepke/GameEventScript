@@ -2231,6 +2231,7 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field NotFound = 19
   enum-field NotCompensable = 20
   enum-field Leased = 21
+  enum-field DocumentLimit = 22
 sealed class GameEventScript.Api.GesTypeReference
   method System.Boolean Equals(GameEventScript.Api.GesTypeReference other)
   method System.Boolean Equals(System.Object obj)

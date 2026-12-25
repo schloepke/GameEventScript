@@ -145,7 +145,7 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
     // (specs/HostRuntime.md#idempotency-keys).
     private static bool Transient(GesTransactionReason reason)
         => reason is GesTransactionReason.Unreachable or GesTransactionReason.PendingLimit or GesTransactionReason.OwnerLimit or GesTransactionReason.MissingRoot
-            or GesTransactionReason.Leased or GesTransactionReason.SourceFailed;
+            or GesTransactionReason.Leased or GesTransactionReason.SourceFailed or GesTransactionReason.DocumentLimit;
 
     private void Settled(Entry entry, GesTransactionReason reason, string? detail, int conflicts, GesLoggedIssues? issues)
     {

@@ -127,7 +127,7 @@ public sealed partial class GameEventScriptHost
     /// <exception cref="ArgumentException"><paramref name="reason"/> is undefined.</exception>
     public bool ReceiveCompensationAnswer(long transactionId, GesTransactionReason reason)
     {
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.Leased) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.DocumentLimit) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (_lateChanges is not { } late) return false;
         for (var index = 0; index < late.Count; index++)
         {

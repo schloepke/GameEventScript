@@ -1096,7 +1096,9 @@ internal sealed class GesStorage
         }
         catch (Exception exception) when (exception is not GesFatalRuntimeException)
         {
-            _reason = GesTransactionReason.SourceFailed;
+            // A print the host could not load tells itself apart, because a smaller change or a higher limit helps
+            // (specs/HostRuntime.md#store-document-limits).
+            _reason = exception is GesDocumentException { Code: GesDocumentDiagnostic.LimitExceeded, LimitName: not null } ? GesTransactionReason.DocumentLimit : GesTransactionReason.SourceFailed;
         }
         finally
         {
@@ -1495,7 +1497,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 
     // Whether an owner answers a change request with a reason; the others answer only a compensation.
     internal static bool AnswersChange(GesTransactionReason reason)
-        => reason is >= GesTransactionReason.None and <= GesTransactionReason.MissingRoot or GesTransactionReason.Leased;
+        => reason is >= GesTransactionReason.None and <= GesTransactionReason.MissingRoot or GesTransactionReason.Leased or GesTransactionReason.DocumentLimit;
 
     internal static string ReasonTag(GesTransactionReason reason) => reason switch
     {
@@ -1519,6 +1521,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.NotFound => "notFound",
         GesTransactionReason.NotCompensable => "notCompensable",
         GesTransactionReason.Leased => "leased",
+        GesTransactionReason.DocumentLimit => "documentLimit",
         _ => "notOwned",
     };
 }

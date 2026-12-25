@@ -552,7 +552,7 @@ public sealed partial class GesNetworkConnection
     // The reason of a rejection or compensation tag, such as noRight or expired.
     private static bool TryReason(string tag, out GesTransactionReason reason)
     {
-        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.Leased; candidate++)
+        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.DocumentLimit; candidate++)
         {
             if (!string.Equals(GesTransactionLog.ReasonTag(candidate), tag, StringComparison.Ordinal)) continue;
             reason = candidate;

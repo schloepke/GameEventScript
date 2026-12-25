@@ -138,7 +138,10 @@ final class GesIdempotencyKeys {
     // failure of a source or commit writer that kept nothing, may go
     // (specs/HostRuntime.md#idempotency-keys).
     private static func transient(_ reason: GesTransactionReason) -> Bool {
-        reason == .unreachable || reason == .pendingLimit || reason == .ownerLimit || reason == .missingRoot || reason == .leased || reason == .sourceFailed
+        switch reason {
+        case .unreachable, .pendingLimit, .ownerLimit, .missingRoot, .leased, .sourceFailed, .documentLimit: true
+        default: false
+        }
     }
 
     private func settled(_ entry: Entry, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, _ issues: GesLoggedIssues?) {

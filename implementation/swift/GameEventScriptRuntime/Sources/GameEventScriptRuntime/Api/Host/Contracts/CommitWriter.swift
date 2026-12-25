@@ -9,8 +9,9 @@ public protocol GesCommitWriter: AnyObject {
     /// returns, the host commits.
     ///
     /// - Parameter commit: The transaction; valid only during this invocation.
-    /// - Throws: Any error, which rejects the whole transaction with `#sourceFailed` and promises that nothing of it was
-    ///   kept; the host does not report the error. A writer that cannot tell whether it kept something throws a
+    /// - Throws: Any error, which rejects the whole transaction with `#sourceFailed`, or with `#documentLimit` when it is the
+    ///   `document.limitExceeded` of a print the host could not load, and promises that nothing of the transaction was kept;
+    ///   the host does not report the error. A writer that cannot tell whether it kept something throws a
     ///   `GesFatalRuntimeError`, after which the host must not be used any further.
     func write(_ commit: GesStorageCommit) throws
 }
@@ -113,7 +114,7 @@ public final class GesStorageCommit {
     ///   keep: an unknown type, a cache or one with a native source; ``GesApiError/invalidOperation(_:)`` when the call of the
     ///   writer has ended; ``GesDocumentError`` with `document.limitExceeded` when the host could not load the document back
     ///   because it exceeds the host's ``GameEventScriptHost/storeDocumentLimits`` or nests too deep, which leaving the writer
-    ///   rejects the transaction.
+    ///   rejects the transaction with `#documentLimit`.
     public func printStores(_ types: [String]? = nil, format: GesDocumentFormat = .init()) throws -> String {
         if !active { throw GesApiError.invalidOperation("A storage commit is valid only while its commit writer is called.") }
         return try owner.printCommitStores(types, format: format)

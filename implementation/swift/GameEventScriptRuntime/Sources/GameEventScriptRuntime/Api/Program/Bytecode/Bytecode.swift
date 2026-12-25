@@ -693,7 +693,7 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case notOwned = 5
     /// A type the block writes is read only for this host's scripts.
     case readOnly = 6
-    /// A writable native source refused the block's changes.
+    /// A writable native source or the host's `GesCommitWriter` refused the changes, or a source failed to give its entries.
     case sourceFailed = 7
     /// The block writes the types of more than one source; the host's own storage counts as one.
     case severalSources = 8
@@ -729,9 +729,12 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case notCompensable = 20
     /// Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).
     case leased = 21
+    /// The host's `GesCommitWriter` let the error of a print pass that is over the host's store document limits or nests too deep,
+    /// so the host could not have loaded the document again (specs/HostRuntime.md#store-document-limits).
+    case documentLimit = 22
 
     /// Whether an owner answers a change request with the reason; the others answer only a compensation.
-    @_spi(Network) public var answersChange: Bool { rawValue <= GesTransactionReason.missingRoot.rawValue || self == .leased }
+    @_spi(Network) public var answersChange: Bool { rawValue <= GesTransactionReason.missingRoot.rawValue || self == .leased || self == .documentLimit }
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

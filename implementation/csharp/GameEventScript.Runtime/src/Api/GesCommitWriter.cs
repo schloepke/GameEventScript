@@ -21,8 +21,9 @@ public interface IGesCommitWriter
     /// returns, the host commits.
     /// </summary>
     /// <remarks>
-    /// Throwing rejects the whole transaction with <c>#sourceFailed</c> and promises that nothing of it was kept; the host does
-    /// not report the exception. A writer that cannot tell whether it kept something throws a
+    /// Throwing rejects the whole transaction with <c>#sourceFailed</c>, or with <c>#documentLimit</c> when it is the
+    /// <c>document.limitExceeded</c> of a print the host could not load, and promises that nothing of the transaction was kept; the
+    /// host does not report the exception. A writer that cannot tell whether it kept something throws a
     /// <see cref="GesFatalRuntimeException"/>, after which the host must not be used any further.
     /// </remarks>
     /// <param name="commit">The transaction; valid only during this invocation.</param>
@@ -196,7 +197,8 @@ public sealed class GesStorageCommit
     /// <exception cref="InvalidOperationException">The call of the writer has ended.</exception>
     /// <exception cref="GesDocumentException">
     /// The host could not load the document back: it exceeds the host's <see cref="GameEventScriptHost.StoreDocumentLimits"/> or
-    /// nests too deep (<c>document.limitExceeded</c>). Leaving the writer, the exception rejects the transaction.
+    /// nests too deep (<c>document.limitExceeded</c>). Leaving the writer, the exception rejects the
+    /// transaction with <c>#documentLimit</c>.
     /// </exception>
     public string PrintStores(IReadOnlyList<string>? types = null, GesDocumentFormat? format = null)
     {

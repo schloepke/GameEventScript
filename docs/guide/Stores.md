@@ -230,7 +230,8 @@ files writes them beside their targets first and renames them last.
 
 `commit.PrintStores` never returns a document the host could not load. When a type has grown over the
 [store document limits](#load-print-and-inspect-stores), it throws; a writer that lets the error pass rejects the transaction with
-`#sourceFailed`, so what is on disk stays loadable. Name the types of each file and give a type that grows a file of its own:
+`#documentLimit`, so what is on disk stays loadable and a script can tell the player that the save is full. Name the types of
+each file and give a type that grows a file of its own:
 without names the document also holds the internal stores, whose growth can so refuse a later commit that never touched them.
 
 One block writes the types of one source only: the host's own storage, internal stores included, counts as one source,

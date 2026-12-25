@@ -1918,7 +1918,7 @@ byte:
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
 | `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block, bit `2` for a key); with bit `2` the key, a kind byte (`0` Text, `1` Number) and a varint length followed by the UTF-8 bytes of a Text of 1 to 128 bytes or the 8 bytes Little Endian of an Int64; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the [path](HostRuntime.md#change-paths) text (empty for the whole entry), the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
-| `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict`; varint number of [issues](HostRuntime.md#answer-issues), 0 when applied; per issue the varint operation position and its detail tag without `#`, empty for none |
+| `6` change answer | owner | varint transaction id; the [reason tag](Language.md#transactions) without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict`; varint number of [issues](HostRuntime.md#answer-issues), 0 when applied; per issue the varint operation position and its detail tag without `#`, empty for none |
 | `7` compensation | receiver | varint transaction id of the request to compensate, at least 1 |
 | `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
 | `9` subscribe | receiver | varint subscription number, above every earlier one of the direction; the target byte (`0` store, `1` root, `2` entry); for a root the identity of the root, written as a partless identity, for an entry its identity |
@@ -1940,7 +1940,9 @@ does not fit the verb, an operand that is no value, a
 transaction id of 0 or no operation closes the owner with `network.malformed`; so does an answer with an unknown reason,
 a transaction id of 0, a detail that is no tag name or comes with an application, or issues that come with an
 application, name an operation above 2³¹−1, do not name their operations in strictly ascending order or have a detail
-that is no tag name at the receiver. The receiver does not know the request's operations; its host leaves out an issue
+that is no tag name at the receiver. A receiver knows the reasons of its own version: one of 0.7.0 closes at
+`documentLimit` (*Since: Unreleased*), so the sides are updated together. The receiver does not know the request's operations;
+its host leaves out an issue
 for an operation the request did not have. A compensation with
 a transaction id of 0 or bytes left over closes the owner with `network.malformed`, and a compensation answer with a
 transaction id of 0, a reason no compensation answers with or bytes left over closes the receiver. A change request or

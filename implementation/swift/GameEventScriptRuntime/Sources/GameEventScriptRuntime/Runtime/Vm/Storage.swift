@@ -981,6 +981,10 @@ final class GesStorage {
             try writer!.write(commit)
         } catch let fault as any GesFatalRuntimeError {
             throw fault
+        } catch let refusal as GesDocumentError where refusal.code == GesDocumentDiagnostic.limitExceeded && refusal.limitName != nil {
+            // A print the host could not load tells itself apart, because a smaller change or a higher limit helps
+            // (specs/HostRuntime.md#store-document-limits).
+            reason = .documentLimit
         } catch {
             reason = .sourceFailed
         }
@@ -1307,6 +1311,7 @@ final class GesTransactionLog: GesHandleResolver {
         case .notFound: "notFound"
         case .notCompensable: "notCompensable"
         case .leased: "leased"
+        case .documentLimit: "documentLimit"
         default: "notOwned"
         }
     }

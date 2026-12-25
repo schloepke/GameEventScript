@@ -208,7 +208,7 @@ public enum GesTransactionReason : ushort
     NotOwned = 5,
     /// <summary>A type the block writes is read only for this host's scripts.</summary>
     ReadOnly = 6,
-    /// <summary>A writable native source refused the block's changes.</summary>
+    /// <summary>A writable native source or the host's <see cref="IGesCommitWriter"/> refused the changes, or a source failed to give its entries.</summary>
     SourceFailed = 7,
     /// <summary>The block writes the types of more than one source; the host's own storage counts as one.</summary>
     SeveralSources = 8,
@@ -254,6 +254,11 @@ public enum GesTransactionReason : ushort
     /// Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).
     /// </summary>
     Leased = 21,
+    /// <summary>
+    /// The host's <see cref="IGesCommitWriter"/> let the error of a print pass that is over the host's store document limits or
+    /// nests too deep, so the host could not have loaded the document again (specs/HostRuntime.md#store-document-limits).
+    /// </summary>
+    DocumentLimit = 22,
 }
 
 /// <summary>

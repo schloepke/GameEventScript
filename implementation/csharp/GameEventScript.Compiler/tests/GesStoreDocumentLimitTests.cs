@@ -4,6 +4,7 @@
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Tests.Native.Compiler;
@@ -119,23 +120,114 @@ public sealed class GesStoreDocumentLimitTests
         Assert.IsGreaterThan(5, tooDeep);
     }
 
-    // A block of a word and its first value, `text "a"`, holds the most items for what separates it: three on a line of its own.
+    // Texts that hold the most items for what separates them, one for each thing the bound counts: a bound that counts it less lets
+    // such a text through one item over the limit.
     [TestMethod]
-    public void TheDensestBlocksStayWithinTheBound()
+    [DataRow("text \"a\"", 100)]
+    [DataRow("text \"a\" {}", 100)]
+    [DataRow(":Vector(x: 1, y: 2, z: 0)", 10_000)]
+    [DataRow("[1]", 10_000)]
+    [DataRow("7", 10_000)]
+    [DataRow("7", 1)]
+    public void TheDensestTextsStayWithinTheBound(string item, int width)
     {
-        var row = "[kind: #row, children: [" + string.Join(", ", Enumerable.Repeat("[kind: #text, text: 'a']", 8)) + "]]";
         var host = Host(builder => builder);
-        Assert.IsTrue(host.LoadStores(":Store(@View)\na: [body: [kind: #row, children: [" + string.Join(", ", Enumerable.Repeat(row, 8)) + "]]]\n").IsCommitted);
-        var format = new GesDocumentFormat { Blocks = true };
-        var text = host.PrintStores(["View"], format);
+        var blocks = item.StartsWith("text", StringComparison.Ordinal);
+        if (blocks)
+        {
+            var leaf = item.EndsWith('}') ? "[kind: #text, text: 'a', children: []]" : "[kind: #text, text: 'a']";
+            var row = "[kind: #row, children: [" + string.Join(", ", Enumerable.Repeat(leaf, 8)) + "]]";
+            Assert.IsTrue(host.LoadStores(":Store(@View)\na: [body: [kind: #row, children: [" + string.Join(", ", Enumerable.Repeat(row, 8)) + "]]]\n").IsCommitted);
+        }
+        else
+        {
+            Assert.IsTrue(host.LoadStores(":Store(@Bag)\n1: [value: [" + string.Join(", ", Enumerable.Repeat(item, 64)) + "]]\n").IsCommitted);
+        }
+
+        string[] types = [blocks ? "View" : "Bag"];
+        var format = new GesDocumentFormat { Blocks = blocks, LineWidth = width };
+        var text = host.PrintStores(types, format);
+        Assert.IsGreaterThanOrEqualTo(64, text.Split(item).Length - 1, text);
         var items = Items(text);
         host.StoreDocumentLimits = new GesDocumentLimits { MaxItems = items };
-        Assert.AreEqual(text, host.PrintStores(["View"], format));
+        Assert.AreEqual(text, host.PrintStores(types, format));
         for (var fewer = 1; fewer < 40; fewer++)
         {
             host.StoreDocumentLimits = new GesDocumentLimits { MaxItems = items - fewer };
-            Assert.AreEqual(items - fewer, Assert.ThrowsExactly<GesDocumentException>(() => host.PrintStores(["View"], format)).Limit);
+            Assert.AreEqual(items - fewer, Assert.ThrowsExactly<GesDocumentException>(() => host.PrintStores(types, format)).Limit);
         }
+    }
+
+    // The two nesting bounds at their edges: the values that take the most reader levels for their nesting, Records in the List of a
+    // field around every kind of leaf, and the shortest text for its levels, empty Lists on one line with names of one character.
+    [TestMethod]
+    public void TheNestingBoundsHoldAtTheirEdges()
+    {
+        GesValue[] leaves =
+        [
+            GesValue.GesVector(1, 2), GesValue.GesDice([1]), GesValue.GesBytes([1]), GesValue.GesRange(0, 9, 2), GesValue.GesDate(new GesDate(2026, 1, 1)),
+            GesValue.GesHandler(GesMessageSignature.Create("Hit", ["a"])), GesValue.GesHandlerSet([GesMessageSignature.Create("Hit", ["a"])]),
+        ];
+        foreach (var leaf in leaves)
+        {
+            var value = leaf;
+            for (var depth = 1; depth <= 31; depth++)
+            {
+                value = GesValue.GesRecord("R", ("a", value));
+                // The entry's Map, the List and the leaf take one level each and a Record two, so 64 levels hold 30 Records.
+                if (depth >= 28) foreach (var width in new[] { 1, 10_000 }) Assert.AreEqual(depth <= 30, Prints(Bag, "value", GesValue.GesList([value]), width), $"{leaf} {depth} {width}");
+            }
+
+            // A leaf takes one level: the entry's Map, 62 Lists and the leaf are 64.
+            var listed = leaf;
+            for (var depth = 1; depth <= 63; depth++)
+            {
+                listed = GesValue.GesList([listed]);
+                if (depth >= 61) Assert.AreEqual(depth <= 62, Prints(Bag, "value", listed, 10_000), $"{leaf} {depth}");
+            }
+        }
+
+        // The 64 levels are the entry's Map and 63 Lists; one List more takes a line of at least 136 characters.
+        var thin = GesSchemaSet.Parse("schema :Thin as { a: :List }\nhandle @Thin of :Thin with id :Number integer between 0 and 9\n").HandleType("Thin");
+        var list = GesValue.GesList([]);
+        for (var depth = 2; depth <= 64; depth++)
+        {
+            list = GesValue.GesList([list]);
+            if (depth < 62) continue;
+            for (var width = 120; width <= 150; width++) Assert.AreEqual(depth <= 63, Prints(thin, "a", list, width), $"{depth} {width}");
+        }
+    }
+
+    // Whether a host prints an entry with this field, which must then load again.
+    private static bool Prints(GesHandleType type, string field, GesValue value, int width)
+    {
+        GameEventScriptHost Storing()
+        {
+            var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
+            host.Start();
+            return host;
+        }
+
+        var host = Storing();
+        var sink = new Reasons();
+        var operation = new GesChangeOperation(GesChangeVerb.Set, type.Name, GesHandle.Create(type.Name, GesValue.GesInteger(1)), null, GesValue.GesRecord(type.Name, (field, value)));
+        host.SubmitChangeRequest(new GesChangeRequest(1, 1, [operation]), sink);
+        host.RunToCompletion();
+        Assert.AreEqual("None", sink.Last);
+        string text;
+        try
+        {
+            text = host.PrintStores(null, new GesDocumentFormat { LineWidth = width, Indentation = 0 });
+        }
+        catch (GesDocumentException exception)
+        {
+            Assert.AreEqual("MaxLiteralDepth", exception.LimitName);
+            return false;
+        }
+
+        Assert.IsNull(GesDocumentReader.ReadStore(text, int.MaxValue, int.MaxValue).Diagnostic, text);
+        Assert.IsTrue(Storing().LoadStores(text).IsCommitted, text);
+        return true;
     }
 
     // Every nesting around the border at which the reader has to decide, for containers of one and of two reader levels.
@@ -191,7 +283,7 @@ public sealed class GesStoreDocumentLimitTests
         Assert.AreEqual(GesDocumentLimits.Default.MaxItems, host.StoreDocumentLimits.MaxItems);
         Assert.AreEqual("None", Put(host, 1, GesValue.GesInteger(1), GesValue.GesText("a")));
         var (text, id, bytes) = (host.PrintStores(["Bag"]), host.LastTransactionId, host.StorageBytes);
-        Assert.AreEqual("SourceFailed", Put(host, 2, GesValue.GesInteger(1), GesValue.GesText(new string('b', 130))));
+        Assert.AreEqual("DocumentLimit", Put(host, 2, GesValue.GesInteger(1), GesValue.GesText(new string('b', 130))));
         Assert.AreEqual((text, id, bytes), (host.PrintStores(["Bag"]), host.LastTransactionId - 1, host.StorageBytes));
 
         // The host goes on, and a writer may catch the error and store something else, or raise the limit and print again.
@@ -210,6 +302,56 @@ public sealed class GesStoreDocumentLimitTests
         };
         Assert.AreEqual("None", Put(host, 4, GesValue.GesInteger(1), GesValue.GesText(new string('e', 130))));
         Assert.IsTrue(host.LoadStores(host.PrintStores()).IsCommitted);
+    }
+
+    // Only a refused print is #documentLimit, whatever kind of transaction it ends; every other error stays #sourceFailed and a fatal
+    // one fatal, and so does what a native source throws (specs/HostRuntime.md#commit-writer).
+    [TestMethod]
+    public void OnlyTheLimitErrorThatLeavesTheWriterIsTheDocumentLimit()
+    {
+        var writer = new Writer();
+        var host = Host(builder => builder.WithCommitWriter(writer));
+        Assert.AreEqual("None", Put(host, 1, GesValue.GesInteger(1), GesValue.GesInteger(1)));
+        const string document = ":Store(@Bag)\n2: [name: 'two']\n";
+        var refused = new GesDocumentException("document.limitExceeded", 1, 1, "MaxLiteralItems", 5);
+        foreach (var (error, reason) in new (Exception, GesTransactionReason)[]
+                 {
+                     (refused, GesTransactionReason.DocumentLimit),
+                     (new GesDocumentException("document.limitExceeded", 1, 1), GesTransactionReason.SourceFailed),
+                     (new GesDocumentException("document.duplicateKey", 1, 1), GesTransactionReason.SourceFailed),
+                     (Assert.ThrowsExactly<GesStoreException>(() => GesStore.ReadState(View, "body: [kind: #row]", limits: new GesDocumentLimits { MaxItems = 1 })), GesTransactionReason.SourceFailed),
+                     (new InvalidOperationException("The disk is full.", refused), GesTransactionReason.SourceFailed),
+                 })
+        {
+            writer.Print = _ => throw error;
+            var (id, bag) = (host.LastTransactionId, host.PrintStores(["Bag"]));
+            Assert.AreEqual(reason.ToString(), Put(host, 2, GesValue.GesInteger(1), GesValue.GesInteger(1)));
+            var result = host.LoadStores(document);
+            Assert.AreEqual((id + 2, reason, false), (result.TransactionId, result.Reason, result.IsCommitted));
+            Assert.AreEqual(bag, host.PrintStores(["Bag"]));
+        }
+
+        writer.Print = _ => throw new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.");
+        Assert.ThrowsExactly<GesExtensionFaultException>(() => host.LoadStores(document));
+
+        var source = GameEventScriptHost.CreateBuilder().WithHandleSource(Bag, new Refusing(refused)).Build();
+        source.Start();
+        Assert.AreEqual("SourceFailed", Put(source, 2, GesValue.GesInteger(1), GesValue.GesInteger(1)));
+        Assert.AreEqual(GesTransactionReason.SourceFailed, source.LoadStores(document).Reason);
+    }
+
+    // Every reason has the tag of its name, which scripts, answers and the network share.
+    [TestMethod]
+    public void EveryReasonHasItsTag()
+    {
+        foreach (var reason in Enum.GetValues<GesTransactionReason>().Skip(1))
+        {
+            var name = reason.ToString();
+            Assert.AreEqual(char.ToLowerInvariant(name[0]) + name[1..], GesTransactionLog.ReasonTag(reason));
+            Assert.IsFalse(Host(builder => builder).ReceiveCompensationAnswer(1, reason));
+        }
+
+        Assert.IsTrue(GesTransactionLog.AnswersChange(GesTransactionReason.DocumentLimit));
     }
 
     // The hash a pinned handle is written with makes the print longer than the text it was loaded from.
@@ -388,6 +530,16 @@ public sealed class GesStoreDocumentLimitTests
         internal Action<GesStorageCommit>? Print { get; set; }
 
         public void Write(GesStorageCommit commit) => Print?.Invoke(commit);
+    }
+
+    // An empty native source whose commit throws.
+    private sealed class Refusing(Exception error) : IGesHandleSource
+    {
+        public void Resolve(GesHandleResolveCall call) => call.SetMissing();
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [];
+
+        public void Commit(IReadOnlyList<GesHandleChange> changes) => throw error;
     }
 
     private sealed class Reasons : IGesChangeAnswerSink

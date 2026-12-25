@@ -1090,17 +1090,20 @@ host without a type of `WithHandleStorage` never calls it.
   will be after the transaction, unchanged types included: exactly the text the host's [`PrintStores`](#printing-stores)
   gives once it is committed. A type the host's own storage does not keep, one with a native source included, and a name
   given twice are argument errors. A text over the host's [store document limits](#store-document-limits) is refused as there,
-  and that error rejects the transaction when it leaves the writer; a writer that catches it may print otherwise, for example
-  each type alone. Each call prints the whole types.
+  and that error rejects the transaction with `#documentLimit` when it leaves the writer; a writer that catches it may print
+  otherwise, for example each type alone. Each call prints the whole types.
 - **During the call.** `StoredState` and `StoredEntries` read the state before the transaction. The host refuses to pump,
   start, reset, load, print or snapshot its stores, whether it pumps or loads. The same holds during the `Commit` of a
   native source. The commit object and, in C#, its lists end with the call; using them afterwards is a usage error, C#
   `InvalidOperationException` and in Swift a trap, or `GesApiError.invalidOperation` from `printStores`. The handles and
   states may be kept, and so may the Swift arrays.
 - **Failure.** A writer that throws rejects the whole transaction with `#sourceFailed`, its changes of internal stores
-  included. The rejected transaction takes the next id and a log entry, the types keep their revision counters, and no
-  watcher or listener hears of it; a change request answers `#sourceFailed` and leaves its [key](#idempotency-keys) free,
-  and a compensation answers `#conflict`. The host does not report the exception; the writer does, if somebody should know.
+  included, and with `#documentLimit` when the error is a `GesDocumentException` (Swift `GesDocumentError`) with
+  `document.limitExceeded` and a limit name, as a [refused print](#store-document-limits) throws it. The host cannot tell where such an
+  error comes from, so a writer that reads other documents catches theirs. The rejected transaction takes the next id and a log
+  entry, the types keep their revision counters, and no watcher or listener hears of it; a change request answers the same
+  reason and leaves its [key](#idempotency-keys) free, a load has it in its result, and a compensation answers `#conflict`. The
+  host does not report the exception; the writer does, if somebody should know.
 - **Fatal failure.** An ordinary throw promises that nothing of the transaction was kept, so a repeat may write it
   again. A writer that cannot tell, for example because it failed between two files, throws a fatal exception (C#
   `GesFatalRuntimeException`, Swift `GesFatalRuntimeError`). It moves nothing: no entry, revision, byte count, log
@@ -1174,7 +1177,10 @@ nesting limit of 64 and the Range total are fixed and no part of them.
   the text and so on the layout options. A loaded document can print longer than it was, over the limit: the print writes the
   content hash that a [pin](Documents.md#references) may leave out, and its own layout.
 - **In a commit writer** the refused print is an ordinary error: when it leaves the writer, the transaction is rejected with
-  `#sourceFailed` and changes nothing. A host whose writer prints nothing refuses no transaction because of these limits.
+  `#documentLimit` and changes nothing, so scripts and clients can tell it from a failed write. The same change may commit once
+  the limit is raised or entries are removed. While a document stays over its limit, a transaction that makes it smaller is
+  refused too. A host whose writer prints nothing refuses no transaction because of these limits, and such an error from
+  the `Commit` of a native source is `#sourceFailed` like any other.
 - **Changing them** applies to the next load or print, each of which reads them once when it starts, and has no other effect.
   So a commit writer that changes them has the new ones in the next print, of the same commit too, while a load that called the
   writer has already read its document.
@@ -1222,8 +1228,8 @@ checked. Delivery later than the window is a matter for the embedding's validati
 the key table.
 
 The results `#unreachable`, `#pendingLimit` and `#ownerLimit` leave the key free, so a
-retry runs anew, and so do `#missingRoot`, `#leased` and `#sourceFailed`, whose cause may be gone by then
-(*Since: Unreleased* — `#sourceFailed`). The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
+retry runs anew, and so do `#missingRoot`, `#leased`, `#sourceFailed` and `#documentLimit`, whose cause may be gone by then
+(*Since: Unreleased* — `#sourceFailed`, `#documentLimit`). The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
 by default, and at most `MaxIdempotencyKeysPerParty` of one party's change requests, 256 by
 default; the host's own blocks count only against the first bound, and a nonpositive value
 disables a bound. A new key beyond a bound rejects its transaction with `#ownerLimit`,
@@ -1318,7 +1324,7 @@ key lives, a repeat takes no id and runs no check: a settled first request answe
 transaction's id, reason, detail, conflicts and issues; a first request still pending at a participant answers it with the same
 answer when it settles. A repeat with other operations is still a repeat. A repeat waiting for its first request keeps
 the place in the queue its submission took until it is answered. A first result of `#unreachable`,
-`#pendingLimit`, `#ownerLimit`, `#missingRoot`, `#leased` or `#sourceFailed` frees the key, so the next submission runs anew, and a new key beyond a bound is
+`#pendingLimit`, `#ownerLimit`, `#missingRoot`, `#leased`, `#sourceFailed` or `#documentLimit` frees the key, so the next submission runs anew, and a new key beyond a bound is
 `#ownerLimit`. The author is the host-local party the embedding or [network](Network.md#change-requests) gives the
 sender; GES authenticates no party, and a repeat across a reconnect is recognized only when the embedding gives the
 reconnected sender the same party. A request delivered after its key's window is a new request; rejecting late

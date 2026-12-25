@@ -171,7 +171,7 @@ steps:
 ## Test: a commit writer whose print is refused rejects the transaction
 
 The commit writer prints the stores as the transaction would leave them. A name that makes this document too long to load rejects
-the transaction with `#sourceFailed`: the entry and its revision stay and no listener hears of it. A shorter name
+the transaction with `#documentLimit`: the entry and its revision stay and no listener hears of it. A shorter name
 commits, and the refused one does once the limit is raised.
 
 ### Case description
@@ -237,7 +237,7 @@ steps:
     input:
       args: [{"name": "one", "value": {"type": ":Handle", "value": "@Order:1"}}, {"name": "text", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]
     local:
-      - {"name": "Out", "args": [{"name": "id", "value": {"type": ":Number.int64", "value": "2"}}, {"name": "reason", "value": {"type": ":Tag", "value": "sourceFailed"}}, {"name": "name", "value": {"type": ":Text", "value": "ab"}}]}
+      - {"name": "Out", "args": [{"name": "id", "value": {"type": ":Number.int64", "value": "2"}}, {"name": "reason", "value": {"type": ":Tag", "value": "documentLimit"}}, {"name": "name", "value": {"type": ":Text", "value": "ab"}}]}
     storeChanges: []
     commits: []
   shorter:
@@ -258,6 +258,163 @@ steps:
       - {"type": "Order", "created": [], "changed": ["@Order:1"], "removed": []}
     commits:
       - {"kind": "block", "id": 4, "author": 0, "types": ["Order"], "changes": [{"kind": "changed", "entry": "@Order:1", "state": {"type": ":Order", "entries": [{"key": "name", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}, "revision": 3}]}
+```
+
+---
+
+## Test: a refused print frees the key of requests and blocks and rejects compensations and loads
+
+Every kind of transaction whose document would be too long is rejected with `#documentLimit`, which the transaction log keeps. A
+change request answers it and leaves its key free, so a repeat runs anew and commits once the limit is raised; the next repeat gets
+that result. A keyed block does the same. A compensation that would bring back the long name answers `#conflict`, and a load
+whose own document is within the limit, but not its print, changes nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-limits-commit-kinds
+requires:
+  optional: [commit-writer]
+sources:
+  - name: store-limits-commit-kinds.ges
+    program: main
+handles:
+  schemas: ["schema :Order as { name: :Text max 64 default '' }\nhandle @Order of :Order with id :Number integer between 1 and 99 versioned by revision\n"]
+  resolvers: []
+  storage: [Order]
+  access: { Order: writable }
+  listeners: { Order: record }
+  compensationWindowMicroseconds: "1000000"
+  commitWriter: [write]
+  storeDocumentLimits: { scalars: 60 }
+stepActions:
+  request:
+    - {"submitChangeRequest": {"author": 4, "transaction": 1, "operations": [{"verb": "set", "type": "Order", "entry": "@Order:1", "path": "name", "value": "'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"}], "key": "'k'"}, "expectResult": true}
+    - {"submitChangeRequest": {"author": 4, "transaction": 2, "operations": [{"verb": "set", "type": "Order", "entry": "@Order:1", "path": "name", "value": "'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"}], "key": "'k'"}, "expectResult": true}
+  raised:
+    - setStoreDocumentLimits: { scalars: 80 }
+      expectResult: true
+    - {"submitChangeRequest": {"author": 4, "transaction": 3, "operations": [{"verb": "set", "type": "Order", "entry": "@Order:1", "path": "name", "value": "'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"}], "key": "'k'"}, "expectResult": true}
+    - {"submitChangeRequest": {"author": 4, "transaction": 4, "operations": [{"verb": "set", "type": "Order", "entry": "@Order:1", "path": "name", "value": "'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"}], "key": "'k'"}, "expectResult": true}
+  shorter:
+    - {"submitChangeRequest": {"author": 4, "transaction": 5, "operations": [{"verb": "set", "type": "Order", "entry": "@Order:1", "path": "name", "value": "'ab'"}]}, "expectResult": true}
+  undo:
+    - setStoreDocumentLimits: { scalars: 60 }
+      expectResult: true
+    - {"compensateChangeRequest": {"author": 4, "transaction": 5, "type": "Order"}, "expectResult": true}
+  load:
+    - loadStores: { document: ":Store(@Order)\n1:[name:'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']" }
+      expectResult: false
+  again:
+    - setStoreDocumentLimits: { scalars: 80 }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Check(id as :Number) {
+  let t be @Transaction(id)
+  emit Out(status: t.status, reason: t.reason)
+}
+on Keep(one as @Order, text as :Text) {
+  let t be transaction keyed by 'b' { set one.name to text }
+  emit Out(id: t.@id, reason: t.reason, name: one.name)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| request | Check | completion | |
+| raised | Check | completion | |
+| shorter | Check | completion | |
+| undo | Check | completion | |
+| load | Check | completion | |
+| block | Keep | completion | |
+| again | Keep | completion | |
+| repeat | Keep | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  request:
+    input:
+      args: [{"name": "id", "value": {"type": ":Number.int64", "value": "2"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "rejected"}}, {"name": "reason", "value": {"type": ":Tag", "value": "documentLimit"}}]}
+    storeChanges: []
+    changeAnswers:
+      - {"id": 1, "author": 4, "transaction": 1, "status": "rejected", "reason": "documentLimit"}
+      - {"id": 2, "author": 4, "transaction": 2, "status": "rejected", "reason": "documentLimit"}
+    commits: []
+  raised:
+    input:
+      args: [{"name": "id", "value": {"type": ":Number.int64", "value": "3"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "applied"}}, {"name": "reason", "value": {"type": ":Nothing"}}]}
+    storeChanges:
+      - {"type": "Order", "created": ["@Order:1"], "changed": [], "removed": []}
+    changeAnswers:
+      - {"id": 3, "author": 4, "transaction": 3, "status": "applied"}
+      - {"id": 3, "author": 4, "transaction": 4, "status": "applied"}
+    commits:
+      - {"kind": "changeRequest", "id": 3, "author": 4, "types": ["Order"], "changes": [{"kind": "created", "entry": "@Order:1", "state": {"type": ":Order", "entries": [{"key": "name", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}, "revision": 1}]}
+  shorter:
+    input:
+      args: [{"name": "id", "value": {"type": ":Number.int64", "value": "4"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "applied"}}, {"name": "reason", "value": {"type": ":Nothing"}}]}
+    storeChanges:
+      - {"type": "Order", "created": [], "changed": ["@Order:1"], "removed": []}
+    changeAnswers:
+      - {"id": 4, "author": 4, "transaction": 5, "status": "applied"}
+    commits:
+      - {"kind": "changeRequest", "id": 4, "author": 4, "types": ["Order"], "changes": [{"kind": "changed", "entry": "@Order:1", "state": {"type": ":Order", "entries": [{"key": "name", "value": {"type": ":Text", "value": "ab"}}]}, "revision": 2}]}
+  undo:
+    input:
+      args: [{"name": "id", "value": {"type": ":Number.int64", "value": "5"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "rejected"}}, {"name": "reason", "value": {"type": ":Tag", "value": "documentLimit"}}]}
+    storeChanges: []
+    compensations:
+      - {"event": "answered", "author": 4, "transaction": 5, "reason": "conflict"}
+    commits: []
+  load:
+    input:
+      args: [{"name": "id", "value": {"type": ":Number.int64", "value": "6"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "rejected"}}, {"name": "reason", "value": {"type": ":Tag", "value": "documentLimit"}}]}
+    storeChanges: []
+    commits: []
+  block:
+    input:
+      args: [{"name": "one", "value": {"type": ":Handle", "value": "@Order:1"}}, {"name": "text", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "id", "value": {"type": ":Number.int64", "value": "7"}}, {"name": "reason", "value": {"type": ":Tag", "value": "documentLimit"}}, {"name": "name", "value": {"type": ":Text", "value": "ab"}}]}
+    storeChanges: []
+    commits: []
+  again:
+    input:
+      args: [{"name": "one", "value": {"type": ":Handle", "value": "@Order:1"}}, {"name": "text", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "id", "value": {"type": ":Number.int64", "value": "8"}}, {"name": "reason", "value": {"type": ":Nothing"}}, {"name": "name", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}
+    storeChanges:
+      - {"type": "Order", "created": [], "changed": ["@Order:1"], "removed": []}
+    commits:
+      - {"kind": "block", "id": 8, "author": 0, "types": ["Order"], "changes": [{"kind": "changed", "entry": "@Order:1", "state": {"type": ":Order", "entries": [{"key": "name", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}, "revision": 3}]}
+  repeat:
+    input:
+      args: [{"name": "one", "value": {"type": ":Handle", "value": "@Order:1"}}, {"name": "text", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "id", "value": {"type": ":Number.int64", "value": "8"}}, {"name": "reason", "value": {"type": ":Nothing"}}, {"name": "name", "value": {"type": ":Text", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}
+    storeChanges: []
+    commits: []
 ```
 
 ---

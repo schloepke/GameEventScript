@@ -1385,7 +1385,7 @@ for an entry the document does not hold).
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
-`SourceFailed` (7), `SeveralSources` (8) and the [change request](#change-requests) reasons `NoRight` (9),
+`SourceFailed` (7), `SeveralSources` (8), `DocumentLimit` (22, *Since: Unreleased*) and the [change request](#change-requests) reasons `NoRight` (9),
 `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13), `PendingLimit` (14), `Conflict` (15),
 `OverwriteForbidden` (16), `MissingRoot` (17) and `Leased` (21); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
@@ -1396,7 +1396,7 @@ Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBy
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
-`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden`, `missingRoot` and `leased` of `GesTransactionReason`.
+`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden`, `missingRoot`, `leased` and `documentLimit` of `GesTransactionReason`.
 
 ### Host state cache
 

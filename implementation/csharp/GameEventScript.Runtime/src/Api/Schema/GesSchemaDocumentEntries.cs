@@ -46,7 +46,7 @@ internal sealed partial class GesSchemaDocumentCheck
         => _entryClauses.Add(new EntryClause(type, _frame!, null, "", start, Join(_path, field.Name), Join(_position, field.Name), Array.IndexOf(_frame!.Schema.Fields, field)));
 
     // Every name that does not fit the entry it is meant for, with the location of that entry.
-    internal List<(GesDocumentException Error, GesSourceLocation? Entry)> CheckEntries(string text, EntryLookup entry)
+    internal List<(GesDocumentException Error, GesSourceLocation? Entry)> CheckEntries(GesDocumentLines lines, EntryLookup entry)
     {
         var errors = new List<(GesDocumentException, GesSourceLocation?)>();
         // Errors at one position follow the fields of their record.
@@ -60,7 +60,7 @@ internal sealed partial class GesSchemaDocumentCheck
             var failures = clause.Type.Within is not null ? EntryWithin(clause, entry)
                 : clause.Type.Anchor == GesSchemaAnchorKind.Covering ? CoveringEntry(clause, entry)
                 : NameInEntry(clause, entry);
-            foreach (var (failure, origin) in failures) errors.Add((Error(text, failure), origin));
+            foreach (var (failure, origin) in failures) errors.Add((Error(lines, failure), origin));
         }
 
         return errors;

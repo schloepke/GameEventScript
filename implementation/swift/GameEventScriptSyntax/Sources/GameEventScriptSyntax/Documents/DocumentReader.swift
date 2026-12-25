@@ -43,16 +43,15 @@
 
     private static func inputLimit() -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576) }
 
-    /// Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
-    /// are checked against their state schemas, so a value that is no literal but a bare name becomes a name node and a
-    /// block a block node.
+    /// Reads a store file. A text without a `:Store` header is no store file, however long it is; reading reports no error for
+    /// it. Of a store file that is too long only the header is read, so that its types are known. Its entries are checked
+    /// against their state schemas, so a value that is no literal but a bare name becomes a name node and a block a block node.
     @_spi(Syntax) public static func readStore(_ text: String) -> GesStoreSyntax {
         let bytes = Array(text.utf8)
-        if text.unicodeScalars.count > 1_048_576 { return GesStoreSyntax(bytes: bytes, isStore: true, typeNames: [], headerOffset: 0, items: [], diagnostic: inputLimit()) }
         var reader = Self(bytes, references: true, names: true)
         var items: [GesStoreItem] = []
         var typeNames: [String] = []
-        let (isStore, headerOffset) = reader.storeFile(&items, &typeNames)
+        let (isStore, headerOffset) = reader.storeFile(&items, &typeNames, tooLong: text.unicodeScalars.count > 1_048_576)
         return GesStoreSyntax(
             bytes: bytes,
             isStore: isStore,
@@ -64,12 +63,14 @@
         )
     }
 
-    private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String]) -> (isStore: Bool, headerOffset: Int) {
+    private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String], tooLong: Bool) -> (isStore: Bool, headerOffset: Int) {
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { position = 3 }
         whitespace()
         let headerOffset = position
         guard isStoreHeader() else { return (false, headerOffset) }
-        guard storeHeader(&typeNames) else { return (true, headerOffset) }
+        let readable = storeHeader(&typeNames)
+        if tooLong { error = Self.inputLimit() }
+        guard readable && !tooLong else { return (true, headerOffset) }
         spacesAndComments()
         if position < bytes.count && !atLineBreak {
             fail(Code.unexpectedToken, position)
@@ -111,17 +112,33 @@
 
     private func isStoreHeader() -> Bool { startsWord(":Store") }
 
+    // The distinct names of a list that grows: a short list is searched, a longer one has a set of them.
+    private struct LabelSet {
+        private var names: Set<String> = []
+        private var count = 0
+
+        mutating func contains(_ label: String, in labels: [String]) -> Bool {
+            if labels.count <= 16 { return labels.contains(label) }
+            while count < labels.count {
+                names.insert(labels[count])
+                count += 1
+            }
+            return names.contains(label)
+        }
+    }
+
     // `:Store(@TypeName, ...)` with distinct type names; false after a failure.
     private mutating func storeHeader(_ typeNames: inout [String]) -> Bool {
         position += 6
         whitespace()
         let open = position
+        var known = LabelSet()
         if !consume(40) { return fail(Code.invalidSchemaHeader, position) != nil }
         while true {
             whitespace()
             if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
             let argument = position
-            guard consume(64), let name = name(), GesNames.type(name), !typeNames.contains(name) else { return fail(Code.invalidSchemaHeader, argument) != nil }
+            guard consume(64), let name = name(), GesNames.type(name), !known.contains(name, in: typeNames) else { return fail(Code.invalidSchemaHeader, argument) != nil }
             typeNames.append(name)
             whitespace()
             if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
@@ -541,6 +558,7 @@
         var positional: GesDocumentNode?
         var positionalOffset = -1
         var labels: [String] = []
+        var known = LabelSet()
         var values: [GesDocumentNode] = []
         var labelOffsets: [Int] = []
         var valueOffsets: [Int] = []
@@ -554,7 +572,7 @@
             if let labelEnd = labelEnd() {
                 let labelStart = position
                 let label = String(decoding: bytes[labelStart..<labelEnd], as: UTF8.self)
-                if parts.labels.contains(label) { return fail(Code.duplicateKey, labelStart) != nil }
+                if parts.known.contains(label, in: parts.labels) { return fail(Code.duplicateKey, labelStart) != nil }
                 position = labelEnd
                 spacesAndComments()
                 position += 1
@@ -695,6 +713,7 @@
     // The labels of a bare signature after its name, each a field name or `_` and none twice; nil when they are no labels.
     private func labels(_ index: inout Int) -> [String]? {
         var labels: [String] = []
+        var known = LabelSet()
         index += 1
         while index < bytes.count && Self.space(bytes[index]) { index += 1 }
         if index < bytes.count && bytes[index] == 41 {
@@ -705,7 +724,7 @@
             let start = index
             while index < bytes.count && Self.nameByte(bytes[index]) { index += 1 }
             let label = String(decoding: bytes[start..<index], as: UTF8.self)
-            if label != "_" && !GesText.isLowerName(label) || labels.contains(label) && label != "_" { return nil }
+            if label != "_" && !GesText.isLowerName(label) || known.contains(label, in: labels) && label != "_" { return nil }
             labels.append(label)
             while index < bytes.count && Self.space(bytes[index]) { index += 1 }
             if index == bytes.count { return nil }
@@ -852,6 +871,7 @@
             if !consume(40) { return fail(Code.invalidLiteral, formStart) }
             whitespace()
             var labels: [String] = []
+            var known = LabelSet()
             if position == bytes.count { return fail(Code.unclosedBracket, handlerOpen) }
             if !consume(41) {
                 while position < bytes.count {
@@ -859,7 +879,7 @@
                     let labelStart = position
                     guard let label = self.name() else { return fail(Code.invalidLiteral, formStart) }
                     if label != "_" && !GesNames.plain(label) { return fail(Code.invalidKey, labelStart) }
-                    if label != "_" && labels.contains(label) { return fail(Code.duplicateKey, labelStart) }
+                    if label != "_" && known.contains(label, in: labels) { return fail(Code.duplicateKey, labelStart) }
                     labels.append(label)
                     let next = separator(41, handlerOpen)
                     if next < 0 { return nil }
@@ -877,12 +897,13 @@
 
     private mutating func typedArguments(depth: Int, _ head: TypedHead, formStart: Int) -> GesDocumentNode? {
         var labels: [String] = []
+        var known = LabelSet()
         var args: [GesDocumentNode] = []
         if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
         if !consume(41) {
             while position < bytes.count {
                 if !item() { return nil }
-                guard let label = argumentLabel(labels, open: head.open) else { return nil }
+                guard let label = argumentLabel(labels, &known, open: head.open) else { return nil }
                 let argument: GesDocumentNode
                 if let kind = seriesKind(head.type, first: label == "kind" || (label == "_" && args.isEmpty)) {
                     argument = kind
@@ -903,7 +924,7 @@
     }
 
     // An optional `label:` before a constructor or Message argument: "_" when unlabeled, nil after a failure.
-    private mutating func argumentLabel(_ labels: [String], open: Int) -> String? {
+    private mutating func argumentLabel(_ labels: [String], _ known: inout LabelSet, open: Int) -> String? {
         let saved = position
         var label = key()
         spacesAndComments()
@@ -913,7 +934,7 @@
         } else if !GesNames.plain(label!) {
             fail(Code.invalidKey, saved)
             return nil
-        } else if labels.contains(label!) {
+        } else if known.contains(label!, in: labels) {
             fail(Code.duplicateKey, saved)
             return nil
         }
@@ -958,13 +979,14 @@
     private mutating func handlerForm(formStart: Int, outerOpen: Int) -> GesDocumentNode? {
         guard let (name, open) = messageHead(formStart) else { return nil }
         var labels: [String] = []
+        var known = LabelSet()
         if !consume(41) {
             while position < bytes.count {
                 if !item() { return nil }
                 let labelStart = position
                 guard let label = self.name() else { return fail(Code.invalidLiteral, formStart) }
                 if label != "_" && !GesNames.plain(label) { return fail(Code.invalidKey, labelStart) }
-                if label != "_" && labels.contains(label) { return fail(Code.duplicateKey, labelStart) }
+                if label != "_" && known.contains(label, in: labels) { return fail(Code.duplicateKey, labelStart) }
                 labels.append(label)
                 let next = separator(41, open)
                 if next < 0 { return nil }
@@ -979,11 +1001,12 @@
     private mutating func messageArguments(depth: Int, formStart: Int, outerOpen: Int) -> GesDocumentNode? {
         guard let head = messageHead(formStart) else { return nil }
         var labels: [String] = []
+        var known = LabelSet()
         var args: [GesDocumentNode] = []
         if !consume(41) {
             while position < bytes.count {
                 if !item() { return nil }
-                guard let label = argumentLabel(labels, open: head.open) else { return nil }
+                guard let label = argumentLabel(labels, &known, open: head.open) else { return nil }
                 guard let arg = value(depth: depth) else { return nil }
                 labels.append(label)
                 args.append(arg)

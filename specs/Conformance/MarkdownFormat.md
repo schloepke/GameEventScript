@@ -1269,7 +1269,8 @@ recognized `value`, `unrecognized: true` (strict mode only), or the reported
 `text` may instead be a mapping with a non-empty `repeat` Text, a positive
 `count`, and optional `prefix` and `suffix` Text; the runner sends `prefix`,
 `count` copies of `repeat` and `suffix` as one Text of at most 2,097,152
-Unicode scalars, so adapters always receive plain Text. A `literal` case declares
+Unicode scalars, so adapters always receive plain Text. The `text` of a file and of the state document in a [store
+input](#schemaapi) may be such a mapping as well. A `literal` case declares
 `requires: { optional: [literal-parsing] }`; without it the document is invalid.
 
 ```yaml

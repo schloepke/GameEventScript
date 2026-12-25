@@ -4,7 +4,7 @@
 import re
 from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
-from checks.value_api_checks import input_value
+from checks.value_api_checks import input_value, literal_text
 from checks import handle_ids, lease_checks, numeric_checks
 from checks.document_api_checks import print_format
 
@@ -482,7 +482,7 @@ def store_input(raw):
         closed(raw['state'], {'type', 'text'}, 'state document')
         if not isinstance(raw['state'].get('type'), str) or not STORE_NAME.fullmatch(raw['state']['type']):
             raise InvalidDocument('A state document names its handle type')
-        state = {'type': raw['state']['type'], 'text': text(raw['state'].get('text'), 'state document text')}
+        state = {'type': raw['state']['type'], 'text': literal_text(raw['state'].get('text', None))}
         if raw.get('print') or 'create' in raw:
             raise InvalidDocument('A state document is read without printing')
     if 'print' in raw and raw['print'] is not True:
@@ -502,12 +502,12 @@ def store_input(raw):
     table = []
     for entry in files:
         closed(entry, {'root', 'path', 'text', 'version'}, 'store file')
-        if not all(isinstance(entry.get(key), str) for key in ('root', 'path', 'text')):
+        if not all(isinstance(entry.get(key), str) for key in ('root', 'path')) or 'text' not in entry:
             raise InvalidDocument('A store file has a root, a path and a text')
         if any(seen['root'] == entry['root'] and seen['path'] == entry['path'] for seen in table):
             raise InvalidDocument('A store file appears once')
         version = revision(entry['version'], 'A store file version') if 'version' in entry else None
-        table.append({'root': entry['root'], 'path': entry['path'], 'text': entry['text'], 'version': version})
+        table.append({'root': entry['root'], 'path': entry['path'], 'text': literal_text(entry['text']), 'version': version})
     stores = raw.get('stores')
     if not isinstance(stores, list) or not stores and create is None:
         raise InvalidDocument('A store input reads at least one store')

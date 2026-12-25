@@ -1624,3 +1624,78 @@ steps:
           - { name: items, value: { type: ":List", items: [{ type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "1" } }] }, { type: ":Leaf", entries: [{ key: a, value: { type: ":Number.int64", value: "2" } }, { key: twice, value: { type: ":Number.int64", value: "4" } }] }, { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "3" } }] }] } }
           - { name: part, value: { type: ":Part", entries: [{ key: free, value: { type: ":Map", entries: [{ key: a, value: { type: ":Number.int64", value: "4" } }] } }, { key: late, value: { type: ":Map", entries: [{ key: k, value: { type: ":Number.int64", value: "5" } }] } }] } }
 ```
+
+---
+
+## Test: a load of many entries keeps the key order and replaces the store
+
+A document of a hundred entries, written in the order of its keys' texts, fills the store in the order of the Numbers. A second one,
+written backwards on one line, removes some entries, changes some, keeps the others and adds new ones between and behind them. A
+document that repeats a key far behind the first loads nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-many-entries
+sources:
+  - name: store-load-many-entries.ges
+    program: main
+stepActions:
+  first:
+    - loadStores: { document: ":Store(@Unit)\n1: [hp: 1]\n10: [hp: 10]\n100: [hp: 100]\n11: [hp: 11]\n12: [hp: 12]\n13: [hp: 13]\n14: [hp: 14]\n15: [hp: 15]\n16: [hp: 16]\n17: [hp: 17]\n18: [hp: 18]\n19: [hp: 19]\n2: [hp: 2]\n20: [hp: 20]\n21: [hp: 21]\n22: [hp: 22]\n23: [hp: 23]\n24: [hp: 24]\n25: [hp: 25]\n26: [hp: 26]\n27: [hp: 27]\n28: [hp: 28]\n29: [hp: 29]\n3: [hp: 3]\n30: [hp: 30]\n31: [hp: 31]\n32: [hp: 32]\n33: [hp: 33]\n34: [hp: 34]\n35: [hp: 35]\n36: [hp: 36]\n37: [hp: 37]\n38: [hp: 38]\n39: [hp: 39]\n4: [hp: 4]\n40: [hp: 40]\n41: [hp: 41]\n42: [hp: 42]\n43: [hp: 43]\n44: [hp: 44]\n45: [hp: 45]\n46: [hp: 46]\n47: [hp: 47]\n48: [hp: 48]\n49: [hp: 49]\n5: [hp: 5]\n50: [hp: 50]\n51: [hp: 51]\n52: [hp: 52]\n53: [hp: 53]\n54: [hp: 54]\n55: [hp: 55]\n56: [hp: 56]\n57: [hp: 57]\n58: [hp: 58]\n59: [hp: 59]\n6: [hp: 6]\n60: [hp: 60]\n61: [hp: 61]\n62: [hp: 62]\n63: [hp: 63]\n64: [hp: 64]\n65: [hp: 65]\n66: [hp: 66]\n67: [hp: 67]\n68: [hp: 68]\n69: [hp: 69]\n7: [hp: 7]\n70: [hp: 70]\n71: [hp: 71]\n72: [hp: 72]\n73: [hp: 73]\n74: [hp: 74]\n75: [hp: 75]\n76: [hp: 76]\n77: [hp: 77]\n78: [hp: 78]\n79: [hp: 79]\n8: [hp: 8]\n80: [hp: 80]\n81: [hp: 81]\n82: [hp: 82]\n83: [hp: 83]\n84: [hp: 84]\n85: [hp: 85]\n86: [hp: 86]\n87: [hp: 87]\n88: [hp: 88]\n89: [hp: 89]\n9: [hp: 9]\n90: [hp: 90]\n91: [hp: 91]\n92: [hp: 92]\n93: [hp: 93]\n94: [hp: 94]\n95: [hp: 95]\n96: [hp: 96]\n97: [hp: 97]\n98: [hp: 98]\n99: [hp: 99]\n" }
+      expectResult: true
+  second:
+    - loadStores: { document: ":Store(@Unit)\n130: [hp: 230], 128: [hp: 128], 127: [hp: 127], 125: [hp: 225], 124: [hp: 124], 122: [hp: 122], 121: [hp: 121], 119: [hp: 119], 118: [hp: 118], 116: [hp: 116], 115: [hp: 215], 113: [hp: 113], 112: [hp: 112], 110: [hp: 210], 109: [hp: 109], 107: [hp: 107], 106: [hp: 106], 104: [hp: 104], 103: [hp: 103], 101: [hp: 101], 100: [hp: 200], 98: [hp: 98], 97: [hp: 97], 95: [hp: 195], 94: [hp: 94], 92: [hp: 92], 91: [hp: 91], 89: [hp: 89], 88: [hp: 88], 86: [hp: 86], 85: [hp: 185], 83: [hp: 83], 82: [hp: 82], 80: [hp: 180], 79: [hp: 79], 77: [hp: 77], 76: [hp: 76], 74: [hp: 74], 73: [hp: 73], 71: [hp: 71], 70: [hp: 170], 68: [hp: 68], 67: [hp: 67], 65: [hp: 165], 64: [hp: 64], 62: [hp: 62], 61: [hp: 61], 59: [hp: 59], 58: [hp: 58], 56: [hp: 56], 55: [hp: 155], 53: [hp: 53], 52: [hp: 52], 50: [hp: 150], 49: [hp: 49], 47: [hp: 47], 46: [hp: 46], 44: [hp: 44], 43: [hp: 43], 41: [hp: 41], 40: [hp: 140], 38: [hp: 38], 37: [hp: 37], 35: [hp: 135], 34: [hp: 34], 32: [hp: 32], 31: [hp: 31], 30: [hp: 130], 29: [hp: 29], 28: [hp: 28], 27: [hp: 27], 26: [hp: 26], 25: [hp: 125], 24: [hp: 24], 23: [hp: 23], 22: [hp: 22], 21: [hp: 21], 20: [hp: 120], 19: [hp: 19], 18: [hp: 18], 17: [hp: 17], 16: [hp: 16], 15: [hp: 115], 14: [hp: 14], 13: [hp: 13], 12: [hp: 12], 11: [hp: 11], 10: [hp: 110], 9: [hp: 9], 8: [hp: 8], 7: [hp: 7], 6: [hp: 6], 5: [hp: 105], 4: [hp: 4], 3: [hp: 3], 2: [hp: 2], 1: [hp: 1]\n" }
+      expectResult: true
+  repeated:
+    - loadStores: { document: ":Store(@Unit)\n1: [hp: 1]\n10: [hp: 10]\n100: [hp: 100]\n11: [hp: 11]\n12: [hp: 12]\n13: [hp: 13]\n14: [hp: 14]\n15: [hp: 15]\n16: [hp: 16]\n17: [hp: 17]\n18: [hp: 18]\n19: [hp: 19]\n2: [hp: 2]\n20: [hp: 20]\n21: [hp: 21]\n22: [hp: 22]\n23: [hp: 23]\n24: [hp: 24]\n25: [hp: 25]\n26: [hp: 26]\n27: [hp: 27]\n28: [hp: 28]\n29: [hp: 29]\n3: [hp: 3]\n30: [hp: 30]\n31: [hp: 31]\n32: [hp: 32]\n33: [hp: 33]\n34: [hp: 34]\n35: [hp: 35]\n36: [hp: 36]\n37: [hp: 37]\n38: [hp: 38]\n39: [hp: 39]\n4: [hp: 4]\n40: [hp: 40]\n41: [hp: 41]\n42: [hp: 42]\n43: [hp: 43]\n44: [hp: 44]\n45: [hp: 45]\n46: [hp: 46]\n47: [hp: 47]\n48: [hp: 48]\n49: [hp: 49]\n5: [hp: 5]\n50: [hp: 50]\n51: [hp: 51]\n52: [hp: 52]\n53: [hp: 53]\n54: [hp: 54]\n55: [hp: 55]\n56: [hp: 56]\n57: [hp: 57]\n58: [hp: 58]\n59: [hp: 59]\n6: [hp: 6]\n60: [hp: 60]\n61: [hp: 61]\n62: [hp: 62]\n63: [hp: 63]\n64: [hp: 64]\n65: [hp: 65]\n66: [hp: 66]\n67: [hp: 67]\n68: [hp: 68]\n69: [hp: 69]\n7: [hp: 7]\n70: [hp: 70]\n71: [hp: 71]\n72: [hp: 72]\n73: [hp: 73]\n74: [hp: 74]\n75: [hp: 75]\n76: [hp: 76]\n77: [hp: 77]\n78: [hp: 78]\n79: [hp: 79]\n8: [hp: 8]\n80: [hp: 80]\n81: [hp: 81]\n82: [hp: 82]\n83: [hp: 83]\n84: [hp: 84]\n85: [hp: 85]\n86: [hp: 86]\n87: [hp: 87]\n88: [hp: 88]\n89: [hp: 89]\n9: [hp: 9]\n90: [hp: 90]\n91: [hp: 91]\n92: [hp: 92]\n93: [hp: 93]\n94: [hp: 94]\n95: [hp: 95]\n96: [hp: 96]\n97: [hp: 97]\n98: [hp: 98]\n99: [hp: 99]\n7: [hp: 1]" }
+      expectError: { phase: store, code: store.duplicateId, line: 102, column: 1 }
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0 }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Look {
+  emit Out(entries: @Unit[:keys][:fold text be '', unit => text + (unit as :Text) + '=' + unit.hp + ' '])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Look | completion | |
+| second | Look | completion | |
+| repeated | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: entries, value: { type: ":Text", value: "@Unit:1=1 @Unit:2=2 @Unit:3=3 @Unit:4=4 @Unit:5=5 @Unit:6=6 @Unit:7=7 @Unit:8=8 @Unit:9=9 @Unit:10=10 @Unit:11=11 @Unit:12=12 @Unit:13=13 @Unit:14=14 @Unit:15=15 @Unit:16=16 @Unit:17=17 @Unit:18=18 @Unit:19=19 @Unit:20=20 @Unit:21=21 @Unit:22=22 @Unit:23=23 @Unit:24=24 @Unit:25=25 @Unit:26=26 @Unit:27=27 @Unit:28=28 @Unit:29=29 @Unit:30=30 @Unit:31=31 @Unit:32=32 @Unit:33=33 @Unit:34=34 @Unit:35=35 @Unit:36=36 @Unit:37=37 @Unit:38=38 @Unit:39=39 @Unit:40=40 @Unit:41=41 @Unit:42=42 @Unit:43=43 @Unit:44=44 @Unit:45=45 @Unit:46=46 @Unit:47=47 @Unit:48=48 @Unit:49=49 @Unit:50=50 @Unit:51=51 @Unit:52=52 @Unit:53=53 @Unit:54=54 @Unit:55=55 @Unit:56=56 @Unit:57=57 @Unit:58=58 @Unit:59=59 @Unit:60=60 @Unit:61=61 @Unit:62=62 @Unit:63=63 @Unit:64=64 @Unit:65=65 @Unit:66=66 @Unit:67=67 @Unit:68=68 @Unit:69=69 @Unit:70=70 @Unit:71=71 @Unit:72=72 @Unit:73=73 @Unit:74=74 @Unit:75=75 @Unit:76=76 @Unit:77=77 @Unit:78=78 @Unit:79=79 @Unit:80=80 @Unit:81=81 @Unit:82=82 @Unit:83=83 @Unit:84=84 @Unit:85=85 @Unit:86=86 @Unit:87=87 @Unit:88=88 @Unit:89=89 @Unit:90=90 @Unit:91=91 @Unit:92=92 @Unit:93=93 @Unit:94=94 @Unit:95=95 @Unit:96=96 @Unit:97=97 @Unit:98=98 @Unit:99=99 @Unit:100=100 " } }
+  second:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: entries, value: { type: ":Text", value: "@Unit:1=1 @Unit:2=2 @Unit:3=3 @Unit:4=4 @Unit:5=105 @Unit:6=6 @Unit:7=7 @Unit:8=8 @Unit:9=9 @Unit:10=110 @Unit:11=11 @Unit:12=12 @Unit:13=13 @Unit:14=14 @Unit:15=115 @Unit:16=16 @Unit:17=17 @Unit:18=18 @Unit:19=19 @Unit:20=120 @Unit:21=21 @Unit:22=22 @Unit:23=23 @Unit:24=24 @Unit:25=125 @Unit:26=26 @Unit:27=27 @Unit:28=28 @Unit:29=29 @Unit:30=130 @Unit:31=31 @Unit:32=32 @Unit:34=34 @Unit:35=135 @Unit:37=37 @Unit:38=38 @Unit:40=140 @Unit:41=41 @Unit:43=43 @Unit:44=44 @Unit:46=46 @Unit:47=47 @Unit:49=49 @Unit:50=150 @Unit:52=52 @Unit:53=53 @Unit:55=155 @Unit:56=56 @Unit:58=58 @Unit:59=59 @Unit:61=61 @Unit:62=62 @Unit:64=64 @Unit:65=165 @Unit:67=67 @Unit:68=68 @Unit:70=170 @Unit:71=71 @Unit:73=73 @Unit:74=74 @Unit:76=76 @Unit:77=77 @Unit:79=79 @Unit:80=180 @Unit:82=82 @Unit:83=83 @Unit:85=185 @Unit:86=86 @Unit:88=88 @Unit:89=89 @Unit:91=91 @Unit:92=92 @Unit:94=94 @Unit:95=195 @Unit:97=97 @Unit:98=98 @Unit:100=200 @Unit:101=101 @Unit:103=103 @Unit:104=104 @Unit:106=106 @Unit:107=107 @Unit:109=109 @Unit:110=210 @Unit:112=112 @Unit:113=113 @Unit:115=215 @Unit:116=116 @Unit:118=118 @Unit:119=119 @Unit:121=121 @Unit:122=122 @Unit:124=124 @Unit:125=225 @Unit:127=127 @Unit:128=128 @Unit:130=230 " } }
+  repeated:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: entries, value: { type: ":Text", value: "@Unit:1=1 @Unit:2=2 @Unit:3=3 @Unit:4=4 @Unit:5=105 @Unit:6=6 @Unit:7=7 @Unit:8=8 @Unit:9=9 @Unit:10=110 @Unit:11=11 @Unit:12=12 @Unit:13=13 @Unit:14=14 @Unit:15=115 @Unit:16=16 @Unit:17=17 @Unit:18=18 @Unit:19=19 @Unit:20=120 @Unit:21=21 @Unit:22=22 @Unit:23=23 @Unit:24=24 @Unit:25=125 @Unit:26=26 @Unit:27=27 @Unit:28=28 @Unit:29=29 @Unit:30=130 @Unit:31=31 @Unit:32=32 @Unit:34=34 @Unit:35=135 @Unit:37=37 @Unit:38=38 @Unit:40=140 @Unit:41=41 @Unit:43=43 @Unit:44=44 @Unit:46=46 @Unit:47=47 @Unit:49=49 @Unit:50=150 @Unit:52=52 @Unit:53=53 @Unit:55=155 @Unit:56=56 @Unit:58=58 @Unit:59=59 @Unit:61=61 @Unit:62=62 @Unit:64=64 @Unit:65=165 @Unit:67=67 @Unit:68=68 @Unit:70=170 @Unit:71=71 @Unit:73=73 @Unit:74=74 @Unit:76=76 @Unit:77=77 @Unit:79=79 @Unit:80=180 @Unit:82=82 @Unit:83=83 @Unit:85=185 @Unit:86=86 @Unit:88=88 @Unit:89=89 @Unit:91=91 @Unit:92=92 @Unit:94=94 @Unit:95=195 @Unit:97=97 @Unit:98=98 @Unit:100=200 @Unit:101=101 @Unit:103=103 @Unit:104=104 @Unit:106=106 @Unit:107=107 @Unit:109=109 @Unit:110=210 @Unit:112=112 @Unit:113=113 @Unit:115=215 @Unit:116=116 @Unit:118=118 @Unit:119=119 @Unit:121=121 @Unit:122=122 @Unit:124=124 @Unit:125=225 @Unit:127=127 @Unit:128=128 @Unit:130=230 " } }
+```

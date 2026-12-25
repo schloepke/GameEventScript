@@ -50,6 +50,20 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(encoding.error.hasSuffix("\(text)(2,7): error document.unquotedText: Text values must be quoted.\n"), encoding.error)
     }
 
+    func testCheckNamesTheLimitOfATextThatIsTooLong() throws {
+        let filler = String(repeating: " ", count: 1_048_576)
+        let schema = try tool.file("items.gess", "schema :Item as { n: :Number }\nhandle @Item of :Item with id :Text max 8\n")
+        let long = try tool.file("long.gesd", ":Schema(:Item)\nn: 1" + filler)
+        let store = try tool.file("store.gesd", ":Store(@Item)\na: [n: 1]" + filler)
+        let error = "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).\n"
+        let plain = tool.run(["document", "check", long])
+        XCTAssertEqual(plain.code, 1)
+        XCTAssertEqual(plain.error, long + error)
+        let typed = tool.run(["document", "check", long, store, "--schema", schema])
+        XCTAssertEqual(typed.code, 1)
+        XCTAssertEqual(typed.error, long + error + store + "(1,1): error document.limitExceeded: GES document exceeds MaxLiteralInputScalars (1048576) at line 1, column 1.\n")
+    }
+
     func testFormatPrintsAndWritesTheRecommendedLayout() throws {
         let path = try tool.file("valid.gesd", valid)
         let expected = ":Schema(:DriveUnit)\nid: \"drive\"\nmass: 550kg\nready: true\nmount: :Vector(x: 0m, y: -0.8m, z: 0m)\n"

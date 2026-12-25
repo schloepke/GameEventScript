@@ -72,6 +72,8 @@ final class GesInternalStore: GesHandleResolver {
     @exclusivity(unchecked) private(set) var stamp = 0
     // Counts what moves entries to other slots, so that a pending row knows whether the slot it found still holds.
     @exclusivity(unchecked) private(set) var layout = 0
+    // The first entry that waits for `compact` to take it out; Int.max without one.
+    @exclusivity(unchecked) private var released = Int.max
     // Whether the host enforces leases on the type's entries, which end with them.
     @exclusivity(unchecked) var leased = false
     // Whether a commit records the store's events: while a send watches it, a listener hears it or leases end with its entries.
@@ -263,25 +265,105 @@ final class GesInternalStore: GesHandleResolver {
     // Inserts a key at the slot `find` gave for it, with the default fields.
     @discardableResult
     func insert(_ slot: Int, _ key: GesHandle) -> Int {
-        if count == keys.count { grow() }
-        var index = count
-        while index > slot {
-            keys[index] = keys[index - 1]
-            revisions[index] = revisions[index - 1]
-            entryByteCounts[index] = entryByteCounts[index - 1]
-            views[index] = views[index - 1]
-            for field in 0..<columns.count { columns[field][index] = columns[field][index - 1] }
-            index -= 1
-        }
+        if count == keys.count { grow(count + 1) }
         stamp &+= 1
         layout &+= 1
-        keys[slot] = key
-        revisions[slot] = 0
-        entryByteCounts[slot] = 0
-        views[slot] = nil
-        for field in 0..<columns.count { columns[field][slot] = defaults[field] }
+        Self.open(&keys, slot, count, key)
+        Self.open(&revisions, slot, count, 0)
+        Self.open(&entryByteCounts, slot, count, 0)
+        Self.open(&views, slot, count, nil)
+        for field in 0..<columns.count { Self.open(&columns[field], slot, count, defaults[field]) }
         count += 1
         return slot
+    }
+
+    // Inserts many keys at once, in ascending order and none of them present, with the default fields; returns their slots.
+    func insertAll(_ new: [GesHandle]) -> [Int] {
+        if keys.count < count + new.count { grow(count + new.count) }
+        var slots: [Int] = []
+        slots.reserveCapacity(new.count)
+        for (index, key) in new.enumerated() { slots.append(~find(key) + index) }
+        stamp &+= 1
+        layout &+= 1
+        Self.open(&keys, slots, count, nil)
+        Self.open(&revisions, slots, count, 0)
+        Self.open(&entryByteCounts, slots, count, 0)
+        Self.open(&views, slots, count, nil)
+        for field in 0..<columns.count { Self.open(&columns[field], slots, count, defaults[field]) }
+        for (index, slot) in slots.enumerated() { keys[slot] = new[index] }
+        count += new.count
+        return slots
+    }
+
+    // Moves the elements from a slot up to `count` one on and puts one in the slot.
+    private static func open<Element>(_ elements: inout [Element], _ slot: Int, _ count: Int, _ element: Element) {
+        elements.withUnsafeMutableBufferPointer { buffer in
+            let base = buffer.baseAddress!
+            (base + count).deinitialize(count: 1)
+            (base + slot + 1).moveInitialize(from: base + slot, count: count - slot)
+            (base + slot).initialize(to: element)
+        }
+    }
+
+    // Moves the first `count` elements apart, each once, so that one more stands at each of the ascending slots.
+    private static func open<Element>(_ elements: inout [Element], _ slots: [Int], _ count: Int, _ element: Element) {
+        elements.withUnsafeMutableBufferPointer { buffer in
+            let base = buffer.baseAddress!
+            (base + count).deinitialize(count: slots.count)
+            var end = count
+            for index in stride(from: slots.count - 1, through: 0, by: -1) {
+                let at = slots[index] - index
+                (base + at + index + 1).moveInitialize(from: base + at, count: end - at)
+                (base + at + index).initialize(to: element)
+                end = at
+            }
+        }
+    }
+
+    // Removes an entry as `remove` does, but leaves its gap to `compact`, which closes all of them at once; until then the entries
+    // keep their slots.
+    func release(_ slot: Int) {
+        stamp &+= 1
+        revision += 1
+        bytes -= entryByteCounts[slot]
+        entryByteCounts[slot] = -1
+        released = min(released, slot)
+    }
+
+    func compact() {
+        if released == Int.max { return }
+        let slots = (released..<count).filter { entryByteCounts[$0] < 0 }
+        released = Int.max
+        layout &+= 1
+        Self.close(&keys, slots, count, nil)
+        Self.close(&revisions, slots, count, 0)
+        Self.close(&entryByteCounts, slots, count, 0)
+        Self.close(&views, slots, count, nil)
+        for field in 0..<columns.count { Self.close(&columns[field], slots, count, .nothing) }
+        count -= slots.count
+    }
+
+    // Takes the element at a slot out of the first `count`; an empty one follows the others.
+    private static func close<Element>(_ elements: inout [Element], _ slot: Int, _ count: Int, _ empty: Element) {
+        elements.withUnsafeMutableBufferPointer { buffer in
+            let base = buffer.baseAddress!
+            (base + slot).deinitialize(count: 1)
+            (base + slot).moveInitialize(from: base + slot + 1, count: count - slot - 1)
+            (base + count - 1).initialize(to: empty)
+        }
+    }
+
+    // Takes the elements at ascending slots out of the first `count`; as many empty ones follow the others.
+    private static func close<Element>(_ elements: inout [Element], _ slots: [Int], _ count: Int, _ empty: Element) {
+        elements.withUnsafeMutableBufferPointer { buffer in
+            let base = buffer.baseAddress!
+            for (index, slot) in slots.enumerated() {
+                let next = index + 1 < slots.count ? slots[index + 1] : count
+                (base + slot).deinitialize(count: 1)
+                (base + slot - index).moveInitialize(from: base + slot + 1, count: next - slot - 1)
+            }
+            (base + count - slots.count).initialize(repeating: empty, count: slots.count)
+        }
     }
 
     // Removes an entry; the removal takes the type's next revision.
@@ -290,19 +372,12 @@ final class GesInternalStore: GesHandleResolver {
         layout &+= 1
         revision += 1
         bytes -= entryByteCounts[slot]
-        var index = slot
-        while index < count - 1 {
-            keys[index] = keys[index + 1]
-            revisions[index] = revisions[index + 1]
-            entryByteCounts[index] = entryByteCounts[index + 1]
-            views[index] = views[index + 1]
-            for field in 0..<columns.count { columns[field][index] = columns[field][index + 1] }
-            index += 1
-        }
+        Self.close(&keys, slot, count, nil)
+        Self.close(&revisions, slot, count, 0)
+        Self.close(&entryByteCounts, slot, count, 0)
+        Self.close(&views, slot, count, nil)
+        for field in 0..<columns.count { Self.close(&columns[field], slot, count, .nothing) }
         count -= 1
-        keys[count] = nil
-        views[count] = nil
-        for field in 0..<columns.count { columns[field][count] = .nothing }
     }
 
     // Writes the fields of a committed entry and moves its revision and bytes. `record` and `state` are what the block already
@@ -515,8 +590,8 @@ final class GesInternalStore: GesHandleResolver {
 
     func contains(_ handle: GesHandle) throws -> Bool? { find(handle) >= 0 }
 
-    private func grow() {
-        let capacity = max(Self.initialCapacity, keys.count * 2)
+    private func grow(_ needed: Int) {
+        let capacity = max(needed, max(Self.initialCapacity, keys.count * 2))
         let extra = capacity - keys.count
         keys.append(contentsOf: repeatElement(nil, count: extra))
         revisions.append(contentsOf: repeatElement(0, count: extra))

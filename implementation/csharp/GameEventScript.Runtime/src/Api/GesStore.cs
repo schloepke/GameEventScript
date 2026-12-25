@@ -654,12 +654,13 @@ public sealed partial class GesStore : IGesHandleResolver
 
         internal string Path { get; } = path;
 
-        internal string? Text { get; } = text;
+        // The locations of the file's offsets; null without a text.
+        internal GesDocumentLines? Lines { get; } = text is null ? null : new GesDocumentLines(text);
 
         internal GesSourceLocation At(int offset)
         {
-            if (Text is null || offset < 0) return new GesSourceLocation(Path, ModuleName: Root);
-            var (line, column) = GesDocumentSyntax.Location(Text, offset);
+            if (Lines is null || offset < 0) return new GesSourceLocation(Path, ModuleName: Root);
+            var (line, column) = Lines.Location(offset);
             return new GesSourceLocation(Path, line, column, ModuleName: Root);
         }
     }
@@ -1233,7 +1234,7 @@ public sealed partial class GesStore : IGesHandleResolver
         private void CheckNames(Pending pending)
         {
             if (pending.Names is null) return;
-            foreach (var (error, entry) in pending.Names.CheckEntries(pending.ValueFile.Text!, Named)) ReportException(pending.ValueFile, error, entry);
+            foreach (var (error, entry) in pending.Names.CheckEntries(pending.ValueFile.Lines!, Named)) ReportException(pending.ValueFile, error, entry);
         }
 
         // The entry a handle names; null when the entry is missing, failed its check or has no store here, and
@@ -1553,20 +1554,20 @@ public sealed partial class GesStore : IGesHandleResolver
             }
 
             var root = Replace(pending.Value, replacements, keys, typeNames);
-            var text = pending.ValueFile.Text!;
-            if (type.IsInternal) return CheckInternal(pending, text, root);
+            var lines = pending.ValueFile.Lines!;
+            if (type.IsInternal) return CheckInternal(pending, lines, root);
             var declaration = type.Resolved.State!;
             try
             {
-                var value = GesDocumentReading.Entries(text, root, type.StateName);
-                if (GesSchemaDocumentCheck.Failing(text, root, declaration, null, out var chosen, out var names, pending.Value.Start) is { } failure)
+                var value = GesDocumentReading.Entries(lines, root, type.StateName);
+                if (GesSchemaDocumentCheck.Failing(lines, root, declaration, null, out var chosen, out var names, pending.Value.Start) is { } failure)
                 {
                     ReportException(pending.ValueFile, failure);
                     return false;
                 }
 
                 // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
-                if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(text, root, type.StateName);
+                if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(lines, root, type.StateName);
 
                 var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), type.Declarations, chosen);
                 pending.Names = names;
@@ -1601,7 +1602,7 @@ public sealed partial class GesStore : IGesHandleResolver
         }
 
         // An internal entry: its record constructor builds the state from the written fields.
-        private bool CheckInternal(Pending pending, string text, GesDocumentNode root)
+        private bool CheckInternal(Pending pending, GesDocumentLines lines, GesDocumentNode root)
         {
             // An internal type has no schema, which alone gives bare names a meaning; each keeps its plain reading error.
             if (GesDocumentNode.FirstName(root) is { Pending: { } error })
@@ -1613,7 +1614,7 @@ public sealed partial class GesStore : IGesHandleResolver
             GesValue written;
             try
             {
-                written = GesDocumentReading.Entries(text, root, null);
+                written = GesDocumentReading.Entries(lines, root, null);
             }
             catch (GesDocumentException exception)
             {
@@ -1695,17 +1696,18 @@ public sealed partial class GesStore : IGesHandleResolver
             return colon < 0 ? "@" + id : written.Substring(0, colon + 1) + id;
         }
 
+        // Every unknown reference searches all ids, so neither loop allocates and a distance stops where it cannot win any more.
         private static string? Suggest(string id, string? qualified, string[] ids)
         {
-            var last = LastSegment(id);
+            var last = id.AsSpan(id.LastIndexOf('.') + 1);
             foreach (var candidate in ids)
-                if (LastSegment(candidate) == last) return candidate;
+                if (last.SequenceEqual(candidate.AsSpan(candidate.LastIndexOf('.') + 1))) return candidate;
             string? best = null;
             var bestDistance = 4;
             foreach (var candidate in ids)
             {
-                var distance = Distance(id, candidate);
-                if (qualified is not null) distance = Math.Min(distance, Distance(qualified, candidate));
+                var distance = Distance(id, candidate, bestDistance);
+                if (qualified is not null) distance = Math.Min(distance, Distance(qualified, candidate, bestDistance));
                 if (distance >= bestDistance) continue;
                 best = candidate;
                 bestDistance = distance;
@@ -1714,27 +1716,30 @@ public sealed partial class GesStore : IGesHandleResolver
             return best;
         }
 
-        private static string LastSegment(string id) => id.Substring(id.LastIndexOf('.') + 1);
-
-        // The Levenshtein distance of two ids.
-        private static int Distance(string left, string right)
+        // The Levenshtein distance of two ids, or the limit, at most 4, when it is no smaller. Smaller distances only pass cells
+        // fewer than `limit` places from the diagonal: `cells` holds those of one row.
+        private static int Distance(string left, string right, int limit)
         {
-            var previous = new int[right.Length + 1];
-            var current = new int[right.Length + 1];
-            for (var j = 0; j <= right.Length; j++) previous[j] = j;
+            var width = limit - 1;
+            if (Math.Abs(left.Length - right.Length) > width) return limit;
+            Span<int> cells = stackalloc int[9];
+            for (var place = 0; place <= width * 2 + 1; place++) cells[place] = place < width || place > width * 2 ? limit : place - width;
             for (var i = 1; i <= left.Length; i++)
             {
-                current[0] = i;
-                for (var j = 1; j <= right.Length; j++)
+                var least = limit;
+                var before = limit;
+                for (var place = 0; place <= width * 2; place++)
                 {
-                    var substitution = previous[j - 1] + (left[i - 1] == right[j - 1] ? 0 : 1);
-                    current[j] = Math.Min(substitution, Math.Min(previous[j], current[j - 1]) + 1);
+                    var j = i + place - width;
+                    before = j < 0 || j > right.Length ? limit : j == 0 ? i : Math.Min(cells[place] + (left[i - 1] == right[j - 1] ? 0 : 1), Math.Min(cells[place + 1], before) + 1);
+                    cells[place] = before;
+                    least = Math.Min(least, before);
                 }
 
-                (previous, current) = (current, previous);
+                if (least >= limit) return limit;
             }
 
-            return previous[right.Length];
+            return Math.Min(limit, cells[right.Length - left.Length + width]);
         }
 
         private void Fail(Pending pending, int offset, string code, string message)
@@ -1755,7 +1760,7 @@ public sealed partial class GesStore : IGesHandleResolver
 
         private void ReportDocument(SourceFile file, GesDocumentDiagnostic diagnostic)
         {
-            var (line, column) = GesDocumentSyntax.Location(file.Text!, diagnostic.Start);
+            var (line, column) = file.Lines!.Location(diagnostic.Start);
             int? limit = diagnostic.LimitName is null ? null : diagnostic.LimitValue;
             var exception = new GesDocumentException(diagnostic.Code, line, column, diagnostic.LimitName, limit);
             _diagnostics.Add((file, diagnostic.Start, new GesStoreDiagnostic(diagnostic.Code, exception.Message, file.At(diagnostic.Start), "", null, null)));

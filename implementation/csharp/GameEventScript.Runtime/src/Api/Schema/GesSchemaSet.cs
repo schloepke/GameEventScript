@@ -180,8 +180,8 @@ public sealed partial class GesSchemaSet
             : syntax.Schema == GesDocumentSchemaSyntax.File ? RootSchema(syntax.SchemaName)
             : throw new GesSchemaException(Code.UnknownName, "", 0, 0, "The document names no schema.");
         Check(text, syntax, schema, null);
-        GesSchemaDocumentCheck.Failing(text, syntax.Root!, schema, null, out var chosen);
-        var value = GesSchemaValues.DocumentShapes(schema, GesDocumentReading.Read(text, syntax, out _), chosen);
+        GesSchemaDocumentCheck.Failing(syntax.Lines, syntax.Root!, schema, null, out var chosen);
+        var value = GesSchemaValues.DocumentShapes(schema, GesDocumentReading.Read(syntax, out _), chosen);
         return GesDocumentFormatter.PrintChecked(syntax.Schema == GesDocumentSchemaSyntax.Type, syntax.SchemaName, value, schema, syntax.Root!, format);
     }
 
@@ -193,7 +193,7 @@ public sealed partial class GesSchemaSet
         try
         {
             // Reads the values too, so that a form that constructs nothing is an error here as well.
-            GesDocumentReading.Read(text, syntax, out _);
+            GesDocumentReading.Read(syntax, out _);
         }
         catch (GesDocumentException exception)
         {
@@ -208,7 +208,7 @@ public sealed partial class GesSchemaSet
         if (schema.Kind != GesSchemaKind.Schema) throw new GesSchemaException(Code.UnknownName, "", 0, 0, $"'{schema.Name}' is no schema.");
         if (schema.Abstract) throw new GesSchemaException(Code.InvalidAbstract, "", 0, 0, $"'{schema.Name}' is abstract and describes no document.");
         GesSchemaAnchors.CheckRoot(schema);
-        GesSchemaDocumentCheck.Check(text, syntax.Root!, schema, parameters);
+        GesSchemaDocumentCheck.Check(syntax.Lines, syntax.Root!, schema, parameters);
     }
 
     // The one schema of a source that no other schema of it refers to; a recursive schema's reference to itself does not count.

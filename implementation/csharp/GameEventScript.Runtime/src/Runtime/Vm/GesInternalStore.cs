@@ -157,6 +157,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Counts the changes of the entries, so that a native enumeration notices one (specs/HostRuntime.md#reading-the-storage).
     internal int Stamp { get; private set; }
 
+    // The first entry that waits for Compact to take it out; int.MaxValue without one.
+    private int _released = int.MaxValue;
+
     // Counts what moves entries to other slots, so that a pending row knows whether the slot it found still holds.
     internal int Layout { get; private set; }
 
@@ -300,26 +303,86 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Inserts a key at the slot Find gave for it, with the default fields.
     internal int Insert(int slot, GesHandle key)
     {
-        if (Count == _keys.Length) Grow();
+        if (Count == _keys.Length) Grow(Count + 1);
         var move = Count - slot;
-        if (move > 0)
-        {
-            Array.Copy(_keys, slot, _keys, slot + 1, move);
-            Array.Copy(_revisions, slot, _revisions, slot + 1, move);
-            Array.Copy(_bytes, slot, _bytes, slot + 1, move);
-            Array.Copy(_views, slot, _views, slot + 1, move);
-            for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot, _columns[field], slot + 1, move);
-        }
-
+        if (move > 0) Move(slot, slot + 1, move);
         Stamp++;
         Layout++;
+        Place(slot, key);
+        Count++;
+        return slot;
+    }
+
+    // Inserts many keys at once, in ascending order and none of them present, with the default fields; returns their slots.
+    internal int[] InsertAll(GesHandle[] keys)
+    {
+        if (_keys.Length < Count + keys.Length) Grow(Count + keys.Length);
+        var slots = new int[keys.Length];
+        for (var index = 0; index < keys.Length; index++) slots[index] = ~Find(keys[index]) + index;
+        // From the last key on, the entries behind each key move once to where they stay.
+        var end = Count;
+        for (var index = keys.Length - 1; index >= 0; index--)
+        {
+            var at = slots[index] - index;
+            if (end > at) Move(at, at + index + 1, end - at);
+            end = at;
+        }
+
+        for (var index = 0; index < keys.Length; index++) Place(slots[index], keys[index]);
+        Stamp++;
+        Layout++;
+        Count += keys.Length;
+        return slots;
+    }
+
+    // Removes an entry as Remove does, but leaves its gap to Compact, which closes all of them at once; until then the entries
+    // keep their slots.
+    internal void Release(int slot)
+    {
+        Stamp++;
+        _revision++;
+        Bytes -= _bytes[slot];
+        _bytes[slot] = -1;
+        _released = Math.Min(_released, slot);
+    }
+
+    internal void Compact()
+    {
+        if (_released == int.MaxValue) return;
+        var count = _released;
+        _released = int.MaxValue;
+        Layout++;
+        for (var slot = count; slot < Count;)
+        {
+            var start = slot;
+            while (slot < Count && _bytes[slot] >= 0) slot++;
+            Move(start, count, slot - start);
+            count += slot - start;
+            while (slot < Count && _bytes[slot] < 0) slot++;
+        }
+
+        Array.Clear(_keys, count, Count - count);
+        Array.Clear(_views, count, Count - count);
+        for (var field = 0; field < _columns.Length; field++) Array.Clear(_columns[field], count, Count - count);
+        Count = count;
+    }
+
+    private void Move(int from, int to, int length)
+    {
+        Array.Copy(_keys, from, _keys, to, length);
+        Array.Copy(_revisions, from, _revisions, to, length);
+        Array.Copy(_bytes, from, _bytes, to, length);
+        Array.Copy(_views, from, _views, to, length);
+        for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], from, _columns[field], to, length);
+    }
+
+    private void Place(int slot, GesHandle key)
+    {
         _keys[slot] = key;
         _revisions[slot] = 0;
         _bytes[slot] = 0;
         _views[slot] = null;
         for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = _defaults[field];
-        Count++;
-        return slot;
     }
 
     // Removes an entry; the removal takes the type's next revision.
@@ -330,15 +393,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         _revision++;
         Bytes -= _bytes[slot];
         var move = Count - slot - 1;
-        if (move > 0)
-        {
-            Array.Copy(_keys, slot + 1, _keys, slot, move);
-            Array.Copy(_revisions, slot + 1, _revisions, slot, move);
-            Array.Copy(_bytes, slot + 1, _bytes, slot, move);
-            Array.Copy(_views, slot + 1, _views, slot, move);
-            for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot + 1, _columns[field], slot, move);
-        }
-
+        if (move > 0) Move(slot + 1, slot, move);
         Count--;
         _keys[Count] = null!;
         _views[Count] = null;
@@ -587,9 +642,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     public bool? Contains(GesHandle handle) => Find(handle) >= 0;
 
-    private void Grow()
+    private void Grow(int needed)
     {
-        var capacity = Math.Max(InitialCapacity, _keys.Length * 2);
+        var capacity = Math.Max(needed, Math.Max(InitialCapacity, _keys.Length * 2));
         Array.Resize(ref _keys, capacity);
         Array.Resize(ref _revisions, capacity);
         Array.Resize(ref _bytes, capacity);

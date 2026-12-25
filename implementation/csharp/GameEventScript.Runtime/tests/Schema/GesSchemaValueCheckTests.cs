@@ -442,8 +442,8 @@ public sealed class GesSchemaValueCheckTests
         {
             var text = new GesDocument(ShapeDocuments(declaration, record, type.Declarations)).Print();
             var syntax = GesDocumentReader.Read(text);
-            var value = GesDocumentReading.Read(text, syntax, out _);
-            if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is not null) return null;
+            var value = GesDocumentReading.Read(syntax, out _);
+            if (GesSchemaDocumentCheck.Failing(syntax.Lines, syntax.Root!, declaration, null, out var chosen) is not null) return null;
             return GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), type.Declarations, chosen);
         }
         catch (Exception exception) when (exception is ArgumentException or GesDocumentException or GesWireException)

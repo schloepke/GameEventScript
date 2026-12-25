@@ -14,36 +14,36 @@ namespace GameEventScript.Runtime;
 internal static class GesDocumentReading
 {
     /// <exception cref="GesDocumentException">The text is not a valid document or exceeds a literal parsing limit.</exception>
-    internal static GesValue Read(string text, out GesDocumentSchema? schema) => Read(text, GesDocumentReader.Read(text), out schema);
+    internal static GesValue Read(string text, out GesDocumentSchema? schema) => Read(GesDocumentReader.Read(text), out schema);
 
-    /// <summary>Builds the value of a document whose text the Syntax reader has already read into <paramref name="syntax"/>.</summary>
+    /// <summary>Builds the value of a document that the Syntax reader has already read.</summary>
     /// <exception cref="GesDocumentException">The text is not a valid document or exceeds a literal parsing limit.</exception>
-    internal static GesValue Read(string text, GesDocumentSyntax syntax, out GesDocumentSchema? schema)
+    internal static GesValue Read(GesDocumentSyntax syntax, out GesDocumentSchema? schema)
     {
         if (syntax.Diagnostic is { } diagnostic)
-            throw Error(text, diagnostic.Code, diagnostic.Start, diagnostic.LimitName, diagnostic.LimitName is null ? null : diagnostic.LimitValue);
+            throw Error(syntax.Lines, diagnostic.Code, diagnostic.Start, diagnostic.LimitName, diagnostic.LimitName is null ? null : diagnostic.LimitValue);
         schema = syntax.Schema switch
         {
             GesDocumentSchemaSyntax.Type => new GesDocumentSchema(GesDocumentSchemaKind.Type, syntax.SchemaName),
             GesDocumentSchemaSyntax.File => new GesDocumentSchema(GesDocumentSchemaKind.File, syntax.SchemaName),
             _ => null
         };
-        return Entries(text, syntax.Root!, schema is { Kind: GesDocumentSchemaKind.Type } type ? type.Name : null);
+        return Entries(syntax.Lines, syntax.Root!, schema is { Kind: GesDocumentSchemaKind.Type } type ? type.Name : null);
     }
 
     /// <summary>Builds the value of a Map node of document entries: a Map, or a Record of the named type.</summary>
     /// <exception cref="GesDocumentException">A literal is invalid or exceeds a parsing limit.</exception>
-    internal static GesValue Entries(string text, GesDocumentNode root, string? recordType)
+    internal static GesValue Entries(GesDocumentLines lines, GesDocumentNode root, string? recordType)
     {
         GesValue map;
         try
         {
             map = GesLiteralEvaluation.EvaluateDocument(Value(root), out var invalidOffset)
-                ?? throw Error(text, Code.InvalidLiteral, invalidOffset);
+                ?? throw Error(lines, Code.InvalidLiteral, invalidOffset);
         }
         catch (GesLiteralLimitException exception)
         {
-            throw Error(text, Code.LimitExceeded, exception.Offset, exception.LimitName, exception.Limit);
+            throw Error(lines, Code.LimitExceeded, exception.Offset, exception.LimitName, exception.Limit);
         }
         if (recordType is null) return map;
         var fields = map.AsMap()!;
@@ -57,9 +57,9 @@ internal static class GesDocumentReading
         return GesValue.GesRecord(recordType, keys, values);
     }
 
-    private static GesDocumentException Error(string text, string code, int offset, string? limitName = null, int? limit = null)
+    private static GesDocumentException Error(GesDocumentLines lines, string code, int offset, string? limitName = null, int? limit = null)
     {
-        var (line, column) = GesDocumentSyntax.Location(text, offset);
+        var (line, column) = lines.Location(offset);
         return new GesDocumentException(code, line, column, limitName, limit);
     }
 

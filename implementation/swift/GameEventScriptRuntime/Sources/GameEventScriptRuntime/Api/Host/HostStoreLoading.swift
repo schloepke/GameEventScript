@@ -181,14 +181,21 @@ extension GameEventScriptHost {
                 return false
             }
             let call = GesHandleResolveCall()
+            var states: [(handle: GesHandle, state: GesValue)] = []
             for handle in handles where !storage.hasRow(store, handle) {
                 let state = try GesHandleStates.resolve(binding, call, handle, nil, 0, modelChecks: modelChecks)
                 if state.notVisible {
                     storage.reject(.sourceFailed)
                     return false
                 }
-                storage.shadow(store, handle, state.state)
+                states.append((handle, state.state))
             }
+            // In key order each entry goes to the end, whatever order the source lists them in; the first answer of a handle counts.
+            let order = states.indices.sorted { left, right in
+                let compared = GesHandle.compare(states[left].handle, states[right].handle)
+                return compared == 0 ? left < right : compared < 0
+            }
+            for index in order { storage.shadow(store, states[index].handle, states[index].state) }
             return true
         } catch  where GesHandleStates.isSourceFailure(error) {
             storage.reject(.sourceFailed)

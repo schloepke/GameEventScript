@@ -3712,3 +3712,174 @@ schema:
   store:
     printed: ":Store(@Tag)\n'a！': [label: \"a bang\"]\n'a😀': [label: \"a grin\"]\n'！': [label: \"bang\"]\n'😀': [label: \"grin\"]\n"
 ```
+
+---
+
+## Test: a document that is too long is no store file
+
+A text without a `:Store` header is no store file, however long it is: a state document over the 1,048,576 scalars read alone is `document.limitExceeded` at the start of its text, like any other document.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-state-document-too-long
+schemaApi:
+  sources: ["schema :Item as { n: :Number integer between 0 and 9 default 0, next: @Item optional }\nhandle @Item of :Item with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "items.gesd"
+        text: ":Store(@Item)\na: [n: 1]\n"
+    stores:
+      - type: "Item"
+        roots:
+          - name: "content"
+            path: "items.gesd"
+    state:
+      type: "Item"
+      text: { prefix: ":Schema(:Item)\nn: 1", repeat: " ", count: 1048576 }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.limitExceeded"
+        location:
+          root: ""
+          path: ""
+          line: 1
+          column: 1
+```
+
+---
+
+## Test: an imported state document and a store file that are too long
+
+A state document over the limit that an entry imports is `document.limitExceeded` at its own start, and so is an imported store file.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-import-too-long
+schemaApi:
+  sources: ["schema :Item as { n: :Number integer between 0 and 9 default 0, next: @Item optional }\nhandle @Item of :Item with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "items.gesd"
+        text: ":Store(@Item)\na: import 'state.gesd'\nimport 'more.gesd'\n"
+      - root: "content"
+        path: "state.gesd"
+        text: { prefix: ":Schema(:Item)\nn: 1", repeat: " ", count: 1048576 }
+      - root: "content"
+        path: "more.gesd"
+        text: { prefix: "// more\n:Store(@Item)\nb: [n: 1]", repeat: " ", count: 1048576 }
+    stores:
+      - type: "Item"
+        roots:
+          - name: "content"
+            path: "items.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.limitExceeded"
+        location:
+          root: "content"
+          path: "state.gesd"
+          line: 1
+          column: 1
+      - code: "document.limitExceeded"
+        location:
+          root: "content"
+          path: "more.gesd"
+          line: 1
+          column: 1
+```
+
+---
+
+## Test: positions far into a long file
+
+Every error stands at the line and column of its own place in a file of a hundred entries, most of them on one line: characters of several code units count as one column, a CRLF, CR or LF as one line break and a byte order mark not at all.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-far-positions
+schemaApi:
+  sources: ["schema :Item as { n: :Number integer between 0 and 9 default 0, next: @Item optional }\nhandle @Item of :Item with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "items.gesd"
+        text: "﻿:Store(@Item)\r\n'€0😀': [n: 0], '€1😀': [n: 1], '€2😀': [n: 2], '€3😀': [n: 3], '€4😀': [n: 4], '€5😀': [n: 5], '€6😀': [n: 6], '€7😀': [n: 7], '€8😀': [n: 8], '€9😀': [n: 9], '€10😀': [n: 0], '€11😀': [n: 1], '€12😀': [n: 2], '€13😀': [n: 3], '€14😀': [n: 4], '€15😀': [n: 5], '€16😀': [n: 6], '€17😀': [n: 7], '€18😀': [n: 8], '€19😀': [n: 9], '€20😀': [n: 0], '€21😀': [n: 1], '€22😀': [n: 2], '€23😀': [n: 3], '€24😀': [n: 4], '€25😀': [n: 5], '€26😀': [n: 6], '€27😀': [n: 7], '€28😀': [n: 8], '€29😀': [n: 9], '€30😀': [n: 0], '€31😀': [n: 1], '€32😀': [n: 2], '€33😀': [n: 3], '€34😀': [n: 4], '€35😀': [n: 5], '€36😀': [n: 6], '€37😀': [n: 7], '€38😀': [n: 8], '€39😀': [n: 9], '€40😀': [n: 0], '€41😀': [n: 1], '€42😀': [n: 2], '€43😀': [n: 3], '€44😀': [n: 4], '€45😀': [n: 5], '€46😀': [n: 6], '€47😀': [n: 7], '€48😀': [n: 8], '€49😀': [n: 9], '€50😀': [n: 0], '€51😀': [n: 1], '€52😀': [n: 2], '€53😀': [n: 3], '€54😀': [n: 4], '€55😀': [n: 5], '€56😀': [n: 6], '€57😀': [n: 7], '€58😀': [n: 8], '€59😀': [n: 9], '€3😀': [n: 1], far: [next: @gone], deep: [n: 12] // 😀\re0: [n: 1]\ne1: [n: 1]\ne2: [n: 1]\ne3: [n: 1]\ne4: [n: 1]\ne5: [n: 1]\ne6: [n: 1]\ne7: [n: 1]\ne8: [n: 1]\ne9: [n: 1]\ne10: [n: 1]\ne11: [n: 1]\ne12: [n: 1]\ne13: [n: 1]\ne14: [n: 1]\ne15: [n: 1]\ne16: [n: 1]\ne17: [n: 1]\ne18: [n: 1]\ne19: [n: 1]\ne20: [n: 1]\ne21: [n: 1]\ne22: [n: 1]\ne23: [n: 1]\ne24: [n: 1]\ne25: [n: 1]\ne26: [n: 1]\ne27: [n: 1]\ne28: [n: 1]\ne29: [n: 1]\ne30: [n: 1]\ne31: [n: 1]\ne32: [n: 1]\ne33: [n: 1]\ne34: [n: 1]\ne35: [n: 1]\ne36: [n: 1]\ne37: [n: 1]\ne38: [n: 1]\ne39: [n: 1]\r\n\r\ne7: [:]\r\nlast: [m: 1]\n"
+    stores:
+      - type: "Item"
+        roots:
+          - name: "content"
+            path: "items.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.duplicateId"
+        location:
+          root: "content"
+          path: "items.gesd"
+          line: 2
+          column: 951
+        other:
+          root: "content"
+          path: "items.gesd"
+          line: 2
+          column: 46
+      - code: "store.unknownReference"
+        location:
+          root: "content"
+          path: "items.gesd"
+          line: 2
+          column: 978
+      - code: "document.outOfRange"
+        location:
+          root: "content"
+          path: "items.gesd"
+          line: 2
+          column: 996
+        fieldPath: "n"
+      - code: "store.duplicateId"
+        location:
+          root: "content"
+          path: "items.gesd"
+          line: 44
+          column: 1
+        other:
+          root: "content"
+          path: "items.gesd"
+          line: 10
+          column: 1
+      - code: "document.unknownField"
+        location:
+          root: "content"
+          path: "items.gesd"
+          line: 45
+          column: 8
+        fieldPath: "m"
+```

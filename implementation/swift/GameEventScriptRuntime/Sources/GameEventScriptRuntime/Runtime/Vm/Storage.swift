@@ -29,6 +29,8 @@ final class GesStorage {
         // The slot of the entry, or the complement of the one it would take, while the store keeps the layout it was found in.
         @exclusivity(unchecked) var slot = 0
         @exclusivity(unchecked) var layout = -1
+        // Whether a large block made room for the entry, whose fields it still writes.
+        @exclusivity(unchecked) var inserted = false
 
         // Called before anything the row leaves of its entry changes.
         func touch() {
@@ -49,6 +51,13 @@ final class GesStorage {
     private var changes: [GesHandleChange] = []
     @exclusivity(unchecked) private var rows: [Row] = []
     @exclusivity(unchecked) private var rowCount = 0
+    // A block of more rows finds them by key in an open-addressed table of row numbers plus one, which the first search after a
+    // new row brings up to date, and commits them with one pass per store; a smaller one is searched and applied row by row.
+    @exclusivity(unchecked) var searchedRows = 64
+    // The rows and the table that a block leaves to the next ones; what a larger one used is given back.
+    private static let keptRows = 4096
+    @exclusivity(unchecked) private var index: [Int32] = []
+    @exclusivity(unchecked) private var indexed = 0
     // Whether a store's entries need a root in this storage; without one a commit checks no root.
     @exclusivity(unchecked) private var rooted = false
     // Whether one of them is declared `on remove restrict`, so a commit also checks the roots it removes.
@@ -527,7 +536,11 @@ final class GesStorage {
             return id
         }
 
-        for index in 0..<rowCount { apply(rows[index], vm) }
+        if rowCount > searchedRows {
+            applyMany(vm)
+        } else {
+            for index in 0..<rowCount { apply(rows[index], vm) }
+        }
         bytes += delta
         clearRows()
         clearShadows()
@@ -738,6 +751,10 @@ final class GesStorage {
 
     // Whether a store holds the root with the id after the block.
     private func rootExists(_ root: GesInternalStore, _ id: GesValue) -> Bool {
+        if rowCount > searchedRows {
+            let known = findIndexed(root, GesHandle.fromWire(typeName: root.type.name, id: id, version: .nothing, part: .nothing, isKeyed: false))
+            return known >= 0 ? rows[known].exists : root.hasId(root.findId(id), id)
+        }
         for index in 0..<rowCount {
             let row = rows[index]
             if row.store === root && GesHandle.keyEquals(row.key!.id, id) { return row.exists }
@@ -745,8 +762,9 @@ final class GesStorage {
         return root.hasId(root.findId(id), id)
     }
 
-    // Whether one of the first rows belongs to the store.
+    // Whether one of the first rows belongs to the store; a large block, which finds a row by its key at once, does not look.
     private func hasRows(_ store: GesInternalStore, _ count: Int) -> Bool {
+        if count > searchedRows { return true }
         for index in 0..<count where rows[index].store === store { return true }
         return false
     }
@@ -830,7 +848,7 @@ final class GesStorage {
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.
-    private func apply(_ row: Row, _ vm: GesVirtualMachine?) {
+    private func apply(_ row: Row, _ vm: GesVirtualMachine?, many: Bool = false) {
         let store = row.store!
         let key = row.key!
         var slot = slotOf(row)
@@ -838,13 +856,16 @@ final class GesStorage {
             if slot < 0 { return }
             if store.recordsEvents { events.append(.init(store: store, key: key, kind: .remove)) }
             vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, true)
-            store.remove(slot)
+            if many { store.release(slot) } else { store.remove(slot) }
             return
         }
         let fields = row.fields[0..<store.fieldCount]
-        if slot < 0 {
-            if store.source != nil && store.count == 0 { shadowed.append(store) }
-            slot = store.insert(~slot, key)
+        if slot < 0 || row.inserted {
+            if slot < 0 {
+                if store.source != nil && store.count == 0 { shadowed.append(store) }
+                slot = store.insert(~slot, key)
+            }
+            row.inserted = false
             vm?.forgetHandleState(key, -1, true)
             store.write(slot, fields, row.newBytes, true, record: row.record, state: row.state)
             if store.recordsEvents { events.append(.init(store: store, key: key, kind: .insert)) }
@@ -854,6 +875,31 @@ final class GesStorage {
         if changed { vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, false) }
         store.write(slot, fields, row.newBytes, changed, record: row.record, state: row.state)
         if changed && store.recordsEvents { events.append(.init(store: store, key: key, kind: .change)) }
+    }
+
+    // Writes the rows of a large block as `apply` does one by one, but moves the entries of a store only twice: once to make room
+    // for all new keys, once to close the gaps of the removed ones.
+    private func applyMany(_ vm: GesVirtualMachine?) {
+        var created: [Row] = []
+        for index in 0..<rowCount where rows[index].exists && slotOf(rows[index]) < 0 { created.append(rows[index]) }
+        created.sort { GesHandle.compare($0.key!, $1.key!) < 0 }
+        var from = 0
+        while from < created.count {
+            let store = created[from].store!
+            var to = from + 1
+            while to < created.count && created[to].store === store { to += 1 }
+            if store.source != nil && store.count == 0 { shadowed.append(store) }
+            let slots = store.insertAll(created[from..<to].map { $0.key! })
+            for (index, slot) in slots.enumerated() {
+                let row = created[from + index]
+                row.inserted = true
+                row.slot = slot
+                row.layout = store.layout
+            }
+            from = to
+        }
+        for index in 0..<rowCount { apply(rows[index], vm, many: true) }
+        for store in stores.values { store.compact() }
     }
 
     // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
@@ -1002,11 +1048,41 @@ final class GesStorage {
     func hasRow(_ store: GesInternalStore, _ key: GesHandle) -> Bool { findRow(store, key) >= 0 }
 
     private func findRow(_ store: GesInternalStore, _ key: GesHandle) -> Int {
+        if rowCount > searchedRows { return findIndexed(store, key) }
         for index in 0..<rowCount {
             let row = rows[index]
             if row.store === store && GesHandle.compare(row.key!, key) == 0 { return index }
         }
         return -1
+    }
+
+    private func findIndexed(_ store: GesInternalStore, _ key: GesHandle) -> Int {
+        if indexed < rowCount { indexRows() }
+        let mask = index.count - 1
+        var place = key.hashValue & mask
+        while index[place] != 0 {
+            let known = Int(index[place]) - 1
+            if rows[known].store === store && GesHandle.compare(rows[known].key!, key) == 0 { return known }
+            place = (place + 1) & mask
+        }
+        return -1
+    }
+
+    // Adds the rows since the last search to the table, which stays at most half full.
+    private func indexRows() {
+        if index.count < rowCount * 2 {
+            var length = max(index.count, 256)
+            while length < rowCount * 2 { length *= 2 }
+            index = [Int32](repeating: 0, count: length)
+            indexed = 0
+        }
+        let mask = index.count - 1
+        while indexed < rowCount {
+            var place = rows[indexed].key!.hashValue & mask
+            while index[place] != 0 { place = (place + 1) & mask }
+            indexed += 1
+            index[place] = Int32(indexed)
+        }
     }
 
     private func newRow(_ store: GesInternalStore, _ key: GesHandle) -> Row {
@@ -1037,6 +1113,11 @@ final class GesStorage {
         }
         rowCount = 0
         proposalChecked = false
+        if indexed > 0 {
+            index = index.count > Self.keptRows * 4 ? [] : [Int32](repeating: 0, count: index.count)
+            indexed = 0
+        }
+        if rows.count > Self.keptRows { rows = Array(rows[0..<Self.keptRows]) }
     }
 }
 

@@ -45,6 +45,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - A topic state that finds no room in a packet is no longer encoded for nothing, on client ends and single connections too.
 - `PrintStores` takes about a tenth of the time in Swift and a quarter in C# for a type of 500 short entries, and about a sixth and
   a third for a few large nested ones; the printed bytes are unchanged. Printing a `GesDocument` gains as well.
+- Loading store documents takes time in proportion to their size in both runtimes, and so do `GesStore.Read`, `ges document check` and
+  `ges store export` of them; it grew with the square of the number of entries. A store of 65,000 small entries, 700 KB, loads in 0.3
+  to 0.6 seconds instead of 28 in C# and 53 in Swift. Large transactions, change requests and cascades gain as well, and the
+  suggestions for unknown references take less time. Positions, revisions, suggestions and the order of changes stay the same.
 
 ### Added
 - Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline
@@ -93,6 +97,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   code, now with nothing left open.
 
 ### Fixed
+- A document longer than the limit of 1,048,576 characters that has no `:Store` header is no store file in both runtimes, whatever its
+  length: a state document read alone or imported by a store reports `document.limitExceeded` instead of `store.importKind`, and
+  `ges document check` names the limit instead of asking for `--schema`. For a store file over the limit `ges document check --schema`
+  reports the limit; it reported nothing.
 - `|`, `&` and `-` keep the handle keys of Maps in both runtimes; they turned them into Texts, so `(m | t)[h]` gave `nothing`. A handle
   and the Text of its characters are different keys, and an equal handle on the right of `|` replaces the left one with its version.
   `map - handle` removes the entry of the handle, and the key lists of `map | list`, `map & list` and `map - list` may hold handles; all

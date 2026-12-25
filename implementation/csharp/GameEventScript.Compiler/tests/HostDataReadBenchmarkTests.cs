@@ -128,7 +128,7 @@ public sealed class HostDataReadBenchmarkTests
         var shaped = GesSchemaValues.DocumentShapes(declaration, record, chosen);
         var text = new GesDocument(shaped).Print();
         var syntax = GesDocumentReader.Read(text);
-        var value = GesDocumentReading.Read(text, syntax, out _);
+        var value = GesDocumentReading.Read(syntax, out _);
         const int rounds = 3000;
         var lines = new List<string>();
 
@@ -148,8 +148,8 @@ public sealed class HostDataReadBenchmarkTests
         Step("normalize, defaults", () => GesSchemaValues.NormalizeState(declaration, shaped, type.Declarations, chosen, derive: false));
         Step("normalize, computed", () => GesSchemaValues.NormalizeState(declaration, shaped, type.Declarations, chosen, derive: true));
         Step("document answer: read syntax", () => GesDocumentReader.Read(text));
-        Step("document answer: read values", () => GesDocumentReading.Read(text, syntax, out _));
-        Step("document answer: check", () => GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out _));
+        Step("document answer: read values", () => GesDocumentReading.Read(syntax, out _));
+        Step("document answer: check", () => GesSchemaDocumentCheck.Failing(syntax.Lines, syntax.Root!, declaration, null, out _));
         Console.WriteLine("Resolve steps of one Record answer (C#):\n" + string.Join('\n', lines));
     }
 

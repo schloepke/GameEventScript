@@ -81,7 +81,7 @@ public sealed class GesDocument : IEquatable<GesDocument>
     {
         GesText.RequireValidUnicode(text, nameof(text));
         var syntax = GesDocumentReader.Read(text);
-        var root = GesDocumentReading.Read(text, syntax, out var schema);
+        var root = GesDocumentReading.Read(syntax, out var schema);
         return GesDocumentFormatter.Print(new GesDocument(root, schema, false), format, syntax.Root);
     }
 

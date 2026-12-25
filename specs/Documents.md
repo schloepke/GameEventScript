@@ -403,6 +403,12 @@ line 1, column 1 for the input length, the container or item that exceeds the
 bound for nesting and items, and the `:` of the List form whose materialization
 exceeds the Range total. No additional limits apply.
 
+> **Since: Unreleased** — the kind of a text that is too long
+
+A text of any length is a [store file](#stores) exactly when it begins with a `:Store` header, after an optional byte order
+mark, white space and comments. So a document that is too long is reported as such where a store file could stand as well, a state
+document read alone or through an entry import included. A store file that is too long keeps the types its header names.
+
 ## The document value
 
 A `GesDocument` holds its root value and an optional schema reference.

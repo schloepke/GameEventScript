@@ -611,6 +611,8 @@ public final class GesStore: GesHandleResolver {
         let root: String
         let path: String
         let bytes: [UInt8]?
+        // The locations of the file's offsets.
+        private(set) lazy var lines = GesDocumentLines(bytes!)
 
         init(_ index: Int, _ root: String, _ path: String, _ text: String?) {
             self.index = index
@@ -620,8 +622,8 @@ public final class GesStore: GesHandleResolver {
         }
 
         func at(_ offset: Int) -> GesSourceLocation {
-            guard let bytes, offset >= 0 else { return GesSourceLocation(sourceName: path, moduleName: root) }
-            let (line, column) = GesDocumentSyntax.location(bytes, offset)
+            guard bytes != nil, offset >= 0 else { return GesSourceLocation(sourceName: path, moduleName: root) }
+            let (line, column) = lines.location(offset)
             return GesSourceLocation(sourceName: path, line: line, column: column, moduleName: root)
         }
     }
@@ -1405,7 +1407,7 @@ public final class GesStore: GesHandleResolver {
             let root = Self.replace(pending.value, replacements, pending.typeNames, &counter)
             let file = pending.valueFile
             let type = pending.owner.type
-            let syntax = GesDocumentSyntax(bytes: file.bytes!, root: root)
+            let syntax = GesDocumentSyntax(bytes: file.bytes!, root: root, lines: file.lines)
             if type.isInternal { return checkInternal(pending, syntax, root) }
             let declaration = type.resolved.state!
             do {
@@ -1534,14 +1536,16 @@ public final class GesStore: GesHandleResolver {
             return String(scalars[...colon]) + id
         }
 
+        // Every unknown reference searches all ids, so neither loop allocates for ASCII ids and a distance stops where it cannot win
+        // any more.
         private static func suggest(_ id: String, _ qualified: String?, _ ids: [String]) -> String? {
             let last = lastSegment(id)
             for candidate in ids where lastSegment(candidate).elementsEqual(last) { return candidate }
             var best: String?
             var bestDistance = 4
             for candidate in ids {
-                var distance = Self.distance(id, candidate)
-                if let qualified { distance = min(distance, Self.distance(qualified, candidate)) }
+                var distance = Self.distance(id, candidate, bestDistance)
+                if let qualified { distance = min(distance, Self.distance(qualified, candidate, bestDistance)) }
                 if distance >= bestDistance { continue }
                 best = candidate
                 bestDistance = distance
@@ -1549,32 +1553,50 @@ public final class GesStore: GesHandleResolver {
             return best
         }
 
-        // The last segment in UTF-16 code units: suggestions measure ids as the C# port counts chars, so both ports suggest
-        // the same id.
-        private static func lastSegment(_ id: String) -> [UInt16] {
-            let units = Array(id.utf16)
-            guard let dot = units.lastIndex(of: 46) else { return units }
-            return Array(units[(dot + 1)...])
+        // The last segment in UTF-8, whose equality is that of the C# port's chars.
+        private static func lastSegment(_ id: String) -> Substring.UTF8View {
+            guard let dot = id.utf8.lastIndex(of: 46) else { return id[...].utf8 }
+            return id.utf8[id.utf8.index(after: dot)...]
         }
 
-        // The Levenshtein distance of two ids in UTF-16 code units, as the C# port counts chars, so both ports suggest the same id.
-        private static func distance(_ left: String, _ right: String) -> Int {
-            let left = Array(left.utf16)
-            let right = Array(right.utf16)
-            var previous = Array(0...right.count)
-            var current = [Int](repeating: 0, count: right.count + 1)
-            if left.isEmpty { return right.count }
-            for i in 1...left.count {
-                current[0] = i
-                if !right.isEmpty {
-                    for j in 1...right.count {
-                        let substitution = previous[j - 1] + (left[i - 1] == right[j - 1] ? 0 : 1)
-                        current[j] = min(substitution, min(previous[j], current[j - 1]) + 1)
-                    }
+        // The Levenshtein distance of two ids in UTF-16 code units, as the C# port counts chars, so both ports suggest the same
+        // id, or the limit when it is no smaller. The bytes of ASCII ids are those units.
+        private static func distance(_ left: String, _ right: String, _ limit: Int) -> Int {
+            let ascii = left.utf8.withContiguousStorageIfAvailable { left in
+                right.utf8.withContiguousStorageIfAvailable { right in
+                    left.allSatisfy { $0 < 128 } && right.allSatisfy { $0 < 128 } ? distance(left, right, limit) : nil
                 }
-                swap(&previous, &current)
             }
-            return previous[right.count]
+            if let known = ascii, let known, let known { return known }
+            return Array(left.utf16).withUnsafeBufferPointer { left in Array(right.utf16).withUnsafeBufferPointer { distance(left, $0, limit) } }
+        }
+
+        // Distances smaller than the limit, at most 4, only pass cells fewer than `limit` places from the diagonal: `cells` holds
+        // those of one row.
+        private static func distance<Unit: Equatable>(_ left: UnsafeBufferPointer<Unit>, _ right: UnsafeBufferPointer<Unit>, _ limit: Int) -> Int {
+            let width = limit - 1
+            if abs(left.count - right.count) > width { return limit }
+            return withUnsafeTemporaryAllocation(of: Int.self, capacity: 9) { cells in
+                for place in 0...width * 2 + 1 { cells[place] = place < width || place > width * 2 ? limit : place - width }
+                for i in 0..<left.count {
+                    var least = limit
+                    var before = limit
+                    for place in 0...width * 2 {
+                        let j = i + 1 + place - width
+                        if j < 0 || j > right.count {
+                            before = limit
+                        } else if j == 0 {
+                            before = i + 1
+                        } else {
+                            before = min(cells[place] + (left[i] == right[j - 1] ? 0 : 1), min(cells[place + 1], before) + 1)
+                        }
+                        cells[place] = before
+                        least = min(least, before)
+                    }
+                    if least >= limit { return limit }
+                }
+                return min(limit, cells[right.count - left.count + width])
+            }
         }
 
         private mutating func fail(_ pending: Pending, _ offset: Int, _ code: String, _ message: String) {
@@ -1593,7 +1615,7 @@ public final class GesStore: GesHandleResolver {
         }
 
         private mutating func reportDocument(_ file: SourceFile, _ diagnostic: GesDocumentDiagnostic) {
-            let (line, column) = GesDocumentSyntax.location(file.bytes!, diagnostic.start)
+            let (line, column) = file.lines.location(diagnostic.start)
             let limit = diagnostic.limitName == nil ? nil : diagnostic.limitValue
             let error = GesDocumentError(code: diagnostic.code, line: line, column: column, limitName: diagnostic.limitName, limit: limit)
             diagnostics.append((file, GesStoreDiagnostic(code: diagnostic.code, message: error.message, location: file.at(diagnostic.start), fieldPath: "", other: nil, suggestion: nil)))

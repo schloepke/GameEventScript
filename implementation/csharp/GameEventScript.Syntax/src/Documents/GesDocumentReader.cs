@@ -62,29 +62,31 @@ internal sealed class GesDocumentReader
 
     private static GesDocumentDiagnostic InputLimit() => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars);
 
-    // Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
-    // are checked against their state schemas, so a value that is no literal but a bare name becomes a name node and a
-    // block a block node.
+    // Reads a store file. A text without a `:Store` header is no store file, however long it is; reading reports no error for
+    // it. Of a store file that is too long only the header is read, so that its types are known. Its entries are checked
+    // against their state schemas, so a value that is no literal but a bare name becomes a name node and a block a block node.
     internal static GesStoreSyntax ReadStore(string text)
     {
-        if (GesText.CountScalars(text) > MaximumInputScalars) return new GesStoreSyntax(text, true, [], 0, [], InputLimit());
         var reader = new GesDocumentReader(text, references: true, names: true);
         var items = new List<GesStoreItem>();
         var typeNames = new List<string>();
-        reader.ReadStoreFile(items, typeNames, out var isStore, out var headerOffset);
+        reader.ReadStoreFile(items, typeNames, GesText.CountScalars(text) > MaximumInputScalars, out var isStore, out var headerOffset);
         return new GesStoreSyntax(text, isStore, typeNames.ToArray(), headerOffset, items.ToArray(), reader._error)
         {
             BlockHeads = reader._blockHeads.ToArray()
         };
     }
 
-    private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, out bool isStore, out int headerOffset)
+    private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, bool tooLong, out bool isStore, out int headerOffset)
     {
         if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
         SkipWhitespace();
         headerOffset = _position;
         isStore = IsStoreHeader();
-        if (!isStore || !ReadStoreHeader(typeNames)) return;
+        if (!isStore) return;
+        var readable = ReadStoreHeader(typeNames);
+        if (tooLong) _error = InputLimit();
+        if (!readable || tooLong) return;
         SkipSpacesAndComments();
         if (_position < _text.Length && !AtLineBreak)
         {
@@ -149,18 +151,35 @@ internal sealed class GesDocumentReader
     private bool IsStoreHeader() => StartsWord(":Store");
 
     // `:Store(@TypeName, ...)` with distinct type names.
+    // The distinct names of a list that grows: a short list is searched, a longer one has a set of them.
+    private struct LabelSet(List<string> labels)
+    {
+        private const int Searched = 16;
+        private HashSet<string>? _names;
+        private int _count;
+
+        internal bool Contains(string label)
+        {
+            if (labels.Count <= Searched) return labels.Contains(label);
+            _names ??= new HashSet<string>(StringComparer.Ordinal);
+            while (_count < labels.Count) _names.Add(labels[_count++]);
+            return _names.Contains(label);
+        }
+    }
+
     private bool ReadStoreHeader(List<string> typeNames)
     {
         _position += 6;
         SkipWhitespace();
         var open = _position;
+        var seen = new LabelSet(typeNames);
         if (!Consume('(')) return Fail(Code.InvalidSchemaHeader, _position) is not null;
         while (true)
         {
             SkipWhitespace();
             if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
             var argument = _position;
-            if (!Consume('@') || ReadName() is not { } name || !GesText.IsTypeName(name) || typeNames.Contains(name)) return Fail(Code.InvalidSchemaHeader, argument) is not null;
+            if (!Consume('@') || ReadName() is not { } name || !GesText.IsTypeName(name) || seen.Contains(name)) return Fail(Code.InvalidSchemaHeader, argument) is not null;
             typeNames.Add(name);
             SkipWhitespace();
             if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
@@ -579,6 +598,7 @@ internal sealed class GesDocumentReader
         _items++;
         GesDocumentNode? positional = null;
         var labels = new List<string>();
+        var known = new LabelSet(labels);
         var labelOffsets = new List<int>();
         var values = new List<GesDocumentNode>();
         if (_text[_position] != '{')
@@ -591,7 +611,7 @@ internal sealed class GesDocumentReader
                 {
                     var labelStart = _position;
                     var label = _text.Substring(labelStart, labelEnd - labelStart);
-                    if (labels.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
+                    if (known.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
                     _position = labelEnd;
                     SkipSpacesAndComments();
                     _position++;
@@ -736,6 +756,7 @@ internal sealed class GesDocumentReader
     private string[]? Labels(ref int position)
     {
         var labels = new List<string>();
+        var known = new LabelSet(labels);
         position++;
         while (position < _text.Length && IsWhitespace(_text[position])) position++;
         if (position < _text.Length && _text[position] == ')')
@@ -749,7 +770,7 @@ internal sealed class GesDocumentReader
             var start = position;
             while (position < _text.Length && IsNameCharacter(_text[position])) position++;
             var label = _text.Substring(start, position - start);
-            if (label != "_" && !GesText.IsFieldName(label) || labels.Contains(label) && label != "_") return null;
+            if (label != "_" && !GesText.IsFieldName(label) || known.Contains(label) && label != "_") return null;
             labels.Add(label);
             while (position < _text.Length && IsWhitespace(_text[position])) position++;
             if (position == _text.Length) return null;
@@ -851,6 +872,7 @@ internal sealed class GesDocumentReader
             return Consume(')') ? GesDocumentNode.TypeValue(reference.Text) : Fail(Code.InvalidLiteral, formStart);
         }
         var labels = new List<string>();
+        var known = new LabelSet(labels);
         var values = new List<GesDocumentNode>();
         if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
         if (!Consume(')'))
@@ -863,7 +885,7 @@ internal sealed class GesDocumentReader
                 SkipSpacesAndComments();
                 if (label is null || !Consume(':')) { label = "_"; _position = saved; }
                 else if (!GesText.IsFieldName(label)) return Fail(Code.InvalidKey, saved);
-                else if (labels.Contains(label)) return Fail(Code.DuplicateKey, saved);
+                else if (known.Contains(label)) return Fail(Code.DuplicateKey, saved);
                 SkipWhitespace();
                 if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
                 GesDocumentNode? value;
@@ -897,6 +919,7 @@ internal sealed class GesDocumentReader
         if (!Consume('(')) return Fail(Code.InvalidLiteral, formStart);
         SkipWhitespace();
         var labels = new List<string>();
+        var known = new LabelSet(labels);
         var values = new List<GesDocumentNode>();
         if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
         if (!Consume(')'))
@@ -910,7 +933,7 @@ internal sealed class GesDocumentReader
                     var label = ReadName();
                     if (label is null) return Fail(Code.InvalidLiteral, formStart);
                     if (label != "_" && !GesText.IsFieldName(label)) return Fail(Code.InvalidKey, labelStart);
-                    if (label != "_" && labels.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
+                    if (label != "_" && known.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
                     labels.Add(label);
                 }
                 else
@@ -920,7 +943,7 @@ internal sealed class GesDocumentReader
                     SkipSpacesAndComments();
                     if (label is null || !Consume(':')) { label = "_"; _position = saved; }
                     else if (!GesText.IsFieldName(label)) return Fail(Code.InvalidKey, saved);
-                    else if (labels.Contains(label)) return Fail(Code.DuplicateKey, saved);
+                    else if (known.Contains(label)) return Fail(Code.DuplicateKey, saved);
                     SkipWhitespace();
                     if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
                     if (ReadValue(depth) is not { } value) return null;
@@ -970,6 +993,7 @@ internal sealed class GesDocumentReader
             if (!Consume('(')) return Fail(Code.InvalidLiteral, formStart);
             SkipWhitespace();
             var labels = new List<string>();
+            var known = new LabelSet(labels);
             if (_position == _text.Length) return Fail(Code.UnclosedBracket, handlerOpen);
             if (!Consume(')'))
             {
@@ -980,7 +1004,7 @@ internal sealed class GesDocumentReader
                     var label = ReadName();
                     if (label is null) return Fail(Code.InvalidLiteral, formStart);
                     if (label != "_" && !GesText.IsFieldName(label)) return Fail(Code.InvalidKey, labelStart);
-                    if (label != "_" && labels.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
+                    if (label != "_" && known.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
                     labels.Add(label);
                     var labelSeparator = Separator(')', handlerOpen);
                     if (labelSeparator < 0) return null;

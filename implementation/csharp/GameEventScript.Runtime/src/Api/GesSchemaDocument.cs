@@ -50,7 +50,7 @@ public sealed class GesSchemaDocument
         if (text is null) throw new ArgumentNullException(nameof(text));
         if (expected is null) throw new ArgumentNullException(nameof(expected));
         var syntax = GesDocumentReader.Read(text, names: true);
-        var value = GesDocumentReading.Read(text, syntax, out _);
+        var value = GesDocumentReading.Read(syntax, out _);
         var named = syntax.Schema == GesDocumentSchemaSyntax.Type ? syntax.SchemaName : null;
         if (named is null || Array.IndexOf(expected, named) < 0)
         {
@@ -72,9 +72,9 @@ public sealed class GesSchemaDocument
 
         if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract)
             throw new GesDocumentException(SchemaMismatch, 1, 1, message: $"The document names :{named}, which is no schema that describes a document.");
-        if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is { } failure) throw failure;
+        if (GesSchemaDocumentCheck.Failing(syntax.Lines, syntax.Root!, declaration, null, out var chosen) is { } failure) throw failure;
         // Bare names have their values once the check gave them.
-        if (syntax.HasNames) value = GesDocumentReading.Read(text, syntax, out _);
+        if (syntax.HasNames) value = GesDocumentReading.Read(syntax, out _);
         return new GesSchemaDocument(named, GesSchemaValues.DocumentShapes(declaration, value, chosen), syntax.Root!, text);
     }
 

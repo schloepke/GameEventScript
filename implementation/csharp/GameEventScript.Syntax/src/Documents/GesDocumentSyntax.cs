@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using GameEventScript.Api;
 
 namespace GameEventScript.Syntax;
@@ -281,6 +282,10 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
 {
     internal string Text { get; } = text;
 
+    // The locations of the text's offsets.
+    internal GesDocumentLines Lines => _lines ??= new GesDocumentLines(Text);
+    private GesDocumentLines? _lines;
+
     // The entries as a Map node, absent when reading failed.
     internal GesDocumentNode? Root { get; } = root;
 
@@ -303,13 +308,58 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
     {
         var line = 1;
         var column = 1;
-        var index = text.Length > 0 && text[0] == '\uFEFF' ? 1 : 0;
+        var index = GesDocumentLines.Start(text);
+        GesDocumentLines.Walk(text, offset, ref index, ref line, ref column);
+        return (line, column);
+    }
+}
+
+/// <summary>The lines and columns of many offsets of one text, each exactly what <see cref="GesDocumentSyntax.Location"/> gives for
+/// it. It keeps the location of about every <see cref="Interval"/>th place it passed, so each answer walks a short way.</summary>
+internal sealed class GesDocumentLines(string text)
+{
+    internal const int Interval = 256;
+
+    // The first place at or after each multiple of the interval at which a walk through the whole text stops.
+    private readonly List<(int Index, int Line, int Column)> _places = [];
+
+    internal string Text { get; } = text;
+
+    internal (int Line, int Column) Location(int offset)
+    {
+        var place = (Index: Start(Text), Line: 1, Column: 1);
+        var number = Math.Min(offset, Text.Length) / Interval;
+        if (number > 0)
+        {
+            var last = _places.Count > 0 ? _places[_places.Count - 1] : place;
+            while (_places.Count < number)
+            {
+                Walk(Text, (_places.Count + 1) * Interval, ref last.Index, ref last.Line, ref last.Column, whole: true);
+                _places.Add(last);
+            }
+
+            // A place after a line break or a character of two units may lie one unit behind the offset.
+            if (_places[number - 1].Index > offset) number--;
+            if (number > 0) place = _places[number - 1];
+        }
+
+        Walk(Text, offset, ref place.Index, ref place.Line, ref place.Column);
+        return (place.Line, place.Column);
+    }
+
+    // The first index that counts: after a leading byte order mark.
+    internal static int Start(string text) => text.Length > 0 && text[0] == '\uFEFF' ? 1 : 0;
+
+    // Moves a location to an offset. An offset between the two units of a CRLF counts the CR as a line break, unless the walk
+    // takes a `whole` one.
+    internal static void Walk(string text, int offset, ref int index, ref int line, ref int column, bool whole = false)
+    {
         while (index < offset && index < text.Length)
         {
             var c = text[index++];
             if (c is '\n' or '\r')
             {
-                if (c == '\r' && index < text.Length && text[index] == '\n' && index < offset) index++;
+                if (c == '\r' && index < text.Length && text[index] == '\n' && (whole || index < offset)) index++;
                 line++;
                 column = 1;
             }
@@ -319,7 +369,6 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
                 column++;
             }
         }
-        return (line, column);
     }
 }
 

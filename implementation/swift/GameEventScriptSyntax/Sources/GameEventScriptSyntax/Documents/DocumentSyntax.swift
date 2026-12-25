@@ -194,14 +194,17 @@
     @_spi(Syntax) public let hasNames: Bool
     /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
     @_spi(Syntax) public let blockHeads: [Int]
+    // The locations of the text's offsets where many nodes of one text are read on their own.
+    private let lines: GesDocumentLines?
 
     /// The 1-based line and column of a UTF-8 offset, in Unicode scalars; CRLF is one line break and a leading byte
     /// order mark is not counted.
-    @_spi(Syntax) public func location(_ offset: Int) -> (line: Int, column: Int) { Self.location(bytes, offset) }
+    @_spi(Syntax) public func location(_ offset: Int) -> (line: Int, column: Int) { lines?.location(offset) ?? Self.location(bytes, offset) }
 
-    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?, hasNames: Bool = false, blockHeads: [Int] = []) {
+    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?, hasNames: Bool = false, blockHeads: [Int] = [], lines: GesDocumentLines? = nil) {
         self.bytes = bytes
         self.root = root
+        self.lines = lines
         self.schema = schema
         self.diagnostic = diagnostic
         self.hasNames = hasNames
@@ -210,25 +213,70 @@
 
     /// A read document of a root in a text's UTF-8 bytes, such as a store entry's value whose references became
     /// handles; it has no schema reference and no error.
-    @_spi(Syntax) public init(bytes: [UInt8], root: GesDocumentNode) { self.init(bytes: bytes, root: root, schema: .none, diagnostic: nil) }
+    @_spi(Syntax) public init(bytes: [UInt8], root: GesDocumentNode, lines: GesDocumentLines) { self.init(bytes: bytes, root: root, schema: .none, diagnostic: nil, lines: lines) }
 
     /// The 1-based line and column of a UTF-8 offset in any text, by the same rules.
     @_spi(Syntax) public static func location(_ bytes: [UInt8], _ offset: Int) -> (line: Int, column: Int) {
-        var line = 1
-        var column = 1
-        var index = bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
-        while index < offset && index < bytes.count {
-            let byte = bytes[index]
-            index += 1
-            if byte == 10 || byte == 13 {
-                if byte == 13 && index < bytes.count && bytes[index] == 10 && index < offset { index += 1 }
-                line += 1
-                column = 1
-            } else if byte & 0xC0 != 0x80 {
-                column += 1
-            }
+        var place = GesDocumentLines.start(bytes)
+        GesDocumentLines.walk(bytes, to: offset, &place)
+        return (place.line, place.column)
+    }
+}
+
+/// The lines and columns of many offsets of one text, each exactly what ``GesDocumentSyntax/location(_:_:)`` gives for it. It
+/// keeps the location of about every 256th place, so each answer walks a short way.
+@_spi(Syntax) public struct GesDocumentLines: Sendable {
+    typealias Place = (index: Int, line: Int, column: Int)
+
+    static let interval = 256
+
+    private let bytes: [UInt8]
+    // The first place at or after each multiple of the interval at which a walk through the whole text stops.
+    private let places: [Place]
+
+    @_spi(Syntax) public init(_ bytes: [UInt8]) {
+        self.bytes = bytes
+        var places: [Place] = []
+        places.reserveCapacity(bytes.count / Self.interval)
+        var place = Self.start(bytes)
+        while (places.count + 1) * Self.interval <= bytes.count {
+            Self.walk(bytes, to: (places.count + 1) * Self.interval, &place, whole: true)
+            places.append(place)
         }
-        return (line, column)
+        self.places = places
+    }
+
+    /// The 1-based line and column of a UTF-8 offset.
+    @_spi(Syntax) public func location(_ offset: Int) -> (line: Int, column: Int) {
+        var number = max(0, min(offset, bytes.count) / Self.interval)
+        // A place after a line break may lie one byte behind the offset.
+        if number > 0 && places[number - 1].index > offset { number -= 1 }
+        var place = number > 0 ? places[number - 1] : Self.start(bytes)
+        Self.walk(bytes, to: offset, &place)
+        return (place.line, place.column)
+    }
+
+    // The first place that counts: after a leading byte order mark.
+    static func start(_ bytes: [UInt8]) -> Place { (bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0, 1, 1) }
+
+    // Moves a place to an offset. An offset between the two bytes of a CRLF counts the CR as a line break, unless the walk takes
+    // a `whole` one.
+    static func walk(_ bytes: [UInt8], to offset: Int, _ place: inout Place, whole: Bool = false) {
+        bytes.withUnsafeBufferPointer { bytes in
+            var (index, line, column) = place
+            while index < offset && index < bytes.count {
+                let byte = bytes[index]
+                index += 1
+                if byte == 10 || byte == 13 {
+                    if byte == 13 && index < bytes.count && bytes[index] == 10 && (whole || index < offset) { index += 1 }
+                    line += 1
+                    column = 1
+                } else if byte & 0xC0 != 0x80 {
+                    column += 1
+                }
+            }
+            place = (index, line, column)
+        }
     }
 }
 

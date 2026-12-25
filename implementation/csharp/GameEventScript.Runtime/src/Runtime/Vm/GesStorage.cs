@@ -25,6 +25,13 @@ internal sealed class GesStorage
     private readonly List<GesHandleChange> _changes = [];
     private readonly ReadOnlyCollection<GesHandleChange> _changesView;
     private int _rowCount;
+    // A block of more rows finds them by key in an open-addressed table of row numbers plus one, which the first search after a
+    // new row brings up to date, and commits them with one pass per store; a smaller one is searched and applied row by row.
+    internal int SearchedRows { get; set; } = 64;
+    // The rows and the table that a block leaves to the next ones; what a larger one used is given back.
+    private const int KeptRows = 4096;
+    private int[] _index = [];
+    private int _indexed;
     // Whether a store's entries need a root in this storage; without one a commit checks no root.
     private bool _rooted;
     // Whether one of them is declared `on remove restrict`, so a commit also checks the roots it removes.
@@ -545,7 +552,9 @@ internal sealed class GesStorage
             return id;
         }
 
-        for (var index = 0; index < _rowCount; index++) Apply(_rows[index], vm);
+        if (_rowCount > SearchedRows) ApplyMany(vm);
+        else
+            for (var index = 0; index < _rowCount; index++) Apply(_rows[index], vm);
         Bytes += delta;
         ClearRows();
         ClearShadows();
@@ -792,6 +801,12 @@ internal sealed class GesStorage
     // Whether a store holds the root with the id after the block.
     private bool RootExists(GesInternalStore root, in GesValue id)
     {
+        if (_rowCount > SearchedRows)
+        {
+            var known = FindIndexed(root, GesHandle.Create(root.Type.Name, id));
+            return known >= 0 ? _rows[known].Exists : root.HasId(root.FindId(id), id);
+        }
+
         for (var index = 0; index < _rowCount; index++)
         {
             var row = _rows[index];
@@ -801,9 +816,10 @@ internal sealed class GesStorage
         return root.HasId(root.FindId(id), id);
     }
 
-    // Whether one of the first rows belongs to the store.
+    // Whether one of the first rows belongs to the store; a large block, which finds a row by its key at once, does not look.
     private bool HasRows(GesInternalStore store, int count)
     {
+        if (count > SearchedRows) return true;
         for (var index = 0; index < count; index++)
             if (_rows[index].Store == store) return true;
         return false;
@@ -929,7 +945,7 @@ internal sealed class GesStorage
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.
-    private void Apply(Row row, GesVirtualMachine? vm)
+    private void Apply(Row row, GesVirtualMachine? vm, bool many = false)
     {
         var store = row.Store;
         var slot = SlotOf(row);
@@ -938,15 +954,21 @@ internal sealed class GesStorage
             if (slot < 0) return;
             if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
             vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, true);
-            store.Remove(slot);
+            if (many) store.Release(slot);
+            else store.Remove(slot);
             return;
         }
 
         var fields = row.Fields.AsSpan(0, store.FieldCount);
-        if (slot < 0)
+        if (slot < 0 || row.Inserted)
         {
-            if (store.Source is not null && store.Count == 0) _shadowed.Add(store);
-            slot = store.Insert(~slot, row.Key);
+            if (slot < 0)
+            {
+                if (store.Source is not null && store.Count == 0) _shadowed.Add(store);
+                slot = store.Insert(~slot, row.Key);
+            }
+
+            row.Inserted = false;
             vm?.ForgetHandleState(row.Key, -1, true);
             store.Write(slot, fields, row.NewBytes, true, in row.Record, in row.State);
             if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
@@ -957,6 +979,38 @@ internal sealed class GesStorage
         if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
         store.Write(slot, fields, row.NewBytes, changed, in row.Record, in row.State);
         if (changed && store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
+    }
+
+    // Writes the rows of a large block as Apply does one by one, but moves the entries of a store only twice: once to make room for
+    // all new keys, once to close the gaps of the removed ones.
+    private void ApplyMany(GesVirtualMachine? vm)
+    {
+        List<Row>? inserted = null;
+        for (var index = 0; index < _rowCount; index++)
+            if (_rows[index].Exists && SlotOf(_rows[index]) < 0) (inserted ??= []).Add(_rows[index]);
+        if (inserted is not null)
+        {
+            inserted.Sort(static (left, right) => left.Key.CompareTo(right.Key));
+            for (int from = 0, to; from < inserted.Count; from = to)
+            {
+                var store = inserted[from].Store;
+                for (to = from + 1; to < inserted.Count && inserted[to].Store == store;) to++;
+                if (store.Source is not null && store.Count == 0) _shadowed.Add(store);
+                var keys = new GesHandle[to - from];
+                for (var index = 0; index < keys.Length; index++) keys[index] = inserted[from + index].Key;
+                var slots = store.InsertAll(keys);
+                for (var index = 0; index < keys.Length; index++)
+                {
+                    var row = inserted[from + index];
+                    row.Inserted = true;
+                    row.Slot = slots[index];
+                    row.Layout = store.Layout;
+                }
+            }
+        }
+
+        for (var index = 0; index < _rowCount; index++) Apply(_rows[index], vm, many: true);
+        foreach (var store in _stores.Values) store.Compact();
     }
 
     // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
@@ -1132,6 +1186,7 @@ internal sealed class GesStorage
 
     private int FindRow(GesInternalStore store, GesHandle key)
     {
+        if (_rowCount > SearchedRows) return FindIndexed(store, key);
         for (var index = 0; index < _rowCount; index++)
         {
             var row = _rows[index];
@@ -1139,6 +1194,39 @@ internal sealed class GesStorage
         }
 
         return -1;
+    }
+
+    private int FindIndexed(GesInternalStore store, GesHandle key)
+    {
+        if (_indexed < _rowCount) IndexRows();
+        var mask = _index.Length - 1;
+        for (var place = key.GetHashCode() & mask; _index[place] != 0; place = (place + 1) & mask)
+        {
+            var row = _rows[_index[place] - 1];
+            if (row.Store == store && row.Key.CompareTo(key) == 0) return _index[place] - 1;
+        }
+
+        return -1;
+    }
+
+    // Adds the rows since the last search to the table, which stays at most half full.
+    private void IndexRows()
+    {
+        if (_index.Length < _rowCount * 2L)
+        {
+            var length = Math.Max(_index.Length, 256);
+            while (length < _rowCount * 2L) length *= 2;
+            _index = new int[length];
+            _indexed = 0;
+        }
+
+        var mask = _index.Length - 1;
+        for (; _indexed < _rowCount; _indexed++)
+        {
+            var place = _rows[_indexed].Key.GetHashCode() & mask;
+            while (_index[place] != 0) place = (place + 1) & mask;
+            _index[place] = _indexed + 1;
+        }
     }
 
     private Row NewRow(GesInternalStore store, GesHandle key)
@@ -1174,6 +1262,16 @@ internal sealed class GesStorage
 
         _rowCount = 0;
         _proposalChecked = false;
+        if (_indexed > 0)
+        {
+            if (_index.Length > KeptRows * 4) _index = [];
+            else Array.Clear(_index, 0, _index.Length);
+            _indexed = 0;
+        }
+
+        if (_rows.Count <= KeptRows) return;
+        _rows.RemoveRange(KeptRows, _rows.Count - KeptRows);
+        _rows.Capacity = KeptRows;
     }
 
     private sealed class Row
@@ -1193,6 +1291,9 @@ internal sealed class GesStorage
         // The state Record of the fields and the state a script reads of it; Nothing until asked and after a change of the row.
         internal GesValue Record;
         internal GesValue State;
+
+        // Whether a large block made room for the entry, whose fields it still writes.
+        internal bool Inserted;
 
         // The slot of the entry, or the complement of the one it would take, while the store keeps the layout it was found in.
         internal int Slot;

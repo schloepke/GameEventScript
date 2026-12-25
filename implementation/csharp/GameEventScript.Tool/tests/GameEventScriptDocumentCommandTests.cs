@@ -57,6 +57,21 @@ public sealed class GameEventScriptDocumentCommandTests
         StringAssert.EndsWith(encoding.StandardError, Lines("text.gesd(2,7): error document.unquotedText: Text values must be quoted."));
     }
 
+    /// <summary>Verifies that check names the limit of a document and a store file that are too long, with and without schemas.</summary>
+    [TestMethod]
+    public void CheckNamesTheLimitOfATextThatIsTooLong()
+    {
+        var filler = new string(' ', 1_048_576);
+        Write("items.gess", "schema :Item as { n: :Number }\nhandle @Item of :Item with id :Text max 8\n");
+        Write("long.gesd", ":Schema(:Item)\nn: 1" + filler);
+        Write("store.gesd", ":Store(@Item)\na: [n: 1]" + filler);
+        const string error = "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).";
+        var plain = Run("document", "check", "long.gesd");
+        Assert.AreEqual((1, Lines("long.gesd" + error)), (plain.ExitCode, plain.StandardError));
+        var typed = Run("document", "check", "long.gesd", "store.gesd", "--schema", "items.gess");
+        Assert.AreEqual((1, Lines("long.gesd" + error, "store.gesd(1,1): error document.limitExceeded: GES document exceeds MaxLiteralInputScalars (1048576) at line 1, column 1.")), (typed.ExitCode, typed.StandardError));
+    }
+
     /// <summary>Verifies that format prints the document's recommended layout, which reads back to an equal document.</summary>
     [TestMethod]
     public void FormatPrintsAndWritesTheRecommendedLayout()

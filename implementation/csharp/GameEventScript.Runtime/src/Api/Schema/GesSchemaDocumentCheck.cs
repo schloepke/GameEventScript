@@ -95,55 +95,55 @@ internal sealed partial class GesSchemaDocumentCheck
         _scope = scope;
     }
 
-    internal static void Check(string text, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
+    internal static void Check(GesDocumentLines lines, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
     {
         if (Run(root, schema, parameters, 0, out _, out _) is not { } failure) return;
-        var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
-        var detail = failure.Detail.Length == 0 ? "" : ": " + Detail(text, failure);
+        var (line, column) = lines.Location(failure.Offset);
+        var detail = failure.Detail.Length == 0 ? "" : ": " + Detail(lines, failure);
         throw new GesSchemaException(failure.Code, "", line, column, $"The document breaks its schema ({failure.Code}) at line {line}, column {column}{detail}.");
     }
 
     // The first error of a document against its schema, with its position and field path, or null.
-    internal static GesDocumentException? Failing(string text, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
-        => Failing(text, root, schema, parameters, out _);
+    internal static GesDocumentException? Failing(GesDocumentLines lines, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
+        => Failing(lines, root, schema, parameters, out _);
 
     // The first error, or null with the alternative that held for each union of several. A missing field of the root is
     // reported at rootStart: the start of the text for a document, the entry's value for a store entry.
     internal static GesDocumentException? Failing(
-        string text,
+        GesDocumentLines lines,
         GesDocumentNode root,
         GesResolvedDeclaration schema,
         GesSchemaParameters? parameters,
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
         int rootStart = 0)
-        => Failing(text, root, schema, parameters, out chosen, out _, rootStart);
+        => Failing(lines, root, schema, parameters, out chosen, out _, rootStart);
 
     // As above, with the check of the names that other entries declare, which `CheckEntries` compares once those entries are
     // checked; null when the document holds none.
     internal static GesDocumentException? Failing(
-        string text,
+        GesDocumentLines lines,
         GesDocumentNode root,
         GesResolvedDeclaration schema,
         GesSchemaParameters? parameters,
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
         out GesSchemaDocumentCheck? entries,
         int rootStart = 0)
-        => Run(root, schema, parameters, rootStart, out chosen, out entries) is { } failure ? Error(text, failure) : null;
+        => Run(root, schema, parameters, rootStart, out chosen, out entries) is { } failure ? Error(lines, failure) : null;
 
-    private static GesDocumentException Error(string text, Failure failure)
+    private static GesDocumentException Error(GesDocumentLines lines, Failure failure)
     {
-        var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
+        var (line, column) = lines.Location(failure.Offset);
         if (failure.Detail.Length == 0) return new GesDocumentException(failure.Code, line, column, path: failure.Path);
         var field = failure.Path.Length == 0 ? "" : $", field '{failure.Path}'";
         return new GesDocumentException(failure.Code, line, column, path: failure.Path,
-            message: $"Invalid GES document ({failure.Code}) at line {line}, column {column}{field}: {Detail(text, failure)}.");
+            message: $"Invalid GES document ({failure.Code}) at line {line}, column {column}{field}: {Detail(lines, failure)}.");
     }
 
     // The detail of a failure, with the location of the block a label was read into.
-    private static string Detail(string text, Failure failure)
+    private static string Detail(GesDocumentLines lines, Failure failure)
     {
         if (failure.Within < 0) return failure.Detail;
-        var (line, column) = GesDocumentSyntax.Location(text, failure.Within);
+        var (line, column) = lines.Location(failure.Within);
         return $"{failure.Detail} that starts at line {line}, column {column}; end the block before it or move it before the block";
     }
 

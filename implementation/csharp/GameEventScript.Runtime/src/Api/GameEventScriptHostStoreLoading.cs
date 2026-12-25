@@ -241,6 +241,7 @@ public sealed partial class GameEventScriptHost
             }
 
             var call = new GesHandleResolveCall();
+            var states = new List<(GesHandle Handle, GesValue State)>(handles.Count);
             foreach (var handle in handles)
             {
                 if (Storage.HasRow(store, handle)) continue;
@@ -251,8 +252,14 @@ public sealed partial class GameEventScriptHost
                     return false;
                 }
 
-                Storage.Shadow(store, handle, state.State);
+                states.Add((handle, state.State));
             }
+
+            // In key order each entry goes to the end, whatever order the source lists them in; the first answer of a handle counts.
+            var order = new int[states.Count];
+            for (var index = 0; index < order.Length; index++) order[index] = index;
+            Array.Sort(order, (left, right) => states[left].Handle.CompareTo(states[right].Handle) is var compared and not 0 ? compared : left.CompareTo(right));
+            foreach (var index in order) Storage.Shadow(store, states[index].Handle, states[index].State);
 
             return true;
         }

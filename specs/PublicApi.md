@@ -1024,6 +1024,7 @@ GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, 
 | schema set | `sealed class GesSchemaSet` with `static Parse(params GesSchemaSource[])`, `static Parse(string)` | `final class GesSchemaSet` with `init(sources:) throws`, `init(parsing:) throws` |
 | declarations | `Schemas`, `Schema(name)` (a name written `Name`, `:Name` or `Name()`, [roots](Schemas.md#declarations)) | `schemas`, `schema(_:)` |
 | extensions *(Since: Unreleased)* | `Extensions`, a list of `sealed class GesExtensionDeclaration` with `Namespace`, `Name`, `IsPredicate`, `Arguments` (`GesSchemaFieldInfo`), `Result` (`GesSchemaType`), `IsResultOptional`, `Reference` (`GesExtensionReference`), what the [`extension` blocks](Schemas.md#extensions) declare | `extensions`, an array of `final class GesExtensionDeclaration` with `namespace`, `name`, `isPredicate`, `arguments`, `result`, `isResultOptional`, `reference` |
+| registry check *(Since: Unreleased)* | `CheckExtensions(registry, params namespaces)`, `GesExtensionIssue`, `GesExtensionIssueKind` ([registry check](#registry-check)) | `checkExtensions(_:namespaces:)`, `GesExtensionIssue`, `GesExtensionIssueKind` |
 | document check by header | `CheckDocument(text, parameters)` | `checkDocument(_:parameters:)` |
 | document read as a model reads it | `sealed class GesSchemaDocument` with `static Read(schemas, text, params expected)`, `Schema`, `Value`, `Locate(GesWireException)` and the constant `SchemaMismatch` | `struct GesSchemaDocument` with `init(_:schemas:expected:) throws(GesDocumentError)`, `schema`, `value`, `error(for:)` and the constant `schemaMismatch` |
 | document printed as a model prints it | `static string GesSchemaDocument.Print(schemas, record, GesDocumentFormat? format = null)` | `static func GesSchemaDocument.text(_:schemas:format:) throws(GesApiError) -> String` |
@@ -1618,9 +1619,57 @@ during Host.Load, not for each invocation. Absence causes a stable link failure.
 The registry must resolve equal references consistently during one Load and must
 not depend on culture or reflection in portable Core.
 
+**Since: Unreleased:** `ExtensionRegistry.References -> Optional<List<ExtensionReference>>`
+(C# `References`, Swift `references`) lists the functions the registry resolves, in no particular
+order. It has a default, absence, which says that the registry cannot list them, so a handwritten
+registry needs nothing new; an empty list says that there are none. Only the
+[registry check](#registry-check) reads it, never Load or a call. An implementation declares the
+member with exactly its type: a property of another type compiles beside the default and leaves it
+in place. A registry in front of another one lists the members of both, or gives absence when the
+other cannot list its own; the Bridge registries do so, and list a signature that both have once.
+`GesGeometryLibrary` and `GesHostLibrary` list what the registry behind them lists, without what
+they do not pass on: the functions the geometry library answers itself, and the namespace `host`
+with those below it. Their own functions belong to GES and are not listed. Without a registry
+behind them their list is empty, as is that of a host without extensions.
+
 `ExtensionFunction.Invoke(call)` is a synchronous trusted callback. Host/VM
 establishes a random boundary before invoking it and restores that boundary
 after return, including imbalance and limit handling.
+
+### Registry check
+
+> **Since: Unreleased**
+
+`SchemaSet.CheckExtensions(registry, namespaces)` compares the [extensions a schema set
+declares](Schemas.md#extensions) with a registry, for a test of the embedding. No Host, Load or
+compiler calls it. An extension is identified by its SignatureId: namespace, name and ordered
+labels.
+
+- **`Missing`** is a declaration of the given namespaces that `Resolve` does not find. Every
+  declaration is resolved once.
+- **`Undeclared`** is a member the registry lists that no declaration of the given namespaces
+  covers, also when another namespace of the set declares it: a registry that must offer
+  `navigation` alone shows that it offers `arena` too. A registry that cannot list its members has
+  none.
+- The two are independent. A member that is listed but not resolved is still missing, or
+  undeclared; one that resolves but is not listed is neither. A member listed twice is one issue.
+- `namespaces` names those the registry is to implement; none means all that the set declares.
+  Each is the exact name, such as `navigation.core`, without `:`, and covers neither the
+  namespaces below it nor those above it. One given twice counts once. A name the set declares
+  nothing in is an invalid argument: the empty text, a misspelled one, one that only stands above
+  a declared namespace, and `host` with everything below it, which no schema declares.
+- The issues are the missing ones in source order, then the undeclared ones by SignatureId in
+  ascending order of Unicode scalars.
+- An exception or error of the registry propagates.
+
+Argument and result types are not compared, because a registry knows no types, nor whether a member
+is a predicate.
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| check | `IReadOnlyList<GesExtensionIssue> GesSchemaSet.CheckExtensions(IGesExtensionRegistry registry, params string[] namespaces)`, `ArgumentException` for an unknown namespace | `func checkExtensions(_ registry: any GesExtensionRegistry, namespaces: [String] = []) throws -> [GesExtensionIssue]` of `GesSchemaSet`, `GesApiError.invalidArgument` for an unknown namespace |
+| issue | `readonly struct GesExtensionIssue` with `Kind` and `Reference`; `enum GesExtensionIssueKind { Missing, Undeclared }` | `struct GesExtensionIssue` with `kind` and `reference`; `enum GesExtensionIssueKind` with `missing` and `undeclared` |
+| list | `IReadOnlyList<GesExtensionReference>? IGesExtensionRegistry.References`, a default interface member | `var references: [GesExtensionReference]? { get }` of `GesExtensionRegistry`, with a default |
 
 ### ExtensionCall
 

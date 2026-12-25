@@ -55,7 +55,8 @@ here.
   without a host catalog, and bind only at `Host.Load`. Schemas are the source of
   all declarations; there is no declaration module in script source. They already
   declare functions and predicates in [`extension` blocks](specs/Schemas.md#extensions),
-  which nothing checks yet. Open steps:
+  which no compiler or host checks yet; a test can compare them with a
+  registry ([registry check](specs/PublicApi.md#registry-check)). Open steps:
   - check a call's namespace, name and labels against the declarations, then the
     types of its arguments and result;
   - declare external types in schemas with their constructor signatures, and

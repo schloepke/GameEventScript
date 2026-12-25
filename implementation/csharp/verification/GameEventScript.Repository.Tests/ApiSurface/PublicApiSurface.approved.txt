@@ -994,6 +994,12 @@ sealed class GameEventScript.Api.GesExtensionDeclaration
   property System.String Namespace { get }
 sealed class GameEventScript.Api.GesExtensionFaultException
   ctor GesExtensionFaultException(System.String code, System.String message, System.String symbol, System.Exception innerException)
+struct GameEventScript.Api.GesExtensionIssue
+  property GameEventScript.Api.GesExtensionIssueKind Kind { get }
+  property GameEventScript.Api.GesExtensionReference Reference { get }
+enum GameEventScript.Api.GesExtensionIssueKind
+  enum-field Missing = 0
+  enum-field Undeclared = 1
 sealed class GameEventScript.Api.GesExtensionReference
   ctor GesExtensionReference(System.String extensionName, System.String functionName, System.Collections.Generic.IEnumerable<System.String> argumentLabels)
   property System.Collections.Generic.IReadOnlyList<System.String> ArgumentLabels { get }
@@ -1813,6 +1819,7 @@ sealed class GameEventScript.Api.GesSchemaSet
   method GameEventScript.Api.GesHandleType HandleType(System.String name)
   method GameEventScript.Api.GesNetwork Network(System.String name)
   method GameEventScript.Api.GesSchema Schema(System.String name)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionIssue> CheckExtensions(GameEventScript.Api.IGesExtensionRegistry registry, System.String[] namespaces)
   method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)
@@ -2397,6 +2404,7 @@ interface GameEventScript.Api.IGesExtensionFunction
   method System.Void Invoke(GameEventScript.Api.GesExtensionCall call)
 interface GameEventScript.Api.IGesExtensionRegistry
   method GameEventScript.Api.IGesExtensionFunction Resolve(GameEventScript.Api.GesExtensionReference reference)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionReference> References { get }
 interface GameEventScript.Api.IGesExternalTypeCatalog
   method GameEventScript.Api.GesExternalTypeDefinition Resolve(System.String typeName)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
@@ -2485,6 +2493,7 @@ sealed class GameEventScript.CSharpBridge.GesBridgeExtensionRegistry
   method static GameEventScript.CSharpBridge.GesBridgeExtensionRegistry Create(System.Type[] extensionTypes)
   method static GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder CreateBuilder()
   method static GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder CreateBuilder(GameEventScript.Api.IGesExtensionRegistry baseRegistry)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionReference> References { get }
 sealed class GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder
   method GameEventScript.Api.IGesExtensionRegistry Build()
   method GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder Add(System.Type extensionType)

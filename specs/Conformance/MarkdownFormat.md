@@ -1321,6 +1321,13 @@ declare; its expectation `extensions` lists them in order, each a mapping with i
 `predicate`, `optional`, `arguments` and `result`, the last two as in a `description`. `format: true` prints every source in the
 recommended layout, and its expectation `formatted` lists the exact texts.
 
+*Since: Unreleased —* `checkExtensions` lists [registry checks](../PublicApi.md#registry-check) of the set and requires the optional
+capability `extension-check`. Each check is a mapping: `resolves` holds the signatures a scripted registry resolves, such as
+`navigation.core.bearing(from,_)`, and `lists` those it lists; without `lists` it cannot list. `behind` names the libraries of GES
+in front of it, `host` and `geometry`, the outermost first; without `resolves` they have no registry behind them. `namespaces` are
+those given to the check, by default none. The expectation `extensionIssues` has one entry per check: the list of its issues in
+order, each `missing` or `undeclared` with a space and the signature, or `invalidArgument`.
+
 *Since: 0.7.0 —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
 its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
 `restrict`) and the `lease` times (`idle` and `grace`) in microseconds.

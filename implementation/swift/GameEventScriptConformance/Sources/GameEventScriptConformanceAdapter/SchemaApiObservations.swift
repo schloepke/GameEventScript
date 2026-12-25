@@ -22,6 +22,7 @@ enum SchemaApiObservations {
             let sources = (input["sources"]?.arrayValue ?? []).enumerated().map { GesSchemaSource(name: "schema\($0.offset).gess", text: $0.element.stringValue ?? "") }
             let set = try GesSchemaSet(sources: sources)
             if input["extensions"]?.boolValue == true { result["extensions"] = set.extensions.map(describe) }
+            if let checks = input["checkExtensions"]?.arrayValue { result["extensionIssues"] = try checks.map { try checkExtensions(set, $0) } }
             if input["format"]?.boolValue == true { result["formatted"] = sources.map { GesSchemaFormatter.print(GesSchemaSourceReader.read($0.text)) } }
             let parameters = GesSchemaParameters()
             for parameter in input["parameters"]?.arrayValue ?? [] {
@@ -90,6 +91,40 @@ enum SchemaApiObservations {
             return ["status": "ok", "schema": ["error": reported]]
         }
         return ["status": "ok", "schema": result]
+    }
+
+    // A registry of the given signatures, which lists others where a case says so and none where it cannot list.
+    private struct ScriptedRegistry: GesExtensionRegistry, GesExtensionFunction {
+        let resolved: Set<String>
+        let references: [GesExtensionReference]?
+
+        func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? { resolved.contains(reference.signatureID) ? self : nil }
+
+        func invoke(_ call: GesExtensionCall) throws {}
+    }
+
+    private static func checkExtensions(_ set: GesSchemaSet, _ check: Input) throws -> Any {
+        var registry: (any GesExtensionRegistry)?
+        if let resolves = check["resolves"], resolves != .null {
+            registry = ScriptedRegistry(resolved: Set(try Validation.strings(resolves)), references: try check["lists"].flatMap { $0 == .null ? nil : try Validation.strings($0).map(reference) })
+        }
+        for library in try Validation.strings(check.required("behind")).reversed() { registry = library == "host" ? GesHostLibrary.extensions(next: registry) : GesGeometryLibrary.extensions(next: registry) }
+        guard let registry else { throw ConformanceExecutionError.invalidInput("Only a library can stand without a registry.") }
+        do {
+            return try set.checkExtensions(registry, namespaces: Validation.strings(check.required("namespaces"))).map { ($0.kind == .missing ? "missing " : "undeclared ") + $0.reference.signatureID }
+        } catch GesApiError.invalidArgument {
+            return "invalidArgument"
+        }
+    }
+
+    /// The reference of a signature such as `a.b.f(x,_)`.
+    static func reference(_ signature: String) throws -> GesExtensionReference {
+        guard signature.last == ")", let open = signature.firstIndex(of: "("), let dot = signature[..<open].lastIndex(of: ".") else { throw ConformanceExecutionError.invalidInput("Invalid extension signature.") }
+        return try .init(
+            extensionName: String(signature[..<dot]),
+            functionName: String(signature[signature.index(after: dot)..<open]),
+            argumentLabels: signature[signature.index(after: open)...].dropLast().split(separator: ",").map(String.init)
+        )
     }
 
     // Only what differs from the default, so that expectations stay readable.

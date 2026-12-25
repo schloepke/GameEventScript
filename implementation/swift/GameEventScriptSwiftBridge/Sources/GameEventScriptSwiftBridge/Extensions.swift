@@ -50,6 +50,14 @@ public struct GesBridgeExtensionRegistry: GesExtensionRegistry {
         if let function = functions[reference.signatureID] { return function }
         return try fallback?.resolve(reference)
     }
+
+    /// The references of all registered functions and of the fallback's that they do not replace, in no particular order; nil when
+    /// the fallback cannot list its own.
+    public var references: [GesExtensionReference]? {
+        let own = functions.values.map(\.reference)
+        guard let fallback else { return own }
+        return fallback.references.map { own + $0.filter { functions[$0.signatureID] == nil } }
+    }
 }
 
 extension GesExtensionCall {

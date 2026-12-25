@@ -37,6 +37,7 @@ internal static class SchemaApiObservations
             "deltaDecode",
             "describe",
             "extensions",
+            "checkExtensions",
             "format",
             "document",
             "readDocument",
@@ -64,6 +65,15 @@ internal static class SchemaApiObservations
             _ = ValueApiObservations.Construct(changeBase.GetProperty("state"));
         }
 
+        if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks)
+        {
+            foreach (var check in checks.EnumerateArray())
+            {
+                RuntimeValues.Fields(check, "resolves", "lists", "behind", "namespaces");
+                if (check.GetProperty("lists").ValueKind != JsonValueKind.Null) _ = Texts(check.GetProperty("lists")).Select(Reference).ToArray();
+            }
+        }
+
         if (input.GetProperty("ids") is { ValueKind: JsonValueKind.Object } ids)
         {
             RuntimeValues.Fields(ids, "values", "texts");
@@ -87,6 +97,7 @@ internal static class SchemaApiObservations
             var sources = input.GetProperty("sources").EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray();
             var set = GesSchemaSet.Parse(sources);
             if (input.GetProperty("extensions").GetBoolean()) result["extensions"] = set.Extensions.Select(Describe).ToArray();
+            if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks) result["extensionIssues"] = checks.EnumerateArray().Select(check => CheckExtensions(set, check)).ToArray();
             if (input.GetProperty("format").GetBoolean()) result["formatted"] = sources.Select(source => GesSchemaFormatter.Print(GesSchemaSourceReader.Read(source.Text))).ToArray();
             var parameters = new GesSchemaParameters();
             foreach (var parameter in input.GetProperty("parameters").EnumerateArray())
@@ -248,6 +259,45 @@ internal static class SchemaApiObservations
         if (schema.Tags.Count > 0) result["tags"] = schema.Tags.ToArray();
         if (schema.Members.Count > 0) result["members"] = schema.Members.Select(member => member.Name).ToArray();
         return result;
+    }
+
+    // A registry of the given signatures, which lists others where a case says so and none where it cannot list.
+    private sealed class ScriptedRegistry(string[] resolved, GesExtensionReference[]? listed) : IGesExtensionRegistry, IGesExtensionFunction
+    {
+        public IReadOnlyList<GesExtensionReference>? References => listed;
+
+        public IGesExtensionFunction? Resolve(GesExtensionReference reference) => resolved.Contains(reference.SignatureId) ? this : null;
+
+        public void Invoke(GesExtensionCall call)
+        {
+        }
+    }
+
+    private static object CheckExtensions(GesSchemaSet set, JsonElement check)
+    {
+        IGesExtensionRegistry? registry = check.GetProperty("resolves") is { ValueKind: JsonValueKind.Array } resolves
+            ? new ScriptedRegistry(Texts(resolves), check.GetProperty("lists") is { ValueKind: JsonValueKind.Array } lists ? Texts(lists).Select(Reference).ToArray() : null)
+            : null;
+        foreach (var library in Texts(check.GetProperty("behind")).Reverse()) registry = library == "host" ? GesHostLibrary.Extensions(registry) : GesGeometryLibrary.Extensions(registry);
+        try
+        {
+            return set.CheckExtensions(registry!, Texts(check.GetProperty("namespaces")))
+                .Select(issue => (issue.Kind == GesExtensionIssueKind.Missing ? "missing " : "undeclared ") + issue.Reference.SignatureId).ToArray();
+        }
+        catch (ArgumentException exception) when (exception is not ArgumentNullException)
+        {
+            return "invalidArgument";
+        }
+    }
+
+    private static string[] Texts(JsonElement list) => list.EnumerateArray().Select(text => text.GetString()!).ToArray();
+
+    // The reference of a signature such as a.b.f(x,_).
+    private static GesExtensionReference Reference(string signature)
+    {
+        var open = signature.IndexOf('(');
+        var dot = signature.LastIndexOf('.', open);
+        return new GesExtensionReference(signature[..dot], signature[(dot + 1)..open], signature[(open + 1)..^1].Split(',', StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static Dictionary<string, object?> Describe(GesSchemaFieldInfo field)

@@ -151,5 +151,6 @@ symbol {"access":"public","declaration":"var isAttached: Bool { get }","kind":"s
 symbol {"access":"public","declaration":"var isIdle: Bool { get }","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeHostRunner.isIdle"}
 symbol {"access":"public","declaration":"var isReady: Bool { get }","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeHostRunner.isReady"}
 symbol {"access":"public","declaration":"var lastResult: GesExecutionResult? { get }","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeHostRunner.lastResult"}
+symbol {"access":"public","declaration":"var references: [GesExtensionReference]? { get }","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeExtensionRegistry.references"}
 symbol {"access":"public","declaration":"var startResult: GesStartResult? { get }","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeHostRunnerRegistration.startResult"}
 symbol {"access":"public","declaration":"var types: [GesExternalTypeDefinition] { get }","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeExternalTypeRegistry.types"}

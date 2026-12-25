@@ -21,6 +21,16 @@ public interface IGesExtensionRegistry
     /// <param name="reference">The normalized extension name, function name and argument labels of the import.</param>
     /// <returns>The function, or <see langword="null"/> when none is registered; absence fails the link.</returns>
     IGesExtensionFunction? Resolve(GesExtensionReference reference);
+
+    /// <summary>
+    /// Gets the references of all functions the registry resolves, in no particular order, or <see langword="null"/>, the default,
+    /// when it cannot list them. Only <see cref="GesSchemaSet.CheckExtensions"/> reads it, never a load or a call.
+    /// </summary>
+    /// <remarks>
+    /// A registry in front of another one lists the members of both, or gives <see langword="null"/> when the other cannot list its
+    /// own. An implementation needs exactly this type: a property of another one leaves the default in place.
+    /// </remarks>
+    IReadOnlyList<GesExtensionReference>? References => null;
 }
 
 /// <summary>
@@ -46,6 +56,8 @@ internal sealed class GesEmptyExtensionRegistry : IGesExtensionRegistry
     }
 
     public IGesExtensionFunction? Resolve(GesExtensionReference reference) => null;
+
+    public IReadOnlyList<GesExtensionReference>? References => [];
 }
 
 /// <summary>
@@ -96,6 +108,18 @@ public sealed class GesExtensionReference
     {
         var separator = name.LastIndexOf('.');
         return separator <= 0 || separator == name.Length - 1 ? null : new GesExtensionReference(name[..separator], name[(separator + 1)..], argumentLabels);
+    }
+
+    /// <summary>What the registry behind a library of GES lists without the members the library hides: none without such a registry,
+    /// and null when it cannot list its own.</summary>
+    internal static IReadOnlyList<GesExtensionReference>? ListBehind(IGesExtensionRegistry? next, Predicate<GesExtensionReference> hides)
+    {
+        if (next is null) return [];
+        if (next.References is not { } references) return null;
+        var visible = new List<GesExtensionReference>(references.Count);
+        foreach (var reference in references)
+            if (!hides(reference)) visible.Add(reference);
+        return visible;
     }
 
     private static string NormalizeName(string? name)

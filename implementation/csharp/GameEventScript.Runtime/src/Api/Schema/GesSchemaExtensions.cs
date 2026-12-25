@@ -48,6 +48,73 @@ public sealed class GesExtensionDeclaration
     public GesExtensionReference Reference { get; }
 }
 
+/// <summary>How the extensions a registry offers differ from the declared ones.</summary>
+public enum GesExtensionIssueKind
+{
+    /// <summary>A schema declares the function or predicate, but the registry does not resolve it.</summary>
+    Missing,
+
+    /// <summary>The registry lists the function or predicate, but no checked namespace declares it.</summary>
+    Undeclared
+}
+
+/// <summary>One difference that <see cref="GesSchemaSet.CheckExtensions"/> found between declared extensions and a registry.</summary>
+public readonly struct GesExtensionIssue
+{
+    internal GesExtensionIssue(GesExtensionIssueKind kind, GesExtensionReference reference)
+    {
+        Kind = kind;
+        Reference = reference;
+    }
+
+    /// <summary>Gets what is wrong.</summary>
+    public GesExtensionIssueKind Kind { get; }
+
+    /// <summary>Gets the function or predicate: the declared one that is missing, or the registry's one that is not declared.</summary>
+    public GesExtensionReference Reference { get; }
+}
+
+public sealed partial class GesSchemaSet
+{
+    /// <summary>
+    /// Compares the declared <see cref="Extensions"/> with what a registry offers, by namespace, name and ordered labels
+    /// (specs/PublicApi.md#registry-check). Meant for a test of the embedding; no host calls it.
+    /// </summary>
+    /// <param name="registry">The registry as the host gets it. One that lists no <see cref="IGesExtensionRegistry.References"/> is checked for
+    /// missing functions only.</param>
+    /// <param name="namespaces">The namespaces the registry is to implement, such as <c>navigation.core</c>, each without those below it; none
+    /// means all that the set declares. Whatever else the registry lists is undeclared.</param>
+    /// <returns>The missing functions in source order, then the undeclared ones by their signature; empty when both sides agree.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> or <paramref name="namespaces"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The set declares nothing in one of the namespaces.</exception>
+    public IReadOnlyList<GesExtensionIssue> CheckExtensions(IGesExtensionRegistry registry, params string[] namespaces)
+    {
+        if (registry is null) throw new ArgumentNullException(nameof(registry));
+        if (namespaces is null) throw new ArgumentNullException(nameof(namespaces));
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var extension in Extensions) declared.Add(extension.Namespace);
+        foreach (var name in namespaces)
+            if (name is null || !declared.Contains(name)) throw new ArgumentException($"The schemas declare no extension namespace '{name}'.", nameof(namespaces));
+        if (namespaces.Length > 0) declared.IntersectWith(namespaces);
+
+        var issues = new List<GesExtensionIssue>();
+        var signatures = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var extension in Extensions)
+        {
+            if (!declared.Contains(extension.Namespace)) continue;
+            signatures.Add(extension.Reference.SignatureId);
+            if (registry.Resolve(extension.Reference) is null) issues.Add(new GesExtensionIssue(GesExtensionIssueKind.Missing, extension.Reference));
+        }
+
+        if (registry.References is not { } references) return issues;
+        var undeclared = new SortedDictionary<string, GesExtensionReference>(GesText.ScalarComparer);
+        foreach (var reference in references)
+            if (!signatures.Contains(reference.SignatureId)) undeclared[reference.SignatureId] = reference;
+        foreach (var reference in undeclared.Values) issues.Add(new GesExtensionIssue(GesExtensionIssueKind.Undeclared, reference));
+        return issues;
+    }
+}
+
 internal sealed class GesResolvedExtension
 {
     internal string Namespace { get; init; } = "";

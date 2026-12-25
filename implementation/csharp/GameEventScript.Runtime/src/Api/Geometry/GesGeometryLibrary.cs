@@ -218,18 +218,19 @@ public static class GesGeometryLibrary
 
     private sealed class ExtensionOverlay(IGesExtensionRegistry? next) : IGesExtensionRegistry
     {
+        // Those of the registry behind it that it does not answer itself; its own functions belong to GES.
+        public IReadOnlyList<GesExtensionReference>? References => GesExtensionReference.ListBehind(next, Offers);
+
         public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         {
             if (reference is null) throw new ArgumentNullException(nameof(reference));
-            if (reference.ExtensionName != Namespace) return next?.Resolve(reference);
-            return reference.SignatureId switch
-            {
-                "geometry.size(_)" or "geometry.center(_)" or "geometry.bounds(_)" or "geometry.area(_)" or "geometry.centroid(_)"
-                    or "geometry.contains(_,_)" or "geometry.intersects(_,_)" or "geometry.union(_,_)" or "geometry.inset(_,by)"
-                    or "geometry.nearest(_,_)" or "geometry.distance(_,_)" => new Function(reference.FunctionName),
-                _ => next?.Resolve(reference)
-            };
+            return Offers(reference) ? new Function(reference.FunctionName) : next?.Resolve(reference);
         }
+
+        private static bool Offers(GesExtensionReference reference) => reference.ExtensionName == Namespace && reference.SignatureId is
+            "geometry.size(_)" or "geometry.center(_)" or "geometry.bounds(_)" or "geometry.area(_)" or "geometry.centroid(_)"
+            or "geometry.contains(_,_)" or "geometry.intersects(_,_)" or "geometry.union(_,_)" or "geometry.inset(_,by)"
+            or "geometry.nearest(_,_)" or "geometry.distance(_,_)";
     }
 
     private sealed class Function(string name) : IGesExtensionFunction

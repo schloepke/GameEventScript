@@ -55,6 +55,28 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 prepare(self.case('extension-format', **changes))
 
+    def test_registry_checks_are_compared_and_need_their_capability(self):
+        case = self.cases['given-namespaces']
+        issues = case.expected['schema']['extensionIssues']
+        checks = prepare(case)['checkExtensions']
+        self.assertEqual({'resolves', 'lists', 'behind', 'namespaces'}, set(checks[0]))
+        self.assertEqual({'resolves': None, 'lists': None, 'behind': ['host'], 'namespaces': ['arena']}, prepare(self.cases['host-library'])['checkExtensions'][3])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'extensionIssues': issues}})[0])
+        for wrong in (None, issues[:-1], [issues[0], issues[1][::-1], *issues[2:]], ['invalidArgument', *issues[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'extensionIssues': wrong}})[0])
+        for wrong in ([], [{'resolves': ['f()']}], [{'lists': []}], [{}], [{'resolves': [], 'behind': ['other']}], [{'resolves': [], 'namespaces': 'arena'}], [{'resolves': []}]):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('given-namespaces', checkExtensions=wrong))
+        changed = copy.deepcopy(case)
+        changed.expected['schema']['extensionIssues'][0] = ['gone arena.size()']
+        with self.assertRaises(InvalidDocument):
+            prepare(changed)
+        self.assertEqual(['extension-check'], requests([case])['cases'][0]['requires']['optional'])
+        undeclared = copy.deepcopy(case)
+        del undeclared.metadata['requires']
+        with self.assertRaises(InvalidDocument):
+            requests([undeclared])
+
     def test_ids_are_compared_one_by_one(self):
         source = 'schema :S as { n: :Number }\nhandle @P of :S with id :List(:Text max 3) max 2\n'
         case = self.case('handle-id-message')
@@ -384,7 +406,8 @@ class SchemaValuesCodecTests(unittest.TestCase):
     def test_a_codec_environment_is_compared_on_encoding_and_decoding_and_skips_the_rest(self):
         # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.
         codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:20]
-        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case)][:20]
+        # A registry check names an optional capability of its own, which would be reported in place of schema-api.
+        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case) and 'checkExtensions' not in case.metadata['schemaApi']][:20]
         cases = codec + other
         def observe(case):
             schema = {key: case.expected['schema'][key] for key in ('encoded', 'decoded') if key in case.expected['schema']}

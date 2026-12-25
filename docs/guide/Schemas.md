@@ -1202,7 +1202,66 @@ Swift reads `schemas.extensions` in the same way. The compiler does not check a 
 bytes stay the same with or without it. Code generated with values, documents or `--schemas` carries its source texts, so keep
 declarations that a client should not ship in a file of their own.
 
-See [Extensions](../../specs/Schemas.md#extensions).
+Nothing keeps the block and your game in step by itself, so let a test compare them. `CheckExtensions` lists what a schema
+declares and the registry lacks, and what the registry offers and no schema declares. Here someone renamed a function:
+
+```csharp
+using System;
+using GameEventScript.Api;
+using GameEventScript.CSharpBridge;
+
+var schemas = GesSchemaSet.Parse("""
+    extension :race {
+      function time() → :Quantity(s)
+      function lap(_ number: :Number integer) → :Quantity(s) optional
+    }
+    """);
+var registry = GesBridgeExtensionRegistry.Create(typeof(RaceFunctions));
+
+foreach (var issue in schemas.CheckExtensions(registry, "race"))
+    Console.WriteLine($"{issue.Kind}: {issue.Reference.SignatureId}");
+
+[GesExtension("race")]
+static class RaceFunctions
+{
+    [GesFunction("time", GesQuantityUnit.UnitSecond)]
+    public static double Time() => 12.5;
+
+    [GesFunction("lapTime", GesQuantityUnit.UnitSecond)]
+    public static double? LapTime([GesParam("_", GesBytecodeTypeKind.Float)] long number) => number == 1 ? 12.5 : null;
+}
+```
+
+```swift
+import GameEventScriptRuntime
+import GameEventScriptSwiftBridge
+
+let schemas = try GesSchemaSet(parsing: """
+    extension :race {
+      function time() → :Quantity(s)
+      function lap(_ number: :Number integer) → :Quantity(s) optional
+    }
+    """)
+let registry = try GesBridgeExtensionRegistry([
+    GesBridgeExtension(namespace: "race", name: "time") { $0.setFloat(12.5, unit: .second) },
+    GesBridgeExtension(namespace: "race", name: "lapTime", parameters: ["_"]) { $0.setFloat(12.5, unit: .second) }
+])
+
+for issue in try schemas.checkExtensions(registry, namespaces: ["race"]) {
+    print("\(issue.kind): \(issue.reference.signatureID)")
+}
+```
+
+```text
+Missing: race.lap(_)
+Undeclared: race.lapTime(_)
+```
+
+Swift prints the kinds in lowercase. In a test, assert that the list is empty. Name the namespaces this registry is responsible
+for, or none for all that the schemas declare. The check compares names and labels, not types, and a registry you wrote yourself
+shows undeclared functions only if it implements `References` (Swift `references`).
+
+See [Extensions](../../specs/Schemas.md#extensions) and the [registry check](../../specs/PublicApi.md#registry-check).
 
 ## What schemas leave to you
 

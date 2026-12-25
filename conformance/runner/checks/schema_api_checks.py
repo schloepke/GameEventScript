@@ -19,6 +19,9 @@ NUMERIC_PARAMETERS = {':Number.int64', ':Number.binary64', ':Quantity.int64', ':
 # A change base in its text form (specs/HostRuntime.md#change-bases): absent, at most 8 encoded bytes, a 64-bit hash, no
 # base, or an argument the function rejects.
 CHANGE_BASE = re.compile(r'absent|none|invalidArgument|bytes:(?:[0-9a-f]{2}){0,8}|hash:[0-9a-f]{16}')
+# The identity of an extension (specs/PublicApi.md#extensionregistry-and-references) and an issue of a registry check.
+EXTENSION_SIGNATURE = re.compile(r'[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+\((?:(?:_|[a-z][A-Za-z0-9]*)(?:,(?:_|[a-z][A-Za-z0-9]*))*)?\)')
+EXTENSION_ISSUE = re.compile(r'(?:missing|undeclared) ' + EXTENSION_SIGNATURE.pattern)
 
 
 def text(raw, label):
@@ -149,12 +152,36 @@ def change_base_input(raw):
     return {'state': input_value(raw['state']), 'path': raw.get('path')}
 
 
+def extension_checks(raw):
+    """Scripted registries that a set is checked against: what each resolves and lists, the libraries in front of it, outermost
+    first, and the namespaces. Without `resolves` no registry stands behind the libraries; without `lists` it cannot list."""
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument('Extension checks are a list')
+    checks = []
+    for entry in raw:
+        closed(entry, {'resolves', 'lists', 'behind', 'namespaces'}, 'extension check')
+        for key in ('resolves', 'lists'):
+            values = entry.get(key, [])
+            if not isinstance(values, list) or any(not isinstance(value, str) or not EXTENSION_SIGNATURE.fullmatch(value) for value in values):
+                raise InvalidDocument('A scripted registry holds signatures such as a.b.f(x,_)')
+        libraries = entry.get('behind', [])
+        if not isinstance(libraries, list) or any(library not in ('host', 'geometry') for library in libraries):
+            raise InvalidDocument('A scripted registry stands behind the libraries host and geometry')
+        if 'resolves' not in entry and ('lists' in entry or not libraries):
+            raise InvalidDocument('Only a library can stand without a registry')
+        namespaces = entry.get('namespaces', [])
+        if not isinstance(namespaces, list) or any(not isinstance(name, str) for name in namespaces):
+            raise InvalidDocument('Checked namespaces are texts')
+        checks.append({'resolves': entry.get('resolves'), 'lists': entry.get('lists'), 'behind': libraries, 'namespaces': namespaces})
+    return checks
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'checkExtensions', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -212,6 +239,7 @@ def prepare(case):
         'deltaDecode': delta_input(raw['deltaDecode'], 'delta') if 'deltaDecode' in raw else None,
         'describe': raw.get('describe', False),
         'extensions': raw.get('extensions', False),
+        'checkExtensions': extension_checks(raw['checkExtensions']) if 'checkExtensions' in raw else None,
         'format': raw.get('format', False),
         'document': text(raw['document'], 'document') if 'document' in raw else None,
         'readDocument': read_document(raw['readDocument']) if 'readDocument' in raw else None,
@@ -226,7 +254,7 @@ def prepare(case):
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'extensionIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -363,6 +391,14 @@ def prepare(case):
         raise InvalidDocument('The extensions and format flags expect exactly their results')
     if 'extensions' in expected and (not isinstance(expected['extensions'], list) or not all(isinstance(entry, dict) and 'signature' in entry for entry in expected['extensions'])):
         raise InvalidDocument('Extensions are listed with at least their signature')
+    if 'error' not in expected and ('extensionIssues' in expected) != (request['checkExtensions'] is not None):
+        raise InvalidDocument('Extension checks expect exactly their issues')
+    if 'extensionIssues' in expected:
+        issues = expected['extensionIssues']
+        if not isinstance(issues, list) or len(issues) != len(request['checkExtensions']):
+            raise InvalidDocument('Every extension check has its issues')
+        if any(entry != 'invalidArgument' and not (isinstance(entry, list) and all(isinstance(issue, str) and EXTENSION_ISSUE.fullmatch(issue) for issue in entry)) for entry in issues):
+            raise InvalidDocument('An extension check gives a list of missing or undeclared signatures, or invalidArgument')
     if 'formatted' in expected and (not isinstance(expected['formatted'], list) or [type(item) for item in expected['formatted']] != [str] * len(sources)):
         raise InvalidDocument('Every source has its formatted text')
     if 'dump' in expected:
@@ -730,7 +766,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'extensionIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -744,7 +780,7 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'extensionIssues', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
     # Each extension in declared order; an expectation may leave out keys of an entry, but no entry.

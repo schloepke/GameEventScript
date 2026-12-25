@@ -34,7 +34,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records', 'message-derivation', 'temporal', 'commit-writer'}
+            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
@@ -146,6 +146,8 @@ def case_request(case, fixtures):
         raise InvalidDocument('A commit writer requires the optional capability commit-writer')
     if case.kind == 'messageApi' and 'derive' in api and 'message-derivation' not in requirements['optional']:
         raise InvalidDocument('A message derivation requires the optional capability message-derivation')
+    if case.kind == 'schemaApi' and api['checkExtensions'] is not None and 'extension-check' not in requirements['optional']:
+        raise InvalidDocument('An extension check requires the optional capability extension-check')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:
         requirements['core'].append('program-binary')
     result = {'id': case.id, 'kind': case.kind, 'sources': case.sources if binary is None or binary['compareCompiledRuntime'] else [],

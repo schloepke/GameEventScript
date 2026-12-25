@@ -39,6 +39,12 @@ def id_output():
     return blocks("Handles.md", "text")[0].strip()
 
 
+def registry_example(language):
+    """The registry check of the schema guide, a whole program, and its output, the guide's last `text` block."""
+    example = next(block for block in blocks("Schemas.md", language) if "heckExtensions(" in block)
+    return example, blocks("Schemas.md", "text")[-1].strip()
+
+
 def blocks(name, language):
     source = (ROOT / "docs/guide" / name).read_text()
     return re.findall(r"^```" + language + r"\n(.*?)^```", source, re.MULTILINE | re.DOTALL)
@@ -108,6 +114,11 @@ def csharp():
     run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
     if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != SCHEMA_OUTPUT:
         raise RuntimeError("C# schema guide did not produce the documented output.")
+    registry_check, expected = registry_example("csharp")
+    (directory / "Program.cs").write_text(registry_check)
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != expected:
+        raise RuntimeError(f"C# registry check did not produce the documented output but {actual}")
     for index, example in enumerate(blocks("Schemas.md", "gess")):
         source = OUTPUT / f"schema-{index + 1}.gess"
         source.write_text(example)
@@ -181,6 +192,13 @@ def swift():
          "--disable-build-manifest-caching", "--configuration", "release"])
     if run([str(scratch / "release/GesExample")]) != SCHEMA_OUTPUT.replace("True", "true"):
         raise RuntimeError("Swift schema guide did not produce the documented output.")
+    registry_check, expected = registry_example("swift")
+    (source / "main.swift").write_text(registry_check)
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    # Swift prints the kinds in lowercase, as the guide notes.
+    if (actual := run([str(scratch / "release/GesExample")])) != expected.replace("Missing", "missing").replace("Undeclared", "undeclared"):
+        raise RuntimeError(f"Swift registry check did not produce the documented output but {actual}")
     (source / "main.swift").write_text(blocks("Handles.md", "swift")[0])
     run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
          "--disable-build-manifest-caching", "--configuration", "release"])

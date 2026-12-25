@@ -116,9 +116,11 @@ V1 defines these optional IDs:
   (*Since: 0.7.0*)
 - `commit-writer`: the [commit writer](../HostRuntime.md#commit-writer) of a host's own storage (`commitWriter` of the
   handle setup, *Since: Unreleased*)
+- `extension-check`: the [registry check](../PublicApi.md#registry-check) of declared extensions (`schemaApi` cases with
+  `checkExtensions`, *Since: Unreleased*)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
-`external-values`, `lazy-records`, `message-derivation` and `commit-writer`; its network client without datagrams, GES encryption and stores of its own omits
+`external-values`, `lazy-records`, `message-derivation`, `commit-writer` and `extension-check`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 

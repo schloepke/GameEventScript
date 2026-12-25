@@ -66,6 +66,12 @@ public enum GesHostLibrary {
     private struct ExtensionOverlay: GesExtensionRegistry {
         let next: (any GesExtensionRegistry)?
 
+        // Those of the registry behind it outside the namespaces of GES, which it is never asked for.
+        var references: [GesExtensionReference]? {
+            guard let next else { return [] }
+            return next.references?.filter { !owns($0.extensionName) }
+        }
+
         func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? {
             if !owns(reference.extensionName) { return try next?.resolve(reference) }
             switch reference.signatureID {

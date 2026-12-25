@@ -34,7 +34,7 @@ public readonly struct GesSchemaSource
 /// Validated schema sources. A set is immutable and can be bound any number of times, also with different parameter
 /// values within one session.
 /// </summary>
-public sealed class GesSchemaSet
+public sealed partial class GesSchemaSet
 {
     private const int MaximumNesting = 32;
     // A Flags field holds its members in one 64-bit mask.

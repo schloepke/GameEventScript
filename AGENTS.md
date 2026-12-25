@@ -286,7 +286,7 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
 
 - Source types use PascalCase, optionally as `_`-joined segments, for example
   `:Number`, `:Quantity(m)`, `:Unit` and `:Unit_Weapon`. Extension namespaces and functions remain lowercase, for example
-  `:math.distance`.
+  `:math.distance` or `:navigation.core.distance`.
 - Quantity units form a closed set with stable UnitIds (specs/Bytecode.md) and
   one central table per port in the Syntax module (C# `GesQuantityUnits`, Swift
   `QuantityUnits.swift`) for symbols, prefixed literal spellings and the
@@ -623,6 +623,14 @@ again what is already checked, and give exactly the ordinary message (specs/Publ
 `conformance/suites/api/message-derivation.md`, capability `message-derivation`, which the TypeScript client omits).
 
 Portable native handlers implement `IGesNativeMessageHandler`.
+Extension namespaces have one or more dotted segments: a call takes the longest dotted path, whose last segment is the function, and an import
+stores that path as one text. Only `GesExtensionReference.FromImport` (Swift `fromImport`) splits it, at the last dot; `host` and every namespace
+below it belong to GES (`GesHostLibrary.Owns`, Swift `owns`). `extension` blocks of schemas (specs/Schemas.md#extensions; `GesSchemaExtensions.cs`,
+Swift `SchemaExtensions.swift`) declare functions and predicates. `extension`, `function` and `predicate` are contextual words there. A block enters
+no canonical form, hash, layout or generated code; the generators skip it. The compiler and `Host.Load` do not read declarations, so calls stay
+unchecked until strict compilation (BACKLOG). An embedding's tests compare them with its registry through `GesSchemaSet.CheckExtensions`
+(specs/PublicApi.md#registry-check, capability `extension-check`, which the TypeScript client omits). A registry that wraps another one must
+implement `References` (Swift `references`) for both, null when the other cannot list; without it the check finds missing functions only.
 Extensions receive the host's `GesContext`. External types use a
 declarative compiler catalog, a separate host runtime registry, and portable
 `IGesExternalValue` instances. CLR objects and Reflection-backed

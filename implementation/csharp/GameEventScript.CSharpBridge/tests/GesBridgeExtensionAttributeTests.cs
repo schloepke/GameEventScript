@@ -354,4 +354,42 @@ public sealed class GesBridgeExtensionAttributeTests
         Assert.IsNull(registry.Resolve(new GesExtensionReference("navigation", "half", ["value"])));
         Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(MalformedNamespaceExtensions)));
     }
+
+    [TestMethod]
+    public void RegistriesListTheirMembersAndThoseOfTheirBase()
+    {
+        static string[] Listed(IGesExtensionRegistry registry) => registry.References!.Select(reference => reference.SignatureId).Order(StringComparer.Ordinal).ToArray();
+
+        var statics = GesBridgeExtensionRegistry.Create(typeof(GameExtensions), typeof(NestedNavigationExtensions));
+        CollectionAssert.AreEqual(new[] { "game.twice(_)", "navigation.core.half(value)", "navigation.core.isFar(_)" }, Listed(statics));
+        Assert.IsEmpty(GesBridgeExtensionRegistry.Create().References!);
+        foreach (var reference in statics.References!) Assert.IsNotNull(statics.Resolve(reference));
+
+        // The instance's `twice` stands in front of that of the base and is listed once.
+        var chained = GesBridgeExtensionRegistry.CreateBuilder(statics).AddInstance(new GameExtensions()).Build();
+        CollectionAssert.AreEqual(new[] { "game.damage(_)", "game.twice(_)", "navigation.core.half(value)", "navigation.core.isFar(_)" }, Listed(chained));
+        CollectionAssert.AreEqual(Listed(chained), Listed(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(chained))));
+        CollectionAssert.AreEqual(Listed(statics), Listed(GesBridgeExtensionRegistry.CreateBuilder(GesGeometryLibrary.Extensions()).Add<GameExtensions>().Add(typeof(NestedNavigationExtensions)).Build()));
+
+        var schemas = GesSchemaSet.Parse(
+            "extension :game { function damage(_ amount: :Number integer) → :Number integer }\n"
+                + "extension :navigation.core {\n  function half(value: :Number) → :Number\n  predicate isFar(_ value: :Number)\n}");
+        CollectionAssert.AreEqual(new[] { "Undeclared game.twice(_)" }, schemas.CheckExtensions(chained).Select(issue => $"{issue.Kind} {issue.Reference.SignatureId}").ToArray());
+        Assert.IsEmpty(schemas.CheckExtensions(GesBridgeExtensionRegistry.Create(typeof(NestedNavigationExtensions)), "navigation.core"));
+    }
+
+    [TestMethod]
+    public void ARegistryInFrontOfOneThatCannotListCannotListEither()
+    {
+        IGesExtensionRegistry chained = GesBridgeExtensionRegistry.CreateBuilder(new SilentRegistry()).Add<GameExtensions>().Build();
+        Assert.IsNull(chained.References);
+        Assert.IsNull(GesHostLibrary.Extensions(chained).References);
+        var schemas = GesSchemaSet.Parse("extension :game { function damage(_ amount: :Number integer) → :Number integer }");
+        Assert.AreEqual(GesExtensionIssueKind.Missing, schemas.CheckExtensions(chained).Single().Kind, "Only what is missing is found.");
+    }
+
+    private sealed class SilentRegistry : IGesExtensionRegistry
+    {
+        public IGesExtensionFunction? Resolve(GesExtensionReference reference) => null;
+    }
 }

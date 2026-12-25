@@ -215,10 +215,17 @@ public enum GesGeometryLibrary {
     private struct ExtensionOverlay: GesExtensionRegistry {
         let next: (any GesExtensionRegistry)?
 
-        func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? {
-            if reference.extensionName == namespace && signatures.contains(reference.signatureID) { return Function(name: reference.functionName) }
-            return try next?.resolve(reference)
+        // Those of the registry behind it that it does not answer itself; its own functions belong to GES.
+        var references: [GesExtensionReference]? {
+            guard let next else { return [] }
+            return next.references?.filter { !Self.offers($0) }
         }
+
+        func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? {
+            Self.offers(reference) ? Function(name: reference.functionName) : try next?.resolve(reference)
+        }
+
+        private static func offers(_ reference: GesExtensionReference) -> Bool { reference.extensionName == namespace && signatures.contains(reference.signatureID) }
     }
 
     private struct Function: GesExtensionFunction {

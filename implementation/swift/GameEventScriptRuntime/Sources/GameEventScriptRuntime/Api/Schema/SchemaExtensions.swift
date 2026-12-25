@@ -36,6 +36,53 @@ public final class GesExtensionDeclaration: Sendable {
     }
 }
 
+/// How the extensions a registry offers differ from the declared ones.
+public enum GesExtensionIssueKind: Sendable {
+    /// A schema declares the function or predicate, but the registry does not resolve it.
+    case missing
+    /// The registry lists the function or predicate, but no checked namespace declares it.
+    case undeclared
+}
+
+/// One difference that ``GesSchemaSet/checkExtensions(_:namespaces:)`` found between declared extensions and a registry.
+public struct GesExtensionIssue: Sendable {
+    /// What is wrong.
+    public let kind: GesExtensionIssueKind
+    /// The function or predicate: the declared one that is missing, or the registry's one that is not declared.
+    public let reference: GesExtensionReference
+}
+
+extension GesSchemaSet {
+    /// Compares the declared ``extensions`` with what a registry offers, by namespace, name and ordered labels
+    /// (specs/PublicApi.md#registry-check). Meant for a test of the embedding; no host calls it.
+    ///
+    /// - Parameters:
+    ///   - registry: The registry as the host gets it. One that lists no ``GesExtensionRegistry/references`` is checked for missing
+    ///     functions only.
+    ///   - namespaces: The namespaces the registry is to implement, such as `navigation.core`, each without those below it; none
+    ///     means all that the set declares. Whatever else the registry lists is undeclared.
+    /// - Returns: The missing functions in source order, then the undeclared ones by their signature; empty when both sides agree.
+    /// - Throws: `GesApiError.invalidArgument` when the set declares nothing in one of the namespaces, or an error of the registry.
+    public func checkExtensions(_ registry: any GesExtensionRegistry, namespaces: [String] = []) throws -> [GesExtensionIssue] {
+        for name in namespaces where !extensions.contains(where: { $0.namespace.unicodeScalars.elementsEqual(name.unicodeScalars) }) {
+            throw GesApiError.invalidArgument("The schemas declare no extension namespace '\(name)'.")
+        }
+        let declared = Set(namespaces.isEmpty ? extensions.map(\.namespace) : namespaces)
+
+        var issues: [GesExtensionIssue] = []
+        var signatures: Set<String> = []
+        for declaration in extensions where declared.contains(declaration.namespace) {
+            signatures.insert(declaration.reference.signatureID)
+            if try registry.resolve(declaration.reference) == nil { issues.append(.init(kind: .missing, reference: declaration.reference)) }
+        }
+
+        guard let references = registry.references else { return issues }
+        var undeclared: [String: GesExtensionReference] = [:]
+        for reference in references where !signatures.contains(reference.signatureID) { undeclared[reference.signatureID] = reference }
+        return issues + undeclared.sorted { $0.key < $1.key }.map { .init(kind: .undeclared, reference: $0.value) }
+    }
+}
+
 final class GesResolvedExtension {
     let namespace: String
     let syntax: GesSchemaExtensionMemberSyntax

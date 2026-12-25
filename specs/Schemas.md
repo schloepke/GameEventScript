@@ -1643,7 +1643,8 @@ extension :navigation.core {
 ```
 
 A declaration describes. Tools list it and an embedding reads it with [`GesSchemaSet.Extensions`](#description); no
-compiler, Program or host does, so calls are not checked against it, and an extension works without a declaration.
+compiler, Program or host does, so calls are not checked against it, and an extension works without a declaration. Whether a registry implements what a set
+declares is the [registry check](PublicApi.md#registry-check), which an embedding runs in its tests.
 A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no
 layout or generated code has a part for it. Generated code that embeds its sources, with values, documents or `--schemas`, does
 carry their whole text, blocks included, and the `Hash` of a [schema set type](#schema-sets) covers that text; a block that

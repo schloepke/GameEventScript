@@ -57,6 +57,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   also predicates, overloads by label and `optional` results (specs/Schemas.md#extensions). `ges schema check` and `format`, the
   highlighters and the editor bundles know the block, and `GesSchemaSet.Extensions` (Swift `extensions`) lists the declarations. The compiler
   does not check calls against them, and no schema, binding or network hash changes. New error: `schema.invalidExtension`.
+  `GesSchemaSet.CheckExtensions(registry, namespaces)` (Swift `checkExtensions(_:namespaces:)`) compares the declarations with a registry,
+  for a test of the game: it lists missing functions, and undeclared ones where the registry lists its members with the new
+  `IGesExtensionRegistry.References` (Swift `references`). The Bridge registries do; others compile unchanged
+  (specs/PublicApi.md#registry-check).
 - An extension namespace may be spelled like a selector word everywhere: `items[:count.words(text)]` and `[:zip.f(1)]` were
   `parse.syntax` in brackets.
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

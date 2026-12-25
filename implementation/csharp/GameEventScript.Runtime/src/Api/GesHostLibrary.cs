@@ -82,6 +82,9 @@ public static class GesHostLibrary
         private static readonly StorageFunction Storage = new();
         private static readonly NowFunction Now = new();
 
+        // Those of the registry behind it outside the namespaces of GES, which it is never asked for.
+        public IReadOnlyList<GesExtensionReference>? References => GesExtensionReference.ListBehind(next, reference => Owns(reference.ExtensionName));
+
         public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         {
             if (reference is null) throw new ArgumentNullException(nameof(reference));

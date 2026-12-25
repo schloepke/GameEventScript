@@ -90,7 +90,7 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "extensions", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "deltaDecode", "describe", "extensions", "checkExtensions", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
                             "store", "visible", "leases", "ids",
                         ]
                     )
@@ -103,6 +103,14 @@ enum Validation {
                         try Self.fields(ids, ["values", "texts"])
                         for raw in try array(ids.required("values")) { try value(raw) }
                         _ = try strings(ids.required("texts"))
+                    }
+                    if let checks = api["checkExtensions"], checks != .null {
+                        for check in try array(checks) {
+                            try Self.fields(check, ["resolves", "lists", "behind", "namespaces"])
+                            for key in ["resolves", "lists"] where check[key] != .null { for signature in try strings(check.required(key)) { _ = try SchemaApiObservations.reference(signature) } }
+                            _ = try strings(check.required("behind"))
+                            _ = try strings(check.required("namespaces"))
+                        }
                     }
                     if let leases = api["leases"], leases != .null { try LeaseObservations.validate(leases) }
                     if let visible = api["visible"], visible != .null {

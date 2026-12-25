@@ -185,6 +185,12 @@ internal sealed class GesBridgeOverlayExtensionRegistry(IGesExtensionRegistry lo
 {
     public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         => localRegistry.Resolve(reference) ?? baseRegistry.Resolve(reference);
+
+    // The local members and those of the base they do not replace, or null when one of both cannot list its own.
+    public IReadOnlyList<GesExtensionReference>? References
+        => localRegistry.References is { } local && baseRegistry.References is { } inherited
+            ? local.Concat(inherited.Where(reference => local.All(own => own.SignatureId != reference.SignatureId))).ToArray()
+            : null;
 }
 
 /// <summary>
@@ -193,12 +199,18 @@ internal sealed class GesBridgeOverlayExtensionRegistry(IGesExtensionRegistry lo
 /// <remarks>Signatures are validated and indexed once at creation; linking resolves each function once.</remarks>
 public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
 {
-    private readonly IReadOnlyDictionary<string, IGesExtensionFunction> _functions;
+    private readonly IReadOnlyDictionary<string, (GesExtensionReference Reference, IGesExtensionFunction Function)> _functions;
 
-    private GesBridgeExtensionRegistry(IReadOnlyDictionary<string, IGesExtensionFunction> functions)
+    private GesBridgeExtensionRegistry(IReadOnlyDictionary<string, (GesExtensionReference Reference, IGesExtensionFunction Function)> functions)
     {
         _functions = functions ?? throw new ArgumentNullException(nameof(functions));
     }
+
+    /// <summary>
+    /// Gets the references of all registered functions and predicates, in no particular order; never <see langword="null"/>. A registry
+    /// with a base lists the base's as well, or gives <see langword="null"/> when the base cannot list its own.
+    /// </summary>
+    public IReadOnlyList<GesExtensionReference>? References => _functions.Values.Select(entry => entry.Reference).ToArray();
 
     /// <summary>
     /// Creates a registry from attributed extension types.
@@ -219,7 +231,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     internal static GesBridgeExtensionRegistry Create(IEnumerable<Type> extensionTypes, IEnumerable<object> instances)
     {
         _ = extensionTypes ?? throw new ArgumentNullException(nameof(extensionTypes));
-        var functions = new Dictionary<string, IGesExtensionFunction>(StringComparer.Ordinal);
+        var functions = new Dictionary<string, (GesExtensionReference Reference, IGesExtensionFunction Function)>(StringComparer.Ordinal);
         foreach (var extensionType in extensionTypes)
         {
             RegisterExtensionType(extensionType ?? throw new ArgumentException("Extension type list contains null.", nameof(extensionTypes)), null, functions);
@@ -252,11 +264,11 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     public IGesExtensionFunction? Resolve(GesExtensionReference reference)
     {
         _ = reference ?? throw new ArgumentNullException(nameof(reference));
-        return _functions.GetValueOrDefault(reference.SignatureId);
+        return _functions.GetValueOrDefault(reference.SignatureId).Function;
     }
 
     // Static methods, and with an instance also its instance methods, bound to it.
-    private static void RegisterExtensionType(Type extensionType, object? instance, IDictionary<string, IGesExtensionFunction> functions)
+    private static void RegisterExtensionType(Type extensionType, object? instance, IDictionary<string, (GesExtensionReference Reference, IGesExtensionFunction Function)> functions)
     {
         var extensionAttribute = extensionType.GetCustomAttribute<GesExtensionAttribute>() ??
                                  throw new ArgumentException($"CLR extension type '{extensionType.FullName}' must declare GesExtensionAttribute.", nameof(extensionType));
@@ -272,12 +284,12 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
             if (predicateAttribute is not null && functionAttribute is not null)
                 throw new ArgumentException($"GameEventScript extension function '{extensionType.FullName}.{method.Name}' declares both GesFunction and GesPredicate.");
             if (method.DeclaringType == typeof(object)) continue;
-            var function = CreateFunction(extensionAttribute.Name, functionAttribute ?? new GesFunctionAttribute(predicateAttribute!.Name), predicateAttribute is not null, method, method.IsStatic ? null : instance, out var signatureId);
-            if (!functions.TryAdd(signatureId, function)) throw new ArgumentException($"GameEventScript extension function '{signatureId}' is registered more than once.", nameof(extensionType));
+            var function = CreateFunction(extensionAttribute.Name, functionAttribute ?? new GesFunctionAttribute(predicateAttribute!.Name), predicateAttribute is not null, method, method.IsStatic ? null : instance, out var reference);
+            if (!functions.TryAdd(reference.SignatureId, (reference, function))) throw new ArgumentException($"GameEventScript extension function '{reference.SignatureId}' is registered more than once.", nameof(extensionType));
         }
     }
 
-    private static IGesExtensionFunction CreateFunction(string extensionName, GesFunctionAttribute attribute, bool predicate, MethodInfo method, object? instance, out string signatureId)
+    private static IGesExtensionFunction CreateFunction(string extensionName, GesFunctionAttribute attribute, bool predicate, MethodInfo method, object? instance, out GesExtensionReference reference)
     {
         if (!method.IsStatic && instance is null)
         {
@@ -306,7 +318,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         }
 
         var labels = predicate ? [GesMessageSignature.UnlabeledParameterName] : definitions.Select(definition => definition.Name).ToArray();
-        signatureId = new GesExtensionReference(extensionName, attribute.Name, labels).SignatureId;
+        reference = new GesExtensionReference(extensionName, attribute.Name, labels);
         // One reader per method parameter in method order; the generator parameter reads the call's generator, and the
         // script parameters after it read the argument one position earlier.
         var readers = new object[methodParameters.Length];

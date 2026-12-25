@@ -105,6 +105,40 @@ final class CallbackTests: XCTestCase {
         XCTAssertNoThrow(try GesBridgeExtensionRegistry([GesBridgeExtension(namespace: "hosted.time", name: "zone") { _ in }]))
     }
 
+    func testRegistriesListTheirMembersAndThoseOfTheirFallback() throws {
+        func function(_ namespace: String, _ name: String, _ parameters: [String] = []) throws -> GesBridgeExtension { try .init(namespace: namespace, name: name, parameters: parameters) { _ in } }
+
+        func listed(_ registry: any GesExtensionRegistry) throws -> [String] { try XCTUnwrap(registry.references).map(\.signatureID).sorted() }
+
+        let twice = try function("game", "twice", ["_"])
+        let base = try GesBridgeExtensionRegistry([twice, function("navigation.core", "half", ["value"])])
+        XCTAssertEqual(try listed(base), ["game.twice(_)", "navigation.core.half(value)"])
+        XCTAssertEqual(try listed(GesBridgeExtensionRegistry([])), [])
+
+        // The `twice` in front of that of the fallback is listed once.
+        let chained = try GesBridgeExtensionRegistry([twice, function("game", "damage", ["_"])], fallback: base)
+        XCTAssertEqual(try listed(chained), ["game.damage(_)", "game.twice(_)", "navigation.core.half(value)"])
+        XCTAssertEqual(try listed(GesHostLibrary.extensions(next: GesGeometryLibrary.extensions(next: chained))), try listed(chained))
+        XCTAssertEqual(try listed(GesBridgeExtensionRegistry([twice], fallback: GesGeometryLibrary.extensions())), ["game.twice(_)"])
+
+        let schemas = try GesSchemaSet(parsing: "extension :game { function damage(_ amount: :Number integer) → :Number integer }\nextension :navigation.core { function half(value: :Number) → :Number }")
+        let issues = try schemas.checkExtensions(chained)
+        XCTAssertEqual(issues.map(\.kind), [.undeclared])
+        XCTAssertEqual(issues.map(\.reference.signatureID), ["game.twice(_)"])
+    }
+
+    func testARegistryInFrontOfOneThatCannotListCannotListEither() throws {
+        struct SilentRegistry: GesExtensionRegistry {
+            func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? { nil }
+        }
+
+        let chained = try GesBridgeExtensionRegistry([GesBridgeExtension(namespace: "game", name: "twice") { _ in }], fallback: SilentRegistry())
+        XCTAssertNil(chained.references)
+        XCTAssertNil(GesHostLibrary.extensions(next: chained).references)
+        let schemas = try GesSchemaSet(parsing: "extension :game { function damage(_ amount: :Number integer) → :Number integer }")
+        XCTAssertEqual(try schemas.checkExtensions(chained).map(\.kind), [.missing], "Only what is missing is found.")
+    }
+
     func testTheHostLibraryKeepsEveryNamespaceBelowHost() throws {
         final class RecordingRegistry: GesExtensionRegistry {
             var asked: [String] = []

@@ -637,9 +637,11 @@ def store_result(raw):
         store_location(error.get('location'), 'store error location', False)
         if 'other' in error:
             store_location(error['other'], 'store error other', False)
-        for key in ('fieldPath', 'suggestion'):
-            if key in error and not isinstance(error[key], str):
-                raise InvalidDocument('A store error ' + key + ' is text')
+        if 'fieldPath' in error and not isinstance(error['fieldPath'], str):
+            raise InvalidDocument('A store error fieldPath is text')
+        # `null` requires that the error carries no suggestion; without the key it is not compared.
+        if error.get('suggestion') is not None and not isinstance(error['suggestion'], str):
+            raise InvalidDocument('A store error suggestion is text or null')
 
 
 def compare_store(wanted, seen, options):

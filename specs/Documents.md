@@ -726,6 +726,14 @@ at most 3, to the written id, the first in id order among equals. A one-segment
 reference compares with the ids of both the own module and the root. Without such an id
 there is no suggestion.
 
+Only the first 100 unknown references of one read search for a suggestion, in the order in which the read reports its
+[errors](#reading-a-store), not the order in which it finds them. Later ones are reported with their code and position but
+without a suggestion, so that many wrong references to a large store take time in proportion to the documents. One read is
+one call that reads or loads stores, or a state document alone, whatever number of roots, imports and types it covers. A
+reference counts whether or not its search finds an id; errors that search nothing do not count: other codes, a reference
+to a type without a known store and an entry whose root is missing.
+*Since: Unreleased — limit of 100.*
+
 ### State documents
 
 > **Since: 0.7.0**
@@ -793,7 +801,7 @@ Reading reports every error instead of the first one. Each error has a code, a m
 that is not part of the contract, the root, path, line and column of its position, the
 field path of a schema error, optionally a second position, which `document check`, `store export` and `build` print on
 a line of its own as `path(line,column): note: The entry is declared here.` unless the message names it, and, for an unknown
-reference, the suggested id. Errors are ordered by file in reading order and by position
+reference among the first 100, the [suggested id](#references). Errors are ordered by file in reading order and by position
 within a file. Reading proceeds in three steps; the others run only when the first found
 no error:
 

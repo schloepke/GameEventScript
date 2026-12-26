@@ -139,6 +139,79 @@ public sealed class GesLargeBlockTests
         for (var distance = 1; distance < 5; distance++) Assert.IsGreaterThan(20, suggested[distance], string.Join(",", suggested));
     }
 
+    // Only the first 100 unknown references of one read search for a suggestion; the later ones keep code, position and message.
+    [TestMethod]
+    [DataRow(99)]
+    [DataRow(100)]
+    [DataRow(101)]
+    [DataRow(3000)]
+    public void OnlyTheFirstHundredUnknownReferencesCarryASuggestion(int count)
+    {
+        var text = new StringBuilder(":Store(@Node)\nnode: [:]\n");
+        for (var number = 0; number < count; number++) text.Append($"zzzzzzzz{number}: [next: @nodd]\n");
+        var types = GesSchemaSet.Parse(Nodes);
+        for (var read = 0; read < 2; read++)
+        {
+            // Every read starts anew.
+            var errors = Assert.Throws<GesStoreException>(() => GesStore.Read(types.HandleType("Node"), [new GesStoreRoot("r", "a")], new Files(text.ToString()))).Diagnostics;
+            Assert.HasCount(count, errors);
+            for (var index = 0; index < count; index++)
+            {
+                Assert.AreEqual(GesStoreException.UnknownReference, errors[index].Code);
+                Assert.AreEqual(index + 3, errors[index].Location.Line);
+                Assert.AreEqual(index < 100 ? "node" : null, errors[index].Suggestion);
+                Assert.AreEqual(index < 100 ? "@nodd names no entry. Did you mean @node?" : "@nodd names no entry.", errors[index].Message);
+            }
+        }
+    }
+
+    // The first references are those of the reported order over all files and types: the errors of the root file stand before those
+    // of its imports, which are found first here. Errors without a search count nothing, searches without a result do.
+    [TestMethod]
+    public void TheFirstUnknownReferencesAreThoseReportedFirst()
+    {
+        var types = GesSchemaSet.Parse(Nodes);
+        var root = new StringBuilder(":Store(@Node, @Part)\nimport 'more.gesd'\n@Node {\n  doc: import 'doc.gesd'\n  node: [:]\n");
+        for (var number = 0; number < 30; number++) root.Append($"  zzzzzzzz{number}: [next: @nodd, lost: @gone, part: @weel, links: [@xxxxxxxxxxxxxxxx]]\n");
+        root.Append("}\n@Part { wheel: [:] }\n");
+        var files = new Files(new Dictionary<string, string>
+        {
+            ["a"] = root.ToString(),
+            ["more.gesd"] = ":Store(@Node)\n" + string.Concat(Enumerable.Range(0, 20).Select(number => $"yyyyyyyy{number}: [next: @nodd]\n")),
+            ["doc.gesd"] = ":Schema(:Node)\nlinks: [" + string.Join(", ", Enumerable.Repeat("@nodd", 20)) + "]\n"
+        });
+        var errors = Assert.Throws<GesStoreException>(() => GesStore.Read([types.HandleType("Node"), types.HandleType("Part")], [new GesStoreRoot("r", "a")], files)).Diagnostics;
+        var expected = Enumerable.Range(0, 30).SelectMany(_ => new[] { "node", null, "wheel", null })
+            .Concat(Enumerable.Range(0, 40).Select(index => index < 10 ? "node" : null)).ToArray();
+        CollectionAssert.AreEqual(expected, errors.Select(error => error.Suggestion).ToArray());
+        Assert.AreEqual("a a a a more.gesd doc.gesd", string.Join(" ", new[] { 0, 1, 2, 119, 120, 159 }.Select(index => errors[index].Location.SourceName)));
+    }
+
+    // A state document read alone and a host's load have the same limit, and a dependency's ids are searched like read ones.
+    [TestMethod]
+    public void StateDocumentsAndLoadsHaveTheSameLimit()
+    {
+        var types = GesSchemaSet.Parse(Nodes);
+        var type = types.HandleType("Node");
+        var store = GesStore.Read(type, [new GesStoreRoot("r", "a")], new Files(":Store(@Node)\nnode: [:]\n"));
+        var links = string.Join(", ", Enumerable.Repeat("@nodd", 120));
+        var expected = Enumerable.Range(0, 120).Select(index => index < 100 ? "node" : null).ToArray();
+        var alone = Assert.Throws<GesStoreException>(() => GesStore.ReadState(type, $":Schema(:Node)\nlinks: [{links}]\n", [store]));
+        CollectionAssert.AreEqual(expected, alone.Diagnostics.Select(error => error.Suggestion).ToArray());
+        var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var loaded = Assert.Throws<GesStoreException>(() => host.LoadStores($":Store(@Node)\nnode: [links: [{links}]]\n"));
+        CollectionAssert.AreEqual(expected, loaded.Diagnostics.Select(error => error.Suggestion).ToArray());
+    }
+
+    private const string Nodes = """
+        schema :Node as { next: @Node optional, part: @Part optional, lost: @Lost optional, links: :List(@Node) max 128 optional }
+        handle @Node of :Node with id :Text max 32
+        schema :Piece as { n: :Number integer between 0 and 9 default 0 }
+        handle @Part of :Piece with id :Text max 32
+        handle @Lost of :Piece with id :Text max 32
+        """;
+
     private static string? Plain(string id, string? qualified, string[] ids)
     {
         static string Last(string id) => id[(id.LastIndexOf('.') + 1)..];
@@ -160,9 +233,11 @@ public sealed class GesLargeBlockTests
         return row[^1];
     }
 
-    private sealed class Files(string text) : IGesStoreFiles
+    private sealed class Files(Dictionary<string, string> texts) : IGesStoreFiles
     {
-        public string? Read(string root, string path) => text;
+        internal Files(string text) : this(new Dictionary<string, string> { ["a"] = text }) { }
+
+        public string? Read(string root, string path) => texts.GetValueOrDefault(path);
     }
 
     // A document of the entries of some types in a random order, now and then with a repeated id or a value that does not fit.

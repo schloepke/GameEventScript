@@ -1514,6 +1514,7 @@ schema:
           path: "units.gesd"
           line: 5
           column: 50
+        suggestion: null
 ```
 
 ---
@@ -4067,4 +4068,143 @@ schema:
           line: 45
           column: 8
         fieldPath: "m"
+```
+
+---
+
+## Test: only the first hundred unknown references carry a suggestion
+
+The first 100 unknown references of one read, over all its files and types and in the order in which the errors are reported, search for a suggestion. The errors of `nodes.gesd` stand before those of the document it imports, although the entry `doc` is read first. `@gone` names a type without a store, so it searches nothing and does not count; `@zzzzzzzz` counts without a close id. The 98 references of `doc.gesd` leave the last one without a suggestion.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-suggestion-limit
+schemaApi:
+  sources: ["schema :Node as { next: @Node optional, part: @Part optional, lost: @Lost optional, links: :List(@Node) max 128 optional }\nhandle @Node of :Node with id :Text max 16\nschema :Part as { n: :Number integer between 0 and 9 default 0 }\nhandle @Part of :Part with id :Text max 16\nhandle @Lost of :Part with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "nodes.gesd"
+        text: ":Store(@Node, @Part)\n@Node {\n  doc: import 'doc.gesd'\n  node: [next: @nod]\n  far: [lost: @gone, part: @weel, next: @zzzzzzzz]\n}\n@Part { wheel: [n: 1] }\n"
+      - root: "content"
+        path: "doc.gesd"
+        text: { prefix: ":Schema(:Node)\nlinks: [", repeat: "@nodd, ", count: 97, suffix: "@nodd]\n" }
+    stores:
+      - types: ["Node", "Part"]
+        roots:
+          - name: "content"
+            path: "nodes.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - { code: "store.unknownReference", location: { root: "content", path: "nodes.gesd", line: 4, column: 16 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "nodes.gesd", line: 5, column: 15 }, suggestion: null }
+      - { code: "store.unknownReference", location: { root: "content", path: "nodes.gesd", line: 5, column: 28 }, suggestion: "wheel" }
+      - { code: "store.unknownReference", location: { root: "content", path: "nodes.gesd", line: 5, column: 41 }, suggestion: null }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 9 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 16 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 23 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 30 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 37 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 44 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 51 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 58 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 65 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 72 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 79 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 86 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 93 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 100 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 107 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 114 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 121 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 128 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 135 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 142 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 149 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 156 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 163 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 170 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 177 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 184 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 191 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 198 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 205 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 212 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 219 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 226 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 233 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 240 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 247 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 254 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 261 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 268 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 275 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 282 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 289 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 296 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 303 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 310 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 317 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 324 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 331 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 338 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 345 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 352 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 359 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 366 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 373 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 380 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 387 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 394 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 401 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 408 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 415 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 422 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 429 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 436 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 443 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 450 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 457 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 464 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 471 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 478 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 485 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 492 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 499 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 506 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 513 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 520 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 527 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 534 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 541 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 548 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 555 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 562 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 569 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 576 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 583 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 590 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 597 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 604 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 611 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 618 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 625 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 632 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 639 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 646 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 653 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 660 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 667 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 674 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 681 }, suggestion: "node" }
+      - { code: "store.unknownReference", location: { root: "content", path: "doc.gesd", line: 2, column: 688 }, suggestion: null }
 ```

@@ -1356,7 +1356,8 @@ text must read back to the expected `value`. A store input's optional `format` i
 `create` print.
 
 *Since: Unreleased —* a store input's optional `limits`, a mapping with any of `scalars` and `items` as for the action
-`setStoreDocumentLimits`, are the limits of each of its files and of its state document.
+`setStoreDocumentLimits`, are the limits of each of its files and of its state document. An expected store error's
+`suggestion: null` requires an error without a suggestion; without the key the suggestion is not compared.
 
 *Since: 0.7.0 —* visibility rules. `visible` tests the [visibility rule](../Network.md#visibility-rules) of a
 store of `network`: `store` names its handle type without `@`, `state` is an entry's full state and `self` its

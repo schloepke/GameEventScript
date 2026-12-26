@@ -147,7 +147,8 @@ public struct GesStoreDiagnostic: Sendable, CustomStringConvertible {
     /// fit (specs/Schemas.md#names-in-another-entry) or that fails the rule of a restricted handle
     /// (specs/Schemas.md#restricted-handles); otherwise nil.
     public let other: GesSourceLocation?
-    /// The suggested id of a `store.unknownReference`, or nil when no id is close.
+    /// The suggested id of a `store.unknownReference`, or nil when no id is close or the error stands behind the first 100 unknown
+    /// references of the read (specs/Documents.md#references).
     public let suggestion: String?
 
     /// The position, the code and the message.
@@ -750,6 +751,20 @@ public final class GesStore: GesHandleResolver {
         let other: GesStoreEntry?
     }
 
+    // A reference that names no entry of a known store, one that is read or a dependency: as written, its id, which is empty for a
+    // handle that does not fit the type, and the module a short one stands in.
+    private struct UnknownReference {
+        enum Owner {
+            case reading(TypeReading)
+            case store(GesStore)
+        }
+
+        let written: String
+        let id: String
+        let module: String
+        let owner: Owner
+    }
+
     // The text of a root's file, or nil when the root has none.
     typealias Fetch = (_ root: String, _ path: String) throws -> String?
 
@@ -816,6 +831,10 @@ public final class GesStore: GesHandleResolver {
     }
 
     struct Reading {
+        // The unknown references of one read that search all ids of a store for a suggestion (specs/Documents.md#references). Both
+        // the wrong references and the ids come from the documents, so searching for each would take their product.
+        private static let maximumSuggestionSearches = 100
+
         let types: [GesHandleType]
         let fetch: Fetch
         let dependencies: [String: GesStore]
@@ -828,6 +847,8 @@ public final class GesStore: GesHandleResolver {
         private var reading: [String: TypeReading] = [:]
         private let names: [String]
         private var diagnostics: [(file: SourceFile, diagnostic: GesStoreDiagnostic)] = []
+        // The unknown references among the errors, by index in `diagnostics`.
+        private var unknown: [Int: UnknownReference] = [:]
         private var sourceFiles: [SourceFile] = []
         // Every store file read so far by root and path, nil when it failed; each is read and reports its errors once.
         private var parsed: [[UInt8]: (file: SourceFile, syntax: GesStoreSyntax)?] = [:]
@@ -1352,7 +1373,7 @@ public final class GesStore: GesHandleResolver {
                 target = inModule ?? atRoot
             }
             guard let target else {
-                failUnknown(pending, offset, "@" + name, name, pending.item.module, owner.sortedIds)
+                failUnknown(pending, offset, "@" + name, name, pending.item.module, .reading(owner))
                 return
             }
             if pinned && !GesStore.hashed(owner.type) {
@@ -1371,14 +1392,14 @@ public final class GesStore: GesHandleResolver {
                 type = owner.type
                 own = owner.ids[name]
                 if own == nil {
-                    failUnknown(pending, offset, "@" + name, name, "", owner.sortedIds)
+                    failUnknown(pending, offset, "@" + name, name, "", .reading(owner))
                     return
                 }
             } else if let store = dependencies[typeName] {
                 type = store.type
                 other = store[name]
                 if other == nil {
-                    failUnknown(pending, offset, "@" + name, name, "", store.entries.map(\.id))
+                    failUnknown(pending, offset, "@" + name, name, "", .store(store))
                     return
                 }
             } else {
@@ -1402,7 +1423,7 @@ public final class GesStore: GesHandleResolver {
             if let owner = reading[handle.typeName] {
                 let id = GesStore.idOf(owner.type, handle)
                 guard let id, let target = owner.ids[id] else {
-                    if pinned || id == nil { failUnknown(pending, offset, text, id ?? "", "", owner.sortedIds) }
+                    if pinned || id == nil { failUnknown(pending, offset, text, id ?? "", "", .reading(owner)) }
                     return
                 }
                 if pinned && !GesStore.hashed(owner.type) {
@@ -1419,7 +1440,7 @@ public final class GesStore: GesHandleResolver {
             let known = GesStore.idOf(store.type, handle)
             guard let known, let entry = store[known] else {
                 if !pinned && known != nil { return }
-                failUnknown(pending, offset, text, known ?? "", "", store.entries.map(\.id))
+                failUnknown(pending, offset, text, known ?? "", "", .store(store))
                 return
             }
             if pinned && !GesStore.hashed(store.type) {
@@ -1591,20 +1612,29 @@ public final class GesStore: GesHandleResolver {
             }
         }
 
-        // An unknown reference with the suggestion of specs/Documents.md#references.
-        private mutating func failUnknown(_ pending: Pending, _ offset: Int, _ written: String, _ id: String, _ module: String, _ ids: [String]) {
-            let suggestion = Self.suggest(id, !id.utf8.contains(46) && !module.isEmpty ? module + "." + id : nil, ids)
-            let message = "\(written) names no entry." + (suggestion.map { " Did you mean \(Self.written(written, $0))?" } ?? "")
-            pending.broken = true
-            let diagnostic = GesStoreDiagnostic(
-                code: GesStoreError.unknownReference,
-                message: message,
-                location: pending.valueFile.at(offset),
-                fieldPath: "",
-                other: nil,
+        // An unknown reference; `sorted` searches its suggestion once the errors stand in their order.
+        private mutating func failUnknown(_ pending: Pending, _ offset: Int, _ written: String, _ id: String, _ module: String, _ owner: UnknownReference.Owner) {
+            unknown[diagnostics.count] = UnknownReference(written: written, id: id, module: module, owner: owner)
+            fail(pending, offset, GesStoreError.unknownReference, "\(written) names no entry.")
+        }
+
+        // The error of an unknown reference with the suggestion of specs/Documents.md#references, or as it is without a close id.
+        private static func suggested(_ diagnostic: GesStoreDiagnostic, _ unknown: UnknownReference) -> GesStoreDiagnostic {
+            let id = unknown.id
+            let ids: [String]
+            switch unknown.owner {
+            case .reading(let reading): ids = reading.sortedIds
+            case .store(let store): ids = store.entries.map(\.id)
+            }
+            guard let suggestion = suggest(id, !id.utf8.contains(46) && !unknown.module.isEmpty ? unknown.module + "." + id : nil, ids) else { return diagnostic }
+            return GesStoreDiagnostic(
+                code: diagnostic.code,
+                message: "\(diagnostic.message) Did you mean \(written(unknown.written, suggestion))?",
+                location: diagnostic.location,
+                fieldPath: diagnostic.fieldPath,
+                other: diagnostic.other,
                 suggestion: suggestion
             )
-            diagnostics.append((pending.valueFile, diagnostic))
         }
 
         // A suggested id in the form of the written reference: with the type when it named one.
@@ -1614,8 +1644,7 @@ public final class GesStore: GesHandleResolver {
             return String(scalars[...colon]) + id
         }
 
-        // Every unknown reference searches all ids, so neither loop allocates for ASCII ids and a distance stops where it cannot win
-        // any more.
+        // A search passes all ids, so neither loop allocates for ASCII ids and a distance stops where it cannot win any more.
         private static func suggest(_ id: String, _ qualified: String?, _ ids: [String]) -> String? {
             let last = lastSegment(id)
             for candidate in ids where lastSegment(candidate).elementsEqual(last) { return candidate }
@@ -1705,8 +1734,10 @@ public final class GesStore: GesHandleResolver {
             diagnostics.append((file, GesStoreDiagnostic(code: error.code, message: error.message, location: location, fieldPath: error.path, other: other, suggestion: nil)))
         }
 
+        // The errors in the order they are reported, by file and position whatever order they were found in; the first unknown
+        // references of that order get their suggestions.
         private func sorted() -> [GesStoreDiagnostic] {
-            diagnostics.indices.sorted { left, right in
+            let order = diagnostics.indices.sorted { left, right in
                 let a = diagnostics[left]
                 let b = diagnostics[right]
                 if a.file.index != b.file.index { return a.file.index < b.file.index }
@@ -1717,7 +1748,14 @@ public final class GesStore: GesHandleResolver {
                 let columnB = b.diagnostic.location.column ?? 0
                 if columnA != columnB { return columnA < columnB }
                 return left < right
-            }.map { diagnostics[$0].diagnostic }
+            }
+            var searches = 0
+            return order.map { index in
+                let diagnostic = diagnostics[index].diagnostic
+                guard searches < Self.maximumSuggestionSearches, let reference = unknown[index] else { return diagnostic }
+                searches += 1
+                return Self.suggested(diagnostic, reference)
+            }
         }
     }
 }

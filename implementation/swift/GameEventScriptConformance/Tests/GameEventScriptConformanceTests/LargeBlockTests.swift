@@ -127,6 +127,78 @@ final class LargeBlockTests: XCTestCase {
         for distance in 1..<5 { XCTAssertGreaterThan(suggested[distance], 20, "\(suggested)") }
     }
 
+    /// Only the first 100 unknown references of one read search for a suggestion; the later ones keep code, position and message.
+    func testOnlyTheFirstHundredUnknownReferencesCarryASuggestion() throws {
+        let type = try GesSchemaSet(parsing: Self.nodes).handleType("Node")
+        for count in [99, 100, 101, 3000] {
+            var text = ":Store(@Node)\nnode: [:]\n"
+            for number in 0..<count { text += "zzzzzzzz\(number): [next: @nodd]\n" }
+            for _ in 0..<2 {
+                // Every read starts anew.
+                let errors = try Self.errors { try GesStore.read(type, roots: [GesStoreRoot(name: "r", path: "a")], files: Files(text: text)) }
+                XCTAssertEqual(count, errors.count)
+                for (index, error) in errors.enumerated() {
+                    XCTAssertEqual(GesStoreError.unknownReference, error.code)
+                    XCTAssertEqual(index + 3, error.location.line)
+                    XCTAssertEqual(index < 100 ? "node" : nil, error.suggestion)
+                    XCTAssertEqual(index < 100 ? "@nodd names no entry. Did you mean @node?" : "@nodd names no entry.", error.message)
+                }
+            }
+        }
+    }
+
+    /// The first references are those of the reported order over all files and types: the errors of the root file stand before those
+    /// of its imports, which are found first here. Errors without a search count nothing, searches without a result do.
+    func testTheFirstUnknownReferencesAreThoseReportedFirst() throws {
+        let types = try GesSchemaSet(parsing: Self.nodes)
+        var root = ":Store(@Node, @Part)\nimport 'more.gesd'\n@Node {\n  doc: import 'doc.gesd'\n  node: [:]\n"
+        for number in 0..<30 { root += "  zzzzzzzz\(number): [next: @nodd, lost: @gone, part: @weel, links: [@xxxxxxxxxxxxxxxx]]\n" }
+        root += "}\n@Part { wheel: [:] }\n"
+        let files = Files(texts: [
+            "a": root,
+            "more.gesd": ":Store(@Node)\n" + (0..<20).map { "yyyyyyyy\($0): [next: @nodd]\n" }.joined(),
+            "doc.gesd": ":Schema(:Node)\nlinks: [" + [String](repeating: "@nodd", count: 20).joined(separator: ", ") + "]\n",
+        ])
+        let errors = try Self.errors { try GesStore.read([types.handleType("Node"), types.handleType("Part")], roots: [GesStoreRoot(name: "r", path: "a")], files: files) }
+        var expected: [String?] = []
+        for _ in 0..<30 { expected += ["node", nil, "wheel", nil] }
+        for index in 0..<40 { expected.append(index < 10 ? "node" : nil) }
+        XCTAssertEqual(expected, errors.map(\.suggestion))
+        guard errors.count == 160 else { return }
+        XCTAssertEqual(["a", "a", "a", "a", "more.gesd", "doc.gesd"], [0, 1, 2, 119, 120, 159].map { errors[$0].location.sourceName })
+    }
+
+    /// A state document read alone and a host's load have the same limit, and a dependency's ids are searched like read ones.
+    func testStateDocumentsAndLoadsHaveTheSameLimit() throws {
+        let type = try GesSchemaSet(parsing: Self.nodes).handleType("Node")
+        let store = try GesStore.read(type, roots: [GesStoreRoot(name: "r", path: "a")], files: Files(text: ":Store(@Node)\nnode: [:]\n"))
+        let links = [String](repeating: "@nodd", count: 120).joined(separator: ", ")
+        let expected: [String?] = (0..<120).map { $0 < 100 ? "node" : nil }
+        XCTAssertEqual(expected, try Self.errors { try GesStore.readState(type, text: ":Schema(:Node)\nlinks: [\(links)]\n", stores: [store]) }.map(\.suggestion))
+        let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        XCTAssertEqual(expected, try Self.errors { try host.loadStores(":Store(@Node)\nnode: [links: [\(links)]]\n") }.map(\.suggestion))
+    }
+
+    private static let nodes = """
+        schema :Node as { next: @Node optional, part: @Part optional, lost: @Lost optional, links: :List(@Node) max 128 optional }
+        handle @Node of :Node with id :Text max 32
+        schema :Piece as { n: :Number integer between 0 and 9 default 0 }
+        handle @Part of :Piece with id :Text max 32
+        handle @Lost of :Piece with id :Text max 32
+        """
+
+    // The errors of a read that fails.
+    private static func errors<Value>(_ read: () throws -> Value) throws -> [GesStoreDiagnostic] {
+        do {
+            _ = try read()
+        } catch let error as GesStoreError {
+            return error.diagnostics
+        }
+        XCTFail("The read has no errors.")
+        return []
+    }
+
     private static func plain(_ id: String, _ qualified: String?, _ ids: [String]) -> String? {
         func last(_ id: String) -> Substring { id.split(separator: ".").last! }
 
@@ -148,9 +220,13 @@ final class LargeBlockTests: XCTestCase {
     }
 
     private struct Files: GesStoreFiles {
-        let text: String
+        let texts: [String: String]
 
-        func read(root: String, path: String) -> String? { text }
+        init(texts: [String: String]) { self.texts = texts }
+
+        init(text: String) { self.init(texts: ["a": text]) }
+
+        func read(root: String, path: String) -> String? { texts[path] }
     }
 
     // A document of the entries of some types in a random order, now and then with a repeated id or a value that does not fit.

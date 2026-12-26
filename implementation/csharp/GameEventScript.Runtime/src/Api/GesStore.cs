@@ -151,7 +151,10 @@ public sealed class GesStoreDiagnostic
     /// (specs/Schemas.md#restricted-handles); otherwise <see langword="null"/>.</summary>
     public GesSourceLocation? Other { get; }
 
-    /// <summary>Gets the suggested id of a <c>store.unknownReference</c>, or <see langword="null"/> when no id is close.</summary>
+    /// <summary>
+    /// Gets the suggested id of a <c>store.unknownReference</c>, or <see langword="null"/> when no id is close or the error stands
+    /// behind the first 100 unknown references of the read (specs/Documents.md#references).
+    /// </summary>
     public string? Suggestion { get; }
 
     /// <summary>Returns the position, the code and the message.</summary>
@@ -741,6 +744,10 @@ public sealed partial class GesStore : IGesHandleResolver
         internal GesStoreEntry? Other { get; } = other;
     }
 
+    // A reference that names no entry of a known store, one that is read or a dependency: as written, its id, which is empty for a
+    // handle that does not fit the type, and the module a short one stands in.
+    private sealed record UnknownReference(string Written, string Id, string Module, TypeReading? Reading, GesStore? Store);
+
     // A store file on the import chain with the types read from it and the item that is read next.
     private sealed class OpenFile(string key, SourceFile file, GesStoreSyntax syntax, HashSet<string> wanted)
     {
@@ -835,12 +842,19 @@ public sealed partial class GesStore : IGesHandleResolver
 
     internal sealed class Reading
     {
+        // The unknown references of one read that search all ids of a store for a suggestion (specs/Documents.md#references). Both
+        // the wrong references and the ids come from the documents, so searching for each would take their product.
+        private const int MaximumSuggestionSearches = 100;
+
         private readonly GesHandleType[] _types;
         private readonly Fetch _fetch;
         private readonly Dictionary<string, GesStore> _dependencies;
         private readonly Dictionary<string, TypeReading> _reading = new(StringComparer.Ordinal);
         private readonly string[] _names;
         private readonly List<(SourceFile File, int Offset, GesStoreDiagnostic Diagnostic)> _diagnostics = [];
+
+        // The unknown references among the errors, by index in `_diagnostics`.
+        private readonly Dictionary<int, UnknownReference> _unknown = [];
         private readonly List<SourceFile> _files = [];
 
         // Every store file read so far by root and path, null when it failed; each is read and reports its errors once.
@@ -1439,7 +1453,7 @@ public sealed partial class GesStore : IGesHandleResolver
 
             if (target is null)
             {
-                FailUnknown(pending, offset, "@" + name, name, pending.Item.Module, owner.SortedIds);
+                FailUnknown(pending, offset, "@" + name, name, pending.Item.Module, owner, null);
                 return;
             }
 
@@ -1463,7 +1477,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 type = reading.Type;
                 if (!reading.Ids.TryGetValue(name, out own))
                 {
-                    FailUnknown(pending, offset, "@" + name, name, "", reading.SortedIds);
+                    FailUnknown(pending, offset, "@" + name, name, "", reading, null);
                     return;
                 }
             }
@@ -1473,9 +1487,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 other = store[name];
                 if (other is null)
                 {
-                    var ids = new string[store._entries.Length];
-                    for (var index = 0; index < ids.Length; index++) ids[index] = store._entries[index].Id;
-                    FailUnknown(pending, offset, "@" + name, name, "", ids);
+                    FailUnknown(pending, offset, "@" + name, name, "", null, store);
                     return;
                 }
             }
@@ -1509,7 +1521,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 var id = IdOf(reading.Type, handle);
                 if (id is null || !reading.Ids.TryGetValue(id, out var target))
                 {
-                    if (pinned || id is null) FailUnknown(pending, offset, text, id ?? "", "", reading.SortedIds);
+                    if (pinned || id is null) FailUnknown(pending, offset, text, id ?? "", "", reading, null);
                     return;
                 }
 
@@ -1533,9 +1545,7 @@ public sealed partial class GesStore : IGesHandleResolver
             if ((known is null ? null : store[known]) is not { } entry)
             {
                 if (!pinned && known is not null) return;
-                var ids = new string[store._entries.Length];
-                for (var index = 0; index < ids.Length; index++) ids[index] = store._entries[index].Id;
-                FailUnknown(pending, offset, text, known ?? "", "", ids);
+                FailUnknown(pending, offset, text, known ?? "", "", null, store);
                 return;
             }
 
@@ -1746,13 +1756,21 @@ public sealed partial class GesStore : IGesHandleResolver
             return labels is null && children is null ? node : node.With(labels ?? node.Labels, children ?? node.Children);
         }
 
-        // An unknown reference with the suggestion of specs/Documents.md#references.
-        private void FailUnknown(Pending pending, int offset, string written, string id, string module, string[] ids)
+        // An unknown reference; `Sorted` searches its suggestion once the errors stand in their order.
+        private void FailUnknown(Pending pending, int offset, string written, string id, string module, TypeReading? reading, GesStore? store)
         {
-            var suggestion = Suggest(id, id.IndexOf('.') < 0 && module.Length > 0 ? module + "." + id : null, ids);
-            var message = $"{written} names no entry." + (suggestion is null ? "" : $" Did you mean {Written(written, suggestion)}?");
-            pending.Broken = true;
-            _diagnostics.Add((pending.ValueFile, offset, new GesStoreDiagnostic(GesStoreException.UnknownReference, message, pending.ValueFile.At(offset), "", null, suggestion)));
+            _unknown.Add(_diagnostics.Count, new UnknownReference(written, id, module, reading, store));
+            Fail(pending, offset, GesStoreException.UnknownReference, $"{written} names no entry.");
+        }
+
+        // The error of an unknown reference with the suggestion of specs/Documents.md#references, or as it is without a close id.
+        private static GesStoreDiagnostic Suggested(GesStoreDiagnostic diagnostic, UnknownReference unknown)
+        {
+            var id = unknown.Id;
+            var ids = unknown.Reading?.SortedIds ?? Array.ConvertAll(unknown.Store!._entries, entry => entry.Id);
+            if (Suggest(id, id.IndexOf('.') < 0 && unknown.Module.Length > 0 ? unknown.Module + "." + id : null, ids) is not { } suggestion) return diagnostic;
+            var message = $"{diagnostic.Message} Did you mean {Written(unknown.Written, suggestion)}?";
+            return new GesStoreDiagnostic(diagnostic.Code, message, diagnostic.Location, diagnostic.FieldPath, diagnostic.Other, suggestion);
         }
 
         // A suggested id in the form of the written reference: with the type when it named one.
@@ -1762,7 +1780,7 @@ public sealed partial class GesStore : IGesHandleResolver
             return colon < 0 ? "@" + id : written.Substring(0, colon + 1) + id;
         }
 
-        // Every unknown reference searches all ids, so neither loop allocates and a distance stops where it cannot win any more.
+        // A search passes all ids, so neither loop allocates and a distance stops where it cannot win any more.
         private static string? Suggest(string id, string? qualified, string[] ids)
         {
             var last = id.AsSpan(id.LastIndexOf('.') + 1);
@@ -1839,6 +1857,8 @@ public sealed partial class GesStore : IGesHandleResolver
             _diagnostics.Add((file, -1, new GesStoreDiagnostic(exception.Code, exception.Message, location, exception.Path, other, null)));
         }
 
+        // The errors in the order they are reported, by file and position whatever order they were found in; the first unknown
+        // references of that order get their suggestions.
         private GesStoreDiagnostic[] Sorted()
         {
             var sorted = _diagnostics.ToArray();
@@ -1856,7 +1876,15 @@ public sealed partial class GesStore : IGesHandleResolver
                 return compared != 0 ? compared : left.CompareTo(right);
             });
             var result = new GesStoreDiagnostic[sorted.Length];
-            for (var index = 0; index < result.Length; index++) result[index] = sorted[order[index]].Diagnostic;
+            var searches = 0;
+            for (var index = 0; index < result.Length; index++)
+            {
+                result[index] = sorted[order[index]].Diagnostic;
+                if (searches == MaximumSuggestionSearches || !_unknown.TryGetValue(order[index], out var unknown)) continue;
+                result[index] = Suggested(result[index], unknown);
+                searches++;
+            }
+
             return result;
         }
     }

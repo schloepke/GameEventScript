@@ -48,7 +48,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Loading store documents takes time in proportion to their size in both runtimes, and so do `GesStore.Read`, `ges document check` and
   `ges store export` of them; it grew with the square of the number of entries. A store of 65,000 small entries, 700 KB, loads in 0.3
   to 0.6 seconds instead of 28 in C# and 53 in Swift. Large transactions, change requests and cascades gain as well, and the
-  suggestions for unknown references take less time. Positions, revisions, suggestions and the order of changes stay the same.
+  suggestions for unknown references take less time. Positions, revisions and the order of changes stay the same.
 
 ### Added
 - Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline
@@ -97,6 +97,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   instead of the size: a commit takes microseconds instead of milliseconds. Checking a resolver's answer takes a third to a
   twentieth of the time in Swift and half to a tenth in C#, and loading stores about a quarter less. Results, diagnostics and
   failure places are unchanged.
+- Only the first 100 unknown references of one store read, load or state document, in the order of the reported errors, carry a
+  suggestion in both runtimes, also in `ges document check`, `store export` and `build`; later ones keep code and position
+  (specs/Documents.md#references). Reading time so follows the size of the documents: 30,000 wrong references take 0.3 seconds
+  instead of more than a minute.
 - `#sourceFailed` leaves the key of a keyed transaction or change request free, so a repeat runs anew instead of repeating the
   failure (specs/HostRuntime.md#idempotency-keys). This includes a native source whose `Commit` throws, which so promises that it
   kept nothing.

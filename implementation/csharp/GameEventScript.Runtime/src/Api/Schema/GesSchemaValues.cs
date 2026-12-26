@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -1747,25 +1748,73 @@ public static class GesSchemaValues
             }
         }
 
-        for (var size = 64L; ; size *= 2)
+        var limit = (int)Math.Max(schema.MaxByteCount, 1L);
+        if (node < 0 && limit > StackBytes) return PooledBase(schema, node, in value, EntryBytes, limit);
+        return StackBase(schema, node, in value, limit) ?? PooledBase(schema, node, in value, StackBytes * BufferGrowth, limit);
+    }
+
+    // Most places fit the stack and most entries the first pooled buffer; a value that does not is encoded again, which costs an
+    // exception, so the buffer grows in large steps up to the largest encoding of the schema.
+    private const int StackBytes = 512;
+    private const int EntryBytes = 8192;
+    private const int BufferGrowth = 16;
+
+    // Apart from the walk to the place, which the stack buffer would slow down. The stack is cleared, so a place that needs less
+    // takes less.
+    private static GesChangeBase? StackBase(GesBoundSchema schema, int node, in GesValue value, int limit)
+    {
+        Span<byte> stack = stackalloc byte[Math.Min(node < 0 ? StackBytes : FirstBytes(in schema.Nodes[node], in value), limit)];
+        return EncodedBase(schema, node, in value, stack);
+    }
+
+    private static GesChangeBase PooledBase(GesBoundSchema schema, int node, in GesValue value, int size, int limit)
+    {
+        for (; ; size *= BufferGrowth)
         {
-            var buffer = new byte[(int)Math.Min(size, Math.Max(schema.MaxByteCount, 1L))];
+            var count = Math.Min(size, limit);
+            var rented = ArrayPool<byte>.Shared.Rent(count);
             try
             {
-                int length;
-                if (node < 0) length = Encode(schema, value, buffer);
-                else
-                {
-                    var writer = new GesSchemaWriter(schema, buffer, node);
-                    EncodeNode(ref writer, schema, node, value, false);
-                    length = writer.FinishBits();
-                }
-
-                return length <= GesChangeBase.MaxBytes ? GesChangeBase.FromBytes(buffer.AsSpan(0, length)) : GesChangeBase.FromHash(Fnv(buffer.AsSpan(0, length)));
+                if (EncodedBase(schema, node, in value, rented.AsSpan(0, count)) is { } made) return made;
             }
-            catch (GesWireException exception) when (exception.Code == GesWireException.BufferTooSmall && buffer.Length < schema.MaxByteCount)
+            finally
             {
+                ArrayPool<byte>.Shared.Return(rented);
             }
+        }
+    }
+
+    // The first buffer of a place, enough for its value where that is seen at once: a number or Boolean takes at most 9 bytes with
+    // its presence bit, a UTF-16 unit at most 3, and an empty List only its count.
+    private static int FirstBytes(in GesSchemaNode node, in GesValue value) => value.ValueKind switch
+    {
+        GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag => Math.Min((value.AsText().Length * 3) + 16, StackBytes),
+        GesBytecodeTypeKind.List => value.ObjectValue is GesValue[] { Length: 0 } && !node.Fixed ? 16 : StackBytes,
+        GesBytecodeTypeKind.Nothing or GesBytecodeTypeKind.Boolean or GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage => 16,
+        _ => StackBytes
+    };
+
+    // The base of an entry, or of the place at a node, encoded into the buffer; null when the buffer is too small and a larger
+    // one can hold more.
+    private static GesChangeBase? EncodedBase(GesBoundSchema schema, int node, in GesValue value, Span<byte> buffer)
+    {
+        try
+        {
+            int length;
+            if (node < 0) length = Encode(schema, value, buffer);
+            else
+            {
+                var writer = new GesSchemaWriter(schema, buffer, node);
+                EncodeNode(ref writer, schema, node, value, false);
+                length = writer.FinishBits();
+            }
+
+            var bytes = buffer.Slice(0, length);
+            return length <= GesChangeBase.MaxBytes ? GesChangeBase.FromBytes(bytes) : GesChangeBase.FromHash(Fnv(bytes));
+        }
+        catch (GesWireException exception) when (exception.Code == GesWireException.BufferTooSmall && buffer.Length < schema.MaxByteCount)
+        {
+            return null;
         }
     }
 

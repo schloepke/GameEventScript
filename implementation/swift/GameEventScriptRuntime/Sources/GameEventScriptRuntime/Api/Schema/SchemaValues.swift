@@ -134,6 +134,8 @@ public enum GesSchemaValues {
     // Scratch space for one record, released on return. The largest encoding may reach 64 MiB, so it is neither cleared
     // nor kept; the writer writes whole words before it reads any back.
     static func withScratch<Result>(_ count: Int, _ body: (UnsafeMutableRawBufferPointer) throws -> Result) rethrows -> Result {
+        // A small buffer needs no allocation.
+        if count <= 512 { return try withUnsafeTemporaryAllocation(byteCount: count, alignment: 8, body) }
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: count, alignment: 8)
         defer { buffer.deallocate() }
         return try body(buffer)
@@ -364,21 +366,20 @@ public enum GesSchemaValues {
     /// The value of a field, or else of its default: a literal, or the value of the sibling it names, whose own default
     /// applies in turn. Returns nil, or the field at the end of the chain that has no value, which reads as nothing.
     private static func held(_ schema: GesBoundSchema, _ start: Int, _ end: Int, _ fields: GesValueMap, _ index: Int, _ value: inout GesValue) throws(GesWireError) -> Int? {
-        let info = schema.infos[index]
         var key = 0
         while key < fields.length {
-            if fields.key(at: key).unicodeScalars.elementsEqual(info.name.unicodeScalars) {
+            if GesText.scalarEqual(fields.key(at: key), schema.infos[index].name) {
                 value = fields.value(at: key)
                 return nil
             }
             key += 1
         }
-        guard let fallback = info.defaultValue else { return index }
+        guard let fallback = schema.infos[index].defaultValue else { return index }
         switch fallback.kind {
         case .field:
             var sibling = start
             while sibling < end {
-                if schema.infos[sibling].name == fallback.name { return try held(schema, start, end, fields, sibling, &value) }
+                if GesText.scalarEqual(schema.infos[sibling].name, fallback.name) { return try held(schema, start, end, fields, sibling, &value) }
                 sibling = schema.nodes[sibling].next
             }
             return index
@@ -387,7 +388,7 @@ public enum GesSchemaValues {
                 value = filled([], schema.nodes[index].maxCount, fillElement(schema, index, fallback))
                 return nil
             }
-            value = literal(fallback, integer: schema.nodes[index].kind == .integer, percentage: info.valueKind == .percentage, unit: info.unit)
+            value = literal(fallback, integer: schema.nodes[index].kind == .integer, percentage: schema.infos[index].valueKind == .percentage, unit: schema.infos[index].unit)
         }
         return nil
     }
@@ -434,47 +435,47 @@ public enum GesSchemaValues {
     // Strict encoding is the trial of a Map against a union alternative: a key without a field means that the alternative does not hold.
     private static func encodeNode(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue, strict: Bool) throws {
         let node = schema.nodes[index]
-        let info = schema.infos[index]
+        let valueType = schema.infos[index].valueKind
         let field = GesSchemaField(owner: schema, index: index)
         if value.isNothing && (node.optional || node.kind != .union) {
-            if !node.optional { throw GesWireError(code: GesWireError.nothingValue, path: info.path) }
+            if !node.optional { throw GesWireError(code: GesWireError.nothingValue, path: schema.infos[index].path) }
             try writer.writeAbsent(field)
             return
         }
         switch node.kind {
         case .boolean:
-            if value.valueKind != .boolean { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            if value.valueKind != .boolean { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try writer.writeBoolean(field, value.asBoolean)
         case .tag:
-            if value.valueKind != .tag { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
-            guard let tag = value.tagIndex(in: info.tags) else { throw GesWireError(code: GesWireError.unknownTag, path: info.path) }
+            if value.valueKind != .tag { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
+            guard let tag = value.tagIndex(in: schema.infos[index].tags) else { throw GesWireError(code: GesWireError.unknownTag, path: schema.infos[index].path) }
             try writer.writeTag(field, tag)
         case .flags:
-            let flags = flagMask(info, value)
-            if let rejected = flags.rejected { throw GesWireError(code: rejected, path: info.path) }
+            let flags = flagMask(schema.infos[index], value)
+            if let rejected = flags.rejected { throw GesWireError(code: rejected, path: schema.infos[index].path) }
             try writer.writeFlags(field, flags.mask)
         case .text where node.isBytes:
-            guard let bytes = value.bytesValue else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            guard let bytes = value.bytesValue else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try bytes.withUnsafeBytes { try writer.writeBytes(field, $0) }
         case .text:
-            if value.valueKind != (node.isTagText ? .tag : .text) { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            if value.valueKind != (node.isTagText ? .tag : .text) { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try writer.writeTextValue(field, value.asText)
-        case .list where info.valueKind == .dice:
-            guard value.valueKind == .dice else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        case .list where valueType == .dice:
+            guard value.valueKind == .dice else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             let rolls = value.asDice
             try writer.beginList(field, count: rolls.count)
             for roll in rolls { try writer.writeInteger(GesSchemaField(owner: schema, index: index + 1), Int64(roll)) }
-        case .list where info.valueKind == .poly:
-            guard let poly = GesPoly(value, unit: info.unit) else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        case .list where valueType == .poly:
+            guard let poly = GesPoly(value, unit: schema.infos[index].unit) else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try writer.beginList(field, count: poly.points.count)
             for point in poly.points { try encodePoint(&writer, schema, index + 1, point.x, point.y, point.z) }
-        case .list where info.valueKind == .map:
+        case .list where valueType == .map:
             try encodeHandleMap(&writer, schema, index, value, strict: strict)
         case .list:
-            guard value.valueKind == .list else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            guard value.valueKind == .list else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             var items = Array(value.asList)
             let node = schema.nodes[index]
-            if node.fixed && Int64(items.count) < node.maxCount, let fill = info.defaultValue, fill.kind != .field {
+            if node.fixed && Int64(items.count) < node.maxCount, let fill = schema.infos[index].defaultValue, fill.kind != .field {
                 items = filled(items, node.maxCount, fillElement(schema, index, fill)).asList.map { $0 }
             }
             try writer.beginList(field, count: items.count)
@@ -483,14 +484,16 @@ public enum GesSchemaValues {
             try encodeGroup(&writer, schema, index, value, strict: strict)
         case .union:
             try encodeUnion(&writer, schema, index, value, strict: strict)
-        case .integer where info.valueKind.isTemporal:
+        case .integer where valueType.isTemporal:
             // The count of a date and time value, an integer with the field's range.
-            if value.kind != valueKind(info.valueKind) { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            if value.kind != valueKind(valueType) { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try writer.writeInteger(field, value.temporalCount)
         default:
             // Boolean and Dice are numeric in the language, but a field takes them only after an explicit conversion.
             let percent = value.valueKind == .percentage
-            if !(value.valueKind == .integer || value.valueKind == .float || percent) || percent != (info.valueKind == .percentage) || value.unit != info.unit { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            if !(value.valueKind == .integer || value.valueKind == .float || percent) || percent != (valueType == .percentage) || value.unit != schema.infos[index].unit {
+                throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path)
+            }
             if let integer = value.integerValue {
                 try writer.writeInteger(field, integer)
             } else {
@@ -508,8 +511,7 @@ public enum GesSchemaValues {
         var alternative = index + 1
         while alternative < node.next {
             let candidate = schema.nodes[alternative]
-            let info = schema.infos[alternative]
-            if candidate.kind == .group && !info.schemaName.isEmpty && value.valueKind == .map && value.customTypeName == nil {
+            if candidate.kind == .group && !schema.infos[alternative].schemaName.isEmpty && value.valueKind == .map && value.customTypeName == nil {
                 var attempt = writer
                 do {
                     try attempt.selectAlternative(field, position)
@@ -520,7 +522,7 @@ public enum GesSchemaValues {
                     // The next schema may hold; otherwise the last one reports why not.
                     failure = error
                 }
-            } else if selects(info, value) {
+            } else if selects(schema.infos[alternative], value) {
                 try writer.selectAlternative(field, position)
                 if candidate.kind != .nothing { try encodeNode(&writer, schema, alternative, value, strict: strict) }
                 return
@@ -576,45 +578,45 @@ public enum GesSchemaValues {
 
     private static func encodeGroup(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue, strict: Bool) throws {
         let node = schema.nodes[index]
-        let info = schema.infos[index]
+        let valueType = schema.infos[index].valueKind
         let field = GesSchemaField(owner: schema, index: index)
-        if info.valueKind == .point || info.valueKind == .vector {
-            let kind: GesBytecodeTypeKind = info.valueKind == .point ? .point : .vector
-            if value.valueKind != kind || value.unit != info.unit { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        if valueType == .point || valueType == .vector {
+            let kind: GesBytecodeTypeKind = valueType == .point ? .point : .vector
+            if value.valueKind != kind || value.unit != schema.infos[index].unit { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try encodePoint(&writer, schema, index, value.x, value.y, value.z)
             return
         }
-        if info.valueKind == .box {
-            guard let box = GesBox(value, unit: info.unit) else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        if valueType == .box {
+            guard let box = GesBox(value, unit: schema.infos[index].unit) else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try writer.beginNested(field)
             try encodePoint(&writer, schema, index + 1, box.min.x, box.min.y, box.min.z)
             try encodePoint(&writer, schema, schema.nodes[index + 1].next, box.max.x, box.max.y, box.max.z)
             return
         }
-        if info.valueKind == .disc {
+        if valueType == .disc {
             // The centre, then the radius, which a block can leave out: it is then zero, as an axis it leaves out is.
-            guard let disc = GesDisc(value, unit: info.unit) else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            guard let disc = GesDisc(value, unit: schema.infos[index].unit) else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
             try writer.beginNested(field)
             try encodePoint(&writer, schema, index + 1, disc.center.x, disc.center.y, disc.center.z)
             let radius = schema.nodes[index + 1].next
             if radius < node.next {
                 try writer.writeNumber(GesSchemaField(owner: schema, index: radius), disc.radius)
             } else if disc.radius != 0 {
-                throw GesWireError(code: GesWireError.typeMismatch, path: info.path)
+                throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path)
             }
             return
         }
-        if info.valueKind == .handle {
+        if valueType == .handle {
             try encodeHandle(&writer, schema, index, value)
             return
         }
-        if info.valueKind == .duration {
+        if valueType == .duration {
             try encodeDuration(&writer, schema, index, value)
             return
         }
-        if let name = value.customTypeName, name != info.schemaName { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
-        guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
-        if strict && value.customTypeName == nil && !hasEveryKey(schema, index, fields) { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        if let name = value.customTypeName, name != schema.infos[index].schemaName { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
+        guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
+        if strict && value.customTypeName == nil && !hasEveryKey(schema, index, fields) { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
         try writer.beginNested(field)
         try encodeFields(&writer, schema, index + 1, node.next, fields, strict: strict)
     }
@@ -623,8 +625,7 @@ public enum GesSchemaValues {
     // the range of the field.
     private static func encodeDuration(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue) throws {
         let node = schema.nodes[index]
-        let info = schema.infos[index]
-        guard value.kind == .duration else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        guard value.kind == .duration else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
         let parts = [value.durationMonths, value.durationDays, value.temporalCount]
         var held = [false, false, false]
         var child = index + 1
@@ -632,7 +633,7 @@ public enum GesSchemaValues {
             held[GesSchemaTemporal.partNames.firstIndex(of: schema.infos[child].name)!] = true
             child = schema.nodes[child].next
         }
-        for part in 0..<3 where !held[part] && parts[part] != 0 { throw GesWireError(code: GesWireError.outOfRange, path: info.path) }
+        for part in 0..<3 where !held[part] && parts[part] != 0 { throw GesWireError(code: GesWireError.outOfRange, path: schema.infos[index].path) }
         try writer.beginNested(GesSchemaField(owner: schema, index: index))
         child = index + 1
         while child < node.next {
@@ -681,9 +682,8 @@ public enum GesSchemaValues {
     // field is dropped.
     private static func encodeHandle(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue) throws {
         let node = schema.nodes[index]
-        let info = schema.infos[index]
-        guard let handle = value.handleValue, handle.typeName == info.schemaName else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
-        if !handle.ref.isNothing { throw GesWireError(code: GesWireError.unresolvedRef, path: info.path) }
+        guard let handle = value.handleValue, handle.typeName == schema.infos[index].schemaName else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
+        if !handle.ref.isNothing { throw GesWireError(code: GesWireError.unresolvedRef, path: schema.infos[index].path) }
         try writer.beginNested(GesSchemaField(owner: schema, index: index))
         var child = index + 1
         try encodeNode(&writer, schema, child, handle.id, strict: false)
@@ -698,8 +698,7 @@ public enum GesSchemaValues {
 
     // A handle Map sends its entries in ascending key order, which is the canonical order of its handle keys.
     private static func encodeHandleMap(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue, strict: Bool) throws {
-        let info = schema.infos[index]
-        guard value.customTypeName == nil, let map = value.asMap, map.textCount == 0 else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        guard value.customTypeName == nil, let map = value.asMap, map.textCount == 0 else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
         try writer.beginList(GesSchemaField(owner: schema, index: index), count: map.length)
         let entry = GesSchemaField(owner: schema, index: index + 1)
         let key = index + 2
@@ -1183,7 +1182,9 @@ public enum GesSchemaValues {
             }
         }
 
-        var size = 64
+        // Most places fit the first buffer and most entries theirs; a value that does not is encoded again, so the buffer
+        // grows in large steps.
+        var size = node < 0 ? 8192 : 512
         while true {
             let count = min(size, max(schema.maxByteCount, 1))
             do {
@@ -1204,7 +1205,7 @@ public enum GesSchemaValues {
                     return length <= GesChangeBase.maxBytes ? GesChangeBase(fitting: Array(bytes)) : GesChangeBase(hash: fnv(bytes))
                 }
             } catch let error as GesWireError where error.code == GesWireError.bufferTooSmall && count < schema.maxByteCount {
-                size *= 2
+                size *= 16
             }
         }
     }

@@ -49,6 +49,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `ges store export` of them; it grew with the square of the number of entries. A store of 65,000 small entries, 700 KB, loads in 0.3
   to 0.6 seconds instead of 28 in C# and 53 in Swift. Large transactions, change requests and cascades gain as well, and the
   suggestions for unknown references take less time. Positions, revisions and the order of changes stay the same.
+- Change bases take less time and memory in both runtimes: that of an entry of 80 KB a half in C# and a third in Swift, of 200 bytes a
+  sixteenth and about a third. A change request that replaces a large entry gains more than half, because its owner computes the base
+  again. Swift also encodes values of schemas faster, records and messages about 20 to 35 percent. Bases and bytes are unchanged.
 
 ### Added
 - Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline

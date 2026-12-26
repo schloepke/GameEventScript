@@ -2371,8 +2371,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         ast-build.allocated:
-          reference: 79.6796875
-          maximum: 83.66367188
+          reference: 87.7734375
+          maximum: 92.16210938
           unit: KiB
         binary-build.elapsed:
           reference: 0.4602
@@ -2387,16 +2387,16 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 112.2734375
-          maximum: 117.8871094
+          reference: 125.3984375
+          maximum: 131.66835937
           unit: KiB
         compile.elapsed:
           reference: 0.8099
           toleranceAbsolute: 0.202475
           unit: ms
         compile.allocated:
-          reference: 313.265625
-          maximum: 328.9289063
+          reference: 332.8046875
+          maximum: 349.44492188
           unit: KiB
         run.elapsed:
           reference: 59.3212

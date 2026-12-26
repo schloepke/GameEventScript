@@ -558,7 +558,10 @@ only native handlers or any number of additively loaded Programs.
 - A commit writer (`WithCommitWriter`) hears each transaction of the host's own `WithHandleStorage` types at the end of `GesStorage.Commit`:
   every check stands before the call, and everything a commit moves (key, log, entries, revisions, listeners) after it. Its calls and
   a native source's `Commit` run between `BeginStorageCallback` and `EndStorageCallback`. `commit.PrintStores` and the host's
-  `PrintStores` share one path. See `specs/HostRuntime.md#commit-writer`.
+  `PrintStores` share one path. `PrintStoresUtf8` of a commit (Swift `printStoresUtf8`) takes the same path and gives exactly the
+  UTF-8 bytes of that text; limits count scalars, never bytes. C# keeps entry texts in the form of the last call (`GesEntryText`
+  holds a String or a `byte[]`, part of the store's key beside format and level), Swift shares its Strings. Kept arrays never leave
+  the host. See `specs/HostRuntime.md#commit-writer`.
 - A host's `StoreDocumentLimits` (`GesDocumentLimits`) bound what it loads and prints; no print of a host or commit returns a text over
   them. `Finish(limits)` of the store writer lets a text through by cheap upper bounds (scalars, items, value nesting 30) and otherwise
   asks the reader, so the count exists once. A new item kind of `GesDocumentReader` or a new printed form must keep the bounds;
@@ -572,6 +575,8 @@ only native handlers or any number of additively loaded Programs.
   store's `Write`. Debug builds print kept texts again (`GesKeptTextTests`, Swift `KeptTextTests`).
 - A `GesChangeBase` made by `Of` remembers type, path and state object; the check of the host's own storage only ever accepts by that
   identity, and a miss is encoded and compared. Swift remembers only objects marked `isStored`, the mark of `InternalStore.markState`.
+  `InternalStore.markState` gives the mark to the states the host hands out, but not to a script's own reads, whose bases are
+  therefore encoded and compared.
   Types with free data are excluded. `GesChangeBaseOriginTests` (Swift `ChangeBaseOriginTests`) compare with bases rebuilt from
   their bytes.
 - Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own

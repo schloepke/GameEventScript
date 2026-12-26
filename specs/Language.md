@@ -222,6 +222,30 @@ stand inside brackets. Word forms that read a word on the same line, such as
 so `twice` followed by `(x)` on the next line is two statements. Line comments
 start with `//` and continue up to, but do not consume, the next logical newline.
 
+<a id="tests-at-the-end-of-a-line"></a>
+> **Since: Unreleased** — tests at the end of a line
+
+Outside brackets the test `value is other` against an expression ends at its line,
+unless the next line continues it: with `or less` or `or more`, with an operator that
+joins the test to a further operand (`and`, `xor`, `=`, `<>`, `|`, `&`, `->`, `zip`,
+`default`, `is`, `as`, `has`, `in`, `not in`, `starts with`, `ends with`, `when`), or
+with what follows an expression in the form around it, such as a comma, `with`, the
+`to` of `add ... to` or the next labeled argument of a call without parentheses. A
+line that begins otherwise is the next statement, declaration or record field:
+
+```ges
+let exact be value is 2
+let small be value is 2
+  or less
+let both be value is 2
+  and other is 3
+```
+
+After the other tests and operands an operator stands on the line of its left operand,
+except after [a call without arguments](#extensions); its right operand may follow on
+the next line. In a record declaration, a word
+followed by `:` at the start of a line names the next field, also `clamped` and `computed`.
+
 ```ges
 let x be 10
 let y be 20; let z be x + y // same statement separator model

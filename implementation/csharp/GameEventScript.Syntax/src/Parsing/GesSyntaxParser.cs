@@ -52,7 +52,11 @@ internal sealed partial class GesSyntaxParser
     private int _expressionNesting;
     private int _statementNesting;
     private int _delimiterDepth;
-    private bool _inComputedField;
+    // Whether the parser reads a bound, the default or the computed value of a record field.
+    private bool _inFieldValue;
+
+    // The contextual word that follows the value being read, which a line break may stand before when the value ends in a test.
+    private string? _wordAfterValue;
     private int? _forSourceDepth;
     private int? _choiceConditionDepth;
 
@@ -470,14 +474,20 @@ internal sealed partial class GesSyntaxParser
         var exact = list && ParseListElement();
         SkipNewLines();
 
-        if (IsWord("clamped"))
+        // On the next line, `clamped:` and `computed:` are the names of the next field.
+        if (IsWord("clamped") && !IsArgumentLabelStart())
         {
             if (list) throw new ParseException("A List field with an element type is not clamped.", Current);
             AdvanceKeyword();
             ExpectWord("between");
-            ParseEqualityExpression();
-            Expect(OperatorAnd);
-            ParseEqualityExpression();
+            _inFieldValue = true;
+            try
+            {
+                ParseEqualityExpression();
+                Expect(OperatorAnd);
+                ParseEqualityExpression();
+            }
+            finally { _inFieldValue = false; }
             SkipNewLines();
         }
 
@@ -488,18 +498,20 @@ internal sealed partial class GesSyntaxParser
             SkipNewLines();
             if (exact && Is(LeftBracket) && _reader.PeekSignificant(1).Kind == RightBracket)
                 throw new ParseException("The default of a fixed List is its fill element, not an empty List.", defaultToken);
-            ParseEqualityExpression();
+            _inFieldValue = true;
+            try { ParseEqualityExpression(); }
+            finally { _inFieldValue = false; }
             SkipNewLines();
         }
 
-        var computed = MatchWord("computed");
+        var computed = !IsArgumentLabelStart() && MatchWord("computed");
         if (computed)
         {
             if (hasDefault) throw new ParseException("Computed record fields cannot have a default.", defaultToken);
             ExpectWord("by");
-            _inComputedField = true;
+            _inFieldValue = true;
             try { ParseAssemblyOrExpression(); }
-            finally { _inComputedField = false; }
+            finally { _inFieldValue = false; }
         }
 
         if (isUnlabeledConstructorParameter && computed) throw new ParseException("Computed record fields cannot be constructor parameters.", startToken);
@@ -679,7 +691,7 @@ internal sealed partial class GesSyntaxParser
     private void ParseRefusalStatement()
     {
         AdvanceKeyword();
-        ParseExpression();
+        ParseExpressionBefore("at");
         if (MatchWord("at"))
         {
             SkipNewLines();
@@ -866,11 +878,25 @@ internal sealed partial class GesSyntaxParser
         };
     }
 
-    // In a computed field, `name: :Type` on the next line is a field. A type name with a parenthesis is a type only for a
+    // Whether the line break ahead ends the test `is value`: the next line neither continues the test with `or less` or
+    // `or more` nor its expression with an operator or whatever else may stand behind an expression, none of which starts a
+    // statement (specs/Language.md#tests-at-the-end-of-a-line).
+    private bool IsLineBreakAfterTest()
+    {
+        if (!Is(NewLine)) return false;
+        var first = _reader.PeekSignificant(0);
+        if (IsArgumentLabelKind(first.Kind) && _reader.PeekSignificant(1).Kind == Colon) return IsRecordFieldAhead(first, Colon);
+        if (_wordAfterValue is { } word && first.IsWord(word)) return false;
+        return first.Kind is not (OperatorOr or OperatorAnd or OperatorXor or OperatorEqual or OperatorNotEqual or OperatorImplication or
+            OperatorCollectionUnion or OperatorCollectionIntersect or Zip or Default or GesTokenKind.Is or As or Has or In or NotIn or Starts or Ends or
+            When or Comma or With or To);
+    }
+
+    // In the value of a record field, `name: :Type` on the next line is a field. A type name with a parenthesis is a type only for a
     // List or Quantity; elsewhere it builds the value of a labeled argument.
     private bool IsRecordFieldAhead(GesToken name, GesTokenKind next)
     {
-        if (!_inComputedField || !IsArgumentLabelKind(name.Kind) || next != Colon) return false;
+        if (!_inFieldValue || !IsArgumentLabelKind(name.Kind) || next != Colon) return false;
         var type = _reader.PeekSignificant(2);
         return type.Kind == HandleTypeName || type.Kind == TypeName && (_reader.PeekSignificant(3).Kind != LeftParen || type.Text is ":List" or ":Quantity");
     }
@@ -903,7 +929,8 @@ internal sealed partial class GesSyntaxParser
                 ParseVerbPath();
                 break;
             case "subtract":
-                ParseVerbValue();
+                SkipNewLines();
+                ParseExpressionBefore("from");
                 ExpectWord("from");
                 ParseVerbPath();
                 break;
@@ -990,7 +1017,7 @@ internal sealed partial class GesSyntaxParser
         }
         else if (MatchWord("after") || MatchWord("every"))
         {
-            delay = ParseExpression().Depth;
+            delay = ParseExpressionBefore("named").Depth;
             // A repeating send needs a name: only a name can cancel it.
             if (repeat) ExpectWord("named");
             if (repeat || MatchWord("named")) delay = Deepest(delay, ParseUnaryExpression().Depth);

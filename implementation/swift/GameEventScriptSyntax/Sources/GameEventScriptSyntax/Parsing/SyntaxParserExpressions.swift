@@ -158,6 +158,14 @@ extension GesSyntaxParser {
         return result
     }
 
+    // An expression that the contextual word may follow.
+    func expression(before word: String) throws -> Expression {
+        let outer = wordAfterValue
+        wordAfterValue = word
+        defer { wordAfterValue = outer }
+        return try expression()
+    }
+
     func expressionNestingLimit() -> Failure { failure("Expression nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
 
     // The left operand recurses from this small frame; the operators that follow it are read in `operators`.
@@ -346,6 +354,7 @@ extension GesSyntaxParser {
         }
         if current.isIdentifier("less") || current.isIdentifier("more") {
             advanceKeyword()
+            newlines()
             try expectWord("than")
             return try combined(input, try expression(13))
         }
@@ -399,6 +408,7 @@ extension GesSyntaxParser {
     // `is value`, optionally followed by `or less` or `or more`.
     func equalityTest(_ input: Expression) throws -> Expression {
         let right = try expression(13)
+        if isLineBreakAfterTest() { return try combined(input, right) }
         newlines()
         if match(.operatorOr) {
             newlines()
@@ -617,7 +627,7 @@ extension GesSyntaxParser {
             if every { try expectWord("named") }
             if every || matchWord("named") { _ = try expression(15) }
         } else if matchWord("after") || matchWord("every") {
-            _ = try expression()
+            _ = try expression(before: "named")
             // A repeating send needs a name: only a name can cancel it.
             if repeats { try expectWord("named") }
             if repeats || matchWord("named") { _ = try expression(15) }

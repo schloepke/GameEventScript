@@ -215,12 +215,14 @@ extension GesSyntaxBinder {
             return combined(.between(input, minimum, maximum), input, maximum, c.previous)
         }
         if try c.matchWord("at") {
+            try c.newlines()
             let op: GesBinaryOperator = try c.advance().text == "least" ? .greaterOrEqual : .lessOrEqual
             let right = try expression(&c)
             return combined(.binary(op, input, right), input, right, c.previous)
         }
         if c.isWord("less") || c.isWord("more") {
             let op: GesBinaryOperator = try c.advance().text == "less" ? .less : .greater
+            try c.newlines()
             try c.expectWord("than")
             let right = try expression(&c)
             return combined(.binary(op, input, right), input, right, c.previous)

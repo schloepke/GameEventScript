@@ -327,6 +327,128 @@ steps:
 
 ---
 
+## Test: a test ends at its line unless the next line continues it
+
+This case verifies that the line break after `is value` separates it from the next statement, declaration and record field, and that `or less`, `or more`, an operator, a comma and a labeled argument on the next line still continue it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: test-line-end
+kind: scriptApi
+level: scenario
+compile:
+  binaryRoundTrip: true
+```
+
+### Source code under test
+
+```ges
+function two(value) be value is 2
+predicate isTwo(_ value) be value is 2
+constant $two be 2
+record :Probe as {
+  size: :Number default :test.echo 2
+  two: :Boolean computed by size is 2
+  clamped: :Number default 1
+  computed: :Number clamped between 0 and 5
+    default 9
+  truth: :Boolean default :test.truth
+  last: :Boolean computed by size is not 2
+}
+handle @Box of :Content with id :Number integer between 0 and 9
+record :Content as { count: :Number, two: :Boolean }
+
+on Start(size) {
+  let plain be size is 2
+  let negated be size is not $two // a comment
+
+  let set be size is 2
+  transaction {
+    let inner be size is 2
+    set @Box(1) to :Content(count: 3, two: inner)
+    let other be size is 2
+    add 1 to @Box(1).count
+  }
+  let emitted be size is 2
+  emit Step(emitted)
+  let looped be size is 2
+  for i in [1] { emit Step(i) }
+  let tested be size is 2
+  if tested { emit Step(2) }
+  if size is 2
+    emit Step(3)
+  if let first be size is 2
+    ; first
+  {
+    emit Step(4)
+  }
+  let orLess be size is 3
+    or less
+  let orMore be size is 3 or
+    more
+  let joined be size is 2
+
+    // a comment
+    and size is 2
+    and negated is false
+  let chosen be 1 when size is 3
+    , 2 when size is 2
+    , otherwise 3
+  let compared be size is 2
+    = true
+  let text be size is 2
+    as :Text
+  let least be size is at
+    least 2
+  let less be size is less
+    than 2
+  let listed be :test.echo size is 2
+  let last be size is 2
+  emit Done(
+    separate: [plain, negated, set, emitted, looped, tested, last, two(value: 2), 2 is isTwo],
+    continued: [orLess, orMore, joined, chosen, compared, text, least, less, listed],
+    inBrackets: (size is 2
+      or less),
+    stored: @Box(1).count,
+    probe: :Probe()
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input:
+      args:
+        - { name: size, value: { type: ":Number.int64", value: "2" } }
+    local:
+      - { name: Step, args: [{ name: "_", value: { type: ":Boolean", value: true } }] }
+      - { name: Step, args: [{ name: "_", value: { type: ":Number.int64", value: "1" } }] }
+      - { name: Step, args: [{ name: "_", value: { type: ":Number.int64", value: "2" } }] }
+      - { name: Step, args: [{ name: "_", value: { type: ":Number.int64", value: "3" } }] }
+      - { name: Step, args: [{ name: "_", value: { type: ":Number.int64", value: "4" } }] }
+      - name: Done
+        args:
+          - { name: separate, value: { type: ":List", items: [{ type: ":Boolean", value: true }, { type: ":Boolean", value: false }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }, { type: ":Boolean", value: true }] } }
+          - { name: continued, value: { type: ":List", items: [{ type: ":Boolean", value: true }, { type: ":Boolean", value: false }, { type: ":Boolean", value: true }, { type: ":Number.int64", value: "2" }, { type: ":Boolean", value: true }, { type: ":Text", value: "true" }, { type: ":Boolean", value: true }, { type: ":Boolean", value: false }, { type: ":Boolean", value: true }] } }
+          - { name: inBrackets, value: { type: ":Boolean", value: true } }
+          - { name: stored, value: { type: ":Number.int64", value: "4" } }
+          - { name: probe, value: { type: ":Probe", entries: [{ key: size, value: { type: ":Number.int64", value: "2" } }, { key: two, value: { type: ":Boolean", value: true } }, { key: clamped, value: { type: ":Number.int64", value: "1" } }, { key: computed, value: { type: ":Number.int64", value: "5" } }, { key: truth, value: { type: ":Boolean", value: true } }, { key: last, value: { type: ":Boolean", value: false } }] } }
+```
+
+---
+
 ## Test: comparison phrases cover strict and inclusive bounds
 
 This runtime case exercises “comparison phrases cover strict and inclusive bounds” and verifies the declared messages, values, and execution result.

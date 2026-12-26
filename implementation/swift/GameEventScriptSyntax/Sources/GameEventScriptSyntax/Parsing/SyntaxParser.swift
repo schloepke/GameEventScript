@@ -112,7 +112,10 @@
     // The token start and depth of each expression completed but not yet counted by an enclosing node.
     var completedDepths: [(start: Int, depth: Int)] = []
     var delimiterDepth = 0
-    var inComputedField = false
+    // Whether the parser reads a bound, the default or the computed value of a record field.
+    var inFieldValue = false
+    // The contextual word that follows the value being read, which a line break may stand before when the value ends in a test.
+    var wordAfterValue: String?
     var forSourceDepth: Int?
     var choiceConditionDepth: Int?
     var module = ""
@@ -683,13 +686,14 @@
         let list = try typeName(allowHandle: true, allowUnion: true) == "list" && match(.leftParen)
         let exact = try list && listElement()
         newlines()
-        if current.isIdentifier("clamped") {
+        // On the next line, `clamped:` and `computed:` are the names of the next field.
+        if current.isIdentifier("clamped") && peekKind() != .colon {
             if list { throw failure("A List field with an element type is not clamped.") }
             advanceKeyword()
             try expectWord("between")
-            _ = try expression(9)
+            try fieldValue()
             try expect(.operatorAnd)
-            _ = try expression(9)
+            try fieldValue()
             newlines()
         }
         let defaultStart = current
@@ -699,20 +703,27 @@
             if exact && currentKind == .leftBracket && peekKind() == .rightBracket {
                 throw failure("The default of a fixed List is its fill element, not an empty List.", defaultStart)
             }
-            _ = try expression(9)
+            try fieldValue()
             newlines()
         }
         var computed = false
-        if matchWord("computed") {
+        if peekKind() != .colon && matchWord("computed") {
             if hasDefault { throw failure("Computed field cannot have a default.", defaultStart) }
             try expectWord("by")
-            inComputedField = true
-            defer { inComputedField = false }
+            inFieldValue = true
+            defer { inFieldValue = false }
             _ = try assemblyOrExpression()
             computed = true
         }
         if unlabeled && computed { throw failure("Computed field cannot be a parameter.", fieldStart) }
         finishNode()
+    }
+
+    // A bound or the default of a record field.
+    func fieldValue() throws {
+        inFieldValue = true
+        defer { inFieldValue = false }
+        _ = try expression(9)
     }
 
     // The element type and the optional bound of a `:List(T)` field after its `(`; true for `exactly`.
@@ -806,7 +817,7 @@
     // The place names fields of the state from the handler's type on; each index is an expression.
     func refusalStatement() throws {
         advanceKeyword()
-        _ = try expression()
+        _ = try expression(before: "at")
         if matchWord("at") {
             newlines()
             repeat {
@@ -1032,10 +1043,26 @@
         }
     }
 
-    // In a computed field, `name: :Type` on the next line is a field. A type name with a parenthesis is a type only for a
+    // Whether the line break ahead ends the test `is value`: the next line neither continues the test with `or less` or
+    // `or more` nor its expression with an operator or whatever else may stand behind an expression, none of which starts a
+    // statement (specs/Language.md#tests-at-the-end-of-a-line).
+    func isLineBreakAfterTest() -> Bool {
+        if currentKind != .newLine { return false }
+        let first = peek(0)
+        if (first.kind == .identifier || Self.labelKeywords.contains(first.kind)) && peekKind(1) == .colon { return isRecordFieldAhead(first) }
+        if let wordAfterValue, first.isIdentifier(wordAfterValue) { return false }
+        return !Self.testContinuationKinds.contains(first.kind)
+    }
+
+    static let testContinuationKinds: Set<GesTokenKind> = [
+        .operatorOr, .operatorAnd, .operatorXor, .operatorEqual, .operatorNotEqual, .operatorImplication, .operatorCollectionUnion, .operatorCollectionIntersect,
+        .zip, .`default`, .`is`, .`as`, .has, .`in`, .notIn, .starts, .ends, .when, .comma, .with, .to,
+    ]
+
+    // In the value of a record field, `name: :Type` on the next line is a field. A type name with a parenthesis is a type only for a
     // List or Quantity; elsewhere it builds the value of a labeled argument.
     func isRecordFieldAhead(_ name: GesToken) -> Bool {
-        guard inComputedField && (name.kind == .identifier || Self.labelKeywords.contains(name.kind)) && peekKind(1) == .colon else { return false }
+        guard inFieldValue && (name.kind == .identifier || Self.labelKeywords.contains(name.kind)) && peekKind(1) == .colon else { return false }
         let type = peek(2)
         return type.kind == .handleTypeName || type.kind == .typeName && (peekKind(3) != .leftParen || type.text == ":List" || type.text == ":Quantity")
     }
@@ -1065,7 +1092,8 @@
             try expect(.to)
             try verbPath()
         case "subtract":
-            try verbValue()
+            newlines()
+            _ = try expression(before: "from")
             try expectWord("from")
             try verbPath()
         case "scale":

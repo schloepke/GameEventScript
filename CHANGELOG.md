@@ -174,6 +174,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Swift; it was read as an extension call or a selector.
 - An extension call without parentheses and argument at the end of a line, such as `let now be :clock.now`, no longer takes the next
   line's statement, declaration or schema field as its argument in both parsers, which was `parse.syntax` (specs/Language.md#extensions).
+- A test such as `let small be size is 2` ends at its line in both parsers; before a next line with a statement, declaration or
+  field it was `parse.syntax`. `or less`, `or more` and an operator on the next line still continue it, as before
+  (specs/Language.md#tests-at-the-end-of-a-line). Where such a test ends a function, a computed field or a guarded choice, its range in the
+  SourceMap no longer covers the line break.
+- In a record declaration, a default, bound or computed value that ends with an extension call without argument no longer takes the next
+  field as its argument, and `clamped` and `computed` can name a field that follows another one; both were `parse.syntax`.
+- Swift: a line break may stand between `is less` or `is more` and `than`, and after `is at`, as in C#; it was a compile error.
 - `link.missingExtension` for a test such as `x is :a.b` covers the test up to the name instead of `x` alone, and a call without
   arguments ends at its name (specs/Diagnostics.md#link-call-sites). The SourceMap of such programs changes.
 - Swift: loading a schema set frees what it resolved: a load that fails keeps nothing, and a dropped set is freed unless its

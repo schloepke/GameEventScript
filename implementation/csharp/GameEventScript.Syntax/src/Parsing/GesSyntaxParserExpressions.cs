@@ -115,6 +115,15 @@ internal sealed partial class GesSyntaxParser
 
     private Expression ParseExpression() => ParseGuardedChoiceExpression();
 
+    // An expression that the contextual word may follow.
+    private Expression ParseExpressionBefore(string word)
+    {
+        var outer = _wordAfterValue;
+        _wordAfterValue = word;
+        try { return ParseExpression(); }
+        finally { _wordAfterValue = outer; }
+    }
+
     private Expression ParseGuardedChoiceExpression()
     {
         SkipNewLines();
@@ -427,6 +436,7 @@ internal sealed partial class GesSyntaxParser
 
         // `is value`, `is value or less` and `is value or more`.
         var threshold = ParseAdditiveExpression();
+        if (IsLineBreakAfterTest()) return Binary(subject, threshold);
         SkipNewLines();
         if (!Match(OperatorOr)) return Binary(subject, threshold);
         SkipNewLines();

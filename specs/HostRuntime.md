@@ -1059,7 +1059,7 @@ copy; a script's internal stores stay private to its Programs.
 
 A *commit writer* is native code that writes each commit of the types a host [stores itself](#sources)
 (`WithHandleStorage`) before the commit counts, for example to files or a database. The builder registers one with
-`WithCommitWriter(writer)` (Swift `withCommitWriter(_:)`); a second one is an argument error. The hosts of one builder share it, and a
+`WithCommitWriter(writer, keepsTexts)` (Swift `withCommitWriter(_:keepsTexts:)`); a second one is an argument error. The hosts of one builder share it, and a
 host without a type of `WithHandleStorage` never calls it.
 
 - **Place.** A transaction reaches the writer after every verb, [validator, handler and lease](#change-requests), record
@@ -1091,7 +1091,10 @@ host without a type of `WithHandleStorage` never calls it.
   gives once it is committed. A type the host's own storage does not keep, one with a native source included, and a name
   given twice are argument errors. A text over the host's [store document limits](#store-document-limits) is refused as there,
   and that error rejects the transaction with `#documentLimit` when it leaves the writer; a writer that catches it may print
-  otherwise, for example each type alone. Each call prints the whole types.
+  otherwise, for example each type alone. Each call prints the whole types, but a repeated print is cheap: the host keeps the
+  printed text of each entry of these types until the entry changes, in the layout of the last such print, which costs about the
+  memory of the document and nothing in a host whose writer never prints; `keepsTexts: false` keeps none. Types printed alone and
+  together have different layouts, so a writer that alternates between them formats every entry again.
 - **During the call.** `StoredState` and `StoredEntries` read the state before the transaction. The host refuses to pump,
   start, reset, load, print or snapshot its stores, whether it pumps or loads. The same holds during the `Commit` of a
   native source. The commit object and, in C#, its lists end with the call; using them afterwards is a usage error, C#

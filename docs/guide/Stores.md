@@ -223,7 +223,7 @@ A host that keeps external types itself can write every change to disk or a data
 `WithCommitWriter(writer)` (Swift `withCommitWriter(_:)`) registers one `IGesCommitWriter` (`GesCommitWriter`) for all types of
 `WithHandleStorage`. The host calls `Write(commit)` once per transaction that changes them, after all checks and before
 anything changes. `commit.Changes` lists the changed entries with their new states, and `commit.PrintStores(...)` prints whole
-types as they will be, ready for a file. A writer that throws rejects the transaction with `#sourceFailed`, and nothing
+types as they will be, ready for a file; the host keeps the text of each entry, so the next save formats only what changed since. A writer that throws rejects the transaction with `#sourceFailed`, and nothing
 changed. It promises that way that it kept nothing; one that cannot tell throws a fatal error, after which the host must not
 be used any further. [Commit writer](../../specs/HostRuntime.md#commit-writer) has the details, for example why a writer of several
 files writes them beside their targets first and renames them last.

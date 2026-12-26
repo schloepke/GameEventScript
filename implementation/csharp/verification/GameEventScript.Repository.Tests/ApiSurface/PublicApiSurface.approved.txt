@@ -1205,7 +1205,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithChangeRoute(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesChangeRoute route)
   method GameEventScript.Api.GesHostBuilder WithChangeValidator(System.String typeName, GameEventScript.Api.IGesChangeValidator validator)
   method GameEventScript.Api.GesHostBuilder WithClock(GameEventScript.Api.IGesClock clock)
-  method GameEventScript.Api.GesHostBuilder WithCommitWriter(GameEventScript.Api.IGesCommitWriter writer)
+  method GameEventScript.Api.GesHostBuilder WithCommitWriter(GameEventScript.Api.IGesCommitWriter writer, System.Boolean keepsTexts)
   method GameEventScript.Api.GesHostBuilder WithCompensationWindow(System.Int64 microseconds)
   method GameEventScript.Api.GesHostBuilder WithConflictTextLimit(System.Int32 bytes)
   method GameEventScript.Api.GesHostBuilder WithExtensionRegistry(GameEventScript.Api.IGesExtensionRegistry registry)

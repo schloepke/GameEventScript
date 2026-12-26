@@ -85,13 +85,33 @@ extension GameEventScriptHost {
         guard store.source != nil else {
             // The entries of the running transaction replace the committed ones in the same key order.
             let changed = staged ? storage.stagedEntries(store) : []
+            // A commit keeps the text of each entry; every print in the same format and at the same level writes it again.
+            let takes = storage.takesTexts(store, writer.format, writer.level, staged: staged)
             var next = 0
 
             func writeStaged(_ writer: inout GesStoreDocumentWriter) {
                 let entry = changed[next]
                 next += 1
-                if let fields = entry.fields { writer.write(entry.key, fields) }
+                guard let fields = entry.fields else { return }
+                let kept = storage.rowText(entry.row)
+                if kept.text != nil {
+                    #if DEBUG
+                        check(&writer, entry.key, fields, kept)
+                    #endif
+                    writer.write(kept)
+                } else if takes {
+                    storage.setRowText(entry.row, writer.writeKept(entry.key, fields))
+                } else {
+                    writer.write(entry.key, fields)
+                }
             }
+
+            #if DEBUG
+                func check(_ writer: inout GesStoreDocumentWriter, _ key: GesHandle, _ current: [GesValue], _ kept: GesEntryText) {
+                    if writer.prints(key, current, kept) { return }
+                    if let found = storage.staleText { found(key) } else { assertionFailure("The kept text of \(key) is not what the entry prints now.") }
+                }
+            #endif
 
             for slot in 0..<store.count {
                 let key = store.key(slot)
@@ -103,8 +123,17 @@ extension GameEventScriptHost {
                     if order == 0 { break }
                 }
                 if order == 0 { continue }
+                let kept = takes ? store.text(slot) : .none
+                if kept.text != nil {
+                    #if DEBUG
+                        for field in 0..<fields.count { fields[field] = store.field(slot, field) }
+                        check(&writer, key, fields, kept)
+                    #endif
+                    writer.write(kept)
+                    continue
+                }
                 for field in 0..<fields.count { fields[field] = store.field(slot, field) }
-                writer.write(key, fields)
+                if takes && staged { store.setText(slot, writer.writeKept(key, fields)) } else { writer.write(key, fields) }
             }
             while next < changed.count { writeStaged(&writer) }
             return

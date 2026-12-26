@@ -74,10 +74,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `new GesTagName("tracked")`, Swift `try GesTagName("tracked")`, taken by `GesValue.GesTag` (Swift `GesValue.tag`),
   `GesMessageTags`, `Wants` and `HasTag` without checking it again. It gives its text, and is equal and ordered by it.
 - A commit writer in both runtimes writes each transaction of a host's own storage before it counts
-  (specs/HostRuntime.md#commit-writer): `GesHostBuilder.WithCommitWriter(writer)`, Swift `withCommitWriter(_:)`, with
+  (specs/HostRuntime.md#commit-writer): `GesHostBuilder.WithCommitWriter(writer, keepsTexts)`, Swift `withCommitWriter(_:keepsTexts:)`, with
   `IGesCommitWriter.Write(GesStorageCommit commit)`. The commit gives its kind (block, change request, compensation or load), its
   transaction id and author, the changed types, and every change in application order with its new state and revision, and
-  `PrintStores` prints whole types as they will be. A throw rejects the whole transaction with `#sourceFailed`, or with
+  `PrintStores` prints whole types as they will be; it keeps the printed text of each entry until the entry changes, so a repeated
+  print formats only the changes, unless `keepsTexts` is false. A throw rejects the whole transaction with `#sourceFailed`, or with
   `#documentLimit` when it is a print over the store document limits; a fatal error moves nothing and reaches the application.
   The writer's and a native source's `Commit` count as callbacks of the host, which refuses to pump, reset, load, print or
   snapshot stores in them, also during a load outside the pump.

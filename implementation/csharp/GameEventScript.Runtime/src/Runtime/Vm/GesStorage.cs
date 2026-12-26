@@ -56,6 +56,8 @@ internal sealed class GesStorage
     private readonly GameEventScriptHost? _host;
     private IGesCommitWriter? _writer;
     private GesStorageCommit? _commit;
+    // Whether the prints of the commit writer keep the texts of the entries in their stores.
+    private bool _keepsTexts;
     // What the running block is and the party it belongs to, 0 for the host's own.
     private GesStorageCommitKind _kind;
     private int _author;
@@ -159,8 +161,9 @@ internal sealed class GesStorage
         return stores;
     }
 
-    internal void SetCommitWriter(IGesCommitWriter writer)
+    internal void SetCommitWriter(IGesCommitWriter writer, bool keepsTexts)
     {
+        _keepsTexts = keepsTexts;
         _writer = writer;
         _commit = new GesStorageCommit(_host!);
     }
@@ -970,14 +973,14 @@ internal sealed class GesStorage
 
             row.Inserted = false;
             vm?.ForgetHandleState(row.Key, -1, true);
-            store.Write(slot, fields, row.NewBytes, true, in row.Record, in row.State);
+            store.Write(slot, fields, row.NewBytes, true, in row.Record, in row.State, in row.Text);
             if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
             return;
         }
 
         var changed = Writes(row);
         if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
-        store.Write(slot, fields, row.NewBytes, changed, in row.Record, in row.State);
+        store.Write(slot, fields, row.NewBytes, changed, in row.Record, in row.State, in row.Text);
         if (changed && store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
     }
 
@@ -1143,19 +1146,42 @@ internal sealed class GesStorage
     }
 
     // The entries the running block leaves in a store it touches or removes from it, in key order; the fields of a removed one
-    // are null.
-    internal List<(GesHandle Key, GesValue[]? Fields)> StagedEntries(GesInternalStore store)
+    // are null. `Row` is what RowText takes.
+    internal List<(GesHandle Key, GesValue[]? Fields, int Row)> StagedEntries(GesInternalStore store)
     {
-        var entries = new List<(GesHandle Key, GesValue[]? Fields)>();
+        var entries = new List<(GesHandle Key, GesValue[]? Fields, int Row)>();
         for (var index = 0; index < _rowCount; index++)
         {
             var row = _rows[index];
-            if (row.Store == store) entries.Add((row.Key, row.Exists ? row.Fields : null));
+            if (row.Store == store) entries.Add((row.Key, row.Exists ? row.Fields : null, index));
         }
 
         entries.Sort(static (left, right) => left.Key.CompareTo(right.Key));
         return entries;
     }
+
+    // Whether a print in this format and at this level takes the texts a store keeps. Only one of a commit, which `staged` says,
+    // makes the store keep them, and only of the host's own storage: a native source answers anew, and what an internal type
+    // writes is its Program's matter.
+    internal bool TakesTexts(GesInternalStore store, GesDocumentFormat format, int level, bool staged)
+    {
+        if (store.KeepsTexts(format, level)) return true;
+        if (!staged || !_keepsTexts || !store.OwnStorage) return false;
+        store.KeepTexts(format, level);
+        // What an earlier print of the same commit left on the rows is of another format or level.
+        for (var index = 0; index < _rowCount; index++)
+            if (_rows[index].Store == store) _rows[index].Text = default;
+        return true;
+    }
+
+    // The text a commit print wrote of a staged row, which its store gets when the commit counts.
+    internal ref GesEntryText RowText(int row) => ref _rows[row].Text;
+
+#if DEBUG
+    // Hears of a kept text that is not what its entry prints now, for the test that proves such a text is found; without one the
+    // print fails an assertion.
+    internal Action<GesHandle>? StaleText { get; set; }
+#endif
 
     // How many entries a store holds after the running block.
     internal int StagedCount(GesInternalStore store)
@@ -1294,6 +1320,9 @@ internal sealed class GesStorage
         internal GesValue Record;
         internal GesValue State;
 
+        // The text a commit print wrote of the fields, in the format and at the level its store keeps; none after a change of the row.
+        internal GesEntryText Text;
+
         // Whether a large block made room for the entry, whose fields it still writes.
         internal bool Inserted;
 
@@ -1305,6 +1334,7 @@ internal sealed class GesStorage
         internal void Touch()
         {
             Writes = null;
+            if (Text.Text is not null) Text = default;
             if (Record.Kind == GesBytecodeTypeKind.Nothing) return;
             Record = default;
             State = default;

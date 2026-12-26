@@ -86,8 +86,10 @@ public sealed class GesChangeBaseTests
         }
     }
 
-    // The buffer of an entry up to 8 KB comes from the pool and that of a place up to 512 bytes from the stack.
+    // The buffer of an entry up to 8 KB comes from the pool and that of a place up to 512 bytes from the stack. Beside
+    // other tests a collection may empty the pool in between, which would count as a buffer.
     [TestMethod]
+    [DoNotParallelize]
     [TestCategory("Allocation")]
     public void ABaseAllocatesNoBuffer()
     {

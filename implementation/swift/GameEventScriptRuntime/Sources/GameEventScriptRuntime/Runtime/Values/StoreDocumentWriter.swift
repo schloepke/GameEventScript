@@ -3,6 +3,33 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
+// The text of one entry in a store document, from its indentation through its line break, with what the store document limits need
+// to know of it: its scalars, the upper bound of its items and the nesting of its deepest value outside a short line.
+struct GesEntryText: Equatable {
+    // Nil where a store keeps no text.
+    let text: String?
+    let scalars: Int
+    let itemBound: Int
+    let depth: Int64
+
+    static let none = GesEntryText(text: nil, scalars: 0, itemBound: 0, depth: 0)
+
+    init(text: String?, scalars: Int, itemBound: Int, depth: Int64) {
+        self.text = text
+        self.scalars = scalars
+        self.itemBound = itemBound
+        self.depth = depth
+    }
+
+    init(_ output: GesDocumentFormatter.Output, blocks: Bool, depth: Int64) {
+        self.init(text: output.text, scalars: output.scalars(from: 0), itemBound: output.itemBound(blocks: blocks), depth: depth)
+    }
+
+    static func == (left: GesEntryText, right: GesEntryText) -> Bool {
+        left.text.map { Array($0.utf8) } == right.text.map { Array($0.utf8) } && left.scalars == right.scalars && left.itemBound == right.itemBound && left.depth == right.depth
+    }
+}
+
 // Writes a store document (specs/HostRuntime.md#printing-stores) entry by entry, straight from the fields of the stores: the
 // header names the types in order; one type writes its entries at the root, several write a section per type that has entries.
 // What every entry of a type shares, such as the text of its keys and the types of its fields, is worked out once.
@@ -15,15 +42,23 @@ struct GesStoreDocumentWriter {
     }
 
     private var output = GesDocumentFormatter.Output()
-    private let format: GesDocumentFormat
+    // What the text of an entry depends on beside its key and fields.
+    let format: GesDocumentFormat
+    let level: Int
     private let sections: Bool
-    private let level: Int
     private var section = ""
     private var columns: [Column] = []
     private var defaults: [GesValue]?
     private var names: GesSchemaSet.Names?
     // Whether the entries of the current section have begun.
     private var opened = false
+
+    // A print with kept texts joins the document once from these pieces, which come before what `output` holds; nil without one.
+    // The sums count in them what the limits do.
+    private var pieces: [String]?
+    private var length = 0
+    private var scalars = 0
+    private var itemBound = 0
 
     // The nesting of the deepest value that is no part of a short line. A reader counts the entry's Map, at most two levels for each
     // level of a value (`:Record("Name", [...])`) and two more for a leaf in its explicit form: 63 of its 64 levels for a value of
@@ -64,8 +99,7 @@ struct GesStoreDocumentWriter {
     // Writes an entry: its key, and the Map of the written fields that hold a value other than their default. The value stays
     // a Map literal; its fields may hold blocks.
     mutating func write(_ key: GesHandle, _ fields: [GesValue]) {
-        if sections && !opened { output += "@" + section + " {\n" }
-        opened = true
+        open()
         output.indent(level, format)
         let start = output.count
         key.writeStoreKey(to: &output)
@@ -84,10 +118,70 @@ struct GesStoreDocumentWriter {
         output.literal("\n")
     }
 
+    // Writes an entry by the text its store kept.
+    mutating func write(_ text: GesEntryText) {
+        open()
+        flush()
+        join(text)
+    }
+
+    // Writes an entry and gives its text for the store to keep.
+    mutating func writeKept(_ key: GesHandle, _ fields: [GesValue]) -> GesEntryText {
+        let text = printed(key, fields)
+        join(text)
+        return text
+    }
+
+    // The text of an entry, which the document does not get yet.
+    private mutating func printed(_ key: GesHandle, _ fields: [GesValue]) -> GesEntryText {
+        open()
+        flush()
+        let others = deepest
+        deepest = 0
+        write(key, fields)
+        let text = GesEntryText(output, blocks: format.blocks, depth: deepest)
+        output.clear()
+        deepest = others
+        return text
+    }
+
+    #if DEBUG
+        // Whether a kept text is what the entry prints now.
+        mutating func prints(_ key: GesHandle, _ fields: [GesValue], _ kept: GesEntryText) -> Bool { printed(key, fields) == kept }
+    #endif
+
+    private mutating func open() {
+        if sections && !opened { output += "@" + section + " {\n" }
+        opened = true
+    }
+
+    private mutating func flush() {
+        if output.count == 0 { return }
+        join(GesEntryText(output, blocks: format.blocks, depth: 0))
+        output.clear()
+    }
+
+    private mutating func join(_ text: GesEntryText) {
+        if pieces == nil { pieces = [] }
+        pieces!.append(text.text!)
+        length += text.text!.utf8.count
+        scalars += text.scalars
+        itemBound += text.itemBound
+        deepest = max(deepest, text.depth)
+    }
+
     // The printed text, whose size nothing checks.
     mutating func finish() -> String {
         end()
-        return output.text
+        if pieces == nil {
+            length = output.count
+            return output.text
+        }
+        flush()
+        var text = ""
+        text.reserveCapacity(length)
+        for piece in pieces! { text += piece }
+        return text
     }
 
     // The printed text, which the store reader takes with these limits (specs/HostRuntime.md#store-document-limits): cheap upper
@@ -95,7 +189,7 @@ struct GesStoreDocumentWriter {
     mutating func finish(_ limits: GesDocumentLimits) throws(GesDocumentError) -> String {
         let text = finish()
         if surelyReads(limits) {
-            assert(output.count > Self.checkedLength || Self.refusal(text, limits) == nil, "The bounds let a store document through that the reader refuses.")
+            assert(length > Self.checkedLength || Self.refusal(text, limits) == nil, "The bounds let a store document through that the reader refuses.")
             return text
         }
         guard let (syntax, refusal) = Self.refusal(text, limits) else { return text }
@@ -114,8 +208,8 @@ struct GesStoreDocumentWriter {
     // needs no look at it.
     private func surelyReads(_ limits: GesDocumentLimits) -> Bool {
         if deepest > Self.surelyReadDepth { return false }
-        if output.count > limits.scalars && output.scalars(from: 0) > limits.scalars { return false }
-        return output.count <= limits.items || output.itemBound(blocks: format.blocks) <= limits.items
+        if length > limits.scalars && (pieces == nil ? output.scalars(from: 0) : scalars) > limits.scalars { return false }
+        return length <= limits.items || (pieces == nil ? output.itemBound(blocks: format.blocks) : itemBound) <= limits.items
     }
 
     private mutating func end() {

@@ -323,6 +323,7 @@ public sealed class GesHostBuilder
     }
 
     private IGesCommitWriter? _commitWriter;
+    private bool _keepsTexts;
 
     /// <summary>
     /// Registers the native code that writes each commit of a host's own storage before it counts
@@ -331,14 +332,20 @@ public sealed class GesHostBuilder
     /// never calls it.
     /// </summary>
     /// <param name="writer">The writer. It is shared by every host this builder builds afterwards.</param>
+    /// <param name="keepsTexts">
+    /// Whether <see cref="GesStorageCommit.PrintStores"/> keeps the printed text of each entry, so that the next print formats
+    /// only the entries changed since. The texts take about the memory of the document, and none without a print. With
+    /// <see langword="false"/> each print formats every entry; the printed text is the same.
+    /// </param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">This builder already has a commit writer.</exception>
-    public GesHostBuilder WithCommitWriter(IGesCommitWriter writer)
+    public GesHostBuilder WithCommitWriter(IGesCommitWriter writer, bool keepsTexts = true)
     {
         if (writer is null) throw new ArgumentNullException(nameof(writer));
         if (_commitWriter is not null) throw new ArgumentException("The builder already has a commit writer.", nameof(writer));
         _commitWriter = writer;
+        _keepsTexts = keepsTexts;
         return this;
     }
 
@@ -548,7 +555,7 @@ public sealed class GesHostBuilder
             host.Storage.SetListeners(copied);
         }
 
-        if (_commitWriter is { } writer) host.Storage.SetCommitWriter(writer);
+        if (_commitWriter is { } writer) host.Storage.SetCommitWriter(writer, _keepsTexts);
         host.Storage.Limit = _storageLimit;
         host.StoreDocumentLimits = _storeDocumentLimits;
         host.Storage.ConflictTextLimit = _conflictTextLimit;

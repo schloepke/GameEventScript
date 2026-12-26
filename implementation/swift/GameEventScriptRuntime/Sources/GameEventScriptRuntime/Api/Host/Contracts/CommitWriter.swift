@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Native code that writes each commit of a host's own storage, for example to files, before the commit counts
-/// (specs/HostRuntime.md#commit-writer). Register it with ``GesHostBuilder/withCommitWriter(_:)``.
+/// (specs/HostRuntime.md#commit-writer). Register it with ``GesHostBuilder/withCommitWriter(_:keepsTexts:)``.
 public protocol GesCommitWriter: AnyObject {
     /// Writes one transaction that changes entries of types the host keeps with ``GesHostBuilder/withHandleStorage(_:)``.
     /// The host calls it once per transaction on its serial path, after every check and before anything changes; when it
@@ -103,7 +103,10 @@ public final class GesStorageCommit {
     }
 
     /// Prints types of the host's own storage as they will be after the transaction: the text that
-    /// ``GameEventScriptHost/printStores(_:format:)`` gives once it is committed. Each call prints the whole types.
+    /// ``GameEventScriptHost/printStores(_:format:)`` gives once it is committed. Each call prints the whole types,
+    /// but formats only the entries changed since the last call with the same layout, whose text the host keeps unless
+    /// ``GesHostBuilder/withCommitWriter(_:keepsTexts:)`` says otherwise; types printed alone and together have different
+    /// layouts.
     ///
     /// - Parameters:
     ///   - types: The handle type names without `@`, in section order, unchanged types included; nil prints every type the

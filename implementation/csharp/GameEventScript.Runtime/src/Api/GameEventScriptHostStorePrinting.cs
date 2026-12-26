@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
@@ -134,6 +135,8 @@ public sealed partial class GameEventScriptHost
         {
             // The entries of the running transaction replace the committed ones in the same key order.
             var changed = staged ? Storage.StagedEntries(store) : [];
+            // A commit keeps the text of each entry; every print in the same format and at the same level writes it again.
+            var takes = Storage.TakesTexts(store, writer.Format, writer.Level, staged);
             var next = 0;
             for (var slot = 0; slot < store.Count; slot++)
             {
@@ -146,17 +149,52 @@ public sealed partial class GameEventScriptHost
                 }
 
                 if (order == 0) continue;
-                for (var field = 0; field < fields.Length; field++) fields[field] = store.Field(slot, field);
-                writer.Write(key, fields);
+                if (takes && store.Text(slot) is { Text: not null } kept)
+                {
+#if DEBUG
+                    Read(slot);
+                    Check(key, fields, in kept);
+#endif
+                    writer.Write(in kept);
+                    continue;
+                }
+
+                Read(slot);
+                if (takes && staged) store.Text(slot) = writer.WriteKept(key, fields);
+                else writer.Write(key, fields);
             }
 
             while (next < changed.Count) WriteStaged(changed[next++]);
             return;
 
-            void WriteStaged((GesHandle Key, GesValue[]? Fields) entry)
+            void Read(int slot)
             {
-                if (entry.Fields is not null) writer.Write(entry.Key, entry.Fields);
+                for (var field = 0; field < fields.Length; field++) fields[field] = store.Field(slot, field);
             }
+
+            void WriteStaged((GesHandle Key, GesValue[]? Fields, int Row) entry)
+            {
+                if (entry.Fields is null) return;
+                ref var text = ref Storage.RowText(entry.Row);
+                if (text.Text is not null)
+                {
+#if DEBUG
+                    Check(entry.Key, entry.Fields, in text);
+#endif
+                    writer.Write(in text);
+                }
+                else if (takes) text = writer.WriteKept(entry.Key, entry.Fields);
+                else writer.Write(entry.Key, entry.Fields);
+            }
+
+#if DEBUG
+            void Check(GesHandle key, GesValue[] current, in GesEntryText kept)
+            {
+                if (writer.Prints(key, current, in kept)) return;
+                if (Storage.StaleText is { } found) found(key);
+                else Debug.Fail($"The kept text of {key} is not what the entry prints now.");
+            }
+#endif
         }
 
         if (store.ReadOnly && !store.Reported) return;

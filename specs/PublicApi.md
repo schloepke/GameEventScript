@@ -1892,7 +1892,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | reports | `GameEventScriptHost.ReportChanges(changes)` | `reportChanges(_:) throws` |
 | watches | `IGesHandleResolver.WatchesChanged(host)` (default nothing), `GameEventScriptHost.IsWatched(typeName)`, `WatchedHandles(typeName)` returning `IReadOnlyList<GesHandle>?` | `watchesChanged(_:) throws` (default nothing), `isWatched(_:)`, `watchedHandles(_:)` returning `[GesHandle]?` |
 | store listener *(Since: 0.7.0)* | `GesHostBuilder.WithStoreListener(type, listener)` with `interface IGesStoreListener { void StoreChanged(typeName, created, changed, removed) }` ([store listeners](HostRuntime.md#store-listeners)) | `withStoreListener(_:for:) throws` with `protocol GesStoreListener` and `storeChanged(_:created:changed:removed:) throws` |
-| commit writer *(Since: Unreleased)* | `GesHostBuilder.WithCommitWriter(writer)` with `interface IGesCommitWriter { void Write(GesStorageCommit commit) }` ([commit writer](HostRuntime.md#commit-writer)) | `withCommitWriter(_:) throws` with `protocol GesCommitWriter: AnyObject` and `write(_:) throws` |
+| commit writer *(Since: Unreleased)* | `GesHostBuilder.WithCommitWriter(writer, keepsTexts = true)` with `interface IGesCommitWriter { void Write(GesStorageCommit commit) }` ([commit writer](HostRuntime.md#commit-writer)) | `withCommitWriter(_:keepsTexts: = true) throws` with `protocol GesCommitWriter: AnyObject` and `write(_:) throws` |
 | commit *(Since: Unreleased)* | `sealed class GesStorageCommit` with `Host`, `Kind`, `TransactionId`, `Author`, `Types` (`IReadOnlyList<string>`), `Changes` (`IReadOnlyList<GesCommitChange>`) and `PrintStores(types = null, format = null)`; `enum GesStorageCommitKind { Block, ChangeRequest, Compensation, Load }` | `final class GesStorageCommit` with `host`, `kind`, `transactionId`, `author`, `types` (`[String]`), `changes` (`[GesCommitChange]`) and `printStores(_:format:) throws`; `enum GesStorageCommitKind` with `block`, `changeRequest`, `compensation`, `load` |
 | committed change *(Since: Unreleased)* | `readonly struct GesCommitChange` with `Kind` (`GesHandleChangeKind`), `Handle`, `State` and `Revision` (`long`) | `struct GesCommitChange` with `kind`, `handle`, `state`, `revision` (`Int64`) |
 | host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
@@ -1917,7 +1917,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   reported to the observer as `runtime.storeListenerFailure`, leaves the commit in place, and the next listener is still
   called. `Reset()` without the storage reports the emptied entries as removed.
 - `WithCommitWriter` takes one writer for the types of `WithHandleStorage`; a second registration, the same object included,
-  throws `ArgumentException` (Swift `GesApiError.invalidArgument`), and a builder without such a type accepts it. The commit is
+  throws `ArgumentException` (Swift `GesApiError.invalidArgument`), and a builder without such a type accepts it. `keepsTexts` says whether the prints of a commit keep the
+  [texts of the entries](HostRuntime.md#commit-writer), which changes no text. The commit is
   valid only during `Write`: afterwards its members and, in C#, the lists it gave throw `InvalidOperationException`; in Swift its
   properties trap, `printStores` throws `GesApiError.invalidOperation`, and the arrays may be kept. `PrintStores` of the commit throws the same
   `GesDocumentException` (Swift `GesDocumentError`) as the host's for a document over its limits. During `Write`, and during the

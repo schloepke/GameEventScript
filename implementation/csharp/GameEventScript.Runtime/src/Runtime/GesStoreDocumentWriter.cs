@@ -14,6 +14,29 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Runtime;
 
+// The text of one entry in a store document, from its indentation through its line break, with what the store document limits need
+// to know of it: its scalars, the upper bound of its items and the nesting of its deepest value outside a short line.
+internal readonly struct GesEntryText
+{
+    internal GesEntryText(string text, bool blocks, long depth)
+    {
+        Text = text;
+        Scalars = GesText.CountScalars(text);
+        // No text holds more items than characters, so a bound cut off here still is one.
+        ItemBound = (int)Math.Min(int.MaxValue, GesStoreDocumentWriter.ItemBound(text, blocks));
+        Depth = (int)Math.Min(int.MaxValue, depth);
+    }
+
+    // Null where a store keeps no text.
+    internal readonly string? Text;
+    internal readonly int Scalars;
+    internal readonly int ItemBound;
+    internal readonly int Depth;
+
+    internal bool IsSame(in GesEntryText other)
+        => string.Equals(Text, other.Text, StringComparison.Ordinal) && Scalars == other.Scalars && ItemBound == other.ItemBound && Depth == other.Depth;
+}
+
 // Writes a store document (specs/HostRuntime.md#printing-stores) entry by entry, straight from the fields of the stores: the
 // header names every type; one type writes its entries at the root, several types one section each, an empty one none.
 // What every entry of a type shares, such as the text of its keys and the types of its fields, is worked out once.
@@ -45,6 +68,13 @@ internal sealed class GesStoreDocumentWriter
     // Whether the entries of the current section have begun.
     private bool _opened;
 
+    // A print with kept texts joins the document once from these pieces, which come before what the builder holds; null without
+    // one. The sums count in them what the limits do.
+    private List<string>? _pieces;
+    private int _length;
+    private long _scalars;
+    private long _itemBound;
+
     // The nesting of the deepest value that is no part of a short line. A reader counts the entry's Map, at most two levels for each
     // level of a value (`:Record("Name", [...])`) and two more for a leaf in its explicit form: 63 of its 64 levels for a value of
     // 30. Each level takes an opening and a closing character, so an entry on a line of up to 127 never has more than 63 either.
@@ -64,6 +94,11 @@ internal sealed class GesStoreDocumentWriter
         for (var index = 0; index < typeNames.Count; index++) _builder.Append(index == 0 ? ":Store(@" : ", @").Append(typeNames[index]);
         if (typeNames.Count > 0) _builder.Append(")\n");
     }
+
+    // What the text of an entry depends on beside its key and fields.
+    internal GesDocumentFormat Format => _format;
+
+    internal int Level => _level;
 
     // Starts the entries of a store. A type with a state schema writes the values its fields read by name bare, and its nested
     // records as Maps. `written` says which fields a document writes; computed ones are never written
@@ -89,8 +124,7 @@ internal sealed class GesStoreDocumentWriter
     // a Map literal; its fields may hold blocks.
     internal void Write(GesHandle key, GesValue[] fields)
     {
-        if (_sections && !_opened) _builder.Append('@').Append(_store!.Type.Name).Append(" {\n");
-        _opened = true;
+        Open();
         GesDocumentFormatter.Indent(_builder, _level, _format);
         var start = _builder.Length;
         key.WriteStoreKey(_builder);
@@ -111,11 +145,77 @@ internal sealed class GesStoreDocumentWriter
         _builder.Append('\n');
     }
 
+    // Writes an entry by the text its store kept.
+    internal void Write(in GesEntryText text)
+    {
+        Open();
+        Flush();
+        Join(in text);
+    }
+
+    // Writes an entry and gives its text for the store to keep.
+    internal GesEntryText WriteKept(GesHandle key, GesValue[] fields)
+    {
+        var text = Print(key, fields);
+        Join(in text);
+        return text;
+    }
+
+    // The text of an entry, which the document does not get yet.
+    private GesEntryText Print(GesHandle key, GesValue[] fields)
+    {
+        Open();
+        Flush();
+        var deepest = _deepest;
+        _deepest = 0;
+        Write(key, fields);
+        var text = new GesEntryText(_builder.ToString(), _format.Blocks, _deepest);
+        _builder.Clear();
+        _deepest = deepest;
+        return text;
+    }
+
+#if DEBUG
+    // Whether a kept text is what the entry prints now.
+    internal bool Prints(GesHandle key, GesValue[] fields, in GesEntryText kept) => Print(key, fields).IsSame(in kept);
+#endif
+
+    private void Open()
+    {
+        if (_sections && !_opened) _builder.Append('@').Append(_store!.Type.Name).Append(" {\n");
+        _opened = true;
+    }
+
+    private void Flush()
+    {
+        if (_builder.Length == 0) return;
+        Join(new GesEntryText(_builder.ToString(), _format.Blocks, 0));
+        _builder.Clear();
+    }
+
+    private void Join(in GesEntryText text)
+    {
+        (_pieces ??= new List<string>(_store!.Count + 4)).Add(text.Text!);
+        _length = checked(_length + text.Text!.Length);
+        _scalars += text.Scalars;
+        _itemBound += text.ItemBound;
+        _deepest = Math.Max(_deepest, text.Depth);
+    }
+
     // The printed text, whose size nothing checks.
     internal string Finish()
     {
         End();
-        return _builder.ToString();
+        if (_pieces is null) return _builder.ToString();
+        Flush();
+        return string.Create(_length, _pieces, static (text, pieces) =>
+        {
+            foreach (var piece in pieces)
+            {
+                piece.AsSpan().CopyTo(text);
+                text = text[piece.Length..];
+            }
+        });
     }
 
     // The printed text, which the store reader takes with these limits (specs/HostRuntime.md#store-document-limits): cheap upper
@@ -143,13 +243,13 @@ internal sealed class GesStoreDocumentWriter
     private bool SurelyReads(string text, GesDocumentLimits limits)
     {
         if (_deepest > SurelyReadDepth) return false;
-        if (text.Length > limits.Scalars && GesText.CountScalars(text) > limits.Scalars) return false;
-        return text.Length <= limits.Items || ItemBound(text, _format.Blocks) <= limits.Items;
+        if (text.Length > limits.Scalars && (_pieces is null ? GesText.CountScalars(text) : _scalars) > limits.Scalars) return false;
+        return text.Length <= limits.Items || (_pieces is null ? ItemBound(text, _format.Blocks) : _itemBound) <= limits.Items;
     }
 
     // At least the items the reader counts: each follows a comma, an opening bracket or a line break. A block, which starts its own
     // line, counts its head and its first part as well. The same characters within a text only raise the bound.
-    private static long ItemBound(string text, bool blocks)
+    internal static long ItemBound(string text, bool blocks)
     {
         // Vectors, because a loop over single characters costs about a sixth of the print.
         var units = MemoryMarshal.Cast<char, ushort>(text.AsSpan());

@@ -40,6 +40,11 @@ final class GesInternalStore: GesHandleResolver {
     @exclusivity(unchecked) private var columns: [[GesValue]] = []
     // What reads built of each entry, made at its first read.
     @exclusivity(unchecked) private var views: [EntryView?] = []
+    // The entries as the last commit print wrote them, by slot, all in one format and at one level, which is negative until a commit
+    // prints the store (specs/HostRuntime.md#commit-writer). An entry without a text has none in its place.
+    @exclusivity(unchecked) private var texts: [GesEntryText] = []
+    @exclusivity(unchecked) private var textLevel = -1
+    @exclusivity(unchecked) private var textFormat = GesDocumentFormat()
     @exclusivity(unchecked) private var fieldNames: [String] = []
     @exclusivity(unchecked) private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
@@ -272,6 +277,7 @@ final class GesInternalStore: GesHandleResolver {
         Self.open(&revisions, slot, count, 0)
         Self.open(&entryByteCounts, slot, count, 0)
         Self.open(&views, slot, count, nil)
+        if textLevel >= 0 { Self.open(&texts, slot, count, .none) }
         for field in 0..<columns.count { Self.open(&columns[field], slot, count, defaults[field]) }
         count += 1
         return slot
@@ -289,6 +295,7 @@ final class GesInternalStore: GesHandleResolver {
         Self.open(&revisions, slots, count, 0)
         Self.open(&entryByteCounts, slots, count, 0)
         Self.open(&views, slots, count, nil)
+        if textLevel >= 0 { Self.open(&texts, slots, count, .none) }
         for field in 0..<columns.count { Self.open(&columns[field], slots, count, defaults[field]) }
         for (index, slot) in slots.enumerated() { keys[slot] = new[index] }
         count += new.count
@@ -339,6 +346,7 @@ final class GesInternalStore: GesHandleResolver {
         Self.close(&revisions, slots, count, 0)
         Self.close(&entryByteCounts, slots, count, 0)
         Self.close(&views, slots, count, nil)
+        if textLevel >= 0 { Self.close(&texts, slots, count, .none) }
         for field in 0..<columns.count { Self.close(&columns[field], slots, count, .nothing) }
         count -= slots.count
     }
@@ -376,13 +384,16 @@ final class GesInternalStore: GesHandleResolver {
         Self.close(&revisions, slot, count, 0)
         Self.close(&entryByteCounts, slot, count, 0)
         Self.close(&views, slot, count, nil)
+        if textLevel >= 0 { Self.close(&texts, slot, count, .none) }
         for field in 0..<columns.count { Self.close(&columns[field], slot, count, .nothing) }
         count -= 1
     }
 
     // Writes the fields of a committed entry and moves its revision and bytes. `record` and `state` are what the block already
-    // built of them, or Nothing.
-    func write(_ slot: Int, _ fields: ArraySlice<GesValue>, _ entryBytes: Int64, _ changed: Bool, record: GesValue = .nothing, state: GesValue = .nothing) {
+    // built of them, or Nothing; `text` is what its commit writer printed of them, if it did. No other member changes the fields
+    // of an entry, so here its kept text goes.
+    func write(_ slot: Int, _ fields: ArraySlice<GesValue>, _ entryBytes: Int64, _ changed: Bool, record: GesValue = .nothing, state: GesValue = .nothing, text: GesEntryText = .none) {
+        if textLevel >= 0 { renewText(slot, fields, changed, text) }
         var source = fields.startIndex
         for field in 0..<columns.count {
             if !fields[source].isIdentical(to: columns[field][slot]) { columns[field][slot] = fields[source] }
@@ -407,6 +418,36 @@ final class GesInternalStore: GesHandleResolver {
         }
     }
 
+    // Called before the fields change. Nothing promises that equal values print alike, so a write that changes nothing leaves the
+    // text only with the very values, which costs no comparison of their contents.
+    private func renewText(_ slot: Int, _ fields: ArraySlice<GesValue>, _ changed: Bool, _ text: GesEntryText) {
+        if text.text != nil {
+            texts[slot] = text
+        } else if texts[slot].text != nil && (changed || !holdsIdentical(slot, fields)) {
+            texts[slot] = .none
+        }
+    }
+
+    private func holdsIdentical(_ slot: Int, _ fields: ArraySlice<GesValue>) -> Bool {
+        for field in 0..<columns.count where !fields[fields.startIndex + field].isIdentical(to: columns[field][slot]) { return false }
+        return true
+    }
+
+    // Whether the store keeps texts in this format and at this level.
+    func keepsTexts(_ format: GesDocumentFormat, _ level: Int) -> Bool { textLevel == level && textFormat == format }
+
+    // Keeps texts in this format and at this level from now on, and none of another one.
+    func keepTexts(_ format: GesDocumentFormat, _ level: Int) {
+        texts = [GesEntryText](repeating: .none, count: keys.count)
+        textLevel = level
+        textFormat = format
+    }
+
+    // The kept text of an entry, in a store that keeps texts.
+    func text(_ slot: Int) -> GesEntryText { texts[slot] }
+
+    func setText(_ slot: Int, _ text: GesEntryText) { texts[slot] = text }
+
     private func view(_ slot: Int) -> EntryView {
         if let view = views[slot] { return view }
         let view = EntryView()
@@ -415,6 +456,8 @@ final class GesInternalStore: GesHandleResolver {
     }
 
     func clear() {
+        texts = []
+        textLevel = -1
         stamp &+= 1
         layout &+= 1
         for slot in 0..<count {
@@ -597,6 +640,7 @@ final class GesInternalStore: GesHandleResolver {
         revisions.append(contentsOf: repeatElement(0, count: extra))
         entryByteCounts.append(contentsOf: repeatElement(0, count: extra))
         views.append(contentsOf: repeatElement(nil, count: extra))
+        if textLevel >= 0 { texts.append(contentsOf: repeatElement(.none, count: extra)) }
         for field in 0..<columns.count { columns[field].append(contentsOf: repeatElement(.nothing, count: extra)) }
     }
 

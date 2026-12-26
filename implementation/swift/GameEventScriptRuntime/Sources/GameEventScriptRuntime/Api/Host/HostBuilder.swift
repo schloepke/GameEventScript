@@ -236,17 +236,23 @@ public final class GesHostBuilder {
     }
 
     private var commitWriter: (any GesCommitWriter)?
+    private var keepsTexts = true
 
     /// Registers the native code that writes each commit of a host's own storage before it counts
     /// (specs/HostRuntime.md#commit-writer): the host calls it once per transaction that changes entries of
     /// ``withHandleStorage(_:)`` types, after every check, and an error rejects the transaction. A host without such a type
     /// never calls it. Returns this builder.
     ///
-    /// - Parameter writer: The writer. It is shared by every host this builder builds afterwards.
+    /// - Parameters:
+    ///   - writer: The writer. It is shared by every host this builder builds afterwards.
+    ///   - keepsTexts: Whether ``GesStorageCommit/printStores(_:format:)`` keeps the printed text of each entry, so that the next
+    ///     print formats only the entries changed since. The texts take about the memory of the document, and none without a
+    ///     print. With false each print formats every entry; the printed text is the same.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when this builder already has a commit writer.
-    @discardableResult public func withCommitWriter(_ writer: any GesCommitWriter) throws(GesApiError) -> Self {
+    @discardableResult public func withCommitWriter(_ writer: any GesCommitWriter, keepsTexts: Bool = true) throws(GesApiError) -> Self {
         if commitWriter != nil { throw .invalidArgument("The builder already has a commit writer.") }
         commitWriter = writer
+        self.keepsTexts = keepsTexts
         return self
     }
 
@@ -388,7 +394,7 @@ public final class GesHostBuilder {
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
         for binding in handleSources { host.addSource(binding) }
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
-        if let commitWriter { host.storage.setCommitWriter(commitWriter) }
+        if let commitWriter { host.storage.setCommitWriter(commitWriter, keepsTexts: keepsTexts) }
         host.storage.limit = storageLimit
         host.storage.documentLimits = storeDocumentLimits
         host.modelChecks = modelChecks

@@ -45,6 +45,11 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private GesValue[][] _columns = [];
     // What reads built of each entry, made at its first read.
     private EntryView?[] _views = [];
+    // The entries as the last commit print wrote them, by slot, all in one format and at one level; null until a commit prints the
+    // store (specs/HostRuntime.md#commit-writer). An entry without a text has none in its place.
+    private GesEntryText[]? _texts;
+    private GesDocumentFormat? _textFormat;
+    private int _textLevel;
     private string[] _fieldNames = [];
     private GesValue[] _defaults = [];
     // The element bound of each list field of an external store's schema; 0 for none.
@@ -363,6 +368,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
         Array.Clear(_keys, count, Count - count);
         Array.Clear(_views, count, Count - count);
+        if (_texts is not null) Array.Clear(_texts, count, Count - count);
         for (var field = 0; field < _columns.Length; field++) Array.Clear(_columns[field], count, Count - count);
         Count = count;
     }
@@ -373,6 +379,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Array.Copy(_revisions, from, _revisions, to, length);
         Array.Copy(_bytes, from, _bytes, to, length);
         Array.Copy(_views, from, _views, to, length);
+        if (_texts is not null) Array.Copy(_texts, from, _texts, to, length);
         for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], from, _columns[field], to, length);
     }
 
@@ -382,6 +389,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         _revisions[slot] = 0;
         _bytes[slot] = 0;
         _views[slot] = null;
+        if (_texts is not null) _texts[slot] = default;
         for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = _defaults[field];
     }
 
@@ -397,13 +405,16 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Count--;
         _keys[Count] = null!;
         _views[Count] = null;
+        if (_texts is not null) _texts[Count] = default;
         for (var field = 0; field < _columns.Length; field++) _columns[field][Count] = default;
     }
 
     // Writes the fields of a committed entry and moves its revision and bytes. `record` and `state` are what the block already
-    // built of them, or Nothing.
-    internal void Write(int slot, ReadOnlySpan<GesValue> fields, long bytes, bool changed, in GesValue record = default, in GesValue state = default)
+    // built of them, or Nothing; `text` is what its commit writer printed of them, if it did. No other member changes the fields
+    // of an entry, so here its kept text goes.
+    internal void Write(int slot, ReadOnlySpan<GesValue> fields, long bytes, bool changed, in GesValue record = default, in GesValue state = default, in GesEntryText text = default)
     {
+        if (_texts is not null) RenewText(slot, fields, changed, in text);
         for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = fields[field];
         Bytes += bytes - _bytes[slot];
         _bytes[slot] = bytes;
@@ -432,10 +443,41 @@ internal sealed class GesInternalStore : IGesHandleResolver
         view.State = state;
     }
 
+    // Called before the fields change. Nothing promises that equal values print alike, so a write that changes nothing
+    // leaves the text only with the very values, which costs no comparison of their contents.
+    private void RenewText(int slot, ReadOnlySpan<GesValue> fields, bool changed, in GesEntryText text)
+    {
+        ref var kept = ref _texts![slot];
+        if (text.Text is not null) kept = text;
+        else if (kept.Text is not null && (changed || !HoldsIdentical(slot, fields))) kept = default;
+    }
+
+    private bool HoldsIdentical(int slot, ReadOnlySpan<GesValue> fields)
+    {
+        for (var field = 0; field < _columns.Length; field++)
+            if (!fields[field].IsIdentical(in _columns[field][slot])) return false;
+        return true;
+    }
+
+    // Whether the store keeps texts in this format and at this level.
+    internal bool KeepsTexts(GesDocumentFormat format, int level) => _texts is not null && _textLevel == level && _textFormat == format;
+
+    // Keeps texts in this format and at this level from now on, and none of another one.
+    internal void KeepTexts(GesDocumentFormat format, int level)
+    {
+        _texts = new GesEntryText[_keys.Length];
+        _textFormat = format;
+        _textLevel = level;
+    }
+
+    // The kept text of an entry, in a store that keeps texts.
+    internal ref GesEntryText Text(int slot) => ref _texts![slot];
+
     private EntryView View(int slot) => _views[slot] ??= new EntryView();
 
     internal void Clear()
     {
+        _texts = null;
         Stamp++;
         Layout++;
         Array.Clear(_keys, 0, Count);
@@ -649,6 +691,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Array.Resize(ref _revisions, capacity);
         Array.Resize(ref _bytes, capacity);
         Array.Resize(ref _views, capacity);
+        if (_texts is not null) Array.Resize(ref _texts, capacity);
         for (var field = 0; field < _columns.Length; field++) Array.Resize(ref _columns[field], capacity);
     }
 

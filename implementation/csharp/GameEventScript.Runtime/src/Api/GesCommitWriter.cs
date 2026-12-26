@@ -182,7 +182,9 @@ public sealed class GesStorageCommit
 
     /// <summary>
     /// Prints types of the host's own storage as they will be after the transaction: the text that
-    /// <see cref="GameEventScriptHost.PrintStores"/> gives once it is committed. Each call prints the whole types.
+    /// <see cref="GameEventScriptHost.PrintStores"/> gives once it is committed. Each call prints the whole types,
+    /// but formats only the entries changed since the last call with the same layout, whose text the host keeps unless
+    /// <see cref="GesHostBuilder.WithCommitWriter"/> says otherwise; types printed alone and together have different layouts.
     /// </summary>
     /// <param name="types">
     /// The handle type names without <c>@</c>, in section order, unchanged types included; <see langword="null"/> prints every type

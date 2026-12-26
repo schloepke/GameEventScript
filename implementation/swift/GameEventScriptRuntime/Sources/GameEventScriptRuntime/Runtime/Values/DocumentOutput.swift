@@ -19,6 +19,9 @@ extension GesDocumentFormatter {
 
         var text: String { String(decoding: bytes, as: UTF8.self) }
 
+        // Takes everything written back and keeps the storage.
+        mutating func clear() { bytes.removeAll(keepingCapacity: true) }
+
         static func += (output: inout Output, text: String) { output.bytes.append(contentsOf: text.utf8) }
 
         mutating func append(_ text: [UInt8]) { bytes.append(contentsOf: text) }

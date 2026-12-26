@@ -25,6 +25,8 @@ final class GesStorage {
         // The state Record of the fields and the state a script reads of it; Nothing until asked and after a change of the row.
         @exclusivity(unchecked) var record = GesValue.nothing
         @exclusivity(unchecked) var state = GesValue.nothing
+        // The text a commit print wrote of the fields, in the format and at the level its store keeps; none after a change of the row.
+        @exclusivity(unchecked) var text = GesEntryText.none
 
         // The slot of the entry, or the complement of the one it would take, while the store keeps the layout it was found in.
         @exclusivity(unchecked) var slot = 0
@@ -35,6 +37,7 @@ final class GesStorage {
         // Called before anything the row leaves of its entry changes.
         func touch() {
             writes = nil
+            if text.text != nil { text = .none }
             if !record.isNothing {
                 record = .nothing
                 state = .nothing
@@ -82,6 +85,8 @@ final class GesStorage {
     unowned var host: GameEventScriptHost?
     @exclusivity(unchecked) private var writer: (any GesCommitWriter)?
     private var writtenCommit: GesStorageCommit?
+    // Whether the prints of the commit writer keep the texts of the entries in their stores.
+    private var keepsTexts = false
     // What the running block is and the party it belongs to, 0 for the host's own.
     @exclusivity(unchecked) private var kind = GesStorageCommitKind.block
     @exclusivity(unchecked) private var author = 0
@@ -142,7 +147,8 @@ final class GesStorage {
         stores.values.filter { $0.source == nil && !$0.listeners.isEmpty && $0.count > 0 }.sorted { GesText.scalarLess($0.type.name, $1.type.name) }
     }
 
-    func setCommitWriter(_ writer: any GesCommitWriter) {
+    func setCommitWriter(_ writer: any GesCommitWriter, keepsTexts: Bool) {
+        self.keepsTexts = keepsTexts
         self.writer = writer
         writtenCommit = GesStorageCommit(host!)
     }
@@ -870,13 +876,13 @@ final class GesStorage {
             }
             row.inserted = false
             vm?.forgetHandleState(key, -1, true)
-            store.write(slot, fields, row.newBytes, true, record: row.record, state: row.state)
+            store.write(slot, fields, row.newBytes, true, record: row.record, state: row.state, text: row.text)
             if store.recordsEvents { events.append(.init(store: store, key: key, kind: .insert)) }
             return
         }
         let changed = writes(row)
         if changed { vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, false) }
-        store.write(slot, fields, row.newBytes, changed, record: row.record, state: row.state)
+        store.write(slot, fields, row.newBytes, changed, record: row.record, state: row.state, text: row.text)
         if changed && store.recordsEvents { events.append(.init(store: store, key: key, kind: .change)) }
     }
 
@@ -1025,16 +1031,39 @@ final class GesStorage {
     }
 
     // The entries the running block leaves in a store it touches or removes from it, in key order; the fields of a removed
-    // one are nil.
-    func stagedEntries(_ store: GesInternalStore) -> [(key: GesHandle, fields: [GesValue]?)] {
-        var entries: [(key: GesHandle, fields: [GesValue]?)] = []
+    // one are nil. `row` is what rowText takes.
+    func stagedEntries(_ store: GesInternalStore) -> [(key: GesHandle, fields: [GesValue]?, row: Int)] {
+        var entries: [(key: GesHandle, fields: [GesValue]?, row: Int)] = []
         for index in 0..<rowCount where rows[index].store === store {
             let row = rows[index]
-            entries.append((row.key!, row.exists ? Array(row.fields[0..<store.fieldCount]) : nil))
+            entries.append((row.key!, row.exists ? Array(row.fields[0..<store.fieldCount]) : nil, index))
         }
         entries.sort { GesHandle.compare($0.key, $1.key) < 0 }
         return entries
     }
+
+    // Whether a print in this format and at this level takes the texts a store keeps. Only one of a commit, which `staged` says,
+    // makes the store keep them, and only of the host's own storage: a native source answers anew, and what an internal type
+    // writes is its Program's matter.
+    func takesTexts(_ store: GesInternalStore, _ format: GesDocumentFormat, _ level: Int, staged: Bool) -> Bool {
+        if store.keepsTexts(format, level) { return true }
+        if !staged || !keepsTexts || !store.ownStorage { return false }
+        store.keepTexts(format, level)
+        // What an earlier print of the same commit left on the rows is of another format or level.
+        for index in 0..<rowCount where rows[index].store === store { rows[index].text = .none }
+        return true
+    }
+
+    // The text a commit print wrote of a staged row, which its store gets when the commit counts.
+    func rowText(_ row: Int) -> GesEntryText { rows[row].text }
+
+    func setRowText(_ row: Int, _ text: GesEntryText) { rows[row].text = text }
+
+    #if DEBUG
+        // Hears of a kept text that is not what its entry prints now, for the test that proves such a text is found; without one the
+        // print fails an assertion.
+        var staleText: ((GesHandle) -> Void)?
+    #endif
 
     // How many entries a store holds after the running block.
     func stagedCount(_ store: GesInternalStore) -> Int {

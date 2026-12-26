@@ -549,6 +549,9 @@ final class GesInternalStore: GesHandleResolver {
         return true
     }
 
+    // Whether the states of the entries are marked as such for change bases: those of the host's own storage without free data.
+    private lazy var marksStates = ownStorage && type.statePlan.map { !$0.hasFreeData } ?? false
+
     // Whether the store is the host's own storage of an external type, whose committed states a read takes unchecked.
     var ownStorage: Bool { source == nil && external }
 
@@ -564,6 +567,10 @@ final class GesInternalStore: GesHandleResolver {
         return state
     }
 
+    // Whether an object is the payload of an entry's committed state as the host handed it out. Every copy of the value shares
+    // it. The state only adds the computed fields to the stored Record, which no base encodes, so it has the bases of the entry.
+    func holdsState(_ slot: Int, _ payload: GesValue.Payload) -> Bool { views[slot]?.state.holds(payload) ?? false }
+
     // The state a script reads of a Record a block leaves in the entry at the slot, or in a new one.
     func state(of record: GesValue, _ slot: Int) -> GesValue {
         if computed == nil { return record }
@@ -576,6 +583,16 @@ final class GesInternalStore: GesHandleResolver {
         (try? GesHandleStates.derived(type, record, earlier: earlier)) ?? record
     }
 
+    // Gives the state of an entry the marked object which tells a change base that it is the entry's (GesChangeBase). Everything that
+    // hands states out of the host calls it first, so all of it hands out one object until the entry changes; a script needs no
+    // second one for its reads. A committed state of the host's own storage is in normal form: only free data can hold a lazy
+    // Record or an external value.
+    private func markState(_ slot: Int) {
+        guard marksStates else { return }
+        let state = state(slot)
+        if state.kind == .record && state.storedRecord == nil { view(slot).state = state.stored() }
+    }
+
     // The key of an entry with its revision where the type is versioned, and its state; both built once per change.
     func storedEntry(_ slot: Int) -> GesStoredEntry {
         let handle: GesHandle
@@ -585,6 +602,8 @@ final class GesInternalStore: GesHandleResolver {
         } else {
             handle = hasRevision ? keys[slot]!.withView(.integer(revisions[slot]), "") : keys[slot]!
             view.handle = handle
+            // A change drops handle and state together, so a known handle has its state marked.
+            markState(slot)
         }
         return GesStoredEntry(handle: handle, state: state(slot))
     }
@@ -594,6 +613,8 @@ final class GesInternalStore: GesHandleResolver {
         if slot < 0 {
             try call.setMissing()
         } else if ownStorage {
+            // A call of the host's own reads for a script and carries the host's projection plans.
+            if call.projections == nil { markState(slot) }
             try call.setCommitted(state(slot), version: hasRevision ? .integer(revisions[slot]) : .nothing)
         } else if !external || hasRevision {
             try call.setState(record(slot), version: .integer(revisions[slot]))

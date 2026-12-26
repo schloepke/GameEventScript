@@ -84,6 +84,15 @@ internal readonly struct GesChangePath
     // The path cut after its first index, whose value the base covers (specs/HostRuntime.md#change-bases).
     internal GesChangePath BasePath => IsBelowElement ? new GesChangePath(Name, Index, BaseStep == 0 ? null : _rest![..BaseStep]) : this;
 
+    // Whether both are the same path.
+    internal bool IsSame(in GesChangePath other)
+    {
+        if (Index != other.Index || LastStep != other.LastStep || !string.Equals(Name, other.Name, StringComparison.Ordinal)) return false;
+        for (var step = 0; step < LastStep; step++)
+            if (_rest![step].Index != other._rest![step].Index || !string.Equals(_rest[step].Name, other._rest[step].Name, StringComparison.Ordinal)) return false;
+        return true;
+    }
+
     // Whether the place is at or above the base path of another one, so that replacing it replaces all that the other's base
     // covers. A place without an index on its last step holds every element of its List.
     internal bool Covers(in GesChangePath other)

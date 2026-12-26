@@ -288,8 +288,7 @@ final class GesStorage {
         key = nil
         reason = .none
         detail = nil
-        runningIssues.removeAll(keepingCapacity: true)
-        issueOperations = []
+        clearIssues()
         failedEntry = nil
     }
 
@@ -359,6 +358,13 @@ final class GesStorage {
     func addIssue(_ operations: [GesChangeOperation], _ issue: GesChangeIssue) {
         issueOperations = operations
         runningIssues.append(issue)
+    }
+
+    // Lets go of the request's operations too, whose bases hold states.
+    private func clearIssues() {
+        if issueOperations.isEmpty { return }
+        runningIssues.removeAll(keepingCapacity: true)
+        issueOperations = []
     }
 
     // The issues of the running block's rejection with the operations they name; nil without issues.
@@ -538,6 +544,7 @@ final class GesStorage {
         let logged = parkedNow > 0 || (reason != .none && parked == 0) ? issues : nil
         let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow, issues: logged) : log.add(reason, detail, issues: logged, orphanType: reason == .missingRoot ? failedEntry!.typeName : nil)
         recordKey(id, parkedNow > 0 ? .conflict : reason, parkedNow > 0 ? nil : detail, parkedNow, pending: false, logged)
+        clearIssues()
         if reason != .none {
             clearRows()
             clearShadows()
@@ -1365,17 +1372,17 @@ extension GesTransactionReason {
     @_spi(Network) public var tagName: String { GesTransactionLog.reasonTag(self) }
 }
 
-// The issues of a rejected change request (specs/HostRuntime.md#answer-issues) with the request's operations, which map
-// each issue to the entry and the path that `@Transaction.issues` reads.
+// The issues of a rejected change request (specs/HostRuntime.md#answer-issues) with the entry and the path of the operation each
+// names, which `@Transaction.issues` reads. The log keeps them long, so not the operations, whose operands and bases hold states.
 final class GesLoggedIssues {
     private static let fieldNames = ["detail", "entry", "path"]
 
     let issues: [GesChangeIssue]
-    private let operations: [GesChangeOperation]
+    private let places: [(entry: GesHandle?, path: GesChangePath)]
 
     init(_ issues: [GesChangeIssue], _ operations: [GesChangeOperation]) {
         self.issues = issues
-        self.operations = operations
+        places = issues.map { (operations[$0.operation].entry, operations[$0.operation].target) }
     }
 
     // The issues of a request that name one of its operations; nil without any.
@@ -1389,12 +1396,11 @@ final class GesLoggedIssues {
     // whole store, its path or the empty Text for the whole entry, and the detail tag or Nothing.
     func value() -> GesValue {
         .list(
-            issues.map { issue in
-                let operation = operations[issue.operation]
+            zip(issues, places).map { issue, place in
                 let values: [GesValue] = [
                     issue.detail.map { try! GesValue.tag($0) } ?? .nothing,
-                    operation.entry.map { .handle($0) } ?? .nothing,
-                    .text(operation.path ?? ""),
+                    place.entry.map { .handle($0) } ?? .nothing,
+                    .text(place.path.text ?? ""),
                 ]
                 return .record(typeName: "ChangeIssue", fields: GesValueMap(canonicalKeys: Self.fieldNames, values: values))
             }

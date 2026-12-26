@@ -613,6 +613,11 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return _views[slot] is { } view && view.State.Kind != GesBytecodeTypeKind.Nothing ? view.State : BuildState(slot);
     }
 
+    // Whether a Record is the committed state of an entry as Record or State built it, by identity. State only adds the computed
+    // fields to Record, which no base encodes, so both have the bases of the entry.
+    internal bool HoldsState(int slot, GesCustomObject state) =>
+        _views[slot] is { } view && (ReferenceEquals(view.State.ObjectValue, state) || ReferenceEquals(view.Record.ObjectValue, state));
+
     private GesValue BuildState(int slot)
     {
         var record = Record(slot);

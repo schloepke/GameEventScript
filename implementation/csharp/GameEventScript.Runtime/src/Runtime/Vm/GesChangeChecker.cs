@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using static GameEventScript.Api.GesBytecodeTypeKind;
@@ -49,9 +50,9 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     // (specs/HostRuntime.md#answer-issues).
     internal void Check(GesChangeRequest request)
     {
-        _request = request;
         CheckOverwrite(request);
         if (storage.Rejected) return;
+        _request = request;
         var operations = request.Operations;
         for (var index = 0; index < operations.Count; index++)
         {
@@ -64,6 +65,8 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         }
 
         if (Conflicts.Count > 0) CheckConflicts();
+        // The host keeps the checker, which must not keep the states of the request's bases.
+        _request = null;
     }
 
     // Replays operations on an entry that is missing, without their bases, until one fails.
@@ -147,12 +150,18 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     {
         if (_creating || operation.Base is not { } written) return;
         var slot = store.Find(operation.Entry!);
+        if (slot >= 0 && written.IsOfCurrent(store, slot, operation.Target))
+        {
+            Debug.Assert(written.Equals(PathBase(store, store.Record(slot), operation)), "A base of the committed state is not the base of its Record.");
+            return;
+        }
+
         var current = PathBase(store, slot >= 0 ? store.Record(slot) : default, operation);
         if (written.Equals(current) || Replaced(_request!, index)) return;
         Conflicts.Add((index, operation, current));
     }
 
-    // The request the checks run on, whose operations the issues name.
+    // The request while the checks run on it, whose operations the issues name.
     private GesChangeRequest? _request;
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
@@ -169,7 +178,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
             if (storage.Reason != GesTransactionReason.SourceFailed)
             {
                 storage.Override(GesTransactionReason.Conflict);
-                AddConflictIssues();
+                AddConflictIssues(_request!);
             }
 
             mismatches.Clear();
@@ -191,14 +200,14 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         mismatches.RemoveRange(count, mismatches.Count - count);
         if (count == 0 || keep) return;
         storage.Override(GesTransactionReason.Conflict);
-        AddConflictIssues();
+        AddConflictIssues(_request!);
         mismatches.Clear();
     }
 
     // Names every remaining conflicting operation as an issue of the rejection with #conflict, or of the parked request.
-    internal void AddConflictIssues()
+    internal void AddConflictIssues(GesChangeRequest request)
     {
-        foreach (var (index, _, _) in Conflicts) storage.AddIssue(_request!.Operations, new GesChangeIssue(index, GesTransactionReason.Conflict));
+        foreach (var (index, _, _) in Conflicts) storage.AddIssue(request.Operations, new GesChangeIssue(index, GesTransactionReason.Conflict));
     }
 
     // The base of an operation's path in an entry state; absent for a missing entry, null when the value cannot be encoded.

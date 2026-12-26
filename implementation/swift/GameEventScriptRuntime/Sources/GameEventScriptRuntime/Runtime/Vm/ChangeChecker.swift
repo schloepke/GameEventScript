@@ -18,7 +18,7 @@ final class GesChangeChecker {
     // base; after the checks the conflicts the host parks, which only a host with `conflicts keep` types it stores itself
     // leaves here.
     var conflicts: [(index: Int, operation: GesChangeOperation, current: GesChangeBase?)] = []
-    // The operations of the request the checks run on, which the issues name.
+    // The operations of the request while the checks run on them, which the issues name.
     private var operations: [GesChangeOperation] = []
 
     init(_ storage: GesStorage, proposing: Bool) {
@@ -47,9 +47,11 @@ final class GesChangeChecker {
     // and the merge-away of mismatched bases. A rejection names the operations it concerns as issues
     // (specs/HostRuntime.md#answer-issues).
     func check(_ request: GesChangeRequest) throws {
-        operations = request.operations
         checkOverwrite(request)
         if storage.rejected { return }
+        operations = request.operations
+        // The host keeps the checker, which must not keep the states of the request's bases.
+        defer { operations = [] }
         for (index, operation) in request.operations.enumerated() {
             try replay(index, operation)
             if !storage.rejected { continue }
@@ -121,13 +123,17 @@ final class GesChangeChecker {
     private func checkBase(_ index: Int, _ store: GesInternalStore, _ operation: GesChangeOperation) throws {
         guard !creating, let written = operation.base else { return }
         let slot = store.find(operation.entry!)
+        if slot >= 0 && written.isOfCurrent(store, slot, operation.target) {
+            assert((try? Self.pathBase(store, store.record(slot), operation)) == written, "A base of the committed state is not the base of its Record.")
+            return
+        }
         let current = try Self.pathBase(store, slot >= 0 ? store.record(slot) : .nothing, operation)
         if written == current || Self.replaced(operations, index) { return }
         conflicts.append((index, operation, current))
     }
 
     // Names every remaining conflicting operation as an issue of the rejection with #conflict, or of the parked request.
-    func addConflictIssues() {
+    func addConflictIssues(_ operations: [GesChangeOperation]) {
         for conflict in conflicts { storage.addIssue(operations, GesChangeIssue(operation: conflict.index, reason: .conflict)) }
     }
 
@@ -141,7 +147,7 @@ final class GesChangeChecker {
             // A source that failed says nothing about the entries, and a repeat of the request may succeed.
             if storage.rejection != .sourceFailed {
                 storage.override(.conflict)
-                addConflictIssues()
+                addConflictIssues(operations)
             }
             conflicts.removeAll(keepingCapacity: true)
             return
@@ -160,7 +166,7 @@ final class GesChangeChecker {
         conflicts.removeSubrange(count...)
         if count == 0 || keep { return }
         storage.override(.conflict)
-        addConflictIssues()
+        addConflictIssues(operations)
         conflicts.removeAll(keepingCapacity: true)
     }
 

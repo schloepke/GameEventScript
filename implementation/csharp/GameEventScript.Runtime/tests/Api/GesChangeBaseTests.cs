@@ -99,8 +99,8 @@ public sealed class GesChangeBaseTests
         for (var index = 0; index < 100; index++) Round();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var index = 0; index < 100; index++) Round();
-        // Two bases of 40 bytes and nothing else.
-        Assert.IsLessThanOrEqualTo(100L * 2 * 40, GC.GetAllocatedBytesForCurrentThread() - before);
+        // Two bases of 48 bytes, each with what it was made from in 56 more, and nothing else.
+        Assert.IsLessThanOrEqualTo(100L * 2 * (48 + 56), GC.GetAllocatedBytesForCurrentThread() - before);
 
         void Round()
         {

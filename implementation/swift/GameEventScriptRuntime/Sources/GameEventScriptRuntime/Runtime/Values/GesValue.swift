@@ -135,6 +135,8 @@ struct GesTextPayload {
 private struct GesRecordPayload {
     let name: String
     let fields: GesValueMap
+    // Whether `stored()` made the object. The allocation has the room anyway.
+    var isStored = false
 }
 
 /// Immutable portable GES value with strict structural equality and copy-on-write collection ownership.
@@ -461,6 +463,38 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     // Whether the value is a lazy Record, also after its map is built.
     var isLazyRecord: Bool { storageKind == .record && flags & Self.lazyFlag != 0 }
+
+    // Whether the object is the payload of the value.
+    func holds(_ payload: GesValue.Payload) -> Bool { object === payload }
+
+    // The payload object of a Record `stored()` made; nil for any other value.
+    var storedRecord: GesValue.Payload? {
+        guard storageKind == .record && flags & Self.lazyFlag == 0 else { return nil }
+        return unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self).value.isStored ? object : nil
+    }
+
+    // The same Record in an object of its own that is marked as the state of an entry the host stores itself. The caller vouches
+    // that it holds neither a lazy Record nor an external value, also inside: such a Record is immutable down to its leaves, so
+    // that any thread may release it. A copy, because hosts on other threads may read the given object (a constant, a default).
+    func stored() -> GesValue {
+        guard storageKind == .record && flags & Self.lazyFlag == 0 else { return self }
+        assert(isPlain, "A stored state holds a lazy Record or an external value.")
+        var payload = payload(GesRecordPayload.self)
+        payload.isStored = true
+        var copy = self
+        copy.object = GesValueObject(payload)
+        return copy
+    }
+
+    // Whether neither a lazy Record nor an external value is the value or in it; only assertions and tests ask.
+    var isPlain: Bool {
+        switch storageKind {
+        case .record, .map: flags & Self.lazyFlag == 0 && withFields { $0.valueStorage.allSatisfy(\.isPlain) }
+        case .list: withItems { $0.allSatisfy(\.isPlain) }
+        case .external, .message: false
+        default: true
+        }
+    }
 
     // Calls body with the map of a Map or the fields of a Record that is not lazy, which are borrowed.
     @inline(__always)

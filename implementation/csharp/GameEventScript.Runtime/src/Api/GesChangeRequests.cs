@@ -64,12 +64,30 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
 {
     private readonly byte[] _bytes;
 
+    // What Of made the base from; null for a base from bytes or a hash, as a network gives it. It only lets a check accept without
+    // encoding the current value again, and it is no part of the base: equality, the hash code and the network do not see it.
+    private Origin? _origin;
+
     private GesChangeBase(GesChangeBaseKind kind, byte[] bytes, ulong hash)
     {
         Kind = kind;
         _bytes = bytes;
         Hash = hash;
     }
+
+    // The type, the state Record and the path of a base. The reference keeps the Record alive, so that no other one can take its
+    // place in memory while the base compares it by identity.
+    private sealed class Origin(GesHandleType type, GesCustomObject state, in GesChangePath path)
+    {
+        internal readonly GesHandleType Type = type;
+        internal readonly GesCustomObject State = state;
+        internal readonly GesChangePath Path = path;
+    }
+
+    // Whether the base was made of the committed state of the entry at the slot, for the same place. Records never change, so the
+    // current value of the place then has this very base. False says nothing.
+    internal bool IsOfCurrent(GesInternalStore store, int slot, in GesChangePath path) =>
+        _origin is { } origin && store.OwnStorage && ReferenceEquals(origin.Type, store.Type) && store.HoldsState(slot, origin.State) && origin.Path.IsSame(path);
 
     /// <summary>Gets the base of an entry that the writer read as missing.</summary>
     public static GesChangeBase Absent { get; } = new(GesChangeBaseKind.Absent, [], 0);
@@ -101,7 +119,9 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     /// full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where only an
     /// optional field may be left out. Below a List element the base is that of the whole element, which the method finds itself:
     /// pass the path of the operation. Which operations carry a base remains the caller's choice: none does whose
-    /// place an earlier operation of the request already replaced.
+    /// place an earlier operation of the request already replaced. The base keeps the state alive, which lets a host that stores
+    /// the entry itself accept it without computing the current base; for a base to keep for long, make one of its
+    /// <see cref="Bytes"/> or <see cref="Hash"/>.
     /// </remarks>
     /// <param name="type">The handle type of the entry.</param>
     /// <param name="state">The state the writer read; Nothing for an entry it read as missing.</param>
@@ -136,7 +156,12 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
             foreach (var declared in schema.Fields)
                 if (declared.Marker != GesSchemaFieldMarker.Optional && !fields.ContainsKey(declared.Name))
                     throw new ArgumentException($"A whole-entry base needs every stored field of ':{schema.Name}'; the state lacks '{declared.Name}'.", nameof(state));
-        return GesSchemaValues.ChangeBase(type, state, target);
+        var made = GesSchemaValues.ChangeBase(type, state, target);
+        // Only a Record with its fields can be the state a host stores; a lazy one never is. Data of no declared schema may hold
+        // external values, whose fields change under the same Record.
+        if (made is not null && made.Kind != GesChangeBaseKind.Absent && state.ObjectValue is GesCustomObject { Lazy: null } record && type.StatePlan is { HasFreeData: false })
+            made._origin = new Origin(type, record, target);
+        return made;
     }
 
     /// <summary>The most bytes a <see cref="GesChangeBaseKind.Bytes"/> base holds.</summary>

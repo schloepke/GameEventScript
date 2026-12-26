@@ -285,8 +285,7 @@ internal sealed class GesStorage
         _key = null;
         _reason = GesTransactionReason.None;
         _detail = null;
-        _issues.Clear();
-        _issueOperations = null;
+        ClearIssues();
         FailedEntry = null;
     }
 
@@ -371,6 +370,14 @@ internal sealed class GesStorage
     {
         _issueOperations = operations;
         _issues.Add(issue);
+    }
+
+    // Lets go of the request's operations too, whose bases hold states.
+    private void ClearIssues()
+    {
+        if (_issueOperations is null) return;
+        _issues.Clear();
+        _issueOperations = null;
     }
 
     // The issues of the running block's rejection with the operations they name; null without issues.
@@ -547,6 +554,7 @@ internal sealed class GesStorage
         var issues = parked > 0 || (_reason != GesTransactionReason.None && Parked == 0) ? Issues : null;
         var id = parked > 0 ? Log.Add(GesTransactionReason.Conflict, null, parked, issues) : Log.Add(_reason, _detail, 0, issues, _reason == GesTransactionReason.MissingRoot ? FailedEntry!.TypeName : null);
         RecordKey(id, parked > 0 ? GesTransactionReason.Conflict : _reason, parked > 0 ? null : _detail, parked, pending: false, issues);
+        ClearIssues();
         if (_reason != GesTransactionReason.None)
         {
             ClearRows();
@@ -1556,13 +1564,21 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     };
 }
 
-// The issues of a rejected change request (specs/HostRuntime.md#answer-issues) with the request's operations, which map
-// each issue to the entry and the path that `@Transaction.issues` reads.
-internal sealed class GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<GesChangeOperation> operations)
+// The issues of a rejected change request (specs/HostRuntime.md#answer-issues) with the entry and the path of the operation each
+// names, which `@Transaction.issues` reads. The log keeps them long, so not the operations, whose operands and bases hold states.
+internal sealed class GesLoggedIssues
 {
+    private readonly (GesHandle? Entry, GesChangePath Path)[] _places;
+
+    internal GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<GesChangeOperation> operations)
+    {
+        Issues = GesChangeIssue.View(issues);
+        _places = Array.ConvertAll(issues, issue => (operations[issue.Operation].Entry, operations[issue.Operation].Target));
+    }
+
     private static readonly string[] FieldNames = ["detail", "entry", "path"];
 
-    internal IReadOnlyList<GesChangeIssue> Issues { get; } = GesChangeIssue.View(issues);
+    internal IReadOnlyList<GesChangeIssue> Issues { get; }
 
     // The issues of a request that name one of its operations; null without any.
     internal static GesLoggedIssues? Of(IReadOnlyList<GesChangeIssue> issues, IReadOnlyList<GesChangeOperation> operations)
@@ -1583,11 +1599,11 @@ internal sealed class GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<Ges
         for (var index = 0; index < items.Length; index++)
         {
             var issue = Issues[index];
-            var operation = operations[issue.Operation];
+            var (place, path) = _places[index];
             var values = new GesValue[3];
             if (issue.Detail is { } detail) values[0] = GesValue.GesTag(detail);
-            if (operation.Entry is { } entry) values[1] = GesValue.GesHandle(entry);
-            values[2] = GesValue.GesText(operation.Path ?? string.Empty);
+            if (place is { } entry) values[1] = GesValue.GesHandle(entry);
+            values[2] = GesValue.GesText(path.Text ?? string.Empty);
             var record = new GesValue();
             record.SetRecord("ChangeIssue", new GesValueMap(FieldNames, values));
             items[index] = record;

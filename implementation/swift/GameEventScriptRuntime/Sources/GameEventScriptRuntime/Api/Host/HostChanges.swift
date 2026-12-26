@@ -449,7 +449,7 @@ extension GameEventScriptHost {
             let row = storage.upsert(parked, key)
             for (field, value) in fields.enumerated() { storage.setField(row, field, value) }
         }
-        checker.addConflictIssues()
+        checker.addConflictIssues(request.operations)
     }
 
     // The printed text of a parked value, Nothing for an absent one; nil when it prints longer than the host's limit.

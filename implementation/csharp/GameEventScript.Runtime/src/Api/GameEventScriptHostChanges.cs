@@ -541,7 +541,7 @@ public sealed partial class GameEventScriptHost
             fields.CopyTo(storage.Fields(row));
         }
 
-        checker.AddConflictIssues();
+        checker.AddConflictIssues(request);
     }
 
     // The printed text of a parked value, Nothing for an absent one; false when it prints longer than the host's limit.

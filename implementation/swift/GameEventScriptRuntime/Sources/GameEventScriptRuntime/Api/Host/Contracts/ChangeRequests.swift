@@ -52,11 +52,42 @@ public struct GesChangeBase: Hashable, Sendable {
     public let bytes: [UInt8]
     /// The hash of a `GesChangeBaseKind.hash` base; 0 for the other forms.
     public let hash: UInt64
+    // What the initializer from a state made the base from; none for a base from bytes or a hash, as a network gives it. It only
+    // lets a check accept without encoding the current value again, and it is no part of the base: equality, the hash value and
+    // the network do not see it.
+    private var origin = OriginReference()
+
+    private struct OriginReference: Hashable, Sendable {
+        var origin: Origin?
+
+        static func == (_: Self, _: Self) -> Bool { true }
+
+        func hash(into _: inout Hasher) {}
+    }
+
+    // The type, the payload object of the state Record and the path of a base. The reference keeps the object alive, so that no
+    // other one can take its address while the base compares it by identity.
+    // Safety: unchecked because the payload base is not Sendable. The object is compared, never read, and holds neither lazy
+    // Records nor external values (`GesValue.stored()`): it is immutable down to its leaves, so any thread may release it.
+    private final class Origin: @unchecked Sendable {
+        let type: GesHandleType
+        let state: GesValue.Payload
+        let path: GesChangePath
+
+        init(_ type: GesHandleType, _ state: GesValue.Payload, _ path: GesChangePath) { (self.type, self.state, self.path) = (type, state, path) }
+    }
 
     private init(kind: GesChangeBaseKind, bytes: [UInt8], hash: UInt64) {
         self.kind = kind
         self.bytes = bytes
         self.hash = hash
+    }
+
+    // Whether the base was made of the committed state of the entry at the slot, for the same place. Records never change, so
+    // the current value of the place then has this very base. False says nothing.
+    func isOfCurrent(_ store: GesInternalStore, _ slot: Int, _ path: GesChangePath) -> Bool {
+        guard let origin = origin.origin, store.ownStorage, origin.type === store.type else { return false }
+        return store.holdsState(slot, origin.state) && origin.path == path
     }
 
     /// Creates a base from a canonical encoding of at most 8 bytes.
@@ -85,7 +116,9 @@ public struct GesChangeBase: Hashable, Sendable {
     /// the full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where only an
     /// optional field may be left out. Below a List element the base is that of the whole element, which this initializer
     /// finds itself: pass the path of the operation. Which operations carry a base remains the caller's choice: none does whose
-    /// place an earlier operation of the request already replaced.
+    /// place an earlier operation of the request already replaced. The base keeps the state alive, which lets a host that stores
+    /// the entry itself accept it without computing the current base; for a base to keep for long, make one of its ``bytes`` or
+    /// ``hash``.
     ///
     /// - Parameters:
     ///   - type: The handle type of the entry.
@@ -115,6 +148,8 @@ public struct GesChangeBase: Hashable, Sendable {
         }
         guard let base = try GesSchemaValues.changeBase(type, state, target) else { return nil }
         self = base
+        // Only a state that a host gave of its own storage can be the committed one it stores.
+        if kind != .absent, let record = state.storedRecord { origin.origin = Origin(type, record, target) }
     }
 
     // A base of encoding bytes already known to fit.

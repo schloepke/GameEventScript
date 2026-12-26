@@ -52,6 +52,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Change bases take less time and memory in both runtimes: that of an entry of 80 KB a half in C# and a third in Swift, of 200 bytes a
   sixteenth and about a third. A change request that replaces a large entry gains more than half, because its owner computes the base
   again. Swift also encodes values of schemas faster, records and messages about 20 to 35 percent. Bases and bytes are unchanged.
+- A host accepts a change request whose base was made in the same process from the entry's current stored state without computing
+  that base again: replacing an entry of 80 KB takes about a fifth less time in both runtimes. Every other base is compared as
+  before. The transaction log and the host no longer keep the operands of settled change requests.
 
 ### Added
 - Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline

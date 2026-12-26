@@ -50,18 +50,100 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(encoding.error.hasSuffix("\(text)(2,7): error document.unquotedText: Text values must be quoted.\n"), encoding.error)
     }
 
-    func testCheckNamesTheLimitOfATextThatIsTooLong() throws {
+    // Store files, the files they import and state documents have the limits of a host's stores, every other document has those of
+    // `GesDocument(parsing:)`, and the message names the limit that applied.
+    func testCheckReadsStoresAndTheirStatesWithTheLimitsOfAHost() throws {
         let filler = String(repeating: " ", count: 1_048_576)
-        let schema = try tool.file("items.gess", "schema :Item as { n: :Number }\nhandle @Item of :Item with id :Text max 8\n")
-        let long = try tool.file("long.gesd", ":Schema(:Item)\nn: 1" + filler)
-        let store = try tool.file("store.gesd", ":Store(@Item)\na: [n: 1]" + filler)
-        let error = "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).\n"
-        let plain = tool.run(["document", "check", long])
-        XCTAssertEqual(plain.code, 1)
-        XCTAssertEqual(plain.error, long + error)
-        let typed = tool.run(["document", "check", long, store, "--schema", schema])
-        XCTAssertEqual(typed.code, 1)
-        XCTAssertEqual(typed.error, long + error + store + "(1,1): error document.limitExceeded: GES document exceeds MaxLiteralInputScalars (1048576) at line 1, column 1.\n")
+        let ordinary = "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).\n"
+        let schema = try tool.file(
+            "items.gess",
+            "schema :Item as { n: :Number, tags: :List(:Number) max 100000 optional }\nhandle @Item of :Item with id :Text max 8\nschema :Note as { n: :Number }\n"
+        )
+        let state = try tool.file("state.gesd", ":Schema(:Item)\nn: 1" + filler)
+        let note = try tool.file("note.gesd", ":Schema(:Note)\nn: 1" + filler)
+        let file = try tool.file("file.gesd", ":Schema('items.gess')\nn: 1" + filler)
+        let plain = try tool.file("plain.gesd", "n: 1" + filler)
+        let store = try tool.file("store.gesd", ":Store(@Item)\nimport 'part.gesd'\na: [n: 1]\nb: import 'state.gesd'" + filler)
+        let part = try tool.file("part.gesd", ":Store(@Item)\nc: [n: 1, tags: [" + (0..<70_000).map(String.init).joined(separator: ", ") + "]]" + filler)
+
+        // With its store or without it, a document of the state of a handle type is a state document.
+        let stores = tool.run(["document", "check", store, state, "--schema", schema])
+        XCTAssertEqual(stores.code, 0, stores.error)
+        XCTAssertEqual(stores.output, "Checked store @Item: 3 entries.\nChecked \(state).\n")
+        let alone = tool.run(["document", "check", state, "--schema", schema])
+        XCTAssertEqual(alone.code, 0, alone.error)
+        XCTAssertEqual(alone.output, "Checked \(state).\n")
+
+        let others = tool.run(["document", "check", note, plain, file, store, "--schema", schema])
+        XCTAssertEqual(others.code, 1)
+        XCTAssertEqual(others.error, note + ordinary + plain + ordinary + file + ordinary)
+        // Without --schema nothing tells that the document is a state.
+        let unknown = tool.run(["document", "check", state])
+        XCTAssertEqual(unknown.code, 1)
+        XCTAssertEqual(unknown.error, state + ordinary)
+
+        let beyond = String(repeating: " ", count: 16_777_216)
+        _ = try tool.file("state.gesd", ":Schema(:Item)\nn: 1" + beyond)
+        _ = try tool.file("part.gesd", ":Store(@Item)\na: [n: 1]" + beyond)
+        let refused = tool.run(["document", "check", state, part, "--schema", schema])
+        XCTAssertEqual(refused.code, 1)
+        XCTAssertEqual(refused.error, part + "(1,1): error document.limitExceeded: GES document exceeds MaxLiteralInputScalars (16777216) at line 1, column 1.\n")
+        let long = tool.run(["document", "check", state, "--schema", schema])
+        XCTAssertEqual(long.code, 1)
+        XCTAssertEqual(long.error, state + "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).\n")
+    }
+
+    func testCheckReadsInternalStoresWithTheLimitsOfAHost() throws {
+        let filler = String(repeating: " ", count: 1_048_576)
+        let program = try tool.file("tides.ges", "module main\nrecord :Tide as { level: :Number default 1 }\nhandle @Tide of :Tide with id :Number integer between 0 and 10\n")
+        let store = try tool.file("tides.gesd", ":Store(@Tide)\n4: [level: 2]" + filler)
+        let state = try tool.file("tide.gesd", ":Schema(:Tide)\nlevel: 3" + filler)
+        let result = tool.run(["document", "check", store, state, "--program", program])
+        XCTAssertEqual(result.code, 0, result.error)
+        XCTAssertEqual(result.output, "Checked store @Tide: 1 entry.\nChecked \(state).\n")
+    }
+
+    // Format and :show take every document up to the limits of a host's stores; a store file shows no false error.
+    func testFormatAndShowTakeLongDocuments() throws {
+        let filler = String(repeating: " ", count: 1_048_576)
+        let schema = try tool.file("items.gess", "schema :Note as { n: :Number }\n")
+        let note = try tool.file("note.gesd", ":Schema(:Note)\nn: 1" + filler)
+        let list = try tool.file("list.gesd", "list: [" + [String](repeating: "1", count: 70_000).joined(separator: ", ") + "]\n")
+        let store = try tool.file("store.gesd", ":Store(@Item)\na: [n: 1]" + filler + "\n")
+        for arguments in [["document", "format", note], ["document", "format", note, "--schema", schema]] {
+            let formatted = tool.run(arguments)
+            XCTAssertEqual(formatted.code, 0, formatted.error)
+            XCTAssertEqual(formatted.output, ":Schema(:Note)\nn: 1\n")
+        }
+        XCTAssertEqual(tool.run(["document", "format", list]).code, 0)
+
+        let shown = tool.run(["run", "--interactive", "--quiet", "--color"], input: [":show \(note)", ":show \(list)", ":show \(store)", ":quit"])
+        XCTAssertEqual(shown.code, 0)
+        XCTAssertFalse(shown.error.contains(": error "))
+
+        _ = try tool.file("note.gesd", ":Schema(:Note)\nn: 1" + String(repeating: " ", count: 16_777_216))
+        for arguments in [["document", "format", note], ["document", "format", note, "--schema", schema]] {
+            let refused = tool.run(arguments)
+            XCTAssertEqual(refused.code, 1)
+            XCTAssertEqual(refused.error, note + "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).\n")
+        }
+    }
+
+    // Each state keeps the limits of value JSON; the first entry over them is named.
+    func testStoreExportReadsLongStoresAndNamesAnEntryThatIsTooLarge() throws {
+        let schema = try tool.file("lists.gess", "schema :Unit as { tags: :List(:Number) max 100000 }\nhandle @Unit of :Unit with id :Text max 8\n")
+
+        func entry(_ id: String, _ count: Int) -> String { "\(id): [tags: [" + [String](repeating: "1", count: count).joined(separator: ", ") + "]]\n" }
+
+        let store = try tool.file("lists.gesd", ":Store(@Unit)\n" + entry("a", 40_000) + entry("b", 40_000) + String(repeating: " ", count: 1_048_576))
+        let written = tool.run(["store", "export", store, "--schema", schema])
+        XCTAssertEqual(written.code, 0, written.error)
+
+        _ = try tool.file("lists.gesd", ":Store(@Unit)\n" + entry("a", 1) + entry("b", 70_000))
+        let refused = tool.run(["store", "export", store, "--schema", schema])
+        XCTAssertEqual(refused.code, 1)
+        XCTAssertEqual(refused.output, "")
+        XCTAssertEqual(refused.error, "error message.resourceLimit: The entry @Unit:b cannot be written as value JSON V1.\n")
     }
 
     func testFormatPrintsAndWritesTheRecommendedLayout() throws {

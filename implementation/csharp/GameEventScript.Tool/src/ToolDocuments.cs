@@ -12,12 +12,12 @@ internal static class ToolDocuments
     internal readonly record struct Error(int Line, int Column, string Code, string Message);
 
     // The document, or null with the error of reading it.
-    internal static GesDocument? Read(string text, out Error? error)
+    internal static GesDocument? Read(string text, GesDocumentLimits limits, out Error? error)
     {
         error = null;
         try
         {
-            return GesDocument.Parse(text);
+            return GesDocument.Parse(text, limits);
         }
         catch (GesDocumentException exception)
         {
@@ -33,7 +33,7 @@ internal static class ToolDocuments
         error = null;
         try
         {
-            return GesDocument.Format(text, new GesDocumentFormat());
+            return GesDocument.Format(text, new GesDocumentFormat(), GesDocumentLimits.Stores);
         }
         catch (GesDocumentException exception)
         {

@@ -784,6 +784,15 @@ and each error is reported at its position in the document, an unknown reference
 have errors, such documents are not read. Without a store of its type in the check, the document is checked against
 its schema alone, where a reference is `document.invalidHandle`.
 
+> **Since: Unreleased** — limits of large files
+
+Store files, the files they import and state documents may be as large as a host with default limits loads them: 16,777,216
+characters and 1,048,576 items ([store document limits](../../../specs/HostRuntime.md#store-document-limits)). A document is a
+state document when its header names the state of a handle type that `--schema` or `--program` declares, with or without the
+store of its type in the check. Every other document keeps the limits of `GesDocument.Parse`, 1,048,576 characters and 65,536 items,
+so an application can read what the check accepts. The error `document.limitExceeded` names the limit that applied.
+`document format` and `:show` take every document up to the larger limits. There is no option for hosts with higher ones.
+
 In the event console, `:show <file>` displays a `.ges`, `.gesa`, `.gesd` or `.gess` file
 on stderr, highlighted with `--color`, and lists each error below the text with
 its line, column and code, followed by the line and a caret marker. It neither
@@ -810,7 +819,9 @@ is exported. `--format json` is the default and the only format. The document is
 JSON followed by a line feed, so the C# and Swift CLIs write the same bytes. Without
 `-o` it goes to stdout; with `-o` an existing file is replaced only after a successful
 read and `Exported N stores with M entries -> path.` is printed. Store errors are
-reported as for `document check` and exit with code `1`; a file without a `:Store(...)`
+reported as for `document check` and exit with code `1`, and so does an entry whose state exceeds the
+[limits of value JSON](../../../specs/MessageFormat.md#limits-and-failures), such as 65,536 values, which each state keeps:
+`error message.resourceLimit: The entry @Unit:b cannot be written as value JSON V1.` A file without a `:Store(...)`
 header is a usage error. Internal types of a Program never leave their host, so there
 is no `--program`. The TypeScript client reads the export with `GesStaticStore`
 ([implementation/typescript/README.md](../../typescript/README.md)).

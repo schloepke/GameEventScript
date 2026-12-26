@@ -14,6 +14,11 @@ public sealed class GesSyntaxHighlighter
     /// <summary>Maximum UTF-16 input length for one call; larger inputs return an incomplete result.</summary>
     public int MaxInputLength { get; }
 
+    // The limits a GES document is read with; above them its diagnostic is document.limitExceeded. The CLI shows documents with
+    // those of stores.
+    internal int MaxDocumentScalars { get; init; } = GesDocumentReader.MaximumInputScalars;
+    internal int MaxDocumentItems { get; init; } = GesDocumentReader.MaximumItems;
+
     /// <summary>Creates a highlighter for one language.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The language is unknown or maxInputLength is not positive.</exception>
     public GesSyntaxHighlighter(GesSyntaxLanguage language = GesSyntaxLanguage.Ges, int maxInputLength = 262144)
@@ -39,7 +44,7 @@ public sealed class GesSyntaxHighlighter
         var spans = new GesSpanBuilder();
         var diagnostics = new List<GesHighlightDiagnostic>();
         if (Language == GesSyntaxLanguage.Ges) GesSourceHighlighting.Highlight(text, 0, spans, diagnostics);
-        else if (Language == GesSyntaxLanguage.Gesd) GesDocumentHighlighting.Highlight(text, spans, diagnostics);
+        else if (Language == GesSyntaxLanguage.Gesd) GesDocumentHighlighting.Highlight(text, spans, diagnostics, MaxDocumentScalars, MaxDocumentItems);
         else if (Language == GesSyntaxLanguage.Gess) GesSchemaHighlighting.Highlight(text, spans, diagnostics);
         else GesAssemblyHighlighting.Highlight(text, spans);
         return new GesHighlightResult(spans.Finish(text.Length, diagnostics), diagnostics.ToArray(), true);

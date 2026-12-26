@@ -57,19 +57,82 @@ public sealed class GameEventScriptDocumentCommandTests
         StringAssert.EndsWith(encoding.StandardError, Lines("text.gesd(2,7): error document.unquotedText: Text values must be quoted."));
     }
 
-    /// <summary>Verifies that check names the limit of a document and a store file that are too long, with and without schemas.</summary>
+    /// <summary>
+    /// Verifies the limits of check: store files, the files they import and state documents have those of a host's stores, every
+    /// other document has those of the application's Parse, and the message names the limit that applied.
+    /// </summary>
     [TestMethod]
-    public void CheckNamesTheLimitOfATextThatIsTooLong()
+    public void CheckReadsStoresAndTheirStatesWithTheLimitsOfAHost()
     {
         var filler = new string(' ', 1_048_576);
-        Write("items.gess", "schema :Item as { n: :Number }\nhandle @Item of :Item with id :Text max 8\n");
-        Write("long.gesd", ":Schema(:Item)\nn: 1" + filler);
-        Write("store.gesd", ":Store(@Item)\na: [n: 1]" + filler);
-        const string error = "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).";
-        var plain = Run("document", "check", "long.gesd");
-        Assert.AreEqual((1, Lines("long.gesd" + error)), (plain.ExitCode, plain.StandardError));
-        var typed = Run("document", "check", "long.gesd", "store.gesd", "--schema", "items.gess");
-        Assert.AreEqual((1, Lines("long.gesd" + error, "store.gesd(1,1): error document.limitExceeded: GES document exceeds MaxLiteralInputScalars (1048576) at line 1, column 1.")), (typed.ExitCode, typed.StandardError));
+        const string ordinary = "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).";
+        Write("items.gess", "schema :Item as { n: :Number, tags: :List(:Number) max 100000 optional }\nhandle @Item of :Item with id :Text max 8\nschema :Note as { n: :Number }\n");
+        Write("state.gesd", ":Schema(:Item)\nn: 1" + filler);
+        Write("note.gesd", ":Schema(:Note)\nn: 1" + filler);
+        Write("file.gesd", ":Schema('items.gess')\nn: 1" + filler);
+        Write("plain.gesd", "n: 1" + filler);
+        Write("store.gesd", ":Store(@Item)\nimport 'part.gesd'\na: [n: 1]\nb: import 'state.gesd'" + filler);
+        Write("part.gesd", ":Store(@Item)\nc: [n: 1, tags: [" + string.Join(", ", Enumerable.Range(0, 70_000)) + "]]" + filler);
+
+        // With its store or without it, a document of the state of a handle type is a state document.
+        var stores = Run("document", "check", "store.gesd", "state.gesd", "--schema", "items.gess");
+        Assert.AreEqual((0, Lines("Checked store @Item: 3 entries.", "Checked state.gesd.")), (stores.ExitCode, stores.StandardOutput), stores.StandardError);
+        var alone = Run("document", "check", "state.gesd", "--schema", "items.gess");
+        Assert.AreEqual((0, Lines("Checked state.gesd.")), (alone.ExitCode, alone.StandardOutput), alone.StandardError);
+
+        var others = Run("document", "check", "note.gesd", "plain.gesd", "file.gesd", "store.gesd", "--schema", "items.gess");
+        Assert.AreEqual((1, Lines("note.gesd" + ordinary, "plain.gesd" + ordinary, "file.gesd" + ordinary)), (others.ExitCode, others.StandardError));
+        // Without --schema nothing tells that the document is a state.
+        var unknown = Run("document", "check", "state.gesd");
+        Assert.AreEqual((1, Lines("state.gesd" + ordinary)), (unknown.ExitCode, unknown.StandardError));
+
+        var beyond = new string(' ', 16_777_216);
+        Write("state.gesd", ":Schema(:Item)\nn: 1" + beyond);
+        Write("part.gesd", ":Store(@Item)\na: [n: 1]" + beyond);
+        var refused = Run("document", "check", "state.gesd", "part.gesd", "--schema", "items.gess");
+        Assert.AreEqual((1, Lines("part.gesd(1,1): error document.limitExceeded: GES document exceeds MaxLiteralInputScalars (16777216) at line 1, column 1.")), (refused.ExitCode, refused.StandardError));
+        var state = Run("document", "check", "state.gesd", "--schema", "items.gess");
+        Assert.AreEqual((1, Lines("state.gesd(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).")), (state.ExitCode, state.StandardError));
+    }
+
+    /// <summary>Verifies that the internal stores of a Program and documents of their states have the limits of a host's stores.</summary>
+    [TestMethod]
+    public void CheckReadsInternalStoresWithTheLimitsOfAHost()
+    {
+        var filler = new string(' ', 1_048_576);
+        Write("tides.ges", "module main\nrecord :Tide as { level: :Number default 1 }\nhandle @Tide of :Tide with id :Number integer between 0 and 10\n");
+        Write("tides.gesd", ":Store(@Tide)\n4: [level: 2]" + filler);
+        Write("tide.gesd", ":Schema(:Tide)\nlevel: 3" + filler);
+        var result = Run("document", "check", "tides.gesd", "tide.gesd", "--program", "tides.ges");
+        Assert.AreEqual((0, Lines("Checked store @Tide: 1 entry.", "Checked tide.gesd.")), (result.ExitCode, result.StandardOutput), result.StandardError);
+    }
+
+    /// <summary>Verifies that format and :show take every document up to the limits of a host's stores.</summary>
+    [TestMethod]
+    public void FormatAndShowTakeLongDocuments()
+    {
+        var filler = new string(' ', 1_048_576);
+        Write("items.gess", "schema :Note as { n: :Number }\n");
+        Write("note.gesd", ":Schema(:Note)\nn: 1" + filler);
+        Write("list.gesd", "list: [" + string.Join(", ", Enumerable.Repeat("1", 70_000)) + "]\n");
+        Write("store.gesd", ":Store(@Item)\na: [n: 1]" + filler + "\n");
+        var plain = Run("document", "format", "note.gesd");
+        Assert.AreEqual((0, ":Schema(:Note)\nn: 1\n"), (plain.ExitCode, plain.StandardOutput), plain.StandardError);
+        var typed = Run("document", "format", "note.gesd", "--schema", "items.gess");
+        Assert.AreEqual((0, ":Schema(:Note)\nn: 1\n"), (typed.ExitCode, typed.StandardOutput), typed.StandardError);
+        Assert.AreEqual(0, Run("document", "format", "list.gesd", "-o", "out.gesd").ExitCode);
+
+        var shown = ToolProcess.ExecuteWithInput(_directory, ":show note.gesd\n:show list.gesd\n:show store.gesd\n:quit\n", ["run", "--interactive", "--quiet", "--color"]);
+        Assert.AreEqual(0, shown.ExitCode);
+        Assert.IsFalse(shown.StandardError.Contains("error", StringComparison.Ordinal), "No limit and no false error of a store file.");
+
+        Write("note.gesd", ":Schema(:Note)\nn: 1" + new string(' ', 16_777_216));
+        const string error = "note.gesd(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).";
+        foreach (var arguments in new[] { new[] { "document", "format", "note.gesd" }, ["document", "format", "note.gesd", "--schema", "items.gess"] })
+        {
+            var refused = Run(arguments);
+            Assert.AreEqual((1, Lines(error)), (refused.ExitCode, refused.StandardError));
+        }
     }
 
     /// <summary>Verifies that format prints the document's recommended layout, which reads back to an equal document.</summary>
@@ -448,6 +511,10 @@ public sealed class GameEventScriptDocumentCommandTests
             "", "// File: \"source.ges\"", "on Start {"), result.StandardError[..result.StandardError.IndexOf("source.ges(", StringComparison.Ordinal)]);
         StringAssert.Contains(result.StandardError, "source.ges(2,1): error parse.syntax:");
         Assert.AreEqual(string.Empty, result.StandardOutput);
+
+        // With --color each error line is red once.
+        var colored = ToolProcess.ExecuteWithInput(_directory, ":show form.gesd\n:quit\n", ["run", "--interactive", "--quiet", "--color"]);
+        StringAssert.Contains(colored.StandardError, Lines("\u001b[31mform.gesd(1,8): error document.invalidLiteral: This is not a valid literal.\u001b[0m", "  range: :Range(1)"));
 
         // Tabs and wide characters before the range move the caret by their display width.
         var wide = ToolProcess.ExecuteWithInput(_directory, ":show wide.gesd\n:quit\n", ["run", "--interactive", "--quiet"]);

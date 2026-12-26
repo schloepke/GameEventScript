@@ -183,10 +183,10 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
 | `layout` | `schema layout`, printed into `output` |
 | `hash` | `schema hash --root root`, printed into `output` |
 | `schemas` | `schema check` |
-| `documents` | `document check` on `files` with `--schema` of the set's sources, `--param` of every parameter value of the set and `--store` of `stores` |
+| `documents` | `document check` on `files` with `--schema` of the set's sources, `--param` of every parameter value of the set and `--store` of `stores`; store files and state documents have the [limits of a host's stores](Documents.md#limits), other documents their own |
 | `scripts` | `check` on each file, or on all `together` |
 | `compile` | `compile` of each file into `folder`, keeping its path below the directory before the pattern's first wildcard segment, with `.gesb` instead of its extension; with `together`, one Program into `output`; `--no-debug` when `debug` is false |
-| `export` | `store export` into `output` |
+| `export` | `store export` into `output`, with the limits of a host's stores |
 
 A default that does not concern a step's language or code kind, such as `access` for TypeScript, is not passed; the same
 option written on the step itself is `build.invalidStep`.

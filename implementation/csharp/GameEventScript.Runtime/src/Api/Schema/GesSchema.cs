@@ -661,7 +661,7 @@ public sealed class GesSchema
     /// <exception cref="GesSchemaException">The document is unreadable or breaks the schema; the code is a <c>document.*</c>
     /// code with its position, or a <c>schema.*</c> code when this is no schema or a parameter value has another kind.</exception>
     public void CheckDocument(string text, GesSchemaParameters? parameters = null)
-        => GesSchemaSet.Check(text, GesSchemaSet.ReadDocument(text), _declaration, parameters);
+        => GesSchemaSet.Check(text, GesSchemaSet.ReadDocument(text, GesDocumentLimits.Default), _declaration, parameters);
 
     internal GesResolvedDeclaration Declaration => _declaration;
 

@@ -25,14 +25,14 @@ internal static class GesDocumentHighlighting
         Handler
     }
 
-    internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics)
+    internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics, int maximumInputScalars, int maximumItems)
     {
-        var store = GesDocumentReader.ReadStore(text);
+        var store = GesDocumentReader.ReadStore(text, maximumInputScalars, maximumItems);
         var isStore = store.IsStore;
         // A document that names its schema, like a store file, may hold bare names and blocks, which only the schema
         // check judges.
-        var document = isStore ? null : GesDocumentReader.Read(text, references: true);
-        if (document is not null && document.Schema != GesDocumentSchemaSyntax.None) document = GesDocumentReader.Read(text, references: true, names: true);
+        var names = !isStore && GesDocumentReader.ReadHeader(text).Kind != GesDocumentSchemaSyntax.None;
+        var document = isStore ? null : GesDocumentReader.Read(text, references: true, names, maximumInputScalars, maximumItems);
         var heads = new HashSet<int>(document?.BlockHeads ?? store.BlockHeads);
         var contexts = new List<Context>();
         // Whether a module name follows, until its `{`.

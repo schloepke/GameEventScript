@@ -79,10 +79,15 @@ internal sealed class ToolDocumentSchemas
     }
 
     // The schema header of a document: its kind and the schema or file it names; None for a document without one.
-    internal static (GesDocumentSchemaSyntax Kind, string Name) Header(string text)
+    internal static (GesDocumentSchemaSyntax Kind, string Name) Header(string text) => GesDocumentReader.ReadHeader(text);
+
+    // Whether the name is the state of a handle type the set declares.
+    internal bool IsState(string name)
     {
-        var header = GesDocumentReader.Read(text, references: true);
-        return (header.Schema, header.SchemaName);
+        if (_set is null) return false;
+        foreach (var type in _set.HandleTypes)
+            if (type.StateName == name) return true;
+        return false;
     }
 
     // Whether a document with this header is checked against a schema: a file header with --schema, a type header with
@@ -97,17 +102,17 @@ internal sealed class ToolDocumentSchemas
 
     // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
     // document without a header has nothing to check against.
-    internal bool Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header)
+    internal bool Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentLimits limits)
         => Run(path, header, set =>
         {
-            set.CheckDocument(text, set == _set || _fileSets.ContainsValue(set) ? _parameters : null);
+            set.CheckDocument(text, set == _set || _fileSets.ContainsValue(set) ? _parameters : null, limits);
             return "";
         }) is not null;
 
     // Prints a document with a schema header in the recommended layout, its bare names written bare again, or reports the
     // first error of its check and returns null.
     internal string? Format(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentFormat format)
-        => Run(path, header, set => set.FormatDocument(text, format));
+        => Run(path, header, set => set.FormatDocument(text, format, GesDocumentLimits.Stores));
 
     // Runs an action on the set the header names and reports its schema error; null when it fails.
     private string? Run(string path, (GesDocumentSchemaSyntax Kind, string Name) header, Func<GesSchemaSet, string> action)

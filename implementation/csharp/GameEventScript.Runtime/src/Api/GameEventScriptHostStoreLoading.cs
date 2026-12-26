@@ -77,19 +77,28 @@ public sealed partial class GameEventScriptHost
     }
 
     // Reads store files as `ges document check --program` does: an internal type of a loaded Program is built by its record
-    // constructor, as LoadStores builds it, and every other type as GesStore.Read reads it. The host's state stays unchanged.
+    // constructor, as LoadStores builds it, and every other type as GesStore.Read reads it, each file with the host's store document
+    // limits. The host's state stays unchanged.
     internal IReadOnlyList<GesStore> ReadStores(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files)
     {
         Dictionary<string, (GesLinkedProgram Program, GesBindingSegment.Entry Constructor)>? constructors = null;
         foreach (var type in types)
             if (type is { IsInternal: true } && StateConstructor(type) is { } constructor)
                 (constructors ??= new(StringComparer.Ordinal))[type.Name] = constructor;
-        return GesStore.Read(types, roots, files, null, null, constructors is null ? null : new InternalStates(this, constructors));
+        return GesStore.Read(types, roots, files, null, StoreDocumentLimits, constructors is null ? null : new InternalStates(this, constructors));
     }
 
     // The internal handle type that a loaded Program declares under the name, or null.
     internal GesHandleType? InternalHandleType(string name)
         => HandleResolvers.TryGetValue(name, out var binding) && binding.Type.IsInternal ? binding.Type : null;
+
+    // Whether the name is the state of an internal handle type that a loaded Program declares.
+    internal bool IsInternalState(string name)
+    {
+        foreach (var binding in HandleResolvers.Values)
+            if (binding.Type.IsInternal && binding.Type.StateName == name) return true;
+        return false;
+    }
 
     // The requested names, or the types of the header the host knows; a header that cannot be read yields none, so that
     // reading reports its error. A requested type the readable header does not name is store.typeNotInHeader.

@@ -53,6 +53,16 @@ with verification_workspace(base, "process with spaces ") as workspace:
     (workspace / 'delayed.ges').write_text("on Main(args) { emit after 0.01s Tick() }\non Tick { emit ConsoleOut('delayed'); emit after 0.01s ErrorCode(7) }")
     assert run(['run', 'delayed.ges', '-q'], expected=7).stdout == b'delayed\n'
 
+    # Store files and state documents just above the limits of other documents read as in a host; the others do not.
+    filler = ' ' * 1_048_576
+    (workspace / 'items.gess').write_text('schema :Item as { n: :Number }\nhandle @Item of :Item with id :Text max 8\n')
+    (workspace / 'long.gesd').write_text(":Store(@Item)\na: import 'state.gesd'\n" + filler)
+    (workspace / 'state.gesd').write_text(':Schema(:Item)\nn: 1\n' + filler)
+    assert run(['document', 'check', 'long.gesd', 'state.gesd', '--schema', 'items.gess', '-q']).stdout == b''
+    assert b'"key":"n"' in run(['store', 'export', 'long.gesd', '--schema', 'items.gess']).stdout
+    assert run(['document', 'format', 'state.gesd']).stdout == b':Schema(:Item)\nn: 1\n'
+    assert run(['document', 'check', 'state.gesd'], expected=1).stderr == b'state.gesd(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).\n'
+
     # A closed stdout must become failure status 1, never SIGPIPE or a successful script code.
     (workspace / 'output.ges').write_text('on Main(args) { emit ConsoleOut(42); emit ErrorCode(7) }')
     read_fd, write_fd = os.pipe()

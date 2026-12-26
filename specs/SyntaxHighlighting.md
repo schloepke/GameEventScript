@@ -190,7 +190,9 @@ Each call accepts at most a configurable positive UTF-16 length, default 262144.
 A longer input returns `IsComplete == false` / `isComplete == false`, no spans
 and no diagnostics; the caller displays unchanged plain text. C# rejects text
 with an unpaired surrogate with `ArgumentException`; Swift strings cannot hold
-one. Malformed source is never an API error.
+one. Malformed source is never an API error. A GES document is read with the document
+[limits](Documents.md#limits); over them its diagnostic is `document.limitExceeded` and its tokens are still
+categorized. *Since: Unreleased —* the CLIs highlight with the larger limits of stores, which the API does not offer.
 
 ## ANSI presentation
 

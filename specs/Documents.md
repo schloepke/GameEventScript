@@ -407,6 +407,14 @@ exceeds the Range total. No additional limits apply.
 `GesDocumentLimits`, a host for the [documents it loads and prints](HostRuntime.md#store-document-limits); the error then carries the limit that applied.
 Nesting and the Range total stay fixed.
 
+*Since: Unreleased —* the CLIs read store files, the files they import and [state documents](#state-documents) with the limits a
+host has for its stores by default, `GesDocumentLimits.Stores`, so `document check`, `store export` and the build steps that run
+them read what such a host loads. To `document check` a document is a state document when its header is `:Schema(:Name)` and
+`Name` is the state of a handle type that the schemas of `--schema` or a Program of `--program` declare, whether or not the check
+reads a store of that type. Every other document keeps the limits above, so a document the check accepts is one `GesDocument`
+reads. `document format` and the console's `:show`, which judge no document for an application, take every document up to the
+limits of stores.
+
 > **Since: Unreleased** — the kind of a text that is too long
 
 A text of any length is a [store file](#stores) exactly when it begins with a `:Store` header, after an optional byte order
@@ -941,7 +949,7 @@ leaves its host and has no export. The export is one JSON document:
   reads give equal bytes in every port.
 
 Each `handle` and `state` is one value object under the value JSON [limits](MessageFormat.md#limits-and-failures) on its
-own; the document as a whole keeps only the JSON nesting limit of 256 and has no length or value limit, which the
+own, which a state read within the document limits can exceed (`message.resourceLimit`, reported with the entry's handle); the document as a whole keeps only the JSON nesting limit of 256 and has no length or value limit, which the
 reader's embedding chooses by what it passes. A
 reader accepts JSON whitespace and any property order and rejects what product JSON rejects with its codes:
 `message.invalidJson` for invalid JSON or a repeated property, `message.unsupportedVersion` for another `version`, and

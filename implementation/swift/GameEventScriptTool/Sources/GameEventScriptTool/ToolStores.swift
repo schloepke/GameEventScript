@@ -9,15 +9,14 @@ import Foundation
 // --store the read covers every handle type its headers name, in the order they first appear; with --store exactly the
 // named types, each of which every root must hold (specs/Documents.md#reading-a-store). A root is named by its path as
 // given and its imports are read relative to its directory. Pins between the read types resolve within the read. An
-// internal type of a Program of --program is read against that Program on a loading host, as the host loads it.
+// internal type of a Program of --program is read against that Program on a loading host, as the host loads it. Every
+// file is read with the store document limits a host has by default (specs/HostRuntime.md#store-document-limits), so what a
+// host loads the tools read.
 enum ToolStores {
     static let option = "--store"
 
     // The handle type names of a `:Store(...)` header in written order, or nil when the text is no store file.
-    static func storeTypes(_ text: String) -> [String]? {
-        let syntax = GesDocumentReader.readStore(text)
-        return syntax.isStore ? syntax.typeNames : nil
-    }
+    static func storeTypes(_ text: String) -> [String]? { GesDocumentReader.readStoreTypes(text) }
 
     // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
     // returns the number of failures.
@@ -31,7 +30,7 @@ enum ToolStores {
     // reports each error as `path(line,column): error code: message`; returns whether it reads.
     static func checkState(_ path: String, _ text: String, _ owner: GesStore, _ stores: [GesStore], _ io: ToolIO) -> Bool {
         do {
-            _ = try GesStore.readState(owner.type, text: text, stores: stores)
+            _ = try GesStore.readState(owner.type, text: text, stores: stores, limits: .stores)
             return true
         } catch let error as GesStoreError {
             for diagnostic in error.diagnostics {
@@ -71,7 +70,7 @@ enum ToolStores {
         if types.isEmpty { return (failed, nil) }
         let roots = files.map { GesStoreRoot(name: $0.path, path: fileName($0.path)) }
         do {
-            return (failed, try host.map { try $0.readStores(types, roots: roots, files: Files()) } ?? GesStore.read(types, roots: roots, files: Files()))
+            return (failed, try host.map { try $0.readStores(types, roots: roots, files: Files()) } ?? GesStore.read(types, roots: roots, files: Files(), limits: .stores))
         } catch let error as GesStoreError {
             for diagnostic in error.diagnostics {
                 io.line("\(place(diagnostic.location)): error \(diagnostic.code): \(diagnostic.message)", toError: true)
@@ -101,9 +100,13 @@ enum ToolStores {
             output += "{\"entries\":["
             for (index, entry) in store.entries.enumerated() {
                 if index > 0 { output += "," }
-                output += "{\"contentHash\":\"\(try GesSchemaValues.contentHash(store.type, state: entry.value).description)\""
-                output += ",\"handle\":\(try GesValue.handle(entry.handle).jsonValueObject())"
-                output += ",\"state\":\(try entry.value.jsonValueObject())}"
+                do {
+                    output += "{\"contentHash\":\"\(try GesSchemaValues.contentHash(store.type, state: entry.value).description)\""
+                    output += ",\"handle\":\(try GesValue.handle(entry.handle).jsonValueObject())"
+                    output += ",\"state\":\(try entry.value.jsonValueObject())}"
+                } catch let error as GesMessageFormatError {
+                    throw ToolError.export(error.code, entry.handle.description)
+                }
             }
             // Type names are ASCII names, which JSON writes unescaped.
             output += "]"

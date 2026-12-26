@@ -68,24 +68,27 @@ public sealed class GesDocument : IEquatable<GesDocument>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="text"/> contains an unpaired surrogate.</exception>
     /// <exception cref="GesDocumentException">The text is not a valid document or exceeds a literal parsing limit.</exception>
-    public static GesDocument Parse(string text)
+    public static GesDocument Parse(string text) => Parse(text, GesDocumentLimits.Default);
+
+    // Reads a document as the CLI does where it may be larger than an application's Parse takes.
+    internal static GesDocument Parse(string text, GesDocumentLimits limits)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
         GesText.RequireValidUnicode(text, nameof(text));
-        var root = GesDocumentReading.Read(text, out var schema);
+        var root = GesDocumentReading.Read(GesDocumentReader.Read(text, maximumInputScalars: limits.Scalars, maximumItems: limits.Items), out var schema);
         return new GesDocument(root, schema, false);
     }
 
     // Reads a document and prints it in the recommended layout, keeping the entry order of the text in every Map.
-    internal static string Format(string text, GesDocumentFormat format)
+    internal static string Format(string text, GesDocumentFormat format, GesDocumentLimits limits)
     {
         GesText.RequireValidUnicode(text, nameof(text));
-        var syntax = GesDocumentReader.Read(text);
+        var syntax = GesDocumentReader.Read(text, maximumInputScalars: limits.Scalars, maximumItems: limits.Items);
         var root = GesDocumentReading.Read(syntax, out var schema);
         return GesDocumentFormatter.Print(new GesDocument(root, schema, false), format, syntax.Root);
     }
 
-    /// <summary>Prints the document as text that <see cref="Parse"/> reads back to an equal document.</summary>
+    /// <summary>Prints the document as text that <see cref="Parse(string)"/> reads back to an equal document.</summary>
     /// <param name="format">Layout options, or <see langword="null"/> for the defaults.</param>
     /// <returns>LF-terminated document text with the schema header first, or empty text for an empty document
     /// without a schema.</returns>

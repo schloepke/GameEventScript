@@ -67,6 +67,27 @@ public sealed class GameEventScriptStoreCommandTests
         Assert.AreEqual("previous", File.ReadAllText(Path.Combine(_directory, "previous.json")));
     }
 
+    /// <summary>
+    /// Verifies that export reads store files with the limits of a host's stores, while each state keeps the limits of value JSON:
+    /// the first entry over them is named and the output kept.
+    /// </summary>
+    [TestMethod]
+    public void ExportReadsLongStoresAndNamesAnEntryThatIsTooLarge()
+    {
+        Write("lists.gess", "schema :Unit as { tags: :List(:Number) max 100000 }\nhandle @Unit of :Unit with id :Text max 8\n");
+        string Entry(string id, int count) => $"{id}: [tags: [{string.Join(", ", Enumerable.Repeat("1", count))}]]\n";
+        Write("lists.gesd", ":Store(@Unit)\n" + Entry("a", 40_000) + Entry("b", 40_000) + new string(' ', 1_048_576));
+        var written = Run("store", "export", "lists.gesd", "--schema", "lists.gess", "-o", "lists.json");
+        Assert.AreEqual(0, written.ExitCode, written.StandardError);
+        StringAssert.Contains(written.StandardOutput, "Exported 1 store with 2 entries -> ");
+
+        Write("lists.gesd", ":Store(@Unit)\n" + Entry("a", 1) + Entry("b", 70_000));
+        Write("previous.json", "previous");
+        var refused = Run("store", "export", "lists.gesd", "--schema", "lists.gess", "-o", "previous.json");
+        Assert.AreEqual((1, "error message.resourceLimit: The entry @Unit:b cannot be written as value JSON V1." + Environment.NewLine), (refused.ExitCode, refused.StandardError));
+        Assert.AreEqual("previous", File.ReadAllText(Path.Combine(_directory, "previous.json")));
+    }
+
     /// <summary>Verifies usage errors.</summary>
     [TestMethod]
     [DataRow("store")]

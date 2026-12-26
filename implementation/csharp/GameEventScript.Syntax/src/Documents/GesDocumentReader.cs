@@ -62,6 +62,25 @@ internal sealed class GesDocumentReader
         };
     }
 
+    // The schema header alone, which a text of any length has and which decides how the rest is read; None for a text without a
+    // readable one.
+    internal static (GesDocumentSchemaSyntax Kind, string Name) ReadHeader(string text)
+    {
+        new GesDocumentReader(text, references: false).ReadDocumentHeader(out var schema, out var name);
+        return (schema, name);
+    }
+
+    // The type names of a store file's header, or null for a text that is no store file, whatever its length.
+    internal static string[]? ReadStoreTypes(string text)
+    {
+        var reader = new GesDocumentReader(text, references: true);
+        reader.SkipStart();
+        if (!reader.IsStoreHeader()) return null;
+        var typeNames = new List<string>();
+        reader.ReadStoreHeader(typeNames);
+        return typeNames.ToArray();
+    }
+
     // A text has no more scalars than UTF-16 units, so only a longer one is counted.
     private static bool IsTooLong(string text, int maximumInputScalars) => text.Length > maximumInputScalars && GesText.CountScalars(text) > maximumInputScalars;
 
@@ -84,8 +103,7 @@ internal sealed class GesDocumentReader
 
     private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, int maximumInputScalars, out bool isStore, out int headerOffset)
     {
-        if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
-        SkipWhitespace();
+        SkipStart();
         headerOffset = _position;
         isStore = IsStoreHeader();
         if (!isStore) return;
@@ -392,17 +410,7 @@ internal sealed class GesDocumentReader
 
     private GesDocumentNode? ReadDocument(out GesDocumentSchemaSyntax schema, out string schemaName)
     {
-        schema = GesDocumentSchemaSyntax.None;
-        schemaName = "";
-        if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
-        SkipWhitespace();
-        if (IsSchemaHeader())
-        {
-            if (!ReadSchemaHeader(out schema, out schemaName)) return null;
-            SkipSpacesAndComments();
-            if (_position < _text.Length && !AtLineBreak) return Fail(Code.UnexpectedToken, _position);
-            SkipWhitespace();
-        }
+        if (!ReadDocumentHeader(out schema, out schemaName)) return null;
         var record = schema == GesDocumentSchemaSyntax.Type;
         var keys = new List<string>();
         var keyOffsets = new List<int>();
@@ -438,6 +446,27 @@ internal sealed class GesDocumentReader
             if (_position < _text.Length && _text[_position] == ',') return Fail(Code.UnexpectedToken, _position);
         }
         return GesDocumentNode.Map(keys.ToArray(), values.ToArray(), keyOffsets.ToArray(), HandleKeyFlags(handleKeys));
+    }
+
+    // The header, if any, up to the first entry; false after a failure.
+    private bool ReadDocumentHeader(out GesDocumentSchemaSyntax schema, out string schemaName)
+    {
+        schema = GesDocumentSchemaSyntax.None;
+        schemaName = "";
+        SkipStart();
+        if (!IsSchemaHeader()) return true;
+        if (!ReadSchemaHeader(out schema, out schemaName)) return false;
+        SkipSpacesAndComments();
+        if (_position < _text.Length && !AtLineBreak) return Fail(Code.UnexpectedToken, _position) is not null;
+        SkipWhitespace();
+        return true;
+    }
+
+    // A leading byte order mark and what may precede the first item.
+    private void SkipStart()
+    {
+        if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
+        SkipWhitespace();
     }
 
     private static bool[]? HandleKeyFlags(List<bool> flags) => flags.Contains(true) ? flags.ToArray() : null;

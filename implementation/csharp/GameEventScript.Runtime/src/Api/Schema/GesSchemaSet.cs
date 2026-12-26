@@ -162,9 +162,11 @@ public sealed partial class GesSchemaSet
     /// <param name="parameters">Parameter values; a bound whose parameter has no value is not checked.</param>
     /// <exception cref="GesSchemaException">The document is unreadable or breaks its schema; the code is a <c>document.*</c>
     /// code with its position, or a <c>schema.*</c> code when no schema is determined.</exception>
-    public void CheckDocument(string text, GesSchemaParameters? parameters = null)
+    public void CheckDocument(string text, GesSchemaParameters? parameters = null) => CheckDocument(text, parameters, GesDocumentLimits.Default);
+
+    internal void CheckDocument(string text, GesSchemaParameters? parameters, GesDocumentLimits limits)
     {
-        var syntax = ReadDocument(text);
+        var syntax = ReadDocument(text, limits);
         var schema = syntax.Schema == GesDocumentSchemaSyntax.Type ? TypeDeclaration(syntax.SchemaName)
             : syntax.Schema == GesDocumentSchemaSyntax.File ? RootSchema(syntax.SchemaName)
             : throw new GesSchemaException(Code.UnknownName, "", 0, 0, "The document names no schema.");
@@ -173,9 +175,9 @@ public sealed partial class GesSchemaSet
 
     // Prints a document whose header names a schema of the set in the recommended layout, the values its fields read by
     // name written bare (specs/Documents.md#recommended-layout). Errors are those of CheckDocument.
-    internal string FormatDocument(string text, GesDocumentFormat format)
+    internal string FormatDocument(string text, GesDocumentFormat format, GesDocumentLimits limits)
     {
-        var syntax = ReadDocument(text);
+        var syntax = ReadDocument(text, limits);
         var schema = syntax.Schema == GesDocumentSchemaSyntax.Type ? TypeDeclaration(syntax.SchemaName)
             : syntax.Schema == GesDocumentSchemaSyntax.File ? RootSchema(syntax.SchemaName)
             : throw new GesSchemaException(Code.UnknownName, "", 0, 0, "The document names no schema.");
@@ -185,11 +187,11 @@ public sealed partial class GesSchemaSet
         return GesDocumentFormatter.PrintChecked(syntax.Schema == GesDocumentSchemaSyntax.Type, syntax.SchemaName, value, schema, syntax.Root!, format);
     }
 
-    internal static GesDocumentSyntax ReadDocument(string text)
+    internal static GesDocumentSyntax ReadDocument(string text, GesDocumentLimits limits)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
         // A schema check reads bare names (specs/Documents.md#type-directed-names).
-        var syntax = GesDocumentReader.Read(text, names: true);
+        var syntax = GesDocumentReader.Read(text, names: true, maximumInputScalars: limits.Scalars, maximumItems: limits.Items);
         try
         {
             // Reads the values too, so that a form that constructs nothing is an error here as well.

@@ -242,7 +242,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
     private static bool CheckDocument(string display, string text)
     {
         var header = ToolDocumentSchemas.Header(text);
-        if (header.Kind == GesDocumentSchemaSyntax.Type && header.Name == "GesBuild") return ToolDocumentSchemas.Builtin.Check(display, text, header);
+        if (header.Kind == GesDocumentSchemaSyntax.Type && header.Name == "GesBuild") return ToolDocumentSchemas.Builtin.Check(display, text, header, GesDocumentLimits.Default);
         try
         {
             GesBuild.FromDocument(text);

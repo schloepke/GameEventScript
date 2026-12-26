@@ -12,7 +12,8 @@ namespace GameEventScript.Tool;
 // named types, each of which every root must hold (specs/Documents.md#reading-a-store). A root is named by its path as
 // given and its imports are read relative to its directory. Pins between the read types resolve within the read. An
 // internal type of a Program of --program is read against that Program, as the host loads it; the other types come from
-// the schemas of --schema.
+// the schemas of --schema. Every file is read with the store document limits a host has by default
+// (specs/HostRuntime.md#store-document-limits), so what a host loads the tools read.
 internal static class ToolStores
 {
     internal const string Option = "--store";
@@ -22,9 +23,9 @@ internal static class ToolStores
     // True when the text has a `:Store(...)` header; its handle type names follow in written order.
     internal static bool IsStore(string text, out string[] types)
     {
-        var syntax = GesDocumentReader.ReadStore(text);
-        types = syntax.TypeNames;
-        return syntax.IsStore;
+        var names = GesDocumentReader.ReadStoreTypes(text);
+        types = names ?? [];
+        return names is not null;
     }
 
     // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
@@ -66,7 +67,7 @@ internal static class ToolStores
         foreach (var (path, _) in files) roots.Add(new GesStoreRoot(path, Path.GetFileName(path)));
         try
         {
-            stores = host is null ? GesStore.Read(types, roots, new Files()) : host.ReadStores(types, roots, new Files());
+            stores = host is null ? GesStore.Read(types, roots, new Files(), limits: GesDocumentLimits.Stores) : host.ReadStores(types, roots, new Files());
         }
         catch (GesStoreException exception)
         {
@@ -91,7 +92,7 @@ internal static class ToolStores
     {
         try
         {
-            GesStore.ReadState(owner.Type, text, stores);
+            GesStore.ReadState(owner.Type, text, stores, GesDocumentLimits.Stores);
             return true;
         }
         catch (GesStoreException exception)

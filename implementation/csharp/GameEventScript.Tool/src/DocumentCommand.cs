@@ -183,12 +183,16 @@ types come from the schemas of --schema.
                         // A built-in schema needs no --schema (specs/Build.md#built-in-schemas).
                         var documentSchemas = schemas ?? ToolDocumentSchemas.Builtin;
                         var header = ToolDocumentSchemas.Header(source);
+                        // A state document may be as large as a store file, with or without its store in this check. Every other
+                        // document has the limits of GesDocument.Parse, so that a valid one reads in the application as well.
+                        var isState = header.Kind == GesDocumentSchemaSyntax.Type && (schemas?.IsState(header.Name) == true || host?.IsInternalState(header.Name) == true);
+                        var limits = isState ? GesDocumentLimits.Stores : GesDocumentLimits.Default;
                         if (header.Kind == GesDocumentSchemaSyntax.Type && states.Contains(header.Name)) deferred.Add((path, source, header.Name));
                         else if (documentSchemas.Checks(header))
                         {
-                            if (!documentSchemas.Check(path, source, header)) failed++;
+                            if (!documentSchemas.Check(path, source, header, limits)) failed++;
                         }
-                        else if (Read(path, source) is null) failed++;
+                        else if (Read(path, source, limits) is null) failed++;
                     }
                     catch (DecoderFallbackException exception)
                     {
@@ -326,9 +330,9 @@ types come from the schemas of --schema.
     }
 
     // Reads one document and reports its error as `path(line,column): error code: message`.
-    private static GesDocument? Read(string path, string text)
+    private static GesDocument? Read(string path, string text, GesDocumentLimits limits)
     {
-        var document = ToolDocuments.Read(text, out var error);
+        var document = ToolDocuments.Read(text, limits, out var error);
         if (error is { } found) Console.Error.WriteLine(ToolDocuments.Format(path, found));
         return document;
     }

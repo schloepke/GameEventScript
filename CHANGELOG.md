@@ -91,6 +91,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `LoadStores` takes documents of up to 16,777,216 characters and 1,048,576 items in both runtimes instead of 1,048,576 and 65,536.
   The largest ones take gigabytes of memory, so an application that loads texts it did not write should set the host's
   `StoreDocumentLimits` to `GesDocumentLimits.Default`, the limits of all other documents, which stay as they are.
+- `ges document check`, `store export` and the `documents` and `export` steps of `build` read store files, the files they import and
+  documents of the state of a declared handle type with the same larger limits in both CLIs, so they accept what a host with default
+  limits loads. Every other document keeps its limits in `document check`; `document format` and `:show` take all documents up to
+  the larger ones (specs/Documents.md#limits).
 - Transactions, change requests and commits of a host's own storage take less time in both runtimes, because a state is checked and
   normalized in one walk that keeps the parts the change leaves alone. A commit of a small entry takes about a fifth of the time in
   Swift and less than half in C#, both without allocating. For an entry of thousands of nested values the cost follows the change
@@ -117,6 +121,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   length: a state document read alone or imported by a store reports `document.limitExceeded` instead of `store.importKind`, and
   `ges document check` names the limit instead of asking for `--schema`. For a store file over the limit `ges document check --schema`
   reports the limit; it reported nothing.
+- `:show` of a valid store file no longer lists `document.invalidSchemaHeader` at its header in both CLIs. C#: with `--color` it
+  prints the color codes of an error line once.
+- `ges store export` names the entry whose state exceeds the limits of value JSON, with `message.resourceLimit`, in both CLIs; C# named
+  only a file, and Swift reported `cli.io`.
 - `PrintStores` of a host no longer returns a document that the same host cannot load, in both runtimes: one with too many characters or
   items, or a value nested more than 64 levels deep, is refused with `document.limitExceeded` as a `GesDocumentException` (Swift
   `GesDocumentError`). A file saved from it was unreadable at the next start. Inside a commit writer the error rejects

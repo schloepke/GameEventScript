@@ -56,7 +56,7 @@ internal sealed class BuildLocal
         var header = ToolDocumentSchemas.Header(text);
         if (header.Kind == GesDocumentSchemaSyntax.Type && header.Name == "GesBuild_Local")
         {
-            if (!ToolDocumentSchemas.Builtin.Check(display, text, header)) return null;
+            if (!ToolDocumentSchemas.Builtin.Check(display, text, header, GesDocumentLimits.Default)) return null;
         }
         else
         {

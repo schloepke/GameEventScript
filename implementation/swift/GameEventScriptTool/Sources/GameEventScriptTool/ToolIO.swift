@@ -71,6 +71,7 @@ final class ToolIO {
         case ToolError.io(let message): line("error cli.io: \(message)", toError: true)
         case ToolError.link(let value): diagnostic(value, fallback: "link")
         case ToolError.schema(let code, let message): line("schema: error \(code): \(message)", toError: true)
+        case ToolError.export(let code, let handle): line("error \(code): The entry \(handle) cannot be written as value JSON V1.", toError: true)
         default: line("error cli.io: \(failure.localizedDescription)", toError: true)
         }
     }
@@ -84,6 +85,8 @@ enum ToolError: Error {
     case link(GesDiagnostic)
     // A schema error the CLI finds itself, without a position, printed like a schema error.
     case schema(String, String)
+    // The message.* code of a store entry without value JSON, and its handle.
+    case export(String, String)
 }
 
 // Reads bounded chunks and accepts LF, CRLF and CR. Invalid UTF-8 is never repaired silently.

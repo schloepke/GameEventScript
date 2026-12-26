@@ -116,7 +116,7 @@ is replaced only after a successful read.
                 files.Add((path, types));
             }
             if (ToolStores.Read(files, storeTypes, schemas, null, out var stores) > 0 || stores is null) return 1;
-            var bytes = StrictUtf8.GetBytes(Export(stores));
+            var bytes = StrictUtf8.GetBytes(Export(stores, ref activePath));
             if (outputPath is null)
             {
                 using var stdout = Console.OpenStandardOutput();
@@ -135,7 +135,7 @@ is replaced only after a successful read.
         }
         catch (GesMessageFormatException exception)
         {
-            Console.Error.WriteLine($"{activePath}: error {exception.Code}: {exception.Message}");
+            Console.Error.WriteLine($"error {exception.Code}: The entry {activePath} cannot be written as value JSON V1.");
             return 1;
         }
         catch (DecoderFallbackException exception)
@@ -152,7 +152,8 @@ is replaced only after a successful read.
 
     // The store export of the stores (specs/Documents.md#store-exports): compact JSON with properties in code-point order,
     // the stores in code-point order of their type names and the entries in id order, followed by a line feed.
-    internal static string Export(IReadOnlyList<GesStore> stores)
+    // `activePath` names the entry being written, which an entry without value JSON reports.
+    private static string Export(IReadOnlyList<GesStore> stores, ref string? activePath)
     {
         var ordered = stores.OrderBy(store => store.Type.Name, GesText.ScalarComparer).ToList();
         var builder = new StringBuilder("{\"stores\":[");
@@ -164,6 +165,7 @@ is replaced only after a successful read.
             for (var index = 0; index < store.Entries.Count; index++)
             {
                 var entry = store.Entries[index];
+                activePath = entry.Handle.ToString();
                 if (index > 0) builder.Append(',');
                 builder.Append("{\"contentHash\":\"").Append(GesSchemaValues.ContentHash(store.Type, entry.Value).ToString());
                 builder.Append("\",\"handle\":").Append(ValueObject(GesValue.GesHandle(entry.Handle)));

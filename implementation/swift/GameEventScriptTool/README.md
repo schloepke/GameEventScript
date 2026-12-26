@@ -141,7 +141,10 @@ error about a [name in another entry](../../../specs/Schemas.md#names-in-another
 A document whose header names the state of a type read as a store is read after the stores as a
 [state document](../../../specs/Documents.md#state-documents), its references naming their entries, and `--param
 name=literal` binds the parameters of the schemas of `--schema` (Since: 0.7.0). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
-the C# commands documented in the C# CLI README.
+the C# commands documented in the C# CLI README. Store files, the files they import and documents of the state of a handle
+type that `--schema` or `--program` declares may be as large as a host with default limits loads them, every other document of
+`document check` as large as `GesDocument(parsing:)` reads; `document format` and `:show` take every document up to the larger
+limits (Since: Unreleased).
 
 A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
 checked against it without `--schema` (Since: 0.7.0), so `ges document check build.gesd` checks a build file;
@@ -167,7 +170,8 @@ same script.
 
 `store export` reads store files as `document check` does and writes their entries as one
 [store export](../../../specs/Documents.md#store-exports) (`--format json`, the default), the same bytes as
-`dotnet ges store export`; see the C# CLI README.
+`dotnet ges store export`; see the C# CLI README. Each state keeps the limits of value JSON, and an entry over them is reported
+by its handle.
 
 ### Handle types
 

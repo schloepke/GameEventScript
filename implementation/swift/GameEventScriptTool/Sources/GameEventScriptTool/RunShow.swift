@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptSyntax
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension Tool {
     private struct Mark {
@@ -13,12 +14,13 @@ extension Tool {
     }
 
     // `:show <file>` displays a GES source, GESA, GES document or GES schema file and marks its errors below the text, without
-    // loading it; a document whose header names a built-in schema is checked against it.
+    // loading it; a document whose header names a built-in schema is checked against it. It takes documents as large as
+    // a store file may be, whatever they are, since nothing here tells a state document from another one.
     func writeShow(_ path: String, color: Bool) throws {
         let text = try ToolFiles.source(path)
         let lower = path.lowercased()
         let language: GesSyntaxLanguage = lower.hasSuffix(".gesd") ? .gesd : lower.hasSuffix(".gess") ? .gess : lower.hasSuffix(".gesa") ? .gesa : .ges
-        let highlighter = try GesSyntaxHighlighter(language: language, maxInputLength: Int.max)
+        let highlighter = try RunHighlighting.whole(language)
         let result = highlighter.highlight(text)
         // Columns do not count a leading byte order mark.
         let lines = Self.lines(text.hasPrefix("\u{feff}") ? String(text.unicodeScalars.dropFirst()) : text)
@@ -30,10 +32,10 @@ extension Tool {
             marks.append(Mark(line: line, column: column, length: max(1, Self.scalarCount(units, diagnostic.start, diagnostic.length)), code: diagnostic.code, message: diagnostic.message))
         }
         // A document read without error can still fail to construct an explicit form, or break the built-in schema that its
-        // header names (specs/Build.md#built-in-schemas).
-        if language == .gesd && marks.isEmpty {
-            let checked = try ToolDocuments.checkBuiltin(text)
-            if let failure = try checked ?? ToolDocuments.read(text).1 {
+        // header names (specs/Build.md#built-in-schemas). A store file is no document that could be read alone.
+        if language == .gesd && marks.isEmpty && ToolStores.storeTypes(text) == nil {
+            let checked = try ToolDocuments.checkBuiltin(text, .stores)
+            if let failure = try checked ?? ToolDocuments.read(text, .stores).1 {
                 marks.append(Mark(line: failure.line, column: failure.column, length: Self.formLength(lines, failure.line, failure.column), code: failure.code, message: failure.message))
             }
         }

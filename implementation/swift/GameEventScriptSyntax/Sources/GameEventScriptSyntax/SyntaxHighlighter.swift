@@ -7,6 +7,9 @@ public final class GesSyntaxHighlighter: Sendable {
     public let language: GesSyntaxLanguage
     /// Maximum UTF-16 input length per call; larger inputs return an incomplete result.
     public let maxInputLength: Int
+    // The limits a GES document is read with; above them its diagnostic is document.limitExceeded.
+    private let maxDocumentScalars: Int
+    private let maxDocumentItems: Int
 
     /// Creates a highlighter for one language.
     /// - Throws: `invalidInputLimit` if the bound is not positive.
@@ -14,6 +17,18 @@ public final class GesSyntaxHighlighter: Sendable {
         guard maxInputLength > 0 else { throw GesHighlightingError.invalidInputLimit }
         self.language = language
         self.maxInputLength = maxInputLength
+        maxDocumentScalars = GesDocumentReader.maximumInputScalars
+        maxDocumentItems = GesDocumentReader.maximumItems
+    }
+
+    /// Creates a highlighter that reads GES documents with other limits, as the CLI shows documents with those of stores.
+    /// - Throws: `invalidInputLimit` if the length bound is not positive.
+    @_spi(Syntax) public init(language: GesSyntaxLanguage, maxInputLength: Int, maxDocumentScalars: Int, maxDocumentItems: Int) throws {
+        guard maxInputLength > 0 else { throw GesHighlightingError.invalidInputLimit }
+        self.language = language
+        self.maxInputLength = maxInputLength
+        self.maxDocumentScalars = maxDocumentScalars
+        self.maxDocumentItems = maxDocumentItems
     }
 
     /// Highlights a complete document, preserving CR, LF, CRLF and all UTF-16 offsets. Invalid source remains
@@ -29,7 +44,7 @@ public final class GesSyntaxHighlighter: Sendable {
             return spans.finish(diagnostics)
         }
         if language == .gesd {
-            let diagnostics = GesDocumentHighlighting.highlight(text, &spans)
+            let diagnostics = GesDocumentHighlighting.highlight(text, &spans, maximumInputScalars: maxDocumentScalars, maximumItems: maxDocumentItems)
             return spans.finish(diagnostics)
         }
         if language == .gess {

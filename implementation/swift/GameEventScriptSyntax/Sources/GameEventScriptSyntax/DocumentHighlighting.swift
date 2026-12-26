@@ -11,11 +11,11 @@ enum GesDocumentHighlighting {
         case handlerSetForm
     }
 
-    static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
+    static func highlight(_ text: String, _ spans: inout GesSpanBuilder, maximumInputScalars: Int, maximumItems: Int) -> [GesSpanBuilder.Diagnostic] {
         let bytes = spans.bytes
-        let store = GesDocumentReader.readStore(text)
+        let store = GesDocumentReader.readStore(text, maximumInputScalars: maximumInputScalars, maximumItems: maximumItems)
         let isStore = store.isStore
-        let document = isStore ? nil : documentSyntax(text)
+        let document = isStore ? nil : documentSyntax(text, maximumInputScalars, maximumItems)
         let heads = Set(document?.blockHeads ?? store.blockHeads)
         var contexts: [Context] = []
         // Whether a module name follows, until its `{`.
@@ -133,10 +133,9 @@ enum GesDocumentHighlighting {
 
     // A document that is no store file, read with bare names and blocks when it names a schema: like a store file, it may
     // hold bare names and blocks, which only the schema check judges.
-    private static func documentSyntax(_ text: String) -> GesDocumentSyntax {
-        let plain = GesDocumentReader.read(text, references: true)
-        if plain.schema == .none { return plain }
-        return GesDocumentReader.read(text, references: true, names: true)
+    private static func documentSyntax(_ text: String, _ maximumInputScalars: Int, _ maximumItems: Int) -> GesDocumentSyntax {
+        let names = GesDocumentReader.readHeader(text) != .none
+        return GesDocumentReader.read(text, references: true, names: names, maximumInputScalars: maximumInputScalars, maximumItems: maximumItems)
     }
 
     // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`

@@ -373,6 +373,9 @@ a text you did not write, such as the save file of a player: `host.StoreDocument
 any other document may have. Reads without a host, `GesStore.Read`, start with those and take `limits` as an argument. The
 [specification](../../specs/HostRuntime.md#store-document-limits) has the exact numbers and rules.
 
+`ges document check`, `ges store export` and the build steps read store files and the state documents of their types with the
+limits a host starts with, so what they accept such a host can load. A host with higher limits can save files the CLIs refuse.
+
 Both CLIs check a store document against the internal types of a Program:
 
 ```sh

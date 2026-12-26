@@ -59,7 +59,8 @@ extension GameEventScriptHost {
 
     /// Reads store files as `ges document check --program` does: an internal type of a loaded Program is built by its
     /// record constructor, as ``loadStores(_:types:)`` builds it, and every other type as
-    /// ``GesStore/read(_:roots:files:dependencies:limits:)`` reads it. The host's state stays unchanged.
+    /// ``GesStore/read(_:roots:files:dependencies:limits:)`` reads it,
+    /// each file with the host's ``storeDocumentLimits``. The host's state stays unchanged.
     /// - Throws: As ``GesStore/read(_:roots:files:dependencies:limits:)``.
     @_spi(Tool)
     public func readStores(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles) throws -> [GesStore] {
@@ -67,7 +68,7 @@ extension GameEventScriptHost {
         for type in types where type.isInternal {
             if let constructor = stateConstructor(type) { constructors[type.name] = constructor }
         }
-        return try GesStore.read(types, roots: roots, files: files, limits: .default, states: constructors.isEmpty ? nil : InternalStates(self, constructors))
+        return try GesStore.read(types, roots: roots, files: files, limits: storeDocumentLimits, states: constructors.isEmpty ? nil : InternalStates(self, constructors))
     }
 
     /// The internal handle type that a loaded Program declares under the name, or nil.
@@ -75,6 +76,12 @@ extension GameEventScriptHost {
     public func internalHandleType(_ name: String) -> GesHandleType? {
         guard let type = handleResolvers[name]?.type, type.isInternal else { return nil }
         return type
+    }
+
+    /// Whether the name is the state of an internal handle type that a loaded Program declares.
+    @_spi(Tool)
+    public func isInternalState(_ name: String) -> Bool {
+        handleResolvers.values.contains { $0.type.isInternal && GesText.scalarEqual($0.type.stateName, name) }
     }
 
     // The requested names, or the types of the header the host knows; a header that cannot be read yields none, so that

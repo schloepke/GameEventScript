@@ -57,6 +57,23 @@
         return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic, hasNames: reader.hasNames, blockHeads: reader.blockHeads)
     }
 
+    /// The schema header alone, which a text of any length has and which decides how the rest is read; `.none` for a text without
+    /// a readable one.
+    @_spi(Syntax) public static func readHeader(_ text: String) -> GesDocumentSchemaSyntax {
+        var reader = Self(Array(text.utf8), references: false)
+        return reader.documentHeader().schema
+    }
+
+    /// The type names of a store file's header, or nil for a text that is no store file, whatever its length.
+    @_spi(Syntax) public static func readStoreTypes(_ text: String) -> [String]? {
+        var reader = Self(Array(text.utf8), references: true)
+        reader.skipStart()
+        guard reader.isStoreHeader() else { return nil }
+        var typeNames: [String] = []
+        _ = reader.storeHeader(&typeNames)
+        return typeNames
+    }
+
     // A text has no more scalars than bytes, so only a longer one is counted.
     private static func isTooLong(_ bytes: [UInt8], _ text: String, _ maximum: Int) -> Bool { bytes.count > maximum && text.unicodeScalars.count > maximum }
 
@@ -83,8 +100,7 @@
     }
 
     private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String], _ text: String, _ maximumInputScalars: Int) -> (isStore: Bool, headerOffset: Int) {
-        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { position = 3 }
-        whitespace()
+        skipStart()
         let headerOffset = position
         guard isStoreHeader() else { return (false, headerOffset) }
         let readable = storeHeader(&typeNames)
@@ -346,17 +362,29 @@
         return (end, true, Array(String(decoding: bytes[(start + 1)..<nameEnd], as: UTF8.self).unicodeScalars), false, pin)
     }
 
-    private mutating func document() -> (GesDocumentNode?, GesDocumentSchemaSyntax) {
+    // The header, if any, up to the first entry; not readable after a failure.
+    private mutating func documentHeader() -> (readable: Bool, schema: GesDocumentSchemaSyntax) {
+        skipStart()
+        guard isSchemaHeader() else { return (true, .none) }
+        guard let schema = schemaHeader() else { return (false, .none) }
+        spacesAndComments()
+        if position < bytes.count && !atLineBreak {
+            fail(Code.unexpectedToken, position)
+            return (false, schema)
+        }
+        whitespace()
+        return (true, schema)
+    }
+
+    // A leading byte order mark and what may precede the first item.
+    private mutating func skipStart() {
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { position = 3 }
         whitespace()
-        var schema = GesDocumentSchemaSyntax.none
-        if isSchemaHeader() {
-            guard let header = schemaHeader() else { return (nil, .none) }
-            schema = header
-            spacesAndComments()
-            if position < bytes.count && !atLineBreak { return (fail(Code.unexpectedToken, position), schema) }
-            whitespace()
-        }
+    }
+
+    private mutating func document() -> (GesDocumentNode?, GesDocumentSchemaSyntax) {
+        let (readable, schema) = documentHeader()
+        guard readable else { return (nil, schema) }
         var record = false
         if case .type = schema { record = true }
         var keys: [String] = []

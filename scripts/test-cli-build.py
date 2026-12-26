@@ -472,6 +472,23 @@ steps: [
 ]
 """,
 }
+# A store file, a state document it imports and an ordinary document just above the limits of other documents.
+LONG = " " * 1_048_576
+LONG_STORE = ":Store(@Item)\na: [n: 1]\nb: import 'state.gesd'\n"
+LONG_FILES = {
+    "items.gess": "schema :Item as { n: :Number }\nhandle @Item of :Item with id :Text max 8\nschema :Note as { n: :Number }\n",
+    "store.gesd": LONG_STORE + LONG,
+    "state.gesd": ":Schema(:Item)\nn: 2\n" + LONG,
+    "note.gesd": ":Schema(:Note)\nn: 3\n" + LONG,
+    "build.gesd": """:Schema(:GesBuild)
+sets: [set #items, files: ['items.gess']]
+steps: [
+  documents #stores, set: items, files: ['store.gesd', 'state.gesd']
+  export #json, set: items, files: ['store.gesd'], output: 'items.json'
+  documents #notes, set: items, files: ['note.gesd']
+]
+""",
+}
 # A route whose view needs a slot filled fails the rule of its projection.
 NAMES_ROUTE_ERROR = """ui/routes.gesd(3,14): error document.invalidEntry: Invalid GES document (document.invalidEntry) at line 3, column 14, \
 field 'view': @View:card is no :Page.
@@ -606,6 +623,20 @@ Built all steps: 2 steps done (T).
         (["--keep-going"], 1, "Build build.gesd, all steps: 2 steps.\n", NAMES_ROUTE_ERROR + "documents views: failed.\n" + NAMES_ROUTE_ERROR + """export json: failed.
 build.gesd: error build.stepFailed: Build failed: 2 steps failed (documents views, export json).
 """),
+    ]),
+    ("long", LONG_FILES, ".", [
+        (["--keep-going"], 1, """Build build.gesd, all steps: 3 steps.
+documents stores: 2 documents checked.
+export json: items.json written.
+""", """note.gesd(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (1048576).
+documents notes: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (documents notes).
+"""),
+        (["stores", "json"], 0, """Build build.gesd, step stores, step json: 2 steps.
+documents stores: up to date.
+export json: up to date.
+Built step stores, step json: 0 steps done, 2 up to date (T).
+""", ""),
     ]),
     ("outside", GAME, "..", [
         (["game/build.gesd", "--plan", "clientWire"], 0,

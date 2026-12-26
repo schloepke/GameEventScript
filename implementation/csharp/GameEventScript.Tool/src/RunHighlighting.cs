@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using GameEventScript.Api;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
@@ -10,8 +11,14 @@ internal static class RunHighlighting
 {
     private static readonly GesSyntaxHighlighter Source = new();
     private static readonly GesSyntaxHighlighter Assembly = new(GesSyntaxLanguage.Gesa);
-    // Documents are formatted or shown whole, so their highlighting has no input limit.
-    private static readonly GesSyntaxHighlighter Document = new(GesSyntaxLanguage.Gesd, int.MaxValue);
+    private static readonly GesSyntaxHighlighter Document = Whole(GesSyntaxLanguage.Gesd);
+
+    // Files are formatted or shown whole, so their highlighting has no input limit and reads documents with the limits of stores.
+    internal static GesSyntaxHighlighter Whole(GesSyntaxLanguage language) => new(language, int.MaxValue)
+    {
+        MaxDocumentScalars = GesDocumentLimits.Stores.MaxInputScalars,
+        MaxDocumentItems = GesDocumentLimits.Stores.MaxItems
+    };
 
     internal static string Paint(string text, int color) => $"\u001b[{color}m{text}\u001b[0m";
     internal static string Render(string text) => GesAnsiRenderer.Render(text, Source.Highlight(text).Spans);

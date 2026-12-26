@@ -176,7 +176,7 @@ extension Tool {
     // Checks the build file against the built-in schema and reports the first error as `document check` does.
     private func checkBuildDocument(_ display: String, _ text: String) throws -> Bool {
         if case .type(let name) = ToolDocumentSchemas.header(text), BuildGlob.same(name, "GesBuild") {
-            return try ToolDocumentSchemas.builtin().check(display, text, .type(name), io)
+            return try ToolDocumentSchemas.builtin().check(display, text, .type(name), .default, io)
         }
         do {
             _ = try Build.GesBuild(document: text)

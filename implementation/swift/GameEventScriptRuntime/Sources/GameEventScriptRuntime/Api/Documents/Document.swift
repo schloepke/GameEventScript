@@ -41,7 +41,14 @@ public struct GesDocument: Hashable {
     /// code and the line and column of the first error when the text is not a valid document or exceeds a literal
     /// parsing limit.
     public init(parsing text: String) throws {
-        (value, schema) = try GesDocumentReading.read(text)
+        try self.init(parsing: text, limits: .default)
+    }
+
+    /// Reads GES document text like `init(parsing:)`, with limits of its own, as the CLI does where a document may be larger
+    /// than an application's `init(parsing:)` takes.
+    @_spi(Tool)
+    public init(parsing text: String, limits: GesDocumentLimits) throws {
+        try self.init(reading: GesDocumentReader.read(text, maximumInputScalars: limits.scalars, maximumItems: limits.items))
     }
 
     private init(reading syntax: GesDocumentSyntax) throws { (value, schema) = try GesDocumentReading.read(syntax) }
@@ -50,11 +57,12 @@ public struct GesDocument: Hashable {
     /// - Parameters:
     ///   - text: The document text.
     ///   - format: The layout options.
+    ///   - limits: The limits of the text read.
     /// - Returns: LF-terminated document text that `init(parsing:)` reads back to an equal document.
     /// - Throws: `GesDocumentError` like `init(parsing:)`.
     @_spi(Tool)
-    public static func format(_ text: String, format: GesDocumentFormat = .init()) throws -> String {
-        let syntax = GesDocumentReader.read(text)
+    public static func format(_ text: String, format: GesDocumentFormat = .init(), limits: GesDocumentLimits) throws -> String {
+        let syntax = GesDocumentReader.read(text, maximumInputScalars: limits.scalars, maximumItems: limits.items)
         return GesDocumentFormatter.print(try GesDocument(reading: syntax), format, root: syntax.root)
     }
 

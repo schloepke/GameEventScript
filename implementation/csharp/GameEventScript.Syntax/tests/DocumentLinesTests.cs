@@ -82,6 +82,34 @@ public sealed class DocumentLinesTests
         Assert.IsNull(GesDocumentReader.ReadStore(":Store(@A)" + filler[11..]).Diagnostic);
     }
 
+    // The header alone, of a text of any length, and the limits of a highlighter: the public one keeps those of every document.
+    [TestMethod]
+    public void TheHeaderAndTheHighlighterOfALongText()
+    {
+        var filler = new string(' ', GesDocumentReader.MaximumInputScalars + 1);
+        foreach (var (text, kind, name) in new[]
+        {
+            (":Schema(:Item)\nn: 1", GesDocumentSchemaSyntax.Type, "Item"), ("\uFEFF// c\n:Schema('a.gess')", GesDocumentSchemaSyntax.File, "a.gess"),
+            ("n: 1", GesDocumentSchemaSyntax.None, ""), (":Schema(:List)", GesDocumentSchemaSyntax.None, ""), (":Store(@Item)", GesDocumentSchemaSyntax.None, "")
+        })
+        {
+            Assert.AreEqual((kind, name), GesDocumentReader.ReadHeader(text + filler), text);
+            var read = GesDocumentReader.Read(text);
+            Assert.AreEqual((read.Schema, read.SchemaName), GesDocumentReader.ReadHeader(text), text);
+        }
+
+        Assert.IsNull(GesDocumentReader.ReadStoreTypes("a: 1" + filler));
+        CollectionAssert.AreEqual(new[] { "B", "A" }, GesDocumentReader.ReadStoreTypes("// c\n:Store(@B, @A)\n1: [:]" + filler));
+
+        foreach (var text in new[] { "n: 1" + filler, ":Store(@Item)\na: [n: 1]" + filler })
+        {
+            var refused = new GesSyntaxHighlighter(GesSyntaxLanguage.Gesd, int.MaxValue).Highlight(text);
+            Assert.AreEqual(GesDocumentDiagnostic.LimitExceeded, refused.Diagnostics.Single().Code);
+            var shown = new GesSyntaxHighlighter(GesSyntaxLanguage.Gesd, int.MaxValue) { MaxDocumentScalars = text.Length }.Highlight(text);
+            Assert.IsEmpty(shown.Diagnostics);
+        }
+    }
+
     // A name that repeats is found in short and in long lists of labels.
     [TestMethod]
     public void RepeatedNamesOfLongListsAreFound()

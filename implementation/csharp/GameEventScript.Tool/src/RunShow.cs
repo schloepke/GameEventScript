@@ -8,7 +8,8 @@ using GameEventScript.Syntax;
 namespace GameEventScript.Tool;
 
 // `:show <file>` displays a GES source, GESA or GES document file and marks its errors below the text, without loading it;
-// a document whose header names a built-in schema is checked against it.
+// a document whose header names a built-in schema is checked against it. It takes documents as large as a store file may be, whatever
+// they are, since nothing here tells a state document from another one.
 internal static class RunShow
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -21,7 +22,7 @@ internal static class RunShow
         var language = path.EndsWith(".gesd", StringComparison.OrdinalIgnoreCase) ? GesSyntaxLanguage.Gesd
             : path.EndsWith(".gess", StringComparison.OrdinalIgnoreCase) ? GesSyntaxLanguage.Gess
             : path.EndsWith(".gesa", StringComparison.OrdinalIgnoreCase) ? GesSyntaxLanguage.Gesa : GesSyntaxLanguage.Ges;
-        var highlighter = new GesSyntaxHighlighter(language, int.MaxValue);
+        var highlighter = RunHighlighting.Whole(language);
         var result = highlighter.Highlight(text);
         // Columns do not count a leading byte order mark.
         var lines = (text.Length > 0 && text[0] == '\uFEFF' ? text.Substring(1) : text).Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
@@ -32,15 +33,15 @@ internal static class RunShow
             marks.Add(new Mark(line, column, Math.Max(1, ScalarCount(text, diagnostic.Start, diagnostic.Length)), diagnostic.Code, diagnostic.Message));
         }
         // A document read without error can still fail to construct an explicit form, or break the built-in schema that its
-        // header names (specs/Build.md#built-in-schemas).
-        if (language == GesSyntaxLanguage.Gesd && marks.Count == 0)
+        // header names (specs/Build.md#built-in-schemas). A store file is no document that could be read alone.
+        if (language == GesSyntaxLanguage.Gesd && marks.Count == 0 && !ToolStores.IsStore(text, out _))
         {
             var schema = ToolDocumentSchemas.Header(text);
             if (schema.Kind == GesDocumentSchemaSyntax.Type && ToolBuiltinSchemas.Find(schema.Name) is { } provider)
             {
                 try
                 {
-                    provider.Set.CheckDocument(text);
+                    provider.Set.CheckDocument(text, null, GesDocumentLimits.Stores);
                 }
                 catch (GesSchemaException exception)
                 {
@@ -50,7 +51,7 @@ internal static class RunShow
             }
             else
             {
-                ToolDocuments.Read(text, out var error);
+                ToolDocuments.Read(text, GesDocumentLimits.Stores, out var error);
                 if (error is { } found) marks.Add(new Mark(found.Line, found.Column, FormLength(lines, found.Line, found.Column), found.Code, found.Message));
             }
         }
@@ -66,7 +67,8 @@ internal static class RunShow
         foreach (var mark in marks)
         {
             var report = $"{path}({mark.Line},{mark.Column}): error {mark.Code}: {mark.Message}";
-            Console.Error.WriteLine(color ? RunHighlighting.Paint(report, 31) : report);
+            // Write, not WriteLine, which would color the line of an error once more.
+            Console.Error.Write((color ? RunHighlighting.Paint(report, 31) : report) + Environment.NewLine);
             var source = mark.Line <= lines.Length ? lines[mark.Line - 1] : "";
             Console.Error.WriteLine("  " + ToolTextDisplay.ExpandTabs(source));
             // A range that continues on later lines is marked to the end of its first line, in display columns.

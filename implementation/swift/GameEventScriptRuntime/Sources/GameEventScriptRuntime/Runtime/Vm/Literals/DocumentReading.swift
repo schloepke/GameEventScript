@@ -10,11 +10,8 @@ struct GesDocumentReading {
     // (specs/Documents.md#type-directed-names).
     private var names: [Int: GesDocumentNode] = [:]
 
-    /// Throws GesDocumentError for invalid text or an exceeded literal parsing limit.
-    static func read(_ text: String) throws -> (GesValue, GesDocumentSchema?) { try read(GesDocumentReader.read(text)) }
-
-    /// Builds the value of a document whose text the Syntax reader has already read; throws as `read(_:)`. A bare name has
-    /// the value `names` gives it at its offset, the one a schema check gave it, and is Nothing without one.
+    /// Builds the value of a document that the Syntax reader has read; throws GesDocumentError for invalid text or an exceeded
+    /// limit. A bare name has the value `names` gives it at its offset, the one a schema check gave it, and is Nothing without one.
     static func read(_ syntax: GesDocumentSyntax, names: [Int: GesDocumentNode] = [:]) throws -> (GesValue, GesDocumentSchema?) {
         if let diagnostic = syntax.diagnostic {
             throw error(syntax, diagnostic.code, diagnostic.start, limitName: diagnostic.limitName, limit: diagnostic.limitName == nil ? nil : diagnostic.limitValue)

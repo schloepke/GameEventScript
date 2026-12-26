@@ -15,9 +15,9 @@ enum ToolDocuments {
     }
 
     // The document, or nil with the error of reading it; other errors propagate.
-    static func read(_ text: String) throws -> (GesDocument?, Failure?) {
+    static func read(_ text: String, _ limits: GesDocumentLimits) throws -> (GesDocument?, Failure?) {
         do {
-            return (try GesDocument(parsing: text), nil)
+            return (try GesDocument(parsing: text, limits: limits), nil)
         } catch let error as GesDocumentError {
             return (nil, failure(error))
         }
@@ -27,7 +27,7 @@ enum ToolDocuments {
     // other errors propagate.
     static func formatText(_ text: String) throws -> (String?, Failure?) {
         do {
-            return (try GesDocument.format(text, format: GesDocumentFormat()), nil)
+            return (try GesDocument.format(text, format: GesDocumentFormat(), limits: .stores), nil)
         } catch let error as GesDocumentError {
             return (nil, failure(error))
         }
@@ -35,10 +35,10 @@ enum ToolDocuments {
 
     // Checks a document whose header names a built-in schema against it (specs/Build.md#built-in-schemas): nil when the
     // header names none, so the document is only read, else the first error or none.
-    static func checkBuiltin(_ text: String) throws -> Failure?? {
+    static func checkBuiltin(_ text: String, _ limits: GesDocumentLimits) throws -> Failure?? {
         guard case .type(let name) = ToolDocumentSchemas.header(text), let provider = try ToolBuiltinSchemas.find(name) else { return nil }
         do {
-            try provider.set.checkDocument(text)
+            try provider.set.checkDocument(text, parameters: nil, limits: limits)
             return .some(nil)
         } catch let error as GesSchemaError {
             return Failure(line: max(1, error.line), column: max(1, error.column), code: error.code, message: error.message)
@@ -167,11 +167,15 @@ extension Tool {
                 // A built-in schema needs no --schema (specs/Build.md#built-in-schemas).
                 let documentSchemas = try schemas ?? ToolDocumentSchemas.builtin()
                 let header = ToolDocumentSchemas.header(text)
+                // A state document may be as large as a store file, with or without its store in this check. Every other
+                // document has the limits of `GesDocument(parsing:)`, so that a valid one reads in the application as well.
+                var limits = GesDocumentLimits.default
+                if case .type(let name) = header, schemas?.isState(name) == true || host?.isInternalState(name) == true { limits = .stores }
                 if case .type(let name) = header, states.contains(name) {
                     deferred.append((path, text, name))
                 } else if let header, try documentSchemas.checks(header) {
-                    if !documentSchemas.check(path, text, header, io) { failed += 1 }
-                } else if try readDocument(path, text) == nil {
+                    if !documentSchemas.check(path, text, header, limits, io) { failed += 1 }
+                } else if try readDocument(path, text, limits) == nil {
                     failed += 1
                 }
             }
@@ -233,8 +237,8 @@ extension Tool {
     }
 
     // Reads one document and reports its error as `path(line,column): error code: message`.
-    private func readDocument(_ path: String, _ text: String) throws -> GesDocument? {
-        let (document, failure) = try ToolDocuments.read(text)
+    private func readDocument(_ path: String, _ text: String, _ limits: GesDocumentLimits) throws -> GesDocument? {
+        let (document, failure) = try ToolDocuments.read(text, limits)
         if let failure { io.line(ToolDocuments.format(path, failure), toError: true) }
         return document
     }
@@ -310,9 +314,12 @@ final class ToolDocumentSchemas {
     // The handle type of the set with this name, or nil.
     func handleType(_ name: String) -> GesHandleType? { set?.handleTypes.first { $0.name.utf8.elementsEqual(name.utf8) } }
 
+    // Whether the name is the state of a handle type the set declares.
+    func isState(_ name: String) -> Bool { handleTypes.contains { scalarEqual($0.stateName, name) } }
+
     // The schema header of a document: the schema or file it names; nil for a document without one.
     static func header(_ text: String) -> GesDocumentSchemaSyntax? {
-        let header = GesDocumentReader.read(text, references: true).schema
+        let header = GesDocumentReader.readHeader(text)
         return header == .none ? nil : header
     }
 
@@ -328,9 +335,9 @@ final class ToolDocumentSchemas {
 
     // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
     // document without a header has nothing to check against.
-    func check(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ io: ToolIO) -> Bool {
+    func check(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ limits: GesDocumentLimits, _ io: ToolIO) -> Bool {
         run(path, header, io) { set in
-            try set.checkDocument(text, parameters: set === self.set || fileSets.values.contains { $0 === set } ? parameters : nil)
+            try set.checkDocument(text, parameters: set === self.set || fileSets.values.contains { $0 === set } ? parameters : nil, limits: limits)
             return ""
         } != nil
     }
@@ -338,7 +345,7 @@ final class ToolDocumentSchemas {
     // Prints a document with a schema header in the recommended layout, its bare names written bare again, or reports the
     // first error of its check and returns nil.
     func format(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ format: GesDocumentFormat, _ io: ToolIO) -> String? {
-        run(path, header, io) { set in try set.formatDocument(text, format: format) }
+        run(path, header, io) { set in try set.formatDocument(text, format: format, limits: .stores) }
     }
 
     // Runs an action on the set the header names and reports its schema error; nil when it fails.

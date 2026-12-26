@@ -34,7 +34,7 @@ final class BuildLocal {
             return nil
         }
         if case .type(let name) = ToolDocumentSchemas.header(text), BuildGlob.same(name, "GesBuild_Local") {
-            guard try ToolDocumentSchemas.builtin().check(display, text, .type(name), io) else { return nil }
+            guard try ToolDocumentSchemas.builtin().check(display, text, .type(name), .default, io) else { return nil }
         } else {
             do {
                 _ = try Build.GesBuild_Local(document: text)

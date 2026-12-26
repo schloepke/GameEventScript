@@ -13,9 +13,6 @@ namespace GameEventScript.Runtime;
 // Builds the value of a document that the Syntax reader has read; explicit forms construct here.
 internal static class GesDocumentReading
 {
-    /// <exception cref="GesDocumentException">The text is not a valid document or exceeds a literal parsing limit.</exception>
-    internal static GesValue Read(string text, out GesDocumentSchema? schema) => Read(GesDocumentReader.Read(text), out schema);
-
     /// <summary>Builds the value of a document that the Syntax reader has already read.</summary>
     /// <exception cref="GesDocumentException">The text is not a valid document or exceeds a literal parsing limit.</exception>
     internal static GesValue Read(GesDocumentSyntax syntax, out GesDocumentSchema? schema)

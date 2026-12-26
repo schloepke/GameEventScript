@@ -66,6 +66,27 @@ final class DocumentLinesTests: XCTestCase {
         XCTAssertNil(GesDocumentReader.readStore(":Store(@A)" + filler.dropFirst(11)).diagnostic)
     }
 
+    // The header alone, of a text of any length, and the limits of a highlighter: the public one keeps those of every document.
+    func testTheHeaderAndTheHighlighterOfALongText() throws {
+        let filler = String(repeating: " ", count: 1_048_577)
+        let headers: [(String, GesDocumentSchemaSyntax)] = [
+            (":Schema(:Item)\nn: 1", .type("Item")), ("\u{FEFF}// c\n:Schema('a.gess')", .file("a.gess")), ("n: 1", .none), (":Schema(:List)", .none), (":Store(@Item)", .none),
+        ]
+        for (text, schema) in headers {
+            XCTAssertEqual(GesDocumentReader.readHeader(text + filler), schema, text)
+            XCTAssertEqual(GesDocumentReader.read(text).schema, schema, text)
+        }
+
+        XCTAssertNil(GesDocumentReader.readStoreTypes("a: 1" + filler))
+        XCTAssertEqual(GesDocumentReader.readStoreTypes("// c\n:Store(@B, @A)\n1: [:]" + filler), ["B", "A"])
+
+        for text in ["n: 1" + filler, ":Store(@Item)\na: [n: 1]" + filler] {
+            XCTAssertEqual(try GesSyntaxHighlighter(language: .gesd, maxInputLength: .max).highlight(text).diagnostics.map(\.code), [GesDocumentDiagnostic.limitExceeded])
+            let shown = try GesSyntaxHighlighter(language: .gesd, maxInputLength: .max, maxDocumentScalars: text.utf8.count, maxDocumentItems: 10).highlight(text)
+            XCTAssertTrue(shown.diagnostics.isEmpty)
+        }
+    }
+
     private static let limit = GesDocumentDiagnostic(GesDocumentDiagnostic.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576)
 
     // A name that repeats is found in short and in long lists of labels.

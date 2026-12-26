@@ -1162,7 +1162,7 @@ document may have, counted as [document limits](Documents.md#limits) are. They h
 
 | Limits (`GesDocumentLimits`) | Input scalars | Items | Apply by default to |
 | --- | --- | --- | --- |
-| `Stores` (Swift `stores`) | 16,777,216 | 1,048,576 | [`LoadStores`](#loading-stores), [`PrintStores`](#printing-stores) and the `PrintStores` of a [commit writer](#commit-writer) |
+| `Stores` (Swift `stores`) | 16,777,216 | 1,048,576 | [`LoadStores`](#loading-stores), [`PrintStores`](#printing-stores), the `PrintStores` of a [commit writer](#commit-writer) and the store files and state documents [the CLIs read](Documents.md#limits) |
 | `Default` (Swift `default`) | 1,048,576 | 65,536 | every other document, [stores read](Documents.md#reading-a-store) without a host included |
 
 A value of 0 or less is no limit. The builder sets the limits with `WithStoreDocumentLimits(limits)` (Swift

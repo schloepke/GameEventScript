@@ -398,7 +398,18 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// - Throws: `GesSchemaError` with a `document.*` code and its position, or a `schema.*` code when no schema is
     ///   determined.
     public func checkDocument(_ text: String, parameters: GesSchemaParameters? = nil) throws {
-        let syntax = try Self.readDocument(text)
+        try checkDocument(text, parameters: parameters, limits: .default)
+    }
+
+    /// Checks a document like ``checkDocument(_:parameters:)``, read with limits of its own.
+    /// - Parameters:
+    ///   - text: The document text.
+    ///   - parameters: Parameter values; a bound whose parameter has no value is not checked.
+    ///   - limits: The limits of the text.
+    /// - Throws: The errors of ``checkDocument(_:parameters:)``.
+    @_spi(Tool)
+    public func checkDocument(_ text: String, parameters: GesSchemaParameters?, limits: GesDocumentLimits) throws {
+        let syntax = try Self.readDocument(text, limits)
         let schema: GesResolvedDeclaration
         switch syntax.schema {
         case .type(let name): schema = try typeDeclaration(name)
@@ -413,11 +424,12 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// - Parameters:
     ///   - text: The document text.
     ///   - format: The layout options.
+    ///   - limits: The limits of the text read.
     /// - Returns: The document text in the recommended layout.
     /// - Throws: The errors of ``checkDocument(_:parameters:)``.
     @_spi(Tool)
-    public func formatDocument(_ text: String, format: GesDocumentFormat) throws -> String {
-        let syntax = try Self.readDocument(text)
+    public func formatDocument(_ text: String, format: GesDocumentFormat, limits: GesDocumentLimits) throws -> String {
+        let syntax = try Self.readDocument(text, limits)
         let schema: GesResolvedDeclaration
         let typeHeader: Bool
         let schemaName: String
@@ -432,9 +444,9 @@ public final class GesSchemaSet: @unchecked Sendable {
         return GesDocumentFormatter.printChecked(typeHeader: typeHeader, schemaName, value, schema, names, syntax.root!, format)
     }
 
-    static func readDocument(_ text: String) throws -> GesDocumentSyntax {
+    static func readDocument(_ text: String, _ limits: GesDocumentLimits) throws -> GesDocumentSyntax {
         // A schema check reads bare names (specs/Documents.md#type-directed-names).
-        let syntax = GesDocumentReader.read(text, names: true)
+        let syntax = GesDocumentReader.read(text, names: true, maximumInputScalars: limits.scalars, maximumItems: limits.items)
         do {
             // Reads the values too, so that a form that constructs nothing is an error here as well.
             _ = try GesDocumentReading.read(syntax)

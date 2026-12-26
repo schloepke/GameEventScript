@@ -40,12 +40,16 @@ public sealed partial class GameEventScriptHost
     {
         var names = PrintedNames(types, staged: false);
         RequireStoreAccess("print stores");
-        return PrintNamedStores(names, format, staged: false);
+        var limits = StoreDocumentLimits;
+        return WriteNamedStores(names, format, staged: false, utf8: false).Finish(limits);
     }
 
     // Prints the host's own storage as the running transaction will leave it, for its commit writer.
     internal string PrintCommitStores(IReadOnlyList<string>? types, GesDocumentFormat? format)
-        => PrintNamedStores(PrintedNames(types, staged: true), format, staged: true);
+        => WriteNamedStores(PrintedNames(types, staged: true), format, staged: true, utf8: false).Finish(StoreDocumentLimits);
+
+    internal byte[] PrintCommitStoresUtf8(IReadOnlyList<string>? types, GesDocumentFormat? format)
+        => WriteNamedStores(PrintedNames(types, staged: true), format, staged: true, utf8: true).FinishUtf8(StoreDocumentLimits);
 
     // The printed type names in section order: the given ones, or those of the host's own storage in code-point order; staged
     // counts the parked conflicts as the running transaction will leave them.
@@ -80,11 +84,11 @@ public sealed partial class GameEventScriptHost
         return names;
     }
 
-    // Prints committed stores, or with staged those of the host's own storage as the running transaction will leave them.
-    private string PrintNamedStores(List<string> names, GesDocumentFormat? format, bool staged)
+    // Writes committed stores, or with staged those of the host's own storage as the running transaction will leave them, for the
+    // caller to finish as a text or as UTF-8 bytes.
+    private GesStoreDocumentWriter WriteNamedStores(List<string> names, GesDocumentFormat? format, bool staged, bool utf8)
     {
-        var limits = StoreDocumentLimits;
-        var writer = new GesStoreDocumentWriter(names, format ?? new GesDocumentFormat());
+        var writer = new GesStoreDocumentWriter(names, format ?? new GesDocumentFormat(), utf8);
         foreach (var name in names)
         {
             var written = PrintedFields(name) ?? throw new ArgumentException($"The host does not own the handle type @{name}.", "types");
@@ -97,7 +101,7 @@ public sealed partial class GameEventScriptHost
             WriteEntries(store, writer, staged);
         }
 
-        return writer.Finish(limits);
+        return writer;
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its
@@ -135,8 +139,9 @@ public sealed partial class GameEventScriptHost
         {
             // The entries of the running transaction replace the committed ones in the same key order.
             var changed = staged ? Storage.StagedEntries(store) : [];
-            // A commit keeps the text of each entry; every print in the same format and at the same level writes it again.
-            var takes = Storage.TakesTexts(store, writer.Format, writer.Level, staged);
+            // A commit keeps the text of each entry; every print in the same format, at the same level and in the same form writes it
+            // again.
+            var takes = Storage.TakesTexts(store, writer.Format, writer.Level, writer.IsUtf8, staged);
             var next = 0;
             for (var slot = 0; slot < store.Count; slot++)
             {
@@ -149,7 +154,7 @@ public sealed partial class GameEventScriptHost
                 }
 
                 if (order == 0) continue;
-                if (takes && store.Text(slot) is { Text: not null } kept)
+                if (takes && store.Text(slot) is { IsKept: true } kept)
                 {
 #if DEBUG
                     Read(slot);
@@ -176,7 +181,7 @@ public sealed partial class GameEventScriptHost
             {
                 if (entry.Fields is null) return;
                 ref var text = ref Storage.RowText(entry.Row);
-                if (text.Text is not null)
+                if (text.IsKept)
                 {
 #if DEBUG
                     Check(entry.Key, entry.Fields, in text);

@@ -45,11 +45,12 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private GesValue[][] _columns = [];
     // What reads built of each entry, made at its first read.
     private EntryView?[] _views = [];
-    // The entries as the last commit print wrote them, by slot, all in one format and at one level; null until a commit prints the
+    // The entries as the last commit print wrote them, by slot, all in one format, at one level and in one form; null until a commit prints the
     // store (specs/HostRuntime.md#commit-writer). An entry without a text has none in its place.
     private GesEntryText[]? _texts;
     private GesDocumentFormat? _textFormat;
     private int _textLevel;
+    private bool _textUtf8;
     private string[] _fieldNames = [];
     private GesValue[] _defaults = [];
     // The element bound of each list field of an external store's schema; 0 for none.
@@ -448,8 +449,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private void RenewText(int slot, ReadOnlySpan<GesValue> fields, bool changed, in GesEntryText text)
     {
         ref var kept = ref _texts![slot];
-        if (text.Text is not null) kept = text;
-        else if (kept.Text is not null && (changed || !HoldsIdentical(slot, fields))) kept = default;
+        if (text.IsKept) kept = text;
+        else if (kept.IsKept && (changed || !HoldsIdentical(slot, fields))) kept = default;
     }
 
     private bool HoldsIdentical(int slot, ReadOnlySpan<GesValue> fields)
@@ -459,15 +460,16 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return true;
     }
 
-    // Whether the store keeps texts in this format and at this level.
-    internal bool KeepsTexts(GesDocumentFormat format, int level) => _texts is not null && _textLevel == level && _textFormat == format;
+    // Whether the store keeps texts in this format, at this level and as UTF-8 bytes or Strings.
+    internal bool KeepsTexts(GesDocumentFormat format, int level, bool utf8) => _texts is not null && _textLevel == level && _textUtf8 == utf8 && _textFormat == format;
 
-    // Keeps texts in this format and at this level from now on, and none of another one.
-    internal void KeepTexts(GesDocumentFormat format, int level)
+    // Keeps such texts from now on, and none of another format, level or form.
+    internal void KeepTexts(GesDocumentFormat format, int level, bool utf8)
     {
         _texts = new GesEntryText[_keys.Length];
         _textFormat = format;
         _textLevel = level;
+        _textUtf8 = utf8;
     }
 
     // The kept text of an entry, in a store that keeps texts.

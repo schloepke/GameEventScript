@@ -184,6 +184,23 @@ struct GesStoreDocumentWriter {
         return text
     }
 
+    // The same document as UTF-8 bytes, joined from the bytes of the kept texts without building the text.
+    private mutating func finishUtf8() -> [UInt8] {
+        end()
+        guard pieces != nil else {
+            length = output.count
+            return output.bytes
+        }
+        flush()
+        // Locals, because the loop is twice as slow on the members of the writer and on the count of the buffer.
+        let pieces = pieces!
+        return [UInt8](unsafeUninitializedCapacity: length) { document, count in
+            var end = 0
+            for piece in pieces { end = document[end...].update(fromContentsOf: piece.utf8) }
+            count = end
+        }
+    }
+
     // The printed text, which the store reader takes with these limits (specs/HostRuntime.md#store-document-limits): cheap upper
     // bounds say when it surely does, and otherwise the reader itself decides. Throws its limit error.
     mutating func finish(_ limits: GesDocumentLimits) throws(GesDocumentError) -> String {
@@ -192,7 +209,24 @@ struct GesStoreDocumentWriter {
             assert(length > Self.checkedLength || Self.refusal(text, limits) == nil, "The bounds let a store document through that the reader refuses.")
             return text
         }
-        guard let (syntax, refusal) = Self.refusal(text, limits) else { return text }
+        try Self.require(text, limits)
+        return text
+    }
+
+    // The same document as UTF-8 bytes, under the same limits, which count its scalars and items and never its bytes.
+    mutating func finishUtf8(_ limits: GesDocumentLimits) throws(GesDocumentError) -> [UInt8] {
+        let document = finishUtf8()
+        if surelyReads(limits) {
+            assert(length > Self.checkedLength || Self.refusal(String(decoding: document, as: UTF8.self), limits) == nil, "The bounds let a store document through that the reader refuses.")
+            return document
+        }
+        try Self.require(String(decoding: document, as: UTF8.self), limits)
+        return document
+    }
+
+    // Throws the limit error of the reader, if it has one.
+    private static func require(_ text: String, _ limits: GesDocumentLimits) throws(GesDocumentError) {
+        guard let (syntax, refusal) = refusal(text, limits) else { return }
         let (line, column) = GesDocumentSyntax.location(syntax.bytes, refusal.start)
         throw GesDocumentError(code: refusal.code, line: line, column: column, limitName: refusal.limitName, limit: refusal.limitValue)
     }

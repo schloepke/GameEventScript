@@ -123,6 +123,25 @@ public final class GesStorageCommit {
         return try owner.printCommitStores(types, format: format)
     }
 
+    /// Prints types of the host's own storage as they will be after the transaction as UTF-8 bytes, ready for a file: exactly the
+    /// UTF-8 form of what ``printStores(_:format:)`` gives for the same arguments, without a byte order mark and without building
+    /// that text. A repeated print formats only the changed entries, like ``printStores(_:format:)``, whose kept texts it shares.
+    ///
+    /// - Parameters:
+    ///   - types: The handle type names without `@`, in section order, unchanged types included; nil prints every type the
+    ///     host's own storage keeps, as ``GameEventScriptHost/printStores(_:format:)`` does.
+    ///   - format: The layout options.
+    /// - Returns: The bytes of the store document; none when no type is printed.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice or a type the host's own storage does not
+    ///   keep: an unknown type, a cache or one with a native source; ``GesApiError/invalidOperation(_:)`` when the call of the
+    ///   writer has ended; ``GesDocumentError`` with `document.limitExceeded` when the host could not load the document back
+    ///   because it exceeds the host's ``GameEventScriptHost/storeDocumentLimits``, which count characters and not bytes, or
+    ///   nests too deep, which leaving the writer rejects the transaction with `#documentLimit`.
+    public func printStoresUtf8(_ types: [String]? = nil, format: GesDocumentFormat = .init()) throws -> [UInt8] {
+        if !active { throw GesApiError.invalidOperation("A storage commit is valid only while its commit writer is called.") }
+        return try owner.printCommitStoresUtf8(types, format: format)
+    }
+
     func begin(_ kind: GesStorageCommitKind, _ transactionId: Int64, _ author: Int) {
         currentKind = kind
         currentTransactionId = transactionId

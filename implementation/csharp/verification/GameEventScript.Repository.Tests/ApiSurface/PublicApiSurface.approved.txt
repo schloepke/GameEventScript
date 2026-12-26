@@ -2029,6 +2029,7 @@ enum GameEventScript.Api.GesStartState
   enum-field RuntimeError = 1
   enum-field RuntimeLimitReached = 2
 sealed class GameEventScript.Api.GesStorageCommit
+  method System.Byte[] PrintStoresUtf8(System.Collections.Generic.IReadOnlyList<System.String> types, GameEventScript.Api.GesDocumentFormat format)
   method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types, GameEventScript.Api.GesDocumentFormat format)
   property GameEventScript.Api.GameEventScriptHost Host { get }
   property GameEventScript.Api.GesStorageCommitKind Kind { get }

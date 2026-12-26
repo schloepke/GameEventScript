@@ -59,13 +59,17 @@ final class KeptTextTests: XCTestCase {
             var refused = 0
             var compensated = 0
             var reused = 0
+            var reusedAsBytes = 0
+            var utf8 = false
             var documents = [":Store(@Flow, @Page, @Plain)\n"]
             for round in 0..<500 {
                 // Mostly one format, as a host that saves has, and several prints of one commit now and then.
                 var prints: [Print] = []
                 for _ in 0..<[0, 2, 3, 1, 1, 1, 1, 1][random.next(8)] {
+                    // The call changes now and then, within one commit too.
+                    if random.next(6) == 0 { utf8.toggle() }
                     let types: [String]? = [["Flow"], ["Plain", "Page"], ["Page"], nil, nil, nil][random.next(6)]
-                    prints.append(Print(types: types, format: Self.formats[random.next(3) == 0 ? random.next(Self.formats.count) : 0]))
+                    prints.append(Print(types: types, format: Self.formats[random.next(3) == 0 ? random.next(Self.formats.count) : 0], utf8: utf8))
                 }
                 let failure = random.next(8) == 0 ? 1 + random.next(2) : 0
                 let rows = random.next(4) == 0 ? 0 : 64
@@ -124,7 +128,7 @@ final class KeptTextTests: XCTestCase {
                 if plain.heard != keeping.heard { return }
                 refused += plain.heard.filter { $0 == "documentLimit" }.count
                 if kind == 2 && plain.heard.contains("none") { compensated += 1 }
-                reused += Self.kept(keeping.host, "Flow").count
+                if utf8 { reusedAsBytes += Self.kept(keeping.host, "Flow").count } else { reused += Self.kept(keeping.host, "Flow").count }
                 XCTAssertNil(Self.texts(plain.host, "Flow"))
                 if random.next(20) == 0 {
                     let printed = plain.print(["Flow", "Page", "Plain"], Self.formats[random.next(Self.formats.count)], .stores)
@@ -138,7 +142,8 @@ final class KeptTextTests: XCTestCase {
             XCTAssertGreaterThan(tight, 20)
             XCTAssertGreaterThan(refused, 5)
             XCTAssertGreaterThan(compensated, 3)
-            XCTAssertGreaterThan(reused, 500)
+            XCTAssertGreaterThan(reused, 300)
+            XCTAssertGreaterThan(reusedAsBytes, 300)
         }
     }
 
@@ -191,6 +196,92 @@ final class KeptTextTests: XCTestCase {
         var value = GesValue.integer(1)
         for _ in 0..<depth { value = .record(typeName: "R", [("a", value)]) }
         return value
+    }
+
+    // The bytes are the UTF-8 form of the text, whatever is printed and whichever call came before.
+    func testTheBytesAreThoseOfTheText() throws {
+        for keepsTexts in [true, false] {
+            let side = try Side(keepsTexts: keepsTexts)
+            var compared = 0
+            side.onWrite = { commit in
+                for format in Self.formats {
+                    for types: [String]? in [nil, ["Flow"], ["Plain", "Page"], ["Page"], ["Page", "Flow", "Plain"], []] {
+                        let expected = Array(try commit.printStores(types, format: format).utf8)
+                        let printed = try commit.printStoresUtf8(types, format: format)
+                        XCTAssertTrue(expected == printed)
+                        XCTAssertEqual(printed.first, types == [] ? nil : UInt8(ascii: ":"))
+                        XCTAssertTrue(try commit.printStoresUtf8(types, format: format) == expected)
+                        compared += 1
+                    }
+                }
+            }
+
+            func submit(_ operations: [GesChangeOperation]) throws {
+                try self.submit(side, operations)
+                XCTAssertEqual(side.heard.last, "none")
+            }
+
+            func name(_ id: Int, _ text: String) throws -> GesChangeOperation { try Self.operation(.set, Self.flow(id), "name", .text(text)) }
+
+            // One, two, three and four bytes, a combining mark, the replacement character.
+            try submit([name(1, "a\u{7F}é\u{7FF}中\u{FFFD}\u{FFFF}\u{10000}\u{1F600}\u{10FFFF}e\u{301}\n\"[")])
+            try submit((3..<303).map { try name($0, String(repeating: "é", count: $0 % 100)) })
+            try submit([Self.operation(.set, Self.page(1, 1), nil, Self.label("é")), Self.operation(.set, Self.plain(1), nil, Self.label("\u{1F600}"))])
+
+            // A String repairs invalid UTF-8 when it is made, so a print never sees any.
+            try submit([name(1, String(decoding: [97, 0xED, 0xA0, 0xBD, 98] as [UInt8], as: UTF8.self))])
+            XCTAssertTrue(try side.host.printStores(["Flow"]).contains("a\u{FFFD}\u{FFFD}\u{FFFD}b"))
+
+            // Long texts come last, because each print writes them again.
+            let long = [String(repeating: "\u{1F600}", count: 20_000), "a" + String(repeating: "\u{1F600}", count: 9_000), String(repeating: "中", count: 9_000)]
+            try submit([Self.operation(.set, Self.flow(2), "free", .list(long.map { .text($0) }))])
+            XCTAssertEqual(compared, 5 * 36)
+        }
+    }
+
+    // Both calls keep and take the same texts.
+    func testBothCallsShareTheKeptTexts() throws {
+        let side = try Side(keepsTexts: true)
+        let flows = try XCTUnwrap(side.host.storage.store("Flow"))
+        for utf8 in [true, false, true] {
+            side.prints = [Print(types: ["Flow"], format: Self.formats[0], utf8: utf8)]
+            for id in 1...3 { try submit(side, [Self.operation(.add, Self.flow(id), "points", .integer(1))]) }
+            XCTAssertTrue(flows.keepsTexts(Self.formats[0], 0))
+            XCTAssertEqual(Self.kept(side.host, "Flow"), ["1", "2", "3"])
+            XCTAssertEqual(try side.host.printStores(["Flow"]), side.heard[side.heard.count - 2])
+            try side.compare()
+        }
+    }
+
+    // The limits count characters and items, so a document of more bytes than either still prints; one below what it has it is
+    // refused.
+    func testTheLimitsCountCharactersAndNotBytes() throws {
+        for (utf8, keepsTexts) in [(true, true), (true, false), (false, true), (false, false)] {
+            let side = try Side(keepsTexts: keepsTexts)
+            side.prints = [Print(types: ["Flow"], format: Self.formats[0], utf8: utf8)]
+            let host = side.host
+
+            func points(_ points: Int) throws -> GesChangeOperation { try Self.operation(.set, Self.flow(1), "points", .integer(Int64(points))) }
+
+            func stored() throws -> Int64? { try host.storedState(Self.flow(1))?.state.asMap?.get("points")?.asInteger }
+
+            try submit(side, [points(1), Self.operation(.set, Self.flow(2), "name", .text("é中\u{1F600},\u{1F600}[é"))])
+            let text = try host.printStores(["Flow"])
+            let usage = try GesDocumentLimits.stores.measure(text)
+            XCTAssertGreaterThan(text.utf8.count, usage.inputScalars)
+            var count = 1
+            for items in [false, true] {
+                for below in [0, 1, 0] {
+                    host.storeDocumentLimits = items ? GesDocumentLimits(maxInputScalars: 0, maxItems: usage.items - below) : GesDocumentLimits(maxInputScalars: usage.inputScalars - below, maxItems: 0)
+                    let before = try stored()
+                    count += 1
+                    try submit(side, [points(count)])
+                    XCTAssertEqual(side.heard.last, below == 0 ? "none" : "documentLimit")
+                    XCTAssertEqual(try stored(), below == 0 ? Int64(count) : before)
+                    if below == 0 { XCTAssertEqual(side.heard[side.heard.count - 2], text.replacing("points: 1", with: "points: \(count)")) }
+                }
+            }
+        }
     }
 
     // What lets go of a text and what does not, one path after the other.
@@ -383,9 +474,11 @@ final class KeptTextTests: XCTestCase {
     #if DEBUG
         // Debug builds print each kept text again: a text left from before a change is found in every print that takes it, and one
         // with a wrong count as well.
-        func testAnOldTextIsFound() throws {
+        func testAnOldTextIsFound() throws { for utf8 in [false, true] { try findOldText(utf8) } }
+
+        private func findOldText(_ utf8: Bool) throws {
             let side = try Side(keepsTexts: true)
-            side.prints = [Print(types: ["Flow"], format: Self.formats[0])]
+            side.prints = [Print(types: ["Flow"], format: Self.formats[0], utf8: utf8)]
             let host = side.host
 
             func points(_ id: Int, _ points: Int64) throws { try submit(side, [Self.operation(.set, Self.flow(id), "points", .integer(points))]) }
@@ -448,6 +541,7 @@ final class KeptTextTests: XCTestCase {
     private struct Print {
         let types: [String]?
         let format: GesDocumentFormat
+        var utf8 = false
     }
 
     private struct DiskError: Error {}
@@ -476,6 +570,10 @@ final class KeptTextTests: XCTestCase {
             set { writer.limits = newValue }
         }
         var records = true
+        var onWrite: ((GesStorageCommit) throws -> Void)? {
+            get { writer.onWrite }
+            set { writer.onWrite = newValue }
+        }
 
         init(keepsTexts: Bool, _ limits: GesRuntimeLimits? = nil) throws {
             let types = try GesSchemaSet(parsing: KeptTextTests.schemas).handleTypes
@@ -484,6 +582,7 @@ final class KeptTextTests: XCTestCase {
             builder.withCompensationWindow(1_000_000_000)
             if let limits { builder.withRuntimeLimits(limits) }
             if keepsTexts { try builder.withCommitWriter(writer) } else { try builder.withCommitWriter(writer, keepsTexts: false) }
+            writer.keepsTexts = keepsTexts
             host = try builder.build()
             _ = try host.load(GesProgramBuilder().withHandleTypes(types, access: .writable).addScript(KeptTextTests.script).compile())
             XCTAssertEqual(try host.start().state, .ready)
@@ -524,19 +623,34 @@ final class KeptTextTests: XCTestCase {
         var prints: [Print] = []
         var failure = 0
         var limits: GesDocumentLimits?
+        var keepsTexts = false
+        var onWrite: ((GesStorageCommit) throws -> Void)?
 
         func write(_ commit: GesStorageCommit) throws {
             if let limits { commit.host.storeDocumentLimits = limits }
             for (index, print) in prints.enumerated() {
                 do {
-                    heard.append(try commit.printStores(print.types, format: print.format))
+                    heard.append(try text(commit, print))
                 } catch let error as GesDocumentError where index + 1 < prints.count {
                     heard.append(Self.text(error))
                 }
             }
+            try onWrite?(commit)
             if failure == 1 { throw DiskError() }
             if failure == 2 { throw try GesExtensionFaultError(code: "disk.unknown", message: "The files are in an unknown state.") }
         }
+
+        // The writer that keeps nothing prints with both calls, which give the same document or the same error.
+        private func text(_ commit: GesStorageCommit, _ print: Print) throws -> String {
+            if !keepsTexts {
+                let text = Self.answer { Array(try commit.printStores(print.types, format: print.format).utf8) }
+                let bytes = Self.answer { try commit.printStoresUtf8(print.types, format: print.format) }
+                XCTAssertTrue(text == bytes)
+            }
+            return print.utf8 ? String(decoding: try commit.printStoresUtf8(print.types, format: print.format), as: UTF8.self) : try commit.printStores(print.types, format: print.format)
+        }
+
+        private static func answer(_ print: () throws -> [UInt8]) -> [UInt8] { do { return try print() } catch { return Array(text(error).utf8) } }
 
         static func text(_ error: any Error) -> String {
             if let error = error as? GesDocumentError { return "\(error.code) \(error.line) \(error.column) \(error.limitName ?? "") \(error.limit ?? 0)" }

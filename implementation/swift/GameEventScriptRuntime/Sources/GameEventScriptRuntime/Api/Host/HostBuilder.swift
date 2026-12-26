@@ -245,9 +245,9 @@ public final class GesHostBuilder {
     ///
     /// - Parameters:
     ///   - writer: The writer. It is shared by every host this builder builds afterwards.
-    ///   - keepsTexts: Whether ``GesStorageCommit/printStores(_:format:)`` keeps the printed text of each entry, so that the next
-    ///     print formats only the entries changed since. The texts take about the memory of the document, and none without a
-    ///     print. With false each print formats every entry; the printed text is the same.
+    ///   - keepsTexts: Whether ``GesStorageCommit/printStores(_:format:)`` and ``GesStorageCommit/printStoresUtf8(_:format:)`` keep
+    ///     the printed text of each entry, so that the next print formats only the entries changed since. The texts take about the
+    ///     memory of the document, and none without a print. With false each print formats every entry; the printed text is the same.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when this builder already has a commit writer.
     @discardableResult public func withCommitWriter(_ writer: any GesCommitWriter, keepsTexts: Bool = true) throws(GesApiError) -> Self {
         if commitWriter != nil { throw .invalidArgument("The builder already has a commit writer.") }

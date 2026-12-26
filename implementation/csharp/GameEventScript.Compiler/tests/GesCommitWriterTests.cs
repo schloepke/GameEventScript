@@ -123,6 +123,8 @@ public sealed class GesCommitWriterTests
                 Assert.ThrowsExactly<ArgumentException>(() => commit.PrintStores(["Transaction"]));
                 Assert.ThrowsExactly<ArgumentException>(() => commit.PrintStores(["Plain", "Plain"]));
                 Assert.ThrowsExactly<ArgumentException>(() => commit.PrintStores([null!]));
+                foreach (var names in new string[][] { ["Remote"], ["Nowhere"], ["Transaction"], ["Plain", "Plain"], [null!] })
+                    Assert.ThrowsExactly<ArgumentException>(() => commit.PrintStoresUtf8(names));
             },
         };
         var host = Host(builder => builder.WithCommitWriter(writer));
@@ -179,7 +181,7 @@ public sealed class GesCommitWriterTests
         Action[] uses =
         [
             () => _ = kept!.Host, () => _ = kept!.Kind, () => _ = kept!.TransactionId, () => _ = kept!.Author, () => _ = kept!.Types, () => _ = kept!.Changes,
-            () => kept!.PrintStores(), () => _ = types!.Count, () => _ = types![0], () => types!.ToList(), () => _ = changes!.Count, () => _ = changes![0], () => changes!.ToList(),
+            () => kept!.PrintStores(), () => kept!.PrintStoresUtf8(), () => _ = types!.Count, () => _ = types![0], () => types!.ToList(), () => _ = changes!.Count, () => _ = changes![0], () => changes!.ToList(),
         ];
         foreach (var use in uses) Assert.ThrowsExactly<InvalidOperationException>(use);
 

@@ -116,6 +116,9 @@ final class CommitWriterTests: XCTestCase {
                 XCTAssertThrowsError(try commit.printStores(names)) { error in
                     guard case .invalidArgument = error as? GesApiError else { return XCTFail("\(error)") }
                 }
+                XCTAssertThrowsError(try commit.printStoresUtf8(names)) { error in
+                    guard case .invalidArgument = error as? GesApiError else { return XCTFail("\(error)") }
+                }
             }
         }
         let host = try builder().withCommitWriter(writer).build().startForTest()
@@ -158,6 +161,7 @@ final class CommitWriterTests: XCTestCase {
         let host = try builder().withCommitWriter(writer).build().startForTest()
         XCTAssertEqual(try submit(host, Self.operation(.set, Self.flow(1), nil, Self.flowState("one", 0))), GesTransactionReason.none)
         XCTAssertTrue(Self.isInvalidOperation { _ = try kept!.printStores() })
+        XCTAssertTrue(Self.isInvalidOperation { _ = try kept!.printStoresUtf8() })
 
         // The handle and the state stay: the stored fields, without the computed one and the absent optional one.
         let change = try XCTUnwrap(changes.first)

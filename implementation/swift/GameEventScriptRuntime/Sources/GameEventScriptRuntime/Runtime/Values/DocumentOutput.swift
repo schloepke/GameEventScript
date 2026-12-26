@@ -5,7 +5,7 @@ extension GesDocumentFormatter {
     // The text a document is printed to, as UTF-8. It measures a value written straight to its end, so an attempt that does not
     // fit its line costs no text of its own and is taken back by its length.
     struct Output {
-        private var bytes: [UInt8] = []
+        private(set) var bytes: [UInt8] = []
 
         // The running measurement: where it started, how many Unicode scalars it admits, and the bytes counted so far with the
         // continuation bytes among them. One count per byte keeps a long value linear.

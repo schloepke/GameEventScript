@@ -1893,7 +1893,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | watches | `IGesHandleResolver.WatchesChanged(host)` (default nothing), `GameEventScriptHost.IsWatched(typeName)`, `WatchedHandles(typeName)` returning `IReadOnlyList<GesHandle>?` | `watchesChanged(_:) throws` (default nothing), `isWatched(_:)`, `watchedHandles(_:)` returning `[GesHandle]?` |
 | store listener *(Since: 0.7.0)* | `GesHostBuilder.WithStoreListener(type, listener)` with `interface IGesStoreListener { void StoreChanged(typeName, created, changed, removed) }` ([store listeners](HostRuntime.md#store-listeners)) | `withStoreListener(_:for:) throws` with `protocol GesStoreListener` and `storeChanged(_:created:changed:removed:) throws` |
 | commit writer *(Since: Unreleased)* | `GesHostBuilder.WithCommitWriter(writer, keepsTexts = true)` with `interface IGesCommitWriter { void Write(GesStorageCommit commit) }` ([commit writer](HostRuntime.md#commit-writer)) | `withCommitWriter(_:keepsTexts: = true) throws` with `protocol GesCommitWriter: AnyObject` and `write(_:) throws` |
-| commit *(Since: Unreleased)* | `sealed class GesStorageCommit` with `Host`, `Kind`, `TransactionId`, `Author`, `Types` (`IReadOnlyList<string>`), `Changes` (`IReadOnlyList<GesCommitChange>`) and `PrintStores(types = null, format = null)`; `enum GesStorageCommitKind { Block, ChangeRequest, Compensation, Load }` | `final class GesStorageCommit` with `host`, `kind`, `transactionId`, `author`, `types` (`[String]`), `changes` (`[GesCommitChange]`) and `printStores(_:format:) throws`; `enum GesStorageCommitKind` with `block`, `changeRequest`, `compensation`, `load` |
+| commit *(Since: Unreleased)* | `sealed class GesStorageCommit` with `Host`, `Kind`, `TransactionId`, `Author`, `Types` (`IReadOnlyList<string>`), `Changes` (`IReadOnlyList<GesCommitChange>`), `PrintStores(types = null, format = null)` and `byte[] PrintStoresUtf8(types = null, format = null)`; `enum GesStorageCommitKind { Block, ChangeRequest, Compensation, Load }` | `final class GesStorageCommit` with `host`, `kind`, `transactionId`, `author`, `types` (`[String]`), `changes` (`[GesCommitChange]`), `printStores(_:format:) throws` and `printStoresUtf8(_:format:) throws -> [UInt8]`; `enum GesStorageCommitKind` with `block`, `changeRequest`, `compensation`, `load` |
 | committed change *(Since: Unreleased)* | `readonly struct GesCommitChange` with `Kind` (`GesHandleChangeKind`), `Handle`, `State` and `Revision` (`long`) | `struct GesCommitChange` with `kind`, `handle`, `state`, `revision` (`Int64`) |
 | host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
 
@@ -1920,8 +1920,10 @@ receives the declarations, the host one resolver per type that reads state. Cont
   throws `ArgumentException` (Swift `GesApiError.invalidArgument`), and a builder without such a type accepts it. `keepsTexts` says whether the prints of a commit keep the
   [texts of the entries](HostRuntime.md#commit-writer), which changes no text. The commit is
   valid only during `Write`: afterwards its members and, in C#, the lists it gave throw `InvalidOperationException`; in Swift its
-  properties trap, `printStores` throws `GesApiError.invalidOperation`, and the arrays may be kept. `PrintStores` of the commit throws the same
-  `GesDocumentException` (Swift `GesDocumentError`) as the host's for a document over its limits. During `Write`, and during the
+  properties trap, `printStores` and `printStoresUtf8` throw `GesApiError.invalidOperation`, and the arrays may be kept. `PrintStores` of the
+  commit throws the same `GesDocumentException` (Swift `GesDocumentError`) as the host's for a document over its limits. `PrintStoresUtf8`
+  gives the UTF-8 bytes of the text `PrintStores` gives for the same arguments, without a byte order mark, and throws the same errors; the
+  bytes belong to the caller. During `Write`, and during the
   `Commit` of a native source, `ExecuteFrame`, `RunToCompletion`, `Start`, `Reset`, `LoadStores`, `PrintStores` and
   `SnapshotStores` of the host are refused like in its other callbacks.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes

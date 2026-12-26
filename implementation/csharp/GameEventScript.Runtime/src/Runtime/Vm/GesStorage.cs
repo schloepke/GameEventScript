@@ -1168,15 +1168,15 @@ internal sealed class GesStorage
         return entries;
     }
 
-    // Whether a print in this format and at this level takes the texts a store keeps. Only one of a commit, which `staged` says,
+    // Whether a print in this format, at this level and in this form takes the texts a store keeps. Only one of a commit, which `staged` says,
     // makes the store keep them, and only of the host's own storage: a native source answers anew, and what an internal type
     // writes is its Program's matter.
-    internal bool TakesTexts(GesInternalStore store, GesDocumentFormat format, int level, bool staged)
+    internal bool TakesTexts(GesInternalStore store, GesDocumentFormat format, int level, bool utf8, bool staged)
     {
-        if (store.KeepsTexts(format, level)) return true;
+        if (store.KeepsTexts(format, level, utf8)) return true;
         if (!staged || !_keepsTexts || !store.OwnStorage) return false;
-        store.KeepTexts(format, level);
-        // What an earlier print of the same commit left on the rows is of another format or level.
+        store.KeepTexts(format, level, utf8);
+        // What an earlier print of the same commit left on the rows is of another format, level or form.
         for (var index = 0; index < _rowCount; index++)
             if (_rows[index].Store == store) _rows[index].Text = default;
         return true;
@@ -1328,7 +1328,7 @@ internal sealed class GesStorage
         internal GesValue Record;
         internal GesValue State;
 
-        // The text a commit print wrote of the fields, in the format and at the level its store keeps; none after a change of the row.
+        // The text a commit print wrote of the fields, in the format, at the level and in the form its store keeps; none after a change of the row.
         internal GesEntryText Text;
 
         // Whether a large block made room for the entry, whose fields it still writes.
@@ -1342,7 +1342,7 @@ internal sealed class GesStorage
         internal void Touch()
         {
             Writes = null;
-            if (Text.Text is not null) Text = default;
+            if (Text.IsKept) Text = default;
             if (Record.Kind == GesBytecodeTypeKind.Nothing) return;
             Record = default;
             State = default;

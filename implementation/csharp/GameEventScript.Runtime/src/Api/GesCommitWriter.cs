@@ -208,6 +208,34 @@ public sealed class GesStorageCommit
         return _host.PrintCommitStores(types, format);
     }
 
+    /// <summary>
+    /// Prints types of the host's own storage as they will be after the transaction as UTF-8 bytes, ready for a file: exactly the
+    /// UTF-8 form of what <see cref="PrintStores"/> gives for the same arguments, without a byte order mark and without building
+    /// that text. A repeated print formats only the changed entries, like <see cref="PrintStores"/>; the host keeps the text of
+    /// each entry in the form of the last call, so a writer that uses both calls formats every entry again.
+    /// </summary>
+    /// <param name="types">
+    /// The handle type names without <c>@</c>, in section order, unchanged types included; <see langword="null"/> prints every type
+    /// the host's own storage keeps, as <see cref="GameEventScriptHost.PrintStores"/> does.
+    /// </param>
+    /// <param name="format">The layout options; the defaults when <see langword="null"/>.</param>
+    /// <returns>The bytes of the store document, which belong to the caller; none when no type is printed.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="types"/> holds <see langword="null"/>, a name twice or a type the host's own storage does not keep: an
+    /// unknown type, a cache or one with a native source.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The call of the writer has ended.</exception>
+    /// <exception cref="GesDocumentException">
+    /// The host could not load the document back: it exceeds the host's <see cref="GameEventScriptHost.StoreDocumentLimits"/>,
+    /// which count characters and not bytes, or nests too deep (<c>document.limitExceeded</c>). Leaving the writer, the exception
+    /// rejects the transaction with <c>#documentLimit</c>.
+    /// </exception>
+    public byte[] PrintStoresUtf8(IReadOnlyList<string>? types = null, GesDocumentFormat? format = null)
+    {
+        RequireActive();
+        return _host.PrintCommitStoresUtf8(types, format);
+    }
+
     internal void Begin(GesStorageCommitKind kind, long transactionId, int author)
     {
         _kind = kind;

@@ -223,12 +223,16 @@ A host that keeps external types itself can write every change to disk or a data
 `WithCommitWriter(writer)` (Swift `withCommitWriter(_:)`) registers one `IGesCommitWriter` (`GesCommitWriter`) for all types of
 `WithHandleStorage`. The host calls `Write(commit)` once per transaction that changes them, after all checks and before
 anything changes. `commit.Changes` lists the changed entries with their new states, and `commit.PrintStores(...)` prints whole
-types as they will be, ready for a file; the host keeps the text of each entry, so the next save formats only what changed since. A writer that throws rejects the transaction with `#sourceFailed`, and nothing
-changed. It promises that way that it kept nothing; one that cannot tell throws a fatal error, after which the host must not
+types as they will be, ready for a file; the host keeps the text of each entry, so the next save formats only what changed since.
+`commit.PrintStoresUtf8(...)` (Swift `printStoresUtf8(_:format:)`) gives the same document as UTF-8 bytes, which a file takes as
+they are; in C# that saves building and encoding the string. Use only one of the two calls in C#, because the host keeps the texts
+in the form of the last one.
+
+A writer that throws rejects the transaction with `#sourceFailed`, and nothing changed. It promises that way that it kept nothing; one that cannot tell throws a fatal error, after which the host must not
 be used any further. [Commit writer](../../specs/HostRuntime.md#commit-writer) has the details, for example why a writer of several
 files writes them beside their targets first and renames them last.
 
-`commit.PrintStores` never returns a document the host could not load. When a type has grown over the
+Neither call returns a document the host could not load. When a type has grown over the
 [store document limits](#load-print-and-inspect-stores), it throws; a writer that lets the error pass rejects the transaction with
 `#documentLimit`, so what is on disk stays loadable and a script can tell the player that the save is full. Name the types of
 each file and give a type that grows a file of its own:
@@ -530,4 +534,5 @@ func write(_ commit: GesStorageCommit) throws {
 Measuring reads the whole text once, which costs more than printing it: roughly 10 to 30 milliseconds per million characters. So the
 example first looks at the length: a text never has more items than characters, so one shorter than half of the smaller limit, here
 `MaxItems`, uses less than half of both. The text of `host.PrintStores()` is measured the same way, for example once a minute
-instead of in each commit.
+instead of in each commit. The limits count characters, not bytes, so a writer that saves
+the bytes of `PrintStoresUtf8` measures the text of `host.PrintStores()` now and then.

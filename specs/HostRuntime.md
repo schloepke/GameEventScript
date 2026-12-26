@@ -1091,14 +1091,17 @@ host without a type of `WithHandleStorage` never calls it.
   gives once it is committed. A type the host's own storage does not keep, one with a native source included, and a name
   given twice are argument errors. A text over the host's [store document limits](#store-document-limits) is refused as there,
   and that error rejects the transaction with `#documentLimit` when it leaves the writer; a writer that catches it may print
-  otherwise, for example each type alone. Each call prints the whole types, but a repeated print is cheap: the host keeps the
+  otherwise, for example each type alone. `PrintStoresUtf8(types, format)` (Swift `printStoresUtf8(_:format:)`) gives the same
+  document as bytes: exactly the UTF-8 form of that text, without a byte order mark, with the same errors and under the same
+  limits, which count characters and never bytes. Each call prints the whole types, but a repeated print is cheap: the host keeps the
   printed text of each entry of these types until the entry changes, in the layout of the last such print, which costs about the
   memory of the document and nothing in a host whose writer never prints; `keepsTexts: false` keeps none. Types printed alone and
-  together have different layouts, so a writer that alternates between them formats every entry again.
+  together have different layouts, so a writer that alternates between them formats every entry again. C# also keeps the texts
+  in the form of the last call, as strings or as bytes, so a writer there uses one of the two calls; Swift shares them.
 - **During the call.** `StoredState` and `StoredEntries` read the state before the transaction. The host refuses to pump,
   start, reset, load, print or snapshot its stores, whether it pumps or loads. The same holds during the `Commit` of a
   native source. The commit object and, in C#, its lists end with the call; using them afterwards is a usage error, C#
-  `InvalidOperationException` and in Swift a trap, or `GesApiError.invalidOperation` from `printStores`. The handles and
+  `InvalidOperationException` and in Swift a trap, or `GesApiError.invalidOperation` from `printStores` and `printStoresUtf8`. The handles and
   states may be kept, and so may the Swift arrays.
 - **Failure.** A writer that throws rejects the whole transaction with `#sourceFailed`, its changes of internal stores
   included, and with `#documentLimit` when the error is a `GesDocumentException` (Swift `GesDocumentError`) with
@@ -1165,7 +1168,7 @@ document may have, counted as [document limits](Documents.md#limits) are. They h
 
 | Limits (`GesDocumentLimits`) | Input scalars | Items | Apply by default to |
 | --- | --- | --- | --- |
-| `Stores` (Swift `stores`) | 16,777,216 | 1,048,576 | [`LoadStores`](#loading-stores), [`PrintStores`](#printing-stores), the `PrintStores` of a [commit writer](#commit-writer) and the store files and state documents [the CLIs read](Documents.md#limits) |
+| `Stores` (Swift `stores`) | 16,777,216 | 1,048,576 | [`LoadStores`](#loading-stores), [`PrintStores`](#printing-stores), the `PrintStores` and `PrintStoresUtf8` of a [commit writer](#commit-writer) and the store files and state documents [the CLIs read](Documents.md#limits) |
 | `Default` (Swift `default`) | 1,048,576 | 65,536 | every other document, [stores read](Documents.md#reading-a-store) without a host included |
 
 A value of 0 or less is no limit. The builder sets the limits with `WithStoreDocumentLimits(limits)` (Swift

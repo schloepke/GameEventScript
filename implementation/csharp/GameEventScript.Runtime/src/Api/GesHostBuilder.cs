@@ -333,9 +333,9 @@ public sealed class GesHostBuilder
     /// </summary>
     /// <param name="writer">The writer. It is shared by every host this builder builds afterwards.</param>
     /// <param name="keepsTexts">
-    /// Whether <see cref="GesStorageCommit.PrintStores"/> keeps the printed text of each entry, so that the next print formats
-    /// only the entries changed since. The texts take about the memory of the document, and none without a print. With
-    /// <see langword="false"/> each print formats every entry; the printed text is the same.
+    /// Whether <see cref="GesStorageCommit.PrintStores"/> and <see cref="GesStorageCommit.PrintStoresUtf8"/> keep the printed text
+    /// of each entry, so that the next print formats only the entries changed since. The texts take about the memory of the
+    /// document, and none without a print. With <see langword="false"/> each print formats every entry; the printed text is the same.
     /// </param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>

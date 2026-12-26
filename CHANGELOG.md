@@ -80,8 +80,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/HostRuntime.md#commit-writer): `GesHostBuilder.WithCommitWriter(writer, keepsTexts)`, Swift `withCommitWriter(_:keepsTexts:)`, with
   `IGesCommitWriter.Write(GesStorageCommit commit)`. The commit gives its kind (block, change request, compensation or load), its
   transaction id and author, the changed types, and every change in application order with its new state and revision, and
-  `PrintStores` prints whole types as they will be; it keeps the printed text of each entry until the entry changes, so a repeated
-  print formats only the changes, unless `keepsTexts` is false. A throw rejects the whole transaction with `#sourceFailed`, or with
+  `PrintStores` prints whole types as they will be, and `PrintStoresUtf8` (Swift `printStoresUtf8(_:format:)`) prints the same document
+  as UTF-8 bytes for a file, without building the text. The host keeps the printed text of each entry until the entry changes, so a
+  repeated print formats only the changes, unless `keepsTexts` is false. A throw rejects the whole transaction with `#sourceFailed`, or with
   `#documentLimit` when it is a print over the store document limits; a fatal error moves nothing and reaches the application.
   The writer's and a native source's `Commit` count as callbacks of the host, which refuses to pump, reset, load, print or
   snapshot stores in them, also during a load outside the pump.

@@ -23,12 +23,20 @@ extension GameEventScriptHost {
     public func printStores(_ types: [String]? = nil, format: GesDocumentFormat = .init()) throws -> String {
         let names = try printedNames(types, staged: false)
         try requireStoreAccess("print stores")
-        return try printNamedStores(names, format, staged: false)
+        let limits = storeDocumentLimits
+        var writer = try writeNamedStores(names, format, staged: false)
+        return try writer.finish(limits)
     }
 
     // Prints the host's own storage as the running transaction will leave it, for its commit writer.
     func printCommitStores(_ types: [String]?, format: GesDocumentFormat) throws -> String {
-        try printNamedStores(try printedNames(types, staged: true), format, staged: true)
+        var writer = try writeNamedStores(try printedNames(types, staged: true), format, staged: true)
+        return try writer.finish(storeDocumentLimits)
+    }
+
+    func printCommitStoresUtf8(_ types: [String]?, format: GesDocumentFormat) throws -> [UInt8] {
+        var writer = try writeNamedStores(try printedNames(types, staged: true), format, staged: true)
+        return try writer.finishUtf8(storeDocumentLimits)
     }
 
     // The printed type names in section order: the given ones, or those of the host's own storage in code-point order; staged
@@ -49,9 +57,9 @@ extension GameEventScriptHost {
         return names.sorted(by: GesText.scalarLess)
     }
 
-    // Prints committed stores, or with staged those of the host's own storage as the running transaction will leave them.
-    private func printNamedStores(_ names: [String], _ format: GesDocumentFormat, staged: Bool) throws -> String {
-        let limits = storeDocumentLimits
+    // Writes committed stores, or with staged those of the host's own storage as the running transaction will leave them, for the
+    // caller to finish as a text or as UTF-8 bytes.
+    private func writeNamedStores(_ names: [String], _ format: GesDocumentFormat, staged: Bool) throws -> GesStoreDocumentWriter {
         var writer = GesStoreDocumentWriter(typeNames: names, format)
         for name in names {
             guard let written = printedFields(name) else { throw GesApiError.invalidArgument("The host does not own the handle type @\(name).") }
@@ -63,7 +71,7 @@ extension GameEventScriptHost {
             writer.begin(store, written: written, state: state, names: type.names)
             try writeEntries(store, to: &writer, staged: staged)
         }
-        return try writer.finish(limits)
+        return writer
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its

@@ -199,7 +199,7 @@ public final class GesBoundSchema: Sendable {
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try? GesSchemaCanonical.reach(schema.declaration, &declarations, &reached)
         var computed: [String: [GesSchemaComputedFieldInfo]] = [:]
-        for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map(GesSchemaComputedFieldInfo.init) }
+        for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map { GesSchemaComputedFieldInfo($0, schema.names) } }
         self.computed = computed
     }
 

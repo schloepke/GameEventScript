@@ -83,7 +83,7 @@ public final class GesNetworkOwner: @unchecked Sendable {
     let rule: GesResolvedComputed?
 
     /// The visibility rule of `owns @X visible where rule` as a generated layout describes it; nil without one.
-    @_spi(Generator) public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, name: "", projection: "") } }
+    @_spi(Generator) public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, handle.names, name: "", projection: "") } }
 
     // The schema the other side reads, the projection or else the state; nil for a type without state.
     var view: GesResolvedDeclaration? { projection?.declaration ?? handle.resolved.state }
@@ -125,7 +125,7 @@ public final class GesNetworkOwner: @unchecked Sendable {
     let rule: GesResolvedComputed?
 
     /// The visibility rule of the line as a generated layout describes it; nil without one.
-    public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, name: "", projection: "") } }
+    public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, handle.names, name: "", projection: "") } }
 
     init(side: GesNetworkSide, handle: GesHandleType, state: GesSchema, sendsState: Bool, acceptsChanges: Bool, changeRule: GesResolvedComputed?, rule: GesResolvedComputed?) {
         self.side = side
@@ -198,6 +198,8 @@ public final class GesNetwork: @unchecked Sendable {
     // public descriptions only weakly, so these strong references keep a network bindable without its set.
     let ownerStates: [GesSchema?]
     let storePlans: [GesNetworkStore.Plan]
+    // The names of the schema set, which own the handles the party values and rules name.
+    private let names: GesSchemaSet.Names
     // The party values in declared order (specs/Network.md#party-values).
     let parties: [GesResolvedParty]
 
@@ -242,8 +244,10 @@ public final class GesNetwork: @unchecked Sendable {
         subscriptions: [GesNetworkSubscription],
         parties: [GesResolvedParty],
         trimsText: Bool,
-        attachedStores: [GesResolvedHandle]
+        attachedStores: [GesResolvedHandle],
+        names: GesSchemaSet.Names
     ) {
+        self.names = names
         self.trimsText = trimsText
         self.attached = attached
         self.parties = parties
@@ -681,7 +685,7 @@ extension GesFileScope {
     private static let maximumRateMicroseconds: Int64 = 3_600_000_000
 
     /// Resolves the networks of this source once every declaration has its public description.
-    func resolveNetworks(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration], _ networks: inout [GesNetwork]) throws {
+    func resolveNetworks(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration], _ names: GesSchemaSet.Names, _ networks: inout [GesNetwork]) throws {
         defer { releaseNames() }
         for syntax in networkSyntaxes {
             let parties = try resolveParties(syntax, all)
@@ -767,7 +771,7 @@ extension GesFileScope {
                 }
             }
             networks.append(
-                GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores)
+                GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores, names: names)
             )
         }
     }

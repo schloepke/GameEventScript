@@ -966,11 +966,13 @@ public enum GesSchemaValues {
 
     /// Adds the computed fields in order, each reading the fields and the computed fields before it, as a script record does.
     private static func derive(_ computed: [GesSchemaComputedFieldInfo], _ keys: inout [String], _ values: inout [GesValue]) {
-        for field in computed {
-            let value = computedValue(field.kind, field.unit, GesComputedEvaluation.evaluate(field.tree, GesRecordScope(keys: keys, values: values), nil))
-            keys.append(field.name)
-            values.append(value)
-        }
+        for field in computed { derive(field.name, field.kind, field.unit, field.tree, &keys, &values) }
+    }
+
+    private static func derive(_ name: String, _ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit, _ expression: GesComputedNode, _ keys: inout [String], _ values: inout [GesValue]) {
+        let value = computedValue(kind, unit, GesComputedEvaluation.evaluate(expression, GesRecordScope(keys: keys, values: values), nil))
+        keys.append(name)
+        values.append(value)
     }
 
     /// The value of a computed field from the fields of its Record in `scope`.
@@ -1576,7 +1578,7 @@ public enum GesSchemaValues {
                 try stateElement(field.alternatives, fillState(field, held), fieldPath, chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(position, field.name), declarations, chosen, derived, raw)
             )
         }
-        if derived && !schema.computed.isEmpty { derive(schema.computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
+        if derived { for field in schema.computed { derive(field.name, field.kind, field.unit, field.expression, &keys, &values) } }
         return .record(typeName: schema.name, keys: keys, values: values)
     }
 

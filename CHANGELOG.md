@@ -183,8 +183,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Swift: a line break may stand between `is less` or `is more` and `than`, and after `is at`, as in C#; it was a compile error.
 - `link.missingExtension` for a test such as `x is :a.b` covers the test up to the name instead of `x` alone, and a call without
   arguments ends at its name (specs/Diagnostics.md#link-call-sites). The SourceMap of such programs changes.
-- Swift: loading a schema set frees what it resolved: a load that fails keeps nothing, and a dropped set is freed unless its
-  schemas or handle types name each other in a circle. Every failed load whose sources declare schemas, and every set with handle types, kept memory.
+- Swift: loading a schema set frees what it resolved: a load that fails keeps nothing, and a dropped set is freed once nothing of it is
+  used any more, also when its schemas or handle types name each other in a circle, as a recursive `:List` or a state with a handle of its
+  own type does. Every failed load whose sources declare schemas, and every set with handle types or such a circle, kept memory. A schema,
+  handle type, bound schema or network still works after its set is gone, on any thread.
+- Swift: compiling a verb through a projection, such as `set v.name to 'x'` with `v as @Bot(:BotName)`, no longer ends the process when the
+  schema set is gone and the state has a parameter or a type that no wire format holds.
 - Reading a store whose entries pin each other in a long chain, such as `a: [next: @b~]`, `b: [next: @c~]` and so on, or whose files
   import each other in one, no longer overflows the native stack in both ports, which ended the process: on a stack of 512 KB from
   about 3,000 entries. This holds for `GesStore.Read`, `LoadStores` and `document check`.

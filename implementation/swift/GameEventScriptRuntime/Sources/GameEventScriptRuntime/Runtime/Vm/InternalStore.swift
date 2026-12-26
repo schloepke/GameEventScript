@@ -480,7 +480,7 @@ final class GesInternalStore: GesHandleResolver {
         var reached: [String: GesSchemaTypeSyntax] = [:]
         do { try GesSchemaCanonical.reach(schema, &declarations, &reached) } catch { declarations = Array(type.declarations.values) }
         var computed: [String: [GesSchemaComputedFieldInfo]] = [:]
-        for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map(GesSchemaComputedFieldInfo.init) }
+        for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map { GesSchemaComputedFieldInfo($0, type.names) } }
         return computed.isEmpty ? nil : computed
     }
 

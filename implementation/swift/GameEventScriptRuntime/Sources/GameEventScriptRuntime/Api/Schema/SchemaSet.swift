@@ -70,13 +70,13 @@ public final class GesSchemaSet: @unchecked Sendable {
         var files: [GesFileScope] = []
         var orderedHandles: [GesResolvedHandle] = []
         var loaded = false
-        // A file's scope and what the file declares hold each other, and so do declarations that name each other. A failed
-        // load hands out none of them, so it breaks these cycles too.
+        // A file's scope and what the file declares hold each other. What a load refuses may also take itself through `with` or
+        // select from itself, a circle that no loaded set has.
         defer {
             for file in files { file.releaseDeclarations() }
             if !loaded {
                 for declaration in ordered { declaration.release() }
-                for handle in orderedHandles { handle.release() }
+                for handle in orderedHandles { handle.root = nil }
             }
         }
         for source in sources {
@@ -163,7 +163,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         var networks: [GesNetwork] = []
         for file in files {
             let start = networks.count
-            try file.resolveNetworks(declarations, messages, &networks)
+            try file.resolveNetworks(declarations, messages, names, &networks)
             for network in networks[start...] { networkSources[network.name] = file.sourceName }
         }
         for network in networks { networksByName[network.name] = network }
@@ -674,9 +674,13 @@ struct GesResolvedTagStart {
     let tag: String
     let offset: Int
     let type: GesResolvedType
-    let start: GesResolvedDeclaration
+    unowned let start: GesResolvedDeclaration
 }
 
+// A resolved type, which the declaration, named type, network or extension it is written in holds. Types name declarations and
+// handles that may name them back, a recursive List its own schema or a state a handle of its own type, and Swift frees no circle
+// of strong references. So a type names them unowned, and `GesSchemaSet.Names` holds every declaration and handle of its set:
+// whatever keeps a declaration, a handle or a type beyond a call also holds these names. Each use of such a link is checked.
 final class GesResolvedType {
     let kind: GesSchemaTypeKind
     let unit: GesQuantityUnit
@@ -685,20 +689,20 @@ final class GesResolvedType {
     let element: [GesResolvedType]?
     let constraints: GesResolvedConstraints
     let axes: [GesResolvedAxis]?
-    let reference: GesResolvedDeclaration?
+    unowned let reference: GesResolvedDeclaration?
     let referenceName: String
     // The named tag set a Tag takes its members from, or empty.
     let tagSet: String
     let offset: Int
     // The handle type of a handle, or the key type of a handle Map.
-    var handle: GesResolvedHandle?
+    unowned var handle: GesResolvedHandle?
     // A handle written `@Name~`, which carries its version.
     var versioned = false
     // The projection of a handle written `@Name(:P)`, which it reads; nil without one.
-    var projection: GesResolvedDeclaration?
+    unowned var projection: GesResolvedDeclaration?
     // The filtered projection of a handle written `@Name in :P`, whose rule the entry it names passes and which only reading a
     // store checks (SchemaDocumentEntries.swift); nil without one. `when` may restrict it to some records.
-    var within: GesResolvedDeclaration?
+    unowned var within: GesResolvedDeclaration?
     // The label of a union alternative, or empty.
     var label = ""
     // The named union of a field, List element or Map value that is that union written by name, on each of its alternatives;
@@ -720,8 +724,8 @@ final class GesResolvedType {
     var untrimmed = false
     // The kind of type a `:Type` holds, and the handle type, schema or named type of `:Type of @Name` or `:Type of :Name`.
     var bound = GesSchemaTypeBound.any
-    var boundHandle: GesResolvedHandle?
-    var boundSchema: GesResolvedDeclaration?
+    unowned var boundHandle: GesResolvedHandle?
+    unowned var boundSchema: GesResolvedDeclaration?
     var boundNamed = ""
     // The anchor of a dependent field (specs/Schemas.md#dependent-fields) and where its name stands.
     var anchor = GesSchemaAnchorKind.none
@@ -874,17 +878,10 @@ final class GesResolvedDeclaration {
         self.tags = tags
     }
 
-    /// Lets go of every declaration and handle it names, once its set failed to load.
+    /// Lets go of the declarations it takes or selects from, once its set failed to load: only there they can form a circle.
     func release() {
-        fields = []
-        lets = []
         takes = []
-        members = []
-        openAnchors = []
-        computed = []
         source = nil
-        paths = []
-        filter = nil
     }
 
     // The field of a projection of a state that takes the place of a change path or the nearest one above it, through every
@@ -2819,9 +2816,10 @@ enum GesSchemaCanonical {
 
 extension GesSchemaSet {
     /// The names a schema set declares, which document checking looks up: schemas and projections, messages and message sets,
-    /// and handle types. The set, its public schemas and its handle types hold it; no declaration does, so it adds no reference
-    /// cycle.
-    final class Names {
+    /// and handle types. It also owns every declaration and handle of the set, which types name unowned (`GesResolvedType`): the
+    /// set, its public schemas, handle types and networks, computed field descriptions and state plans hold it, so each of them
+    /// works after the set is gone, on any thread. No declaration, handle or type holds it, so it is in no circle.
+    final class Names: @unchecked Sendable {
         private let schemas: [String: GesResolvedDeclaration]
         private let messages: [String: GesResolvedDeclaration]
         private let handles: [String: GesResolvedHandle]

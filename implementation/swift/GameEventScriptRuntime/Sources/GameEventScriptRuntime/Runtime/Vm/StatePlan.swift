@@ -187,13 +187,13 @@ final class GesStatePlan: @unchecked Sendable {
     let hasFreeData: Bool
     // Whether a computed field holds a geometry value, which equals only itself, so that states never share one.
     fileprivate let computesShapes: Bool
-    // The declaration, which holds every type a node refers to.
-    private let declaration: GesResolvedDeclaration
+    // The names of the schema set, which own the declarations that hold every type a node refers to.
+    private let owner: GesSchemaSet.Names
 
     /// Compiles a state schema of a set with the given declarations; nil for one with too many fields.
-    init?(_ declaration: GesResolvedDeclaration, _ declarations: [String: GesResolvedDeclaration]) {
+    init?(_ declaration: GesResolvedDeclaration, _ declarations: [String: GesResolvedDeclaration], _ owner: GesSchemaSet.Names) {
         if declaration.fields.count > Self.maxFields { return nil }
-        self.declaration = declaration
+        self.owner = owner
         let builder = GesStatePlanBuilder(declarations)
         _ = builder.record(declaration)
         nodes = Self.table(builder.nodes)

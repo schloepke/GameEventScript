@@ -341,7 +341,7 @@ enum GesModelLayoutBuilder {
             if schema.kind == .message { type.tags.append(contentsOf: schema.tags) }
             type.members = schema.members.map(\.name)
             // A projection converts from its source and every schema below it that the layout holds.
-            for (source, paths) in schema.projectionSources where reached[source.name] === source {
+            for case (let source?, let paths) in schema.projectionSources where reached[source.name] === source {
                 type.conversions.append(GesModelConversion(source: source.name, paths: paths))
             }
             types.append(type)

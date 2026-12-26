@@ -499,8 +499,9 @@
     @_spi(Generator) public internal(set) var optionalSteps: [Bool] = []
     /// The members of the closed tag set a Tag field reads; nil for a tag literal and every other node.
     @_spi(Generator) public internal(set) var tags: [String]?
-    /// The handle type a node of type Handle gives.
-    var handle: GesResolvedHandle?
+    /// The handle type a node of type Handle gives, unowned as in `GesResolvedType`, and its name.
+    unowned var handle: GesResolvedHandle? { didSet { handleName = handle?.name ?? "" } }
+    private(set) var handleName = ""
     /// The parts a node of type Duration may hold: those of its field's form, or all where the forms of a choice differ.
     var form = GesSchemaDurationForm.full
     /// For a path, the declared type of the stored value it reaches, or the computed field it ends at, which lives as long as
@@ -1014,7 +1015,7 @@ enum GesComputedEvaluation {
             if children[0].type.isTemporal { return GesComputedTemporal.compare(evaluate(children[0], scope, item), evaluate(children[1], scope, item), relation) }
             return GesComputedMath.compare(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, relation)
         case .meta:
-            return GesComputedMath.meta(evaluate(children[0], scope, item), children[0].handle!.name, node.path[0])
+            return GesComputedMath.meta(evaluate(children[0], scope, item), children[0].handleName, node.path[0])
         case .equal where children[0].op == .meta || children[1].op == .meta, .notEqual where children[0].op == .meta || children[1].op == .meta:
             let a = evaluate(children[0], scope, item)
             let b = evaluate(children[1], scope, item)

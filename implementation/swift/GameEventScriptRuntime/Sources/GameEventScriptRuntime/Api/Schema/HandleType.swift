@@ -245,7 +245,7 @@ public final class GesHandleType: @unchecked Sendable {
             // one, because it needs parameters, the bases hash the state's JSON instead. Bound here, before the set is
             // published, so that hosts on other threads share it without synchronization.
             baseSchema = try? GesSchemaBinder.bind(state, GesSchemaParameters())
-            statePlan = GesStatePlan(state, declarations)
+            statePlan = GesStatePlan(state, declarations, names)
             projections = Self.projections(of: state, declarations)
             var text = canonicalForm + "state " + GesSchemaCanonical.hex(state.schema!.hash) + "\n"
             for projection in projections { text += "projection " + projection.name + " " + GesSchemaCanonical.hex(projection.hash) + "\n" }
@@ -464,14 +464,6 @@ final class GesResolvedHandle {
         self.offset = offset
         self.scope = scope
         self.syntax = syntax
-    }
-
-    /// Lets go of every declaration and handle it names, once its set failed to load.
-    func release() {
-        state = nil
-        root = nil
-        ownId = nil
-        revision = nil
     }
 
     /// Whether a type with a root names a part of it; one without a part is one per root and keyed by the root's id.

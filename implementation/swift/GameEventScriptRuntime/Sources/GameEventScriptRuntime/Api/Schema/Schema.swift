@@ -357,9 +357,13 @@ public struct GesSchemaComputedFieldInfo: Sendable {
     /// Whether the field holds a Vector, Point, Box, Disc or Poly.
     @_spi(Generator) public var isSpatial: Bool { GesResolvedComputed.spatial(kind) != nil }
 
-    init(_ field: GesResolvedComputed) { self.init(field, name: field.name, projection: field.projection) }
+    // The names of the schema set, which own the declarations and handles the expression tree names.
+    private let owner: GesSchemaSet.Names
 
-    init(_ field: GesResolvedComputed, name: String, projection: String) {
+    init(_ field: GesResolvedComputed, _ owner: GesSchemaSet.Names) { self.init(field, owner, name: field.name, projection: field.projection) }
+
+    init(_ field: GesResolvedComputed, _ owner: GesSchemaSet.Names, name: String, projection: String) {
+        self.owner = owner
         self.name = name
         self.projection = projection
         kind = field.kind
@@ -531,12 +535,13 @@ public final class GesSchema: @unchecked Sendable {
     /// The schemas a projection selects from, its source and every schema below it, nearest first, each with the field
     /// names of every taken field's path within it, in the projection's field order; empty for a schema that is no
     /// projection. A source that is itself a projection replaces a path's first field by that field's path one level down.
-    @_spi(Generator) @_spi(Compiler) public var projectionSources: [(source: GesSchema, paths: [[String]])] {
+    /// The schemas are nil once only the projection is left of its set; the paths stay.
+    @_spi(Generator) @_spi(Compiler) public var projectionSources: [(source: GesSchema?, paths: [[String]])] {
         guard var source = declaration.source else { return [] }
         var paths = declaration.paths.map { $0.map(\.name) }
-        var result: [(source: GesSchema, paths: [[String]])] = []
+        var result: [(source: GesSchema?, paths: [[String]])] = []
         while true {
-            result.append((source.schema!, paths))
+            result.append((source.schema, paths))
             guard let next = source.source else { return result }
             for index in paths.indices {
                 let below = source.paths[source.fields.firstIndex { $0.name == paths[index][0] }!]
@@ -550,7 +555,7 @@ public final class GesSchema: @unchecked Sendable {
     /// for a projection without `where` and any other declaration (specs/Schemas.md#filtered-projections).
     @_spi(Generator) public var match: GesSchemaComputedFieldInfo? {
         guard let filter = declaration.filter else { return nil }
-        return GesSchemaComputedFieldInfo(filter, name: "matches" + name, projection: name)
+        return GesSchemaComputedFieldInfo(filter, names, name: "matches" + name, projection: name)
     }
 
     init(_ declaration: GesResolvedDeclaration, _ names: GesSchemaSet.Names) {
@@ -615,7 +620,7 @@ public final class GesSchema: @unchecked Sendable {
         hash = GesSchemaCanonical.hash(try GesSchemaCanonical.form(declaration))
         declaration.schemaHash = hash
         fields = declaration.fields.map { GesSchemaFieldInfo($0, cycles) }
-        computedFields = declaration.computed.map(GesSchemaComputedFieldInfo.init)
+        computedFields = declaration.computed.map { GesSchemaComputedFieldInfo($0, names) }
         constants = declaration.lets.map(GesSchemaConstantInfo.init)
         members = declaration.members.map { $0.schema! }
         takes = declaration.takes.map { GesSchemaTakeInfo(schema: $0.schema.schema!, isAllOptional: $0.with.allOptional, without: $0.with.without) }

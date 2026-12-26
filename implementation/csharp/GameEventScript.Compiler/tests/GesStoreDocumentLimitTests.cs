@@ -80,6 +80,9 @@ public sealed class GesStoreDocumentLimitTests
                     host.StoreDocumentLimits = limits;
                     other.StoreDocumentLimits = limits;
                     var expected = maxScalars == scalars - 1 ? "MaxLiteralInputScalars" : maxItems == items - 1 && maxItems > 0 ? "MaxLiteralItems" : null;
+                    var usage = limits.Measure(text);
+                    Assert.AreEqual((scalars, items, expected is null), (usage.InputScalars, usage.Items, usage.Percent <= 100), text);
+                    Assert.AreSame(limits, usage.Limits);
                     if (expected is null)
                     {
                         Assert.AreEqual(text, host.PrintStores(types, format));
@@ -108,6 +111,8 @@ public sealed class GesStoreDocumentLimitTests
                     Assert.ThrowsExactly<GesDocumentException>(() => commit.PrintStores(types, format));
                     host.StoreDocumentLimits = at;
                     Assert.AreEqual(text, commit.PrintStores(types, format));
+                    var usage = commit.Host.StoreDocumentLimits.Measure(text);
+                    Assert.AreEqual((scalars, items, 100), (usage.InputScalars, usage.Items, usage.Percent));
                 };
                 Assert.AreEqual("None", Put(host, 0, held["value"], held["more"], held["name"].AsText()));
                 Assert.AreSame(at, host.StoreDocumentLimits);
@@ -118,6 +123,52 @@ public sealed class GesStoreDocumentLimitTests
         Assert.IsGreaterThan(1000, tight);
         Assert.IsGreaterThan(5, deep);
         Assert.IsGreaterThan(5, tooDeep);
+    }
+
+    // The share of the closer limit, rounded up, so that 100 is the last value a read takes, also where 32 bits do not hold it.
+    [TestMethod]
+    public void TheUsageIsThatOfTheCloserLimit()
+    {
+        const string text = ":Store(@Bag)\n1: [name: 'twos']\n";
+        foreach (var (scalars, items, percent) in new[]
+                 {
+                     (31, 0, 100), (0, 2, 100), (62, 4, 50), (30, 2, 104), (31, 1, 200), (1000, 1000, 4), (0, 0, 0), (-1, -5, 0), (int.MaxValue, int.MaxValue, 1), (0, 3, 67), (1, 1, 3100),
+                 })
+        {
+            var usage = new GesDocumentLimits { MaxInputScalars = scalars, MaxItems = items }.Measure(text);
+            Assert.AreEqual((31, 2, percent), (usage.InputScalars, usage.Items, usage.Percent), $"{scalars} {items}");
+        }
+
+        foreach (var limits in new[] { GesDocumentLimits.Default, GesDocumentLimits.Stores, new GesDocumentLimits { MaxInputScalars = 1, MaxItems = 0 } })
+            Assert.AreEqual((0, 0, 0), (limits.Measure("").InputScalars, limits.Measure("").Items, limits.Measure("").Percent));
+
+        var host = Host(builder => builder);
+        Assert.AreEqual(0, host.StoreDocumentLimits.Measure(host.PrintStores([])).Percent);
+        var (blank, one) = (new string(' ', 30_000_000), new GesDocumentLimits { MaxInputScalars = 1, MaxItems = 1 });
+        Assert.AreEqual((30_000_000, int.MaxValue), (one.Measure(blank).InputScalars, one.Measure(blank).Percent));
+    }
+
+    // Any document can be measured, one over its limits as well; a text no reader takes has no count and says why.
+    [TestMethod]
+    public void EveryDocumentIsMeasuredAndNoOtherText()
+    {
+        var limits = new GesDocumentLimits { MaxInputScalars = 1, MaxItems = 1 };
+        foreach (var (text, items) in new[]
+                 {
+                     (":Store(@View)\nimport 'b.gesd'\nb: import 'c.gesd'\nmodule m {\n  c: [title: 'x']\n}\n", 5),
+                     (":Schema(:View)\nbody: row { text \"a\", @b~, SetLevel(level, _) }\n", 8), ("a: 1, b: 2 // , [\n", 2), ("// nothing\n", 0),
+                 })
+            Assert.AreEqual((text.Length, items), (limits.Measure(text).InputScalars, limits.Measure(text).Items), text);
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => limits.Measure(null!));
+        foreach (var (text, code, line, column) in new[] { ("a: 1\nb: [", "document.unclosedBracket", 2, 4), (":Store(Bag)", "document.invalidSchemaHeader", 1, 8), ("a", "document.missingColon", 1, 2) })
+        {
+            var error = Assert.ThrowsExactly<GesDocumentException>(() => limits.Measure(text));
+            Assert.AreEqual((code, line, column), (error.Code, error.Line, error.Column));
+        }
+
+        var deep = Assert.ThrowsExactly<GesDocumentException>(() => limits.Measure("a: " + new string('[', 65) + new string(']', 65)));
+        Assert.AreEqual(("document.limitExceeded", "MaxLiteralDepth", 64), (deep.Code, deep.LimitName, deep.Limit));
     }
 
     // Texts that hold the most items for what separates them, one for each thing the bound counts: a bound that counts it less lets

@@ -99,6 +99,22 @@
         )
     }
 
+    /// The items a whole text of any kind has, a store file or a document, whatever its size: what the limits of every read of it
+    /// compare. With the error that ends reading, the count is that of what stands before it.
+    @_spi(Syntax) public static func countItems(_ text: String) -> (items: Int, error: (diagnostic: GesDocumentDiagnostic, line: Int, column: Int)?) {
+        let bytes = Array(text.utf8)
+        var reader = Self(bytes, references: true, names: true, maximumItems: .max)
+        var items: [GesStoreItem] = []
+        var typeNames: [String] = []
+        if !reader.storeFile(&items, &typeNames, text, .max).isStore {
+            reader.position = 0
+            if reader.document().0 == nil && reader.error == nil { reader.error = reader.diagnostic(Code.invalidLiteral, reader.position) }
+        }
+        guard let diagnostic = reader.error else { return (reader.items, nil) }
+        let (line, column) = GesDocumentSyntax.location(bytes, diagnostic.start)
+        return (reader.items, (diagnostic, line, column))
+    }
+
     private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String], _ text: String, _ maximumInputScalars: Int) -> (isStore: Bool, headerOffset: Int) {
         skipStart()
         let headerOffset = position

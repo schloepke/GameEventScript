@@ -1187,6 +1187,21 @@ nesting limit of 64 and the Range total are fixed and no part of them.
 
 One document may hold several types, which then share its limits; each type printed alone has them for itself.
 
+*Since: Unreleased — document usage:* an application that wants to warn before a print is refused measures a text it printed, in a
+commit writer with the limits of `commit.Host`. `GesDocumentLimits.Measure(text)` (Swift `measure(_:)`) returns a `GesDocumentUsage`
+with `InputScalars` and `Items`, `Limits`, the limits it was asked on, and `Percent`:
+
+- **Exact counts.** `InputScalars` and `Items` are the numbers a read compares with its limits, not estimates, also for a text over
+  them. `Percent` is `100 * count / limit` rounded up, of the limit for which it is higher, and at most 2,147,483,647. So these limits take
+  a text exactly when `Percent` is at most 100. A limit of 0 or less adds nothing to it, and an empty text has 0 of everything.
+- **Any document** can be measured: a store file, without the files it imports, a state document or another
+  [document](Documents.md). A text that is none has no count, and measuring it throws the reading error a load would report first.
+  That is also how a document that nests too deeply is told; `Percent` says nothing about nesting, which is a property of one value and does
+  not grow with the store. What a host or a commit printed can always be measured.
+- **Only on request.** Measuring reads the text once, without checking types or building values, in time and memory
+  proportional to its length; a print does nothing for it and nothing is kept. A document never has more items than scalars, so
+  a text shorter than some share of both limits needs no measurement to be below that share.
+
 ### Transaction log
 
 The log keeps the latest `GesRuntimeLimits.MaxTransactionLog` transactions, 64 by

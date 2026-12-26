@@ -81,6 +81,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Store document limits in both runtimes (specs/HostRuntime.md#store-document-limits): `GesDocumentLimits` with `MaxInputScalars` and
   `MaxItems`, `GesHostBuilder.WithStoreDocumentLimits(limits)` and the property `StoreDocumentLimits`, which can change while the host
   runs (Swift `withStoreDocumentLimits(_:)`, `storeDocumentLimits`), and an optional `limits` of `GesStore.Read` and `ReadState`.
+  `GesDocumentLimits.Measure(text)` (Swift `measure(_:)`) returns a `GesDocumentUsage` with the exact characters and items of a printed
+  text and the percentage of the closer limit they use, so an application can warn before a save is refused.
 - The transaction reason `#documentLimit` (`GesTransactionReason.DocumentLimit`, Swift and TypeScript `documentLimit`) in all three
   runtimes: a commit writer could not print a store document that its host could load again. Scripts, change request answers and
   the result of `LoadStores` carry it, and it leaves the key of a keyed transaction or change request free. Update server and

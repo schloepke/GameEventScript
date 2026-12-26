@@ -180,6 +180,11 @@ final class HostScenario {
                     results.append(["result": try printStores(action.required("target")), "errors": [Any]()])
                     continue
                 }
+                if operation == "measureDocument" {
+                    let usage = try host.storeDocumentLimits.measure(document(action.required("target")))
+                    results.append(["result": ["scalars": usage.inputScalars, "items": usage.items, "percent": usage.percent], "errors": [Any]()])
+                    continue
+                }
                 if operation == "submitChangeRequest" {
                     results.append(["result": try changes.submit(host, action.required("target")), "errors": [Any]()])
                     continue
@@ -234,7 +239,7 @@ final class HostScenario {
             } catch let error as GesStoreError {
                 results.append(["result": NSNull(), "errors": error.diagnostics.map(HostScenario.storeDiagnostic)])
             } catch let error as GesDocumentError {
-                // A print that the host could not load.
+                // A print that the host could not load, or a measured text that is no document.
                 results.append(["result": NSNull(), "errors": [["phase": "store", "code": error.code, "line": error.line, "column": error.column] as [String: Any]]])
             }
         }
@@ -257,10 +262,15 @@ final class HostScenario {
         return result
     }
 
+    // The document text of a target, or the last printed one.
+    func document(_ target: Input) throws -> String {
+        target["document"] == nil ? printed : try target.text("document")
+    }
+
     // Loads a store document or the last printed text; a rejected transaction or a refused call reports false.
     func loadStores(_ target: Input) throws -> Bool {
         let types = try target["types"].map { try Validation.strings($0) }
-        let document = target["document"] == nil ? printed : try target.text("document")
+        let document = try document(target)
         do {
             let result = try host.loadStores(document, types: types)
             changes.orphaned(result)

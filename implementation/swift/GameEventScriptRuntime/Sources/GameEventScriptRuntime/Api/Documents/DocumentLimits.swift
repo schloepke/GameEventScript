@@ -35,6 +35,27 @@ public struct GesDocumentLimits: Hashable, Sendable {
         self.maxItems = maxItems ?? GesDocumentReader.maximumItems
     }
 
+    /// Measures how much of these limits a document text uses, for example one a host has just printed, so that an application
+    /// can warn before a print is refused (specs/HostRuntime.md#store-document-limits).
+    ///
+    /// The numbers are exact, those every read of the text compares with its limits. Counting the items reads the whole text once,
+    /// without building its values, and takes the time and memory of that; a text beyond the limits is measured as well. Nothing is
+    /// kept. A text never has more items than characters, so one much shorter than both limits needs no measurement.
+    ///
+    /// - Parameter text: A store document or any other document; an empty text uses nothing.
+    /// - Returns: The characters and items of the text and these limits.
+    /// - Throws: ``GesDocumentError`` when the text is no document that can be read, or nests too deep, so its items cannot be
+    ///   counted. A text that ``GameEventScriptHost/printStores(_:format:)`` or ``GesStorageCommit/printStores(_:format:)``
+    ///   returned never fails.
+    public func measure(_ text: String) throws(GesDocumentError) -> GesDocumentUsage {
+        let (items, error) = GesDocumentReader.countItems(text)
+        if let error {
+            let diagnostic = error.diagnostic
+            throw GesDocumentError(code: diagnostic.code, line: error.line, column: error.column, limitName: diagnostic.limitName, limit: diagnostic.limitValue)
+        }
+        return GesDocumentUsage(inputScalars: text.unicodeScalars.count, items: items, limits: self)
+    }
+
     // The limits as the reader takes them.
     var scalars: Int { maxInputScalars > 0 ? maxInputScalars : .max }
 

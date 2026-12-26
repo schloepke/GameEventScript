@@ -100,6 +100,22 @@ class HostActionTests(unittest.TestCase):
         refused = {'printStores': {}, 'expectError': {'phase': 'store', 'code': 'document.limitExceeded', 'line': 1, 'column': 1}}
         self.assertEqual([{'operation': 'printStores', 'target': {}}], actions([refused], {'main'}, [], set()))
 
+    def test_measurements_give_counts_of_a_document_or_the_printed_text(self):
+        usage = {'scalars': 3, 'items': 1, 'percent': 50}
+        for target in ({'document': 'a:1'}, {'printed': True}):
+            self.assertEqual([{'operation': 'measureDocument', 'target': target}],
+                             actions([{'measureDocument': target, 'expectResult': usage}], {'main'}, [], set()))
+        refused = {'measureDocument': {'document': 'a'}, 'expectError': {'phase': 'store', 'code': 'document.missingColon', 'line': 1, 'column': 2}}
+        self.assertEqual([{'operation': 'measureDocument', 'target': {'document': 'a'}}], actions([refused], {'main'}, [], set()))
+        for target in ({}, {'document': 'a:1', 'printed': True}, {'printed': False}, {'document': 1}, {'printed': True, 'types': ['Unit']}):
+            with self.subTest(target=target), self.assertRaises(InvalidDocument):
+                actions([{'measureDocument': target}], {'main'}, [], set())
+        for expected in (True, {}, {'scalars': 3, 'items': 1}, {**usage, 'depth': 1}, {**usage, 'items': True}, {**usage, 'items': -1}, {**usage, 'percent': 2**31}):
+            with self.subTest(expected=expected), self.assertRaises(InvalidDocument):
+                actions([{'measureDocument': {'printed': True}, 'expectResult': expected}], {'main'}, [], set())
+        with self.assertRaises(InvalidDocument):
+            actions([{'printStores': {}, 'expectResult': usage}], {'main'}, [], set())
+
     def test_store_document_limits_are_optional_integers(self):
         for target in ({}, {'scalars': 60}, {'scalars': 0, 'items': -1}):
             self.assertEqual([{'operation': 'setStoreDocumentLimits', 'target': {'scalars': target.get('scalars'), 'items': target.get('items')}}],

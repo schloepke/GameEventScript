@@ -366,7 +366,8 @@ A document may have about 16 million characters and a million items, that is ent
 `PrintStores` throws a `GesDocumentException` (`GesDocumentError`) with `document.limitExceeded` instead of printing one the
 host could not load again. Nothing is lost then: raise the limits, or print fewer types at a time, since each document has
 them for itself. The host property `StoreDocumentLimits` (Swift `storeDocumentLimits`) takes a new `GesDocumentLimits` at any
-time, so a server can raise them while it runs; `WithStoreDocumentLimits(limits)` of the builder sets them from the start.
+time, so a server can raise them while it runs; `WithStoreDocumentLimits(limits)` of the builder sets them from the start. You can
+[warn before a save is refused](#warn-before-a-save-is-refused).
 
 A small text can hold many items, and reading a million of them takes gigabytes of memory. So lower the limits before a host loads
 a text you did not write, such as the save file of a player: `host.StoreDocumentLimits = GesDocumentLimits.Default` allows what
@@ -494,3 +495,39 @@ output.unsubscribe()
 ```
 
 It prints the same lines, except that the status prints as the symbol `#applied`.
+
+## Warn before a save is refused
+
+> **Since: Unreleased**
+
+A host refuses to print a document over its [limits](#load-print-and-inspect-stores). To hear of a growing store before that, measure
+what you printed. `Measure` (Swift `measure(_:)`) counts the characters and items exactly, and `Percent` tells how much of the
+closer limit they use. In a commit writer that prints its file:
+
+```csharp
+public void Write(GesStorageCommit commit)
+{
+    var text = commit.PrintStores(["Unit"]);
+    var limits = commit.Host.StoreDocumentLimits;
+    if (text.Length >= limits.MaxItems / 2 && limits.Measure(text) is { Percent: >= 80 } usage)
+        Warn($"The units use {usage.Percent} % of the save limit ({usage.Items} items, {usage.InputScalars} characters).");
+    Save(text);
+}
+```
+
+```swift
+func write(_ commit: GesStorageCommit) throws {
+    let text = try commit.printStores(["Unit"])
+    let limits = commit.host.storeDocumentLimits
+    if text.utf8.count >= limits.maxItems / 2 {
+        let usage = try limits.measure(text)
+        if usage.percent >= 80 { warn("The units use \(usage.percent) % of the save limit (\(usage.items) items, \(usage.inputScalars) characters).") }
+    }
+    try save(text)
+}
+```
+
+Measuring reads the whole text once, which costs more than printing it: roughly 10 to 30 milliseconds per million characters. So the
+example first looks at the length: a text never has more items than characters, so one shorter than half of the smaller limit, here
+`MaxItems`, uses less than half of both. The text of `host.PrintStores()` is measured the same way, for example once a minute
+instead of in each commit.

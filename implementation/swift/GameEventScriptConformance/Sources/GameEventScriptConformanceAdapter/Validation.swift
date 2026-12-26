@@ -316,8 +316,8 @@ enum Validation {
                     try require(SchemaApiObservations.documentLimits(action.required("target")) != nil)
                     continue
                 }
-                if operation == "loadStores" || operation == "printStores" {
-                    // A store load names its document or the printed text; both store actions may name distinct types.
+                if operation == "loadStores" || operation == "printStores" || operation == "measureDocument" {
+                    // A store load or a measurement names its document or the printed text; the store actions may name distinct types.
                     let target = try action.required("target")
                     if operation == "printStores" {
                         try fields(target, [], optional: ["types", "blocks", "committed"])

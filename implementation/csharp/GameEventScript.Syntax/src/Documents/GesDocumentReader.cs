@@ -101,6 +101,21 @@ internal sealed class GesDocumentReader
         };
     }
 
+    // The items a whole text of any kind has, a store file or a document, whatever its size: what the limits of every read of it
+    // compare. With the error that ends reading, the count is that of what stands before it.
+    internal static (int Items, GesDocumentDiagnostic? Diagnostic) CountItems(string text)
+    {
+        var reader = new GesDocumentReader(text, references: true, names: true, int.MaxValue);
+        reader.ReadStoreFile([], [], int.MaxValue, out var isStore, out _);
+        if (!isStore)
+        {
+            reader._position = 0;
+            if (reader.ReadDocument(out _, out _) is null) reader._error ??= reader.Error(Code.InvalidLiteral, reader._position);
+        }
+
+        return (reader._items, reader._error);
+    }
+
     private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, int maximumInputScalars, out bool isStore, out int headerOffset)
     {
         SkipStart();

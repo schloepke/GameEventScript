@@ -29,12 +29,19 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
+            var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "measureDocument" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
                 or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease" or "setStoreDocumentLimits"
                 ? ""
                 : action.GetProperty("target").GetString()!;
             try
             {
+                if (operation == "measureDocument")
+                {
+                    var usage = host.StoreDocumentLimits.Measure(Document(action.GetProperty("target")));
+                    results.Add(new { result = new { scalars = usage.InputScalars, items = usage.Items, percent = usage.Percent }, errors = Array.Empty<object>() });
+                    continue;
+                }
+
                 var result = operation switch
                 {
                     "reportChanges" => handles is not null && handles.Report(host, action.GetProperty("target")),
@@ -73,7 +80,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             }
             catch (GesDocumentException exception)
             {
-                // A print that the host could not load.
+                // A print that the host could not load, or a measured text that is no document.
                 results.Add(new { result = (bool?)null, errors = new object[] { new { phase = "store", code = exception.Code, line = exception.Line, column = exception.Column } } });
             }
         }
@@ -119,10 +126,13 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         return true;
     }
 
+    // The document text of a target, or the last printed one.
+    private string Document(JsonElement target) => target.TryGetProperty("document", out var text) ? text.GetString()! : _printed;
+
     // Loads a store document or the last printed text; a rejected transaction or a refused call reports false.
     private bool LoadStores(JsonElement target)
     {
-        var document = target.TryGetProperty("document", out var text) ? text.GetString()! : _printed;
+        var document = Document(target);
         try
         {
             var result = host.LoadStores(document, StoreTypes(target));
@@ -311,9 +321,9 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     continue;
                 }
 
-                if (operation is "loadStores" or "printStores")
+                if (operation is "loadStores" or "printStores" or "measureDocument")
                 {
-                    ValidateStoreAction(action.GetProperty("target"), operation == "loadStores");
+                    ValidateStoreAction(action.GetProperty("target"), operation != "printStores");
                     continue;
                 }
 

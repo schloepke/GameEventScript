@@ -974,6 +974,8 @@ a host-provided file source, or from root handles through a versioned source; Ru
 | print *(Since: 0.7.0)* | `string Print(GesDocumentFormat? format = null)` | `func text(format: GesDocumentFormat = .init()) throws -> String` |
 | print several types *(Since: 0.7.0)* | `static string GesStore.Print(IReadOnlyList<GesStore> stores, GesDocumentFormat? format = null)` | `static func GesStore.text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String` |
 | limits *(Since: Unreleased)* | `sealed class GesDocumentLimits` with `MaxInputScalars`, `MaxItems` (`int`, `init`), `static Default` and `static Stores` | `struct GesDocumentLimits: Hashable, Sendable` with `init(maxInputScalars:maxItems:)`, `maxInputScalars`, `maxItems`, `static default` and `static stores` |
+| measure a document *(Since: Unreleased)* | `GesDocumentUsage GesDocumentLimits.Measure(string text)` | `func GesDocumentLimits.measure(_ text: String) throws(GesDocumentError) -> GesDocumentUsage` |
+| usage *(Since: Unreleased)* | `sealed class GesDocumentUsage` with `InputScalars`, `Items`, `Percent` (`int`) and `Limits` | `struct GesDocumentUsage: Hashable, Sendable` with `inputScalars`, `items`, `percent` and `limits` |
 | entry | `sealed class GesStoreEntry` with `Id`, `Handle`, `Value`, `Origin` | `struct GesStoreEntry` with `id`, `handle`, `value`, `origin` |
 | error | `GesStoreException` with `Diagnostics` and a constant per `store.*` code | `GesStoreError` with `diagnostics` and a static constant per code |
 | diagnostic | `sealed class GesStoreDiagnostic` with `Code`, `Message`, `Location`, `FieldPath`, `Other`, `Suggestion` | `struct GesStoreDiagnostic` with `code`, `message`, `location`, `fieldPath`, `other`, `suggestion` |
@@ -987,6 +989,8 @@ read before; its entries are the targets of handles and pinned references of its
 *Since: Unreleased —* the optional `limits` bound each file and each state document on its own; without them the
 [limits of every document](Documents.md#limits) hold. A new `GesDocumentLimits` starts with these, 0 or less is no limit, and
 `Stores` are the [defaults of a host](HostRuntime.md#store-document-limits). `Print` (Swift `text`) checks no limits.
+`Measure` [counts exactly](HostRuntime.md#store-document-limits) how much of the limits a text uses, `Percent` that of the closer one
+rounded up; it throws `GesDocumentException` (Swift `GesDocumentError`) for a text that is no readable document.
 A file source returns null (Swift nil) for a file it does not have. `Origin` is a
 `GesSourceLocation` whose module name is the root name and whose source name is the
 root-relative path. Entries and module lists are sorted by id in [scalar order](Semantics/Determinism.md#text-order); an

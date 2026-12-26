@@ -71,6 +71,10 @@ final class StoreDocumentLimitTests: XCTestCase {
                         host.storeDocumentLimits = limits
                         other.storeDocumentLimits = limits
                         let expected = maxScalars == scalars - 1 ? "MaxLiteralInputScalars" : maxItems == items - 1 && maxItems > 0 ? "MaxLiteralItems" : nil
+                        let usage = try limits.measure(text)
+                        XCTAssertEqual([usage.inputScalars, usage.items], [scalars, items], text)
+                        XCTAssertEqual(usage.percent <= 100, expected == nil, "\(maxScalars) \(maxItems) \(usage)")
+                        XCTAssertEqual(usage.limits, limits)
                         guard let expected else {
                             XCTAssertEqual(try host.printStores(types, format: format), text)
                             XCTAssertTrue(try other.loadStores(text).isCommitted, text)
@@ -102,6 +106,8 @@ final class StoreDocumentLimitTests: XCTestCase {
                         XCTAssertNotNil(try refusal { _ = try commit.printStores(types, format: format) })
                         commit.host.storeDocumentLimits = limits
                         XCTAssertEqual(try commit.printStores(types, format: format), text)
+                        let usage = try commit.host.storeDocumentLimits.measure(text)
+                        XCTAssertEqual([usage.inputScalars, usage.items, usage.percent], [scalars, items, 100])
                     }
                     XCTAssertEqual(try put(host, 0, value, more, name), .none)
                     XCTAssertEqual(host.storeDocumentLimits, limits)
@@ -113,6 +119,52 @@ final class StoreDocumentLimitTests: XCTestCase {
             XCTAssertGreaterThan(deep, 5)
             XCTAssertGreaterThan(tooDeep, 5)
         }
+    }
+
+    // The share of the closer limit, rounded up, so that 100 is the last value a read takes, also where 32 bits do not hold it.
+    func testTheUsageIsThatOfTheCloserLimit() throws {
+        let text = ":Store(@Bag)\n1: [name: 'twos']\n"
+        let cases = [
+            (31, 0, 100), (0, 2, 100), (62, 4, 50), (30, 2, 104), (31, 1, 200), (1000, 1000, 4), (0, 0, 0), (-1, -5, 0), (Int(Int32.max), Int(Int32.max), 1), (.max, .max, 1), (0, 3, 67),
+            (1, 1, 3100),
+        ]
+        for (scalars, items, percent) in cases {
+            let usage = try GesDocumentLimits(maxInputScalars: scalars, maxItems: items).measure(text)
+            XCTAssertEqual([usage.inputScalars, usage.items, usage.percent], [31, 2, percent], "\(scalars) \(items)")
+        }
+
+        for limits in [GesDocumentLimits.default, .stores, GesDocumentLimits(maxInputScalars: 1, maxItems: 0)] {
+            let usage = try limits.measure("")
+            XCTAssertEqual([usage.inputScalars, usage.items, usage.percent], [0, 0, 0])
+        }
+
+        let host = try self.host()
+        XCTAssertEqual(try host.storeDocumentLimits.measure(try host.printStores([])).percent, 0)
+        let blank = try GesDocumentLimits(maxInputScalars: 1, maxItems: 1).measure(String(repeating: " ", count: 30_000_000))
+        XCTAssertEqual([blank.inputScalars, blank.percent], [30_000_000, Int(Int32.max)])
+    }
+
+    // Any document can be measured, one over its limits as well; a text no reader takes has no count and says why.
+    func testEveryDocumentIsMeasuredAndNoOtherText() throws {
+        let limits = GesDocumentLimits(maxInputScalars: 1, maxItems: 1)
+        let texts = [
+            (":Store(@View)\nimport 'b.gesd'\nb: import 'c.gesd'\nmodule m {\n  c: [title: 'x']\n}\n", 5), (":Schema(:View)\nbody: row { text \"a\", @b~, SetLevel(level, _) }\n", 8),
+            ("a: 1, b: 2 // , [\n", 2), ("// nothing\n", 0),
+        ]
+        for (text, items) in texts {
+            let usage = try limits.measure(text)
+            XCTAssertEqual([usage.inputScalars, usage.items], [text.utf8.count, items], text)
+        }
+
+        for (text, code, line, column) in [("a: 1\nb: [", "document.unclosedBracket", 2, 4), (":Store(Bag)", "document.invalidSchemaHeader", 1, 8), ("a", "document.missingColon", 1, 2)] {
+            let error = try XCTUnwrap(refusal { _ = try limits.measure(text) })
+            XCTAssertEqual(error.code, code)
+            XCTAssertEqual([error.line, error.column], [line, column], text)
+        }
+
+        let deep = try XCTUnwrap(refusal { _ = try limits.measure("a: " + String(repeating: "[", count: 65) + String(repeating: "]", count: 65)) })
+        XCTAssertEqual([deep.code, deep.limitName], ["document.limitExceeded", "MaxLiteralDepth"])
+        XCTAssertEqual(deep.limit, 64)
     }
 
     // Texts that hold the most items for what separates them, one for each thing the bound counts: a bound that counts it less lets

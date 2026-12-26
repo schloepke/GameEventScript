@@ -9,10 +9,11 @@ from checks.lifecycle_checks import document_limits, duration
 from checks import change_checks, lease_checks
 from runtime.native_handlers import tags as tag_names
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'setStoreDocumentLimits', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'setStoreDocumentLimits', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'measureDocument', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
-# A Program load fails while linking; a store load while reading its document, a store print because the host could not load it.
-ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',), 'printStores': ('store',)}
+# A Program load fails while linking; a store load or a measurement while reading the document, a store print because the host could
+# not load it.
+ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',), 'printStores': ('store',), 'measureDocument': ('store',)}
 TYPE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 # A message name as Wants takes it: an ordinary name, or a system endpoint name, which Wants answers with false.
@@ -44,6 +45,8 @@ def actions(raw, programs, deferred, handlers):
             stores(target)
         elif operation == 'printStores':
             printed(target)
+        elif operation == 'measureDocument':
+            document(target, 'measurement')
         elif operation in ('submitChangeRequest', 'checkChangeRequest'):
             change_checks.request(target, session=operation == 'submitChangeRequest')
         elif operation == 'lease':
@@ -68,12 +71,12 @@ def actions(raw, programs, deferred, handlers):
                 raise InvalidDocument('Host actions target host')
         elif not isinstance(target, str) or target not in targets:
             raise InvalidDocument('Unknown host action target')
-        if 'expectResult' in action and type(action['expectResult']) is not bool:
-            raise InvalidDocument('Expected Boolean action result')
+        if 'expectResult' in action:
+            action_result(operation, action['expectResult'])
         # `expectError` constrains the first diagnostic; `expectErrors` lists every diagnostic in order.
         if 'expectError' in action or 'expectErrors' in action:
             if operation not in ERROR_PHASES or 'expectResult' in action or ('expectError' in action and 'expectErrors' in action):
-                raise InvalidDocument('Only loads and store prints support an exclusive error expectation')
+                raise InvalidDocument('Only loads, store prints and measurements support an exclusive error expectation')
             expected = action['expectErrors'] if 'expectErrors' in action else [action['expectError']]
             if not isinstance(expected, list) or not expected:
                 raise InvalidDocument('Expected load diagnostics')
@@ -81,6 +84,17 @@ def actions(raw, programs, deferred, handlers):
                 diagnostic(item, expectation=True, phases=ERROR_PHASES[operation], nullable=LINK_NULLABLE)
         result.append({'operation': operation, 'target': target})
     return result
+
+
+def action_result(operation, value):
+    # A measurement gives the exact counts of a text and the percentage of the limits they use, every other action a Boolean.
+    if operation != 'measureDocument':
+        if type(value) is not bool:
+            raise InvalidDocument('Expected Boolean action result')
+        return
+    closed(value, {'scalars', 'items', 'percent'}, 'document usage')
+    if len(value) != 3 or any(type(count) is not int or not 0 <= count < 2**31 for count in value.values()):
+        raise InvalidDocument('A document usage has its scalars, items and percent')
 
 
 def wanted(raw):
@@ -94,14 +108,19 @@ def wanted(raw):
 def stores(raw):
     # A store document to load, or the scenario's last printed text, and, optionally, the handle types it replaces;
     # without them the header's types.
-    closed(raw, {'document', 'printed', 'types'}, 'store load')
-    if ('document' in raw) == ('printed' in raw):
-        raise InvalidDocument('A store load names its document text or the printed text')
-    if 'document' in raw and not isinstance(raw['document'], str):
-        raise InvalidDocument('A store load names its document text')
-    if 'printed' in raw and raw['printed'] is not True:
-        raise InvalidDocument('A store load of the printed text sets printed to true')
+    document(raw, 'store load', {'types'})
     type_names(raw)
+
+
+def document(raw, name, more=frozenset()):
+    # A document text, or the scenario's last printed one.
+    closed(raw, {'document', 'printed'} | more, name)
+    if ('document' in raw) == ('printed' in raw):
+        raise InvalidDocument(f'A {name} names its document text or the printed text')
+    if 'document' in raw and not isinstance(raw['document'], str):
+        raise InvalidDocument(f'A {name} names its document text')
+    if 'printed' in raw and raw['printed'] is not True:
+        raise InvalidDocument(f'A {name} of the printed text sets printed to true')
 
 
 def printed(raw):
@@ -210,8 +229,7 @@ def compare(case, observed, step, check):
                 raise InvalidDocument('Expected action diagnostics')
             path = '/actions/' + str(call_index) + '/' + str(index)
             if not errors:
-                if type(result['result']) is not bool:
-                    raise InvalidDocument('Action result must be Boolean')
+                action_result(next(iter(OPERATIONS & action.keys())), result['result'])
                 check(path + '/error', action.get('expectError', action.get('expectErrors')), None)
                 if 'expectResult' in action:
                     check(path + '/result', action['expectResult'], result['result'])
@@ -219,7 +237,7 @@ def compare(case, observed, step, check):
                 for error in errors:
                     diagnostic(error, phases=('link', 'store'))
                 if result['result'] is not None:
-                    raise InvalidDocument('Error action has a Boolean result')
+                    raise InvalidDocument('Error action has a result')
                 if 'expectErrors' in action:
                     expected_errors = action['expectErrors']
                     check(path + '/errors/count', len(expected_errors), len(errors))

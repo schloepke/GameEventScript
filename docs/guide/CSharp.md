@@ -276,7 +276,8 @@ and [Printing stores](../../specs/HostRuntime.md#printing-stores).
 `PrintStores` throws a `GesDocumentException` instead of returning a document too large for this host to load. The builder's
 `WithStoreDocumentLimits(limits)` and the property `StoreDocumentLimits` set the
 [limits](../../specs/HostRuntime.md#store-document-limits); set them to `GesDocumentLimits.Default` before you load a text you
-did not write.
+did not write. `StoreDocumentLimits.Measure(text)` tells how much of them a printed text uses, so you can
+[warn before a save is refused](Stores.md#warn-before-a-save-is-refused).
 
 Handle types from a schema can also live outside the scripts. Give the compiler
 the types with `GesProgramBuilder.WithHandleTypes(types)`, then register one

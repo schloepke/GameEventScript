@@ -917,6 +917,7 @@ sealed class GameEventScript.Api.GesDocumentFormat
   property System.Int32 LineWidth { get set }
 sealed class GameEventScript.Api.GesDocumentLimits
   ctor GesDocumentLimits()
+  method GameEventScript.Api.GesDocumentUsage Measure(System.String text)
   property GameEventScript.Api.GesDocumentLimits Default { get }
   property GameEventScript.Api.GesDocumentLimits Stores { get }
   property System.Int32 MaxInputScalars { get set }
@@ -935,6 +936,11 @@ sealed class GameEventScript.Api.GesDocumentSchema
 enum GameEventScript.Api.GesDocumentSchemaKind
   enum-field Type = 0
   enum-field File = 1
+sealed class GameEventScript.Api.GesDocumentUsage
+  property GameEventScript.Api.GesDocumentLimits Limits { get }
+  property System.Int32 InputScalars { get }
+  property System.Int32 Items { get }
+  property System.Int32 Percent { get }
 struct GameEventScript.Api.GesDuration
   ctor GesDuration(System.Int64 months, System.Int64 days, System.Int64 milliseconds)
   method GameEventScript.Api.GesDuration Negate()

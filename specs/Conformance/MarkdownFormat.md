@@ -457,7 +457,7 @@ Each action mapping contains exactly one of `loadProgram`, `detachProgram`,
 is an existing program or native-handler ID of the appropriate kind. Only a program listed in
 `deferredPrograms` may be a `loadProgram` target. Actions execute in metadata
 order before emits. `expectResult` compares the portable boolean operation
-result. Repeated detach/unsubscribe operations return false after the first
+result, only for `measureDocument` below a map of numbers. Repeated detach/unsubscribe operations return false after the first
 state change; load/subscribe ensure the target is active and return true.
 
 Of these four, only `loadProgram` accepts `expectError` and `expectErrors`, which are mutually
@@ -584,6 +584,15 @@ its last commit's `PrintStores` during the call; it reports false before any com
 *Since: Unreleased —* a print that the host could not load ([store document limits](../HostRuntime.md#store-document-limits)) reports
 the diagnostic of its `document.limitExceeded` in phase `store` with `code`, `line` and `column`, which `expectError` and
 `expectErrors` constrain as for `loadStores`.
+
+> **Since: Unreleased** — document measurement action
+
+`measureDocument` measures a text with the host's current [store document limits](../HostRuntime.md#store-document-limits), as an
+embedding's `Measure` call does. Its target has either `document`, the text, or `printed: true`, the text of the scenario's last
+successful print or an empty text before any. Its `expectResult` is a map with exactly `scalars`, `items` and `percent`, nonnegative Int32
+integers; an expectation for a printed text would depend on its layout, which is not observed. A text that is no readable document
+reports the diagnostic of its reading error in phase `store`, which `expectError` and `expectErrors` constrain as for `loadStores`.
+It is allowed in `stepActions` and native-handler actions.
 
 > **Since: Unreleased** — store document limits action
 

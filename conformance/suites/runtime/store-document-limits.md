@@ -557,3 +557,98 @@ steps:
     local:
       - {"name": "Out", "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "pinned", "value": {"type": ":Boolean", "value": true}}]}
 ```
+
+---
+
+## Test: a text is measured as the limits count it
+
+A measurement gives the exact scalars and items every read of the text counts, a block its head, its parts and its body included, and
+how much of the closer limit of the host they use, in percent and rounded up. So a load refuses the text exactly above 100. An empty
+text uses nothing, and a limit of 0 or less is none. The text may be any document; one that cannot be read, or that nests too
+deeply, has no count and reports its error. Measuring what the host printed never does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-limits-measure
+sources:
+  - name: store-limits-measure.ges
+    program: main
+handles:
+  schemas: ["schema :Unused as { a: :Boolean }\n"]
+  resolvers: []
+  storeDocumentLimits: { scalars: 45, items: 4 }
+stepActions:
+  exact:
+    - measureDocument: { document: ":Store(@Unit)\n1: [name: '🚀🚀']\n2: [name: 'b']\n" }
+      expectResult: { scalars: 45, items: 4, percent: 100 }
+    - loadStores: { document: ":Store(@Unit)\n1: [name: '🚀🚀']\n2: [name: 'b']\n" }
+      expectResult: true
+    - measureDocument: { document: ":Store(@Unit)\n1: [name: '🚀🚀']\n2: [name: 'b']\n " }
+      expectResult: { scalars: 46, items: 4, percent: 103 }
+    - printStores: {}
+      expectResult: true
+    - measureDocument: { printed: true }
+    - measureDocument: { document: "" }
+      expectResult: { scalars: 0, items: 0, percent: 0 }
+  closer:
+    - setStoreDocumentLimits: { scalars: 1000, items: 3 }
+      expectResult: true
+    - measureDocument: { document: ":Store(@Unit)\n1: [name: '🚀🚀']\n2: [name: 'b']\n" }
+      expectResult: { scalars: 45, items: 4, percent: 134 }
+    - setStoreDocumentLimits: { scalars: 100, items: -1 }
+      expectResult: true
+    - measureDocument: { document: ":Store(@Unit)\n1: [name: '🚀🚀']\n2: [name: 'b']\n" }
+      expectResult: { scalars: 45, items: 4, percent: 45 }
+    - setStoreDocumentLimits: { scalars: 0, items: 0 }
+      expectResult: true
+    - measureDocument: { document: ":Store(@Unit)\n1: [name: '🚀🚀']\n2: [name: 'b']\n" }
+      expectResult: { scalars: 45, items: 4, percent: 0 }
+  kinds:
+    - setStoreDocumentLimits: { scalars: 0, items: 20 }
+      expectResult: true
+    - measureDocument: { document: ":Store(@View)\na: [body: row { text \"a, [b\", text \"b\" {} }] // two, [three\n" }
+      expectResult: { scalars: 74, items: 11, percent: 55 }
+    - measureDocument: { document: ":Schema(:View)\nat: :Vector(x: 1, y: 2)\nrolls: :Dice[1, 2, 3]\n" }
+      expectResult: { scalars: 61, items: 7, percent: 35 }
+    - measureDocument: { document: "a: 1\nb" }
+      expectError: { phase: store, code: document.missingColon, line: 2, column: 2 }
+    - measureDocument: { document: ":Store(@Unit)\n1: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n" }
+      expectError: { phase: store, code: document.limitExceeded, line: 2, column: 68 }
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { name: :Text default '' }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Look {
+  emit Out(count: @Unit[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| exact | Look | completion | |
+| closer | Look | completion | |
+| kinds | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  exact:
+    local:
+      - {"name": "Out", "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "2"}}]}
+  closer:
+    local:
+      - {"name": "Out", "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "2"}}]}
+  kinds:
+    local:
+      - {"name": "Out", "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "2"}}]}
+```

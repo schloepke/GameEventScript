@@ -557,6 +557,12 @@ only native handlers or any number of additively loaded Programs.
   every check stands before the call, and everything a commit moves (key, log, entries, revisions, listeners) after it. Its calls and
   a native source's `Commit` run between `BeginStorageCallback` and `EndStorageCallback`. `commit.PrintStores` and the host's
   `PrintStores` share one path. See `specs/HostRuntime.md#commit-writer`.
+- A host's `StoreDocumentLimits` (`GesDocumentLimits`) bound what it loads and prints; no print of a host or commit returns a text over
+  them. `Finish(limits)` of the store writer lets a text through by cheap upper bounds (scalars, items, value nesting 30) and otherwise
+  asks the reader, so the count exists once. A new item kind of `GesDocumentReader` or a new printed form must keep the bounds;
+  `GesStoreDocumentLimitTests` (Swift `StoreDocumentLimitTests`) compare them with the reader on random stores. Only `WriteCommit` turns
+  a document limit error that leaves a commit writer, as a refused print throws it, into `#documentLimit`; a native source's `Commit`
+  stays `#sourceFailed`. See `specs/HostRuntime.md#store-document-limits`.
 - Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own
   storage keeps both (`GesStorage.LinkRoot`, `RootStore`/`Dependents`): checked and cascaded at the end of a commit, never by a load;
   the clause is owner policy outside every hash. See `specs/HostRuntime.md#entries-and-their-root`.
@@ -849,7 +855,8 @@ native Swift compilation, checks the performance scenarios for correctness witho
 measuring them, and runs the native Conformance, SwiftBridge and CLI tests. The
 Syntax, SwiftBridge, Generator and CLI packages build and test in Debug, which
 compiles several times faster; the Conformance package and its adapter stay in
-Release (only `CompilerStackDepthTests`, whose frames are larger in Debug, and `NetworkTopicSharingTests` also run in Debug),
+Release (only `CompilerStackDepthTests` and `StoreChainTests`, whose frames are larger in Debug, and `NetworkTopicSharingTests`
+also run in Debug),
 and the comparison scripts use the Debug `ges`. Its `packages` part (Debug
 packages, CLI and the cross-port checks of both CLIs) and `conformance` part (Release
 adapter, corpus and adapter-based cross-port checks) run as the parallel Swift CI jobs

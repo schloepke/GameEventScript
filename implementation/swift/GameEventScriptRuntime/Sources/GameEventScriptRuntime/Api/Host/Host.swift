@@ -110,7 +110,7 @@ public final class GameEventScriptHost {
     // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
     @_spi(Network) public internal(set) var modelChecks = false
     // The states the host holds across handler invocations (specs/HostRuntime.md#state-cache).
-    var handleCache = GesHandleCache(limit: GesHandleCache.defaultLimit)
+    let handleCache: GesHandleCache
     // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
     let storage: GesStorage
     // The owner side of change requests (HostChanges.swift).
@@ -170,7 +170,8 @@ public final class GameEventScriptHost {
         externalTypes: (any GesExternalTypeRegistry)? = nil,
         publishSink: (any GesPublishSink)? = nil,
         clock: (any GesClock)? = nil,
-        profiler: (any GesProfiler)? = nil
+        profiler: (any GesProfiler)? = nil,
+        handleCacheLimit: Int = GesHandleCache.defaultLimit
     ) throws {
         guard (0...65535).contains(limits.maxRandomScopeDepth) else { throw GesApiError.invalidArgument("Invalid random scope depth") }
         self.limits = limits
@@ -181,6 +182,7 @@ public final class GameEventScriptHost {
         sink = publishSink
         self.clock = clock.map(GesClockSource.init)
         random = GesRandomGenerator(seed: seed ?? GesRandomGenerator.entropySeed(), sequence: sequence, maxScopeDepth: limits.maxRandomScopeDepth)
+        handleCache = GesHandleCache(limit: handleCacheLimit)
         storage = GesStorage(logCapacity: limits.maxTransactionLog, clock: self.clock)
         storage.pendingLimit = limits.maxPendingTransactions
         storage.keys.maxKeys = limits.maxIdempotencyKeys

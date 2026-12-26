@@ -114,7 +114,6 @@ struct GesSchemaDocumentCheck {
         var frame: Frame?
         var contextual: [ObjectIdentifier: Bool] = [:]
         var typeValues: [String: [GesResolvedType]] = [:]
-        var ranks: [ObjectIdentifier: [String: Int]] = [:]
         // The failures of `or first` and `when` in the order they were found inside the alternatives of a union being tried,
         // which choose no alternative: the outermost union reports the first once it has chosen. Those of each alternative that
         // held are repeated with its cached answer.
@@ -135,6 +134,7 @@ struct GesSchemaDocumentCheck {
     let parameters: GesSchemaParameters?
     // The names the schema set declares, which type values, message sets and handlers look up.
     let names: GesSchemaSet.Names
+    let orders: Orders
     let attempts = Attempts()
 
     static func check(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names) throws {
@@ -160,11 +160,12 @@ struct GesSchemaDocumentCheck {
 
     // The first error, or nil with the alternative that held for each union of several and the value each bare name takes,
     // by its offset (specs/Documents.md#type-directed-names), and the check of the names that other entries declare, which
-    // `checkEntries` compares once those entries are checked, nil when the document holds none.
-    static func choosing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, names: GesSchemaSet.Names, rootStart: Int = 0) throws -> (
+    // `checkEntries` compares once those entries are checked, nil when the document holds none. A caller that checks many
+    // documents passes the same orders.
+    static func choosing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, names: GesSchemaSet.Names, rootStart: Int = 0, orders: Orders = Orders()) throws -> (
         failure: GesDocumentError?, chosen: [Choice: GesResolvedType], names: [Int: GesDocumentNode], entries: GesSchemaDocumentCheck?
     ) {
-        let (failure, check) = try run(syntax, schema, parameters, names, rootStart: rootStart)
+        let (failure, check) = try run(syntax, schema, parameters, names, rootStart: rootStart, orders: orders)
         guard let failure else { return (nil, check.attempts.chosen, check.attempts.names, check.attempts.entryClauses.isEmpty ? nil : check) }
         return (error(syntax, failure), [:], [:], nil)
     }
@@ -178,11 +179,11 @@ struct GesSchemaDocumentCheck {
     }
 
     // The first failure, or nil, with the check that ran.
-    private static func run(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names, rootStart: Int) throws -> (
+    private static func run(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names, rootStart: Int, orders: Orders = Orders()) throws -> (
         failure: Failure?, check: GesSchemaDocumentCheck
     ) {
         if let parameters { try GesSchemaBinder.checkParameters(schema, parameters) }
-        let check = Self(parameters: parameters, names: names)
+        let check = Self(parameters: parameters, names: names, orders: orders)
         do {
             guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _)? = syntax.root else { return (nil, check) }
             try check.fields(keys, values, keyOffsets, valueOffsets, start: rootStart, schema)
@@ -243,13 +244,11 @@ struct GesSchemaDocumentCheck {
         let frame = Frame((keys, values, valueOffsets), schema, outer, attempts.position)
         attempts.frame = frame
         defer { attempts.frame = outer }
-        var seen: Set<String> = []
         // In document order, except that a field the record's own dependent fields name is checked before them
         // (specs/Schemas.md#dependent-fields).
         for index in ordered(keys, schema) {
             let key = keys[index]
             guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { throw unknown(key, keyOffsets[index], block, enclosing) }
-            seen.insert(field.name)
             let written = values[index]
             let start = valueOffsets[index]
             frame.current = field.name
@@ -267,12 +266,12 @@ struct GesSchemaDocumentCheck {
             frame.values[field.name] = (written, start)
         }
         for field in schema.fields {
-            if !seen.contains(field.name) {
+            guard let (written, at) = frame.values[field.name] else {
                 if GesSchemaRules.required(field) { throw fail(Self.missingField, start, path: Self.join(attempts.path, field.name)) }
                 try first(field, start)
-            } else if field.alternatives.contains(where: { $0.readsAbsence }), let (written, at) = frame.values[field.name], Self.resolved(written, at) == .nothing {
-                try first(field, at)
+                continue
             }
+            if field.alternatives.contains(where: { $0.readsAbsence }), Self.resolved(written, at) == .nothing { try first(field, at) }
         }
     }
 

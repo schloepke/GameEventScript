@@ -867,6 +867,7 @@ public sealed partial class GesStore : IGesHandleResolver
         // The files of the import chain being read, the root file first.
         private readonly List<OpenFile> _open = [];
         private readonly List<Pending> _pending = [];
+        private readonly GesSchemaDocumentCheck.Orders _orders = new();
 
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.LoadStores).
         private readonly GesInternalStates? _states;
@@ -1636,7 +1637,7 @@ public sealed partial class GesStore : IGesHandleResolver
             try
             {
                 var value = GesDocumentReading.Entries(lines, root, type.StateName);
-                if (GesSchemaDocumentCheck.Failing(lines, root, declaration, null, out var chosen, out var names, pending.Value.Start) is { } failure)
+                if (GesSchemaDocumentCheck.Failing(lines, root, declaration, null, out var chosen, out var names, pending.Value.Start, _orders) is { } failure)
                 {
                     ReportException(pending.ValueFile, failure);
                     return false;

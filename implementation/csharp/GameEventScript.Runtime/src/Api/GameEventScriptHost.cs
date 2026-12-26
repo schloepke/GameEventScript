@@ -55,7 +55,7 @@ public sealed partial class GameEventScriptHost
         IGesExtensionRegistry? extensionRegistry,
         IGesExternalTypeRegistry? externalTypeRegistry,
         GesRuntimeLimits? limits,
-        IGesPublishSink? publishSink, IGesClock? clock = null, IGesProfiler? profiler = null)
+        IGesPublishSink? publishSink, IGesClock? clock = null, IGesProfiler? profiler = null, int handleCacheLimit = GesHandleCache.DefaultLimit)
     {
         _random = random ?? throw new ArgumentNullException(nameof(random));
         _observer = observer;
@@ -65,6 +65,7 @@ public sealed partial class GameEventScriptHost
         _limits = limits ?? GesRuntimeLimits.Default;
         _publishSink = publishSink;
         _clock = clock ?? new GesSystemClock();
+        HandleCache = new GesHandleCache(handleCacheLimit);
         Storage = new GesStorage(_limits.MaxTransactionLog, _clock, this) { PendingLimit = _limits.MaxPendingTransactions };
         Storage.Keys.MaxKeys = _limits.MaxIdempotencyKeys;
         Storage.Keys.MaxKeysPerParty = _limits.MaxIdempotencyKeysPerParty;

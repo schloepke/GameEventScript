@@ -391,7 +391,18 @@ public final class GesHostBuilder {
     ///
     /// - Throws: An API error for invalid host configuration.
     public func build() throws -> GameEventScriptHost {
-        let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
+        let host = try GameEventScriptHost(
+            seed: seed,
+            sequence: sequence,
+            limits: limits,
+            observer: observer,
+            extensions: extensions,
+            externalTypes: externalTypes,
+            publishSink: sink,
+            clock: clock,
+            profiler: profiler,
+            handleCacheLimit: handleCacheLimit
+        )
         for binding in handleSources { host.addSource(binding) }
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
         if let commitWriter { host.storage.setCommitWriter(commitWriter, keepsTexts: keepsTexts) }
@@ -399,7 +410,6 @@ public final class GesHostBuilder {
         host.storage.documentLimits = storeDocumentLimits
         host.modelChecks = modelChecks
         if let wallClock { host.wallClock = wallClock }
-        host.handleCache = GesHandleCache(limit: handleCacheLimit)
         host.storage.conflictTextLimit = conflictTextLimit
         host.storage.keys.window = idempotencyWindow
         for item in changeRoutes { host.storage.addRoute(item.type, item.route) }

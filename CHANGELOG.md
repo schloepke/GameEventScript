@@ -55,6 +55,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - A host accepts a change request whose base was made in the same process from the entry's current stored state without computing
   that base again: replacing an entry of 80 KB takes about a fifth less time in both runtimes. Every other base is compared as
   before. The transaction log and the host no longer keep the operands of settled change requests.
+- A host takes less memory in both runtimes: its transaction log is created with the first transaction, which saves about 2.3 KB in
+  C# and 3.5 KB in Swift per host without one. Reading a store takes about 2 KB less per entry in C# and 0.6 KB in Swift, and
+  about 6 to 10 percent less time. Results and diagnostics are unchanged.
 
 ### Added
 - Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline

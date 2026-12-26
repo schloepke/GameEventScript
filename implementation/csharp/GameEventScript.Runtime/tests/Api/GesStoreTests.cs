@@ -9,6 +9,7 @@ namespace GameEventScript.Tests.Native.Api;
 // Markdown Conformance covers store reading (api/stores.md); these tests keep the argument checks, the lookups of
 // the result and the path arithmetic that the corpus reaches only through its file table.
 [TestClass]
+[DoNotParallelize]
 public sealed class GesStoreTests
 {
     private const string Schemas = "schema :Hull as { armor: :Number integer between 0 and 100 }\n"
@@ -237,6 +238,108 @@ public sealed class GesStoreTests
     private sealed class Source(Func<GesHandle, string, GesStoreFile> answer) : IGesStoreSource
     {
         public GesStoreFile Read(GesHandle root, string path) => answer(root, path);
+    }
+
+    // Entries of every kind of rule, one per line; some fail.
+    private const string MixedSchemas = """
+        schema :Data as { hp: :Number, spot: :Point(m) }
+        schema :Name as { name: :Text max 8 key, type: :Type schema optional }
+        schema :Node as {
+          kind: :Tag(#row, #text) block word
+          text: :Text max 8 optional block value
+          children: :List(:Node) max 4 depth 2 optional block body
+        }
+        schema :View as {
+          source: :Type schema
+          names: :List(:Name) max 4 default []
+          path: :Text max 16 path in source optional
+          first: :Text max 8 name in names optional
+          value: :Text max 4 | :Number integer between 0 and 9 | :List(:Text max 4 | :Number) max 3
+          both: :List(:Number) exactly 2 default 0
+          body: :Node optional
+        }
+        handle @View of :View with id :Text max 16 versioned by hash(#ges)
+        """;
+
+    private static readonly string[] MixedEntries =
+    [
+        "[source: :Data, value: 'a']",
+        "[source: :Data, value: 5, path: hp]",
+        "[path: 'spot.x', names: [[name: 'a'], [name: 'b', type: :Node]], first: b, value: ['a', 5], source: :Data]",
+        "[source: :Data, path: 'none', value: 5]",
+        "[source: :Data, value: 12]",
+        "[source: :Data, value: ['a', 'long text']]",
+        "[source: :Data, value: [1, 2], both: [3], body: row { text 'a', text 'b' }]",
+        "[source: :Data, value: [1, 2], both: [3, 4, 5]]",
+        "[value: 1]",
+        "[source: :Missing, value: 1]",
+        "[source: :Data, value: 1, first: 'b', names: [[name: 'a']]]",
+        "[source: :Data, value: 1, names: [[name: 'a'], [name: 'a']]]",
+        "[source: :Data, value: 1, body: row { row { row { text 'a' } } }]",
+        "[source: :Data, value: 1, body: other { text 'a' }]",
+        "[source: :Data, value: 1, other: 2]",
+        "[source: :Data, value: 1, first: 'a', names: [[name: 'a']], body: text 'a']"
+    ];
+
+    // The check of an entry takes nothing over from the entries before it.
+    [TestMethod]
+    public void EveryEntryIsCheckedAsIfItWereAlone()
+    {
+        var type = GesSchemaSet.Parse(MixedSchemas).HandleType("View");
+        var random = new Random(20261226);
+        for (var round = 0; round < 20; round++)
+        {
+            var lines = Enumerable.Range(0, 60).Select(index => $"e{index}: {MixedEntries[random.Next(MixedEntries.Length)]}").ToArray();
+            var alone = new List<string>();
+            var valid = new List<string>();
+            for (var index = 0; index < lines.Length; index++)
+            {
+                // The entry stands on its line of the whole store, so that its diagnostics are the same texts.
+                var (store, errors) = Read(new string('\n', index) + lines[index]);
+                alone.AddRange(errors);
+                if (store is null) continue;
+                valid.Add(lines[index]);
+                alone.Add($"{store.Entries[0].Handle} {store.Entries[0].Value}");
+            }
+
+            var together = Read(string.Join('\n', lines));
+            CollectionAssert.AreEqual(alone.Where(text => text[0] != '@').ToArray(), together.Errors);
+            Assert.IsNotEmpty(together.Errors);
+            CollectionAssert.AreEquivalent(alone.Where(text => text[0] == '@').ToArray(),
+                Read(string.Join('\n', valid)).Store!.Entries.Select(entry => $"{entry.Handle} {entry.Value}").ToArray());
+        }
+
+        (GesStore? Store, string[] Errors) Read(string entries)
+        {
+            try
+            {
+                return (GesStore.Read(type, [new GesStoreRoot("content", "views.gesd")], new Files(("content", "views.gesd", ":Store(@View)\n" + entries + "\n"))), []);
+            }
+            catch (GesStoreException exception)
+            {
+                return (null, exception.Diagnostics.Select(diagnostic => $"{diagnostic.Code} {diagnostic.Location.Line},{diagnostic.Location.Column} {diagnostic.FieldPath} {diagnostic.Message}").ToArray());
+            }
+        }
+    }
+
+    // The check of a flat entry creates only the collections it needs and shares the order of its fields with the other entries.
+    // A change that allocates less lowers the bound.
+    [TestMethod]
+    [TestCategory("Allocation")]
+    public void AnEntryOfAFlatTypeStaysSmall()
+    {
+        var type = GesSchemaSet.Parse("schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32").HandleType("Hull");
+        long Bytes(int count)
+        {
+            var files = new Files(("content", "hulls.gesd", ":Store(@Hull)\n" + string.Concat(Enumerable.Range(1000, count).Select(index => $"h{index}: [name: 'Hull', armor: 10]\n"))));
+            void Read() => GesStore.Read(type, [new GesStoreRoot("content", "hulls.gesd")], files);
+            Read();
+            return AllocationMeasurement.MeasureBytes(Read);
+        }
+
+        var entry = (Bytes(1024) - Bytes(512)) / 512;
+        Console.WriteLine($"{entry} bytes per entry");
+        Assert.IsLessThanOrEqualTo(8_000, entry);
     }
 
     private sealed class Files(params (string Root, string Path, string Text)[] files) : IGesStoreFiles

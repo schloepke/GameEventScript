@@ -37,50 +37,55 @@ internal sealed partial class GesSchemaDocumentCheck
 
     private readonly GesSchemaParameters? _parameters;
 
-    // What each alternative of a union answered and what each form constructed, so nested unions stay linear.
-    private readonly Dictionary<Key, bool> _holds = new();
-    private readonly Dictionary<GesDocumentNode, GesDocumentNode> _resolved = new();
+    // The answer of a check without a union of several.
+    private static readonly IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> NoChoices =
+        new Dictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>();
+
+    // What each alternative of a union answered and what each form constructed, so nested unions stay linear. These and the
+    // collections below are created for their first item: a store is read with one check per entry, which needs few of them.
+    private Dictionary<Key, bool>? _holds;
+    private Dictionary<GesDocumentNode, GesDocumentNode>? _resolved;
 
     // The alternative that held for each union of several, by the exact path of its value and the union's alternatives, so
     // that converting the checked document takes the alternative the check chose. The exact path names each list element by
     // its index, as `items[2].value`, since the values of an explicit form share the form's position.
-    private readonly Dictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> _chosen = new();
+    private Dictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? _chosen;
 
     // Every choice in the order it was made, with the alternative it replaced, so that an alternative that fails takes back
     // the choices of the unions inside it.
-    private readonly List<((string Position, GesResolvedType[] Alternatives) Union, GesResolvedType? Replaced)> _choices = new();
+    private List<((string Position, GesResolvedType[] Alternatives) Union, GesResolvedType? Replaced)>? _choices;
 
     // The unions directly inside each alternative that held, which a cached answer repeats. Each records only its direct
     // unions, whose own cached answers hold the deeper ones, so nesting stores every choice once. A value's exact path
     // follows from the document alone, so a repeated choice keeps its recorded position. `_direct` collects the direct
     // unions of the alternatives being checked until their alternative answers.
-    private readonly Dictionary<Key, Made[]> _made = new();
-    private readonly List<Made> _direct = new();
+    private Dictionary<Key, Made[]>? _made;
+    private List<Made>? _direct;
 
     // The fixed List types of fields whose default fills them, which may be shorter.
-    private readonly HashSet<GesResolvedType> _filled = new();
+    private HashSet<GesResolvedType>? _filled;
 
     // How many records of each schema enclose the value being checked, which a recursive List counts against its depth.
-    private readonly Dictionary<GesResolvedDeclaration, int> _levels = new();
+    private Dictionary<GesResolvedDeclaration, int>? _levels;
 
     // The too-deep failure of each alternative that failed only for data deeper than a recursive List's depth, which the union
     // reports where no alternative holds, at the List where the depth runs out instead of at the union.
-    private readonly Dictionary<Key, Failure> _deep = new();
+    private Dictionary<Key, Failure>? _deep;
 
     // Why an alternative does not hold a value, for the error a union reports.
-    private readonly Dictionary<Key, Failure> _failures = new();
+    private Dictionary<Key, Failure>? _failures;
 
     // The value each bare name takes, with the values it replaced in the order they were given, so that an alternative that
     // fails takes them back; and the names each alternative that held gave, which a cached answer gives again.
-    private readonly Dictionary<GesDocumentNode, GesDocumentNode> _names = new();
-    private readonly List<(GesDocumentNode Name, GesDocumentNode? Replaced)> _named = new();
-    private readonly Dictionary<Key, (GesDocumentNode Name, GesDocumentNode Value)[]> _madeNames = new();
+    private Dictionary<GesDocumentNode, GesDocumentNode>? _names;
+    private List<(GesDocumentNode Name, GesDocumentNode? Replaced)>? _named;
+    private Dictionary<Key, (GesDocumentNode Name, GesDocumentNode Value)[]>? _madeNames;
 
     // The record Map each block or lone word spells for a schema.
-    private readonly Dictionary<(GesDocumentNode Node, GesResolvedDeclaration Schema), GesDocumentNode> _spelled = new();
+    private Dictionary<(GesDocumentNode Node, GesResolvedDeclaration Schema), GesDocumentNode>? _spelled;
 
     // The unchecked entries of a root list that spell no record for their schema, which a lookup leaves as they stand.
-    private readonly HashSet<(GesDocumentNode Node, GesResolvedDeclaration Schema)> _unspelled = new();
+    private HashSet<(GesDocumentNode Node, GesResolvedDeclaration Schema)>? _unspelled;
 
     // The path of the value being checked, and its exact path with list indices.
     private string _path = "";
@@ -89,10 +94,13 @@ internal sealed partial class GesSchemaDocumentCheck
     // A file of the set, through which the check looks up the names the set declares.
     private readonly GesFileScope _scope;
 
-    private GesSchemaDocumentCheck(GesSchemaParameters? parameters, GesFileScope scope)
+    private readonly Orders _orders;
+
+    private GesSchemaDocumentCheck(GesSchemaParameters? parameters, GesFileScope scope, Orders orders)
     {
         _parameters = parameters;
         _scope = scope;
+        _orders = orders;
     }
 
     internal static void Check(GesDocumentLines lines, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
@@ -119,7 +127,7 @@ internal sealed partial class GesSchemaDocumentCheck
         => Failing(lines, root, schema, parameters, out chosen, out _, rootStart);
 
     // As above, with the check of the names that other entries declare, which `CheckEntries` compares once those entries are
-    // checked; null when the document holds none.
+    // checked; null when the document holds none. A caller that checks many documents passes the same orders.
     internal static GesDocumentException? Failing(
         GesDocumentLines lines,
         GesDocumentNode root,
@@ -127,8 +135,9 @@ internal sealed partial class GesSchemaDocumentCheck
         GesSchemaParameters? parameters,
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
         out GesSchemaDocumentCheck? entries,
-        int rootStart = 0)
-        => Run(root, schema, parameters, rootStart, out chosen, out entries) is { } failure ? Error(lines, failure) : null;
+        int rootStart = 0,
+        Orders? orders = null)
+        => Run(root, schema, parameters, rootStart, out chosen, out entries, orders) is { } failure ? Error(lines, failure) : null;
 
     private static GesDocumentException Error(GesDocumentLines lines, Failure failure)
     {
@@ -154,23 +163,28 @@ internal sealed partial class GesSchemaDocumentCheck
         GesSchemaParameters? parameters,
         int rootStart,
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
-        out GesSchemaDocumentCheck? entries)
+        out GesSchemaDocumentCheck? entries,
+        Orders? orders = null)
     {
         entries = null;
         if (parameters is not null) GesSchemaBinder.CheckParameters(schema, parameters);
-        var check = new GesSchemaDocumentCheck(parameters, schema.Scope);
-        chosen = check._chosen;
+        var check = new GesSchemaDocumentCheck(parameters, schema.Scope, orders ?? new Orders());
         try
         {
             check.Fields(root, schema, rootStart);
             // Each bare name takes the value the check gave it (specs/Documents.md#type-directed-names).
-            foreach (var name in check._names) name.Key.Resolved = name.Value;
-            if (check._entryClauses.Count > 0) entries = check;
+            if (check._names is not null)
+                foreach (var name in check._names) name.Key.Resolved = name.Value;
+            if (check._entryClauses is { Count: > 0 }) entries = check;
             return null;
         }
         catch (Failure failure)
         {
             return failure;
+        }
+        finally
+        {
+            chosen = check._chosen ?? NoChoices;
         }
     }
 
@@ -210,16 +224,17 @@ internal sealed partial class GesSchemaDocumentCheck
     // value holds it.
     private void Fields(GesDocumentNode map, GesResolvedDeclaration schema, int start, GesDocumentNode? block = null, GesResolvedDeclaration? enclosing = null)
     {
-        _levels.TryGetValue(schema, out var level);
-        _levels[schema] = level + 1;
+        var levels = _levels ??= new();
+        levels.TryGetValue(schema, out var level);
+        levels[schema] = level + 1;
         try
         {
             CheckFields(map, schema, start, block, enclosing);
         }
         finally
         {
-            if (level == 0) _levels.Remove(schema);
-            else _levels[schema] = level;
+            if (level == 0) levels.Remove(schema);
+            else levels[schema] = level;
         }
     }
 
@@ -241,12 +256,10 @@ internal sealed partial class GesSchemaDocumentCheck
     // before them (specs/Schemas.md#dependent-fields).
     private void CheckEntries(GesDocumentNode map, GesResolvedDeclaration schema, int start, Frame frame, GesDocumentNode? block, GesResolvedDeclaration? enclosing)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var index in Ordered(map, schema))
         {
             var field = Array.Find(schema.Fields, candidate => candidate.Name == map.Labels[index]);
             if (field is null) throw Unknown(map, index, block, enclosing);
-            seen.Add(field.Name);
             var value = map.Children[index];
             frame.Current = field.Name;
             frame.CurrentValue = value;
@@ -261,14 +274,14 @@ internal sealed partial class GesSchemaDocumentCheck
 
         foreach (var field in schema.Fields)
         {
-            if (!seen.Contains(field.Name))
+            if (!frame.Values.TryGetValue(field.Name, out var value))
             {
                 if (GesSchemaRules.Required(field)) throw Fail(MissingField, start, Join(_path, field.Name));
                 First(field, start);
             }
-            else if (Array.Exists(field.Alternatives, type => type.ReadsAbsence) && Given(frame.Values[field.Name]).Kind == GesDocumentNodeKind.Nothing)
+            else if (Array.Exists(field.Alternatives, type => type.ReadsAbsence) && Given(value).Kind == GesDocumentNodeKind.Nothing)
             {
-                First(field, frame.Values[field.Name].Start);
+                First(field, value.Start);
             }
         }
     }
@@ -294,7 +307,7 @@ internal sealed partial class GesSchemaDocumentCheck
         value = Resolved(value);
         if (field.Marker == GesSchemaFieldMarker.Optional && value.Kind == GesDocumentNodeKind.Nothing) return;
         // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
-        if (GesSchemaRules.Filled(field) is { } fixedList) _filled.Add(fixedList);
+        if (GesSchemaRules.Filled(field) is { } fixedList) (_filled ??= new()).Add(fixedList);
         Union(field.Alternatives, value);
     }
 
@@ -321,73 +334,78 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             if (value.Kind == GesDocumentNodeKind.Block && alternative != form && (form is not null || alternative.Kind != GesSchemaTypeKind.Dependent)) continue;
             var key = KeyOf(alternative, value);
-            if (!_holds.TryGetValue(key, out var holds))
+            var known = _holds ??= new();
+            var directs = _direct ??= new();
+            if (!known.TryGetValue(key, out var holds))
             {
-                var mark = _choices.Count;
-                var direct = _direct.Count;
-                var named = _named.Count;
-                var later = _later.Count;
-                var clauses = _entryClauses.Count;
+                var mark = _choices?.Count ?? 0;
+                var direct = directs.Count;
+                var named = _named?.Count ?? 0;
+                var later = _later?.Count ?? 0;
+                var clauses = _entryClauses?.Count ?? 0;
                 _trying++;
                 try
                 {
                     Type(alternative, value);
                     holds = true;
-                    var made = new Made[_direct.Count - direct];
-                    _direct.CopyTo(direct, made, 0, made.Length);
-                    _made[key] = made;
-                    var names = new (GesDocumentNode, GesDocumentNode)[_named.Count - named];
-                    for (var index = 0; index < names.Length; index++) names[index] = (_named[named + index].Name, _names[_named[named + index].Name]);
-                    _madeNames[key] = names;
-                    if (_later.Count > later) _madeLater[key] = _later.GetRange(later, _later.Count - later).ToArray();
-                    if (_entryClauses.Count > clauses) _madeEntryClauses[key] = _entryClauses.GetRange(clauses, _entryClauses.Count - clauses).ToArray();
+                    if (directs.Count > direct) (_made ??= new())[key] = directs.GetRange(direct, directs.Count - direct).ToArray();
+                    if (_named?.Count > named)
+                    {
+                        var names = new (GesDocumentNode, GesDocumentNode)[_named.Count - named];
+                        for (var index = 0; index < names.Length; index++) names[index] = (_named[named + index].Name, _names![_named[named + index].Name]);
+                        (_madeNames ??= new())[key] = names;
+                    }
+
+                    if (_later?.Count > later) (_madeLater ??= new())[key] = _later.GetRange(later, _later.Count - later).ToArray();
+                    if (_entryClauses?.Count > clauses) (_madeEntryClauses ??= new())[key] = _entryClauses.GetRange(clauses, _entryClauses.Count - clauses).ToArray();
                 }
                 catch (Failure failure)
                 {
                     // The next alternative may hold; the unions inside this one chose nothing and gave no name a value.
                     Revert(mark);
                     RevertNames(named);
-                    _later.RemoveRange(later, _later.Count - later);
-                    _entryClauses.RemoveRange(clauses, _entryClauses.Count - clauses);
-                    if (failure.Code == GesSchemaRules.TooDeep) _deep[key] = failure;
-                    _failures[key] = failure;
+                    _later?.RemoveRange(later, _later.Count - later);
+                    _entryClauses?.RemoveRange(clauses, _entryClauses.Count - clauses);
+                    if (failure.Code == GesSchemaRules.TooDeep) (_deep ??= new())[key] = failure;
+                    (_failures ??= new())[key] = failure;
                 }
                 finally
                 {
                     _trying--;
                 }
 
-                _direct.RemoveRange(direct, _direct.Count - direct);
-                _holds[key] = holds;
+                directs.RemoveRange(direct, directs.Count - direct);
+                known[key] = holds;
             }
             else if (holds)
             {
-                Repeat(_made[key]);
-                foreach (var (name, given) in _madeNames[key]) Name(name, given);
-                if (_madeLater.TryGetValue(key, out var found)) _later.AddRange(found);
-                if (_madeEntryClauses.TryGetValue(key, out var named)) _entryClauses.AddRange(named);
+                Repeat(key);
+                if (_madeNames?.TryGetValue(key, out var names) == true)
+                    foreach (var (name, given) in names) Name(name, given);
+                if (_madeLater?.TryGetValue(key, out var found) == true) (_later ??= new()).AddRange(found);
+                if (_madeEntryClauses?.TryGetValue(key, out var named) == true) (_entryClauses ??= new()).AddRange(named);
             }
 
             if (holds)
             {
                 Choose((_position, alternatives), alternative);
-                _direct.Add(new Made(_position, alternatives, alternative, key));
+                directs.Add(new Made(_position, alternatives, alternative, key));
                 // The failures that choose no alternative are reported now that every union around the value has chosen.
-                if (_trying == 0 && _later.Count > 0) throw _later[0];
+                if (_trying == 0 && _later is { Count: > 0 }) throw _later[0];
                 return;
             }
         }
 
         // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
         foreach (var alternative in alternatives)
-            if (_deep.TryGetValue(KeyOf(alternative, value), out var deep)) throw deep;
+            if (_deep?.TryGetValue(KeyOf(alternative, value), out var deep) == true) throw deep;
         // The alternative that got furthest into the value reports its own error at its own position and path: one that
         // took the value's kind and failed inside it, the furthest first and, at the same place, the first written. An
         // alternative that takes no bare name got no further than one of another kind.
         Failure? furthest = null;
         foreach (var alternative in alternatives)
         {
-            if (!_failures.TryGetValue(KeyOf(alternative, value), out var failure)) continue;
+            if (_failures?.TryGetValue(KeyOf(alternative, value), out var failure) != true) continue;
             var rejected = failure.Code == FieldType || value.Pending is { } pending && failure.Code == pending.Code;
             if (rejected && failure.Offset == value.Start && failure.Path == _path) continue;
             if (furthest is null || failure.Offset > furthest.Offset) furthest = failure;
@@ -402,18 +420,20 @@ internal sealed partial class GesSchemaDocumentCheck
     // Gives a bare name its value.
     private void Name(GesDocumentNode name, GesDocumentNode given)
     {
-        _named.Add((name, _names.TryGetValue(name, out var replaced) ? replaced : null));
-        _names[name] = given;
+        var names = _names ??= new();
+        (_named ??= new()).Add((name, names.TryGetValue(name, out var replaced) ? replaced : null));
+        names[name] = given;
     }
 
     // Takes back the values given since the mark, latest first.
     private void RevertNames(int mark)
     {
+        if (_named is null) return;
         for (var index = _named.Count - 1; index >= mark; index--)
         {
             var (name, replaced) = _named[index];
-            if (replaced is null) _names.Remove(name);
-            else _names[name] = replaced;
+            if (replaced is null) _names!.Remove(name);
+            else _names![name] = replaced;
         }
 
         _named.RemoveRange(mark, _named.Count - mark);
@@ -425,30 +445,33 @@ internal sealed partial class GesSchemaDocumentCheck
     // A union that chose an alternative for a value at its exact path.
     private readonly record struct Made(string Position, GesResolvedType[] Alternatives, GesResolvedType Alternative, Key Key);
 
-    // Repeats the choices of a cached alternative and of the unions inside it.
-    private void Repeat(Made[] made)
+    // Repeats the choices of the unions inside a cached alternative.
+    private void Repeat(Key key)
     {
-        foreach (var union in made)
+        if (_made?.TryGetValue(key, out var made) != true) return;
+        foreach (var union in made!)
         {
             Choose((union.Position, union.Alternatives), union.Alternative);
-            if (_made.TryGetValue(union.Key, out var inner)) Repeat(inner);
+            Repeat(union.Key);
         }
     }
 
     private void Choose((string Position, GesResolvedType[] Alternatives) union, GesResolvedType alternative)
     {
-        _choices.Add((union, _chosen.TryGetValue(union, out var replaced) ? replaced : null));
-        _chosen[union] = alternative;
+        var chosen = _chosen ??= new();
+        (_choices ??= new()).Add((union, chosen.TryGetValue(union, out var replaced) ? replaced : null));
+        chosen[union] = alternative;
     }
 
     // Takes back the choices made since the mark, latest first.
     private void Revert(int mark)
     {
+        if (_choices is null) return;
         for (var index = _choices.Count - 1; index >= mark; index--)
         {
             var (union, replaced) = _choices[index];
-            if (replaced is null) _chosen.Remove(union);
-            else _chosen[union] = replaced;
+            if (replaced is null) _chosen!.Remove(union);
+            else _chosen![union] = replaced;
         }
 
         _choices.RemoveRange(mark, _choices.Count - mark);
@@ -510,8 +533,8 @@ internal sealed partial class GesSchemaDocumentCheck
                 break;
             case GesSchemaTypeKind.List:
                 Require(value, value.Kind == GesDocumentNodeKind.List);
-                var reached = type.Recursion is { } recursion && _levels.TryGetValue(recursion, out var level) ? level : 0;
-                if (GesSchemaRules.List(type, value.Children.Length, reached, _filled.Contains(type)) is { } failure)
+                var reached = type.Recursion is { } recursion && _levels!.TryGetValue(recursion, out var level) ? level : 0;
+                if (GesSchemaRules.List(type, value.Children.Length, reached, _filled?.Contains(type) == true) is { } failure)
                     throw Fail(failure, value.Start, detail: failure == GesSchemaRules.TooDeep ? $"deeper than depth {type.Depth}" : "");
                 if (type.Anchor == GesSchemaAnchorKind.Covering && type.EntryList is null) Covering(type, value, type.Element!);
                 else if (type.Element is { } element)
@@ -634,11 +657,12 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (type.Kind != GesSchemaTypeKind.Reference || type.Reference!.HeadWords is null) throw Pending(node);
         var schema = type.Reference;
-        if (!_spelled.TryGetValue((node, schema), out var record))
+        var records = _spelled ??= new();
+        if (!records.TryGetValue((node, schema), out var record))
         {
             var spelled = GesSchemaBlocks.Record(node, schema);
             if (spelled.Record is null) throw Fail(spelled.Code, spelled.Offset, detail: spelled.Detail);
-            _spelled[(node, schema)] = record = spelled.Record;
+            records[(node, schema)] = record = spelled.Record;
         }
 
         Name(node, record);
@@ -850,7 +874,8 @@ internal sealed partial class GesSchemaDocumentCheck
     private GesDocumentNode Resolved(GesDocumentNode value)
     {
         if (value.Kind != GesDocumentNodeKind.Form || value.Name is "record" or "range" or "series" or "message" or "handler") return value;
-        if (!_resolved.TryGetValue(value, out var resolved)) _resolved[value] = resolved = GesDocumentReading.Resolve(value);
+        var known = _resolved ??= new();
+        if (!known.TryGetValue(value, out var resolved)) known[value] = resolved = GesDocumentReading.Resolve(value);
         return resolved;
     }
 

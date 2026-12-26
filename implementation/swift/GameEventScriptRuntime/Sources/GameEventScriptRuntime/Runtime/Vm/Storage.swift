@@ -1170,18 +1170,20 @@ final class GesTransactionLog: GesHandleResolver {
     static let defaultCapacity = 64
     private static let fieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"]
 
-    // Plain values the host reads and writes at once, so they check no exclusivity at run time, as those of the storage.
-    @exclusivity(unchecked) private var reasons: [GesTransactionReason]
-    @exclusivity(unchecked) private var details: [String?]
+    // The rings of the latest results, by id. They are created with the first transaction, because many hosts run none; until then
+    // no id is in them. Plain values the host reads and writes at once, so they check no exclusivity at run time, as those of the
+    // storage.
+    @exclusivity(unchecked) private var reasons: [GesTransactionReason] = []
+    @exclusivity(unchecked) private var details: [String?] = []
     // The issues of a rejected change request (specs/HostRuntime.md#answer-issues), nil without.
-    @exclusivity(unchecked) private var loggedIssues: [GesLoggedIssues?]
+    @exclusivity(unchecked) private var loggedIssues: [GesLoggedIssues?] = []
     // The conflicts the owner parked for a request it rejected with `#conflict`.
-    @exclusivity(unchecked) private var parkedConflicts: [Int]
+    @exclusivity(unchecked) private var parkedConflicts: [Int] = []
     // The type of the entry that would have no root, of a `#missingRoot` rejection this host decided; nil without. Such a
     // result frees its key, so only the ring holds it, and a change request's answer does not carry it.
-    @exclusivity(unchecked) private var orphanTypes: [String?]
+    @exclusivity(unchecked) private var orphanTypes: [String?] = []
     // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
-    @exclusivity(unchecked) private var compensated: [Bool]
+    @exclusivity(unchecked) private var compensated: [Bool] = []
     // The pending transaction ids in ascending order.
     @exclusivity(unchecked) private var pending: [Int64] = []
     // Keyed transactions keep their result readable while their key lives, beyond the ring.
@@ -1189,22 +1191,27 @@ final class GesTransactionLog: GesHandleResolver {
 
     init(capacity: Int, keys: GesIdempotencyKeys) {
         self.keys = keys
-        reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity)
-        details = [String?](repeating: nil, count: reasons.count)
-        loggedIssues = [GesLoggedIssues?](repeating: nil, count: reasons.count)
-        parkedConflicts = [Int](repeating: 0, count: reasons.count)
-        orphanTypes = [String?](repeating: nil, count: reasons.count)
-        compensated = [Bool](repeating: false, count: reasons.count)
+        self.capacity = capacity > 0 ? capacity : Self.defaultCapacity
+    }
+
+    private func createRings() {
+        reasons = [GesTransactionReason](repeating: .none, count: capacity)
+        details = [String?](repeating: nil, count: capacity)
+        loggedIssues = [GesLoggedIssues?](repeating: nil, count: capacity)
+        parkedConflicts = [Int](repeating: 0, count: capacity)
+        orphanTypes = [String?](repeating: nil, count: capacity)
+        compensated = [Bool](repeating: false, count: capacity)
     }
 
     // The id of the latest transaction; ids start at 1.
     @exclusivity(unchecked) private(set) var lastId: Int64 = 0
 
-    var capacity: Int { reasons.count }
+    let capacity: Int
 
     var pendingCount: Int { pending.count }
 
     func add(_ reason: GesTransactionReason, _ detail: String? = nil, conflicts: Int = 0, issues: GesLoggedIssues? = nil, orphanType: String? = nil) -> Int64 {
+        if reasons.isEmpty { createRings() }
         lastId += 1
         let slot = Int(lastId % Int64(reasons.count))
         reasons[slot] = reason
@@ -1283,7 +1290,7 @@ final class GesTransactionLog: GesHandleResolver {
         return keys.kept(id)
     }
 
-    private func inRing(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
+    private func inRing(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(capacity) }
 
     func isPending(_ id: Int64) -> Bool { pending.contains(id) }
 
@@ -1313,7 +1320,7 @@ final class GesTransactionLog: GesHandleResolver {
     }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? {
-        let first = max(1, lastId - Int64(reasons.count) + 1)
+        let first = max(1, lastId - Int64(capacity) + 1)
         // Pending transactions and kept keyed results older than the ring come first, in id order.
         var ids = (pending.filter { $0 < first } + keys.keptIds.filter { $0 < first }).sorted()
         if lastId >= first { ids.append(contentsOf: first...lastId) }

@@ -35,22 +35,22 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // The clauses found so far, taken back with an alternative that fails and repeated with one whose answer is cached.
-    private readonly List<EntryClause> _entryClauses = new();
-    private readonly Dictionary<Key, EntryClause[]> _madeEntryClauses = new();
+    private List<EntryClause>? _entryClauses;
+    private Dictionary<Key, EntryClause[]>? _madeEntryClauses;
 
     private void Collect(GesResolvedType type, GesDocumentNode value, string text = "")
-        => _entryClauses.Add(new EntryClause(type, _frame!, value, text, value.Start, _path, _position, Array.FindIndex(_frame!.Schema.Fields, field => field.Name == _frame.Current)));
+        => (_entryClauses ??= new()).Add(new EntryClause(type, _frame!, value, text, value.Start, _path, _position, Array.FindIndex(_frame!.Schema.Fields, field => field.Name == _frame.Current)));
 
     // A field left out: a covering List without elements, or the first name under `or first`.
     private void CollectAbsent(GesResolvedType type, GesResolvedField field, int start)
-        => _entryClauses.Add(new EntryClause(type, _frame!, null, "", start, Join(_path, field.Name), Join(_position, field.Name), Array.IndexOf(_frame!.Schema.Fields, field)));
+        => (_entryClauses ??= new()).Add(new EntryClause(type, _frame!, null, "", start, Join(_path, field.Name), Join(_position, field.Name), Array.IndexOf(_frame!.Schema.Fields, field)));
 
     // Every name that does not fit the entry it is meant for, with the location of that entry.
     internal List<(GesDocumentException Error, GesSourceLocation? Entry)> CheckEntries(GesDocumentLines lines, EntryLookup entry)
     {
         var errors = new List<(GesDocumentException, GesSourceLocation?)>();
         // Errors at one position follow the fields of their record.
-        var clauses = _entryClauses.ToArray();
+        var clauses = _entryClauses!.ToArray();
         var order = new int[clauses.Length];
         for (var index = 0; index < order.Length; index++) order[index] = index;
         Array.Sort(order, (left, right) => clauses[left].Order != clauses[right].Order ? clauses[left].Order.CompareTo(clauses[right].Order) : left.CompareTo(right));

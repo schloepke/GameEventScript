@@ -271,4 +271,92 @@ final class StoreTests: XCTestCase {
             guard case GesApiError.invalidArgument = error else { return XCTFail("\(error)") }
         }
     }
+
+    // Entries of every kind of rule, one per line; some fail.
+    private static let mixedSchemas = """
+        schema :Data as { hp: :Number, spot: :Point(m) }
+        schema :Name as { name: :Text max 8 key, type: :Type schema optional }
+        schema :Node as {
+          kind: :Tag(#row, #text) block word
+          text: :Text max 8 optional block value
+          children: :List(:Node) max 4 depth 2 optional block body
+        }
+        schema :View as {
+          source: :Type schema
+          names: :List(:Name) max 4 default []
+          path: :Text max 16 path in source optional
+          first: :Text max 8 name in names optional
+          value: :Text max 4 | :Number integer between 0 and 9 | :List(:Text max 4 | :Number) max 3
+          both: :List(:Number) exactly 2 default 0
+          body: :Node optional
+        }
+        handle @View of :View with id :Text max 16 versioned by hash(#ges)
+
+        """
+
+    private static let mixedEntries = [
+        "[source: :Data, value: 'a']",
+        "[source: :Data, value: 5, path: hp]",
+        "[path: 'spot.x', names: [[name: 'a'], [name: 'b', type: :Node]], first: b, value: ['a', 5], source: :Data]",
+        "[source: :Data, path: 'none', value: 5]",
+        "[source: :Data, value: 12]",
+        "[source: :Data, value: ['a', 'long text']]",
+        "[source: :Data, value: [1, 2], both: [3], body: row { text 'a', text 'b' }]",
+        "[source: :Data, value: [1, 2], both: [3, 4, 5]]",
+        "[value: 1]",
+        "[source: :Missing, value: 1]",
+        "[source: :Data, value: 1, first: 'b', names: [[name: 'a']]]",
+        "[source: :Data, value: 1, names: [[name: 'a'], [name: 'a']]]",
+        "[source: :Data, value: 1, body: row { row { row { text 'a' } } }]",
+        "[source: :Data, value: 1, body: other { text 'a' }]",
+        "[source: :Data, value: 1, other: 2]",
+        "[source: :Data, value: 1, first: 'a', names: [[name: 'a']], body: text 'a']",
+    ]
+
+    /// The check of an entry takes nothing over from the entries before it.
+    func testEveryEntryIsCheckedAsIfItWereAlone() throws {
+        let type = try GesSchemaSet(parsing: Self.mixedSchemas).handleType("View")
+
+        func read(_ entries: String) throws -> (store: GesStore?, errors: [String]) {
+            do {
+                let files = Files(("content", "views.gesd", ":Store(@View)\n" + entries + "\n"))
+                return (try GesStore.read(type, roots: [GesStoreRoot(name: "content", path: "views.gesd")], files: files), [])
+            } catch let error as GesStoreError {
+                return (nil, error.diagnostics.map { "\($0.code) \($0.location.line),\($0.location.column) \($0.fieldPath) \($0.message)" })
+            }
+        }
+
+        var random = SplitMix(state: 20_261_226)
+        for _ in 0..<20 {
+            let lines = (0..<60).map { "e\($0): \(Self.mixedEntries.randomElement(using: &random)!)" }
+            var errors: [String] = []
+            var states: Set<String> = []
+            var valid: [String] = []
+            for (index, line) in lines.enumerated() {
+                // The entry stands on its line of the whole store, so that its diagnostics are the same texts.
+                let alone = try read(String(repeating: "\n", count: index) + line)
+                errors += alone.errors
+                guard let entry = alone.store?.entries.first else { continue }
+                valid.append(line)
+                states.insert("\(entry.handle) \(entry.value)")
+            }
+            XCTAssertFalse(errors.isEmpty)
+            XCTAssertEqual(try read(lines.joined(separator: "\n")).errors, errors)
+            let together = try XCTUnwrap(try read(valid.joined(separator: "\n")).store)
+            XCTAssertEqual(together.entries.count, valid.count)
+            XCTAssertEqual(Set(together.entries.map { "\($0.handle) \($0.value)" }), states)
+        }
+    }
+
+    private struct SplitMix: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var value = state
+            value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+            return value ^ (value >> 31)
+        }
+    }
 }

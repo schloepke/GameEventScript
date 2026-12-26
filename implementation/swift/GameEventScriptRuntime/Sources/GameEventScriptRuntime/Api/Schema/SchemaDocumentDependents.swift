@@ -86,18 +86,24 @@ extension GesSchemaDocumentCheck {
 
     // The entries of a record in the order they are checked: a field after the fields of the record its anchors name.
     func ordered(_ keys: [String], _ schema: GesResolvedDeclaration) -> [Int] {
-        let ranks: [String: Int]
-        if let known = attempts.ranks[ObjectIdentifier(schema)] {
-            ranks = known
-        } else {
-            var built: [String: Int] = [:]
-            for field in schema.fields { _ = Self.rank(schema, field, &built) }
-            attempts.ranks[ObjectIdentifier(schema)] = built
-            ranks = built
-        }
+        let ranks = orders.of(schema)
         let rankOf = keys.map { ranks[$0] ?? 0 }
         // A stable order: equal ranks keep the document order.
         return keys.indices.sorted { rankOf[$0] != rankOf[$1] ? rankOf[$0] < rankOf[$1] : $0 < $1 }
+    }
+
+    // The rank of each field of the schemas checked so far, which follows from the schema alone, so that the checks of a store's
+    // entries share it. It holds the schemas, so that their identities stay unique.
+    final class Orders {
+        private var ranks: [ObjectIdentifier: (schema: GesResolvedDeclaration, ranks: [String: Int])] = [:]
+
+        func of(_ schema: GesResolvedDeclaration) -> [String: Int] {
+            if let known = ranks[ObjectIdentifier(schema)] { return known.ranks }
+            var built: [String: Int] = [:]
+            for field in schema.fields { _ = GesSchemaDocumentCheck.rank(schema, field, &built) }
+            ranks[ObjectIdentifier(schema)] = (schema, built)
+            return built
+        }
     }
 
     private static func rank(_ schema: GesResolvedDeclaration, _ field: GesResolvedField, _ ranks: inout [String: Int]) -> Int {

@@ -185,6 +185,56 @@ final class TransactionTests: XCTestCase {
         XCTAssertEqual(seen.seen, ["1", "2", "3", "3", "3"])
     }
 
+    func testAHostReadsItsLogBeforeTheFirstTransactionAndAfterAReset() throws {
+        let host = try start(
+            """
+            \(Self.declarations)
+            on Go(key) {
+              if key > 0 { transaction { set @Wave(1).speed to key } }
+              emit Seen(reason: @Transaction[:count] as :Text)
+              emit Seen(reason: @Transaction(1).status)
+            }
+            """
+        )
+        let seen = try subscribe(host)
+        try send(host, 0)
+        try host.reset()
+        _ = try host.startForTest()
+        try send(host, 0)
+        try send(host, 1)
+        try host.reset(keepStorage: true)
+        _ = try host.startForTest()
+        try send(host, 0)
+        try host.reset()
+        _ = try host.startForTest()
+        try send(host, 0)
+        try send(host, 1)
+        XCTAssertEqual(seen.seen, ["0", "", "0", "", "1", "applied", "1", "applied", "0", "", "1", "applied"])
+    }
+
+    /// A host creates its log with its first transaction.
+    func testAHostWithoutTransactionsAllocatesNoLog() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+
+            func bytes(_ capacity: Int) throws -> UInt64 {
+                var limits = GesRuntimeLimits()
+                limits.maxTransactionLog = capacity
+                let builder = GameEventScriptHost.makeBuilder().withRuntimeLimits(limits)
+                for _ in 0..<10 { _ = try builder.build() }
+                XCTAssertTrue(ges_allocation_begin())
+                _ = try builder.build()
+                let sample = ges_allocation_end()
+                XCTAssertTrue(sample.valid)
+                return sample.bytes
+            }
+
+            XCTAssertEqual(try bytes(1), try bytes(4096))
+        #endif
+    }
+
     func testANotANumberResultIsDroppedAndCountedOncePerElement() throws {
         // Infinity minus Infinity is not a number: the field keeps its value, each List element counts once, a set of
         // 0 / 0 resets to the default without counting, and the count survives a reset of the host.

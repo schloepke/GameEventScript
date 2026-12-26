@@ -1367,17 +1367,19 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     internal const int DefaultCapacity = 64;
     private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"];
 
-    private readonly GesTransactionReason[] _reasons;
-    private readonly string?[] _details;
+    // The rings of the latest results, by id. They are created with the first transaction, because many hosts run none; until then
+    // no id is in them.
+    private GesTransactionReason[] _reasons = [];
+    private string?[] _details = [];
     // The issues of a rejected change request (specs/HostRuntime.md#answer-issues), null without.
-    private readonly GesLoggedIssues?[] _issues;
+    private GesLoggedIssues?[] _issues = [];
     // The conflicts the owner parked for a request it rejected with `#conflict`.
-    private readonly int[] _conflicts;
+    private int[] _conflicts = [];
     // The type of the entry that would have no root, of a `#missingRoot` rejection this host decided; null without. Such a
     // result frees its key, so only the ring holds it, and a change request's answer does not carry it.
-    private readonly string?[] _orphanTypes;
+    private string?[] _orphanTypes = [];
     // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
-    private readonly bool[] _compensated;
+    private bool[] _compensated = [];
     private readonly SortedSet<long> _pending = [];
     // Keyed transactions keep their result readable while their key lives, beyond the ring.
     private readonly GesIdempotencyKeys _keys;
@@ -1385,18 +1387,23 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     internal GesTransactionLog(int capacity, GesIdempotencyKeys keys)
     {
         _keys = keys;
-        _reasons = new GesTransactionReason[capacity > 0 ? capacity : DefaultCapacity];
-        _details = new string?[_reasons.Length];
-        _issues = new GesLoggedIssues?[_reasons.Length];
-        _orphanTypes = new string?[_reasons.Length];
-        _conflicts = new int[_reasons.Length];
-        _compensated = new bool[_reasons.Length];
+        Capacity = capacity > 0 ? capacity : DefaultCapacity;
+    }
+
+    private void CreateRings()
+    {
+        _reasons = new GesTransactionReason[Capacity];
+        _details = new string?[Capacity];
+        _issues = new GesLoggedIssues?[Capacity];
+        _orphanTypes = new string?[Capacity];
+        _conflicts = new int[Capacity];
+        _compensated = new bool[Capacity];
     }
 
     // The id of the latest transaction; ids start at 1.
     internal long LastId { get; private set; }
 
-    internal int Capacity => _reasons.Length;
+    internal int Capacity { get; }
 
     internal int PendingCount => _pending.Count;
 
@@ -1404,6 +1411,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 
     internal long Add(GesTransactionReason reason, string? detail = null, int conflicts = 0, GesLoggedIssues? issues = null, string? orphanType = null)
     {
+        if (_reasons.Length == 0) CreateRings();
         LastId++;
         var slot = (int)(LastId % _reasons.Length);
         _reasons[slot] = reason;
@@ -1489,7 +1497,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         return _keys.Kept(id, out reason, out detail, out conflicts, out issues);
     }
 
-    private bool InRing(long id) => id >= 1 && id <= LastId && LastId - id < _reasons.Length;
+    private bool InRing(long id) => id >= 1 && id <= LastId && LastId - id < Capacity;
 
     private bool Holds(long id) => InRing(id) || _pending.Contains(id) || _keys.Kept(id, out _, out _, out _, out _);
 
@@ -1518,7 +1526,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 
     public IReadOnlyList<GesHandle> Handles(GesHandle? root)
     {
-        var first = Math.Max(1, LastId - _reasons.Length + 1);
+        var first = Math.Max(1, LastId - Capacity + 1);
         var older = new SortedSet<long>();
         // Pending transactions and kept keyed results older than the ring come first, in id order.
         foreach (var id in _pending)

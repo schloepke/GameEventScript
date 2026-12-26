@@ -34,9 +34,10 @@ internal sealed partial class GesSchemaDocumentCheck
 
         internal string Position { get; } = position;
 
-        internal Dictionary<string, GesDocumentNode> Values { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, GesDocumentNode> Values { get; } = new(map.Labels.Length, StringComparer.Ordinal);
 
-        internal Dictionary<string, Selection> Selected { get; } = new(StringComparer.Ordinal);
+        // Null without a selection, as in every record without anchors.
+        internal Dictionary<string, Selection>? Selected { get; set; }
 
         // The field being checked, its value and where that value starts.
         internal string Current { get; set; } = "";
@@ -68,27 +69,27 @@ internal sealed partial class GesSchemaDocumentCheck
     private readonly record struct Key(GesResolvedType Type, GesDocumentNode Value, Frame? Context);
 
     private Frame? _frame;
-    private readonly Dictionary<GesResolvedType, bool> _contextual = new();
-    private readonly Dictionary<string, GesResolvedType[]> _typeValues = new(StringComparer.Ordinal);
-    private readonly Dictionary<GesResolvedDeclaration, Dictionary<string, int>> _ranks = new();
+    private Dictionary<GesResolvedType, bool>? _contextual;
+    private Dictionary<string, GesResolvedType[]>? _typeValues;
 
     // The failures of `or first` and `when` in the order they were found inside the alternatives of a union being tried, which
     // choose no alternative: the outermost union reports the first once it has chosen. Those of each alternative that held are
     // repeated with its cached answer.
-    private readonly List<Failure> _later = new();
-    private readonly Dictionary<Key, Failure[]> _madeLater = new();
+    private List<Failure>? _later;
+    private Dictionary<Key, Failure[]>? _madeLater;
     private int _trying;
 
     // The argument each element of a covering List names, innermost List last.
-    private readonly List<(string Anchor, List<(string Label, int Start)> Found)> _arguments = new();
+    private List<(string Anchor, List<(string Label, int Start)> Found)>? _arguments;
 
     private Key KeyOf(GesResolvedType type, GesDocumentNode value) => new(type, value, Contextual(type) ? _frame : null);
 
     // Whether a type reaches a dependent value, whose answer depends on its record.
     private bool Contextual(GesResolvedType type)
     {
-        if (_contextual.TryGetValue(type, out var known)) return known;
-        _contextual[type] = false;
+        var answers = _contextual ??= new();
+        if (answers.TryGetValue(type, out var known)) return known;
+        answers[type] = false;
         var contextual = type.Anchor != GesSchemaAnchorKind.None || type.Kind == GesSchemaTypeKind.Dependent;
         foreach (var element in type.Element ?? [])
             contextual |= Contextual(element);
@@ -96,7 +97,7 @@ internal sealed partial class GesSchemaDocumentCheck
             foreach (var field in reference.Fields)
                 foreach (var alternative in field.Alternatives)
                     contextual |= Contextual(alternative);
-        return _contextual[type] = contextual;
+        return answers[type] = contextual;
     }
 
     // The entries of a record in the order they are checked: a field after the fields of the record its anchors name.
@@ -104,17 +105,26 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         var order = new int[map.Labels.Length];
         for (var index = 0; index < order.Length; index++) order[index] = index;
-        if (!_ranks.TryGetValue(schema, out var ranks))
-        {
-            ranks = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var field in schema.Fields) Rank(schema, field, ranks);
-            _ranks[schema] = ranks;
-        }
-
+        var ranks = _orders.Of(schema);
         var keys = Array.ConvertAll(order, index => ranks.TryGetValue(map.Labels[index], out var rank) ? rank : 0);
         // A stable order: equal ranks keep the document order.
         Array.Sort(order, (left, right) => keys[left] != keys[right] ? keys[left].CompareTo(keys[right]) : left.CompareTo(right));
         return order;
+    }
+
+    // The rank of each field of the schemas checked so far, which follows from the schema alone, so that the checks of a store's
+    // entries share it.
+    internal sealed class Orders
+    {
+        private readonly Dictionary<GesResolvedDeclaration, Dictionary<string, int>> _ranks = new();
+
+        internal Dictionary<string, int> Of(GesResolvedDeclaration schema)
+        {
+            if (_ranks.TryGetValue(schema, out var ranks)) return ranks;
+            ranks = new Dictionary<string, int>(schema.Fields.Length, StringComparer.Ordinal);
+            foreach (var field in schema.Fields) Rank(schema, field, ranks);
+            return _ranks[schema] = ranks;
+        }
     }
 
     private static int Rank(GesResolvedDeclaration schema, GesResolvedField field, Dictionary<string, int> ranks)
@@ -190,7 +200,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
     // A value as checked: a bare name's given value, a block's record, a form's constructed one.
     private GesDocumentNode Given(GesDocumentNode value)
-        => value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block ? _names.TryGetValue(value, out var given) ? given : value : Resolved(value);
+        => value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block ? _names?.TryGetValue(value, out var given) == true ? given : value : Resolved(value);
 
     private Failure Missing(string anchor, GesDocumentNode value) => Missing(anchor, value.Start);
 
@@ -201,7 +211,7 @@ internal sealed partial class GesSchemaDocumentCheck
     private void Later(Failure failure)
     {
         if (_trying == 0) throw failure;
-        _later.Add(failure);
+        (_later ??= new()).Add(failure);
     }
 
     // What the nearest field of that name selects: its value's selection, or for a value left out under `or first` the first
@@ -211,7 +221,7 @@ internal sealed partial class GesSchemaDocumentCheck
         var (value, frame, field) = Anchor(name);
         given = value is not null;
         if (frame is null) return null;
-        if (value is not null) return frame.Selected.TryGetValue(name, out var selection) ? selection : null;
+        if (value is not null) return frame.Selected?.TryGetValue(name, out var selection) == true ? selection : null;
         foreach (var type in field!.Alternatives)
             if (type.OrFirst && Applies(type, frame))
                 return Declared(type.AnchorName, frame, 0, null, "", out _) ?? Failed;
@@ -294,7 +304,7 @@ internal sealed partial class GesSchemaDocumentCheck
         if (type.EntryList is not null)
         {
             // Another entry declares the name, which selects no type here.
-            _frame!.Selected.Remove(_frame.Current);
+            _frame!.Selected?.Remove(_frame.Current);
             Collect(type, value, text);
             return;
         }
@@ -302,7 +312,7 @@ internal sealed partial class GesSchemaDocumentCheck
         if (type.ChecksLater && !Applies(type, _frame!))
         {
             // The value is one of the plain type, which takes no bare name and selects nothing.
-            _frame!.Selected.Remove(_frame.Current);
+            _frame!.Selected?.Remove(_frame.Current);
             if (value.Kind == GesDocumentNodeKind.Name) Later(Pending(value));
             return;
         }
@@ -313,7 +323,7 @@ internal sealed partial class GesSchemaDocumentCheck
             GesSchemaAnchorKind.Name => Declared(type, value, text),
             _ => Argument(type, value, text)
         };
-        _frame!.Selected[_frame.Current] = selection;
+        (_frame!.Selected ??= new(StringComparer.Ordinal))[_frame.Current] = selection;
     }
 
     // A field left out, or holding nothing, under `or first`: the first name its List declares, which must exist. One whose List
@@ -376,7 +386,7 @@ internal sealed partial class GesSchemaDocumentCheck
     private GesResolvedDeclaration? EntrySchema(GesDocumentNode item, GesResolvedType[] element, string position)
     {
         if (element.Length == 1) return element[0].Reference;
-        if (_chosen.TryGetValue((position, element), out var chosen)) return chosen.Reference;
+        if (_chosen?.TryGetValue((position, element), out var chosen) == true) return chosen.Reference;
         var given = Given(item);
         if (given.Kind == GesDocumentNodeKind.Block || given.Kind == GesDocumentNodeKind.Name && given.NameForm == GesDocumentNameForm.Word)
             return GesSchemaBlocks.Alternative(element, given.Name, out _)?.Reference;
@@ -399,12 +409,12 @@ internal sealed partial class GesSchemaDocumentCheck
         var given = Given(item);
         var spells = given.Kind == GesDocumentNodeKind.Block || given.Kind == GesDocumentNodeKind.Name && given.NameForm == GesDocumentNameForm.Word;
         if (!spells || schema.HeadWords is null) return given;
-        if (_spelled.TryGetValue((given, schema), out var record)) return record;
-        if (_unspelled.Contains((given, schema))) return given;
+        if (_spelled?.TryGetValue((given, schema), out var record) == true) return record;
+        if (_unspelled?.Contains((given, schema)) == true) return given;
         // The spelling depends only on the entry and the schema, so the check of the entry later takes the same record; one that
         // spells none is kept apart, and that check reports its error itself.
-        if (GesSchemaBlocks.Record(given, schema).Record is { } spelled) return _spelled[(given, schema)] = spelled;
-        _unspelled.Add((given, schema));
+        if (GesSchemaBlocks.Record(given, schema).Record is { } spelled) return (_spelled ??= new())[(given, schema)] = spelled;
+        (_unspelled ??= new()).Add((given, schema));
         return given;
     }
 
@@ -459,9 +469,9 @@ internal sealed partial class GesSchemaDocumentCheck
         var (handler, _, _) = Anchor(type.AnchorName);
         if (handler is null) throw Missing(type.AnchorName, value);
         if (Array.IndexOf(handler.Labels, text) < 0) throw Fail(UnknownName, value.Start, detail: $"{handler.Name} has no parameter '{text}'");
-        for (var index = _arguments.Count - 1; index >= 0; index--)
+        for (var index = (_arguments?.Count ?? 0) - 1; index >= 0; index--)
         {
-            if (_arguments[index].Anchor != type.AnchorName) continue;
+            if (_arguments![index].Anchor != type.AnchorName) continue;
             _arguments[index].Found.Add((text, value.Start));
             break;
         }
@@ -495,7 +505,7 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             var item = list.Children[index];
             var found = new List<(string Label, int Start)>();
-            _arguments.Add((type.AnchorName, found));
+            (_arguments ??= new()).Add((type.AnchorName, found));
             try
             {
                 Under("[]", () => Union(element, item), index);
@@ -609,7 +619,7 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (type.RelativeTo.Length > 0)
         {
-            if (_frame!.Selected.TryGetValue(type.RelativeTo, out var sibling))
+            if (_frame!.Selected?.TryGetValue(type.RelativeTo, out var sibling) == true)
             {
                 // A sibling that selects no record gives the path nothing to continue in.
                 return sibling.Schema ?? throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' selects no record that the path could continue in");
@@ -628,7 +638,7 @@ internal sealed partial class GesSchemaDocumentCheck
             var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current;
             for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)
             {
-                if (frame.Selected.TryGetValue(continued, out var enclosing) && enclosing.Schema is not null)
+                if (frame.Selected?.TryGetValue(continued, out var enclosing) == true && enclosing.Schema is not null)
                     return enclosing.Schema;
                 // A record whose path gives no start may give one by its tag.
                 if (type.EnclosingTag.Length > 0 && TagStart(type, frame) is { } tagged) return tagged;
@@ -687,8 +697,9 @@ internal sealed partial class GesSchemaDocumentCheck
     // constraints.
     private GesResolvedType[] TypesFor(string text)
     {
-        if (_typeValues.TryGetValue(text, out var known)) return known;
-        return _typeValues[text] = TypesFor(GesTypeReferenceText.Parse(text)!.Value);
+        var types = _typeValues ??= new(StringComparer.Ordinal);
+        if (types.TryGetValue(text, out var known)) return known;
+        return types[text] = TypesFor(GesTypeReferenceText.Parse(text)!.Value);
     }
 
     // A tag set stands for its Tag, a List type for a List of its element's types with its bound.

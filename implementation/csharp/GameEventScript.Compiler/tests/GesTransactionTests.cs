@@ -180,6 +180,48 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void AHostReadsItsLogBeforeTheFirstTransactionAndAfterAReset()
+    {
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              if key > 0 { transaction { set @Wave(1).speed to key } }
+              emit Seen(reason: @Transaction[:count] as :Text)
+              emit Seen(reason: @Transaction(1).status)
+            }
+            """);
+        var seen = Subscribe(host);
+        Send(host, 0);
+        host.Reset();
+        host.Start();
+        Send(host, 0);
+        Send(host, 1);
+        host.Reset(keepStorage: true);
+        host.Start();
+        Send(host, 0);
+        host.Reset();
+        host.Start();
+        Send(host, 0);
+        Send(host, 1);
+        CollectionAssert.AreEqual(new[] { "0", "", "0", "", "1", "applied", "1", "applied", "0", "", "1", "applied" }, seen);
+    }
+
+    // A host creates its log with its first transaction.
+    [TestMethod]
+    [TestCategory("Allocation")]
+    public void AHostWithoutTransactionsAllocatesNoLog()
+    {
+        static long Bytes(int capacity)
+        {
+            var builder = GameEventScriptHost.CreateBuilder().WithRuntimeLimits(new GesRuntimeLimits { MaxTransactionLog = capacity });
+            for (var round = 0; round < 10; round++) builder.Build();
+            return AllocationMeasurement.MeasureBytes(() => builder.Build());
+        }
+
+        Assert.AreEqual(Bytes(1), Bytes(4096));
+    }
+
+    [TestMethod]
     public void ANotANumberResultIsDroppedAndCountedOncePerElement()
     {
         // Infinity minus Infinity is not a number: the field keeps its value, each List element counts once, a set of

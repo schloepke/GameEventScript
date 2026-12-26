@@ -858,6 +858,7 @@ public final class GesStore: GesHandleResolver {
         // The files of the import chain being read, the root file first.
         private var open: [OpenFile] = []
         private var pendingEntries: [Pending] = []
+        private let orders = GesSchemaDocumentCheck.Orders()
 
         init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], limits: GesDocumentLimits, states: GesInternalStates? = nil, missingRoots: Bool = false) {
             self.limits = limits
@@ -1511,7 +1512,7 @@ public final class GesStore: GesHandleResolver {
             let declaration = type.resolved.state!
             do {
                 var value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
-                let (failure, chosen, names, entries) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart)
+                let (failure, chosen, names, entries) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart, orders: orders)
                 if let failure {
                     reportError(file, failure)
                     return false

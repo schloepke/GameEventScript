@@ -9,7 +9,7 @@ namespace GameEventScript.Api;
 public sealed partial class GameEventScriptHost
 {
     // The states the host holds across handler invocations (specs/HostRuntime.md#state-cache).
-    internal GesHandleCache HandleCache { get; init; } = new(GesHandleCache.DefaultLimit);
+    internal GesHandleCache HandleCache { get; }
 
     /// <summary>
     /// Gets the number of handle states the host holds across handlers (specs/HostRuntime.md#state-cache), at most the limit

@@ -10,7 +10,7 @@ import GameEventScriptRuntime
 struct BenchOptions {
     var path = ""
     var entry = "Main"
-    var warmup = 20
+    var warmup = 50
     var iterations = 50
     var minTimeMs = 0.0
     var freshInstance = false

@@ -119,7 +119,7 @@ enum ToolHelp {
 
         Options:
           --entry <name>        Message every run sends (default: Main); Main(args) receives an empty list.
-          --warmup <count>      Untimed runs before measuring (default: 20).
+          --warmup <count>      Untimed runs before measuring (default: 50).
           --iterations <count>  Timed runs (default: 50).
           --min-time <ms>       Continue warming up until this many milliseconds have passed.
           --fresh-instance      Create the Host and instance for every run; their creation is timed separately.

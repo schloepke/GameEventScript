@@ -62,7 +62,7 @@ CONFIGURATIONS = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("script", nargs="?", type=Path, default=ROOT / "examples/compute-benchmark/compute-benchmark.ges")
-    parser.add_argument("--warmup", default="20")
+    parser.add_argument("--warmup", default="50")
     parser.add_argument("--iterations", default="50")
     parser.add_argument("--min-time", default="0")
     parser.add_argument("--skip-build", action="store_true", help="Reuse the builds of an earlier run")

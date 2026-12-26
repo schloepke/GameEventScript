@@ -1201,7 +1201,7 @@ ges bench workload.gesb ...
 - **Entry.** One run sends the entry message, by default `Main`, and pumps the Host until it is idle. The message is
   `<entry>(args: [])` when the program handles `<entry>(args)`, otherwise `<entry>()`; a program with neither fails with
   `cli.missingEntry`. A run must not leave delayed messages: waiting would measure sleep, not execution.
-- **Warm-up.** `--warmup` untimed runs, by default 20. With `--min-time <ms>`, warm-up continues after that count until
+- **Warm-up.** `--warmup` untimed runs, by default 50. With `--min-time <ms>`, warm-up continues after that count until
   that much time has passed, which lets the .NET JIT reach its optimized tiers; the output reports the runs done.
 - **Measurement.** `--iterations` timed runs, by default 50, each timed with the platform's monotonic high-resolution
   clock (.NET `Stopwatch.GetTimestamp`, Swift `DispatchTime.uptimeNanoseconds`). Only sending and pumping are timed;
@@ -1228,7 +1228,7 @@ Benchmark: workload.gesb, entry Main
 Runtime: dotnet-jit 8.0.22 (macos arm64)
 Tiering: TieredCompilation=true, TieredPGO=true, ReadyToRun=false
 Load: 41.210 ms
-Warm-up: 20 runs
+Warm-up: 50 runs
 Iterations: 50
 Time per run (ms): min 9.812, median 10.044, mean 10.101, p95 10.733, max 11.020, stddev 0.231
 Allocated per run: 2148760 bytes; collections gen0 41, gen1 0, gen2 0

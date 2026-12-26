@@ -128,6 +128,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   compensation whose source fails answers `#conflict`, `GesChangeCheck.Check` gives `SourceFailed` instead of throwing, and a failed
   source is no longer reported as `#conflict` when a base mismatched too. A fatal error still reaches the application with its own
   code, now with nothing left open.
+- `ges bench` warms up with 50 instead of 20 runs by default in both CLIs, because the .NET JIT often reached its last tier only
+  during the measured runs. `--warmup 20` gives the former measurement.
 
 ### Fixed
 - A document longer than the limit of 1,048,576 characters that has no `:Store` header is no store file in both runtimes, whatever its

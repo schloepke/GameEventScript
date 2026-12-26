@@ -92,7 +92,7 @@ dotnet ges bench artifacts/cli/compute-benchmark/workload.gesb --min-time 2000
 ```
 
 Both load the program once and report the load time, then the minimum, median, mean, 95th percentile, maximum and
-standard deviation of 50 timed runs after 20 warm-up runs, and a checksum of the console output that must be equal in
+standard deviation of 50 timed runs after 50 warm-up runs, and a checksum of the console output that must be equal in
 both. `--min-time` keeps warming up until the .NET JIT has had time to reach its optimized tiers; `--per-iteration`
 lists every run, which shows the tiering over time, and `--json` prints the same data for scripts.
 

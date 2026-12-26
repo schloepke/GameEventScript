@@ -343,6 +343,11 @@ here.
   documented build-host/toolchain calibration index instead of comparing raw
   timings from unrelated machines. Existing C# and Swift profile measurements
   remain implementation regression gates, not cross-platform performance promises.
+- Warm the elapsed-time cases of the C# performance gate (`scripts/test-csharp-performance.sh`) up until the .NET JIT has
+  reached its last tier, for example for 1 to 2 seconds per case, and calibrate their references again. Their small fixed
+  warm-up counts end while the tiers still change, so a case falls into one of two time groups by chance and the gate
+  fails at random (mixed pipelines 72 to 84 or 96 to 121 ms; 78 to 83 ms without `TieredPGO`, which is slower once
+  warm). Allocation budgets are not affected.
 - Improve CFG/liveness-based register allocation and reuse of non-overlapping
   locals.
 - Measure whether the bytecode optimizer passes produce meaningful changes with

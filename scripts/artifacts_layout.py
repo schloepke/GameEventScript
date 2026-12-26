@@ -140,6 +140,7 @@ LAYOUT = (
         entry("csharp/runtime-fixture-exporter", "cache",
               "implementation/csharp/GameEventScript.Conformance/fixture-exporter/Directory.Build.props"),
         entry("csharp/compiler-worker", "cache", "implementation/csharp/GameEventScript.Compiler/worker/Directory.Build.props"),
+        entry("csharp/debug-tests", "cache", "scripts/test-csharp-debug.sh", "Debug build of the tests that check only there"),
         entry("csharp/runtime-consumer", "cache",
               "implementation/csharp/verification/GameEventScript.RuntimeConsumer/Directory.Build.props "
               "implementation/csharp/verification/GameEventScript.Repository.Tests/"),

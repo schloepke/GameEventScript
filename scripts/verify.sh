@@ -292,6 +292,7 @@ plan() {
     check fast csharp "C# build (Release)" dotnet build GameEventScript.sln --configuration Release
     check fast csharp "C# tests (Release, non-performance and allocation)" dotnet test GameEventScript.sln --configuration Release \
         --no-build --filter "TestCategory!=Performance|TestCategory=Allocation"
+    check fast csharp "C# tests that check in Debug" sh scripts/test-csharp-debug.sh
     script fast csharp "C# corpus and allocation gate" sh scripts/test-csharp-conformance.sh
     check full csharp "C# adapter tests" env GES_CSHARP_ADAPTER="$ges_csharp_adapter" \
         python3 -m unittest discover -s implementation/csharp/GameEventScript.Conformance/adapter/tests -p 'test_*.py'

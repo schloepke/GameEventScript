@@ -29,6 +29,7 @@ spec.loader.exec_module(scope)
 
 SWIFT_DEBUG = {f"Swift Debug {package}" for package in scope.SWIFT_DEBUG_PACKAGES}
 CSHARP = set(scope.CSHARP)
+CSHARP_DEBUG = set(scope.CSHARP_DEBUG)
 CSHARP_CORPUS = set(scope.CSHARP_CORPUS)
 SWIFT_CORPUS = set(scope.SWIFT_CORPUS)
 TYPESCRIPT = set(scope.TYPESCRIPT)
@@ -146,7 +147,7 @@ class Selection(unittest.TestCase):
         self.assertSelects(selected(paths[2]), {"Swift Debug Network", "Swift Debug NetworkSockets"} | SWIFT_CORPUS,
                            CSHARP | TYPESCRIPT)
         self.assertSelects(selected(paths[4]), TYPESCRIPT, CSHARP | SWIFT_DEBUG | SWIFT_CORPUS)
-        self.assertSelects(selected(paths[1]), CSHARP, CSHARP_CORPUS | TYPESCRIPT | SWIFT_DEBUG | SWIFT_CORPUS)
+        self.assertSelects(selected(paths[1]), CSHARP, CSHARP_DEBUG | CSHARP_CORPUS | TYPESCRIPT | SWIFT_DEBUG | SWIFT_CORPUS)
 
     def test_a_syntax_change_selects_every_dependent_in_both_ports(self):
         self.assertSelects(selected("implementation/csharp/GameEventScript.Syntax/src/Parsing/GesSyntaxParser.cs"),
@@ -159,7 +160,7 @@ class Selection(unittest.TestCase):
 
     def test_a_runtime_change_selects_the_corpus(self):
         self.assertSelects(selected("implementation/csharp/GameEventScript.Runtime/src/Api/GesValue.cs"),
-                           CSHARP | CSHARP_CORPUS | TYPESCRIPT | {"runtime codes", "Swift bytecode registry"},
+                           CSHARP | CSHARP_DEBUG | CSHARP_CORPUS | TYPESCRIPT | {"runtime codes", "Swift bytecode registry"},
                            SWIFT_DEBUG | SWIFT_CORPUS)
         self.assertSelects(selected("implementation/swift/GameEventScriptRuntime/Sources/GameEventScriptRuntime/Value.swift"),
                            SWIFT_CORPUS | (SWIFT_DEBUG - {"Swift Debug Syntax"}) | {"runtime codes", "Swift bytecode registry"},
@@ -170,7 +171,7 @@ class Selection(unittest.TestCase):
                            SWIFT_CORPUS | {"Swift Debug Tool"},
                            CSHARP | TYPESCRIPT | {"Swift Debug Network", "Swift Debug Generator", "Swift Debug SwiftBridge"})
         self.assertSelects(selected("implementation/csharp/GameEventScript.Compiler/src/GesCompiler.cs"),
-                           CSHARP | CSHARP_CORPUS | TYPESCRIPT, SWIFT_DEBUG | SWIFT_CORPUS)
+                           CSHARP | CSHARP_DEBUG | CSHARP_CORPUS | TYPESCRIPT, SWIFT_DEBUG | SWIFT_CORPUS)
 
     def test_a_schema_generator_change_selects_the_generated_schema_checks(self):
         # Fast checks the generated goldens through the Generator tests and the CLIs; the cross-port generation

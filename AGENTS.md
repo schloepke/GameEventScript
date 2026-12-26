@@ -40,7 +40,7 @@ compiles everything: `test-swift.sh` alone takes about 11 min, `full` an estimat
 
 ```bash
 scripts/verify.sh fast   # while working: docs only ~20 s, one port's module ~20–50 s, Runtime or everything ~2 min
-scripts/verify.sh full   # once per phase or change before its commit, 44 checks, about 10–11 min
+scripts/verify.sh full   # once per phase or change before its commit, 45 checks, about 10–11 min
 scripts/verify.sh pr     # before opening or updating a pull request: full plus the Website workflow, about 12–13 min
 scripts/verify.sh ci     # release, packaging, Linux or Docker changes and before a release
 ```
@@ -69,6 +69,7 @@ What each tier runs:
   ```bash
   dotnet format GameEventScript.sln --verify-no-changes
   dotnet test GameEventScript.sln --configuration Release --no-build --filter "TestCategory!=Performance|TestCategory=Allocation"
+  sh scripts/test-csharp-debug.sh
   sh scripts/test-csharp-conformance.sh
   python3 -m unittest discover -s conformance/runner -p 'test_*.py'
   GES_CSHARP_ADAPTER="$PWD/artifacts/csharp/conformance-adapter/bin/Release/net10.0/GameEventScript.ConformanceAdapter.dll" python3 -m unittest discover -s implementation/csharp/GameEventScript.Conformance/adapter/tests -p 'test_*.py'
@@ -81,7 +82,8 @@ What each tier runs:
   plus the gates (license headers, port names, runtime codes, Swift dependencies,
   editor bundles, the `--self-test` and control scripts), the C# adapter format,
   performance-scenario and CLI process checks, and both guide examples.
-- `fast` keeps the C# Release build, tests and corpus, the Swift Debug packages
+- `fast` keeps the C# Release build, tests and corpus, the C# tests that check in
+  Debug (`artifacts/csharp/debug-tests`), the Swift Debug packages
   with their unit tests, the Swift corpus through a Debug adapter
   (`artifacts/swift/conformance-debug`), TypeScript and the cheap gates. It skips
   `test-swift.sh` (Release Conformance, mutants, fuzzing, cross-port generation and
@@ -566,6 +568,12 @@ only native handlers or any number of additively loaded Programs.
   read it; the bound of the print check is never shown to users. The CLIs read store files and state documents with
   `GesDocumentLimits.Stores`; `document check` keeps `Default` for every other document (`specs/Documents.md#limits`).
   See `specs/HostRuntime.md#store-document-limits`.
+- A commit print keeps each entry's text in its store (`GesEntryText`); whatever changes what an entry prints must go through the
+  store's `Write`. Debug builds print kept texts again (`GesKeptTextTests`, Swift `KeptTextTests`).
+- A `GesChangeBase` made by `Of` remembers type, path and state object; the check of the host's own storage only ever accepts by that
+  identity, and a miss is encoded and compared. Swift remembers only objects marked `isStored`, the mark of `InternalStore.markState`.
+  Types with free data are excluded. `GesChangeBaseOriginTests` (Swift `ChangeBaseOriginTests`) compare with bases rebuilt from
+  their bytes.
 - Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own
   storage keeps both (`GesStorage.LinkRoot`, `RootStore`/`Dependents`): checked and cascaded at the end of a commit, never by a load;
   the clause is owner policy outside every hash. See `specs/HostRuntime.md#entries-and-their-root`.
@@ -702,7 +710,9 @@ current C# implementation, not cross-platform benchmark claims.
 
 Every non-performance test, including the independent zero-allocation hot path,
 must pass in Release (`--filter "TestCategory!=Performance|TestCategory=Allocation"`;
-`fast` and `full` run it).
+`fast` and `full` run it). `scripts/test-csharp-debug.sh` also runs `GesKeptTextTests` and
+`GesChangeBaseOriginTests`, except for their allocation tests, in Debug, where the Runtime compares
+kept texts and accepted change bases with fresh ones; `fast`, `full` and C# CI run it.
 
 Elapsed-time benchmarks are a separate, profile-matched performance gate. Test
 and case counts are not recorded here; the runner's own tests pin the corpus
@@ -785,6 +795,8 @@ Immutable Message and Handler payloads are shared by reference behind read-only
 Swift value APIs. VM entry borrows arguments by index rather than allocating an
 argument array. Mutable callback arguments are borrowed only
 for the synchronous invocation.
+`GesSchemaSet.Names` owns a set's resolved declarations and handles; resolved types name them `unowned`, so every object
+that keeps a declaration, handle or type beyond a call also holds `Names`.
 
 The recursive Swift parser and compiler passes keep payload-free dispatchers and
 one function per form: Debug builds reserve stack for every local and case
@@ -858,8 +870,8 @@ native Swift compilation, checks the performance scenarios for correctness witho
 measuring them, and runs the native Conformance, SwiftBridge and CLI tests. The
 Syntax, SwiftBridge, Generator and CLI packages build and test in Debug, which
 compiles several times faster; the Conformance package and its adapter stay in
-Release (only `CompilerStackDepthTests` and `StoreChainTests`, whose frames are larger in Debug, and `NetworkTopicSharingTests`
-also run in Debug),
+Release (only `CompilerStackDepthTests` and `StoreChainTests`, whose frames are larger in Debug, and `NetworkTopicSharingTests`,
+`KeptTextTests` and `ChangeBaseOriginTests`, whose code checks itself there, also run in Debug),
 and the comparison scripts use the Debug `ges`. Its `packages` part (Debug
 packages, CLI and the cross-port checks of both CLIs) and `conformance` part (Release
 adapter, corpus and adapter-based cross-port checks) run as the parallel Swift CI jobs

@@ -3,7 +3,8 @@
 
 <Project>
     <Import Project="../../../../Directory.Build.props" />
-    <PropertyGroup>
+    <!-- A build with its own artifacts path (scripts/test-csharp-debug.sh) keeps out of the folder the Release build uses. -->
+    <PropertyGroup Condition="'$(ArtifactsPath)' == ''">
         <BaseOutputPath>$(MSBuildThisFileDirectory)../../../../artifacts/csharp/compiler-worker/bin/</BaseOutputPath>
         <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../../../artifacts/csharp/compiler-worker/obj/</BaseIntermediateOutputPath>
     </PropertyGroup>

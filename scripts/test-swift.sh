@@ -130,8 +130,9 @@ run_conformance() {
 
     swift_test Conformance GameEventScriptConformance "$ges_scratch" release
     # Debug frames are several times larger, so the nesting limits and the longest chains of a store must also fit the 512 KB
-    # stack there. The topic states assert there that nothing uses a pooled one.
-    swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter "CompilerStackDepthTests|NetworkTopicSharingTests|StoreChainTests"
+    # stack there. The topic states assert there that nothing uses a pooled one, and hosts
+    # compare kept entry texts and change bases accepted by identity with fresh ones.
+    swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter "CompilerStackDepthTests|NetworkTopicSharingTests|StoreChainTests|KeptTextTests|ChangeBaseOriginTests"
     ges_step "python3 conformance runner --kind supported" python3 "$ges_root/conformance/runner/main.py" run --kind supported \
         --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"

@@ -132,6 +132,9 @@ jobs:
       - name: Run non-performance tests
         run: dotnet test GameEventScript.sln --configuration Release --no-restore --filter "TestCategory!=Performance"
 
+      - name: Run the tests that check in Debug
+        run: sh scripts/test-csharp-debug.sh
+
       - name: Run zero-allocation hot-path gate
         run: dotnet test GameEventScript.sln --configuration Release --no-restore --filter "TestCategory=Allocation"
 

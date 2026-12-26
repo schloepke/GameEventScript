@@ -83,6 +83,8 @@ final class ChangeBaseTests: XCTestCase {
     func testABaseAllocatesAtMostOneBuffer() throws {
         #if !canImport(Darwin)
             throw XCTSkip("The allocation counter uses libmalloc.")
+        #elseif DEBUG
+            throw XCTSkip("Unoptimized code allocates temporaries for each base.")
         #else
             guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
             let set = try GesSchemaSet(sources: [

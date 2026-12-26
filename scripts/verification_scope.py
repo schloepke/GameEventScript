@@ -45,6 +45,8 @@ PORTABLE_IMPORTS = ("Swift portable imports", "Swift portable imports (controls)
 TERMINAL_WIDTHS = ("terminal widths",)
 # The C# tests also read the repository's Markdown (license headers, documentation links and consistency).
 CSHARP = ("C# build (Release)", "C# tests (Release, non-performance and allocation)")
+# Debug assertions of the Runtime, which tests of the Compiler project drive.
+CSHARP_DEBUG = ("C# tests that check in Debug",)
 CSHARP_CORPUS = ("C# corpus and allocation gate",)
 SWIFT_CORPUS = ("Swift corpus (Debug adapter)",)
 TYPESCRIPT = ("TypeScript (test-typescript.sh)",)
@@ -83,7 +85,7 @@ def _swift(name, dependencies, checks=()):
 MODULES = (
     _csharp("Syntax", "GameEventScript.Syntax", (), PARSER_TOKENS),
     _csharp("Runtime", "GameEventScript.Runtime", ("Syntax",), RUNTIME_CODES + SWIFT_BYTECODE),
-    _csharp("Compiler", "GameEventScript.Compiler", ("Runtime", "Syntax")),
+    _csharp("Compiler", "GameEventScript.Compiler", ("Runtime", "Syntax"), CSHARP_DEBUG),
     _csharp("CSharpBridge", "GameEventScript.CSharpBridge", ("Runtime", "Syntax")),
     _csharp("Generator", "GameEventScript.Generator", ("Runtime", "Syntax")),
     _csharp("Network", "GameEventScript.Network", ("Runtime",)),

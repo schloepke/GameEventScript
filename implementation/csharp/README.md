@@ -88,6 +88,7 @@ checkout correctly when invoked by absolute path from another directory:
 | `./scripts/clean.sh [--dry-run] [--artifacts-only]` | Remove repository build outputs; preview with `--dry-run` ([scope](../../docs/guide/README.md#clean-build-outputs)) |
 | `./scripts/build-csharp.sh` | Build the complete solution in Release |
 | `./scripts/test-csharp.sh` | Run shared Conformance and native non-performance tests in the default Debug configuration |
+| `./scripts/test-csharp-debug.sh` | Run the tests whose code checks itself only in Debug, built below `artifacts/csharp/debug-tests` |
 | `./scripts/format-csharp.sh` | Verify solution formatting without modifying files |
 | `./scripts/test-csharp-performance.sh` | Run Release allocation and elapsed-time gates; timing measurements require the matching calibrated profile |
 | `./scripts/install-csharp-tool.sh` | Build the solution and install/update the global `dotnet ges` CLI |

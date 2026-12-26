@@ -562,7 +562,10 @@ only native handlers or any number of additively loaded Programs.
   asks the reader, so the count exists once. A new item kind of `GesDocumentReader` or a new printed form must keep the bounds;
   `GesStoreDocumentLimitTests` (Swift `StoreDocumentLimitTests`) compare them with the reader on random stores. Only `WriteCommit` turns
   a document limit error that leaves a commit writer, as a refused print throws it, into `#documentLimit`; a native source's `Commit`
-  stays `#sourceFailed`. See `specs/HostRuntime.md#store-document-limits`.
+  stays `#sourceFailed`. `GesDocumentLimits.Measure` (Swift `measure`) counts a text exactly by letting `GesDocumentReader.CountItems`
+  read it; the bound of the print check is never shown to users. The CLIs read store files and state documents with
+  `GesDocumentLimits.Stores`; `document check` keeps `Default` for every other document (`specs/Documents.md#limits`).
+  See `specs/HostRuntime.md#store-document-limits`.
 - Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own
   storage keeps both (`GesStorage.LinkRoot`, `RootStore`/`Dependents`): checked and cascaded at the end of a commit, never by a load;
   the clause is owner policy outside every hash. See `specs/HostRuntime.md#entries-and-their-root`.

@@ -126,6 +126,52 @@ public sealed class GesTransactionTests
         CollectionAssert.AreEqual(new[] { "2" }, seen);
     }
 
+    // Reset with its storage kept has no Conformance transport; the fault and the limit are cases of runtime/store-loading.md.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AResetEndsTheBlockOfAPausedHandlerWithoutWritingIt(bool keepStorage)
+    {
+        var source = $$"""
+            {{Declarations}}
+            on Go(key) {
+              transaction keyed by key {
+                add 1 to @Wave(2).speed
+                add 1 to @Wave(3).speed
+              }
+              emit Seen(reason: (@Wave(2).speed * 10 + @Wave(3).speed) as :Text)
+            }
+            """;
+        var pausedInBlock = 0;
+        var completed = false;
+        for (var budget = 1; !completed; budget++)
+        {
+            var host = Start(source);
+            var seen = Subscribe(host);
+            Send(host, 1);
+            var before = host.PrintStores();
+            Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(2))])));
+            completed = host.ExecuteFrame(budget).State == GesExecutionState.Completed;
+            if (host.Storage.InBlock) pausedInBlock++;
+            var committed = host.LastTransactionId == 2;
+
+            host.Reset(keepStorage);
+            Assert.IsFalse(host.Storage.InBlock, $"budget {budget}");
+            var printed = host.PrintStores();
+            if (!committed && keepStorage) Assert.AreEqual(before, printed, $"budget {budget}");
+            host.LoadStores(printed);
+            Assert.AreEqual(printed, host.PrintStores(), $"budget {budget}");
+
+            Assert.AreEqual(GesStartState.Ready, host.Start().State);
+            seen.Clear();
+            Send(host, 2);
+            var speed = !keepStorage ? 1 : committed ? 3 : 2;
+            CollectionAssert.AreEqual(new[] { $"{speed}{speed}" }, seen, $"budget {budget}");
+        }
+
+        Assert.IsGreaterThan(5, pausedInBlock);
+    }
+
     [TestMethod]
     public void EachTypeCountsItsRevisionsAcrossChangesRemovalsAndLoads()
     {

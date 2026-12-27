@@ -580,6 +580,50 @@ final class TransactionTests: XCTestCase {
         #endif
     }
 
+    // Reset with its storage kept has no Conformance transport; the fault and the limit are cases of runtime/store-loading.md.
+    func testAResetEndsTheBlockOfAPausedHandlerWithoutWritingIt() throws {
+        let source = """
+            \(Self.declarations)
+            on Go(key) {
+              transaction keyed by key {
+                add 1 to @Wave(2).speed
+                add 1 to @Wave(3).speed
+              }
+              emit Seen(reason: (@Wave(2).speed * 10 + @Wave(3).speed) as :Text)
+            }
+            """
+        for keepStorage in [true, false] {
+            var pausedInBlock = 0
+            var completed = false
+            var budget = 0
+            while !completed {
+                budget += 1
+                let host = try start(source)
+                let seen = try subscribe(host)
+                try send(host, 1)
+                let before = try host.printStores()
+                XCTAssertTrue(try host.receive(.init(name: "Go", arguments: [.init(name: "key", value: .integer(2))])))
+                completed = try host.executeFrame(opcodeBudget: budget).state == .completed
+                if host.storage.inBlock { pausedInBlock += 1 }
+                let committed = host.lastTransactionId == 2
+
+                try host.reset(keepStorage: keepStorage)
+                XCTAssertFalse(host.storage.inBlock, "budget \(budget)")
+                let printed = try host.printStores()
+                if !committed && keepStorage { XCTAssertEqual(printed, before, "budget \(budget)") }
+                _ = try host.loadStores(printed)
+                XCTAssertEqual(try host.printStores(), printed, "budget \(budget)")
+
+                _ = try host.startForTest()
+                seen.seen.removeAll()
+                try send(host, 2)
+                let speed = !keepStorage ? 1 : committed ? 3 : 2
+                XCTAssertEqual(seen.seen, ["\(speed)\(speed)"], "budget \(budget)")
+            }
+            XCTAssertGreaterThan(pausedInBlock, 5)
+        }
+    }
+
     private func start(_ source: String, _ builder: GesHostBuilder = GameEventScriptHost.makeBuilder()) throws -> GameEventScriptHost {
         let program = try GesProgramBuilder().addScript(source).compile()
         let host = try builder.build()

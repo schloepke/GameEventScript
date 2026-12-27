@@ -132,6 +132,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   during the measured runs. `--warmup 20` gives the former measurement.
 
 ### Fixed
+- A `transaction` block whose handler never reaches its end is closed at once in both runtimes: after a runtime error or a runtime limit
+  inside the block, or a `Reset(keepStorage: true)` while its handler was paused there, `PrintStores` and `LoadStores` threw as if a
+  handler were still paused, until another block ran. The block writes nothing, and the committed entries stay
+  (specs/HostRuntime.md#transactions).
 - A document longer than the limit of 1,048,576 characters that has no `:Store` header is no store file in both runtimes, whatever its
   length: a state document read alone or imported by a store reports `document.limitExceeded` instead of `store.importKind`, and
   `ges document check` names the limit instead of asking for `--schema`. For a store file over the limit `ges document check --schema`

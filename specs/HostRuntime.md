@@ -347,8 +347,8 @@ captured context's `Emit` or `Publish`; the rejection changes nothing.
 [storage](#storage) (*Since: 0.7.0*). By default every store the host keeps itself,
 internal or [external](#sources), is emptied, the transaction log cleared, transaction ids start again at 1 and the VM
 drops its cached handle states; with `keepStorage` the stores and the log keep their
-contents. Either way the declared store types, the storage limit and the
-dropped-write count remain. Native sources and store files are never touched; the
+contents, without the changes of a block a paused handler had not finished
+([Transactions](#transactions)). Either way the declared store types, the storage limit and the dropped-write count remain. Native sources and store files are never touched; the
 host only forgets the states it read of them and their pending [reports](#sources).
 
 ## Random Ownership, Boundaries, and Limits
@@ -905,6 +905,10 @@ positive change that would raise the host's bytes above the limit rejects the bl
 with `#storageLimit`; a block that frees bytes or keeps them always commits, also when
 the usage is already above a lowered limit. A rejected block applies none of its
 changes and is not a runtime error: the handler goes on.
+
+A handler that ends inside a block, by a runtime error or a runtime limit, and a [reset](#host-reset) while
+its handler is paused, with or without the storage kept, end the block at once without writing it. Such a block takes no transaction id, enters
+no log and leaves its idempotency key free.
 
 Every committed or rejected block takes the next transaction id, starting at 1, and
 enters the log. After the writes of a commit, an entry whose fields changed has a new

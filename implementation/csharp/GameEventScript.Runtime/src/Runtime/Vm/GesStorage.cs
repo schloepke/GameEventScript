@@ -269,7 +269,7 @@ internal sealed class GesStorage
 
     internal void Begin(bool overwrite = false)
     {
-        // A block that ended without its commit, through a fault, a limit or a reset, leaves nothing behind.
+        // Nothing of the block before may be left.
         if (_rowCount > 0) ClearRows();
         if (_shadowed.Count > 0) ClearShadows();
         ClearOperations();
@@ -896,7 +896,7 @@ internal sealed class GesStorage
         return row.Slot;
     }
 
-    // Ends a checked block without writing it.
+    // Ends a block without writing it.
     internal void Discard()
     {
         InBlock = false;

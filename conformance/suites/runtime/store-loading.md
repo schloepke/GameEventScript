@@ -641,6 +641,171 @@ steps:
 
 ---
 
+## Test: stores print and load after a fault inside a transaction block
+
+The extension call fails after the block's first verb, so the handler ends inside the block. The block writes nothing and
+is closed at once: the stores print and load right afterwards, its key stays free and the next block starts clean.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-after-fault
+sources:
+  - name: store-print-after-fault.ges
+    program: main
+stepActions:
+  look:
+    - printStores: {}
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module blockfault
+record :Count as { n: :Number default 0 }
+handle @Count of :Count with id :Number integer between 0 and 9
+on Fill {
+  transaction { set @Count(2).n to 5 }
+}
+on Break {
+  let result be transaction keyed by 'once' {
+    add 1 to @Count(2).n
+    set @Count(3).n to :test.fail()
+  }
+  emit Out(reason: result.reason)
+}
+on Look {
+  let result be transaction keyed by 'once' { add 1 to @Count(3).n }
+  emit Out(second: @Count(2).n, third: @Count(3).n, id: result.@id as :Text, logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| break | Break | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: []
+    local: []
+  break:
+    input:
+      args: []
+    local: []
+    diagnostics:
+      - phase: runtime
+        programName: "blockfault"
+        handlerName: "Break()"
+        code: runtime.extensionCallFailed
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: second, value: { type: ":Number.int64", value: "5" } }
+          - { name: third, value: { type: ":Number.int64", value: "1" } }
+          - { name: id, value: { type: ":Text", value: "3" } }
+          - { name: logged, value: { type: ":Number.int64", value: "3" } }
+```
+
+---
+
+## Test: stores print and load after a runtime limit inside a transaction block
+
+The step limit stops the handler inside its block, which writes nothing and is closed at once, as after a fault.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-after-limit
+runtimeLimits:
+  maxExecutionSteps: 60
+sources:
+  - name: store-print-after-limit.ges
+    program: main
+stepActions:
+  look:
+    - printStores: {}
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Count as { n: :Number default 0 }
+handle @Count of :Count with id :Number integer between 0 and 9
+on Fill {
+  transaction { set @Count(2).n to 5 }
+}
+on Break {
+  let result be transaction keyed by 'once' {
+    add 1 to @Count(2).n
+    for step from 1 to 100 { add 1 to @Count(3).n }
+  }
+  emit Out(reason: result.reason)
+}
+on Look {
+  let result be transaction keyed by 'once' { add 1 to @Count(3).n }
+  emit Out(second: @Count(2).n, third: @Count(3).n, id: result.@id as :Text, logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| break | Break | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: []
+    local: []
+  break:
+    input:
+      args: []
+    local: []
+    runtimeLimits:
+      include:
+        - name: "MaxExecutionSteps"
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: second, value: { type: ":Number.int64", value: "5" } }
+          - { name: third, value: { type: ":Number.int64", value: "1" } }
+          - { name: id, value: { type: ":Text", value: "3" } }
+          - { name: logged, value: { type: ":Number.int64", value: "3" } }
+```
+
+---
+
 ## Test: a type with a state schema loads and prints bare names
 
 Fields that read names load them bare; the print writes them bare again, nested records as Maps, and loads back into the

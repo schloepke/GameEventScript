@@ -820,6 +820,8 @@ public final class GameEventScriptHost {
     }
 
     private func completeHandler() {
+        // A handler that ends inside a transaction block, by a fault or a limit, ends the block without writing it.
+        if storage.inBlock { storage.discard() }
         let fault = context.endBoundary(randomBoundary)
         // Only this handler's own failure suppresses the scope diagnostics, not one of an earlier handler or message.
         if !activeHandlerFailed && !context.budget.isExhausted {
@@ -1111,6 +1113,8 @@ extension GameEventScriptHost {
             if scriptActive { vm?.reset() }
             if activeHandler != nil { _ = random.releaseBoundary(randomBoundary) }
         }
+        // The block a paused handler leaves open writes nothing, whether or not the storage stays.
+        if storage.inBlock { storage.discard() }
         active = nil
         scriptActive = false
         activeHandler = nil

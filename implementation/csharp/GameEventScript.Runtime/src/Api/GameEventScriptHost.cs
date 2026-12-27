@@ -764,6 +764,8 @@ public sealed partial class GameEventScriptHost
 
     private void CompleteActiveHandler()
     {
+        // A handler that ends inside a transaction block, by a fault or a limit, ends the block without writing it.
+        if (Storage.InBlock) Storage.Discard();
         var handler = _activeHandler;
         var randomFault = _context.EndRandomBoundary(_activeRandomBoundary);
         // Only this handler's own failure suppresses the scope diagnostics, not one of an earlier handler or message.

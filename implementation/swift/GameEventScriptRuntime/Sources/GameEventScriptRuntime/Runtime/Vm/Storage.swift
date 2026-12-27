@@ -272,7 +272,7 @@ final class GesStorage {
     @exclusivity(unchecked) private(set) var overwrite = false
 
     func begin(overwrite: Bool = false) {
-        // A block that ended without a commit, for example in a fault, leaves neither rows nor shadows behind.
+        // Nothing of the block before may be left.
         if rowCount > 0 { clearRows() }
         if !shadowed.isEmpty { clearShadows() }
         clearOperations()
@@ -817,7 +817,7 @@ final class GesStorage {
         return row.record
     }
 
-    // Ends a checked block without writing it.
+    // Ends a block without writing it.
     func discard() {
         inBlock = false
         clearRows()

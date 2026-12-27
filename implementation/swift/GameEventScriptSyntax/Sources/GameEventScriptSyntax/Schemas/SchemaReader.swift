@@ -1417,12 +1417,28 @@
             result.kind = .type
             try typeBound(&result)
         case .nothing: result.kind = .nothing
+        case .failure:
+            result.kind = .failure
+            try failureClauses(&result)
         case let temporal? where temporal.isTemporal: try readTemporal(temporal, &result)
         default:
             result.kind = .reference
             result.name = written
         }
         return result
+    }
+
+    /// `:Failure`, `:Failure(#a, #b)` and each with `with :Details`, which belongs to the type and stays on its line, since a line that
+    /// starts with `with :Name` takes fields (specs/Schemas.md#failures).
+    private mutating func failureClauses(_ result: inout GesSchemaTypeSyntax) throws {
+        if position < bytes.count && bytes[position] == 40 { result.tags = try tagSet() }
+        skipSpaces()
+        if !atWord("with") { return }
+        _ = word()
+        skipSpaces()
+        result.detailsOffset = position
+        result.details = try typeName()
+        skipSpaces()
     }
 
     /// A date and time type: `:Duration exact` or `:Duration calendar`, then only `between 'from' and 'to'` with ISO text bounds

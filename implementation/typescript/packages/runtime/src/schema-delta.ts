@@ -84,63 +84,76 @@ function alternative(nodes: readonly SchemaNode[], index: number, position: numb
     return child;
 }
 
-// A field in its full encoding with its presence bit, validated and written only when asked for.
-function fullField(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target: GesBitWriter, write: boolean): void {
+function invalid(node: SchemaNode): never {
+    throw new GesWireError(GesWireError.invalidDelta, node.path);
+}
+
+// The count of a List or Text, which a fixed one has without encoding.
+function countOf(source: GesBitReader, node: SchemaNode): number {
+    const count = node.fixed ? node.maxCount : source.read(node.width, node.path);
+    if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
+    return count;
+}
+
+// A field in its full encoding with its presence bit, validated and written only to a target.
+function fullField(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target?: GesBitWriter): void {
     const node = nodes[index]!;
     if (node.optional) {
         const present = source.read(1, node.path);
-        if (write) target.write(present, 1);
+        target?.write(present, 1);
         if (present === 0) return;
     }
-    fullValue(source, nodes, index, target, write);
+    fullValue(source, nodes, index, target);
 }
 
-function fullValue(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target: GesBitWriter, write: boolean): void {
+function fields(source: GesBitReader, nodes: readonly SchemaNode[], start: number, end: number, target?: GesBitWriter): void {
+    for (let index = start; index < end; index = nodes[index]!.next) fullField(source, nodes, index, target);
+}
+
+function fullValue(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target?: GesBitWriter): void {
     const node = nodes[index]!;
     switch (node.kind) {
         case NodeKind.Nothing:
             break;
         case NodeKind.Boolean: {
             const flag = source.read(1, node.path);
-            if (write) target.write(flag, 1);
+            target?.write(flag, 1);
             break;
         }
         case NodeKind.Text:
-            fullText(source, node, target, write);
+            fullText(source, node, target);
             break;
         case NodeKind.List: {
-            const count = node.fixed ? node.maxCount : source.read(node.width, node.path);
-            if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
-            if (write) target.write(count, node.width);
-            for (let item = 0; item < count; item++) fullField(source, nodes, index + 1, target, write);
+            const count = countOf(source, node);
+            target?.write(count, node.width);
+            for (let item = 0; item < count; item++) fullField(source, nodes, index + 1, target);
             break;
         }
         case NodeKind.Group:
-            for (let child = index + 1; child < node.next; child = nodes[child]!.next) fullField(source, nodes, child, target, write);
+            fields(source, nodes, index + 1, node.next, target);
             break;
         case NodeKind.Union: {
             const position = source.read(node.width, node.path);
             if (BigInt(position) > node.maxIndex) throw new GesWireError(GesWireError.invalidIndex, node.path);
-            if (write) target.write(position, node.width);
-            fullValue(source, nodes, alternative(nodes, index, position), target, write);
+            target?.write(position, node.width);
+            fullValue(source, nodes, alternative(nodes, index, position), target);
             break;
         }
         default: {
             const value = wire(source, node);
-            if (write) target.write(value, node.width);
+            target?.write(value, node.width);
         }
     }
 }
 
-function fullText(source: GesBitReader, node: SchemaNode, target: GesBitWriter, write: boolean): void {
-    const count = node.fixed ? node.maxCount : source.read(node.width, node.path);
-    if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
+function fullText(source: GesBitReader, node: SchemaNode, target?: GesBitWriter): void {
+    const count = countOf(source, node);
     // Before the buffer for the bytes, which a hostile count must not size.
     source.require(count * 8, node.path);
-    if (write) target.write(count, node.width);
+    target?.write(count, node.width);
     const bytes = new Uint8Array(count);
     source.readBytes(bytes, node.path);
-    if (write) target.writeBytes(bytes);
+    target?.writeBytes(bytes);
     if (node.isBytes) return;
     if (node.isTagText ? !GesWireRules.isTagName(bytes) : !GesWireRules.isValidUtf8(bytes)) throw new GesWireError(node.isTagText ? GesWireError.invalidTag : GesWireError.invalidText, node.path);
 }
@@ -159,14 +172,14 @@ interface KeyMark {
 
 const noKey: KeyMark = { order: 0n, bytes: 0, count: 0 };
 
-function readKey(source: GesBitReader, key: SchemaNode, target: GesBitWriter, write: boolean): KeyMark {
+function readKey(source: GesBitReader, key: SchemaNode, target?: GesBitWriter): KeyMark {
     if (key.kind !== NodeKind.Text) {
         const value = wire(source, key);
-        if (write) target.write(value, key.width);
+        target?.write(value, key.width);
         return { order: keyOrder(key, value), bytes: 0, count: 0 };
     }
     const bytes = source.bitPosition + (key.fixed ? 0 : key.width);
-    fullText(source, key, target, write);
+    fullText(source, key, target);
     return { order: 0n, bytes, count: (source.bitPosition - bytes) / 8 };
 }
 
@@ -216,33 +229,31 @@ function copyBits(source: GesBitReader, count: number, target: GesBitWriter): vo
     }
 }
 
-// A keyed list in its full encoding, validated and written only when asked for; returns whether its keys ascend strictly.
-function ascending(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target: GesBitWriter, write: boolean): boolean {
+// A keyed list in its full encoding, validated and written only to a target; returns whether its keys ascend strictly.
+function ascending(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target?: GesBitWriter): boolean {
     const node = nodes[index]!;
     const key = nodes[index + 2]!;
-    const count = source.read(node.width, node.path);
-    if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
-    if (write) target.write(count, node.width);
+    const count = countOf(source, node);
+    target?.write(count, node.width);
     let result = true;
     let previous = noKey;
     for (let item = 0; item < count; item++) {
-        const mark = readKey(source, key, target, write);
+        const mark = readKey(source, key, target);
         if (item > 0 && compareKeys(key, source, mark, source, previous) <= 0) result = false;
         previous = mark;
-        rest(source, nodes, index, target, write);
+        rest(source, nodes, index, target);
     }
     return result;
 }
 
 // The fields of a keyed list's element after its key.
-function rest(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target: GesBitWriter, write: boolean): void {
-    const end = nodes[index + 1]!.next;
-    for (let child = nodes[index + 2]!.next; child < end; child = nodes[child]!.next) fullField(source, nodes, child, target, write);
+function rest(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target?: GesBitWriter): void {
+    fields(source, nodes, nodes[index + 2]!.next, nodes[index + 1]!.next, target);
 }
 
 // The first pass over a keyed list validates the rest of an element it does not write; later passes only skip it.
-function pass(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target: GesBitWriter, validate: boolean): void {
-    if (validate) rest(source, nodes, index, target, false);
+function pass(source: GesBitReader, nodes: readonly SchemaNode[], index: number, validate: boolean): void {
+    if (validate) rest(source, nodes, index);
     else skipRest(source, nodes, index);
 }
 
@@ -270,12 +281,12 @@ function skipValue(source: GesBitReader, nodes: readonly SchemaNode[], index: nu
     const node = nodes[index]!;
     switch (node.kind) {
         case NodeKind.Text: {
-            const length = node.fixed ? node.maxCount : source.read(node.width, node.path);
+            const length = countOf(source, node);
             source.seek(source.bitPosition + length * 8);
             break;
         }
         case NodeKind.List: {
-            const count = node.fixed ? node.maxCount : source.read(node.width, node.path);
+            const count = countOf(source, node);
             for (let item = 0; item < count; item++) skip(source, nodes, index + 1);
             break;
         }
@@ -330,8 +341,8 @@ class Encoder {
         let start = 0;
         if (this.nodes.length > 0 && this.nodes[0]!.key) {
             const key = this.nodes[0]!;
-            const value = readKey(this.record, key, this.writer, false);
-            const held = readKey(this.baseline, key, this.writer, false);
+            const value = readKey(this.record, key);
+            const held = readKey(this.baseline, key);
             if (compareKeys(key, this.record, value, this.baseline, held) !== 0) throw new GesWireError(GesWireError.keyMismatch, key.path);
             writeKey(key, this.record, value, this.writer);
             start = key.next;
@@ -347,17 +358,17 @@ class Encoder {
     private wholeRecord(): void {
         const nodes = this.nodes;
         const recordStart = this.record.bitPosition;
-        for (let index = 0; index < nodes.length; index = nodes[index]!.next) fullField(this.record, nodes, index, this.writer, false);
+        fields(this.record, nodes, 0, nodes.length);
         const recordEnd = this.record.bitPosition;
         const baselineStart = this.baseline.bitPosition;
-        for (let index = 0; index < nodes.length; index = nodes[index]!.next) fullField(this.baseline, nodes, index, this.writer, false);
+        fields(this.baseline, nodes, 0, nodes.length);
         if (equal(this.record, recordStart, recordEnd, this.baseline, baselineStart, this.baseline.bitPosition)) {
             this.writer.write(0, 1);
             return;
         }
         this.writer.write(1, 1);
         this.record.seek(recordStart);
-        for (let index = 0; index < nodes.length; index = nodes[index]!.next) fullField(this.record, nodes, index, this.writer, true);
+        fields(this.record, nodes, 0, nodes.length, this.writer);
     }
 
     // The change bits come first and are set as the fields turn out to differ.
@@ -383,8 +394,8 @@ class Encoder {
         if (!present && !held) return false;
         if (present !== held) {
             this.writer.write(present ? 1 : 0, 1);
-            if (present) fullValue(this.record, this.nodes, index, this.writer, true);
-            else fullValue(this.baseline, this.nodes, index, this.writer, false);
+            if (present) fullValue(this.record, this.nodes, index, this.writer);
+            else fullValue(this.baseline, this.nodes, index);
             return true;
         }
         const entry = this.writer.bitPosition;
@@ -441,13 +452,13 @@ class Encoder {
     // A Text or List is compared and replaced as a whole.
     private whole(index: number): boolean {
         const recordStart = this.record.bitPosition;
-        fullValue(this.record, this.nodes, index, this.writer, false);
+        fullValue(this.record, this.nodes, index);
         const recordEnd = this.record.bitPosition;
         const baselineStart = this.baseline.bitPosition;
-        fullValue(this.baseline, this.nodes, index, this.writer, false);
+        fullValue(this.baseline, this.nodes, index);
         if (equal(this.record, recordStart, recordEnd, this.baseline, baselineStart, this.baseline.bitPosition)) return false;
         this.record.seek(recordStart);
-        fullValue(this.record, this.nodes, index, this.writer, true);
+        fullValue(this.record, this.nodes, index, this.writer);
         return true;
     }
 
@@ -470,7 +481,7 @@ class Encoder {
             this.writer.rewind(entry);
             this.writer.write(1, 1);
             this.record.seek(recordStart);
-            fullValue(this.record, this.nodes, index, this.writer, true);
+            fullValue(this.record, this.nodes, index, this.writer);
             return true;
         }
         this.section(index, recordStart, baselineStart, added);
@@ -488,17 +499,15 @@ class Encoder {
         const key = nodes[index + 2]!;
         this.record.seek(recordStart);
         this.baseline.seek(baselineStart);
-        let recordLeft = this.record.read(node.width, node.path);
-        if (recordLeft > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
-        const baselineCount = this.baseline.read(node.width, node.path);
-        if (baselineCount > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
+        let recordLeft = countOf(this.record, node);
+        const baselineCount = countOf(this.baseline, node);
         const countBit = this.writer.bitPosition;
         this.writer.write(0, node.width);
         let count = 0;
         let position = 0;
         let ascends = true;
-        let recordKey = recordLeft > 0 ? readKey(this.record, key, this.writer, false) : noKey;
-        let baselineKey = baselineCount > 0 ? readKey(this.baseline, key, this.writer, false) : noKey;
+        let recordKey = recordLeft > 0 ? readKey(this.record, key) : noKey;
+        let baselineKey = baselineCount > 0 ? readKey(this.baseline, key) : noKey;
         while (recordLeft > 0 || position < baselineCount) {
             const holdsRecord = recordLeft > 0;
             const holdsBaseline = position < baselineCount;
@@ -512,8 +521,8 @@ class Encoder {
                     if (this.group(key.next, nodes[index + 1]!.next, nodes[index + 1]!.childCount - 1)) count++;
                     else this.writer.rewind(entry);
                 } else {
-                    pass(this.record, nodes, index, this.writer, section === removed);
-                    pass(this.baseline, nodes, index, this.writer, section === removed);
+                    pass(this.record, nodes, index, section === removed);
+                    pass(this.baseline, nodes, index, section === removed);
                 }
             } else if (useRecord) {
                 if (section === added) {
@@ -521,22 +530,22 @@ class Encoder {
                     copyRest(this.record, nodes, index, this.writer);
                     count++;
                 } else {
-                    pass(this.record, nodes, index, this.writer, section === removed);
+                    pass(this.record, nodes, index, section === removed);
                 }
             } else {
                 if (section === removed) {
                     this.writer.write(position, node.positionWidth);
                     count++;
                 }
-                pass(this.baseline, nodes, index, this.writer, section === removed);
+                pass(this.baseline, nodes, index, section === removed);
             }
             if (useRecord && --recordLeft > 0) {
-                const next = readKey(this.record, key, this.writer, false);
+                const next = readKey(this.record, key);
                 ascends &&= compareKeys(key, this.record, next, this.record, recordKey) > 0;
                 recordKey = next;
             }
             if (useBaseline && ++position < baselineCount) {
-                const next = readKey(this.baseline, key, this.writer, false);
+                const next = readKey(this.baseline, key);
                 ascends &&= compareKeys(key, this.baseline, next, this.baseline, baselineKey) > 0;
                 baselineKey = next;
             }
@@ -552,8 +561,8 @@ class Encoder {
         const chosen = alternative(this.nodes, index, Number(position));
         if (position !== held) {
             this.writer.write(position, node.width);
-            fullValue(this.record, this.nodes, chosen, this.writer, true);
-            fullValue(this.baseline, this.nodes, alternative(this.nodes, index, Number(held)), this.writer, false);
+            fullValue(this.record, this.nodes, chosen, this.writer);
+            fullValue(this.baseline, this.nodes, alternative(this.nodes, index, Number(held)));
             return true;
         }
         const entry = this.writer.bitPosition;
@@ -585,8 +594,8 @@ class Decoder {
         let start = 0;
         if (this.nodes.length > 0 && this.nodes[0]!.key) {
             const key = this.nodes[0]!;
-            const value = readKey(this.delta, key, this.writer, false);
-            const held = readKey(this.baseline, key, this.writer, false);
+            const value = readKey(this.delta, key);
+            const held = readKey(this.baseline, key);
             if (compareKeys(key, this.delta, value, this.baseline, held) !== 0) throw new GesWireError(GesWireError.invalidDelta, key.path);
             writeKey(key, this.delta, value, this.writer);
             start = key.next;
@@ -602,14 +611,14 @@ class Decoder {
     private wholeRecord(): void {
         const nodes = this.nodes;
         if (this.delta.read(1, "") === 0) {
-            for (let index = 0; index < nodes.length; index = nodes[index]!.next) fullField(this.baseline, nodes, index, this.writer, true);
+            fields(this.baseline, nodes, 0, nodes.length, this.writer);
             return;
         }
         const deltaStart = this.delta.bitPosition;
-        for (let index = 0; index < nodes.length; index = nodes[index]!.next) fullField(this.delta, nodes, index, this.writer, true);
+        fields(this.delta, nodes, 0, nodes.length, this.writer);
         const deltaEnd = this.delta.bitPosition;
         const baselineStart = this.baseline.bitPosition;
-        for (let index = 0; index < nodes.length; index = nodes[index]!.next) fullField(this.baseline, nodes, index, this.writer, false);
+        fields(this.baseline, nodes, 0, nodes.length);
         if (equal(this.delta, deltaStart, deltaEnd, this.baseline, baselineStart, this.baseline.bitPosition)) throw new GesWireError(GesWireError.invalidDelta, "");
     }
 
@@ -627,7 +636,7 @@ class Decoder {
                 this.field(index);
                 result = true;
             } else {
-                fullField(this.baseline, this.nodes, index, this.writer, true);
+                fullField(this.baseline, this.nodes, index, this.writer);
             }
         }
         return result;
@@ -641,11 +650,11 @@ class Decoder {
         }
         const present = this.delta.read(1, node.path) === 1;
         const held = this.baseline.read(1, node.path) === 1;
-        if (!present && !held) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        if (!present && !held) invalid(node);
         this.writer.write(present ? 1 : 0, 1);
         if (present && held) this.payload(index);
-        else if (present) fullValue(this.delta, this.nodes, index, this.writer, true);
-        else fullValue(this.baseline, this.nodes, index, this.writer, false);
+        else if (present) fullValue(this.delta, this.nodes, index, this.writer);
+        else fullValue(this.baseline, this.nodes, index);
     }
 
     // The payload of a field whose change bit is set, which must be a change.
@@ -653,7 +662,7 @@ class Decoder {
         const node = this.nodes[index]!;
         switch (node.kind) {
             case NodeKind.Nothing:
-                throw new GesWireError(GesWireError.invalidDelta, node.path);
+                invalid(node);
             case NodeKind.Boolean:
                 this.writer.write(this.baseline.read(1, node.path) ^ 1, 1);
                 break;
@@ -667,7 +676,7 @@ class Decoder {
             case NodeKind.Group:
                 // A packed record changes as a whole: its word follows the change bit.
                 if (node.packed) this.wholePayload(index);
-                else if (!this.group(index + 1, node.next, node.childCount, node.path)) throw new GesWireError(GesWireError.invalidDelta, node.path);
+                else if (!this.group(index + 1, node.next, node.childCount, node.path)) invalid(node);
                 break;
             case NodeKind.Union:
                 this.union(index);
@@ -681,11 +690,11 @@ class Decoder {
     private wholePayload(index: number): void {
         const node = this.nodes[index]!;
         const deltaStart = this.delta.bitPosition;
-        fullValue(this.delta, this.nodes, index, this.writer, true);
+        fullValue(this.delta, this.nodes, index, this.writer);
         const deltaEnd = this.delta.bitPosition;
         const baselineStart = this.baseline.bitPosition;
-        fullValue(this.baseline, this.nodes, index, this.writer, false);
-        if (equal(this.delta, deltaStart, deltaEnd, this.baseline, baselineStart, this.baseline.bitPosition)) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        fullValue(this.baseline, this.nodes, index);
+        if (equal(this.delta, deltaStart, deltaEnd, this.baseline, baselineStart, this.baseline.bitPosition)) invalid(node);
     }
 
     private keyedList(index: number): void {
@@ -697,18 +706,12 @@ class Decoder {
     private wholeKeyedList(index: number): void {
         const node = this.nodes[index]!;
         const deltaStart = this.delta.bitPosition;
-        const deltaAscending = ascending(this.delta, this.nodes, index, this.writer, true);
+        const deltaAscending = ascending(this.delta, this.nodes, index, this.writer);
         const deltaEnd = this.delta.bitPosition;
         const baselineStart = this.baseline.bitPosition;
-        const baselineAscending = ascending(this.baseline, this.nodes, index, this.writer, false);
+        const baselineAscending = ascending(this.baseline, this.nodes, index);
         if ((deltaAscending && baselineAscending) || equal(this.delta, deltaStart, deltaEnd, this.baseline, baselineStart, this.baseline.bitPosition))
-            throw new GesWireError(GesWireError.invalidDelta, node.path);
-    }
-
-    private count(node: SchemaNode): number {
-        const count = this.delta.read(node.width, node.path);
-        if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
-        return count;
+            invalid(node);
     }
 
     // The removed positions ascending inside the baseline.
@@ -716,7 +719,7 @@ class Decoder {
         let previous = 0;
         for (let item = 0; item < count; item++) {
             const position = this.delta.read(node.positionWidth, node.path);
-            if (position >= baselineCount || (item > 0 && position <= previous)) throw new GesWireError(GesWireError.invalidDelta, node.path);
+            if (position >= baselineCount || (item > 0 && position <= previous)) invalid(node);
             previous = position;
         }
     }
@@ -728,56 +731,56 @@ class Decoder {
         const node = nodes[index]!;
         const key = nodes[index + 2]!;
         const baselineStart = this.baseline.bitPosition;
-        if (!ascending(this.baseline, nodes, index, this.writer, false)) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        if (!ascending(this.baseline, nodes, index)) invalid(node);
         this.baseline.seek(baselineStart);
         const baselineCount = this.baseline.read(node.width, node.path);
         const elementsStart = this.baseline.bitPosition;
 
-        const removedCursor = { at: 0, left: this.count(node) };
+        const removedCursor = { at: 0, left: countOf(this.delta, node) };
         removedCursor.at = this.delta.bitPosition;
         this.positions(node, removedCursor.left, baselineCount);
-        const addedCursor = { at: 0, left: this.count(node) };
+        const addedCursor = { at: 0, left: countOf(this.delta, node) };
         addedCursor.at = this.delta.bitPosition;
         let previous = noKey;
         let heldLeft = baselineCount;
         let heldKey = noKey;
         let holds = false;
         for (let item = 0; item < addedCursor.left; item++) {
-            const addedKey = readKey(this.delta, key, this.writer, false);
-            if (item > 0 && compareKeys(key, this.delta, addedKey, this.delta, previous) <= 0) throw new GesWireError(GesWireError.invalidDelta, node.path);
+            const addedKey = readKey(this.delta, key);
+            if (item > 0 && compareKeys(key, this.delta, addedKey, this.delta, previous) <= 0) invalid(node);
             previous = addedKey;
             for (;;) {
                 if (!holds) {
                     if (heldLeft === 0) break;
-                    heldKey = readKey(this.baseline, key, this.writer, false);
+                    heldKey = readKey(this.baseline, key);
                     skipRest(this.baseline, nodes, index);
                     heldLeft--;
                     holds = true;
                 }
                 const order = compareKeys(key, this.baseline, heldKey, this.delta, addedKey);
-                if (order === 0) throw new GesWireError(GesWireError.invalidDelta, node.path);
+                if (order === 0) invalid(node);
                 if (order > 0) break;
                 holds = false;
             }
-            rest(this.delta, nodes, index, this.writer, false);
+            rest(this.delta, nodes, index);
         }
 
         this.baseline.seek(elementsStart);
-        const changedCursor = { at: 0, left: this.count(node) };
+        const changedCursor = { at: 0, left: countOf(this.delta, node) };
         changedCursor.at = this.delta.bitPosition;
-        if (removedCursor.left === 0 && addedCursor.left === 0 && changedCursor.left === 0) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        if (removedCursor.left === 0 && addedCursor.left === 0 && changedCursor.left === 0) invalid(node);
         const resultCount = baselineCount - removedCursor.left + addedCursor.left;
-        if (resultCount > node.maxCount) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        if (resultCount > node.maxCount) invalid(node);
         this.writer.write(resultCount, node.width);
 
         let nextRemoved = this.nextPosition(node, removedCursor);
         let nextChanged = this.nextPosition(node, changedCursor);
         let addedKey = addedCursor.left > 0 ? this.addedKey(key, addedCursor) : noKey;
         for (let position = 0; position < baselineCount; position++) {
-            const held = readKey(this.baseline, key, this.writer, false);
+            const held = readKey(this.baseline, key);
             while (addedCursor.left > 0 && compareKeys(key, this.delta, addedKey, this.baseline, held) < 0) addedKey = this.writeAdded(index, addedCursor, addedKey);
             if (position === nextRemoved) {
-                if (position === nextChanged) throw new GesWireError(GesWireError.invalidDelta, node.path);
+                if (position === nextChanged) invalid(node);
                 skipRest(this.baseline, nodes, index);
                 nextRemoved = this.nextPosition(node, removedCursor);
             } else if (position === nextChanged) {
@@ -788,14 +791,14 @@ class Decoder {
                 changedCursor.at = this.delta.bitPosition;
                 const before = nextChanged;
                 nextChanged = this.nextPosition(node, changedCursor);
-                if (nextChanged <= before) throw new GesWireError(GesWireError.invalidDelta, node.path);
+                if (nextChanged <= before) invalid(node);
             } else {
                 writeKey(key, this.baseline, held, this.writer);
                 copyRest(this.baseline, nodes, index, this.writer);
             }
         }
         // A changed position beyond the baseline was never reached.
-        if (nextChanged !== Number.MAX_SAFE_INTEGER) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        if (nextChanged !== Number.MAX_SAFE_INTEGER) invalid(node);
         while (addedCursor.left > 0) addedKey = this.writeAdded(index, addedCursor, addedKey);
         this.delta.seek(changedCursor.at);
     }
@@ -812,7 +815,7 @@ class Decoder {
 
     private addedKey(key: SchemaNode, cursor: { at: number; left: number }): KeyMark {
         this.delta.seek(cursor.at);
-        const mark = readKey(this.delta, key, this.writer, false);
+        const mark = readKey(this.delta, key);
         cursor.at = this.delta.bitPosition;
         return mark;
     }
@@ -830,11 +833,11 @@ class Decoder {
         const held = wire(this.baseline, node);
         if (node.deltaRange === 0n || this.delta.read(1, node.path) === 1) {
             const value = wire(this.delta, node);
-            if (value === held || (node.deltaRange > 0n && difference(node, value, held)[0] <= node.deltaRange)) throw new GesWireError(GesWireError.invalidDelta, node.path);
+            if (value === held || (node.deltaRange > 0n && difference(node, value, held)[0] <= node.deltaRange)) invalid(node);
             return value;
         }
         const range = this.delta.readBig(node.deltaWidth, node.path);
-        if (range > node.deltaRange * 2n || range === node.deltaRange) throw new GesWireError(GesWireError.invalidDelta, node.path);
+        if (range > node.deltaRange * 2n || range === node.deltaRange) invalid(node);
         return range > node.deltaRange ? forward(node, held, range - node.deltaRange) : backward(node, held, node.deltaRange - range);
     }
 
@@ -848,19 +851,19 @@ class Decoder {
             this.payload(chosen);
             return;
         }
-        fullValue(this.delta, this.nodes, chosen, this.writer, true);
-        fullValue(this.baseline, this.nodes, alternative(this.nodes, index, Number(held)), this.writer, false);
+        fullValue(this.delta, this.nodes, chosen, this.writer);
+        fullValue(this.baseline, this.nodes, alternative(this.nodes, index, Number(held)));
     }
 }
 
 function forward(node: SchemaNode, held: bigint, distance: bigint): bigint {
     if (node.wrapping) return distance >= node.maxIndex + 1n - held ? held - (node.maxIndex + 1n - distance) : held + distance;
-    if (distance > node.maxIndex - held) throw new GesWireError(GesWireError.invalidDelta, node.path);
+    if (distance > node.maxIndex - held) invalid(node);
     return held + distance;
 }
 
 function backward(node: SchemaNode, held: bigint, distance: bigint): bigint {
     if (distance <= held) return held - distance;
-    if (!node.wrapping) throw new GesWireError(GesWireError.invalidDelta, node.path);
+    if (!node.wrapping) invalid(node);
     return node.maxIndex + 1n - (distance - held);
 }

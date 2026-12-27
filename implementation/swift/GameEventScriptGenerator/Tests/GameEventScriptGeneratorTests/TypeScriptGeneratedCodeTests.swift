@@ -35,6 +35,10 @@ final class TypeScriptGeneratedCodeTests: XCTestCase {
         try checkGroup("geometry.gess", "geometry", "GeometryWire.ts", "GeometryModel.ts")
     }
 
+    func testCheckedInFailuresCodeIsCurrent() throws {
+        try checkGroup("failures.gess", "failures", "FailuresWire.ts", "FailuresModel.ts")
+    }
+
     func testCheckedInComputedCodeIsCurrent() throws {
         try checkGroup("computed.gess", "computed", "ComputedWire.ts", "ComputedModel.ts")
     }

@@ -106,7 +106,7 @@ Validation uses the following semantic codes:
   a warning, see below); **Since: Unreleased** — functions.
 - `validate.failOutsideFunction` (a [`fail`](Language.md#fail) outside a function or predicate, located at it) and
   `validate.invalidTry` (a [`try`](Language.md#try) in front of a `transaction` block, an `emit` or a `publish`, located at that
-  block or send). A predicate named `failure` is `validate.invalidPredicate`, a record named `Failure` `validate.duplicateType`, and `:Failure` as the target of
+  block or send). A predicate named `failure` is `validate.invalidPredicate`, a record named `Failure` `validate.duplicateType`, a schema, message or named type of that name `schema.duplicateName`, and `:Failure` as the target of
   a cast, check or type declaration as well as details that are known to be neither a Map nor a Record
   `validate.invalidTypeConstructor`; **Since: Unreleased** — failures.
 

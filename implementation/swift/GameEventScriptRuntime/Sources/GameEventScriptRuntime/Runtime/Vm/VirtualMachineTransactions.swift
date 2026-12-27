@@ -43,9 +43,12 @@ extension GesVirtualMachine {
         }
     }
 
+    // Whether a verb writes nothing: a failure that its place takes is a value, but that of the cast in front of the verb is none.
+    private static func clears(_ value: GesValue, isCast: Bool) -> Bool { isCast ? value.isNothing : value.clears }
+
     func executeTransactionStore(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        if storage.rejected || rejectsFailure(storage, instruction, isCast: instruction.modifiers & Self.checkedCastFlag != 0) { return }
+        if storage.rejected || rejectsFailure(storage, instruction, isCast: instruction.modifiers & Self.checkedCastFlag != 0, isSet: true) { return }
         if let routed = storage.routed(text(instruction.word1)) {
             try recordStore(storage, routed, instruction)
             return
@@ -66,13 +69,14 @@ extension GesVirtualMachine {
 
         let slot = storage.field(row, field)
         // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
-        let written = instruction.modifiers & Self.checkedCastFlag != 0 && self.value(Int(instruction.d)).isNothing
+        let isCast = instruction.modifiers & Self.checkedCastFlag != 0
+        let written = isCast && self.value(Int(instruction.d)).isNothing
         let element = instruction.modifiers & Self.elementFlag != 0
         // An external store's date and time places cast what the block writes, as the replay of a change request does.
         var cast = value
         if store.external && !GesStatePlaces.castTemporal(storage, store.stateField(field), element ? 1 : 0, .set, &cast) { return }
         if element {
-            if value.isNothing || written {
+            if Self.clears(value, isCast: isCast) || written {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -84,9 +88,9 @@ extension GesVirtualMachine {
             return
         }
 
-        if value.isNothing || written {
+        if Self.clears(value, isCast: isCast) || written {
             // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
-            if !written && instruction.modifiers & Self.checkedCastFlag != 0 {
+            if !written && isCast {
                 storage.reject(.typeMismatch)
             } else {
                 storage.setField(row, field, store.defaults[field])
@@ -99,7 +103,7 @@ extension GesVirtualMachine {
 
     func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        if storage.rejected || rejectsFailure(storage, instruction, isCast: false) { return }
+        if storage.rejected || rejectsFailure(storage, instruction, isCast: false, isSet: false) { return }
         if let routed = storage.routed(text(instruction.word1)) {
             try recordArithmetic(storage, routed, instruction)
             return
@@ -190,7 +194,7 @@ extension GesVirtualMachine {
         if let routed = storage.routed(text(instruction.word1)) {
             let target = value(Int(instruction.word2))
             guard let entry = Self.routedEntry(storage, routed, target) else { return }
-            if operand.isNothing && (verb == .append || verb == .set && path.endsInElement) {
+            if operand.clears && (verb == .append || verb == .set && path.endsInElement) {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -203,6 +207,8 @@ extension GesVirtualMachine {
 
         guard let (store, row) = try pendingRow(storage, instruction), !storage.rejected, fillIndexes(storage, &path, instruction.b) else { return }
         if store.type.isInternal {
+            // An internal store takes no failure, so one here is that of the cast to the element's type.
+            if operand.isFailure { operand = .nothing }
             guard let place = store.place(text(instruction.c)), place.field >= 0 else {
                 storage.reject(.typeMismatch)
                 return
@@ -311,7 +317,8 @@ extension GesVirtualMachine {
         let items = slot.listValue ?? []
         if kind == .append {
             var value = writtenValue(Int(instruction.a))
-            if value.isNothing {
+            // An internal store takes no failure, so one here is that of the cast to the element's type.
+            if Self.clears(value, isCast: !store.external) {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -523,7 +530,7 @@ extension GesVirtualMachine {
         let written = cast && self.value(Int(instruction.d)).isNothing
         var index = 0
         if instruction.modifiers & Self.elementFlag != 0 {
-            if value.isNothing || written {
+            if Self.clears(value, isCast: cast) || written {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -602,7 +609,7 @@ extension GesVirtualMachine {
         let path = GesChangePath(routed.fieldNames[field])
         if kind == .append {
             let value = writtenValue(Int(instruction.a))
-            if value.isNothing {
+            if value.clears {
                 storage.reject(.typeMismatch)
             } else {
                 storage.record(routed, GesChangeOperation(recorded: .append, name, entry, path, value, view: view))

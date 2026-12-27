@@ -156,7 +156,8 @@ What is merely absent, such as a missing key or list element, stays a plain `not
 A [transaction](Stores.md) that would write a failure is rejected with `#failedValue`, so an error does not empty a field
 unnoticed. Where an empty field is what you want, drop the reason with `default nothing`:
 `set unit.weapon to weaponOf(kind: kind) default nothing`. The [specification](../../specs/Language.md#failures) lists how each
-operation treats a failure.
+operation treats a failure. A [schema](../../specs/Schemas.md#failures) stores and sends a failure where its type says so, as in
+`path: :List(:Number) max 8 | :Failure(#noPath, #blocked)`.
 
 > **Since: 0.5.0** — names in backticks
 

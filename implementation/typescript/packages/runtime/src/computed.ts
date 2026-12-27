@@ -514,6 +514,11 @@ export function withComputed(input: GesValue, computed: (name: string) => readon
             for (const field of fields) scope.set(field.name, value(field, evaluate(field.expression, scope, undefined)));
             return GesValue.record(name, scope);
         }
+        case Kind.Nothing: {
+            const details = input.failureDetails;
+            const derived = details.isNothing ? details : withComputed(details, computed);
+            return derived === details ? input : GesValue.failure(input.failureTag!, derived);
+        }
         default:
             return input;
     }

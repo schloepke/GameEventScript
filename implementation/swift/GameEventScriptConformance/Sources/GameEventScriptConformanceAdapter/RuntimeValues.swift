@@ -79,6 +79,7 @@ enum RuntimeValues {
         let unit = try unit(node)
         switch type {
         case ":Nothing": return .nothing
+        case ":Failure": return try .failure(node.text("tag"), details: node["details"].map { try decode($0) } ?? .nothing)
         case ":Boolean": return .boolean(node["value"]?.boolValue == true || node["value"]?.stringValue == "true")
         case ":Number.int64", ":Quantity.int64": return try .integer(integer(node.text("value")), unit: unit)
         case ":Number.binary64", ":Quantity.binary64": return try .float(parseNumber(node.text("value")), unit: unit)
@@ -196,7 +197,10 @@ extension RuntimeValues {
         if let geometry = geometry(value) { return geometry }
         var result: [String: Any]
         switch value.valueKind {
-        case .nothing: return ["type": ":Nothing"]
+        case .nothing:
+            guard let tag = value.failureTag else { return ["type": ":Nothing"] }
+            let details = value.failureDetails
+            return details.isNothing ? ["type": ":Failure", "tag": tag] : ["type": ":Failure", "tag": tag, "details": try encode(details)]
         case .boolean: return ["type": ":Boolean", "value": value.asBoolean ? "true" : "false"]
         case .text, .tag: return ["type": value.valueKind == .text ? ":Text" : ":Tag", "value": value.textValue ?? ""]
         case .handle: return ["type": ":Handle", "value": value.handleValue!.description]

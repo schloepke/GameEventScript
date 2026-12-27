@@ -71,8 +71,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `default`, `if let`, conditions, equality, order and hashes. Message and value JSON write `{"tag":"noPath","type":"Failure"}`, `parse` and
   documents read `:Failure(...)`. Hosts use `GesValue.Failure(tag, details)`, `IsFailure`, `FailureTag` and `FailureDetails` (Swift
   `failure(_:details:)`, `isFailure`, `failureTag`, `failureDetails`). New opcode `Failure` (0xF4) in Bytecode V1; new errors
-  `validate.failOutsideFunction` and `validate.invalidTry`. States, schemas and the TypeScript client do not hold failures; that client
-  rejects such JSON with `message.invalidValue`.
+  `validate.failOutsideFunction` and `validate.invalidTry`.
+- Failures in schemas (specs/Schemas.md#failures): `:Failure(#noPath, #blocked) with :Obstacle` as an alternative of a union takes a failure with
+  one of these tags and optional details, on the wire, in states, documents, deltas and generated models; `:Failure` without tags takes any and
+  has no encoding. A `transaction` stores a failure where the type takes it, and a changed reason changes the entry, its revision and its hash.
+  Generated C#, Swift and TypeScript models hold the tag's enum or the new `GesModelFailure`. The TypeScript client reads and writes failures in
+  values, JSON, records and stores. Without the alternative nothing changes: a failure is a plain `nothing` there, and hashes, bytes and
+  generated code stay the same.
 - Functions and predicates may have a block of statements as body: `function rank(points) { … return "gold" }`, with `let`, `if`,
   `for`, `random with`, expression statements and `asm` (specs/Language.md#functions-and-predicates). `return expression` ends the function with a
   result from any depth of loops and `random with`, whose random state it restores; `return` alone and the end of the body give
@@ -140,7 +145,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   compiled from such a source no longer loads and fails with `InvalidProgram`.
 - Breaking: `fail`, `try` and `failure` are words in the places of [failures](specs/Language.md#failures): `fail` before a Tag, name or constant
   on its line, `try` at the start of a statement, `failure` before `of`, `details of` and behind `is`. Backticks keep them names there. A
-  predicate cannot be named `failure`, and a record cannot be named `Failure`.
+  predicate cannot be named `failure`, and a record, schema, message, named type or external type cannot be named `Failure`.
 - Breaking for hosts that switch over `GesTransactionReason`: a `transaction` whose verb would write a failure, or whose target, index or key is one,
   is rejected with the new reason `#failedValue` (23), and `@Transaction` has it as `failure` with one issue. A plain `nothing` is written as before; drop the
   reason with `default nothing`. Sides of a network of an earlier version close at the new reason, so update them together.

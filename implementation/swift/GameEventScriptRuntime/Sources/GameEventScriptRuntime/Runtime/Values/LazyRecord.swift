@@ -109,6 +109,8 @@ final class GesLazyRecord: GesValue.Payload {
             for item in value.asList { adopt(item, depth + 1) }
         case .map:
             for entry in value.asMap!.values { adopt(entry, depth + 1) }
+        case .nothing where value.holdsFailure:
+            adopt(value.failureDetails, depth + 1)
         default:
             break
         }
@@ -128,6 +130,8 @@ final class GesLazyRecord: GesValue.Payload {
             for item in value.asList { leave(item, depth + 1) }
         case .map:
             for entry in value.asMap!.values { leave(entry, depth + 1) }
+        case .nothing where value.holdsFailure:
+            leave(value.failureDetails, depth + 1)
         default:
             break
         }
@@ -234,10 +238,10 @@ final class GesLazyRecord: GesValue.Payload {
         for position in order.indices {
             let index = order[position]
             let value = readField(index)
-            if value.isNothing { continue }
+            if value.isPlainNothing { continue }
             let kind = shape.fieldKinds[index]
-            if kind == .plain || kind == .cached, value.kind == .list || value.kind == .map || value.kind == .record || value.kind == .message || value.kind == .handle {
-                preconditionFailure("The record source of :\(shape.typeName) gives a container or handle for the \(kind) field '\(shape.fieldNames[index])'.")
+            if kind == .plain || kind == .cached, value.kind == .nothing || value.kind == .list || value.kind == .map || value.kind == .record || value.kind == .message || value.kind == .handle {
+                preconditionFailure("The record source of :\(shape.typeName) gives a container, handle or failure for the \(kind) field '\(shape.fieldNames[index])'.")
             }
             keys.append(shape.canonicalNames[position])
             values.append(value)

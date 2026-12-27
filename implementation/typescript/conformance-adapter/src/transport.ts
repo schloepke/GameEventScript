@@ -148,6 +148,10 @@ export function decode(raw: Json | undefined): GesValue {
         const entries = array(value["entries"]).map((entry) => fields(entry, "key", "value"));
         return GesValue.record(type.slice(1), entries.map((entry) => [text(entry["key"]), decode(entry["value"])] as const));
     }
+    if (type === ":Failure") {
+        const value = has(raw, "details") ? fields(raw, "type", "tag", "details") : fields(raw, "type", "tag");
+        return GesValue.failure(text(value["tag"]), has(raw, "details") ? decode(value["details"]) : undefined);
+    }
     let value: JsonObject;
     if (type === ":Nothing") value = fields(raw, "type");
     else if (type === ":Quantity.int64" || type === ":Quantity.binary64") value = fields(raw, "type", "value", "unit");
@@ -299,7 +303,8 @@ export function encodeMessage(message: GameEventScriptMessage): Json {
 export function encode(value: GesValue): Json {
     switch (value.valueKind) {
         case Kinds.nothing:
-            return { type: ":Nothing" };
+            if (value.failureTag === undefined) return { type: ":Nothing" };
+            return { type: ":Failure", tag: value.failureTag, ...(value.failureDetails.isNothing ? {} : { details: encode(value.failureDetails) }) };
         case Kinds.boolean:
             return { type: ":Boolean", value: value.asBoolean ? "true" : "false" };
         case Kinds.text:

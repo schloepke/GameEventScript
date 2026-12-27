@@ -96,6 +96,7 @@ internal sealed partial class GesTypeScriptEmitter
                 inner.Close();
             }
         });
+        if (type.IsFailure) RecordDeltas(code, type);
         if (type.IsItem) return;
 
         code.Blank();
@@ -629,7 +630,14 @@ internal sealed partial class GesTypeScriptEmitter
         code.Line($"this.__readDelta(baseline, reader, {name}.__paths, 0, true);");
         code.Line("return reader.finish();");
         code.Close();
+        RecordDeltas(code, type);
+    }
 
+    // The changed fields of a record inside another one, or of the root, whose key its delta names.
+    private void RecordDeltas(GesSchemaPlanner.Code code, GesPlanType type)
+    {
+        var name = _owner;
+        var key = type.Fields.Count > 0 && type.Fields[0].Key ? type.Fields[0] : null;
         var count = N(type.Fields.Count);
         var counted = key is null ? count : $"top ? {N(type.Fields.Count - 1)} : {count}";
         var parameters = $"baseline: {name}, writer: GesBitWriter, paths: readonly string[], at: number, top: boolean{LevelParameter(type)}";

@@ -37,6 +37,16 @@ enum GesStatePlaces {
         return .none
     }
 
+    // The types of what a `set` or `append` at a place writes, the entry's state included: the element of its List below an index and
+    // for an append. Nil for a place without any.
+    static func types(_ schema: GesResolvedDeclaration, _ path: GesChangePath, append: Bool) -> [GesResolvedType]? {
+        if path.isEntry { return [GesResolvedType(kind: .reference, unit: .none, tags: nil, max: nil, element: nil, constraints: GesResolvedConstraints(), axes: nil, reference: schema, referenceName: schema.name, offset: 0)] }
+        var field: GesResolvedField?
+        _ = missing(schema, path, &field)
+        if !append && path.step(path.lastStep).index == 0 { return field?.alternatives }
+        return field?.alternatives.first { $0.kind == .list }?.element
+    }
+
     // The value at a place whose only index is its last step, as the base path of every path is; Nothing when the state holds
     // none there. Below the state's own fields a left-out field reads as its default.
     static func read(_ start: GesResolvedDeclaration, _ state: GesValue, _ path: GesChangePath) -> GesValue {
@@ -140,7 +150,7 @@ enum GesStatePlaces {
     private static func creates(_ storage: GesStorage, _ path: GesChangePath, _ position: Int, _ verb: GesChangeVerb, _ operand: GesValue) -> Bool {
         if entersElement(path, position) { return true }
         if verb == .removeFirst { return rejected(storage, .indexOutOfBounds) }
-        return verb != .set || !operand.isNothing
+        return verb != .set || !operand.clears
     }
 
     // Writes below a record, which is created with its defaults when it is absent, unless the verb only takes something away.
@@ -187,7 +197,7 @@ enum GesStatePlaces {
             guard let position = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(index))) else { return false }
             var copy = slot.listValue!
             if verb == .set {
-                if operand.isNothing { return rejected(storage, .typeMismatch) }
+                if operand.clears { return rejected(storage, .typeMismatch) }
                 copy[position] = operand
             } else if !combine(storage, verb, &copy[position], operand, -1) {
                 return false
@@ -198,13 +208,13 @@ enum GesStatePlaces {
 
         switch verb {
         case .set:
-            slot = operand.isNothing ? fallback() : operand
+            slot = operand.clears ? fallback() : operand
             return true
         case .append, .removeFirst:
             if slot.kind != .list && !slot.isNothing { return rejected(storage, .typeMismatch) }
             var items = slot.listValue ?? []
             if verb == .append {
-                if operand.isNothing { return rejected(storage, .typeMismatch) }
+                if operand.clears { return rejected(storage, .typeMismatch) }
                 if Int64(items.count) >= bound { return rejected(storage, .indexOutOfBounds) }
                 items.append(operand)
             } else {

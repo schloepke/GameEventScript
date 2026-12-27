@@ -208,6 +208,9 @@ internal static partial class GesCSharpEmitter
             case GesLayoutKind.List:
                 ToModelList(code, value, model, modelOwner, wired, source, target, conversion);
                 return;
+            case GesLayoutKind.Schema when value.Item is not null:
+                ToModelFailure(code, value.Item, model, modelOwner, wired, source, target, conversion);
+                return;
             case GesLayoutKind.Schema when value.Packed is null:
                 code.Line($"{target} = {source}.ToModel();");
                 return;
@@ -319,6 +322,33 @@ internal static partial class GesCSharpEmitter
         code.Close();
     }
 
+    // A failure with details: its tag, and its details where it has them.
+    private static void ToModelFailure(GesSchemaPlanner.Code code, GesPlanType reason, GesModelPlanValue model, string modelOwner, string wired, string source, string target, ModelConversion conversion)
+    {
+        var (tag, details) = (reason.Fields[0], reason.Fields[1]);
+        var inner = wired + reason.Name + ".";
+        var local = conversion.Local("details");
+        code.Line($"{GesCSharpModelEmitter.Type(model.Alternatives[1], conversion.Qualifier, modelOwner)} {local} = null;");
+        Block(code, $"if ({source}.Has{details.Base})");
+        ToModel(code, details.Value, model.Alternatives[1], modelOwner, source, inner, $"{source}.{details.Value.Base}", local, conversion);
+        code.Close();
+        code.Line($"{target} = new {GesCSharpModelEmitter.Type(model, conversion.Qualifier, modelOwner).TrimEnd('?')}("
+            + $"{Converted(tag.Value, model.Alternatives[0], modelOwner, $"{source}.{tag.Value.Base}", toModel: true, inner, conversion)}, {local});");
+    }
+
+    private static void FromModelFailure(GesSchemaPlanner.Code code, GesPlanType reason, GesModelPlanValue model, string modelOwner, string member, string wired, string source, ModelConversion conversion)
+    {
+        var (tag, details) = (reason.Fields[0], reason.Fields[1]);
+        var inner = wired + reason.Name + ".";
+        var local = conversion.Local("details");
+        FromModel(code, tag.Value, model.Alternatives[0], modelOwner, member, inner, source + ".Tag", pooled: false, conversion);
+        Block(code, $"if ({source}.Details is {{ }} {local})");
+        code.Line($"{member}.Has{details.Base} = true;");
+        FromModel(code, details.Value, model.Alternatives[1], modelOwner, member, inner, local, pooled: false, conversion);
+        code.Close();
+        code.Line($"else {member}.Has{details.Base} = false;");
+    }
+
     // Fills a field of `owner` from the model member `source`.
     private static void FromModelField(GesSchemaPlanner.Code code, GesPlanField field, GesModelPlanField model, string modelOwner, string owner, string wired, string source, ModelConversion conversion)
     {
@@ -359,6 +389,9 @@ internal static partial class GesCSharpEmitter
                 return;
             case GesLayoutKind.List:
                 FromModelList(code, value, model, modelOwner, owner, wired, source, pooled, conversion);
+                return;
+            case GesLayoutKind.Schema when value.Item is not null:
+                FromModelFailure(code, value.Item, model, modelOwner, member, wired, source, conversion);
                 return;
             case GesLayoutKind.Schema when value.Packed is null:
                 code.Line($"{member}.CopyFrom({source});");

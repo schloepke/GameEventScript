@@ -65,6 +65,9 @@ final class GeneratedModelProtocolTests: XCTestCase {
         try check(UnionsModel.Head(bearing: .degrees(90), speed: .percentage(0.5)), "Head")
         try check(UnionsModel.Cruise(speed: .quantity(3), other: .text("far")), "Cruise")
         try check(UnionsModel.Patrol(legs: [.tag(.max)], reach: .bound(UnionsModel.Bound(low: 1, high: 2)), course: .boolean(true)), "Patrol")
+        // Failures: a reason with details in a message.
+        try check(FailuresModel.Answered(order: 3, result: .failure(GesModelFailure(.refused, details: FailuresModel.Obstacle(cell: 1)))), "Answered")
+        try check(FailuresModel.Asked(order: 3), "Asked")
         // Date and time arguments: the runtime's value types in the message.
         let due = TemporalModel.Due(at: GesInstant("2026-12-16T09:00Z")!, within: GesDuration("PT36H"))
         try check(due, "Due")

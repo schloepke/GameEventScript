@@ -283,7 +283,11 @@ enum GesSwiftEmitter {
         if model != nil { names.append(("toModel", "the generated member toModel")) }
         try GesSchemaPlanner.unique(type.name, names, context.topLevel, hidden: model != nil ? context.converted : context.inside)
 
-        code.line(type.isItem ? "/// An element of the list." : "/// The \(kind(type)) `\(written(type))`, read and written without allocation\(type.isClass ? " once its storage has grown" : "").")
+        code.line(
+            type.isItem
+                ? type.isFailure ? "/// A failure: its reason and what it says about it." : "/// An element of the list."
+                : "/// The \(kind(type)) `\(written(type))`, read and written without allocation\(type.isClass ? " once its storage has grown" : "")."
+        )
         code.open(type.isClass ? "\(access)final class \(type.name) {" : "\(access)struct \(type.name): Sendable {")
         if !type.isItem {
             constants(&code, type.layout, access)
@@ -303,7 +307,7 @@ enum GesSwiftEmitter {
         for field in type.fields { listAccess(&code, field, access) }
         if !type.isItem { context.computed.members(&code, type.name, type.layout.computed, String(access.dropLast(access.hasSuffix(" ") ? 1 : 0))) }
         code.blank()
-        code.line(type.isItem ? "/// Creates an element with every field at its zero value." : "/// Creates a record with every field at its zero value.")
+        code.line(type.isItem ? type.isFailure ? "/// Creates a failure of the first tag, without details." : "/// Creates an element with every field at its zero value." : "/// Creates a record with every field at its zero value.")
         code.line("\(access)init() {}")
         argumentInitializer(&code, type, access)
         methods(&code, type, access)
@@ -372,6 +376,8 @@ enum GesSwiftEmitter {
         case .list:
             if value.encoding.poly { names.append((GesSchemaPlanner.camel(value.base) + "Poly", "the polygon view of " + field)) }
             if let item = value.item { names.append((item.name, GesSchemaPlanner.nestedTypeOrigin + "of the elements of " + field)) } else { nested(value.element!, &names, field) }
+        case .schema:
+            if let item = value.item { names.append((item.name, GesSchemaPlanner.nestedTypeOrigin + "of " + field)) }
         case .union:
             for alternative in value.alternatives {
                 if alternative.encoding.kind != .nothing { names.append((GesSchemaPlanner.camel(alternative.base), "the alternative \(alternative.label) of \(field)")) }
@@ -871,7 +877,7 @@ enum GesSwiftEmitter {
             code.line("}")
         case .handle:
             writeHandle(&code, value, target)
-        case .handleMap, .nothing:
+        case .handleMap, .nothing, .failure:
             break
         case .temporal where GesTemporalPlan.isDuration(value):
             // The parts the form excludes are zero, and each held part is an integer with its range.
@@ -1014,7 +1020,7 @@ enum GesSwiftEmitter {
             code.close()
         case .handle:
             readHandle(&code, value, target)
-        case .handleMap, .nothing:
+        case .handleMap, .nothing, .failure:
             break
         case .temporal where GesTemporalPlan.isDuration(value):
             // The parts in wire order; nonzero parts of different signs are no Duration, and the checked parts make one.
@@ -1122,6 +1128,10 @@ enum GesSwiftEmitter {
             } else {
                 try declarations(&code, value.element!, access, context)
             }
+        case .schema:
+            guard let item = value.item else { break }
+            code.blank()
+            try record(&code, item, access, context)
         default:
             break
         }

@@ -161,7 +161,19 @@ enum GesCSharpModelEmitter {
             GesCodeUnit(owner: "") { code in
                 let open = layout.types.contains(where: \.open)
                 let closedTags = GesModelPlanner.closedTags(layout)
-                supportType(&code, support, conversions: conversions, geometry: geometry, data: data, open: open, handleMaps: handleMaps, typeValues: typeValues, closedTags: closedTags, qualifier: qualifier)
+                supportType(
+                    &code,
+                    support,
+                    conversions: conversions,
+                    geometry: geometry,
+                    data: data,
+                    open: open,
+                    handleMaps: handleMaps,
+                    typeValues: typeValues,
+                    failures: GesModelPlanner.usesFailures(layout),
+                    closedTags: closedTags,
+                    qualifier: qualifier
+                )
             }
         )
         if layout.types.contains(where: { !$0.derived.isEmpty }) {
@@ -815,6 +827,10 @@ enum GesCSharpModelEmitter {
         case .schema: (value.model.space ?? qualifier) + value.model.schema
         case .union, .nothing, .flags: nested(value, qualifier, owner)
         case .temporal: GesTemporalPlan.typeName(value.model.temporal)
+        case .failure:
+            value.hasDetails
+                ? "GesModelFailure<\(type(value.alternatives[0], qualifier, owner)), \(type(value.alternatives[1], qualifier, owner))>"
+                : type(value.alternatives[0], qualifier, owner)
         }
     }
 
@@ -823,6 +839,7 @@ enum GesCSharpModelEmitter {
         case .text, .bytes, .typeValue, .handler, .list, .dice, .union, .poly, .handleMap: true
         case .schema: !value.model.packed
         case .tag: !value.closedTag
+        case .failure: !value.hasDetails && isReference(value.alternatives[0])
         default: false
         }
     }
@@ -943,6 +960,7 @@ enum GesCSharpModelEmitter {
     private static func zero(_ value: GesModelPlanValue) -> String {
         if value.nullable { return "null" }
         switch value.kind {
+        case .failure: return value.hasDetails ? "new \(plain(value))(\(zero(value.alternatives[0])))" : zero(value.alternatives[0])
         case .boolean: return "false"
         case .number: return value.model.integer ? "0L" : "0d"
         case .tag where value.closedTag: return "default(\(value.inUnion ? plain(value) : value.nested))"
@@ -1013,6 +1031,8 @@ enum GesCSharpModelEmitter {
             GesCSharpEmitter.flagsDeclaration(&code, value.nested, value.model.tags, access)
         } else if value.kind == .union {
             try self.union(&code, value, support, qualifier, union, access, top)
+        } else if value.kind == .failure {
+            try declarations(&code, value.alternatives[0], support, qualifier, union: union, access: access)
         } else if let element = value.element {
             try declarations(&code, element, support, qualifier, union: union, access: access)
         }
@@ -1060,6 +1080,17 @@ enum GesCSharpModelEmitter {
             code.line("/// <summary>The alternative <c>:\(alternative.label)</c>.</summary>")
             code.line("public sealed class \(alternative.label) : \(value.nested)")
             code.open("{")
+            if alternative.hasDetails {
+                let (tag, details) = (Self.type(alternative.alternatives[0], qualifier), Self.type(alternative.alternatives[1], qualifier))
+                code.line("/// <summary>Creates the alternative from a reason.</summary>")
+                code.line("/// <param name=\"tag\">The reason.</param>")
+                code.line("/// <param name=\"details\">What the failure says about it, or null.</param>")
+                code.line("public \(alternative.label)(\(tag) tag, \(details) details = null)")
+                code.open("{")
+                code.line("Value = new \(type)(tag, details);")
+                code.close()
+                code.blank()
+            }
             code.line("/// <summary>Creates the alternative.</summary>")
             code.line("/// <param name=\"value\">Its value.</param>")
             code.line("public \(alternative.label)(\(type) value)")
@@ -1097,6 +1128,7 @@ enum GesCSharpModelEmitter {
         open: Bool,
         handleMaps: Bool,
         typeValues: Bool,
+        failures: Bool,
         closedTags: [(owner: String, value: GesModelPlanValue)],
         qualifier: String
     ) {
@@ -1147,6 +1179,7 @@ enum GesCSharpModelEmitter {
         code.close()
         code.close()
         if conversions { helpers(&code) }
+        if conversions && failures { failureHelpers(&code) }
         if conversions && data {
             code.blank()
             code.line("internal static bool Map(in GesValue value, out GesDataMap result) => Read(GesDataMap.FromValue(value), out result);")
@@ -1272,6 +1305,7 @@ enum GesCSharpModelEmitter {
     private static func isValueType(_ value: GesModelPlanValue) -> Bool {
         switch value.kind {
         case .boolean, .number, .handle, .handlerSet, .dependent, .point, .vector, .box, .disc, .flags, .map, .values, .temporal: true
+        case .failure: value.hasDetails || isValueType(value.alternatives[0])
         default: value.closedTag || (value.kind == .schema && value.model.packed)
         }
     }
@@ -1323,6 +1357,10 @@ enum GesCSharpModelEmitter {
         case .schema: return plain ? "\(expression).ToGesValue()" : "\(expression).ToExternalValue()"
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "Value(\(expression), \(stored!))" : "Value(\(expression))"
         case .temporal: return "GesValue.\(GesTemporalPlan.typeName(value.model.temporal))(\(expression))"
+        case .failure where value.hasDetails:
+            let details = encode(value.alternatives[1], owner, expression + ".Details", qualifier, support, depth, plain: plain, pattern: pattern, stored: stored)
+            return "\(support).Failure(\(encode(value.alternatives[0], owner, expression + ".Tag", qualifier, support)), \(details))"
+        case .failure: return "\(support).Failure(\(encode(value.alternatives[0], owner, expression, qualifier, support)))"
         }
     }
 
@@ -1339,7 +1377,7 @@ enum GesCSharpModelEmitter {
     ) -> String {
         if nullable && value.nullable {
             let inner = "(in GesValue x\(depth), out \(plain(value, qualifier, owner)) y\(depth)) => \(decode(value, owner, "x\(depth)", "out y\(depth)", qualifier, support, depth + 1, nullable: false))"
-            return "\(support).\(isValueType(value) ? "OptionalValue" : "OptionalObject")(\(expression), \(inner), \(target))"
+            return "\(support).\(isValueType(value) ? "OptionalValue" : "OptionalObject")\(value.takesFailure ? "OrFailure" : "")(\(expression), \(inner), \(target))"
         }
         switch value.kind {
         case .boolean: return "\(support).Boolean(\(expression), \(target))"
@@ -1375,6 +1413,11 @@ enum GesCSharpModelEmitter {
         case .schema: return "Decode\(value.model.schema)(\(expression), \(target))"
         case .union, .nothing, .flags: return "Decode\(GesModelPlanner.conversionName(owner, value))(\(expression), \(target))"
         case .temporal: return "\(support).Read(\(expression.contains(" ") ? "(" + expression + ")" : expression).As\(value.model.temporal.rawValue)(), \(target))"
+        case .failure:
+            let parts = value.alternatives.map { part in
+                "(in GesValue x\(depth), out \(type(part, qualifier, owner)) y\(depth)) => \(decode(part, owner, "x\(depth)", "out y\(depth)", qualifier, support, depth + 1))"
+            }
+            return "\(support).Failure(\(expression), \(parts.joined(separator: ", ")), \(target))"
         }
     }
 
@@ -1416,6 +1459,9 @@ enum GesCSharpModelEmitter {
             ? "new GesExternalType\(kind)Definition(\(literal(name)), \(kindName))" : "new GesExternalType\(kind)Definition(\(literal(name)), \(kindName), \(unitName(declared.unit)))"
     }
 
+    // The test for a value that is absent: a plain nothing, since a failure says why there is none (specs/Schemas.md#failures).
+    static func absent(_ value: String, _ failures: Bool) -> String { value + (failures ? " is { IsNothing: true, IsFailure: false }" : ".IsNothing") }
+
     private static func conversions(_ value: GesModelPlanValue, _ found: inout [GesModelPlanValue]) {
         if value.kind == .union || value.kind == .flags || value.closedTag { found.append(value) }
         if let element = value.element { conversions(element, &found) }
@@ -1430,6 +1476,7 @@ enum GesCSharpModelEmitter {
         code.open("{")
         var emitted: Set<String> = []
         let lazy = GesModelPlanner.lazyRecords(layout)
+        let failures = GesModelPlanner.usesFailures(layout)
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
             let record = (type.space ?? qualifier) + type.name
@@ -1620,13 +1667,13 @@ enum GesCSharpModelEmitter {
             code.open("{")
             code.line("var absent = 0;")
             code.line("foreach (var index in absentable)")
-            code.line("    if (values[index].IsNothing) absent++;")
+            code.line("    if (\(absent("values[index]", failures))) absent++;")
             code.line("if (absent == 0) return GesValue.GesRecord(name, names, values);")
             code.line("var keys = new string[values.Length - absent];")
             code.line("var kept = new GesValue[keys.Length];")
             code.line("for (int index = 0, target = 0, next = 0; index < values.Length; index++)")
             code.open("{")
-            code.line("if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;")
+            code.line("if (next < absentable.Length && absentable[next] == index && \(absent("values[absentable[next++]]", failures))) continue;")
             code.line("keys[target] = names[index];")
             code.line("kept[target++] = values[index];")
             code.close()
@@ -1656,7 +1703,7 @@ enum GesCSharpModelEmitter {
         code.line("// A value that does not convert: nothing where a value is required, or a value of another type.")
         code.line(
             "private static GesWireException Failure(in GesValue value, string path)"
-                + " => new GesWireException(value.IsNothing ? GesWireException.NothingValue : GesWireException.TypeMismatch, path);"
+                + " => new GesWireException(\(absent("value", failures)) ? GesWireException.NothingValue : GesWireException.TypeMismatch, path);"
         )
         code.blank()
         code.line(
@@ -1982,6 +2029,38 @@ enum GesCSharpModelEmitter {
         code.line("result = null!;")
         code.line("return false;")
         code.close()
+    }
+
+    // The conversions of a failure from its tag and its details, and of an optional value that may be one: only a plain nothing
+    // is an absent value there.
+    private static func failureHelpers(_ code: inout Code) {
+        code.blank()
+        code.line("internal static GesValue Failure(GesValue tag, GesValue details = default) => tag.IsNothing ? tag : GesValue.Failure(tag.AsText(), details);")
+        code.blank()
+        code.line("internal static bool Failure<TTag>(in GesValue value, Decoder<TTag> tag, out TTag result)")
+        code.open("{")
+        code.line("result = default!;")
+        code.line("return value.FailureTag is { } reason && value.FailureDetails.IsNothing && tag(GesValue.GesTag(reason), out result);")
+        code.close()
+        code.blank()
+        code.line("internal static bool Failure<TTag, TDetails>(in GesValue value, Decoder<TTag> tag, Decoder<TDetails> details, out GesModelFailure<TTag, TDetails> result)")
+        code.open("{")
+        code.line("result = default;")
+        code.line("if (value.FailureTag is not { } reason || !tag(GesValue.GesTag(reason), out var name) || !details(value.FailureDetails, out var described)) return false;")
+        code.line("result = new GesModelFailure<TTag, TDetails>(name, described);")
+        code.line("return true;")
+        code.close()
+        for (name, constraint) in [("OptionalValue", "struct"), ("OptionalObject", "class")] {
+            code.blank()
+            code.line("internal static bool \(name)OrFailure<T>(in GesValue value, Decoder<T> decode, out T? result) where T : \(constraint)")
+            code.open("{")
+            code.line("result = null;")
+            code.line("if (\(absent("value", true))) return true;")
+            code.line("if (!decode(value, out var decoded)) return false;")
+            code.line("result = decoded;")
+            code.line("return true;")
+            code.close()
+        }
     }
 
     private static func helpers(_ code: inout Code) {

@@ -97,6 +97,7 @@ internal static partial class GesCSharpEmitter
         }
 
         code.Close();
+        if (type.IsFailure) RecordDeltas(code, type, self, parameter);
         if (type.IsItem) return;
 
         code.Blank();
@@ -698,7 +699,13 @@ internal static partial class GesCSharpEmitter
         code.Line("__ReadDelta(baseline, ref reader, __paths, 0, true);");
         code.Line("return reader.Finish();");
         code.Close();
+        RecordDeltas(code, type, self, parameter);
+    }
 
+    // The changed fields of a record inside another one, or of the root, whose key its delta names.
+    private static void RecordDeltas(GesSchemaPlanner.Code code, GesPlanType type, string self, string parameter)
+    {
+        var key = type.Fields.Count > 0 && type.Fields[0].Key ? type.Fields[0] : null;
         var count = type.Fields.Count.ToString(CultureInfo.InvariantCulture);
         var counted = key is null ? count : $"top ? {N(type.Fields.Count - 1)} : {count}";
         code.Blank();

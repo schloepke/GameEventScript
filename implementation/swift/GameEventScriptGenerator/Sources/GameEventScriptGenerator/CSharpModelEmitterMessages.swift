@@ -459,7 +459,7 @@ extension GesCSharpModelEmitter {
                 if field.value.nullable { present.append("(Field\(index).HasValue ? 1 : 0)") } else { required += 1 }
             } else {
                 code.line("Value\(index) = \(lazyEncode(field.value, type.name, "record." + field.base, qualifier, support, "value\(index)_", lazy, layout));")
-                present.append("(Value\(index).IsNothing ? 0 : 1)")
+                present.append("(\(absent("Value\(index)", field.value.takesFailure)) ? 0 : 1)")
             }
         }
         for (index, field) in type.computed.enumerated() {
@@ -472,7 +472,9 @@ extension GesCSharpModelEmitter {
         code.blank()
         if GesModelPlanner.checksLazy(type) {
             let entries = GesModelPlanner.nothingEntries(type, fields).map {
-                GesModelPlanner.sourceKind(fields[$0].value) == .scalar ? "Field\($0).HasValue" : "!Value\($0).IsNothing"
+                GesModelPlanner.sourceKind(fields[$0].value) == .scalar
+                    ? "Field\($0).HasValue"
+                    : fields[$0].value.takesFailure ? "!(\(absent("Value\($0)", true)))" : "!Value\($0).IsNothing"
             }
             let complete = entries + type.computed.indices.map { "!Computed\($0).IsNothing" }
             code.line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.")

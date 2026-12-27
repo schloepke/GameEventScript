@@ -108,6 +108,17 @@ def value(raw):
             result['absent'] = list(raw['absent'])
         return result
 
+    if kind == ':Failure':
+        # A Nothing with a reason: a tag name and optionally a Map or a Record as details.
+        if set(raw) - {'details'} != {'type', 'tag'} or not isinstance(raw['tag'], str) or not re.fullmatch(r'[a-z][A-Za-z0-9]*', raw['tag']):
+            raise InvalidDocument('Invalid failure transport')
+        result = {'type': kind, 'tag': raw['tag']}
+        if 'details' in raw:
+            result['details'] = value(raw['details'])
+            if 'entries' not in result['details']:
+                raise InvalidDocument('Failure details are a Map or a Record')
+        return result
+
     field = {':Nothing': None, ':Text': 'value', ':Boolean': 'value', ':Number.int64': 'value',
              ':List': 'items', ':Map': 'entries', ':Tag': 'value', ':Dice': 'rolls', ':Bytes': 'value',
              ':Number.binary64': 'value', ':Quantity.int64': 'value', ':Quantity.binary64': 'value', ':Percentage': 'value',

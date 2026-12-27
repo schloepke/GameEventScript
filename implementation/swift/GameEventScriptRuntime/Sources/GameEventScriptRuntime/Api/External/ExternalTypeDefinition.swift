@@ -17,10 +17,12 @@ public struct GesExternalTypeDefinition {
 
     /// Validates field uniqueness and constructor consistency.
     ///
-    /// - Throws: An API error for invalid names, duplicate definitions, foreign constructors or parameters without
+    /// - Throws: An API error for invalid names, the name `Failure`, duplicate definitions, foreign constructors or parameters without
     /// matching fields.
     public init(name: String, fields: [GesExternalTypeFieldDefinition], constructors: [GesExternalTypeConstructorDefinition]) throws {
         self.name = try GesExternalTypeNames.type(name)
+        // `:Failure` has one meaning, the failure of GES itself.
+        if self.name == "Failure" { throw GesApiError.invalidArgument("An external type cannot be named ':Failure', which is a built-in type") }
         self.fields = fields
         self.constructors = constructors
         let order = fields.indices.sorted { GesText.scalarLess(fields[$0].name, fields[$1].name) }

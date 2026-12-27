@@ -16,6 +16,7 @@ export { GesBox, GesDisc, GesPoint, GesPoly, GesVector } from "./geometry.js";
 export { GesHandle } from "./handle.js";
 export { GesBytecodeTypeKind } from "./kinds.js";
 export { GesValueMap } from "./map.js";
+export type { GesModelFailure } from "./model-failure.js";
 export { GameEventScriptMessage, GesHandlerSet, GesMessageArgument, GesMessageArguments, GesMessageSignature } from "./message.js";
 export { GesQuantityUnit } from "./quantity-units.generated.js";
 export { GesFloatRange, GesIntegerRange, GesSeries, type GesSeriesKind } from "./ranges.js";

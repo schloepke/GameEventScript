@@ -462,7 +462,7 @@ internal static class GesSchemaLayoutJson
                 json.Number("deltaWidth", encoding.DeltaWidth);
                 json.Strings("depends", encoding.Depends);
                 break;
-            case GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Tag or GesLayoutKind.Flags or GesLayoutKind.Failure when encoding.Corners.Count == 0:
                 json.Strings("tags", encoding.Tags);
                 if (encoding.TagSet.Length > 0) json.String("tagSet", encoding.TagSet);
                 json.Number("width", encoding.Width);
@@ -533,6 +533,11 @@ internal static class GesSchemaLayoutJson
                 json.Number("upper", encoding.Upper);
                 json.Number("width", encoding.Width);
                 break;
+            case GesLayoutKind.Failure:
+                json.BeginArray("fields");
+                foreach (var part in encoding.Corners) Field(json, part, member: true);
+                json.EndArray();
+                break;
             case GesLayoutKind.Union:
                 json.Number("width", encoding.Width);
                 json.BeginArray("alternatives");
@@ -577,6 +582,7 @@ internal static class GesSchemaLayoutJson
         GesLayoutKind.Union => "union",
         GesLayoutKind.Handle => "handle",
         GesLayoutKind.HandleMap => "handleMap",
+        GesLayoutKind.Failure => "failure",
         _ => "nothing"
     };
 

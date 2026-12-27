@@ -21,8 +21,9 @@ internal sealed class GesPlanType
     internal GesSchemaKind Kind;
     internal bool IsClass;
 
-    // A synthesized list element type, which shares the paths of its owner.
+    // A synthesized type that shares the paths of its owner: a list's element, or a failure with details.
     internal bool IsItem;
+    internal bool IsFailure;
 
     // The depth of a recursive schema's List of itself, 0 for other types. Only such a schema takes the level of its record
     // in the recursion, since its deepest List holds nothing; every other type keeps constant offsets.
@@ -490,6 +491,18 @@ internal static class GesSchemaPlanner
                 value.Item = entry;
                 value.Element = new GesPlanValue { Base = name + "Entry", Node = node + 1, Encoding = new GesLayoutEncoding { Kind = GesLayoutKind.Schema, Schema = name + "Entry" }, IsClass = entry.IsClass };
                 break;
+            case GesLayoutKind.Failure when encoding.Corners.Count == 0:
+                // A failure without details is its tag.
+                value.Encoding = new GesLayoutEncoding { Kind = GesLayoutKind.Tag, Tags = encoding.Tags, Width = encoding.Width };
+                break;
+            case GesLayoutKind.Failure:
+                // A failure with details is a record of its tag and its details, whose nodes follow the failure's group.
+                var reason = new GesPlanType { Name = name + "Reason", Kind = GesSchemaKind.Schema, IsItem = true, IsFailure = true, IsClass = value.IsClass };
+                reason.Fields.Add(new GesPlanField { Layout = encoding.Corners[0], Base = "Tag", Value = Value(context, encoding.Corners[0].Encoding, "Tag", "", 0) });
+                reason.Fields.Add(new GesPlanField { Layout = encoding.Corners[1], Base = "Details", Optional = true, Value = Value(context, encoding.Corners[1].Encoding, "Details", "", 1) });
+                value.Encoding = new GesLayoutEncoding { Kind = GesLayoutKind.Schema, Schema = reason.Name };
+                value.Item = reason;
+                break;
             case GesLayoutKind.List:
                 var element = encoding.Element!.Encoding;
                 if (element.Kind is GesLayoutKind.Union or GesLayoutKind.Text or GesLayoutKind.Bytes or GesLayoutKind.List)
@@ -513,6 +526,7 @@ internal static class GesSchemaPlanner
     {
         GesLayoutKind.Text or GesLayoutKind.Bytes or GesLayoutKind.List or GesLayoutKind.HandleMap => true,
         GesLayoutKind.Schema => IsClass(context, encoding.Schema),
+        GesLayoutKind.Failure => encoding.Corners.Exists(part => HoldsStorage(context, part.Encoding)),
         GesLayoutKind.Union => encoding.Alternatives.Exists(alternative => HoldsStorage(context, alternative.Encoding)),
         _ => false
     };
@@ -586,6 +600,8 @@ internal static class GesSchemaPlanner
                 return encoding.Corners.Count + 1 + encoding.Corners[0].Encoding.Axes.Count;
             case GesLayoutKind.Temporal:
                 return 1 + encoding.Corners.Count;
+            case GesLayoutKind.Failure:
+                return encoding.Corners.Count == 0 ? 1 : 2 + Count(layout, encoding.Corners[1].Encoding, counts);
             case GesLayoutKind.Handle:
                 var handle = layout.Handle(encoding.Handle);
                 return 2 + (encoding.Versioned ? 1 : 0) + (handle.HasPart ? 1 : 0);
@@ -672,7 +688,7 @@ internal static class GesSchemaPlanner
             case GesLayoutKind.Point or GesLayoutKind.Vector:
                 foreach (var axis in encoding.Axes) paths.Add(axis.Path);
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal or GesLayoutKind.Failure:
                 foreach (var corner in encoding.Corners) Paths(layout, corner.Path, corner.Encoding, paths, cache);
                 break;
             case GesLayoutKind.Union:
@@ -803,7 +819,7 @@ internal static class GesSchemaPlanner
         "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
         "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
         "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
-        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelReader",
+        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelFailure", "GesModelReader",
         "GesNetworkAddress", "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
         "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
         "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",

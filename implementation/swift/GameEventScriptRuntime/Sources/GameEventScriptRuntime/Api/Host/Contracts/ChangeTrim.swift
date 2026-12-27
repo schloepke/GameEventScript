@@ -25,6 +25,11 @@ enum GesChangeTrim {
             }
             return changed.map { .list($0) }
         }
+        if value.isFailure {
+            // A failure keeps its tag; the Texts of its details follow the schema that its alternative names for them.
+            guard !value.failureDetails.isNothing, let details = GesSchemaRules.failureType(alternatives)?.details else { return nil }
+            return Self.value(details, value.failureDetails).map { .makeFailure(value.failureTagName!, $0) }
+        }
         if value.externalValue != nil { return nil }
         guard let fields = value.asMap else { return nil }
         if value.customTypeName == nil && fields.textCount == 0 {

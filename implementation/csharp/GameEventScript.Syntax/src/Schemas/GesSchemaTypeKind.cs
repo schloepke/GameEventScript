@@ -103,7 +103,10 @@ public enum GesSchemaTypeKind : byte
     YearMonth,
 
     /// <summary>A Duration of months, days and milliseconds, of the form <see cref="GesSchemaDurationForm"/> names.</summary>
-    Duration
+    Duration,
+
+    /// <summary>A failure, a <c>nothing</c> with a reason, as an alternative of a union: any reason, or one of a closed set.</summary>
+    Failure
 }
 
 /// <summary>The parts a <c>:Duration</c> field holds (specs/Schemas.md#date-and-time).</summary>
@@ -217,6 +220,7 @@ internal static class GesSchemaTypeNames
         "YearWeek" => GesSchemaTypeKind.YearWeek,
         "YearMonth" => GesSchemaTypeKind.YearMonth,
         "Duration" => GesSchemaTypeKind.Duration,
+        "Failure" => GesSchemaTypeKind.Failure,
         _ => null
     };
 

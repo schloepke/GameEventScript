@@ -983,6 +983,25 @@ internal static class GesSchemaBinder
                 if (level == 0) build.Levels.Remove(reference);
                 else build.Levels[reference] = level;
                 break;
+            case GesSchemaTypeKind.Failure:
+                // The tag of the closed set. With details of the schema that `with` names it is laid out like a record of two fields,
+                // the tag and the details, which a failure may leave out (specs/Schemas.md#failures).
+                if (type.Tags is null) throw scope.Error(Code.NotEncodable, type.Offset, "A :Failure without a set of tags has no hard limit and is only for documents and values.");
+                if (type.Details is not [var details])
+                {
+                    node.Kind = GesSchemaNodeKind.Tag;
+                    node.Tags = type.Tags;
+                    node.MaxIndex = (ulong)type.Tags.Length - 1;
+                    node.Width = BitLength(node.MaxIndex);
+                    build.Nodes.Add(node);
+                    break;
+                }
+
+                node.Kind = GesSchemaNodeKind.Group;
+                build.Nodes.Add(node);
+                AddType(build, scope, new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = type.Tags, Offset = type.Offset }, "tag", path + ".tag", false, false, lists);
+                AddType(build, scope, details, "details", path + ".details", true, false, lists);
+                break;
             case GesSchemaTypeKind.Handle:
                 // The identity: the id, or the root id of a type with a root; the version for `~`, an attached type's its
                 // root's; the part, if the type has one.
@@ -1156,6 +1175,10 @@ internal static class GesSchemaBinder
                 break;
             case GesSchemaTypeKind.Reference:
                 CheckEncodable(type.Reference!, lists, known, levels);
+                break;
+            case GesSchemaTypeKind.Failure:
+                if (type.Tags is null) throw scope.Error(Code.NotEncodable, type.Offset, "A :Failure without a set of tags has no hard limit and is only for documents and values.");
+                if (type.Reference is { } details) CheckEncodable(details, lists, known, levels);
                 break;
             case GesSchemaTypeKind.Handle:
                 CheckRootReach(scope, type.Handle!, type.Offset, levels.ContainsKey);

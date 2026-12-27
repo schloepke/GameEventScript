@@ -438,7 +438,7 @@ public enum GesSchemaValues {
         let node = schema.nodes[index]
         let valueType = schema.infos[index].valueKind
         let field = GesSchemaField(owner: schema, index: index)
-        if value.isNothing && (node.optional || node.kind != .union) {
+        if value.isNothing && (node.optional || node.kind != .union) && !(value.isFailure && failureNode(schema, index) != nil) {
             if !node.optional { throw GesWireError(code: GesWireError.nothingValue, path: schema.infos[index].path) }
             try writer.writeAbsent(field)
             return
@@ -507,6 +507,11 @@ public enum GesSchemaValues {
     private static func encodeUnion(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue, strict: Bool) throws {
         let node = schema.nodes[index]
         let field = GesSchemaField(owner: schema, index: index)
+        // A failure takes its own alternative; without one it is a nothing.
+        if value.isFailure, let (taken, position) = failureNode(schema, index) {
+            try writer.selectAlternative(field, position)
+            return try encodeFailure(&writer, schema, taken, value, strict: strict)
+        }
         var position = 0
         var failure: GesWireError?
         var alternative = index + 1
@@ -534,6 +539,34 @@ public enum GesSchemaValues {
         throw failure ?? GesWireError(code: value.isNothing ? GesWireError.nothingValue : GesWireError.typeMismatch, path: schema.infos[index].path)
     }
 
+    // The `:Failure` alternative of a union and its position; nil for another node or a union without one.
+    private static func failureNode(_ schema: GesBoundSchema, _ index: Int) -> (node: Int, position: Int)? {
+        guard schema.nodes[index].kind == .union else { return nil }
+        var alternative = index + 1
+        var position = 0
+        while alternative < schema.nodes[index].next {
+            if schema.infos[alternative].valueKind == .failure { return (alternative, position) }
+            alternative = schema.nodes[alternative].next
+            position += 1
+        }
+        return nil
+    }
+
+    // The tag of the closed set, then the details, which only a type that names them takes.
+    private static func encodeFailure(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue, strict: Bool) throws {
+        let hasDetails = schema.nodes[index].kind == .group
+        let reasons = hasDetails ? index + 1 : index
+        let name = value.failureTag!
+        guard let tag = schema.infos[reasons].tags.firstIndex(of: name) else { throw GesWireError(code: GesWireError.unknownTag, path: schema.infos[reasons].path) }
+        if hasDetails {
+            try writer.beginNested(GesSchemaField(owner: schema, index: index))
+        } else if !value.failureDetails.isNothing {
+            throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path)
+        }
+        try writer.writeTag(GesSchemaField(owner: schema, index: reasons), tag)
+        if hasDetails { try encodeNode(&writer, schema, reasons + 1, value.failureDetails, strict: strict) }
+    }
+
     // A flag Map sets a member for true and leaves it unset for false or an absent key. Returns the mask, or the wire
     // code that rejects the value; a union alternative holds exactly the Maps that encoding accepts.
     private static func flagMask(_ info: GesSchemaNodeInfo, _ value: GesValue) -> (mask: UInt64, rejected: String?) {
@@ -557,6 +590,7 @@ public enum GesSchemaValues {
     private static func selects(_ candidate: GesSchemaNodeInfo, _ value: GesValue) -> Bool {
         switch candidate.valueKind {
         case .nothing: value.isNothing
+        case .failure: false
         case .boolean: value.valueKind == .boolean
         case .tag: value.valueKind == .tag
         case .text: value.valueKind == .text
@@ -629,7 +663,7 @@ public enum GesSchemaValues {
         guard !schema.open.isEmpty, let names = schema.open[name] else { return }
         for index in 0..<fields.length {
             let key = fields.key(at: index)
-            if !names.contains(key) && fields.value(at: index).kind != .nothing {
+            if !names.contains(key) && !fields.value(at: index).isPlainNothing {
                 throw GesWireError(code: GesWireError.typeMismatch, path: path.isEmpty ? key : path + "." + key, detail: "an added field has no encoding")
             }
         }
@@ -655,7 +689,9 @@ public enum GesSchemaValues {
 
     private static func holdsAdded(_ alternatives: [GesResolvedType], _ value: GesValue, _ unknown: Bool) -> Bool {
         for type in alternatives where type.reachesOpen {
-            if let reference = type.reference {
+            if let details = type.details {
+                if holdsAdded(details, value.failureDetails, unknown) { return true }
+            } else if let reference = type.reference {
                 if let name = value.customTypeName, GesText.scalarEqual(name, reference.name), holdsAdded(reference, value, unknown: unknown) { return true }
             } else if let element = type.element {
                 if let items = value.listValue {
@@ -872,6 +908,9 @@ public enum GesSchemaValues {
                 }
                 // The keys are those of a Map, so they stay distinct.
                 if let shaped = try? GesValue.map(keyValues: keys, values: values) { return shaped }
+            case .failure:
+                guard let details = type.details, !value.failureDetails.isNothing else { continue }
+                return .makeFailure(value.failureTagName!, documentShape(details, value.failureDetails, chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(position, "details"), chosen))
             case .reference:
                 if value.asMap != nil, value.customTypeName == nil || value.customTypeName == type.referenceName, let reference = type.reference {
                     return documentShapes(reference, value, position, chosen, name: held == nil ? value.customTypeName : type.referenceName)
@@ -983,6 +1022,7 @@ public enum GesSchemaValues {
             }
             return stored.map { .list($0) }
         }
+        if value.isFailure { return stripped(computedFields, value.failureDetails).map { .makeFailure(value.failureTagName!, $0) } }
         guard let map = value.asMap else { return nil }
         let name = value.customTypeName
         let computed = name.flatMap { computedFields[$0] }
@@ -1062,6 +1102,7 @@ public enum GesSchemaValues {
         if node.optional, !(try reader.readPresence(field)) { return .nothing }
         switch node.kind {
         case .boolean: return .boolean(try reader.readBoolean(field))
+        case .tag where info.valueKind == .failure: return try .failure(info.tags[try reader.readTag(field)])
         case .tag: return try .tag(info.tags[try reader.readTag(field)])
         case .flags: return flagMap(info.tags, try reader.readFlags(field))
         case .text where node.isBytes: return .bytes(try reader.readBytesValue(field))
@@ -1116,6 +1157,10 @@ public enum GesSchemaValues {
             return .handle(try decodeHandle(&reader, schema, index))
         case .group where info.valueKind == .duration:
             return try decodeDuration(&reader, schema, index)
+        case .group where info.valueKind == .failure:
+            try reader.beginNested(field)
+            let reason = schema.infos[index + 1].tags[try reader.readTag(GesSchemaField(owner: schema, index: index + 1))]
+            return try .failure(reason, details: try decodeNode(&reader, schema, index + 2))
         case .group:
             try reader.beginNested(field)
             return try decodeRecord(&reader, schema, info.schemaName, index + 1, node.next)
@@ -1260,7 +1305,6 @@ public enum GesSchemaValues {
 
     private static func jsonBase(_ type: GesHandleType, _ state: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
         guard let stateSchema = type.resolved.state else { return nil }
-        let state = state.withoutFailures
         var value: GesValue
         if !path.isEntry {
             // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
@@ -1295,7 +1339,8 @@ public enum GesSchemaValues {
             let index = path.step(last).index
             if index > 0 && !(declared.alternatives.count == 1 && declared.alternatives[0].kind == .list) { return nil }
             if absent { return .absent }
-            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, "", type.declarations, [:], false, type.names)
+            let isAbsent = held.isNothing && declared.marker == .optional && !keepsFailure(declared.alternatives, held)
+            value = isAbsent ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, "", type.declarations, [:], false, type.names)
             if index > 0 {
                 guard value.valueKind == .list else { return nil }
                 let items = Array(value.asList)
@@ -1588,7 +1633,8 @@ public enum GesSchemaValues {
     /// leaves out counts as nothing. `chosen` holds the alternative the check chose for each union of several, as for
     /// `documentShapes`, so that a Map of a Map or Flags alternative stays one beside a schema. A value no check has seen comes
     /// with `raw`, the names of the schema's set: it must hold every required field, also one that takes Nothing
-    /// (specs/Schemas.md#content-hash).
+    /// (specs/Schemas.md#content-hash). A failure stays only in a field with a `:Failure` alternative and is a nothing elsewhere
+    /// (specs/Schemas.md#failures).
     static func normalizeState(
         _ schema: GesResolvedDeclaration,
         _ value: GesValue,
@@ -1597,7 +1643,7 @@ public enum GesSchemaValues {
         derive: Bool = false,
         raw: GesSchemaSet.Names? = nil
     ) throws -> GesValue {
-        try normalizeState(schema, value.withoutFailures, "", "", declarations, chosen, derive, raw)
+        try normalizeState(schema, value, "", "", declarations, chosen, derive, raw)
     }
 
     private static func normalizeState(
@@ -1622,7 +1668,7 @@ public enum GesSchemaValues {
             guard let held = given ?? (raw == nil && GesSchemaRules.keepsNothing(field) ? .nothing : nil) else {
                 throw GesWireError(code: GesWireError.missingField, path: fieldPath)
             }
-            if held.isNothing && field.marker == .optional { continue }
+            if held.isNothing && field.marker == .optional && !keepsFailure(field.alternatives, held) { continue }
             keys.append(field.name)
             values.append(
                 try stateElement(field.alternatives, fillState(field, held), fieldPath, chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(position, field.name), declarations, chosen, derived, raw)
@@ -1630,6 +1676,70 @@ public enum GesSchemaValues {
         }
         if derived { for field in schema.computed { derive(field.name, field.kind, field.unit, field.expression, &keys, &values) } }
         return .record(typeName: schema.name, keys: keys, values: values)
+    }
+
+    /// Whether a value is a failure that the alternatives keep, rather than a nothing.
+    static func keepsFailure(_ alternatives: [GesResolvedType], _ value: GesValue) -> Bool { value.isFailure && GesSchemaRules.failureType(alternatives) != nil }
+
+    /// A Record of the schema as a model gives it, unchecked, with a nothing in place of each failure that no `:Failure` alternative
+    /// takes; a Record that holds no such failure, also a lazy one, is returned as it is.
+    static func keptFailures(_ schema: GesResolvedDeclaration, _ value: GesValue) -> GesValue {
+        guard value.holdsFailure else { return value }
+        guard schema.reachesFailure, value.isFailureDetails else { return value.withoutFailures }
+        let lazy = value.lazyRecord
+        var isKept = true
+        for field in schema.fields {
+            guard let held = lazy.map({ $0.field(named: field.name) }) ?? value.asMap?.get(field.name) else { continue }
+            if !held.isIdentical(to: keptFailures(field.alternatives, held)) { isKept = false }
+        }
+        if isKept { return value }
+        let map = value.asMap!
+        let values = (0..<map.length).map { index in
+            let key = map.key(at: index)
+            let held = map.value(at: index)
+            guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { return held.withoutFailures }
+            return keptFailures(field.alternatives, held)
+        }
+        if let name = value.customTypeName { return .record(typeName: name, fields: map.withValues(values)) }
+        return .map(map.withValues(values))
+    }
+
+    private static func keptFailures(_ alternatives: [GesResolvedType], _ value: GesValue) -> GesValue {
+        guard value.holdsFailure else { return value }
+        if value.isFailure {
+            guard let reasons = GesSchemaRules.failureType(alternatives) else { return .nothing }
+            let details = value.failureDetails
+            guard details.holdsFailure else { return value }
+            let kept = reasons.details.map { keptFailures($0, details) } ?? details.withoutFailures
+            return kept.isIdentical(to: details) ? value : .makeFailure(value.failureTagName!, kept)
+        }
+        for type in alternatives {
+            switch type.kind {
+            case .reference where value.isFailureDetails && (value.customTypeName == nil || value.customTypeName == type.referenceName):
+                return keptFailures(type.reference!, value)
+            case .list:
+                guard let element = type.element, let items = value.listValue else { continue }
+                return keptFailures(element, Array(items)).map { .list($0) } ?? value
+            case .map where value.kind == .map:
+                guard let element = type.element, let map = value.asMap else { continue }
+                return keptFailures(element, map.valueStorage).map { .map(map.withValues($0)) } ?? value
+            default:
+                continue
+            }
+        }
+        return value.withoutFailures
+    }
+
+    // The items with the failures their type takes, or nil when that is all of them.
+    private static func keptFailures(_ element: [GesResolvedType], _ items: [GesValue]) -> [GesValue]? {
+        var result: [GesValue]?
+        for (index, item) in items.enumerated() {
+            let kept = keptFailures(element, item)
+            if result == nil && kept.isIdentical(to: item) { continue }
+            if result == nil { result = items }
+            result![index] = kept
+        }
+        return result
     }
 
     /// The value of a field, or else of its default: a literal, or the value of the sibling it names, whose own default
@@ -1700,7 +1810,15 @@ public enum GesSchemaValues {
         _ derived: Bool,
         _ raw: GesSchemaSet.Names?
     ) throws -> GesValue {
-        if value.isNothing { return value }
+        if value.isNothing {
+            guard value.isFailure else { return value }
+            guard let reasons = GesSchemaRules.failureType(alternatives) else { return .nothing }
+            let described = value.failureDetails
+            if described.isNothing { return value }
+            guard let details = reasons.details else { return .makeFailure(value.failureTagName!, described.withoutFailures) }
+            let position = chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(position, "details")
+            return .makeFailure(value.failureTagName!, try stateElement(details, described, path + ".details", position, declarations, chosen, derived, raw))
+        }
         var taken = chosen.isEmpty ? nil : chosen[GesSchemaDocumentCheck.Choice(position, alternatives)]
         if let raw, takesMapInSeveral(alternatives, value) { taken = alternatives.first { GesSchemaValueCheck.holds($0, value, raw) } }
         for type in taken.map({ [$0] }) ?? alternatives {
@@ -1735,7 +1853,7 @@ public enum GesSchemaValues {
         }
         // A field that only takes Records accepts no other value; other values are hashed as they are.
         if value.asMap == nil && alternatives.allSatisfy({ $0.kind == .reference }) { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-        return value
+        return value.withoutFailures
     }
 
     /// Whether several alternatives of a union take a Map, which names no schema, so that only their checks tell which one

@@ -177,3 +177,19 @@ test("equal values hash equally", () => {
     assert.ok(!GesValue.percentage(0.5).equals(GesValue.float(0.5)));
     assert.ok(!GesValue.text("a").equals(GesValue.tag("a")));
 });
+
+test("a failure is a nothing with a reason", () => {
+    const failure = GesValue.failure("noPath", GesValue.map([["cell", GesValue.integer(3n)]]));
+    assert.ok(failure.isNothing && failure.isFailure);
+    assert.equal(failure.failureTag, "noPath");
+    assert.equal(failure.failureDetails.asMap!.get("cell")!.asInteger, 3n);
+    assert.ok(failure.equals(GesValue.nothing), "Equality leaves the reason out.");
+    assert.ok(!GesValue.nothing.isFailure);
+    assert.equal(GesValue.nothing.failureTag, undefined);
+    assert.throws(() => GesValue.failure("noPath", GesValue.integer(1n)));
+    assert.throws(() => GesValue.failure("No path"));
+    const text = failure.toJson();
+    assert.equal(text, '{"value":{"details":{"entries":[{"key":"cell","value":{"type":"Number","unit":"","value":"3"}}],"type":"Map"},"tag":"noPath","type":"Failure"},"version":1}');
+    assert.equal(GesValue.fromJson(text).toJson(), text);
+    assert.throws(() => GesValue.fromJson('{"value":{"tag":"No path","type":"Failure"},"version":1}'));
+});

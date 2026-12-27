@@ -113,6 +113,7 @@ type        = ":Boolean"
             | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ] [ "in" ":" TypeName [ when ] ]
             | ":Map" "(" "@" TypeName ( "→" | "->" ) union ")" [ "max" maximum ]
             | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" [ "in" LowerName ] | ":Nothing"
+            | ":Failure" [ tagset ] [ "with" ":" TypeName ]
             | ":Type" [ "handle" | "schema" | "named" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
             | "type" "at" LowerName | "value" "of" LowerName
 textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ]
@@ -471,6 +472,7 @@ Types:
 | `:Map(@Name → T) max n`, `:Map(@Name → T)` | a [handle Map](#handles) of at most `n` entries, or any number, from handles of `Name` to values of `T` |
 | `T \| U` | a value of one of the alternatives; see [rules](#rules) |
 | `:Nothing` | `nothing`, which is useful as an alternative |
+| `:Failure(#a, #b)`, `:Failure`, with an optional `with :Name` | a [failure](#failures) of the closed set or of any tag, as an alternative only *Since: Unreleased.* |
 | `:Map`, `:Range`, `:Series`, `:Message`, `:Handler` | a value of that kind |
 | `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | a [type value](Language.md#type-values), of any kind or of the kind named; see [dependent fields](#dependent-fields) |
 | `:HandlerSet` | a [handler set](Language.md#handler-sets) |
@@ -628,6 +630,52 @@ A value of another kind is `wire.typeMismatch`, and a Duration with a part its f
 `wire.outOfRange`. A decoder rejects an index above the range as every integer does (`wire.invalidIndex`), and a Duration
 whose nonzero parts have different signs (`wire.outOfRange`). The [dump](#tools) prints a scalar count as its ISO text and
 the parts of a Duration as integers.
+
+### Failures
+
+> **Since: Unreleased**
+
+A [failure](Language.md#failures) is a `nothing` that says why: a tag, and details if it has any. A union takes one with a
+**`:Failure`** alternative, as it takes a plain `nothing` with `:Nothing`:
+
+```gess
+schema :Obstacle as {
+  cell: :Number integer between 0 and 255
+  note: :Text max 16 optional
+}
+
+schema :Order as {
+  id: :Number integer between 0 and 255 key
+  target: :Number integer between 0 and 1000 | :Failure(#unseen, #gone)
+  path: :List(:Number integer between 0 and 255) max 8 | :Nothing | :Failure(#blocked, #tooFar) with :Obstacle
+}
+```
+
+| Form | Takes |
+| --- | --- |
+| `:Failure(#a, #b)` | a failure with one of these tags and without details |
+| `:Failure(#a, #b) with :Obstacle` | a failure with one of these tags, with details of the schema `Obstacle` or without any |
+| `:Failure`, `:Failure with :Obstacle` | a failure with any tag; for documents and values only, since it has no encoding (`schema.notEncodable`) |
+
+- **An alternative only.** `:Failure` stands in a union of at least two alternatives, at most once, takes no label and is no
+  type of a field, an argument or a List element by itself: anything else is `schema.invalidUnion`. Its tags are a set: a
+  repeated one is `schema.duplicateName`. `with` names a declared schema that is not abstract, on the line of the type; a tag
+  set, a named type or a `:Map` is `schema.unknownName` there. A [named type](#declarations) may be a union with a failure.
+- **A plain `nothing` is no failure.** It needs its own `:Nothing`, or `optional`, which may stand beside `:Failure`. Without either it
+  is `wire.nothingValue`, and in a document `document.fieldType`.
+- **The alternative decides.** A failure takes the `:Failure` alternative of its union, wherever it stands, and never `:Nothing`
+  beside it. A tag outside the set is refused at the alternative, as one outside a tag set is, details that the alternative does
+  not name are refused there too, and details that break their schema at their field; none of them is replaced by a plain `nothing`.
+- **Without the alternative** a failure is a plain `nothing`: it is absent in an `optional` field, takes `:Nothing`, and is
+  refused in every other field. Only a script's [transaction](Language.md#failures-in-a-transaction) rejects it. The same holds inside
+  details, whose fields take a failure only where their own types have the alternative.
+- **Order and keys.** A failure takes no part in a `key` (`schema.invalidKey`), a [default](#defaults) or a
+  [packed schema](#packed-schemas), as every union. A [computed field](#computed-fields) neither reads a union nor gives a
+  failure: its missing result is a plain `nothing`.
+- **Paths** name the alternative like every other: `path:Failure`, and for a type with details `path:Failure.tag` and
+  `path:Failure.details.cell`. A change request cannot name a place inside a failure; it replaces the field.
+- **The name** `Failure` belongs to this type, so a schema, message, message set or named type called so is
+  `schema.duplicateName`, as for every [built-in type](#roles).
 
 ### Defaults
 
@@ -2339,7 +2387,8 @@ be encoded; binding a schema that reaches another type for encoding fails with
 | `:Map(@Name → T) max n` with an encodable `T` | yes | yes |
 | A union of encodable alternatives, such as `:Text max 8 \| :Unit \| :Nothing` | yes | yes |
 | `:Tag`, `:Text`, `:Bytes`, `:List`, `:List(T)`, `:Map(@Name → T)`, `:Dice`, `:Poly` without a set or `max` | no | yes |
-| `:Map`, `:Range`, `:Series`, `:Message`, `:Handler`, `:Nothing` outside a union | no | yes |
+| `:Failure(#a, #b)` as an alternative, `with` an encodable schema if any | yes | yes |
+| `:Map`, `:Range`, `:Series`, `:Message`, `:Handler`, `:Nothing` outside a union, `:Failure` without tags | no | yes |
 | `:Type`, `:HandlerSet`, `:Handler in f`, `type at f`, `value of f` | no | yes |
 
 ### Source errors
@@ -2365,7 +2414,7 @@ the other declaration.*
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag, or a [name in another entry](#names-in-another-entry) whose handle, `by` or `unless` field does not fit *Since: 0.7.0.* |
 | `schema.invalidRoot` | a field that `name in`, or `l` of `h.l`, names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: 0.7.0.* |
-| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
+| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word, or a [`:Failure`](#failures) stands alone, twice or with a label |
 | `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: 0.7.0.* |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
@@ -2565,6 +2614,7 @@ The variable of a projection or condition is not written, so renaming it keeps t
 | `:Dice max n between a and b`, `:Dice` | `Dice max <n> between <a> <b>`, each part only when written; `Dice` |
 | `:List(T) max n`, `:List(T) exactly n` | `List(<T>) max <n>`, `List(<T>) exactly <n>`; `List(<T>)` and `List` without `max` or `T`; ` depth <d>` follows a [recursive List](#recursion) |
 | `:TypeName`, `:Map`, ... | `TypeName`, `Map`, ... |
+| `:Failure(#a, #b) with :Name`, `:Failure` | `Failure(#a #b) with <Name>`, `Failure`, each part only when written; the schema is reached like a reference *Since: Unreleased.* |
 | `@Name`, `@Name~` | `@Name`, `@Name~` |
 | `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: 0.7.0.* |
 | `@Name in :P when t (#a, …)` | the handle type as above, ` in <P>`, and ` when <t> (<#tag> …)` when written; the rule of `P` is not written, so it changes only the hash of `P` *Since: 0.7.0.* |
@@ -2728,6 +2778,7 @@ caller owns the mapping from keys to objects. Message arguments have no key. A
 | `:Dice max n` | roll count, `width(n + 1)` bits, then each roll as an `integer` of its range, `1` to `2^31 - 1` without one. The [value path](#value-path) writes them in descending order and a typed writer in the order of its caller; a decoder accepts any order, since creating a Dice sorts its rolls |
 | union of `n` alternatives | index in declared order, `width(n)` bits, then the alternative |
 | `:Nothing` as an alternative | no bits |
+| `:Failure(...)` with `n` tags as an alternative | the tag as a `:Tag(...)` of them; `with` a schema then 1 presence bit and, when present, the details inline |
 | `:TypeName` | its fields inline |
 | `@Name` | the id, as its `integer` or `:Text max n`; for a type with a root the root's id, then the part if it has one |
 | `@Name~` | the id, then the version: a revision as its `integer`, a hash as its 160 or 256 bits, one byte after the other; for an attached type the root's id and version, for a keyed type the root's id and its own version, each then the part if it has one |
@@ -2893,6 +2944,7 @@ movement smaller than a step is no change and costs nothing.
 | `:TypeName` | a nested delta: its own change bits and payloads |
 | a [packed schema](#packed-schemas) | its full encoding: the word changes as a whole |
 | union | index; when the baseline has the same alternative, its payload, otherwise its full encoding |
+| `:Failure(...)` | the full encoding of its tag; `with` a schema a nested delta: two change bits, then the tag and the details, which are an `optional` field |
 | `optional` | presence bit; when present and the baseline also has a value, the field's payload, otherwise its full encoding |
 
 A list is replaced as a whole, unless its elements have a key, which is what identifies them, so a List of packed records is
@@ -3141,8 +3193,8 @@ complete:
 | `wire.notRepresentable` | an integer field receives a fractional value, or a value does not fit its stored form |
 | `wire.missingField` | a Record or Map has no key for a field that is neither `optional` nor has a `:Nothing` alternative, a Message lacks trailing arguments of its signature, or a typed writer leaves such a field unwritten or absent |
 | `wire.nothingValue` | a field, argument or list element is `nothing` without being `optional` or having a `:Nothing` alternative |
-| `wire.typeMismatch` | a value has another kind or unit than its field, a handle another handle type, a nonzero omitted axis, a Message whose labels differ from its signature, or a Map with a key that a union alternative does not have |
-| `wire.unknownTag` | a tag is not in its set |
+| `wire.typeMismatch` | a value has another kind or unit than its field, a handle another handle type, a nonzero omitted axis, a Message whose labels differ from its signature, a Map with a key that a union alternative does not have, or a failure with details that its [alternative](#failures) does not name |
+| `wire.unknownTag` | a tag is not in its set, also that of a [failure](#failures) |
 | `wire.missingVersion` | an `@Name~` field receives a handle without a version *Since: 0.7.0.* |
 | `wire.unresolvedRef` | a handle that still holds a [ref](Language.md#handles) reaches the wire; only documents and the host API hold refs *Since: 0.7.0.* |
 | `wire.invalidTag` | a typed writer gives a `:Tag max n` no valid tag name |
@@ -3183,6 +3235,8 @@ The convenient path converts between `GesValue` and the wire.
   with its version. A handle Map takes and gives a Map with handle keys. *Since: 0.7.0.*
 - A `:Box`, `:Poly` or `:Disc` field takes the library's external value of its unit, and decoding gives one; a Box orders
   its corners, and a Disc takes its radius's magnitude.
+- A [failure](#failures) takes the `:Failure` alternative of its union, and decoding gives one with its details as a Record; without the
+  alternative it counts as `nothing`. *Since: Unreleased.*
 - A value selects a union alternative by its kind, with unit, or for a Record by its type name, and for a Box, Poly or Disc by
   being one; no other kind converts. A Number or Quantity selects the alternative of exactly its unit, a Number without
   unit `:Number`, so `1.5dp` selects `:Quantity(dp)` and `2em` `:Quantity(em)` in `:Quantity(dp) | :Quantity(em)`, while
@@ -3248,6 +3302,10 @@ units: ['scout', [name: 'tank', count: 2]]
 facing: #north
 ```
 
+- A [failure](#failures) is written `:Failure(#blocked)` or `:Failure(#blocked, [cell: 3])`, its details as a Map or a
+  `:Record("Obstacle", ...)` of the schema that the alternative names. A tag outside the set is `document.fieldType` at the tag and
+  details that it does not name at the details, whose own errors stand at their fields. Without the alternative a failure is a plain
+  `nothing`. *Since: Unreleased.*
 - `:Flags` accept a Map whose keys are members with Boolean values; another key is
   `document.fieldType` at the key, a value that is no Boolean at the value.
 - A document has no geometry literal, since `parse` resolves no external constructor. A `:Box` is the Map of its corners,
@@ -3397,7 +3455,9 @@ var positionX = reader.ReadNumber(x);                             // double, wit
 - `WriteAbsent` marks an `optional` field as absent; any other write sets its presence bit.
   `ReadPresence` reads the bit, and a reader calls it before an `optional` field.
 - `SelectAlternative` writes the index of a union's alternative, in declared order, and `ReadAlternative`
-  reads it. The alternative's own handle follows, except for `:Nothing`, which is then complete.
+  reads it. The alternative's own handle follows, except for `:Nothing`, which is then complete. A [failure](#failures) without
+  details is a `Tag` at `target:Failure`; one of a type with details is entered with `BeginNested` at `path:Failure` and holds the `Tag`
+  `path:Failure.tag` and the `optional` nested `path:Failure.details`. *Since: Unreleased.*
 - For a message set, `SelectMember` and `ReadMember` write and read the index and move on
   to the member, whose handles come from `bound.Member("Hit")`.
 - Fields are used in declaration order; anything else is `wire.fieldOrder`.
@@ -3521,7 +3581,7 @@ result `Boolean` and is always optional, a function without a value the result `
 
 An alternative is a `GesSchemaType` with `Kind`, `Unit`, `IsInteger`, `IsWrapping`, `Lower`,
 `Upper`, `Step`, `Delta`, `Tags`, `Max`, `Element`, `Depth`, 0 except for a [recursive List](#recursion), `Axes` and,
-for a reference, `Schema`. An axis
+for a reference or the details of a [failure](#failures), `Schema`. An axis
 has `Name` and the same limits. Absent limits are absent, and an empty `Tags`, `Element` or `Axes`
 means no closed set, no element type and no axis block. A limit is a `GesSchemaBound`: a parameter's
 name, or the exact decimal `Significand` and `Exponent` of the [canonical form](#schema-hash),
@@ -4234,6 +4294,8 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `:HandlerSet` | `GesHandlerSet` | `GesHandlerSet` |
 | `type at f`, `value of f` | `GesDataValue`, any value | `GesDataValue` |
 | union | an enum `<Field>Alternative` with one case and value per alternative | an abstract class `<Field>Alternative` with one sealed subclass per alternative, named after it, holding `Value` |
+| `:Failure(#a, #b)` | its tag, an enum `<Field>FailureTag` | the same |
+| `:Failure(#a, #b) with :Name` | `GesModelFailure<<Field>FailureTag, Name>` | `GesModelFailure<<Field>FailureTag, Name?>` |
 
 Each alternative is named by its label, else by its type; a Quantity beside another Quantity is named after its unit, so
 `:Quantity(dp) | :Quantity(em)` has the Swift cases `.displayPoint(Double)` and `.em(Double)`, the C# subclasses
@@ -4268,6 +4330,15 @@ the union written in place, emitted once per union. A named union flattened into
 the union's type. Wire code is unchanged, holding the alternatives in each record; with `--models` it converts to the
 union's model type. A generated name of the union, its cases or nested types that collides is `generate.nameCollision`.
 A schema set without named unions generates the code it did before.
+
+**Failures.** *Since: Unreleased.* A [failure](#failures) is an alternative like every other, called `Failure`: Swift
+`.failure(.gone)` and `.failure(GesModelFailure(.blocked, details: Obstacle(cell: 3)))`, C# `new
+Order.TargetAlternative.Failure(Order.TargetFailureTag.Gone)` and `new Order.PathAlternative.Failure(Order.PathFailureTag.Blocked, new
+Obstacle(3))`. Its tag is an enum named like that of a tag field, `<Field>FailureTag`, or a text for the open form, and
+[`GesModelFailure`](PublicApi.md#failures-in-models) holds a tag and optional details, which two of them compare. Beside
+`:Nothing` alone the field is the nullable tag or `GesModelFailure`, whose missing value is a plain `nothing`, and the enum is
+`<Field>Tag`. Wire code selects the alternative `Failure` and holds the tag as `targetFailure`, or for a type with details a record
+`<Field>FailureReason` with `tag` and the optional `details` as `pathFailure`.
 
 **Projections.** *Since: 0.7.0.* A [projection](#projections) is a model type like a schema with its taken fields. It
 also converts from every schema it narrows that the generation declares: Swift `init(_ source: Composition)`, C# `static
@@ -4837,6 +4908,7 @@ the C# and Swift code does, with the same bytes, `wire.*` codes and paths.
 | Instant, DateTime, Date, Time, YearWeek, YearMonth, Duration | `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth`, `GesDuration` |
 | handle | generated `<Name>Handle` class |
 | `optional` field | `T \| undefined` |
+| `:Failure(#a, #b)`, and `with` details | the string literal union of its tags, `GesModelFailure<Tag, Details>` |
 | union (model and named union) | discriminated union `{ kind: "label"; value: T }` with a constant object of creators; a named type with one alternative is that type |
 | message set | discriminated union `{ member: "name"; value: T }` (`<Set>_Case`) |
 
@@ -4890,7 +4962,7 @@ protocols it refines) and `fields` (the shared fields it requires besides those)
 `named` after it under the rule of the [generation layout](#generation-layout) (*Since: 0.7.0*), and the members of its kind: `number` adds `type`, `unit`,
 `integer`, `wrapping`, `lower`, `upper` and `step`, a bound as its canonical decimal or parameter name or `null`; `tag` adds
 `tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, an [untrimmed](#untrimmed-text) `text` `untrimmed` (`true`) (*Since: 0.7.0*), `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
-`vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
+`vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `failure` adds `fields`, its `tag` and, for a type with details, the optional `details` of kind `schema` (*Since: Unreleased*), `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
 with its name (*Since: 0.7.0*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
 handle type, `max` and `value`, a field named `[]` (*Since: 0.7.0* — handles); `instant`, `dateTime`, `date`, `time`,
 `yearWeek`, `yearMonth` and `duration` add `lower` and `upper`, the counts of `between` or `null`, and `duration` adds
@@ -5033,6 +5105,8 @@ any, then `members` and `memberWidth`; a schema
     leaves it out.
   - `schema`: `name`, the type it refers to.
   - `union`: `width` and `alternatives`, in declared order.
+  - `failure`: `tags` and `width` like a `tag`; for a type with details instead `fields`, its `tag` and the optional `details`, a
+    `schema`. *Since: Unreleased.*
   - `handle`: `name`, the handle type, `projection`, the projection the field reads through, only with one and only in a
     layout with a network that lists `stores`, and `versioned`, whether the field carries the version. *Since: 0.7.0.*
   - `handleMap`: `key`, the handle type, `maxCount`, `width` and `value`, a field named `[]`. *Since: 0.7.0.*

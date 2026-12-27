@@ -71,6 +71,20 @@ class ComposedValueTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 value(raw)
 
+    def test_failures_keep_their_reason_and_only_a_plain_nothing_leaves_it_open(self):
+        details = {'type': ':Map', 'entries': [{'key': 'cell', 'value': {'type': ':Number.int64', 'value': '3'}}]}
+        failure = {'type': ':Failure', 'tag': 'blocked', 'details': details}
+        exact = {'mode': 'exact'}
+        self.assertEqual(failure, value(failure))
+        self.assertTrue(equal(value(failure), value(failure), exact))
+        self.assertTrue(equal({'type': ':Nothing'}, value(failure), exact))
+        for other in [{'type': ':Nothing'}, {'type': ':Failure', 'tag': 'blocked'}, {**failure, 'tag': 'gone'}]:
+            self.assertFalse(equal(value(failure), value(other), exact))
+        for raw in [{'type': ':Failure'}, {'type': ':Failure', 'tag': '#blocked'}, {'type': ':Failure', 'tag': 'a', 'details': {'type': ':Nothing'}},
+                    {'type': ':Failure', 'tag': 'a', 'details': {'type': ':List', 'items': []}}, {**failure, 'reason': 'x'}]:
+            with self.assertRaises(InvalidDocument):
+                value(raw)
+
     def test_invalid_composite_fields_rejected(self):
         for raw in [{'type': ':Vector', 'x': '1', 'y': '2'},
                     {'type': ':Point', 'x': '1', 'y': '2', 'z': '3', 'unit': 'lb'},

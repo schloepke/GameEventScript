@@ -333,7 +333,7 @@ public final class GesHandleType: @unchecked Sendable {
         }
 
         func reach(_ type: GesResolvedType, _ origin: String) {
-            if type.kind == .reference, let reference = type.reference { pending.append((reference, origin)) }
+            if type.kind == .reference || type.kind == .failure, let reference = type.reference { pending.append((reference, origin)) }
             for alternative in type.element ?? [] { reach(alternative, origin) }
         }
 

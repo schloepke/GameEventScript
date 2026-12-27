@@ -67,7 +67,7 @@ export class GesTypeReference {
      */
     static parse(text: string): GesTypeReference {
         const reference = GesTypeReference.read(text);
-        if (reference === undefined) throw new GesApiError("A type reference is ':Name', ':Quantity(unit)', '@Name', '@Name(:Projection)' or ':List(reference)' with an optional 'max n' or 'exactly n'.");
+        if (reference === undefined) throw new GesApiError("A type reference is ':Name', ':Quantity(unit)', '@Name', '@Name(:Projection)' or ':List(reference)' with an optional count.");
         return reference;
     }
 

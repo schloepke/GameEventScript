@@ -172,8 +172,8 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     internal GesValueMap With(string key, in GesValue value)
     {
         var place = FindPlace(key, 0, Step(0, 1));
-        if (place < 0) return value.IsNothing ? this : Inserting(~place, key, in value);
-        return value.IsNothing ? Without(place) : Replacing(place, in value);
+        if (place < 0) return value.Clears ? this : Inserting(~place, key, in value);
+        return value.Clears ? Without(place) : Replacing(place, in value);
     }
 
     // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.

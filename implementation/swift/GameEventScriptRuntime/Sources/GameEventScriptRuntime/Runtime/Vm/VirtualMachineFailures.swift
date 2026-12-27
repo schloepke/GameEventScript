@@ -320,6 +320,7 @@ extension GesVirtualMachine {
     private func withoutComputedFailures(_ value: GesValue) -> GesValue {
         guard value.holdsFailure else { return value }
         switch value.kind {
+        case .nothing where value.failureDetails.holdsFailure: return .makeFailure(value.failureTagName!, withoutComputedFailures(value.failureDetails))
         case .list: return .list(value.listValue!.map(withoutComputedFailures))
         case .map:
             let map = value.asMap!
@@ -350,8 +351,8 @@ extension GesVirtualMachine {
     // Whether a verb at a field, at one of its elements or at a whole entry would write a failure or names its place with one, which
     // rejects the block (specs/Language.md#failures-in-a-transaction). A failure its value held before the cast to the field's type
     // counts too, since the cast may give a value without it. Where that cast alone fails, the value has not the field's type,
-    // which the verb rejects itself.
-    func rejectsFailure(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, isCast: Bool) -> Bool {
+    // which the verb rejects itself. A `set` writes a failure that the type of its place in an external store takes.
+    func rejectsFailure(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, isCast: Bool, isSet: Bool) -> Bool {
         let target = frameStart + Int(instruction.word2)
         let isElement = instruction.modifiers & Self.elementFlag != 0
         if !registers[target].isFailure && !registers[frameStart + Int(instruction.a)].holdsFailure && !(isElement && value(Int(instruction.b)).isFailure) && !(isCast && value(Int(instruction.d)).holdsFailure) { return false }
@@ -364,7 +365,17 @@ extension GesVirtualMachine {
             if let integer = index.integerValue { path += "[\(integer)]" }
         }
         let written = writtenValue(Int(instruction.a))
-        return isCast ? Self.rejectsFailureOfCast(storage, writtenValue(Int(instruction.d)), written, entry, path) : storage.rejectFailure(written, entry, path)
+        if isCast { return Self.rejectsFailureOfCast(storage, writtenValue(Int(instruction.d)), written, entry, path) }
+        let place = instruction.c == Self.wholeRecord ? GesChangePath.entry : GesChangePath(verbField(storage, instruction), isElement ? 1 : 0)
+        return storage.rejectFailure(written, entry, path, isSet ? stateOf(storage, instruction) : nil, place)
+    }
+
+    // The state schema of the type a verb writes, nil for an internal store, whose records take no failure.
+    private func stateOf(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) -> GesResolvedDeclaration? {
+        let name = text(instruction.word1)
+        if let routed = storage.routed(name) { return routed.type.resolved.state }
+        guard let store = storage.store(name), store.external else { return nil }
+        return store.type.resolved.state
     }
 
     // The same for a value and what a cast to the type of its place made of it.
@@ -376,12 +387,13 @@ extension GesVirtualMachine {
         let target = frameStart + Int(instruction.word2)
         if registers[target].isFailure { return storage.rejectFailure(registers[target], nil, "") }
         guard kind == .append, registers[frameStart + Int(instruction.a)].holdsFailure || uncastRegister(storage, instruction) != nil else { return false }
-        return rejectsAppendedFailure(storage, instruction, registers[target].handleValue, verbField(storage, instruction))
+        let field = verbField(storage, instruction)
+        return rejectsAppendedFailure(storage, instruction, registers[target].handleValue, field, GesChangePath(field))
     }
 
-    private func rejectsAppendedFailure(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, _ entry: GesHandle?, _ path: String) -> Bool {
+    private func rejectsAppendedFailure(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, _ entry: GesHandle?, _ path: String, _ place: GesChangePath) -> Bool {
         let value = writtenValue(Int(instruction.a))
-        guard let uncast = uncastRegister(storage, instruction) else { return storage.rejectFailure(value, entry, path) }
+        guard let uncast = uncastRegister(storage, instruction) else { return storage.rejectFailure(value, entry, path, stateOf(storage, instruction), place, append: true) }
         return Self.rejectsFailureOfCast(storage, writtenValue(uncast), value, entry, path)
     }
 
@@ -406,9 +418,10 @@ extension GesVirtualMachine {
         let template = linked!.changePath(instruction.c)
         let isCast = instruction.modifiers & Self.checkedCastFlag != 0
         let isAppend = GesChangeVerb(pathVerb: instruction.d) == .append
+        let isSet = GesChangeVerb(pathVerb: instruction.d) == .set
         let indexes = (0...template.lastStep).count { template.step($0).index != 0 }
         var isFailing = operand.holdsFailure || isAppend && uncastRegister(storage, instruction) != nil
-        if indexes == 0 && !isCast && !isAppend { return isFailing && storage.rejectFailure(operand, registers[target].handleValue, template.text ?? "") }
+        if indexes == 0 && !isCast && !isAppend { return isFailing && storage.rejectFailure(operand, registers[target].handleValue, template.text ?? "", isSet ? stateOf(storage, instruction) : nil, template) }
         let list = program.uint16IndexLists[Int(instruction.b)]
         for position in 0..<indexes where value(Int(list[position])).isFailure { isFailing = true }
         if isCast && value(Int(list.last!)).holdsFailure { isFailing = true }
@@ -426,7 +439,7 @@ extension GesVirtualMachine {
             if let integer = index.integerValue { path += "[\(integer)]" }
         }
         if isCast { return Self.rejectsFailureOfCast(storage, writtenValue(Int(list.last!)), operand, entry, path) }
-        return isAppend ? rejectsAppendedFailure(storage, instruction, entry, path) : storage.rejectFailure(operand, entry, path)
+        return isAppend ? rejectsAppendedFailure(storage, instruction, entry, path, template) : storage.rejectFailure(operand, entry, path, isSet ? stateOf(storage, instruction) : nil, template)
     }
 
     // The name of the field a verb's operand names, empty where its store is not known.

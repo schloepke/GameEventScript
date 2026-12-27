@@ -146,7 +146,7 @@ final class GesLinkedProgram {
     }
 
     private static func reach(_ type: GesResolvedType, _ pending: inout [GesResolvedDeclaration]) {
-        if type.kind == .reference, let reference = type.reference { pending.append(reference) }
+        if type.kind == .reference || type.kind == .failure, let reference = type.reference { pending.append(reference) }
         for alternative in type.element ?? [] { reach(alternative, &pending) }
     }
 

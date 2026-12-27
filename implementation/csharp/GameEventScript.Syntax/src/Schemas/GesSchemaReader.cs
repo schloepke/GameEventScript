@@ -1642,9 +1642,25 @@ internal sealed partial class GesSchemaSourceReader
             case GesSchemaTypeKind.HandlerSet: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.HandlerSet, Offset = offset };
             case GesSchemaTypeKind.Type: return ReadTypeBound(offset);
             case GesSchemaTypeKind.Nothing: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Nothing, Offset = offset };
+            case GesSchemaTypeKind.Failure: return ReadFailure(offset);
             case { } temporal when GesSchemaTypeNames.IsTemporal(temporal): return ReadTemporal(temporal, offset);
             default: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Reference, Name = name, Offset = offset };
         }
+    }
+
+    // `:Failure`, `:Failure(#a, #b)` and each with `with :Details`, which belongs to the type and stays on its line, since a line that
+    // starts with `with :Name` takes fields (specs/Schemas.md#failures).
+    private GesSchemaTypeSyntax ReadFailure(int offset)
+    {
+        var tags = _position < _text.Length && _text[_position] == '(' ? ReadTagSet() : null;
+        SkipSpaces();
+        if (!AtWord("with")) return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Failure, Tags = tags, Offset = offset };
+        ReadWord();
+        SkipSpaces();
+        var detailsOffset = _position;
+        var details = ReadTypeName();
+        SkipSpaces();
+        return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Failure, Tags = tags, Details = details, DetailsOffset = detailsOffset, Offset = offset };
     }
 
     // A date and time type: `:Duration exact` or `:Duration calendar`, then only `between 'from' and 'to'` with ISO text bounds

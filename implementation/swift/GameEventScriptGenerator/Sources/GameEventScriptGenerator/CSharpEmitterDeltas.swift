@@ -80,6 +80,7 @@ extension GesCSharpEmitter {
             }
         }
         code.close()
+        if type.isFailure { recordDeltas(&code, type, selfModifier, parameter) }
         if type.isItem { return }
         code.blank()
         code.line("/// <summary>Gets whether another \(kindName(type)) has the same wire values, so that it writes the same bytes.</summary>")
@@ -316,7 +317,7 @@ extension GesCSharpEmitter {
                 code.close()
             }
             code.close()
-        case .nothing, .handleMap:
+        case .nothing, .handleMap, .failure:
             break
         }
     }
@@ -607,6 +608,12 @@ extension GesCSharpEmitter {
         code.line("__ReadDelta(baseline, ref reader, __paths, 0, true);")
         code.line("return reader.Finish();")
         code.close()
+        recordDeltas(&code, type, selfModifier, parameter)
+    }
+
+    // The changed fields of a record inside another one, or of the root, whose key its delta names.
+    private static func recordDeltas(_ code: inout Code, _ type: GesPlanType, _ selfModifier: String, _ parameter: String) {
+        let key = type.fields.first.flatMap { $0.key ? $0 : nil }
         let count = String(type.fields.count)
         let counted = key == nil ? count : "top ? \(type.fields.count - 1) : \(count)"
         code.blank()
@@ -817,7 +824,7 @@ extension GesCSharpEmitter {
             code.line("if (!\(set)) writer.Rewind(entry\(node));")
             code.close()
             code.close()
-        case .nothing, .handleMap:
+        case .nothing, .handleMap, .failure:
             break
         }
     }

@@ -25,8 +25,9 @@ internal sealed class GesSchemaValueCheck
     }
 
     // One step from the checked root to the value being checked: a field name, a list index or a handle Map entry and its key
-    // or value. Paths and exact positions are built from these only when a union chooses or a check fails.
-    private readonly record struct Step(string? Name, int Index, GesHandle? Key);
+    // or value, or the details of a failure. Paths and exact positions are built from these only when a union chooses or a check
+    // fails.
+    private readonly record struct Step(string? Name, int Index, GesHandle? Key, bool IsDetails = false);
 
     private readonly List<Step> _steps = new();
 
@@ -103,7 +104,7 @@ internal sealed class GesSchemaValueCheck
     }
 
     // The place of the first error Failing reports, as far as a change path reaches (specs/HostRuntime.md#change-paths): it
-    // ends at a List inside a List and at a Map.
+    // ends at a List inside a List, at a Map and at a failure.
     internal static IReadOnlyList<GesChangePathStep> FailingPlace(GesValueMap fields, GesResolvedDeclaration schema)
     {
         var check = new GesSchemaValueCheck(schema.Scope);
@@ -117,6 +118,7 @@ internal sealed class GesSchemaValueCheck
             var place = new List<GesChangePathStep>();
             foreach (var step in check._steps)
             {
+                if (step.IsDetails) break;
                 if (step.Name is { } name) place.Add(new GesChangePathStep(name, 0));
                 else if (step.Key is null && place.Count > 0 && place[^1].Index == 0) place[^1] = new GesChangePathStep(place[^1].Name, step.Index + 1);
                 else break;
@@ -184,7 +186,7 @@ internal sealed class GesSchemaValueCheck
 
     private void Union(GesResolvedField field, GesValue value)
     {
-        if (field.Marker == GesSchemaFieldMarker.Optional && value.IsNothing) return;
+        if (field.Marker == GesSchemaFieldMarker.Optional && value.IsNothing && !GesSchemaValues.KeepsFailure(field.Alternatives, in value)) return;
         if (GesSchemaRules.Filled(field) is { } fixedList) _filled.Add(fixedList);
         Union(field.Alternatives, value);
     }
@@ -195,6 +197,13 @@ internal sealed class GesSchemaValueCheck
         if (alternatives.Length == 1)
         {
             Type(alternatives[0], value);
+            return;
+        }
+
+        // A failure takes its own alternative, which reports why it does not fit; without one it is a nothing.
+        if (value.IsFailure && GesSchemaRules.FailureType(alternatives) is { } reasons)
+        {
+            Type(reasons, value);
             return;
         }
 
@@ -376,6 +385,15 @@ internal sealed class GesSchemaValueCheck
                 Fields(value.AsMap()!, type.Reference!);
                 break;
             }
+            case GesSchemaTypeKind.Failure:
+                Require(value.IsFailure);
+                var details = value.FailureDetails;
+                Rule(GesSchemaRules.Failure(type, value.FailureTag!, !details.IsNothing));
+                if (details.IsNothing) break;
+                _steps.Add(new Step("details", 0, null, true));
+                Type(type.Details![0], details);
+                _steps.RemoveAt(_steps.Count - 1);
+                break;
             case GesSchemaTypeKind.Handle:
                 Require(kind == GesBytecodeTypeKind.Handle);
                 Rule(GesSchemaRules.Handle(type.Handle!, null, type.Versioned, value.Handle!));
@@ -384,7 +402,7 @@ internal sealed class GesSchemaValueCheck
                 HandleMap(type, key, value);
                 break;
             case GesSchemaTypeKind.Map:
-                Require(kind == GesBytecodeTypeKind.Map && GesDocumentFormatter.IsPrintable(in value, handles: true));
+                Require(kind == GesBytecodeTypeKind.Map && IsPrintable(in value));
                 break;
             case GesSchemaTypeKind.Flags:
             {
@@ -410,7 +428,7 @@ internal sealed class GesSchemaValueCheck
                 foreach (var roll in rolls) Rule(GesSchemaRules.Numeric(type.Constraints, null, true, roll, roll));
                 break;
             }
-            case GesSchemaTypeKind.Message: Require(kind == GesBytecodeTypeKind.Message && GesDocumentFormatter.IsPrintable(in value, handles: true)); break;
+            case GesSchemaTypeKind.Message: Require(kind == GesBytecodeTypeKind.Message && IsPrintable(in value)); break;
             case GesSchemaTypeKind.Handler: Require(kind == GesBytecodeTypeKind.Handler && GesDocumentFormatter.IsPrintable(in value)); break;
             case GesSchemaTypeKind.Type:
                 Require(kind == GesBytecodeTypeKind.Type);
@@ -419,10 +437,13 @@ internal sealed class GesSchemaValueCheck
             case GesSchemaTypeKind.HandlerSet: Require(kind == GesBytecodeTypeKind.HandlerSet); break;
             // A script-written value has no document whose anchors it could follow (specs/Schemas.md#dependent-fields): a
             // dependent value only needs printable data, an anchored Text, Handler or List only their own rules.
-            case GesSchemaTypeKind.Dependent: Require(kind != GesBytecodeTypeKind.Nothing && GesDocumentFormatter.IsPrintable(in value, handles: true)); break;
+            case GesSchemaTypeKind.Dependent: Require(kind != GesBytecodeTypeKind.Nothing && IsPrintable(in value)); break;
             default: Require(kind == GesBytecodeTypeKind.Nothing); break;
         }
     }
+
+    // Free data takes no failure: a nothing stands in its place.
+    private static bool IsPrintable(in GesValue value) => GesDocumentFormatter.IsPrintable(value.WithoutFailures(), handles: true);
 
     private static long Integer(in GesValue value) => value.ValueKind == GesBytecodeTypeKind.Integer ? value.AsInteger() : 0;
 

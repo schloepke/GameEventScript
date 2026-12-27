@@ -126,7 +126,7 @@ function value(reader: GesBitReader, nodes: readonly SchemaNode[], index: number
         case NodeKind.Boolean:
             return GesValue.boolean(reader.read(1, node.path) === 1);
         case NodeKind.Tag:
-            return GesValue.tag(node.tags![Number(checked(reader, node))]!);
+            return (node.shape === NodeShape.Failure ? GesValue.failure : GesValue.tag)(node.tags![Number(checked(reader, node))]!);
         case NodeKind.Flags: {
             const mask = reader.readBig(node.width, node.path);
             const entries: [string, GesValue][] = [];
@@ -161,6 +161,7 @@ function value(reader: GesBitReader, nodes: readonly SchemaNode[], index: number
         }
         case NodeKind.Group: {
             if (node.shape === NodeShape.Handle) return GesValue.handle(handle(reader, nodes, index));
+            if (node.shape === NodeShape.Failure) return GesValue.failure(value(reader, nodes, index + 1).asText, field(reader, nodes, index + 2));
             if (node.shape === NodeShape.Duration) return duration(reader, nodes, index);
             if (node.shape === NodeShape.Point || node.shape === NodeShape.Vector) {
                 const axes = [0, 0, 0];

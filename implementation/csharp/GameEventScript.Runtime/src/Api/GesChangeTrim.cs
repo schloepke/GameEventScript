@@ -46,6 +46,15 @@ internal static class GesChangeTrim
                 return changed is null ? value : GesValue.GesList(changed);
         }
 
+        if (value.FailureTag is { } reason)
+        {
+            // A failure keeps its tag; the Texts of its details follow the schema that its alternative names for them.
+            var details = value.FailureDetails;
+            if (details.IsNothing || GesSchemaRules.FailureType(alternatives)?.Details is not { } types) return value;
+            var kept = Value(types, details);
+            return ReferenceEquals(kept.ObjectValue, details.ObjectValue) ? value : GesValue.Failure(reason, kept);
+        }
+
         if (value.ExternalValue is not null || value.AsMap() is not { } fields) return value;
         if (value.CustomTypeName is null && fields.TextKeyCount == 0)
         {

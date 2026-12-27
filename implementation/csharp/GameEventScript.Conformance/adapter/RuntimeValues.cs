@@ -80,6 +80,13 @@ internal static class RuntimeValues
             var recordValues = recordEntries.EnumerateArray().Select(item => Decode(item.GetProperty("value"))).ToArray();
             return formed ? RecordForms.Build(value, type[1..], recordKeys, recordValues) : GesValue.GesRecord(type[1..], recordKeys, recordValues);
         }
+        if (type == ":Failure")
+        {
+            var hasDetails = value.TryGetProperty("details", out var details);
+            if (hasDetails) Fields(value, "type", "tag", "details");
+            else Fields(value, "type", "tag");
+            return GesValue.Failure(value.GetProperty("tag").GetString()!, hasDetails ? Decode(details) : default);
+        }
         if (type == ":Nothing") Fields(value, "type");
         else if (type is ":Quantity.int64" or ":Quantity.binary64") Fields(value, "type", "value", "unit");
         else Fields(value, "type", type == ":List" ? "items" : type == ":Map" ? "entries" : type == ":Dice" ? "rolls" : "value");
@@ -153,6 +160,8 @@ internal static class RuntimeValues
 
         switch (value.ValueKind)
         {
+            case GesBytecodeTypeKind.Nothing when value.FailureTag is { } tag:
+                return value.FailureDetails is { IsNothing: false } details ? new { type = ":Failure", tag, details = Encode(details) } : new { type = ":Failure", tag };
             case GesBytecodeTypeKind.Nothing: return new { type = ":Nothing" };
             case GesBytecodeTypeKind.Boolean: return new { type = ":Boolean", value = value.AsBoolean() ? "true" : "false" };
             case GesBytecodeTypeKind.Text: return new { type = ":Text", value = value.AsText() };

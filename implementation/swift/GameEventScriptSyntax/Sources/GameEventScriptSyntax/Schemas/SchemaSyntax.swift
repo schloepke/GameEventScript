@@ -69,6 +69,8 @@ public enum GesSchemaTypeKind: String, Sendable, Equatable {
     case yearMonth = "YearMonth"
     /// A Duration of months, days and milliseconds, of the form ``GesSchemaDurationForm`` names.
     case duration = "Duration"
+    /// A failure, a `nothing` with a reason, as an alternative of a union: any reason, or one of a closed set.
+    case failure = "Failure"
 
     /// Whether the kind is one of the seven date and time types.
     @_spi(Syntax) public var isTemporal: Bool {
@@ -215,6 +217,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
         case "YearWeek": .yearWeek
         case "YearMonth": .yearMonth
         case "Duration": .duration
+        case "Failure": .failure
         default: nil
         }
     }
@@ -378,6 +381,9 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var key = ""
     @_spi(Syntax) public var keyOffset = 0
     @_spi(Syntax) public var tags: [String]?
+    /// The schema of the details a `:Failure ... with :Details` may have, without `:`, and where it starts; empty for any other type.
+    @_spi(Syntax) public var details = ""
+    @_spi(Syntax) public var detailsOffset = 0
     /// The written maximum of Text and List, or the let that holds it, and where that name starts.
     @_spi(Syntax) public var max: Int64?
     @_spi(Syntax) public var maxName = ""

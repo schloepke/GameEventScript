@@ -43,7 +43,7 @@ internal sealed class GesLazyRecord
     internal GesValueMap Map => _map ?? Materialize();
 
     // The nesting word of the Record: one level above its deepest Nested field, with the handle bit when a Handle or Nested
-    // field holds a handle. Reads exactly the fields the shape reads at creation.
+    // field holds a handle and the failure bit when a Nested field holds a failure. Reads exactly the fields the shape reads at creation.
     internal long Word()
     {
         long deepest = 0;
@@ -57,8 +57,9 @@ internal sealed class GesLazyRecord
                 var value = ReadField(index);
                 switch (value.Kind)
                 {
-                    case List or GesBytecodeTypeKind.Map or Custom or GesBytecodeTypeKind.Message:
-                        var word = value.IntegerValue;
+                    case List or GesBytecodeTypeKind.Map or Custom or GesBytecodeTypeKind.Message or Nothing:
+                        if (value.IsPlainNothing) break;
+                        var word = value.Kind == Nothing ? value.FailureWord : value.IntegerValue;
                         marks |= word;
                         word &= ~GesValue.ContainerMarks;
                         if (word > deepest) deepest = word;
@@ -88,7 +89,7 @@ internal sealed class GesLazyRecord
         var value = Source.Field(index);
         if (kind == GesRecordFieldKind.Nested) Adopt(value, 0);
         // An absent field keeps a marker, so the source is asked once.
-        cells[index] = value.Kind == Nothing ? Absent : value;
+        cells[index] = value.IsPlainNothing ? Absent : value;
         return value;
     }
 
@@ -111,6 +112,9 @@ internal sealed class GesLazyRecord
                 return;
             case GesCustomObject record:
                 foreach (var field in record.Map.ValueList) Adopt(field, depth + 1);
+                return;
+            case GesFailure failure:
+                Adopt(failure.Details, depth + 1);
                 return;
             case GesValue[] items:
                 foreach (var item in items) Adopt(item, depth + 1);
@@ -213,10 +217,10 @@ internal sealed class GesLazyRecord
         for (var position = 0; position < order.Length; position++)
         {
             var value = ReadField(order[position]);
-            if (value.Kind == Nothing) continue;
+            if (value.IsPlainNothing) continue;
             if (present == count) throw Inconsistent();
-            if (shape.Kinds[order[position]] is GesRecordFieldKind.Plain or GesRecordFieldKind.Cached && value.Kind is List or GesBytecodeTypeKind.Map or Custom or GesBytecodeTypeKind.Message or GesBytecodeTypeKind.Handle)
-                throw new InvalidOperationException($"The record source of :{shape.TypeName} gives a {value.Kind} for the {shape.FieldKinds[order[position]]} field '{shape.Names[order[position]]}'.");
+            if (shape.Kinds[order[position]] is GesRecordFieldKind.Plain or GesRecordFieldKind.Cached && value.Kind is List or GesBytecodeTypeKind.Map or Custom or GesBytecodeTypeKind.Message or GesBytecodeTypeKind.Handle or Nothing)
+                throw new InvalidOperationException($"The record source of :{shape.TypeName} gives a {(value.Kind == Nothing ? "Failure" : value.Kind.ToString())} for the {shape.FieldKinds[order[position]]} field '{shape.Names[order[position]]}'.");
             if (keys != shape.CanonicalNames) keys[present] = shape.CanonicalNames[position];
             values[present++] = value;
         }

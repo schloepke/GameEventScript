@@ -233,6 +233,8 @@ enum GesModelKind {
     case typeValue, handler, handlerSet, dependent
     // A date and time value (specs/Schemas.md#date-and-time), whose type is in temporal.
     case temporal
+    // A failure (specs/Schemas.md#failures), whose alternatives are its tag and, where the type names them, its details.
+    case failure
 }
 
 final class GesModelValue {
@@ -456,6 +458,7 @@ enum GesModelLayoutBuilder {
         case .flags: return false
         case .tag: return value.tags.isEmpty || !value.tagSet.isEmpty
         case .list: return value.element.map { shared($0.value) } ?? true
+        case .failure: return shared(value.alternatives[0].value)
         default: return true
         }
     }
@@ -646,6 +649,7 @@ enum GesModelLayoutBuilder {
         case .handleMap: layout.handles.first { $0.name == value.handle }?.shared != false && isShared(layout, value.element!.value)
         case .tag: value.tagSet.isEmpty || layout.sharedTagSets.contains(value.tagSet)
         case .list: isShared(layout, value.element!.value)
+        case .failure: value.alternatives.allSatisfy { isShared(layout, $0.value) }
         case .union: (value.union.isEmpty || layout.sharedUnions.contains(value.union)) && value.alternatives.allSatisfy { isShared(layout, $0.value) }
         default: true
         }
@@ -840,6 +844,25 @@ enum GesModelLayoutBuilder {
             value.open = type.schema!.isOpen
         case .nothing:
             value.kind = .nothing
+        case .failure:
+            value.kind = .failure
+            let tag = GesModelField()
+            tag.name = "tag"
+            tag.path = path + ".tag"
+            tag.value.kind = .tag
+            tag.value.tags = type.tags
+            value.alternatives.append(tag)
+            if let schema = type.schema {
+                let details = GesModelField()
+                details.name = "details"
+                details.path = path + ".details"
+                details.optional = true
+                details.value.kind = .schema
+                details.value.schema = schema.name
+                details.value.packed = schema.packedWidth > 0
+                details.value.open = schema.isOpen
+                value.alternatives.append(details)
+            }
         case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
             value.kind = .temporal
             value.temporal = type.kind
@@ -1095,6 +1118,10 @@ enum GesModelLayoutJson {
             json.beginArray("alternatives")
             for alternative in value.alternatives { field(&json, alternative, member: false) }
             json.endArray()
+        case .failure:
+            json.beginArray("fields")
+            for part in value.alternatives { field(&json, part, member: true) }
+            json.endArray()
         case .handle:
             json.string("name", value.handle)
             json.boolean("versioned", value.versioned)
@@ -1144,6 +1171,7 @@ enum GesModelLayoutJson {
         case .dependent: "dependent"
         case .nothing: "nothing"
         case .temporal: "temporal"
+        case .failure: "failure"
         }
     }
 }

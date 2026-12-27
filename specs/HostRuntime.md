@@ -541,8 +541,10 @@ Network routes `owns` declare which side holds the objects of a type; the owner 
 its stores and the other side resolves from a cache that a session fills, as [Network stores](Network.md#stores)
 specifies.
 
-A state holds no [failure](Language.md#failures): one anywhere in the answer of a resolver, source or model, in a loaded document or in a record
-default becomes a plain `nothing` before the state is checked, so content hashes, change bases and deltas never see one. *Since: Unreleased.*
+A state holds a [failure](Language.md#failures) only where its schema has a [`:Failure` alternative](Schemas.md#failures). Elsewhere one in the
+answer of a resolver, source or model or in a loaded document becomes a plain `nothing` before the state is checked. Scripts compare
+failures as `nothing`, but a state is data: its content hash, its change bases, its deltas, the revisions and the notices of a store
+tell two failures with different tags or details apart, and a failure from `nothing`. *Since: Unreleased.*
 
 ### Model answers
 
@@ -883,6 +885,7 @@ hold, not what a runtime allocates. An entry counts 8, its key and its fields:
 | Value | Bytes |
 | --- | --- |
 | `nothing` | 0 |
+| [failure](Language.md#failures) | 4 plus its details (*Since: Unreleased*) |
 | Boolean | 1 |
 | Number, Quantity, Percentage | 8 |
 | Tag | 4 |
@@ -926,7 +929,7 @@ The [observer](PublicApi.md#nativemessagehandler-and-runtimeobserver) receives `
 the change of the host's bytes, negative when the block freed bytes, after the writes,
 or `TransactionRejected(id, reason)` with the first reason (`GesTransactionReason`).
 
-No write is dropped: an arithmetic result that is not a number rejects the block with
+No write is dropped: an arithmetic result that is not a number, or a failure that its field does not take, rejects the block with
 `FailedValue` ([Failures in a transaction](Language.md#failures-in-a-transaction)).
 
 `WithStorageLimit(bytes)` on the builder sets the limit of the hosts it builds, and the
@@ -1484,7 +1487,7 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#conflict` | every operation whose base conflicts, parked ones included, none that merged away; a conflict replaces the issue of a failed replay |
 | `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
 | `#fieldRule` of the record rules | of the operations on the entry whose staged state breaks its type's rules, the one whose [path](#change-paths) shares the most leading names and indices with the first place that breaks them; the first of several equal ones, the nearest operation of [issues at places](#issues-at-places) |
-| `#failedValue` | the first operation whose operand, base entry or index holds a [failure](Language.md#failures-in-a-transaction), with the failure's tag as detail, or whose arithmetic has no number as its result, with `#invalidMath` (*Since: Unreleased*) |
+| `#failedValue` | the first operation whose operand holds a [failure](Language.md#failures-in-a-transaction) that its place does not take, or whose base entry or index is one, with the failure's tag as detail, or whose arithmetic has no number as its result, with `#invalidMath` (*Since: Unreleased*) |
 | `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
 A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and the

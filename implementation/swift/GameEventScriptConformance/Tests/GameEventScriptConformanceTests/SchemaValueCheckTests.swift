@@ -137,6 +137,30 @@ final class SchemaValueCheckTests: XCTestCase {
         schema :Holder as { one: :Grown, two: :Grown2 default [c: false], many: :List(:Grown2 | :Leaf) max 3 default [] }
         """
 
+    // Places that take a failure, by themselves, beside a nothing, with details and inside of them, and places that take none.
+    private static let failureSchemas = """
+        schema :Why as { cell: :Number integer between -5 and 5 default 1, note: :Text max 6 optional, deeper: :Number | :Failure(#one) optional, twice: :Number computed by cell * 2 }
+        schema :Taking as {
+          one: :Number | :Failure(#one, #two)
+          two: :Number | :Nothing | :Failure(#one) with :Why
+          any: :Text max 8 | :Failure with :Why optional
+          why: :Why | :Failure(#one, #averylongtagname) with :Why optional
+          list: :List(:Number | :Failure(#one) with :Why) max 3 optional
+          entries: :Map(@Plan0 → :Why | :Failure(#two)) max 2 optional
+        }
+        schema :Refusing as {
+          number: :Number optional
+          nothing: :Number | :Nothing
+          default: :Text max 8 default 'x'
+          union: :Why | :Text max 8 | :Nothing
+          single: :Why default [cell: 2]
+          list: :List(:Number | :Nothing) max 3 optional
+          free: :Map | :Taking optional
+          entries: :Map(@Plan0 → :Why | :Nothing) max 2 optional
+        }
+        schema :Both as { taking: :Taking | :Nothing, refusing: :Refusing optional, all: :List(:Taking | :Refusing | :Failure(#two)) max 3 optional }
+        """
+
     // The walk that checks and normalizes a state at once (GesStatePlan) gives exactly what the full check and normalization
     // after it give, with and without computed fields, and knows a state that does not fit; it leaves few states to them.
     // Mirrors the C# test.
@@ -146,15 +170,19 @@ final class SchemaValueCheckTests: XCTestCase {
         var groups = try files.map { try Self.sources($0).map { GesSchemaSource(name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8)) } }
         // The names of the state types repeat, so the first schema of the own set is Plan0.
         groups.append([GesSchemaSource(name: "plan.gess", text: Self.planSchemas)])
+        groups.append([GesSchemaSource(name: "failure.gess", text: Self.failureSchemas)])
         var random = Seeded(state: 2212)
         var outcomes = [0, 0, 0, 0]
         var failures: [String] = []
         for (number, sources) in groups.enumerated() {
-            let own = number == groups.count - 1
+            let isFailing = number == groups.count - 1
+            let own = number >= groups.count - 2
             let names =
-                own
-                ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds", "Grown", "Holder"]
-                : try GesSchemaSet(sources: sources).schemas.map(\.declaration).filter { $0.kind == .schema && !$0.isAbstract && !$0.isProjection }.map(\.name)
+                isFailing
+                ? ["Why", "Taking", "Refusing", "Both"]
+                : own
+                    ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds", "Grown", "Holder"]
+                    : try GesSchemaSet(sources: sources).schemas.map(\.declaration).filter { $0.kind == .schema && !$0.isAbstract && !$0.isProjection }.map(\.name)
             let handles = names.enumerated().map { "handle @Plan\($0.offset) of :\($0.element) with id :Number integer between 0 and 9" }.joined(separator: "\n")
             let set: GesSchemaSet
             do { set = try GesSchemaSet(sources: sources + [GesSchemaSource(name: "plans.gess", text: handles)]) } catch {
@@ -170,7 +198,7 @@ final class SchemaValueCheckTests: XCTestCase {
                 for _ in 0..<(own ? 6000 : 300) {
                     var record = Self.mutate(&random, Self.record(&random, declaration, depth: 0), declaration)
                     if let earlier, Int.random(in: 0..<3, using: &random) != 0 { record = earlier.stored }
-                    for _ in 0..<Int.random(in: 0..<3, using: &random) { record = Self.wild(&random, record) }
+                    for _ in 0..<Int.random(in: 0..<3, using: &random) { record = Self.wild(&random, record, isFailing) }
                     if record.kind != .record || record.customTypeName != declaration.name { continue }
                     for derive in [false, true] {
                         let expected = Self.full(type, record, derive: derive)
@@ -290,7 +318,12 @@ final class SchemaValueCheckTests: XCTestCase {
             if full(type, store.record(slot), derive: true) == nil { return "\(type.name): the stored \(store.record(slot)) does not fit" }
             _ = store.state(slot)
         }
-        for field in fields.indices { fields[field] = map.get(store.fieldName(field)) ?? .nothing }
+        for field in fields.indices {
+            let value = map.get(store.fieldName(field)) ?? .nothing
+            // No verb writes a failure into a field that takes none.
+            let declared = type.resolved.state!.fields.first { $0.name == store.fieldName(field) }
+            fields[field] = value.isFailure && declared.map { GesSchemaRules.failureType($0.alternatives) == nil } ?? false ? .nothing : value
+        }
         // A row does not tell a field that holds nothing from one that is left out.
         let expected = full(type, store.stateRecord(fields[...]), derive: false)
         let fits = store.normalize(&fields, slot)
@@ -312,21 +345,21 @@ final class SchemaValueCheckTests: XCTestCase {
         return "\(type.name): the fields of \(record) give \(fits ? "\(actual)" : "(fails)"), expected \(expected)"
     }
 
-    // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
+    // Equality in kind, exact number, reason of a failure and key order; geometry values, which equal only themselves, by their shape.
     private static func same(_ left: GesValue, _ right: GesValue) -> Bool {
-        if left.kind != right.kind || left.nestingDepth != right.nestingDepth || left.mayHoldHandle != right.mayHoldHandle { return false }
+        if left.kind != right.kind || left.nestingDepth != right.nestingDepth || left.mayHoldHandle != right.mayHoldHandle || left.holdsFailure != right.holdsFailure { return false }
         switch left.kind {
         case .external: return shapeNumbers(left) == shapeNumbers(right)
         case .list: return left.asList.count == right.asList.count && zip(left.asList, right.asList).allSatisfy(same)
         case .map, .record:
             let (a, b) = (left.asMap!, right.asMap!)
             return left.customTypeName == right.customTypeName && a.length == b.length && (0..<a.length).allSatisfy { a.keyValue(at: $0) == b.keyValue(at: $0) && a.key(at: $0) == b.key(at: $0) && same(a.value(at: $0), b.value(at: $0)) }
-        default: return left == right
+        default: return left.equalsWithReasons(right)
         }
     }
 
     // One part at any depth replaced by a value of any kind, dropped, or by a copy of another part.
-    private static func wild(_ random: inout Seeded, _ value: GesValue) -> GesValue {
+    private static func wild(_ random: inout Seeded, _ value: GesValue, _ isFailing: Bool) -> GesValue {
         if value.externalValue == nil, Int.random(in: 0..<4, using: &random) != 0 {
             if value.kind == .list, !value.asList.isEmpty {
                 var items = value.asList
@@ -334,7 +367,7 @@ final class SchemaValueCheckTests: XCTestCase {
                 switch Int.random(in: 0..<6, using: &random) {
                 case 0: items.remove(at: at)
                 case 1: items.append(items[at])
-                default: items[at] = wild(&random, items[at])
+                default: items[at] = wild(&random, items[at], isFailing)
                 }
                 return .list(items)
             }
@@ -347,13 +380,14 @@ final class SchemaValueCheckTests: XCTestCase {
                     keys.remove(at: at)
                     values.remove(at: at)
                 case 1: values[at] = values[Int.random(in: 0..<values.count, using: &random)]
-                default: values[at] = wild(&random, values[at])
+                default: values[at] = wild(&random, values[at], isFailing)
                 }
                 if let name = value.customTypeName, Int.random(in: 0..<12, using: &random) != 0 { return .record(typeName: name, keys: keys, values: values) }
                 return .map(keys: keys, values: values)
             }
         }
-        switch Int.random(in: 0..<26, using: &random) {
+        if isFailing, value.isFailure, let failure = try? GesValue.failure("one", details: wild(&random, value.failureDetails, true)), !failure.failureDetails.isNothing { return failure }
+        switch Int.random(in: 0..<(isFailing ? 36 : 26), using: &random) {
         case 0: return .nothing
         case 1: return .boolean(true)
         case 2: return .integer(Int64.random(in: -9...9, using: &random), unit: value.unit)
@@ -379,6 +413,14 @@ final class SchemaValueCheckTests: XCTestCase {
         case 22: return .record(typeName: "Twin", keys: [], values: [])
         case 23: return .float(.nan, unit: value.unit)
         case 24: return .percentage(.nan)
+        case 26, 27: return try! .failure("one")
+        case 28: return try! .failure("averylongtagname")
+        case 29: return try! .failure("other")
+        case 30, 31: return try! .failure("one", details: .map(keys: ["cell"], values: [.integer(Int64.random(in: -6...6, using: &random))]))
+        case 32: return try! .failure("two", details: .record(typeName: "Why", keys: ["cell", "deeper"], values: [.integer(2), .failure(Bool.random(using: &random) ? "one" : "two")]))
+        case 33: return .list([.integer(1), try! .failure("one")])
+        case 34: return .map(keys: ["a", "note"], values: [try! .failure("one"), try! .failure("two")])
+        case 35: return .record(typeName: "Why", keys: ["cell", "note"], values: [try! .failure("one"), try! .failure("two")])
         default: return .point(x: 1, y: 0.5, unit: .meter)
         }
     }
@@ -491,6 +533,10 @@ final class SchemaValueCheckTests: XCTestCase {
             return .map(keys: members, values: members.map { _ in .boolean(Bool.random(using: &random)) })
         case .dice:
             return .dice([Int32.random(in: 1...6, using: &random), Int32.random(in: 1...6, using: &random)])
+        case .failure:
+            let details = type.details.map { Bool.random(using: &random) ? .nothing : value(&random, $0[0], depth: depth + 1) } ?? .nothing
+            let reasons = type.tags ?? []
+            return try! .failure(reasons.isEmpty ? "alpha" : reasons[Int.random(in: 0..<reasons.count, using: &random)], details: details)
         default:
             return .nothing
         }

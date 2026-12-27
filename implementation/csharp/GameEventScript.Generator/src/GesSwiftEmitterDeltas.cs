@@ -92,6 +92,7 @@ internal static partial class GesSwiftEmitter
         }
 
         code.Close();
+        if (type.IsFailure) RecordDeltas(code, type, mutating);
         if (type.IsItem) return;
 
         code.Blank();
@@ -648,7 +649,13 @@ internal static partial class GesSwiftEmitter
         code.Line("buffer.copyBytes(from: bytes)");
         code.Line("return try readDelta(from: UnsafeRawBufferPointer(rebasing: buffer[0..<bytes.count]), against: baseline, byteLimit: byteLimit)");
         code.Close();
+        RecordDeltas(code, type, mutating);
+    }
 
+    // The changed fields of a record inside another one, or of the root, whose key its delta names.
+    private static void RecordDeltas(GesSchemaPlanner.Code code, GesPlanType type, string mutating)
+    {
+        var key = type.Fields.Count > 0 && type.Fields[0].Key ? type.Fields[0] : null;
         var count = N(type.Fields.Count);
         var counted = key is null ? count : $"top ? {N(type.Fields.Count - 1)} : {count}";
         code.Blank();

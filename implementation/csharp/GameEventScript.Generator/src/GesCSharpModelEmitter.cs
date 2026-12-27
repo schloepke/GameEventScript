@@ -122,7 +122,7 @@ internal static partial class GesCSharpModelEmitter
         var data = GesModelPlanner.UsesData(layout);
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         var typeValues = GesModelPlanner.UsesTypeValues(layout);
-        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, layout.Types.Exists(type => type.Open), handleMaps, typeValues, GesModelPlanner.ClosedTags(layout), qualifier)));
+        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, layout.Types.Exists(type => type.Open), handleMaps, typeValues, GesModelPlanner.UsesFailures(layout), GesModelPlanner.ClosedTags(layout), qualifier)));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
@@ -813,6 +813,9 @@ internal static partial class GesCSharpModelEmitter
         GesModelKind.HandleMap => $"Dictionary<{Type(value.Key!, qualifier, owner)}, {Type(value.Element!, qualifier, owner)}>",
         GesModelKind.Schema => (value.Model.Space ?? qualifier) + value.Model.Schema,
         GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
+        GesModelKind.Failure => value.HasDetails
+            ? $"GesModelFailure<{Type(value.Alternatives[0], qualifier, owner)}, {Type(value.Alternatives[1], qualifier, owner)}>"
+            : Type(value.Alternatives[0], qualifier, owner),
         _ => Nested(value, qualifier, owner)
     };
 
@@ -823,7 +826,8 @@ internal static partial class GesCSharpModelEmitter
             : owner is null ? value.Nested : qualifier + owner + "." + value.Nested;
 
     private static bool IsReference(GesModelPlanValue value) => value.Kind is GesModelKind.Text or GesModelKind.Bytes or GesModelKind.TypeValue or GesModelKind.Handler or GesModelKind.List or GesModelKind.Dice or GesModelKind.Union or GesModelKind.Poly or GesModelKind.HandleMap
-        || (value.Kind == GesModelKind.Schema && !value.Model.Packed) || (value.Kind == GesModelKind.Tag && !value.ClosedTag);
+        || (value.Kind == GesModelKind.Schema && !value.Model.Packed) || (value.Kind == GesModelKind.Tag && !value.ClosedTag)
+        || (value.Kind == GesModelKind.Failure && !value.HasDetails && IsReference(value.Alternatives[0]));
 
     // A literal default as a native constant; a record calls the constructor of its model.
     private static string Native(GesModelLayout layout, GesModelPlanValue value, GesLayoutDefault fallback, string? qualifier = null, string? owner = null) => fallback.Kind switch
@@ -942,6 +946,7 @@ internal static partial class GesCSharpModelEmitter
         if (value.Nullable) return "null";
         return value.Kind switch
         {
+            GesModelKind.Failure => value.HasDetails ? $"new {Plain(value)}({Zero(value.Alternatives[0])})" : Zero(value.Alternatives[0]),
             GesModelKind.Boolean => "false",
             GesModelKind.Number => value.Model.Integer ? "0L" : "0d",
             GesModelKind.Tag when value.ClosedTag => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
@@ -1004,6 +1009,7 @@ internal static partial class GesCSharpModelEmitter
             GesCSharpEmitter.FlagsDeclaration(code, value.Nested, value.Model.Tags, access);
         }
         else if (value.Kind == GesModelKind.Union) Union(code, value, support, qualifier, union, access, top);
+        else if (value.Kind == GesModelKind.Failure) Declarations(code, value.Alternatives[0], support, qualifier, union, access);
         else if (value.Element is not null) Declarations(code, value.Element, support, qualifier, union, access);
     }
 
@@ -1059,6 +1065,19 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"/// <summary>The alternative <c>:{alternative.Label}</c>.</summary>");
             code.Line($"public sealed class {alternative.Label} : {value.Nested}");
             code.Open("{");
+            if (alternative.HasDetails)
+            {
+                var (tag, details) = (Type(alternative.Alternatives[0], qualifier), Type(alternative.Alternatives[1], qualifier));
+                code.Line("/// <summary>Creates the alternative from a reason.</summary>");
+                code.Line("/// <param name=\"tag\">The reason.</param>");
+                code.Line("/// <param name=\"details\">What the failure says about it, or null.</param>");
+                code.Line($"public {alternative.Label}({tag} tag, {details} details = null)");
+                code.Open("{");
+                code.Line($"Value = new {type}(tag, details);");
+                code.Close();
+                code.Blank();
+            }
+
             code.Line("/// <summary>Creates the alternative.</summary>");
             code.Line("/// <param name=\"value\">Its value.</param>");
             code.Line($"public {alternative.Label}({type} value)");
@@ -1084,7 +1103,7 @@ internal static partial class GesCSharpModelEmitter
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
     // the conversions that the script bindings and the plain values share.
-    private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool open, bool handleMaps, bool typeValues,
+    private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool open, bool handleMaps, bool typeValues, bool failures,
         List<(string Owner, GesModelPlanValue Value)> closedTags, string qualifier)
     {
         code.Line($"/// <summary>Value equality of lists and numbers{(conversions ? " and GES value conversions" : "")} for the models of this file.</summary>");
@@ -1134,6 +1153,7 @@ internal static partial class GesCSharpModelEmitter
         code.Close();
         code.Close();
         if (conversions) Helpers(code);
+        if (conversions && failures) FailureHelpers(code);
         if (conversions && data)
         {
             code.Blank();
@@ -1251,7 +1271,8 @@ internal static partial class GesCSharpModelEmitter
 
     private static bool IsValueType(GesModelPlanValue value)
         => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags or GesModelKind.Temporal
-        || IsData(value) || value.ClosedTag || (value.Kind == GesModelKind.Schema && value.Model.Packed);
+        || IsData(value) || value.ClosedTag || (value.Kind == GesModelKind.Schema && value.Model.Packed)
+        || (value.Kind == GesModelKind.Failure && (value.HasDetails || IsValueType(value.Alternatives[0])));
 
     // Free data: a Map or an untyped List of GES values, held by the struct GesDataMap or GesDataList.
     private static bool IsData(GesModelPlanValue value) => value.Kind is GesModelKind.Map or GesModelKind.Values;
@@ -1290,6 +1311,9 @@ internal static partial class GesCSharpModelEmitter
             // The values class gives a nested record as its eager Record, not as a lazy one.
             GesModelKind.Schema when plain && stored is not null => $"Value({expression}, {stored})",
             GesModelKind.Schema => plain ? $"{expression}.ToGesValue()" : $"{expression}.ToExternalValue()",
+            GesModelKind.Failure when value.HasDetails => $"{support}.Failure({Encode(value.Alternatives[0], owner, expression + ".Tag", qualifier, support)}, "
+                + $"{Encode(value.Alternatives[1], owner, expression + ".Details", qualifier, support, depth, plain: plain, pattern: pattern, stored: stored)})",
+            GesModelKind.Failure => $"{support}.Failure({Encode(value.Alternatives[0], owner, expression, qualifier, support)})",
             _ when plain && stored is not null && value.HoldsSchema => $"Value({expression}, {stored})",
             _ => $"Value({expression})"
         };
@@ -1301,7 +1325,7 @@ internal static partial class GesCSharpModelEmitter
         if (nullable && value.Nullable)
         {
             var inner = $"(in GesValue x{Depth(depth)}, out {Plain(value, qualifier, owner)} y{Depth(depth)}) => {Decode(value, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1, false)}";
-            return $"{support}.{(IsValueType(value) ? "OptionalValue" : "OptionalObject")}({expression}, {inner}, {target})";
+            return $"{support}.{(IsValueType(value) ? "OptionalValue" : "OptionalObject")}{(value.TakesFailure ? "OrFailure" : "")}({expression}, {inner}, {target})";
         }
 
         return value.Kind switch
@@ -1336,6 +1360,8 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Poly => $"{support}.Poly({expression}, {UnitName(value.Model.Unit)}, {target})",
             GesModelKind.Disc => $"{support}.Disc({expression}, {UnitName(value.Model.Unit)}, {target})",
             GesModelKind.Schema => $"Decode{value.Model.Schema}({expression}, {target})",
+            GesModelKind.Failure => $"{support}.Failure({expression}, {string.Join(", ", value.Alternatives.ConvertAll(part => $"(in GesValue x{Depth(depth)}, out {Type(part, qualifier, owner)} y{Depth(depth)}) => "
+                + Decode(part, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1)))}, {target})",
             GesModelKind.Temporal => $"{support}.Read({(expression.Contains(' ') ? "(" + expression + ")" : expression)}.As{value.Model.Temporal}(), {target})",
             _ => $"Decode{GesModelPlanner.ConversionName(owner, value)}({expression}, {target})"
         };
@@ -1381,6 +1407,9 @@ internal static partial class GesCSharpModelEmitter
         _ => $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.Float)"
     };
 
+    // The test for a value that is absent: a plain nothing, since a failure says why there is none (specs/Schemas.md#failures).
+    private static string Absent(string value, bool failures) => value + (failures ? " is { IsNothing: true, IsFailure: false }" : ".IsNothing");
+
     private static void Conversions(GesModelPlanValue value, List<GesModelPlanValue> found)
     {
         if (value.Kind is GesModelKind.Union or GesModelKind.Flags || value.ClosedTag) found.Add(value);
@@ -1398,6 +1427,7 @@ internal static partial class GesCSharpModelEmitter
         var first = true;
         var emitted = new HashSet<string>(System.StringComparer.Ordinal);
         var lazy = GesModelPlanner.LazyRecords(layout);
+        var failures = GesModelPlanner.UsesFailures(layout);
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
@@ -1615,13 +1645,13 @@ internal static partial class GesCSharpModelEmitter
             code.Open("{");
             code.Line("var absent = 0;");
             code.Line("foreach (var index in absentable)");
-            code.Line("    if (values[index].IsNothing) absent++;");
+            code.Line($"    if ({Absent("values[index]", failures)}) absent++;");
             code.Line("if (absent == 0) return GesValue.GesRecord(name, names, values);");
             code.Line("var keys = new string[values.Length - absent];");
             code.Line("var kept = new GesValue[keys.Length];");
             code.Line("for (int index = 0, target = 0, next = 0; index < values.Length; index++)");
             code.Open("{");
-            code.Line("if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;");
+            code.Line($"if (next < absentable.Length && absentable[next] == index && {Absent("values[absentable[next++]]", failures)}) continue;");
             code.Line("keys[target] = names[index];");
             code.Line("kept[target++] = values[index];");
             code.Close();
@@ -1652,7 +1682,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line("private static string Path(string path, string field) => path.Length == 0 ? field : path + \".\" + field;");
         code.Blank();
         code.Line("// A value that does not convert: nothing where a value is required, or a value of another type.");
-        code.Line("private static GesWireException Failure(in GesValue value, string path) => new GesWireException(value.IsNothing ? GesWireException.NothingValue : GesWireException.TypeMismatch, path);");
+        code.Line($"private static GesWireException Failure(in GesValue value, string path) => new GesWireException({Absent("value", failures)} ? GesWireException.NothingValue : GesWireException.TypeMismatch, path);");
         code.Blank();
         code.Line("private static GesValue Required(GesValueMap fields, string name, string path) => fields.Get(name) ?? throw new GesWireException(GesWireException.MissingField, Path(path, name));");
         code.Blank();
@@ -1989,6 +2019,40 @@ internal static partial class GesCSharpModelEmitter
         code.Line("result = null!;");
         code.Line("return false;");
         code.Close();
+    }
+
+    // The conversions of a failure from its tag and its details, and of an optional value that may be one: only a plain nothing
+    // is an absent value there.
+    private static void FailureHelpers(GesSchemaPlanner.Code code)
+    {
+        code.Blank();
+        code.Line("internal static GesValue Failure(GesValue tag, GesValue details = default) => tag.IsNothing ? tag : GesValue.Failure(tag.AsText(), details);");
+        code.Blank();
+        code.Line("internal static bool Failure<TTag>(in GesValue value, Decoder<TTag> tag, out TTag result)");
+        code.Open("{");
+        code.Line("result = default!;");
+        code.Line("return value.FailureTag is { } reason && value.FailureDetails.IsNothing && tag(GesValue.GesTag(reason), out result);");
+        code.Close();
+        code.Blank();
+        code.Line("internal static bool Failure<TTag, TDetails>(in GesValue value, Decoder<TTag> tag, Decoder<TDetails> details, out GesModelFailure<TTag, TDetails> result)");
+        code.Open("{");
+        code.Line("result = default;");
+        code.Line("if (value.FailureTag is not { } reason || !tag(GesValue.GesTag(reason), out var name) || !details(value.FailureDetails, out var described)) return false;");
+        code.Line("result = new GesModelFailure<TTag, TDetails>(name, described);");
+        code.Line("return true;");
+        code.Close();
+        foreach (var (name, constraint) in new[] { ("OptionalValue", "struct"), ("OptionalObject", "class") })
+        {
+            code.Blank();
+            code.Line($"internal static bool {name}OrFailure<T>(in GesValue value, Decoder<T> decode, out T? result) where T : {constraint}");
+            code.Open("{");
+            code.Line("result = null;");
+            code.Line($"if ({Absent("value", true)}) return true;");
+            code.Line("if (!decode(value, out var decoded)) return false;");
+            code.Line("result = decoded;");
+            code.Line("return true;");
+            code.Close();
+        }
     }
 
     private static void Helpers(GesSchemaPlanner.Code code)

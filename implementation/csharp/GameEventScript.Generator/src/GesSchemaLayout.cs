@@ -423,7 +423,10 @@ internal enum GesLayoutKind
     HandleMap,
 
     // A date and time value (specs/Schemas.md#date-and-time): a scalar count with its range, or the parts of a Duration in Corners.
-    Temporal
+    Temporal,
+
+    // A failure (specs/Schemas.md#failures): the tags of its closed set, or with details its tag and the optional details in Corners.
+    Failure
 }
 
 internal sealed class GesLayoutEncoding
@@ -482,7 +485,8 @@ internal sealed class GesLayoutEncoding
     internal int Depth;
 
     // Point and Vector axes, the corners lower and upper of a Box or the centre and the radius of a Disc, union alternatives
-    // and schema references. A Disc whose block leaves out the radius has the centre alone.
+    // and schema references. A Disc whose block leaves out the radius has the centre alone. A failure with details has
+    // its tag and them.
     internal List<GesLayoutField> Axes = [];
     internal List<GesLayoutField> Corners = [];
     internal List<GesLayoutField> Alternatives = [];
@@ -829,6 +833,8 @@ internal static class GesSchemaLayoutBuilder
         foreach (var name in encoding.Depends) depends.Add(name);
         if (encoding.Element is { } element) Collect(element, depends);
         foreach (var axis in encoding.Axes) Collect(axis, depends);
+        if (encoding.Kind == GesLayoutKind.Failure)
+            foreach (var part in encoding.Corners) Collect(part, depends);
         foreach (var alternative in encoding.Alternatives) Collect(alternative, depends);
     }
 
@@ -1003,18 +1009,40 @@ internal static class GesSchemaLayoutBuilder
                 encoding.Width = node.Width;
                 break;
             case GesSchemaTypeKind.Reference:
-                encoding.Kind = GesLayoutKind.Schema;
-                encoding.Schema = node.SchemaName;
-                var depends = new SortedSet<string>(GesText.ScalarComparer);
-                foreach (var parameter in type.Schema!.Parameters) depends.Add(parameter.Name);
-                encoding.Depends.AddRange(depends);
                 index = node.Next;
+                return Reference(in node, type.Schema!);
+            case GesSchemaTypeKind.Failure:
+                // The tag of the closed set, or a record of it and the details of the schema that `with` names.
+                encoding.Kind = GesLayoutKind.Failure;
+                index = node.Next;
+                if (type.Schema is null)
+                {
+                    encoding.Tags.AddRange(node.Tags!);
+                    encoding.Width = node.Width;
+                    return encoding;
+                }
+
+                ref readonly var tag = ref nodes[start + 1];
+                var reason = new GesLayoutEncoding { Kind = GesLayoutKind.Tag, Width = tag.Width };
+                reason.Tags.AddRange(tag.Tags!);
+                encoding.Corners.Add(new GesLayoutField { Name = tag.Name, Path = tag.Path, Encoding = reason });
+                ref readonly var details = ref nodes[start + 2];
+                encoding.Corners.Add(new GesLayoutField { Name = details.Name, Path = details.Path, Optional = true, Encoding = Reference(in details, type.Schema) });
                 return encoding;
             default:
                 throw new InvalidOperationException($"A {type.Kind} has no encoding.");
         }
 
         index++;
+        return encoding;
+    }
+
+    private static GesLayoutEncoding Reference(in GesSchemaNode node, GesSchema schema)
+    {
+        var encoding = new GesLayoutEncoding { Kind = GesLayoutKind.Schema, Schema = node.SchemaName };
+        var depends = new SortedSet<string>(GesText.ScalarComparer);
+        foreach (var parameter in schema.Parameters) depends.Add(parameter.Name);
+        encoding.Depends.AddRange(depends);
         return encoding;
     }
 

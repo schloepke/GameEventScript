@@ -62,6 +62,29 @@ extension GesValue {
     /// The details of a failure, a Map or a Record; Nothing for a failure without details and every other value.
     public var failureDetails: GesValue { failurePayload?.details ?? .nothing }
 
+    // Whether the value is a Nothing without a reason.
+    var isPlainNothing: Bool { kind == .nothing && !isFailure }
+
+    // Whether a verb that writes the value clears its place: a nothing, but no failure, which the place has taken before.
+    var clears: Bool { isNothing && !isFailure }
+
+    // Whether equal values also hold the same failures at the same places. Equality leaves the reason of a nothing out
+    // (specs/Language.md#failures), but a state that changes one changes (specs/HostRuntime.md#storage).
+    func equalsWithReasons(_ other: GesValue) -> Bool { self == other && hasReasons(of: other) }
+
+    private func hasReasons(of other: GesValue) -> Bool {
+        if !holdsFailure { return !other.holdsFailure }
+        if !other.holdsFailure { return false }
+        switch kind {
+        case .nothing: return failureTagName == other.failureTagName && failureDetails.equalsWithReasons(other.failureDetails)
+        case .list: return Self.haveReasons(listValue!, of: other.listValue!)
+        case .message: return Self.haveReasons(messageValue!.arguments.values, of: other.messageValue!.arguments.values)
+        default: return Self.haveReasons(asMap!.valueStorage, of: other.asMap!.valueStorage)
+        }
+    }
+
+    private static func haveReasons(_ items: some Sequence<GesValue>, of others: some Sequence<GesValue>) -> Bool { zip(items, others).allSatisfy { $0.hasReasons(of: $1) } }
+
     // Whether the value may be a failure's details: a Map or a Record, but no external value.
     var isFailureDetails: Bool { kind == .map || kind == .record }
 

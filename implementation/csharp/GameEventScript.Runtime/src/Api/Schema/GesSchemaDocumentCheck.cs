@@ -304,6 +304,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
     private void Union(GesResolvedField field, GesDocumentNode value)
     {
+        if (TakesFailure(field.Alternatives, value)) return;
         value = Resolved(value);
         if (field.Marker == GesSchemaFieldMarker.Optional && value.Kind == GesDocumentNodeKind.Nothing) return;
         // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
@@ -314,6 +315,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // The first alternative that holds decides; a single type reports its own error.
     private void Union(GesResolvedType[] alternatives, GesDocumentNode value)
     {
+        if (TakesFailure(alternatives, value)) return;
         value = Resolved(value);
         if (alternatives.Length == 1)
         {
@@ -415,6 +417,25 @@ internal sealed partial class GesSchemaDocumentCheck
         // A bare name or block no alternative reads keeps the error plain reading reports.
         if (value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) throw Pending(value);
         throw Fail(FieldType, value.Start);
+    }
+
+    // Whether a value is a failure that the alternatives take, whose tag and details it then checks; without a `:Failure`
+    // alternative one is read as a nothing (specs/Schemas.md#failures).
+    private bool TakesFailure(GesResolvedType[] alternatives, GesDocumentNode value)
+    {
+        if (!IsForm(value, "failure") || GesSchemaRules.FailureType(alternatives) is not { } type) return false;
+        var positions = GesLiteralForms.Positions("failure", value.Labels);
+        Require(value, positions is not null);
+        var given = value.Children[Array.IndexOf(positions!, 0)];
+        // `:Failure(...)` in place of the tag stays that failure.
+        if (TakesFailure(alternatives, given)) return true;
+        var tag = Resolved(given);
+        Require(tag, tag.Kind == GesDocumentNodeKind.Tag);
+        Rule(GesSchemaRules.Failure(type, tag.Name, false), tag.Start);
+        if (Array.IndexOf(positions!, 1) is not (>= 0 and var second) || Resolved(value.Children[second]) is not { Kind: not GesDocumentNodeKind.Nothing } details) return true;
+        Rule(GesSchemaRules.Failure(type, tag.Name, true), details.Start);
+        Under("details", () => Type(type.Details![0], details));
+        return true;
     }
 
     // Gives a bare name its value.
@@ -593,6 +614,8 @@ internal sealed partial class GesSchemaDocumentCheck
                 TypeValue(type, value, value.Name);
                 break;
             case GesSchemaTypeKind.HandlerSet: Require(value, value.Kind == GesDocumentNodeKind.HandlerSet || IsForm(value, "handlerSet")); break;
+            // Only a failure, which its union has checked before, is one.
+            case GesSchemaTypeKind.Failure: Require(value, false); break;
             default: Require(value, value.Kind == GesDocumentNodeKind.Nothing); break;
         }
     }

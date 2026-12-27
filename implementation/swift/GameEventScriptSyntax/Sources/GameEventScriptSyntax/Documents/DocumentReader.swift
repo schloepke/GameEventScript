@@ -963,11 +963,13 @@
         var labels: [String] = []
         var known = LabelSet()
         var args: [GesDocumentNode] = []
+        var offsets: [Int] = []
         if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
         if !consume(41) {
             while position < bytes.count {
                 if !item() { return nil }
                 guard let label = argumentLabel(labels, &known, open: head.open) else { return nil }
+                offsets.append(position)
                 let argument: GesDocumentNode
                 if let kind = seriesKind(head.type, first: label == "kind" || (label == "_" && args.isEmpty)) {
                     argument = kind
@@ -984,7 +986,7 @@
             if position == 0 || bytes[position - 1] != 41 { return nil }
         }
         if GesLiteralForms.positions(head.type, labels) == nil { return fail(Code.invalidLiteral, formStart) }
-        return .form(type: head.type, labels: labels, arguments: args, offset: formStart)
+        return .form(type: head.type, labels: labels, arguments: args, offset: formStart, offsets: offsets)
     }
 
     // An optional `label:` before a constructor or Message argument: "_" when unlabeled, nil after a failure.

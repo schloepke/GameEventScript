@@ -429,7 +429,7 @@ internal static partial class GesCSharpModelEmitter
             else
             {
                 code.Line($"Value{at} = {LazyEncode(field.Value, type.Name, "record." + field.Base, qualifier, support, "value" + at + "_", lazy, layout)};");
-                present.Add($"(Value{at}.IsNothing ? 0 : 1)");
+                present.Add($"({Absent("Value" + at, field.Value.TakesFailure)} ? 0 : 1)");
             }
         }
 
@@ -449,7 +449,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.");
             var complete = new List<string>();
             foreach (var index in GesModelPlanner.NothingEntries(type, fields))
-                complete.Add(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar ? $"Field{Depth(index)}.HasValue" : $"!Value{Depth(index)}.IsNothing");
+                complete.Add(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar ? $"Field{Depth(index)}.HasValue" : fields[index].Value.TakesFailure ? $"!({Absent("Value" + Depth(index), true)})" : $"!Value{Depth(index)}.IsNothing");
             for (var index = 0; index < type.Computed.Length; index++) complete.Add($"!Computed{Depth(index)}.IsNothing");
             code.Line($"internal bool Complete => {string.Join(" && ", complete)};");
             code.Blank();

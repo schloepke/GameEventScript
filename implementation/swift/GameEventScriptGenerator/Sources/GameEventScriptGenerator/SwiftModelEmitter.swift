@@ -123,7 +123,9 @@ enum GesSwiftModelEmitter {
             document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeSwift(&code, setName, access, layout.sources, builtin: layout.isBuiltin, [], networks: false) })
         }
         let handleMaps = GesModelPlanner.usesHandleMaps(layout)
-        if options.bindings || valued { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, open: layout.types.contains(where: \.open), handleMaps, GesModelPlanner.closedTags(layout)) }) }
+        if options.bindings || valued {
+            document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, open: layout.types.contains(where: \.open), handleMaps, failures: GesModelPlanner.usesFailures(layout), GesModelPlanner.closedTags(layout)) })
+        }
         if layout.types.contains(where: { !$0.derived.isEmpty }) {
             let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
             let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
@@ -786,6 +788,7 @@ enum GesSwiftModelEmitter {
         case .handle: (value.model.space ?? "") + GesModelPlanner.handleName(value.model.handle)
         case .handleMap: "[\(plain(value.key!)): \(type(value.element!))]"
         case .temporal: GesTemporalPlan.typeName(value.model.temporal)
+        case .failure: value.hasDetails ? "GesModelFailure<\(type(value.alternatives[0])), \(plain(value.alternatives[1]))>" : type(value.alternatives[0])
         }
     }
 
@@ -858,6 +861,8 @@ enum GesSwiftModelEmitter {
             if !top {
                 for alternative in value.alternatives { try declarations(&code, alternative, access, union: union) }
             }
+        } else if value.kind == .failure {
+            try declarations(&code, value.alternatives[0], access, union: union)
         } else if let element = value.element {
             try declarations(&code, element, access, union: union)
         }
@@ -905,12 +910,16 @@ enum GesSwiftModelEmitter {
         case .handle: return "\(expression).toValue(versioned: \(value.model.versioned ? "true" : "false"))"
         case .handleMap: return "\(support).handleMap(\(expression), { $0.toValue(versioned: false) }, { \(encode(value.element!, owner, "$0", helper, support, plain: plain, stored: stored)) })"
         case .temporal: return ".\(GesTemporalPlan.camel(value.model.temporal))(\(expression))"
+        case .failure where value.hasDetails:
+            let details = encode(value.alternatives[1], owner, expression + ".details", helper, support, plain: plain, stored: stored)
+            return "\(support).failure(\(encode(value.alternatives[0], owner, expression + ".tag", helper, support)), \(details))"
+        case .failure: return "\(support).failure(\(encode(value.alternatives[0], owner, expression, helper, support)))"
         }
     }
 
     // Converts a GES value to a native value, or nil when it does not convert.
     private static func decode(_ value: GesModelPlanValue, _ owner: String, _ expression: String, _ helper: String, _ support: String, nullable: Bool = true, plain: Bool = false) -> String {
-        if nullable && value.nullable { return "\(support).optional(\(expression), { \(decode(value, owner, "$0", helper, support, nullable: false, plain: plain)) })" }
+        if nullable && value.nullable { return "\(support).optional\(value.takesFailure ? "OrFailure" : "")(\(expression), { \(decode(value, owner, "$0", helper, support, nullable: false, plain: plain)) })" }
         switch value.kind {
         case .boolean: return "\(support).boolean(\(expression))"
         case .number where value.model.type == "Percentage": return "\(support).percentage(\(expression))"
@@ -940,6 +949,9 @@ enum GesSwiftModelEmitter {
         case .handleMap:
             return "\(support).handleMap(\(expression), { \(decode(value.key!, owner, "$0", helper, support, plain: plain)) }, { \(decode(value.element!, owner, "$0", helper, support, plain: plain)) })"
         case .temporal: return "(\(expression)).\(GesTemporalPlan.camel(value.model.temporal))Value"
+        case .failure:
+            let parts = value.alternatives.map { "{ \(decode($0, owner, "$0", helper, support, plain: plain)) }" }
+            return "\(support).failure(\(expression), \(parts.joined(separator: ", ")))"
         }
     }
 
@@ -978,6 +990,9 @@ enum GesSwiftModelEmitter {
         return declared.unit == "none"
             ? "try! .init(name: \(literal(name)), kind: .\(kindName))" : "try! .init(name: \(literal(name)), kind: .\(kindName), unit: \(unit(declared.unit)))"
     }
+
+    // The test for a value that is absent: a plain nothing, since a failure says why there is none (specs/Schemas.md#failures).
+    static func absent(_ value: String, _ failures: Bool) -> String { value + ".isNothing" + (failures ? " && !\(value).isFailure" : "") }
 
     // The unions of a type, including those in lists and alternatives, for their conversion functions.
     private static func unions(_ value: GesModelPlanValue, _ found: inout [GesModelPlanValue]) {
@@ -1218,6 +1233,7 @@ enum GesSwiftModelEmitter {
         code.open("enum \(name) {")
         var emitted: Set<String> = []
         let lazy = GesModelPlanner.lazyRecords(layout)
+        let failures = GesModelPlanner.usesFailures(layout)
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
             let names = type.name + "__Fields"
@@ -1407,7 +1423,7 @@ enum GesSwiftModelEmitter {
             code.line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.")
             code.open("static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {")
             code.line("var absent = 0")
-            code.line("for index in absentable where values[index].isNothing { absent += 1 }")
+            code.line("for index in absentable where \(absent("values[index]", failures)) { absent += 1 }")
             code.line("if absent == 0 { return .record(typeName: name, keys: names, values: values) }")
             code.line("var keys: [String] = []")
             code.line("var kept: [GesValue] = []")
@@ -1417,7 +1433,7 @@ enum GesSwiftModelEmitter {
             code.open("for index in values.indices {")
             code.open("if next < absentable.count, absentable[next] == index {")
             code.line("next += 1")
-            code.line("if values[index].isNothing { continue }")
+            code.line("if \(absent("values[index]", failures)) { continue }")
             code.close()
             code.line("keys.append(names[index])")
             code.line("kept.append(values[index])")
@@ -1450,7 +1466,7 @@ enum GesSwiftModelEmitter {
         code.blank()
         code.line("// A value that does not convert: nothing where a value is required, or a value of another type.")
         code.open("static func failure(_ value: GesValue, _ path: String) -> GesWireError {")
-        code.line("GesWireError(code: value.isNothing ? GesWireError.nothingValue : GesWireError.typeMismatch, path: path)")
+        code.line("GesWireError(code: \(absent("value", failures)) ? GesWireError.nothingValue : GesWireError.typeMismatch, path: path)")
         code.close()
         code.blank()
         code.open("static func required(_ fields: GesValueMap, _ name: String, _ path: String) throws(GesWireError) -> GesValue {")
@@ -1481,13 +1497,14 @@ enum GesSwiftModelEmitter {
 
     // The conversions that the script bindings and the plain values share, named after the header so that two generated
     // files can share a module.
-    private static func supportType(_ code: inout Code, _ name: String, open: Bool, _ handleMaps: Bool, _ closedTags: [(owner: String, value: GesModelPlanValue)]) {
+    private static func supportType(_ code: inout Code, _ name: String, open: Bool, _ handleMaps: Bool, failures: Bool, _ closedTags: [(owner: String, value: GesModelPlanValue)]) {
         code.blank()
         code.line("/// The GES value conversions of the models of this file.")
         code.open("enum \(name) {")
         helpers(&code)
         if open { openHelpers(&code) }
         if handleMaps { handleHelpers(&code) }
+        if failures { failureHelpers(&code) }
         tagTables(&code, closedTags)
         code.close()
     }
@@ -1526,6 +1543,29 @@ enum GesSwiftModelEmitter {
         code.line("values.append(added.value(at: index))")
         code.close()
         code.line("return value.customTypeName.map { .record(typeName: $0, keys: keys, values: values) } ?? .map(keys: keys, values: values)")
+        code.close()
+    }
+
+    // The conversions of a failure from its tag and its details, and of an optional value that may be one: only a plain nothing
+    // is an absent value there.
+    private static func failureHelpers(_ code: inout Code) {
+        code.blank()
+        code.open("static func failure(_ tag: GesValue, _ details: GesValue = .nothing) -> GesValue {")
+        code.line("tag.isNothing ? .nothing : (try? .failure(tag.asText, details: details)) ?? .nothing")
+        code.close()
+        code.blank()
+        code.open("static func failure<Tag>(_ value: GesValue, _ tag: (GesValue) -> Tag?) -> Tag? {")
+        code.line("guard value.failureDetails.isNothing else { return nil }")
+        code.line("return value.failureTag.flatMap { try? GesValue.tag($0) }.flatMap(tag)")
+        code.close()
+        code.blank()
+        code.open("static func failure<Tag, Details>(_ value: GesValue, _ tag: (GesValue) -> Tag?, _ details: (GesValue) -> Details??) -> GesModelFailure<Tag, Details>? {")
+        code.line("guard let reason = value.failureTag.flatMap({ try? GesValue.tag($0) }).flatMap(tag), let described = details(value.failureDetails) else { return nil }")
+        code.line("return GesModelFailure(reason, details: described)")
+        code.close()
+        code.blank()
+        code.open("static func optionalOrFailure<T>(_ value: GesValue, _ decode: (GesValue) -> T?) -> T?? {")
+        code.line("value.isNothing && !value.isFailure ? .some(nil) : decode(value).map { .some($0) }")
         code.close()
     }
 

@@ -44,7 +44,7 @@ struct GesContentHashWriter {
     static func tryHash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesHash32? {
         GesSha256.withStream { stream in
             var writer = GesContentHashWriter(sha: stream, declarations: declarations)
-            do { try writer.state(schema, state.withoutFailures, 0) } catch { return nil }
+            do { try writer.state(schema, state, 0) } catch { return nil }
             guard writer.jsonItems <= maxJsonItems && writer.length <= maxJsonLength else { return nil }
             return writer.sha.finish()
         }
@@ -140,7 +140,7 @@ struct GesContentHashWriter {
                 if field.marker == .optional { continue }
                 throw GiveUp()
             }
-            if held.isNothing && field.marker == .optional { continue }
+            if held.isNothing && field.marker == .optional && !GesSchemaValues.keepsFailure(field.alternatives, held) { continue }
             if !first { ascii(",") }
             first = false
             jsonItems += 2
@@ -164,7 +164,7 @@ struct GesContentHashWriter {
                 if let given = map.get(field.name) { return given }
             } else if let lazy, let index = lazy.shape.index(of: field.name) {
                 let given = lazy.readField(index)
-                if !given.isNothing { return given }
+                if !given.isPlainNothing { return given }
             }
             guard let fallback = field.defaultValue else { return nil }
             if fallback.kind != .field { return GesSchemaValues.literal(field, fallback) }
@@ -218,8 +218,26 @@ struct GesContentHashWriter {
             }
             // A field that only takes Records accepts no other value.
             if !record && alternatives.allSatisfy({ $0.kind == .reference }) { throw GiveUp() }
+        } else if value.isFailure, let reasons = GesSchemaRules.failureType(alternatives) {
+            return try failure(reasons, value, depth)
         }
         try self.value(value, depth)
+    }
+
+    /// A failure in a field that takes one; a nothing stands in place of every other.
+    private mutating func failure(_ reasons: GesResolvedType, _ value: GesValue, _ depth: Int) throws {
+        try enter(depth)
+        jsonItems += 3
+        ascii("{")
+        let details = value.failureDetails
+        if !details.isNothing {
+            ascii("\"details\":")
+            if let types = reasons.details { try element(types, details, depth + 1) } else { try self.value(details, depth + 1) }
+            ascii(",")
+        }
+        ascii("\"tag\":")
+        quote(value.failureTag!)
+        ascii(",\"type\":\"Failure\"}")
     }
 
     /// The start of a Map or Record entry up to its value: a Text key or a handle key.

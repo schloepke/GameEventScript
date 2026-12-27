@@ -86,6 +86,7 @@ export const enum NodeShape {
     Dice,
     Geometry,
     Duration,
+    Failure,
 }
 
 /** The kind of a bound type: a schema, a message or a message set. */
@@ -301,10 +302,10 @@ export class GesSchemaLayout {
         const root = object(layout, "layout");
         this.isModel = root["layout"] === undefined && root["model"] !== undefined;
         if (integer(root[this.isModel ? "model" : "layout"], "layout") !== 1) fail("The layout is of an unknown format version.");
-        for (const type of array(root["types"], "types")) this.types.set(text(object(type, "type")["name"], "name"), object(type, "type"));
+        for (const type of arrayOf(root, "types")) this.types.set(textOf(object(type, "type"), "name"), object(type, "type"));
         if (!this.isModel)
-            for (const handle of root["handles"] === undefined ? [] : array(root["handles"], "handles")) this.handles.set(text(object(handle, "handle")["name"], "name"), object(handle, "handle"));
-        this.networkObjects = root["networks"] === undefined ? [] : array(root["networks"], "networks").map((network) => object(network, "network"));
+            for (const handle of listOf(root, "handles")) this.handles.set(textOf(object(handle, "handle"), "name"), object(handle, "handle"));
+        this.networkObjects = listOf(root, "networks").map((network) => object(network, "network"));
         this.hasComputed = [...this.types.values()].some((type) => type["computed"] !== undefined);
     }
 
@@ -315,65 +316,65 @@ export class GesSchemaLayout {
 
     /** The names of the layout's networks in root order. */
     get networkNames(): readonly string[] {
-        return this.networkObjects.map((network) => text(network["name"], "name"));
+        return this.networkObjects.map((network) => textOf(network, "name"));
     }
 
     /** The network of the name, or the only network when no name is given; a GesApiError when there is none. */
     network(name?: string): GesLayoutNetwork {
         const found = name === undefined ? (this.networkObjects.length === 1 ? this.networkObjects[0] : undefined) : this.networkObjects.find((network) => network["name"] === name);
         if (found === undefined) fail(name === undefined ? "The layout holds no single network." : "The layout holds no network '" + name + "'.");
-        const routes = array(found["routes"], "routes").map((raw, position) => {
+        const routes = arrayOf(found, "routes").map((raw, position) => {
             const route = object(raw, "route");
-            const index = integer(route["index"], "index");
+            const index = integerOf(route, "index");
             if (index !== position) fail("Routes are in route order.");
             return {
                 index,
                 side: choice(route["side"], ["client", "server"] as const),
                 verb: choice(route["verb"], ["sends", "publishes"] as const),
-                root: text(route["root"], "root"),
+                root: textOf(route, "root"),
                 deliveryClass: choice(route["class"], ["reliable", "latest", "bulk"] as const),
-                rateMicroseconds: integer(route["rateMicroseconds"], "rateMicroseconds"),
+                rateMicroseconds: integerOf(route, "rateMicroseconds"),
             };
         });
         return {
-            name: text(found["name"], "name"),
+            name: textOf(found, "name"),
             hash: hex(found["hash"]),
             routes,
-            owners: (found["owners"] === undefined ? [] : array(found["owners"], "owners")).map((raw) => {
+            owners: listOf(found, "owners").map((raw) => {
                 const owner = object(raw, "owner");
                 return {
                     side: choice(owner["side"], ["client", "server"] as const),
-                    handle: text(owner["handle"], "handle"),
-                    projection: owner["projection"] === undefined ? "" : text(owner["projection"], "projection"),
+                    handle: textOf(owner, "handle"),
+                    projection: nameOf(owner, "projection"),
                     sendingState: owner["sendingState"] === true,
                     acceptingChanges: owner["acceptingChanges"] === true,
-                    visible: owner["visible"] === undefined ? "" : text(object(owner["visible"], "visible")["canonical"], "canonical"),
+                    visible: owner["visible"] === undefined ? "" : textOf(objectOf(owner, "visible"), "canonical"),
                 };
             }),
-            subscriptions: (found["subscriptions"] === undefined ? [] : array(found["subscriptions"], "subscriptions")).map((raw) => {
+            subscriptions: listOf(found, "subscriptions").map((raw) => {
                 const subscription = object(raw, "subscription");
                 return {
                     side: choice(subscription["side"], ["client", "server"] as const),
-                    handle: text(subscription["handle"], "handle"),
-                    projection: subscription["projection"] === undefined ? "" : text(subscription["projection"], "projection"),
+                    handle: textOf(subscription, "handle"),
+                    projection: nameOf(subscription, "projection"),
                 };
             }),
-            stores: (found["stores"] === undefined ? [] : array(found["stores"], "stores")).map((raw) => {
+            stores: listOf(found, "stores").map((raw) => {
                 const store = object(raw, "store");
                 return {
-                    handle: text(store["handle"], "handle"),
+                    handle: textOf(store, "handle"),
                     side: choice(store["side"], ["client", "server"] as const),
-                    view: text(store["view"], "view"),
-                    readBy: (store["readBy"] === undefined ? [] : array(store["readBy"], "readBy")).map((name) => text(name, "readBy")),
+                    view: textOf(store, "view"),
+                    readBy: listOf(store, "readBy").map((name) => text(name, "readBy")),
                     sendingState: store["sendingState"] === true,
                     acceptingChanges: store["acceptingChanges"] === true,
                     subscribed: store["subscribed"] === true,
                     withoutVersion: store["withoutVersion"] === true,
                 };
             }),
-            parties: (found["parties"] === undefined ? [] : array(found["parties"], "parties")).map((raw) => {
+            parties: listOf(found, "parties").map((raw) => {
                 const party = object(raw, "party");
-                return { name: text(party["name"], "name"), type: text(party["type"], "type") };
+                return { name: textOf(party, "name"), type: textOf(party, "type") };
             }),
         };
     }
@@ -389,15 +390,15 @@ export class GesSchemaLayout {
         const handle = this.handle(name);
         const form = handle["form"] === undefined ? "plain" : choice(handle["form"], ["attached", "keyed"] as const);
         const hasPart = handle["part"] !== undefined;
-        const root = form === "plain" ? undefined : this.handle(text(handle["root"], "root"));
+        const root = form === "plain" ? undefined : this.handle(textOf(handle, "root"));
         const version = handle["version"] ?? root?.["version"] ?? { kind: "none" };
         return {
             name,
-            state: handle["state"] === undefined ? "" : text(handle["state"], "state"),
+            state: nameOf(handle, "state"),
             form,
-            root: root === undefined ? "" : text(handle["root"], "root"),
+            root: root === undefined ? "" : textOf(handle, "root"),
             id: handleKey(object(handle["id"] ?? root?.["id"], "id")),
-            part: hasPart ? handleKey(object(handle["part"], "part")) : undefined,
+            part: hasPart ? handleKey(objectOf(handle, "part")) : undefined,
             version: choice(object(version, "version")["kind"], ["none", "revision", "sha1", "sha256", "ges"] as const),
         };
     }
@@ -418,28 +419,28 @@ export class GesSchemaLayout {
         const encodings: LayoutObject[] = [];
         while (pending.length > 0) {
             const type = this.type(pending.pop()!);
-            for (const member of type["members"] === undefined ? [] : array(type["members"], "members")) {
-                const memberName = typeof member === "string" ? member : text(object(member, "member")["name"], "name");
+            for (const member of listOf(type, "members")) {
+                const memberName = typeof member === "string" ? member : textOf(object(member, "member"), "name");
                 if (!visited.has(memberName)) {
                     visited.add(memberName);
                     pending.push(memberName);
                 }
             }
-            for (const field of type["fields"] === undefined ? [] : array(type["fields"], "fields")) encodings.push(object(object(field, "field")["encoding"], "encoding"));
+            for (const field of listOf(type, "fields")) encodings.push(objectOf(object(field, "field"), "encoding"));
             while (encodings.length > 0) {
                 const encoding = encodings.pop()!;
                 const handle = encoding["kind"] === "handle" ? encoding["name"] : encoding["kind"] === "handleMap" ? encoding["key"] : undefined;
                 if (typeof handle === "string") result.push({ handle, projection: (encoding["projection"] as string | undefined) ?? "" });
                 if (encoding["kind"] === "schema") {
-                    const reference = text(encoding["name"], "name");
+                    const reference = textOf(encoding, "name");
                     if (!visited.has(reference)) {
                         visited.add(reference);
                         pending.push(reference);
                     }
                 }
-                for (const key of ["element", "value"]) if (encoding[key] !== undefined) encodings.push(object(object(encoding[key], key)["encoding"], "encoding"));
-                if (encoding["alternatives"] !== undefined)
-                    for (const alternative of array(encoding["alternatives"], "alternatives")) encodings.push(object(object(alternative, "alternative")["encoding"], "encoding"));
+                for (const key of ["element", "value"]) if (encoding[key] !== undefined) encodings.push(objectOf(object(encoding[key], key), "encoding"));
+                for (const key of ["alternatives", "fields"])
+                    for (const alternative of array(encoding[key] ?? [], key)) encodings.push(objectOf(object(alternative, "alternative"), "encoding"));
             }
         }
         return result;
@@ -469,18 +470,18 @@ export class GesSchemaLayout {
         this.wire();
         const type = this.type(name);
         const kind = choice(type["kind"], ["schema", "message", "messages"] as const);
-        const packed = type["packedWidth"] !== undefined && integer(type["packedWidth"], "packedWidth") > 0;
+        const packed = type["packedWidth"] !== undefined && integerOf(type, "packedWidth") > 0;
         // A message set binds its parameters, if any, as a message binds its arguments; its members are types of their own.
-        const fields = type["fields"] === undefined ? [] : array(type["fields"], "fields");
-        const nodes = new Builder(this).bind(name, fields, type["tags"] === undefined ? [] : array(type["tags"], "tags"));
-        const schema = GesBoundSchema.create(name, kind, integer(type["maxByteCount"], "maxByteCount"), hex(type["hash"]), hex(type["bindingHash"]), nodes, packed);
+        const fields = listOf(type, "fields");
+        const nodes = new Builder(this).bind(name, fields, listOf(type, "tags"));
+        const schema = GesBoundSchema.create(name, kind, integerOf(type, "maxByteCount"), hex(type["hash"]), hex(type["bindingHash"]), nodes, packed);
         this.bound.set(name, schema);
         schema.open = this.openNames(type);
         if (this.hasComputed) schema.computed = (type) => this.computedOf(type);
-        schema.labels = fields.map((field) => (object(field, "field")["unlabeled"] === true ? "_" : text(object(field, "field")["name"], "name")));
+        schema.labels = fields.map((field) => (object(field, "field")["unlabeled"] === true ? "_" : textOf(object(field, "field"), "name")));
         if (kind === "messages") {
-            schema.members = array(type["members"], "members").map((member) => this.schema(text(member, "member")));
-            schema.memberWidth = integer(type["memberWidth"], "memberWidth");
+            schema.members = arrayOf(type, "members").map((member) => this.schema(text(member, "member")));
+            schema.memberWidth = integerOf(type, "memberWidth");
         }
         return schema;
     }
@@ -488,7 +489,7 @@ export class GesSchemaLayout {
     /** @internal The names an open type declares, computed fields included; undefined for any other. */
     openNames(type: LayoutObject): ReadonlySet<string> | undefined {
         if (type["open"] !== true) return undefined;
-        return new Set([...array(type["fields"], "fields"), ...array(type["computed"] ?? [], "computed")].map((field) => text(object(field, "field")["name"], "name")));
+        return new Set([...arrayOf(type, "fields"), ...array(type["computed"] ?? [], "computed")].map((field) => textOf(object(field, "field"), "name")));
     }
 
     // A model layout has no encodings to bind.
@@ -542,11 +543,11 @@ class Builder {
     }
 
     private field(field: LayoutObject, prefix: string, top: boolean): void {
-        const name = text(field["name"], "name");
+        const name = textOf(field, "name");
         const path = prefix.length === 0 ? name : prefix + "." + name;
         const index = this.nodes.length;
-        this.encoding(object(field["encoding"], "encoding"), path, field["optional"] === true, top && field["key"] === true);
-        if (field["default"] !== undefined) this.nodes[index]!.fallback = object(field["default"], "default");
+        this.encoding(objectOf(field, "encoding"), path, field["optional"] === true, top && field["key"] === true);
+        if (field["default"] !== undefined) this.nodes[index]!.fallback = objectOf(field, "default");
     }
 
     private node(path: string): SchemaNode {
@@ -596,7 +597,7 @@ class Builder {
         node.optional = optional;
         node.key = key;
         this.nodes.push(node);
-        const kind = text(encoding["kind"], "kind");
+        const kind = textOf(encoding, "kind");
         switch (kind) {
             case "boolean":
                 node.kind = NodeKind.Boolean;
@@ -607,16 +608,24 @@ class Builder {
             case "float":
                 number(node, kind, encoding);
                 break;
+            case "failure":
             case "tag":
+                if (kind === "failure") node.shape = NodeShape.Failure;
+                // With details, its tag and its optional details are a group's children; without, it is its tag.
+                if (encoding["fields"] !== undefined) {
+                    node.kind = NodeKind.Group;
+                    for (const field of arrayOf(encoding, "fields")) this.field(object(field, "field"), path, false);
+                    break;
+                }
                 node.kind = NodeKind.Tag;
-                node.tags = array(encoding["tags"], "tags").map((tag) => text(tag, "tag"));
+                node.tags = arrayOf(encoding, "tags").map((tag) => text(tag, "tag"));
                 node.maxIndex = BigInt(node.tags.length - 1);
-                node.width = integer(encoding["width"], "width");
+                node.width = integerOf(encoding, "width");
                 break;
             case "flags":
                 node.kind = NodeKind.Flags;
-                node.tags = array(encoding["tags"], "tags").map((tag) => text(tag, "tag"));
-                node.width = integer(encoding["width"], "width");
+                node.tags = arrayOf(encoding, "tags").map((tag) => text(tag, "tag"));
+                node.width = integerOf(encoding, "width");
                 node.maxIndex = (1n << BigInt(node.width)) - 1n;
                 break;
             case "text":
@@ -624,43 +633,43 @@ class Builder {
                 node.kind = NodeKind.Text;
                 node.isTagText = encoding["tagName"] === true;
                 node.isBytes = kind === "bytes";
-                node.maxCount = integer(encoding["maxCount"], "maxCount");
-                node.width = integer(encoding["width"], "width");
+                node.maxCount = integerOf(encoding, "maxCount");
+                node.width = integerOf(encoding, "width");
                 break;
             case "nothing":
                 break;
             case "union": {
-                const alternatives = array(encoding["alternatives"], "alternatives");
+                const alternatives = arrayOf(encoding, "alternatives");
                 node.kind = NodeKind.Union;
                 node.maxIndex = BigInt(alternatives.length - 1);
-                node.width = integer(encoding["width"], "width");
+                node.width = integerOf(encoding, "width");
                 for (const raw of alternatives) {
                     const alternative = object(raw, "alternative");
                     // The path names the alternative's type, as `facing:Tag`, never its label.
-                    const own = text(alternative["path"], "path");
-                    this.encoding(object(alternative["encoding"], "encoding"), path + own.slice(own.lastIndexOf(":")), false, false);
+                    const own = textOf(alternative, "path");
+                    this.encoding(objectOf(alternative, "encoding"), path + own.slice(own.lastIndexOf(":")), false, false);
                 }
                 break;
             }
             case "list": {
-                const element = object(object(encoding["element"], "element")["encoding"], "encoding");
-                const depth = encoding["depth"] === undefined ? 0 : integer(encoding["depth"], "depth");
+                const element = objectOf(objectOf(encoding, "element"), "encoding");
+                const depth = encoding["depth"] === undefined ? 0 : integerOf(encoding, "depth");
                 node.kind = NodeKind.List;
                 if (encoding["dice"] === true) node.shape = NodeShape.Dice;
                 // The deepest level of a recursive List holds no element: it is empty and takes no bits. The List recurses
                 // into the enclosing schema that its element is, or that is an alternative of its element.
-                const reached = (element["kind"] === "union" ? array(element["alternatives"], "alternatives").map((alternative) => object(object(alternative, "alternative")["encoding"], "encoding")) : [element])
+                const reached = (element["kind"] === "union" ? arrayOf(element, "alternatives").map((alternative) => objectOf(object(alternative, "alternative"), "encoding")) : [element])
                     .filter((candidate) => candidate["kind"] === "schema")
-                    .map((candidate) => this.levels.get(text(candidate["name"], "name")) ?? 0);
+                    .map((candidate) => this.levels.get(textOf(candidate, "name")) ?? 0);
                 if (depth > 0 && reached.some((level) => level >= depth)) {
                     node.depthLimit = depth;
                     break;
                 }
-                node.maxCount = integer(encoding["maxCount"], "maxCount");
+                node.maxCount = integerOf(encoding, "maxCount");
                 node.fixed = encoding["fixed"] === true;
-                node.width = integer(encoding["width"], "width");
+                node.width = integerOf(encoding, "width");
                 node.keyedElements = encoding["keyed"] === true;
-                node.positionWidth = integer(encoding["positionWidth"], "positionWidth");
+                node.positionWidth = integerOf(encoding, "positionWidth");
                 this.encoding(element, path + "[]", false, false);
                 break;
             }
@@ -674,13 +683,13 @@ class Builder {
             case "box":
                 node.kind = NodeKind.Group;
                 node.shape = NodeShape.Geometry;
-                for (const corner of array(encoding["corners"], "corners")) this.corner(object(corner, "corner"), path);
+                for (const corner of arrayOf(encoding, "corners")) this.corner(object(corner, "corner"), path);
                 break;
             case "disc":
                 node.kind = NodeKind.Group;
                 node.shape = NodeShape.Geometry;
-                this.corner(object(encoding["center"], "center"), path);
-                if (encoding["radius"] !== undefined) this.encoding(object(object(encoding["radius"], "radius")["encoding"], "encoding"), path + ".radius", false, false);
+                this.corner(objectOf(encoding, "center"), path);
+                if (encoding["radius"] !== undefined) this.encoding(objectOf(objectOf(encoding, "radius"), "encoding"), path + ".radius", false, false);
                 break;
             case "instant":
             case "dateTime":
@@ -692,64 +701,64 @@ class Builder {
                 node.kind = NodeKind.Integer;
                 node.temporal = 0x40 + temporalTypes.findIndex(([, name]) => name[0]!.toLowerCase() + name.slice(1) === kind);
                 node.hasRange = true;
-                node.lower = big(encoding["lower"], "lower");
-                node.maxIndex = big(encoding["upper"], "upper") - node.lower;
-                node.width = integer(encoding["width"], "width");
+                node.lower = bigOf(encoding, "lower");
+                node.maxIndex = bigOf(encoding, "upper") - node.lower;
+                node.width = integerOf(encoding, "width");
                 break;
             case "duration":
                 // The parts the form holds, each an integer named months, days or milliseconds.
                 node.kind = NodeKind.Group;
                 node.shape = NodeShape.Duration;
                 node.temporal = 0x46;
-                for (const raw of array(encoding["parts"], "parts")) {
+                for (const raw of arrayOf(encoding, "parts")) {
                     const part = object(raw, "part");
-                    this.encoding(object(part["encoding"], "encoding"), path + "." + text(part["name"], "name"), false, false);
+                    this.encoding(objectOf(part, "encoding"), path + "." + textOf(part, "name"), false, false);
                 }
                 break;
             case "poly":
                 node.kind = NodeKind.List;
                 node.shape = NodeShape.Geometry;
-                node.maxCount = integer(encoding["maxCount"], "maxCount");
-                node.width = integer(encoding["width"], "width");
+                node.maxCount = integerOf(encoding, "maxCount");
+                node.width = integerOf(encoding, "width");
                 node.positionWidth = bitLength(node.maxCount - 1);
-                this.corner(object(encoding["element"], "element"), path, "[]");
+                this.corner(objectOf(encoding, "element"), path, "[]");
                 break;
             case "schema": {
-                const name = text(encoding["name"], "name");
+                const name = textOf(encoding, "name");
                 const type = this.layout.type(name);
                 node.kind = NodeKind.Group;
                 node.schemaName = name;
-                node.packed = type["packedWidth"] !== undefined && integer(type["packedWidth"], "packedWidth") > 0;
+                node.packed = type["packedWidth"] !== undefined && integerOf(type, "packedWidth") > 0;
                 node.open = this.layout.openNames(type);
                 const level = this.levels.get(name) ?? 0;
                 this.levels.set(name, level + 1);
-                for (const field of array(type["fields"], "fields")) this.field(object(field, "field"), path, false);
+                for (const field of arrayOf(type, "fields")) this.field(object(field, "field"), path, false);
                 if (level === 0) this.levels.delete(name);
                 else this.levels.set(name, level);
                 break;
             }
             case "handle":
                 node.kind = NodeKind.Group;
-                this.handleNode(node, text(encoding["name"], "name"));
-                if (encoding["projection"] !== undefined) node.handleView = text(encoding["projection"], "projection");
-                this.handle(text(encoding["name"], "name"), encoding["versioned"] === true, path);
+                this.handleNode(node, textOf(encoding, "name"));
+                if (encoding["projection"] !== undefined) node.handleView = textOf(encoding, "projection");
+                this.handle(textOf(encoding, "name"), encoding["versioned"] === true, path);
                 break;
             case "handleMap": {
                 node.kind = NodeKind.List;
                 node.shape = NodeShape.HandleMap;
-                node.maxCount = integer(encoding["maxCount"], "maxCount");
-                node.width = integer(encoding["width"], "width");
+                node.maxCount = integerOf(encoding, "maxCount");
+                node.width = integerOf(encoding, "width");
                 node.positionWidth = bitLength(node.maxCount - 1);
                 const entry = this.node(path + "[]");
                 entry.kind = NodeKind.Group;
                 this.nodes.push(entry);
                 const keyNode = this.node(path + "[].key");
                 keyNode.kind = NodeKind.Group;
-                this.handleNode(keyNode, text(encoding["key"], "key"));
+                this.handleNode(keyNode, textOf(encoding, "key"));
                 this.nodes.push(keyNode);
-                this.handle(text(encoding["key"], "key"), false, path + "[].key");
+                this.handle(textOf(encoding, "key"), false, path + "[].key");
                 keyNode.next = this.nodes.length;
-                this.encoding(object(object(encoding["value"], "value")["encoding"], "encoding"), path + "[].value", false, false);
+                this.encoding(objectOf(objectOf(encoding, "value"), "encoding"), path + "[].value", false, false);
                 entry.next = this.nodes.length;
                 break;
             }
@@ -769,14 +778,14 @@ class Builder {
     private handle(name: string, versioned: boolean, path: string): void {
         const handle = this.layout.handle(name);
         const hasPart = handle["part"] !== undefined;
-        const root = hasPart ? this.layout.handle(text(handle["root"], "root")) : undefined;
+        const root = hasPart ? this.layout.handle(textOf(handle, "root")) : undefined;
         this.encoding(object((root ?? handle)["id"], "id"), path + ".id", false, false);
         if (versioned) {
             // An attached type with a part carries its root's version.
             const owner = hasPart && handle["form"] === "attached" ? root! : handle;
-            const version = object(owner["version"], "version");
-            const kind = text(version["kind"], "kind");
-            if (kind === "revision") this.encoding(object(version["encoding"], "encoding"), path + ".version", false, false);
+            const version = objectOf(owner, "version");
+            const kind = textOf(version, "kind");
+            if (kind === "revision") this.encoding(objectOf(version, "encoding"), path + ".version", false, false);
             else if (kind !== "none") {
                 const node = this.node(path + ".version");
                 node.kind = NodeKind.Text;
@@ -787,23 +796,23 @@ class Builder {
                 this.nodes.push(node);
             }
         }
-        if (hasPart) this.encoding(object(handle["part"], "part"), path + ".part", false, false);
+        if (hasPart) this.encoding(objectOf(handle, "part"), path + ".part", false, false);
     }
 
     private axes(raw: LayoutValue | undefined, path: string): void {
         for (const axis of array(raw, "axes")) {
             const field = object(axis, "axis");
-            this.encoding(object(field["encoding"], "encoding"), path + "." + text(field["name"], "name"), false, false);
+            this.encoding(objectOf(field, "encoding"), path + "." + textOf(field, "name"), false, false);
         }
     }
 
     // A corner of a Box, a point of a Poly or the centre of a Disc: a Point of the axes the field's encoding lists.
     private corner(field: LayoutObject, path: string, name?: string): void {
-        const cornerPath = name === undefined ? path + "." + text(field["name"], "name") : path + name;
+        const cornerPath = name === undefined ? path + "." + textOf(field, "name") : path + name;
         const node = this.node(cornerPath);
         node.kind = NodeKind.Group;
         this.nodes.push(node);
-        this.axes(object(field["encoding"], "encoding")["axes"], cornerPath);
+        this.axes(objectOf(field, "encoding")["axes"], cornerPath);
         node.next = this.nodes.length;
     }
 }
@@ -812,26 +821,26 @@ function number(node: SchemaNode, kind: string, encoding: LayoutObject): void {
     node.hasRange = encoding["range"] === true;
     node.unit = unit(encoding["unit"]);
     node.percentage = encoding["type"] === "Percentage";
-    if (encoding["lower"] !== undefined) node.lower = big(encoding["lower"], "lower");
+    if (encoding["lower"] !== undefined) node.lower = bigOf(encoding, "lower");
     if (kind === "quantized") {
-        node.numerator = integer(encoding["numerator"], "numerator");
-        node.tenPower = integer(encoding["tenPower"], "tenPower");
+        node.numerator = integerOf(encoding, "numerator");
+        node.tenPower = integerOf(encoding, "tenPower");
     }
-    node.width = integer(encoding["width"], "width");
+    node.width = integerOf(encoding, "width");
     if (kind === "float") {
         node.kind = NodeKind.Float;
     } else {
         node.kind = kind === "integer" ? NodeKind.Integer : NodeKind.Quantized;
         node.wrapping = encoding["wrapping"] === true;
         // A range-less integer takes 64 bits: every value is an index.
-        node.maxIndex = kind === "integer" && !node.hasRange ? (1n << 64n) - 1n : big(encoding["maxIndex"], "maxIndex");
+        node.maxIndex = kind === "integer" && !node.hasRange ? (1n << 64n) - 1n : bigOf(encoding, "maxIndex");
     }
     if (encoding["lowerValue"] !== undefined) {
         node.lowerValue = binary64(encoding["lowerValue"]);
         node.upperValue = binary64(encoding["upperValue"]);
     }
-    node.deltaRange = big(encoding["deltaRange"], "deltaRange");
-    node.deltaWidth = integer(encoding["deltaWidth"], "deltaWidth");
+    node.deltaRange = bigOf(encoding, "deltaRange");
+    node.deltaWidth = integerOf(encoding, "deltaWidth");
 }
 
 function unit(value: LayoutValue | undefined): GesQuantityUnit {
@@ -840,13 +849,13 @@ function unit(value: LayoutValue | undefined): GesQuantityUnit {
 }
 
 function handleKey(encoding: LayoutObject): GesLayoutHandleKey {
-    const named = encoding["named"] === undefined ? "" : text(encoding["named"], "named");
+    const named = nameOf(encoding, "named");
     if (encoding["kind"] === "text")
-        return { isText: true, maxLength: integer(encoding["maxCount"], "maxCount"), minimum: 0n, maximum: 0n, named, idValues: encoding["set"] ?? encoding["record"] ? encoding : undefined };
+        return { isText: true, maxLength: integerOf(encoding, "maxCount"), minimum: 0n, maximum: 0n, named, idValues: encoding["set"] ?? encoding["record"] ? encoding : undefined };
     if (encoding["kind"] !== "integer") fail("A handle key is an integer or a Text.");
     if (encoding["range"] !== true) return { isText: false, maxLength: 0, minimum: -(1n << 63n), maximum: (1n << 63n) - 1n, named };
-    const lower = big(encoding["lower"], "lower");
-    return { isText: false, maxLength: 0, minimum: lower, maximum: lower + big(encoding["maxIndex"], "maxIndex"), named };
+    const lower = bigOf(encoding, "lower");
+    return { isText: false, maxLength: 0, minimum: lower, maximum: lower + bigOf(encoding, "maxIndex"), named };
 }
 
 /** @internal The bits a value needs, 0 for 0. */
@@ -875,6 +884,36 @@ function text(value: LayoutValue | undefined, what: string): string {
     return value;
 }
 
+// The same of an object's member, whose key names it in the error.
+function objectOf(owner: LayoutObject, key: string): LayoutObject {
+    return object(owner[key], key);
+}
+
+function arrayOf(owner: LayoutObject, key: string): LayoutValue[] {
+    return array(owner[key], key);
+}
+
+function textOf(owner: LayoutObject, key: string): string {
+    return text(owner[key], key);
+}
+
+function bigOf(owner: LayoutObject, key: string): bigint {
+    return big(owner[key], key);
+}
+
+function integerOf(owner: LayoutObject, key: string): number {
+    return integer(owner[key], key);
+}
+
+// An array or a text that the layout leaves out where it is empty.
+function listOf(owner: LayoutObject, key: string): LayoutValue[] {
+    return owner[key] === undefined ? [] : arrayOf(owner, key);
+}
+
+function nameOf(owner: LayoutObject, key: string): string {
+    return owner[key] === undefined ? "" : textOf(owner, key);
+}
+
 function choice<T extends string>(value: LayoutValue | undefined, choices: readonly T[]): T {
     if (typeof value !== "string" || !(choices as readonly string[]).includes(value)) fail("The layout holds an unknown value '" + String(value) + "'.");
     return value as T;
@@ -884,7 +923,7 @@ function big(value: LayoutValue | undefined, what: string): bigint {
     if (typeof value === "bigint") return value;
     if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
     if (typeof value === "string" && /^-?[0-9]+$/.test(value)) return BigInt(value);
-    return fail("The layout's " + what + " is no exact integer; read the layout text with GesSchemaLayout.parse.");
+    return fail("The layout's " + what + " is no exact integer; use GesSchemaLayout.parse.");
 }
 
 function integer(value: LayoutValue | undefined, what: string): number {
@@ -899,7 +938,7 @@ function hex(value: LayoutValue | undefined): bigint {
 }
 
 function binary64(value: LayoutValue | undefined): number {
-    if (typeof value !== "string" || !/^0x[0-9a-f]{16}$/.test(value)) fail("A layout binary64 is 0x and 16 hexadecimal digits.");
+    if (typeof value !== "string" || !/^0x[0-9a-f]{16}$/.test(value)) fail("A layout binary64 is 0x and 16 lowercase hexadecimal digits.");
     const view = new DataView(new ArrayBuffer(8));
     view.setBigUint64(0, BigInt(value));
     return view.getFloat64(0);

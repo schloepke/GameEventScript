@@ -112,6 +112,22 @@ public sealed partial class GesSchemaSet
         }
     }
 
+    // Which schemas hold a type with a `:Failure` alternative at any depth, so that only values of these can keep a failure
+    // (specs/Schemas.md#failures).
+    private void MarkFailures()
+    {
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var declaration in _ordered)
+            {
+                if (declaration.ReachesFailure || !Array.Exists(declaration.Fields, field => Array.Exists(field.Alternatives, type => type.ReachesFailure))) continue;
+                declaration.ReachesFailure = true;
+                changed = true;
+            }
+        }
+    }
+
     // The set wire code for the roots is generated from; a root that reaches added fields fails as it does when it binds, which the
     // generated code would otherwise only do when it runs.
     internal GesSchemaSet ForWireCode(IReadOnlyList<string> roots)
@@ -441,6 +457,7 @@ public sealed partial class GesSchemaSet
         // Only now, so that neither `with`, a projection nor an id takes an added field.
         foreach (var addition in additions) addition.Scope.AddFields(addition);
         if (_ordered.Exists(declaration => declaration.Syntax.Open)) MarkOpen();
+        MarkFailures();
         foreach (var declaration in _ordered)
             foreach (var field in declaration.Fields)
                 field.Scope.CheckBlockUnion(field.Alternatives);
@@ -692,8 +709,15 @@ internal sealed class GesResolvedType
 
     internal GesResolvedDeclaration? Reference { get; set; }
 
+    // The type of a failure's details, one Reference, which checks and conversions go through as through the element of a List;
+    // null for any other type and for a failure without details.
+    internal GesResolvedType[]? Details { get; init; }
+
     // Whether a value of the type can hold a Record of an open schema.
     internal bool ReachesOpen => Reference?.ReachesOpen == true || (Element is not null && Array.Exists(Element, type => type.ReachesOpen));
+
+    // Whether a value of the type can hold a failure, itself or at any depth.
+    internal bool ReachesFailure => Kind == GesSchemaTypeKind.Failure || Reference?.ReachesFailure == true || (Element is not null && Array.Exists(Element, type => type.ReachesFailure));
 
     // The handle type of a handle, or the key type of a handle Map.
     internal GesResolvedHandle? Handle { get; init; }
@@ -925,6 +949,9 @@ internal sealed class GesResolvedDeclaration
 
     // Whether the schema is open or holds an open one at any depth.
     internal bool ReachesOpen { get; set; }
+
+    // Whether a value of the schema can hold a failure at any depth.
+    internal bool ReachesFailure { get; set; }
 
     // The fields the schema itself declares or takes, without the added ones. A name written in a schema source means one of these,
     // and the canonical form and hash cover only them, so an added field changes neither (specs/Schemas.md#added-fields).
@@ -1900,7 +1927,7 @@ internal sealed partial class GesFileScope
         foreach (var alternative in element)
         {
             if (alternative.Kind == GesSchemaTypeKind.Reference && alternative.Reference == owner) self++;
-            else if (alternative.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.List or GesSchemaTypeKind.Dice or GesSchemaTypeKind.Poly) return false;
+            else if (alternative.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.List or GesSchemaTypeKind.Dice or GesSchemaTypeKind.Poly || alternative.Reference is not null) return false;
         }
 
         return self == 1;
@@ -2084,7 +2111,7 @@ internal sealed partial class GesFileScope
                     if (alternative.Label.Length > 0)
                     {
                         if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
-                        if (copy.Kind == GesSchemaTypeKind.Nothing) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A :Nothing alternative holds no value to label.");
+                        if (copy.Kind is GesSchemaTypeKind.Nothing or GesSchemaTypeKind.Failure) throw Error(Code.InvalidUnion, alternative.LabelOffset, $"A :{copy.Kind} alternative holds no value to label.");
                         copy.Label = alternative.Label;
                     }
                 }
@@ -2097,7 +2124,7 @@ internal sealed partial class GesFileScope
                 if (alternative.Label.Length > 0)
                 {
                     if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
-                    if (type.Kind == GesSchemaTypeKind.Nothing) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A :Nothing alternative holds no value to label.");
+                    if (type.Kind is GesSchemaTypeKind.Nothing or GesSchemaTypeKind.Failure) throw Error(Code.InvalidUnion, alternative.LabelOffset, $"A :{type.Kind} alternative holds no value to label.");
                     type.Label = alternative.Label;
                 }
             }
@@ -2119,7 +2146,12 @@ internal sealed partial class GesFileScope
             }
         }
 
-        if (!union) return result.ToArray();
+        if (!union)
+        {
+            if (!_inNamedUnion) CheckFailureAlternative(result[0]);
+            return result.ToArray();
+        }
+
         // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
         // must stay apart.
         var quantities = 0;
@@ -2167,7 +2199,15 @@ internal sealed partial class GesFileScope
     private void CheckNamed(GesResolvedType type)
     {
         if (type.Depth > 0) throw Error(Code.InvalidConstraint, type.Offset, "A named type holds no List with depth; depth stands on a field's List of the schema that declares it.");
+        if (type.Element is [{ } lone]) CheckFailureAlternative(lone);
         foreach (var element in type.Element ?? []) CheckNamed(element);
+    }
+
+    // A failure is an outcome beside others, so it stands only in a union; a named type may hold one alone for use in a union.
+    private void CheckFailureAlternative(GesResolvedType type)
+    {
+        if (type.Kind == GesSchemaTypeKind.Failure)
+            throw Error(Code.InvalidUnion, type.Offset, "A :Failure stands only as an alternative of a union, such as :Path | :Failure(#noPath).");
     }
 
     // A copy of a named union's alternative where a field uses it, at whose position the errors of binding the field stand.
@@ -2181,6 +2221,7 @@ internal sealed partial class GesFileScope
         Exact = type.Exact,
         IdForm = type.IdForm,
         Element = type.Element is { } element ? Array.ConvertAll(element, item => Relocate(item, offset)) : null,
+        Details = type.Details is { } details ? Array.ConvertAll(details, item => Relocate(item, offset)) : null,
         Depth = type.Depth,
         Constraints = Relocate(type.Constraints, offset),
         DurationForm = type.DurationForm,
@@ -2321,6 +2362,13 @@ internal sealed partial class GesFileScope
         if (type.Kind == GesSchemaTypeKind.Reference && (!all.TryGetValue(type.Name, out reference) || reference.Kind != GesSchemaKind.Schema))
             throw Error(Code.UnknownName, type.Offset, $"Schema '{type.Name}' is not declared.");
         if (reference is { Abstract: true }) throw Error(Code.InvalidAbstract, type.Offset, $"'{type.Name}' is abstract; only 'with' takes its fields.");
+        if (type.Details.Length > 0)
+        {
+            if (!all.TryGetValue(type.Details, out reference) || reference.Kind != GesSchemaKind.Schema)
+                throw Error(Code.UnknownName, type.DetailsOffset, $"Schema '{type.Details}' is not declared; the details of a :Failure are a schema.");
+            if (reference.Abstract) throw Error(Code.InvalidAbstract, type.DetailsOffset, $"'{type.Details}' is abstract; only 'with' takes its fields.");
+        }
+
         if (type.Tags is { } tags)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -2368,7 +2416,8 @@ internal sealed partial class GesFileScope
             Constraints = constraints,
             Axes = axes,
             Reference = reference,
-            ReferenceName = type.Name,
+            ReferenceName = type.Details.Length > 0 ? type.Details : type.Name,
+            Details = type.Details.Length > 0 ? [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = reference, ReferenceName = type.Details, Offset = type.DetailsOffset }] : null,
             Handle = type.Key.Length > 0 ? Handle(type.Key, type.KeyOffset) : null,
             Bound = boundNamed.Length > 0 ? GesSchemaTypeBound.Named : type.Bound,
             BoundHandle = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Handle && type.BoundName.Length > 0 ? Handle(type.BoundName, type.BoundOffset) : null,
@@ -2986,6 +3035,22 @@ internal static class GesSchemaCanonical
 
                 if (type.Max is { } tagMax) builder.Append(" max ").Append(tagMax);
                 WriteAnchor(type, builder);
+                break;
+            case GesSchemaTypeKind.Failure:
+                builder.Append("Failure");
+                if (type.Tags is { } reasons)
+                {
+                    builder.Append('(');
+                    for (var index = 0; index < reasons.Length; index++)
+                    {
+                        if (index > 0) builder.Append(' ');
+                        builder.Append('#').Append(reasons[index]);
+                    }
+
+                    builder.Append(')');
+                }
+
+                if (type.Reference is { } details) builder.Append(" with ").Append(details.Name);
                 break;
             case GesSchemaTypeKind.Flags:
                 builder.Append("Flags(");

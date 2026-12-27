@@ -60,7 +60,7 @@ internal ref struct GesContentHashWriter
         var writer = new GesContentHashWriter(stackalloc byte[ChunkBytes], declarations);
         try
         {
-            writer.State(schema, state.WithoutFailures(), 0);
+            writer.State(schema, state, 0);
             if (writer._jsonItems <= MaxJsonItems && writer._length <= MaxJsonLength) return writer.Finish();
         }
         catch (GiveUp)
@@ -309,7 +309,7 @@ internal ref struct GesContentHashWriter
                 throw GiveUp.Instance;
             }
 
-            if (held.Kind == Nothing && field.Marker == GesSchemaFieldMarker.Optional) continue;
+            if (held.Kind == Nothing && field.Marker == GesSchemaFieldMarker.Optional && !GesSchemaValues.KeepsFailure(field.Alternatives, in held)) continue;
             if (!first) Ascii(","u8);
             first = false;
             _jsonItems += 2;
@@ -370,7 +370,7 @@ internal ref struct GesContentHashWriter
             if (index >= 0)
             {
                 value = lazy.ReadField(index);
-                if (value.Kind != Nothing) return true;
+                if (!value.IsPlainNothing) return true;
             }
         }
 
@@ -435,8 +435,32 @@ internal ref struct GesContentHashWriter
             // A field that only takes Records accepts no other value.
             if (!record && Array.TrueForAll(alternatives, type => type.Kind == GesSchemaTypeKind.Reference)) throw GiveUp.Instance;
         }
+        else if (value.IsFailure && GesSchemaRules.FailureType(alternatives) is { } reasons)
+        {
+            Failure(reasons, value, depth);
+            return;
+        }
 
         Value(value, depth);
+    }
+
+    // A failure in a field that takes one; a nothing stands in place of every other.
+    private void Failure(GesResolvedType reasons, GesValue value, int depth)
+    {
+        Enter(depth);
+        _jsonItems += 3;
+        Ascii("{"u8);
+        if (value.FailureDetails is { IsNothing: false } details)
+        {
+            Ascii("\"details\":"u8);
+            if (reasons.Details is { } types) Element(types, details, depth + 1);
+            else Value(details, depth + 1);
+            Ascii(","u8);
+        }
+
+        Ascii("\"tag\":"u8);
+        Quote(value.FailureTag!);
+        Ascii(",\"type\":\"Failure\"}"u8);
     }
 
     // The start of a Map or Record entry up to its value: a Text key or a handle key.

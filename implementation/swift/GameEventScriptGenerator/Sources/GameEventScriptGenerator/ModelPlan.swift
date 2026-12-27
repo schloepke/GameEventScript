@@ -51,6 +51,10 @@ final class GesModelPlanValue {
     // than in its record.
     var beside: Bool { !tagSet.isEmpty || inUnion }
 
+    // Whether a failure has details, and whether the value itself may be a failure, which a plain nothing never is.
+    var hasDetails: Bool { kind == .failure && alternatives.count > 1 }
+    var takesFailure: Bool { kind == .failure || (kind == .union && alternatives.contains { $0.kind == .failure }) }
+
     // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
     // (toStoredValue) then differs in how it gives that record.
     var holdsSchema: Bool { kind == .schema || element?.holdsSchema == true || alternatives.contains { $0.holdsSchema } }
@@ -347,6 +351,14 @@ enum GesModelPlanner {
             value.tagSet = model.tagSet
             value.nested = model.tagSet.isEmpty ? name + "Tag" : model.tagSet
         }
+        if model.kind == .failure {
+            value.alternatives.append(self.value(model.alternatives[0].value, name, "", owner, within))
+            if model.alternatives.count > 1 {
+                let details = self.value(model.alternatives[1].value, name + "Details", "", owner, within)
+                details.nullable = true
+                value.alternatives.append(details)
+            }
+        }
         if model.kind == .flags { value.nested = name + "Flags" }
         if model.kind == .list { value.element = self.value(model.element!.value, name + "Item", "", owner, within) }
         if model.kind == .handleMap {
@@ -521,6 +533,13 @@ enum GesModelPlanner {
             || value.alternatives.contains { usesTypeValues($0.value) }
     }
 
+    // Whether a model holds a failure, whose conversions the support type then holds.
+    static func usesFailures(_ layout: GesModelLayout) -> Bool { layout.types.contains { $0.fields.contains { usesFailures($0.value) } } }
+
+    private static func usesFailures(_ value: GesModelValue) -> Bool {
+        value.kind == .failure || (value.element.map { usesFailures($0.value) } ?? false) || value.alternatives.contains { usesFailures($0.value) }
+    }
+
     // Whether a model holds a Map with handle keys, whose comparisons and conversions the support type then holds.
     static func usesHandleMaps(_ layout: GesModelLayout) -> Bool { layout.types.contains { $0.fields.contains { usesHandleMaps($0.value) } } }
 
@@ -558,7 +577,7 @@ enum GesModelPlanner {
         case .disc: (nil, "none", "Disc")
         case .schema: (nil, "none", value.model.schema)
         case .temporal: (value.model.temporal.rawValue, "none", nil)
-        case .union, .nothing, .handle, .dependent: (nil, "none", "Value")
+        case .union, .nothing, .failure, .handle, .dependent: (nil, "none", "Value")
         }
     }
 
@@ -681,6 +700,11 @@ enum GesModelPlanner {
             if !value.axes.isEmpty { text += " { " + value.axes.joined(separator: ", ") + " }" }
         case .schema:
             text += ":" + value.schema
+        case .failure:
+            text += ":Failure"
+            let reasons = value.alternatives[0].value.tags
+            if !reasons.isEmpty { text += "(#" + reasons.joined(separator: ", #") + ")" }
+            if value.alternatives.count > 1 { text += " with :" + value.alternatives[1].value.schema }
         case .union:
             for (index, alternative) in value.alternatives.enumerated() {
                 if index > 0 { text += " | " }

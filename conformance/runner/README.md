@@ -218,6 +218,10 @@ ULP tolerance applies only to Binary64 numeric payloads, including quantities,
 percentages, Vector/Point components and Binary64 Range components; kinds, units, Int64, text and container structure remain exact.
 
 Dice preserve individual roll order and never compare only their sum.
+
+A failure, a Nothing with a reason, is `{"type": ":Failure", "tag": "blocked"}`, with optional `details`, a Map or a record.
+An expected failure compares its tag and details exactly; an expected `:Nothing` accepts a failure too, as `=` does, so a
+case that means a plain Nothing asks for the reason.
 Other value types fail explicitly until their exact
 transport/comparison contract is implemented.
 

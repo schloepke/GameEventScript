@@ -182,6 +182,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         // Only now, so that neither `with`, a projection nor an id takes an added field.
         for addition in additions { try addition.scope.addFields(addition) }
         if ordered.contains(where: \.syntax.isOpen) { Self.markOpen(ordered) }
+        Self.markFailures(ordered)
         for declaration in ordered {
             for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
         }
@@ -808,6 +809,11 @@ final class GesResolvedType {
 
     // Whether a value of the type can hold a Record of an open schema.
     var reachesOpen: Bool { reference?.reachesOpen == true || element?.contains(where: \.reachesOpen) == true }
+    // The type of a failure's details, one reference, which checks and conversions go through as through the element of a List;
+    // nil for any other type and for a failure without details.
+    var details: [GesResolvedType]?
+    // Whether a value of the type can hold a failure, itself or at any depth.
+    var reachesFailure: Bool { kind == .failure || reference?.reachesFailure == true || element?.contains(where: \.reachesFailure) == true }
     // The kind of type a `:Type` holds, and the handle type, schema or named type of `:Type of @Name` or `:Type of :Name`.
     var bound = GesSchemaTypeBound.any
     unowned var boundHandle: GesResolvedHandle?
@@ -945,6 +951,8 @@ final class GesResolvedDeclaration {
     var openNames: Set<String>?
     /// Whether the schema is open or holds an open one at any depth.
     var reachesOpen = false
+    /// Whether a value of the schema can hold a failure at any depth.
+    var reachesFailure = false
     // The declared fields once a block added others; nil while there are none.
     private var ownFields: [GesResolvedField]?
     /// The names of the declared fields in canonical order, whose positions the field operands of transaction verbs are.
@@ -2039,7 +2047,7 @@ final class GesFileScope {
                     labelOffsets.append(alternative.label.isEmpty ? alternative.offset : alternative.labelOffset)
                     if !alternative.label.isEmpty {
                         if !union { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
-                        if copy.kind == .nothing { throw error(Code.invalidUnion, alternative.labelOffset, "A :Nothing alternative holds no value to label.") }
+                        if copy.kind == .nothing || copy.kind == .failure { throw error(Code.invalidUnion, alternative.labelOffset, "A :\(copy.kind.rawValue) alternative holds no value to label.") }
                         copy.label = alternative.label
                     }
                 }
@@ -2049,7 +2057,7 @@ final class GesFileScope {
                 labelOffsets.append(alternative.labelOffset)
                 if !alternative.label.isEmpty {
                     if !union { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
-                    if type.kind == .nothing { throw error(Code.invalidUnion, alternative.labelOffset, "A :Nothing alternative holds no value to label.") }
+                    if type.kind == .nothing || type.kind == .failure { throw error(Code.invalidUnion, alternative.labelOffset, "A :\(type.kind.rawValue) alternative holds no value to label.") }
                     type.label = alternative.label
                 }
             }
@@ -2076,7 +2084,10 @@ final class GesFileScope {
                 if type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
             }
         }
-        if !union { return result }
+        if !union {
+            if !inNamedUnion { try checkFailureAlternative(result[0]) }
+            return result
+        }
         // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
         // must stay apart.
         let byUnit = result.count(where: { $0.kind == .quantity }) > 1
@@ -2114,7 +2125,13 @@ final class GesFileScope {
         if type.depth > 0 {
             throw error(Code.invalidConstraint, type.offset, "A named type holds no List with depth; depth stands on a field's List of the schema that declares it.")
         }
+        if let element = type.element, element.count == 1 { try checkFailureAlternative(element[0]) }
         for element in type.element ?? [] { try checkNamed(element) }
+    }
+
+    // A failure is an outcome beside others, so it stands only in a union; a named type may hold one alone for use in a union.
+    private func checkFailureAlternative(_ type: GesResolvedType) throws {
+        if type.kind == .failure { throw error(Code.invalidUnion, type.offset, "A :Failure stands only as an alternative of a union, such as :Path | :Failure(#noPath).") }
     }
 
     // A copy of a named union's alternative where a field uses it, at whose position the errors of binding the field stand.
@@ -2132,6 +2149,7 @@ final class GesFileScope {
             tagSet: type.tagSet,
             offset: offset
         )
+        copy.details = type.details.map { details in details.map { relocate($0, offset) } }
         copy.exact = type.exact
         copy.idForm = type.idForm
         copy.durationForm = type.durationForm
@@ -2338,6 +2356,13 @@ final class GesFileScope {
             if found.isAbstract { throw error(Code.invalidAbstract, type.offset, "'\(type.name)' is abstract; only 'with' takes its fields.") }
             reference = found
         }
+        if !type.details.isEmpty {
+            guard let found = all[type.details], found.kind == .schema else {
+                throw error(Code.unknownName, type.detailsOffset, "Schema '\(type.details)' is not declared; the details of a :Failure are a schema.")
+            }
+            if found.isAbstract { throw error(Code.invalidAbstract, type.detailsOffset, "'\(type.details)' is abstract; only 'with' takes its fields.") }
+            reference = found
+        }
         if let tags = type.tags {
             var seen: Set<String> = []
             for tag in tags where !seen.insert(tag).inserted { throw error(Code.duplicateName, type.offset, "Tag '#\(tag)' is listed twice.") }
@@ -2372,9 +2397,24 @@ final class GesFileScope {
             constraints: constraints,
             axes: axes,
             reference: reference,
-            referenceName: type.name,
+            referenceName: type.details.isEmpty ? type.name : type.details,
             offset: type.offset
         )
+        if let reference, !type.details.isEmpty {
+            let details = GesResolvedType(
+                kind: .reference,
+                unit: .none,
+                tags: nil,
+                max: nil,
+                element: nil,
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: reference,
+                referenceName: type.details,
+                offset: type.detailsOffset
+            )
+            resolved.details = [details]
+        }
         resolved.depth = type.depth
         resolved.exact = type.exact
         resolved.untrimmed = type.untrimmed
@@ -2457,7 +2497,7 @@ final class GesFileScope {
         for alternative in element {
             if alternative.kind == .reference && alternative.reference === owner {
                 count += 1
-            } else if [.reference, .list, .dice, .poly].contains(alternative.kind) {
+            } else if [.reference, .list, .dice, .poly].contains(alternative.kind) || alternative.reference != nil {
                 return false
             }
         }
@@ -2943,6 +2983,10 @@ enum GesSchemaCanonical {
             writeAnchor(type, &output)
         case .flags:
             output += "Flags(" + (type.tags ?? []).map { "#" + $0 }.joined(separator: " ") + ")"
+        case .failure:
+            output += "Failure"
+            if let reasons = type.tags { output += "(" + reasons.map { "#" + $0 }.joined(separator: " ") + ")" }
+            if let details = type.reference { output += " with " + details.name }
         case .text, .bytes:
             output += type.kind.rawValue
             if let max = type.max { output += " max \(max)" }
@@ -3030,6 +3074,19 @@ extension GesSchemaSet {
             changed = false
             for declaration in ordered where !declaration.reachesOpen && declaration.fields.contains(where: { $0.alternatives.contains(where: \.reachesOpen) }) {
                 declaration.reachesOpen = true
+                changed = true
+            }
+        }
+    }
+
+    // Which schemas hold a type with a `:Failure` alternative at any depth, so that only values of these can keep a failure
+    // (specs/Schemas.md#failures).
+    static func markFailures(_ ordered: [GesResolvedDeclaration]) {
+        var changed = true
+        while changed {
+            changed = false
+            for declaration in ordered where !declaration.reachesFailure && declaration.fields.contains(where: { $0.alternatives.contains(where: \.reachesFailure) }) {
+                declaration.reachesFailure = true
                 changed = true
             }
         }

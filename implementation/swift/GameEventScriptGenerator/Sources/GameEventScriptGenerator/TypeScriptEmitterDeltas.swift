@@ -84,6 +84,7 @@ extension GesTypeScriptEmitter {
                 inner.close()
             }
         }
+        if type.isFailure { try recordDeltas(&code, type) }
         if type.isItem { return }
 
         code.blank()
@@ -593,7 +594,13 @@ extension GesTypeScriptEmitter {
         code.line("this.__readDelta(baseline, reader, \(name).__paths, 0, true);")
         code.line("return reader.finish();")
         code.close()
+        try recordDeltas(&code, type)
+    }
 
+    // The changed fields of a record inside another one, or of the root, whose key its delta names.
+    private func recordDeltas(_ code: inout Code, _ type: GesPlanType) throws(GesGeneratorError) {
+        let name = owner
+        let key = !type.fields.isEmpty && type.fields[0].key ? type.fields[0] : nil
         let count = Self.n(type.fields.count)
         let counted = key == nil ? count : "top ? \(Self.n(type.fields.count - 1)) : \(count)"
         let parameters = "baseline: \(name), writer: GesBitWriter, paths: readonly string[], at: number, top: boolean\(Self.levelParameter(type))"

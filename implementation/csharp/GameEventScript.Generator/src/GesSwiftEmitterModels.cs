@@ -221,6 +221,9 @@ internal static partial class GesSwiftEmitter
             GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
             GesModelKind.Schema => conversion.Qualifier + value.Model.Schema,
             GesModelKind.Handle => conversion.Qualifier + GesModelPlanner.HandleName(value.Model.Handle),
+            GesModelKind.Failure => value.HasDetails
+                ? $"GesModelFailure<{ModelType(value.Alternatives[0], owner, conversion)}, {ModelType(value.Alternatives[1], owner, conversion).TrimEnd('?')}>"
+                : ModelType(value.Alternatives[0], owner, conversion),
             GesModelKind.HandleMap => $"[{ModelType(value.Key!, owner, conversion)}: {ModelType(value.Element!, owner, conversion)}]",
             _ => ModelNested(value, owner, conversion)
         };
@@ -270,6 +273,9 @@ internal static partial class GesSwiftEmitter
             case GesLayoutKind.List:
                 ToModelList(code, value, model, modelOwner, wired, source, target, conversion);
                 return;
+            case GesLayoutKind.Schema when value.Item is not null:
+                ToModelFailure(code, value.Item, model, modelOwner, wired, source, target, conversion);
+                return;
             case GesLayoutKind.Schema when value.Packed is null:
                 code.Line($"{target} = {source}.toModel()");
                 return;
@@ -301,6 +307,37 @@ internal static partial class GesSwiftEmitter
             default:
                 return source;
         }
+    }
+
+    // A failure with details: its tag, and its details where it has them.
+    private static void ToModelFailure(GesSchemaPlanner.Code code, GesPlanType reason, GesModelPlanValue model, string modelOwner, string wired, string source, string target, ModelConversion conversion)
+    {
+        var (tag, details) = (reason.Fields[0], reason.Fields[1]);
+        var inner = wired + reason.Name + ".";
+        var local = conversion.Local("details");
+        code.Line($"let {local}: {ModelType(model.Alternatives[1], modelOwner, conversion)}");
+        code.Open($"if {source}.has{details.Base} {{");
+        ToModel(code, details.Value, model.Alternatives[1], modelOwner, source, inner, WireMember(source, details.Value), local, conversion);
+        code.Close("} else {");
+        code.Indent();
+        code.Line($"{local} = nil");
+        code.Close();
+        code.Line($"{target} = GesModelFailure({Converted(tag.Value, model.Alternatives[0], modelOwner, WireMember(source, tag.Value), toModel: true, inner, conversion)}, details: {local})");
+    }
+
+    private static void FromModelFailure(GesSchemaPlanner.Code code, GesPlanType reason, GesModelPlanValue model, string modelOwner, string member, string wired, string source, ModelConversion conversion)
+    {
+        var (tag, details) = (reason.Fields[0], reason.Fields[1]);
+        var inner = wired + reason.Name + ".";
+        var local = conversion.Local("details");
+        FromModel(code, tag.Value, model.Alternatives[0], modelOwner, member, inner, source + ".tag", pooled: false, conversion);
+        code.Open($"if let {local} = {source}.details {{");
+        code.Line($"{member}.has{details.Base} = true");
+        FromModel(code, details.Value, model.Alternatives[1], modelOwner, member, inner, local, pooled: false, conversion);
+        code.Close("} else {");
+        code.Indent();
+        code.Line($"{member}.has{details.Base} = false");
+        code.Close();
     }
 
     private static void ToModelList(GesSchemaPlanner.Code code, GesPlanValue value, GesModelPlanValue model, string modelOwner, string wired, string source, string target, ModelConversion conversion)
@@ -448,6 +485,9 @@ internal static partial class GesSwiftEmitter
                 return;
             case GesLayoutKind.List:
                 FromModelList(code, value, model, modelOwner, owner, wired, source, pooled, conversion);
+                return;
+            case GesLayoutKind.Schema when value.Item is not null:
+                FromModelFailure(code, value.Item, model, modelOwner, member, wired, source, conversion);
                 return;
             case GesLayoutKind.Schema when value.Packed is null:
                 code.Line($"{Try(model, conversion)}{member}.read(model: {source})");

@@ -392,13 +392,13 @@ enum GesDocumentFormatter {
                 if !inline(&output, item, format, names, elements(types), element(node, index, items.count), children) { return false }
             }
             output.literal("]")
-        // No schema type takes a failure, so where a schema directs printing a failure is a plain nothing.
-        case .nothing where names == nil && value.isFailure:
+        // Where a schema directs printing, a failure without its alternative is a plain nothing.
+        case .nothing where value.isFailure && (types.map { GesSchemaRules.failureType($0) != nil } ?? (names == nil)):
             output.literal(":Failure(#")
             output += value.failureTag!
             if !value.failureDetails.isNothing {
                 output.literal(", ")
-                if !inline(&output, value.failureDetails, format, nil, nil, nil, .none) { return false }
+                if !inline(&output, value.failureDetails, format, names, types.flatMap { GesSchemaRules.failureType($0)!.details }, nil, .none) { return false }
             }
             output.literal(")")
         case .map:
@@ -635,7 +635,7 @@ enum GesDocumentFormatter {
     private static func recordNode(_ node: GesDocumentNode?, _ schema: GesResolvedDeclaration?) -> GesDocumentNode? {
         switch node {
         case .map: return node
-        case .form("record", _, let arguments, _) where arguments.count == 2:
+        case .form("record", _, let arguments, _, _) where arguments.count == 2:
             if case .map = arguments[1] { return arguments[1] }
             return nil
         case .block(let block) where schema?.headWords != nil: return try? GesSchemaBlocks.record(block.head, block, offset: block.offset, schema!)

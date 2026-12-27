@@ -63,6 +63,11 @@ internal sealed class GesModelPlanValue
     // than in its record.
     internal bool Beside => TagSet.Length > 0 || InUnion;
 
+    // Whether a failure has details, and whether the value itself may be a failure, which a plain nothing never is.
+    internal bool HasDetails => Kind == GesModelKind.Failure && Alternatives.Count > 1;
+
+    internal bool TakesFailure => Kind == GesModelKind.Failure || (Kind == GesModelKind.Union && Alternatives.Exists(alternative => alternative.Kind == GesModelKind.Failure));
+
     // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
     // (ToStoredValue) then differs in how it gives that record.
     internal bool HoldsSchema => Kind == GesModelKind.Schema || Element?.HoldsSchema == true || Alternatives.Exists(alternative => alternative.HoldsSchema);
@@ -478,6 +483,17 @@ internal static partial class GesModelPlanner
             value.Nested = model.TagSet.Length > 0 ? model.TagSet : name + "Tag";
         }
 
+        if (model.Kind == GesModelKind.Failure)
+        {
+            value.Alternatives.Add(Value(model.Alternatives[0].Value, name, "", owner, within));
+            if (model.Alternatives.Count > 1)
+            {
+                var details = Value(model.Alternatives[1].Value, name + "Details", "", owner, within);
+                details.Nullable = true;
+                value.Alternatives.Add(details);
+            }
+        }
+
         if (model.Kind == GesModelKind.Flags) value.Nested = name + "Flags";
         if (model.Kind == GesModelKind.List) value.Element = Value(model.Element!.Value, name + "Item", "", owner, within);
         if (model.Kind == GesModelKind.HandleMap)
@@ -655,6 +671,12 @@ internal static partial class GesModelPlanner
         => value.Kind is GesModelKind.TypeValue or GesModelKind.Handler or GesModelKind.HandlerSet or GesModelKind.Dependent
         || (value.Element is { } element && UsesTypeValues(element.Value))
         || value.Alternatives.Exists(alternative => UsesTypeValues(alternative.Value));
+
+    // Whether a model holds a failure, whose conversions the support class then holds.
+    internal static bool UsesFailures(GesModelLayout layout) => layout.Types.Exists(type => type.Fields.Exists(field => UsesFailures(field.Value)));
+
+    private static bool UsesFailures(GesModelValue value)
+        => value.Kind == GesModelKind.Failure || (value.Element is { } element && UsesFailures(element.Value)) || value.Alternatives.Exists(alternative => UsesFailures(alternative.Value));
 
     // Whether a model holds a Map with handle keys, whose comparisons and conversions the support class then holds.
     internal static bool UsesHandleMaps(GesModelLayout layout) => layout.Types.Exists(type => type.Fields.Exists(field => UsesHandleMaps(field.Value)));
@@ -835,6 +857,11 @@ internal static partial class GesModelPlanner
                     text.Append(' ').Append(GesSchemaLayoutJson.DurationFormName(value.DurationForm));
                 if (value.TemporalLower is { } lower && value.TemporalUpper is { } upper)
                     text.Append(" between '").Append(GesSchemaTemporal.Write(value.Temporal, lower)).Append("' and '").Append(GesSchemaTemporal.Write(value.Temporal, upper)).Append('\'');
+                break;
+            case GesModelKind.Failure:
+                text.Append(":Failure");
+                if (value.Alternatives[0].Value.Tags is { Count: > 0 } reasons) text.Append("(#").Append(string.Join(", #", reasons)).Append(')');
+                if (value.Alternatives.Count > 1) text.Append(" with :").Append(value.Alternatives[1].Value.Schema);
                 break;
             case GesModelKind.Union:
                 for (var index = 0; index < value.Alternatives.Count; index++)

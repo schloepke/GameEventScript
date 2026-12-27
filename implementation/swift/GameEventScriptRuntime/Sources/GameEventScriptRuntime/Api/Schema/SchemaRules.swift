@@ -24,6 +24,16 @@ enum GesSchemaRules {
     // takes no default (specs/Schemas.md#rules).
     static func keepsNothing(_ field: GesResolvedField) -> Bool { field.marker != .optional && field.alternatives.contains { $0.kind == .nothing } }
 
+    // The `:Failure` alternative of a union, which takes every failure; nil where a failure is a plain nothing
+    // (specs/Schemas.md#failures).
+    static func failureType(_ alternatives: [GesResolvedType]) -> GesResolvedType? { alternatives.first { $0.kind == .failure } }
+
+    // A failure against its type: a tag of the closed set, and details only where the type names them.
+    static func failure(_ type: GesResolvedType, _ tag: String, hasDetails: Bool) -> String? {
+        if let tags = type.tags, !tags.contains(tag) { return fieldType }
+        return hasDetails && type.details == nil ? fieldType : nil
+    }
+
     // The fixed List of a field whose literal default fills a shorter List (specs/Schemas.md#fixed-lists), or nil.
     static func filled(_ field: GesResolvedField) -> GesResolvedType? {
         guard field.alternatives.count == 1, field.alternatives[0].exact, let fallback = field.defaultValue, fallback.kind != .field else { return nil }

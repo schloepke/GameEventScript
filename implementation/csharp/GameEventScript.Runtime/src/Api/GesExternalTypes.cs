@@ -250,12 +250,14 @@ public sealed class GesExternalTypeDefinition
     /// <param name="constructors">The constructor signatures in declaration order.</param>
     /// <exception cref="ArgumentNullException"><paramref name="fields"/> or <paramref name="constructors"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is invalid, or a sequence contains <see langword="null"/>, a duplicate field name or a duplicate
+    /// The name is invalid or <c>Failure</c>, or a sequence contains <see langword="null"/>, a duplicate field name or a duplicate
     /// constructor signature, or a constructor builds another type or has a parameter that is not a declared field.
     /// </exception>
     public GesExternalTypeDefinition(string name, IEnumerable<GesExternalTypeFieldDefinition> fields, IEnumerable<GesExternalTypeConstructorDefinition> constructors)
     {
         Name = GesExternalTypeNames.NormalizeTypeName(name);
+        // `:Failure` has one meaning, the failure of GES itself.
+        if (Name == "Failure") throw new ArgumentException("An external type cannot be named ':Failure', which is a built-in type.", nameof(name));
         var copiedFields = CopyFields(fields ?? throw new ArgumentNullException(nameof(fields)));
         var copiedConstructors = CopyConstructors(constructors ?? throw new ArgumentNullException(nameof(constructors)));
         ValidateFields(copiedFields);

@@ -144,7 +144,7 @@ internal sealed class GesLinkedProgram
 
         static void Reach(GesResolvedType type, Stack<GesResolvedDeclaration> pending)
         {
-            if (type is { Kind: GesSchemaTypeKind.Reference, Reference: { } reference }) pending.Push(reference);
+            if (type is { Kind: GesSchemaTypeKind.Reference or GesSchemaTypeKind.Failure, Reference: { } reference }) pending.Push(reference);
             if (type.Element is { } element)
                 foreach (var alternative in element) Reach(alternative, pending);
         }

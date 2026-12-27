@@ -75,7 +75,8 @@ public sealed class GesSchemaDocument
         if (GesSchemaDocumentCheck.Failing(syntax.Lines, syntax.Root!, declaration, null, out var chosen) is { } failure) throw failure;
         // Bare names have their values once the check gave them.
         if (syntax.HasNames) value = GesDocumentReading.Read(syntax, out _);
-        var shaped = GesSchemaValues.DocumentShapes(declaration, value, chosen);
+        // A failure that its field does not take is a plain nothing (specs/Schemas.md#failures).
+        var shaped = GesSchemaValues.KeptFailures(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen));
         // An added field is a Record of its schema with every default, since no model fills it in; the whole value is then as a store
         // keeps it (specs/Schemas.md#added-fields).
         if (declaration.ReachesOpen)

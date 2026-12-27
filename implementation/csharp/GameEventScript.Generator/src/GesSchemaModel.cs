@@ -289,7 +289,10 @@ internal enum GesModelKind
     Dependent,
 
     // A date and time value (specs/Schemas.md#date-and-time), whose type is in Temporal.
-    Temporal
+    Temporal,
+
+    // A failure (specs/Schemas.md#failures), whose Alternatives are its tag and, where the type names them, its details.
+    Failure
 }
 
 internal sealed class GesModelValue
@@ -691,6 +694,7 @@ internal static class GesModelLayoutBuilder
         GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared != false && Shared(layout, value.Element!.Value),
         GesModelKind.Tag => value.TagSet.Length == 0 || layout.SharedTagSets.Contains(value.TagSet),
         GesModelKind.List => Shared(layout, value.Element!.Value),
+        GesModelKind.Failure => value.Alternatives.TrueForAll(part => Shared(layout, part.Value)),
         GesModelKind.Union => (value.Union.Length == 0 || layout.SharedUnions.Contains(value.Union)) && value.Alternatives.TrueForAll(alternative => Shared(layout, alternative.Value)),
         _ => true
     };
@@ -799,6 +803,8 @@ internal static class GesModelLayoutBuilder
                 return value.Tags.Count == 0 || value.TagSet.Length > 0;
             case GesModelKind.List:
                 return value.Element is null || Shared(value.Element.Value);
+            case GesModelKind.Failure:
+                return Shared(value.Alternatives[0].Value);
             default:
                 return true;
         }
@@ -1014,6 +1020,20 @@ internal static class GesModelLayoutBuilder
                 break;
             case GesSchemaTypeKind.Nothing:
                 value.Kind = GesModelKind.Nothing;
+                break;
+            case GesSchemaTypeKind.Failure:
+                value.Kind = GesModelKind.Failure;
+                var tags = new GesModelValue { Kind = GesModelKind.Tag };
+                tags.Tags.AddRange(type.Tags);
+                value.Alternatives.Add(new GesModelField { Name = "tag", Path = path + ".tag", Value = tags });
+                if (type.Schema is { } details)
+                    value.Alternatives.Add(new GesModelField
+                    {
+                        Name = "details",
+                        Path = path + ".details",
+                        Optional = true,
+                        Value = new GesModelValue { Kind = GesModelKind.Schema, Schema = details.Name, Packed = details.PackedWidth > 0, Open = details.IsOpen }
+                    });
                 break;
             case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
                 value.Kind = GesModelKind.Temporal;
@@ -1306,6 +1326,11 @@ internal static class GesModelLayoutJson
             case GesModelKind.Schema:
                 json.String("name", value.Schema);
                 break;
+            case GesModelKind.Failure:
+                json.BeginArray("fields");
+                foreach (var part in value.Alternatives) Field(json, part, member: true);
+                json.EndArray();
+                break;
             case GesModelKind.Union:
                 if (value.Union.Length > 0) json.String("union", value.Union);
                 json.BeginArray("alternatives");
@@ -1364,6 +1389,7 @@ internal static class GesModelLayoutJson
         GesModelKind.Handler => "handler",
         GesModelKind.HandlerSet => "handlerSet",
         GesModelKind.Dependent => "dependent",
+        GesModelKind.Failure => "failure",
         _ => "nothing"
     };
 }

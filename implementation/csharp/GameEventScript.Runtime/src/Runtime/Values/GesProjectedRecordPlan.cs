@@ -58,7 +58,7 @@ internal sealed class GesProjectedRecordPlan
             var source = plan.Indexes[index];
             if (source >= 0)
             {
-                if (wider.ReadField(source).Kind != GesBytecodeTypeKind.Nothing) present++;
+                if (!wider.ReadField(source).IsPlainNothing) present++;
                 continue;
             }
 
@@ -66,7 +66,7 @@ internal sealed class GesProjectedRecordPlan
             var path = projection.Paths[index];
             if (path.Length < 2) continue;
             if (!Walk(path, wider, out walked[index])) return null;
-            if (walked[index].Kind != GesBytecodeTypeKind.Nothing) present++;
+            if (!walked[index].IsPlainNothing) present++;
         }
 
         return GesValue.GesRecord(new GesProjectedRecordSource(plan, wider, walked, present), wider);
@@ -90,7 +90,7 @@ internal sealed class GesProjectedRecordPlan
             if (segment == path.Length - 1)
             {
                 value = found;
-                return found.Kind != GesBytecodeTypeKind.Nothing;
+                return !found.IsPlainNothing;
             }
 
             if (found.Kind == GesBytecodeTypeKind.Nothing) return true;

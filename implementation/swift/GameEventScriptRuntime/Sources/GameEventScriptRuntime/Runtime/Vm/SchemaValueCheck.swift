@@ -15,11 +15,13 @@ final class GesSchemaValueCheck {
     }
 
     // One step from the checked root to the value being checked: a field name, a list index or a handle Map entry and its key
-    // or value. Paths and exact positions are built from these only when a union chooses or a check fails.
+    // or value, or the details of a failure. Paths and exact positions are built from these only when a union chooses or a check
+    // fails.
     private enum Step {
         case name(String)
         case index(Int)
         case key(GesHandle)
+        case details
     }
 
     // A container by its storage, which an immutable value shares between its copies, checked at the depth of its recursive Lists.
@@ -91,7 +93,8 @@ final class GesSchemaValueCheck {
                 case .index(let index):
                     guard let last = place.last, last.index == 0 else { return place }
                     place[place.count - 1] = GesChangePathStep(name: last.name, index: index + 1)
-                case .key: return place
+                // A change path ends at a Map and at a failure.
+                case .key, .details: return place
                 }
             }
             return place
@@ -122,7 +125,7 @@ final class GesSchemaValueCheck {
     }
 
     private func union(_ field: GesResolvedField, _ value: GesValue) throws {
-        if field.marker == .optional && value.isNothing { return }
+        if field.marker == .optional && value.isNothing && !GesSchemaValues.keepsFailure(field.alternatives, value) { return }
         if let fixedList = GesSchemaRules.filled(field) { filled.insert(ObjectIdentifier(fixedList)) }
         try union(field.alternatives, value)
     }
@@ -130,6 +133,8 @@ final class GesSchemaValueCheck {
     // The first alternative that holds decides; a single type reports its own error.
     private func union(_ alternatives: [GesResolvedType], _ value: GesValue) throws {
         if alternatives.count == 1 { return try type(alternatives[0], value) }
+        // A failure takes its own alternative, which reports why it does not fit; without one it is a nothing.
+        if value.isFailure, let reasons = GesSchemaRules.failureType(alternatives) { return try type(reasons, value) }
         let storage = value.kind == .list || value.kind == .map || value.kind == .record || value.kind == .external ? value.payloadIdentity : nil
         for alternative in alternatives {
             var attempt = storage.map { Attempt(type: ObjectIdentifier(alternative), value: $0, depths: depths) }
@@ -266,12 +271,20 @@ final class GesSchemaValueCheck {
             // A Record of the referenced schema or a Map of its fields; a Record of another schema does not fit.
             guard kind == .map || kind == .record, let map = value.asMap, value.customTypeName.map({ $0 == type.referenceName }) ?? true else { return try require(false) }
             try fields(map, type.reference!)
+        case .failure:
+            guard value.isFailure else { return try require(false) }
+            let details = value.failureDetails
+            try rule(GesSchemaRules.failure(type, value.failureTag!, hasDetails: !details.isNothing))
+            if details.isNothing { return }
+            steps.append(.details)
+            try self.type(type.details![0], details)
+            steps.removeLast()
         case .handle:
             try require(kind == .handle)
             try rule(GesSchemaRules.handle(type.handle!, nil, versioned: type.versioned, value.handleValue!))
         case .map:
             if let key = type.handle { return try handleMap(type, key, value) }
-            try require(kind == .map && GesDocumentFormatter.isPrintable(value, handles: true))
+            try require(kind == .map && Self.isPrintable(value))
         case .flags:
             // Each key names a member and each value is a Boolean.
             guard kind == .map, let map = value.asMap else { return try require(false) }
@@ -290,7 +303,7 @@ final class GesSchemaValueCheck {
             try rule(GesSchemaRules.count(type, rolls.count))
             for roll in rolls { try rule(GesSchemaRules.numeric(type.constraints, nil, true, Int64(roll), Double(roll))) }
         case .message:
-            try require(kind == .message && GesDocumentFormatter.isPrintable(value, handles: true))
+            try require(kind == .message && Self.isPrintable(value))
         case .handler:
             try require(kind == .handler && GesDocumentFormatter.isPrintable(value))
         case .type:
@@ -301,11 +314,14 @@ final class GesSchemaValueCheck {
         // A script-written value has no document whose anchors it could follow (specs/Schemas.md#dependent-fields): a
         // dependent value only needs printable data, an anchored Text, Handler or List only their own rules.
         case .dependent:
-            try require(kind != .nothing && GesDocumentFormatter.isPrintable(value, handles: true))
+            try require(kind != .nothing && Self.isPrintable(value))
         case .nothing:
             try require(kind == .nothing)
         }
     }
+
+    // Free data takes no failure: a nothing stands in its place.
+    private static func isPrintable(_ value: GesValue) -> Bool { GesDocumentFormatter.isPrintable(value.withoutFailures, handles: true) }
 
     // A handle Map: handle keys of the key type, within the maximum count, and values of the element union.
     private func handleMap(_ type: GesResolvedType, _ key: GesResolvedHandle, _ value: GesValue) throws {
@@ -424,6 +440,7 @@ final class GesSchemaValueCheck {
             case .name(let name): text = GesSchemaDocumentCheck.join(text, name)
             case .index(let index): text = GesSchemaDocumentCheck.element(text, index)
             case .key(let key): text = GesSchemaDocumentCheck.entry(text, key)
+            case .details: text = GesSchemaDocumentCheck.join(text, "details")
             }
         }
         return text
@@ -436,6 +453,7 @@ final class GesSchemaValueCheck {
             switch step {
             case .name(let name): text = GesSchemaDocumentCheck.join(text, name)
             case .index, .key: text += "[]"
+            case .details: text = GesSchemaDocumentCheck.join(text, "details")
             }
         }
         return text

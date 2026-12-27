@@ -185,10 +185,10 @@ internal sealed partial class GesTypeScriptEmitter
             GesSchemaPlanner.Unique(name, statics);
         }
 
-        Declare(name, type.IsItem ? $"the elements of a list in '{_owner}'" : $"the {Kind(type)} {Written(type)}");
+        Declare(name, type.IsItem ? type.IsFailure ? $"the failures in '{_owner}'" : $"the elements of a list in '{_owner}'" : $"the {Kind(type)} {Written(type)}");
         var outer = _owner;
         _owner = name;
-        code.Line(type.IsItem ? "/** An element of the list. */" : $"/** The {Kind(type)} `{Written(type)}`, written and read over the bit primitives. */");
+        code.Line(type.IsItem ? type.IsFailure ? "/** A failure: its reason and what it says about it. */" : "/** An element of the list. */" : $"/** The {Kind(type)} `{Written(type)}`, written and read over the bit primitives. */");
         code.Open($"export class {name} {{");
         if (!type.IsItem)
         {
@@ -343,7 +343,7 @@ internal sealed partial class GesTypeScriptEmitter
         GesLayoutKind.Boolean => "boolean",
         GesLayoutKind.Integer => IsBig(value) ? "bigint" : "number",
         GesLayoutKind.Quantized or GesLayoutKind.Float => "number",
-        GesLayoutKind.Schema => value.Encoding.Schema,
+        GesLayoutKind.Schema => value.Item is not null ? _owner + "_" + value.Item.Name : value.Encoding.Schema,
         GesLayoutKind.Text => "string",
         GesLayoutKind.Bytes => "Uint8Array",
         GesLayoutKind.Point => "GesPoint",
@@ -1159,6 +1159,11 @@ internal sealed partial class GesTypeScriptEmitter
                     Record(code, value.Item, _owner + "_" + value.Item.Name);
                 }
                 else Declarations(code, value.Element!);
+                break;
+            case GesLayoutKind.Schema:
+                if (value.Item is null) break;
+                code.Blank();
+                Record(code, value.Item, _owner + "_" + value.Item.Name);
                 break;
         }
     }

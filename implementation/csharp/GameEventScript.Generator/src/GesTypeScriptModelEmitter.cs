@@ -88,7 +88,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         document.Units.Add(new GesCodeUnit("", code =>
         {
             emitter.Declare(Support, "the helper of the value conversions");
-            GesTypeScriptModelSupport.Write(code, uses.Messages, uses.Geometry, uses.Handles, uses.HandleMaps, uses.Flags, uses.Spatial);
+            GesTypeScriptModelSupport.Write(code, uses.Messages, uses.Geometry, uses.Handles, uses.HandleMaps, uses.Flags, uses.Spatial, uses.Failures);
         }));
         if (derived)
         {
@@ -120,10 +120,12 @@ internal sealed partial class GesTypeScriptModelEmitter
         internal bool HandleMaps;
         internal bool Flags;
         internal bool Spatial;
+        internal readonly bool Failures;
 
         internal Uses(GesModelLayout layout)
         {
             Messages = layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema);
+            Failures = GesModelPlanner.UsesFailures(layout);
             foreach (var type in layout.Types)
                 foreach (var field in GesModelPlanner.Fields(type)) Visit(field.Value);
             Spatial = layout.Types.Exists(type => System.Array.Exists(type.Computed, field => field.IsSpatial));
@@ -231,6 +233,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         GesModelKind.HandleMap => $"[{Plain(value.Key!, owner)}, {Type(value.Element!, owner)}][]",
         GesModelKind.Flags => $"Set<{Name(value, owner)}>",
         GesModelKind.Nothing => "undefined",
+        GesModelKind.Failure => value.HasDetails ? $"GesModelFailure<{Plain(value.Alternatives[0], owner)}, {Plain(value.Alternatives[1], owner)}>" : Plain(value.Alternatives[0], owner),
         _ => Name(value, owner)
     };
 
@@ -310,6 +313,8 @@ internal sealed partial class GesTypeScriptModelEmitter
                 => $"{Support}.handleMapValue({expression}, ({v}) => {Encode(value.Key!, owner, v, stored, depth + 1)}, ({v}) => {Encode(value.Element!, owner, v, stored, depth + 1)})",
             GesModelKind.Flags => $"{Support}.flagsValue({expression}, {Name(value, owner)})",
             GesModelKind.Nothing => "GesValue.nothing",
+            GesModelKind.Failure when value.HasDetails => $"{Support}.failureValue({expression}.tag, {Encode(value.Alternatives[1], owner, expression + ".details", stored, depth)})",
+            GesModelKind.Failure => $"{Support}.failureValue({expression})",
             _ => $"{Name(value, owner)}.__value({expression}, {stored})"
         };
     }
@@ -318,7 +323,7 @@ internal sealed partial class GesTypeScriptModelEmitter
     // is a name.
     private string Read(GesModelPlanValue value, string owner, string expression, string path, int depth = 0, bool nullable = true)
     {
-        if (nullable && value.Nullable) return $"({expression}.isNothing ? undefined : {Read(value, owner, expression, path, depth, false)})";
+        if (nullable && value.Nullable) return $"({(value.TakesFailure ? $"{Support}.absent({expression})" : expression + ".isNothing")} ? undefined : {Read(value, owner, expression, path, depth, false)})";
         return value.Kind switch
         {
             GesModelKind.Boolean => $"{Support}.readBoolean({expression}, {path})",
@@ -348,6 +353,7 @@ internal sealed partial class GesTypeScriptModelEmitter
             GesModelKind.HandleMap => $"{Support}.readHandleMap({expression}, {path}, {Lambda(value.Key!, owner, depth)}, {Lambda(value.Element!, owner, depth)})",
             GesModelKind.Flags => $"{Support}.readFlags({expression}, {path}, {Name(value, owner)})",
             GesModelKind.Nothing => $"{Support}.readNothing({expression}, {path})",
+            GesModelKind.Failure => $"{Support}.{(value.HasDetails ? "readReason" : "readFailure")}({expression}, {path}, {string.Join(", ", value.Alternatives.ConvertAll(part => Lambda(part, owner, depth)))})",
             _ => $"{Name(value, owner)}.__read({expression}, {path})"
         };
     }
@@ -375,7 +381,8 @@ internal sealed partial class GesTypeScriptModelEmitter
     // Whether two native values are equal, as a TypeScript condition.
     private string Equal(GesModelPlanValue value, string owner, string left, string right, int depth = 0, bool nullable = true)
     {
-        if (value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Text or GesModelKind.Tag or GesModelKind.Nothing) return $"{left} === {right}";
+        if (value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Text or GesModelKind.Tag or GesModelKind.Nothing || (value.Kind == GesModelKind.Failure && !value.HasDetails))
+            return $"{left} === {right}";
         var x = "x" + N(depth);
         var y = "y" + N(depth);
         if (nullable && value.Nullable) return $"{Support}.sameOptional({left}, {right}, ({x}, {y}) => {Equal(value, owner, x, y, depth + 1, false)})";
@@ -388,6 +395,7 @@ internal sealed partial class GesTypeScriptModelEmitter
             GesModelKind.HandleMap => $"{Support}.sameEntries({left}, {right}, ({x}, {y}) => {Equal(value.Element!, owner, x, y, depth + 1)})",
             GesModelKind.Flags => $"{Support}.sameSet({left}, {right})",
             GesModelKind.Union => $"{Name(value, owner)}.__equal({left}, {right})",
+            GesModelKind.Failure => $"{left}.tag === {right}.tag && {Equal(value.Alternatives[1], owner, left + ".details", right + ".details", depth + 1)}",
             _ => $"{left}.equals({right})"
         };
     }
@@ -795,6 +803,7 @@ internal sealed partial class GesTypeScriptModelEmitter
             if (value.Union.Length == 0 || value.Union == union) Union(code, value, owner, union is not null && value.Union == union);
             foreach (var alternative in value.Alternatives) Declarations(code, alternative, owner, union);
         }
+        else if (value.Kind == GesModelKind.Failure) Declarations(code, value.Alternatives[0], owner, union);
         else if (value.Element is not null) Declarations(code, value.Element, owner, union);
     }
 

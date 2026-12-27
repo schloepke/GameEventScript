@@ -72,7 +72,7 @@ internal static class GesDocumentReading
     {
         var node = value.ValueKind switch
         {
-            // A schema check reads a failure as a plain nothing (specs/Schemas.md).
+            // A schema check reads a failure without its alternative as a plain nothing (specs/Schemas.md#failures).
             GesBytecodeTypeKind.Nothing => GesDocumentNode.NothingValue(),
             GesBytecodeTypeKind.Boolean => GesDocumentNode.BooleanValue(value.AsBoolean()),
             GesBytecodeTypeKind.Integer => GesDocumentNode.NumberValue(GesNumberLiteral.Integer(value.AsInteger(), value.ValueUnit)),

@@ -549,6 +549,11 @@
             output += ":Flags"
             tags(type.tags ?? [], &output)
             return
+        case .failure:
+            output += ":Failure"
+            if let reasons = type.tags { tags(reasons, &output) }
+            if !type.details.isEmpty { output += " with :" + type.details }
+            return
         case .text, .bytes:
             output += type.kind == .text ? ":Text" : ":Bytes"
             _ = size(type, &output, lead)

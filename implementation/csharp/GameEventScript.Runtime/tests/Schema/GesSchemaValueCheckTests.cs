@@ -151,6 +151,30 @@ public sealed class GesSchemaValueCheckTests
         schema :Holder as { one: :Grown, two: :Grown2 default [c: false], many: :List(:Grown2 | :Leaf) max 3 default [] }
         """;
 
+    // Places that take a failure, by themselves, beside a nothing, with details and inside of them, and places that take none.
+    private const string FailureSchemas = """
+        schema :Why as { cell: :Number integer between -5 and 5 default 1, note: :Text max 6 optional, deeper: :Number | :Failure(#one) optional, twice: :Number computed by cell * 2 }
+        schema :Taking as {
+          one: :Number | :Failure(#one, #two)
+          two: :Number | :Nothing | :Failure(#one) with :Why
+          any: :Text max 8 | :Failure with :Why optional
+          why: :Why | :Failure(#one, #averylongtagname) with :Why optional
+          list: :List(:Number | :Failure(#one) with :Why) max 3 optional
+          entries: :Map(@Plan0 → :Why | :Failure(#two)) max 2 optional
+        }
+        schema :Refusing as {
+          number: :Number optional
+          nothing: :Number | :Nothing
+          default: :Text max 8 default 'x'
+          union: :Why | :Text max 8 | :Nothing
+          single: :Why default [cell: 2]
+          list: :List(:Number | :Nothing) max 3 optional
+          free: :Map | :Taking optional
+          entries: :Map(@Plan0 → :Why | :Nothing) max 2 optional
+        }
+        schema :Both as { taking: :Taking | :Nothing, refusing: :Refusing optional, all: :List(:Taking | :Refusing | :Failure(#two)) max 3 optional }
+        """;
+
     // The walk that checks and normalizes a state at once (GesStatePlan) gives exactly what the full check and normalization
     // after it give, with and without computed fields, and knows a state that does not fit; it leaves few states to them.
     [TestMethod]
@@ -160,14 +184,17 @@ public sealed class GesSchemaValueCheckTests
         var groups = Directory.GetFiles(root, "*.gess").Order(StringComparer.Ordinal).Select(file => Array.ConvertAll(Sources(file), path => new GesSchemaSource(Path.GetFileName(path), File.ReadAllText(path)))).ToList();
         // The names of the state types repeat, so the first schema of the own set is Plan0.
         groups.Add([new GesSchemaSource("plan.gess", PlanSchemas)]);
+        groups.Add([new GesSchemaSource("failure.gess", FailureSchemas)]);
         var random = new Random(2212);
         var outcomes = new int[4];
         var failures = new List<string>();
         foreach (var sources in groups)
         {
             var source = sources[^1];
-            var own = source.Name == "plan.gess";
-            string[] names = own
+            var isFailing = source.Name == "failure.gess";
+            var own = isFailing || source.Name == "plan.gess";
+            string[] names = isFailing ? ["Why", "Taking", "Refusing", "Both"]
+                : own
                 ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds", "Grown", "Holder"]
                 : [.. GesSchemaSet.Parse(sources).Schemas.Select(schema => schema.Declaration).Where(declaration => declaration is { Kind: GesSchemaKind.Schema, Abstract: false, IsProjection: false }).Select(declaration => declaration.Name)];
             var handles = string.Join("\n", names.Select((name, index) => $"handle @Plan{index} of :{name} with id :Number integer between 0 and 9"));
@@ -192,7 +219,7 @@ public sealed class GesSchemaValueCheckTests
                 {
                     var record = Mutate(random, Record(random, declaration, 0), declaration);
                     if (!earlier.IsNothing && random.Next(3) != 0) record = earlier;
-                    for (var change = random.Next(3); change > 0; change--) record = Wild(random, record);
+                    for (var change = random.Next(3); change > 0; change--) record = Wild(random, record, isFailing);
                     if (record.ObjectValue is not GesCustomObject || record.CustomTypeName != declaration.Name) continue;
                     foreach (var derive in new[] { false, true })
                     {
@@ -322,7 +349,14 @@ public sealed class GesSchemaValueCheckTests
             store.State(slot);
         }
 
-        for (var field = 0; field < fields.Length; field++) fields[field] = map.Get(store.FieldName(field)) ?? default;
+        for (var field = 0; field < fields.Length; field++)
+        {
+            var value = map.Get(store.FieldName(field)) ?? default;
+            // No verb writes a failure into a field that takes none.
+            var declared = Array.Find(type.Resolved.State!.Fields, candidate => candidate.Name == store.FieldName(field));
+            fields[field] = value.IsFailure && declared is not null && GesSchemaRules.FailureType(declared.Alternatives) is null ? default : value;
+        }
+
         // A row does not tell a field that holds nothing from one that is left out.
         var expected = Full(type, store.StateRecord(fields), false);
         var fits = store.Normalize(fields, slot);
@@ -343,13 +377,13 @@ public sealed class GesSchemaValueCheckTests
         return $"{type.Name}: the fields of {record} give {(fits ? actual : "(fails)")}, expected {Text(expected)}";
     }
 
-    // Equality in kind, exact number and key order; geometry values, which equal only themselves, by their shape.
+    // Equality in kind, exact number, reason of a failure and key order; geometry values, which equal only themselves, by their shape.
     private static bool Same(GesValue left, GesValue right)
     {
-        if (left.Kind != right.Kind || left.NestingDepth != right.NestingDepth || left.MayHoldHandle != right.MayHoldHandle) return false;
+        if (left.Kind != right.Kind || left.NestingDepth != right.NestingDepth || left.MayHoldHandle != right.MayHoldHandle || left.HoldsFailure != right.HoldsFailure) return false;
         if (left.ExternalValue is not null || right.ExternalValue is not null) return left.ExternalValue is not null && right.ExternalValue is not null && Shape(left) == Shape(right);
         if (left.ObjectValue is GesValue[] items && right.ObjectValue is GesValue[] others) return items.Length == others.Length && items.Zip(others).All(pair => Same(pair.First, pair.Second));
-        if (left.AsMap() is not { } a || right.AsMap() is not { } b) return left.Equals(right);
+        if (left.AsMap() is not { } a || right.AsMap() is not { } b) return left.EqualsWithReasons(in right);
         return left.CustomTypeName == right.CustomTypeName && a.Length == b.Length
             && Enumerable.Range(0, a.Length).All(index => a.KeyValueAt(index).Equals(b.KeyValueAt(index)) && a.KeyAt(index) == b.KeyAt(index) && Same(a.ValueAt(index), b.ValueAt(index)));
     }
@@ -366,7 +400,7 @@ public sealed class GesSchemaValueCheckTests
     private static string Shape(GesPoint point) => $"({point.X:R}, {point.Y:R}, {point.Z:R})";
 
     // One part at any depth replaced by a value of any kind, dropped, or by a copy of another part.
-    private static GesValue Wild(Random random, GesValue value)
+    private static GesValue Wild(Random random, GesValue value, bool isFailing)
     {
         if (value.ExternalValue is null && random.Next(4) != 0)
         {
@@ -378,7 +412,7 @@ public sealed class GesSchemaValueCheckTests
                 {
                     case 0: items.RemoveAt(at); break;
                     case 1: items.Add(items[at]); break;
-                    default: items[at] = Wild(random, items[at]); break;
+                    default: items[at] = Wild(random, items[at], isFailing); break;
                 }
 
                 return GesValue.GesList(items.ToArray());
@@ -396,15 +430,24 @@ public sealed class GesSchemaValueCheckTests
                         values.RemoveAt(at);
                         break;
                     case 1: values[at] = values[random.Next(values.Count)]; break;
-                    default: values[at] = Wild(random, values[at]); break;
+                    default: values[at] = Wild(random, values[at], isFailing); break;
                 }
 
                 return value.CustomTypeName is { } name && random.Next(12) != 0 ? GesValue.GesRecord(name, keys.ToArray(), values.ToArray()) : GesValue.GesMap(keys.ToArray(), values.ToArray());
             }
         }
 
-        return random.Next(26) switch
+        if (isFailing && value.IsFailure && Wild(random, value.FailureDetails, true) is { IsFailureDetails: true } details) return GesValue.Failure("one", details);
+        return random.Next(isFailing ? 36 : 26) switch
         {
+            26 or 27 => GesValue.Failure("one", default),
+            28 => GesValue.Failure("averylongtagname", default),
+            29 => GesValue.Failure("other", default),
+            30 or 31 => GesValue.Failure("one", GesValue.GesMap(["cell"], [GesValue.GesInteger(random.Next(-6, 7))])),
+            32 => GesValue.Failure("two", GesValue.GesRecord("Why", ["cell", "deeper"], [GesValue.GesInteger(2), GesValue.Failure(random.Next(2) == 0 ? "one" : "two", default)])),
+            33 => GesValue.GesList([GesValue.GesInteger(1), GesValue.Failure("one", default)]),
+            34 => GesValue.GesMap(["a", "note"], [GesValue.Failure("one", default), GesValue.Failure("two", default)]),
+            35 => GesValue.GesRecord("Why", ["cell", "note"], [GesValue.Failure("one", default), GesValue.Failure("two", default)]),
             0 => default,
             1 => GesValue.GesBoolean(true),
             2 => GesValue.GesInteger(random.Next(-9, 10), value.Unit),
@@ -557,6 +600,11 @@ public sealed class GesSchemaValueCheckTests
                 return GesValue.GesMap(members, members.Select(_ => GesValue.GesBoolean(random.Next(2) == 0)).ToArray());
             }
             case GesSchemaTypeKind.Dice: return GesValue.GesDice([1 + random.Next(6), 1 + random.Next(6)]);
+            case GesSchemaTypeKind.Failure:
+            {
+                var details = type.Details is not { } named || random.Next(2) == 0 ? default : Value(random, named[0], depth + 1);
+                return GesValue.Failure(type.Tags is { Length: > 0 } reasons ? reasons[random.Next(reasons.Length)] : "alpha", details);
+            }
             default: return default;
         }
     }

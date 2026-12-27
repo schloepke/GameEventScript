@@ -356,12 +356,15 @@ final class GesStorage {
 
     // Rejects the running block because a verb would write a failure (specs/Language.md#failures-in-a-transaction): the first in
     // canonical order the value holds, below the path of the verb, whose entry is nil where it is not known. False when the
-    // value holds none.
-    func rejectFailure(_ value: GesValue, _ entry: GesHandle?, _ path: String) -> Bool {
+    // value holds none, or only those that their `:Failure` alternatives in the state schema take at the place of a `set` or an
+    // `append` (specs/Schemas.md#failures).
+    func rejectFailure(_ value: GesValue, _ entry: GesHandle?, _ path: String, _ state: GesResolvedDeclaration? = nil, _ place: GesChangePath = .entry, append: Bool = false) -> Bool {
         if !value.holdsFailure { return false }
         if rejected { return true }
+        let types = state.flatMap { $0.reachesFailure ? GesStatePlaces.types($0, place, append: append) : nil }
+        guard let failure = GesRejectedFailure.of(value, entry, path, types) else { return false }
         reason = .failedValue
-        failure = GesRejectedFailure(in: value, entry, path)
+        self.failure = failure
         return true
     }
 
@@ -370,7 +373,7 @@ final class GesStorage {
     func rejectInvalidMath(_ element: Int) {
         if rejected { return }
         reason = .failedValue
-        failure = GesRejectedFailure(in: .invalidMath, nil, element < 0 ? "" : "[\(element + 1)]")
+        failure = GesRejectedFailure(.invalidMath, nil, element < 0 ? "" : "[\(element + 1)]")
         isUnplaced = true
     }
 
@@ -382,7 +385,7 @@ final class GesStorage {
     func placeFailure(_ entry: GesHandle?, _ path: String) {
         if !isUnplaced { return }
         isUnplaced = false
-        failure = GesRejectedFailure(in: .invalidMath, entry, path + failure!.path)
+        failure = GesRejectedFailure(.invalidMath, entry, path + failure!.path)
     }
 
     @exclusivity(unchecked) private var isUnplaced = false
@@ -1483,35 +1486,65 @@ final class GesRejectedFailure {
     let entry: GesHandle?
     let path: String
 
-    // The first failure in canonical order of a value that holds one: List elements in their order, Map entries and Record fields
-    // in the order of their keys, the arguments of a Message in theirs.
-    init(in value: GesValue, _ entry: GesHandle?, _ path: String) {
-        var place = path
-        var found = value
-        while !found.isFailure { found = Self.next(found, &place) }
-        self.value = found
+    init(_ value: GesValue, _ entry: GesHandle?, _ path: String) {
+        self.value = value
         self.entry = entry
-        self.path = place
+        self.path = path
     }
 
-    private static func next(_ value: GesValue, _ place: inout String) -> GesValue {
+    // The first failure in canonical order of a value that its place does not take: List elements in their order, Map entries and
+    // Record fields in the order of their keys, the arguments of a Message in theirs. `types` are the alternatives of the place, nil
+    // for one that takes none. Nil when each has its place.
+    static func of(_ value: GesValue, _ entry: GesHandle?, _ path: String, _ types: [GesResolvedType]?) -> GesRejectedFailure? {
+        first(value, types, path).map { GesRejectedFailure($0.value, entry, $0.place) }
+    }
+
+    private static func first(_ value: GesValue, _ types: [GesResolvedType]?, _ place: String) -> (value: GesValue, place: String)? {
+        if !value.holdsFailure { return nil }
         switch value.kind {
+        case .nothing:
+            let details = value.failureDetails
+            guard let types, let reasons = GesSchemaRules.failureType(types), GesSchemaRules.failure(reasons, value.failureTag!, hasDetails: !details.isNothing) == nil else { return (value, place) }
+            return first(details, reasons.details, withKey(place, "details"))
         case .list:
-            let items = value.listValue!
-            let index = items.firstIndex(where: \.holdsFailure)!
-            place += "[\(index + 1)]"
-            return items[index]
+            let element = types?.first { $0.kind == .list }?.element
+            for (index, item) in value.listValue!.enumerated() {
+                if let found = first(item, element, place + "[\(index + 1)]") { return found }
+            }
+            return nil
         case .message:
             let arguments = value.messageValue!.arguments
             let index = arguments.values.firstIndex(where: \.holdsFailure)!
-            if arguments.nameAt(index) == "_" { place += "[\(index + 1)]" } else { appendKey(&place, arguments.nameAt(index)) }
-            return arguments.values[index]
+            let name = arguments.nameAt(index)
+            return first(arguments.values[index], nil, name == "_" ? place + "[\(index + 1)]" : withKey(place, name))
         default:
+            // A Map takes the first alternative that takes all its failures; else the last one's failure counts.
             let map = value.asMap!
-            let index = map.valueStorage.firstIndex(where: \.holdsFailure)!
-            appendKey(&place, map.key(at: index))
-            return map.value(at: index)
+            var last: (value: GesValue, place: String)?
+            for type in types ?? [] {
+                let isRecord = type.kind == .reference && (value.customTypeName == nil || value.customTypeName == type.referenceName)
+                if !isRecord && !(type.kind == .map && type.element != nil && value.kind == .map) { continue }
+                guard let found = firstEntry(map, isRecord ? type.reference : nil, type.element, place) else { return nil }
+                last = found
+            }
+            return last ?? firstEntry(map, nil, nil, place)
         }
+    }
+
+    // The first entry of a Map, of the fields of a schema or of elements of one type, that holds such a failure.
+    private static func firstEntry(_ map: GesValueMap, _ schema: GesResolvedDeclaration?, _ element: [GesResolvedType]?, _ place: String) -> (value: GesValue, place: String)? {
+        for index in 0..<map.length where map.value(at: index).holdsFailure {
+            let key = map.key(at: index)
+            let types = schema.map { $0.fields.first { GesText.scalarEqual($0.name, key) }?.alternatives } ?? element
+            if let found = first(map.value(at: index), types, withKey(place, key)) { return found }
+        }
+        return nil
+    }
+
+    private static func withKey(_ place: String, _ key: String) -> String {
+        var place = place
+        appendKey(&place, key)
+        return place
     }
 
     // A key that is no field name stands quoted in brackets, as a script reads it.

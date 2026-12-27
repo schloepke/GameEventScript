@@ -96,16 +96,23 @@ def floating_equal(left, right, config):
     return abs(ordered(left) - ordered(right)) <= config['maxUlps']
 
 
+def is_nothing(seen):
+    """Whether an observed value is Nothing; an expected plain Nothing leaves the reason of a failure open, as `=` does."""
+    return isinstance(seen, dict) and seen.get('type') in (':Nothing', ':Failure')
+
+
 def equal(left, right, config):
     if isinstance(left, dict):
         kind = left.get('type')
+        if left == {'type': ':Nothing'}:
+            return is_nothing(right)
         fields = (('value',) if kind in FLOAT_TYPES else ('x', 'y', 'z') if kind in (':Vector', ':Point') else ('from', 'to', 'step') if kind == ':Range.binary64'
                   else ('radius',) if kind == ':Disc' and 'entries' not in left else ())
         if fields:
             numbers = [number(left[field]) for field in fields]
             # The shared corpus uses NaN as the expected spelling of invalid mathematics.
             if any(math.isnan(x) for x in numbers):
-                return right == {'type': ':Nothing'}
+                return is_nothing(right)
             if not isinstance(right, dict) or left.keys() != right.keys():
                 return False
             return (all(equal(v, right[k], config) for k, v in left.items() if k not in fields)

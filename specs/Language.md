@@ -1235,7 +1235,7 @@ None of these is a script fault:
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
 | `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: 0.7.0* |
 | `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: 0.7.0* |
-| `#failedValue` | a verb would write a [failure](#failures-in-a-transaction), its value could not be made, an arithmetic verb has no number as its result, or a failure stands in its target or in `keyed by`; *Since: Unreleased* |
+| `#failedValue` | a verb would write a [failure](#failures-in-a-transaction) that its place does not take, its value could not be made, an arithmetic verb has no number as its result, or a failure stands in its target or in `keyed by`; *Since: Unreleased* |
 | `#documentLimit` | the host's [commit writer](HostRuntime.md#commit-writer) could not print a store document, because the host could not load it again ([store document limits](HostRuntime.md#store-document-limits)); *Since: Unreleased* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
@@ -1261,8 +1261,10 @@ of other parties to this host or of this host's blocks to an owner elsewhere
 
 > **Since: Unreleased**
 
-A [failure](#failures) never enters a store silently. A verb that would write one rejects the whole block with `#failedValue`,
-also when the failure stands anywhere inside a written Record, List or Map, a free `:Map` of an external type among them:
+A [failure](#failures) never enters a store silently. A verb stores one only where the state schema has a
+[`:Failure` alternative](Schemas.md#failures) that takes it: its tag belongs to the closed set, and it has details only where the
+alternative names their schema. Any other failure rejects the whole block with `#failedValue`, also when it stands anywhere inside a
+written Record, List or Map. A field of another type, a free `:Map` or `:List` and a store that a Program declares itself take none:
 
 ```ges
 let result be transaction { set unit.weapon to weaponOf(kind: kind) }
@@ -1270,9 +1272,10 @@ if result.reason is #failedValue { emit NoWeapon(reason: failure of result.failu
 ```
 
 The [`@Transaction`](#transactions) then has the failure as `failure`, with its details, and one issue: `entry` is the written entry,
-`path` the place of the failure such as `weapon` or `steps[2].name`, and `detail` its tag. The first failing verb in source
+`path` the place of the failure such as `weapon`, `steps[2].name` or `goal.details.from`, and `detail` its tag. The first failing verb in source
 order counts, and within a value the first place in canonical order: List elements by index, Map keys and Record fields by the
-[order of their texts](Semantics/Determinism.md). A failure is found before every other check of its verb.
+[order of their texts](Semantics/Determinism.md). A failure is found before every other check of its verb. One that
+its place takes is checked like every value: details that break their schema reject the block with `#fieldRule`.
 
 The [reasons of GES](#reasons-of-ges) count like those of a script, so a value that could not be made never empties a field:
 
@@ -1296,9 +1299,14 @@ A plain `nothing` behaves as in every verb. To write what `nothing` writes inste
 [`default`](#presence-and-emptiness): `set unit.weapon to weaponOf(kind: kind) default nothing`. A cast on the way drops it too: a
 Record constructor that casts a failure to `:Text`, `:Boolean`, `:List` or `:Map` holds the value of that cast, and no failure.
 
-States hold no failures, whoever writes them: one in a loaded document, in the answer of a native source or a model, in a
-record default or a computed field is a plain `nothing` there. So a computed field without a result, such as
-`computed by hits / shots` with no shots, never rejects a block that writes the Record.
+Whoever else writes a state, the type decides in the same places: a failure in a loaded document, in the answer of a native
+source or a model stays where the alternative takes it and is a plain `nothing` where a field has none; a tag or details that an
+alternative refuses make the state invalid like any other wrong value. A computed field never holds a failure, so one without a result, such as
+`computed by hits / shots` with no shots, is a plain `nothing` and never rejects a block that writes the Record.
+
+**Whether an entry changed.** Although `=` ignores the reason, a stored failure is data: writing another tag, other details, or
+`nothing` in place of a failure changes the entry, with its revision, its [watches](#deferred-sends) and everything
+that follows a change ([Host runtime](HostRuntime.md#storage)). Writing the same failure again changes nothing.
 
 #### Transaction keys
 
@@ -3427,7 +3435,7 @@ function weaponOf(kind) {
 
 Everything that treats `nothing` as absent treats a failure alike: it is `empty`, `is nothing`, `default` replaces it, `if let` and
 a condition do not take it, and its text is `nothing`. A script that never asks for the reason sees no difference, except that a
-[transaction](#failures-in-a-transaction) refuses to write one.
+[transaction](#failures-in-a-transaction) refuses to write one that its field does not take.
 
 **Equality.** The reason and the details never count: in Lists, Maps, Records and messages, in membership, `:distinct`, grouping,
 set operators, sorting and Map values a failure equals `nothing` and every other failure
@@ -3509,13 +3517,15 @@ A reason of GES never replaces what an operand brings: `missing + 1` stays plain
 reason, so `0 / 0` in source gives the same as with values from a message.
 
 [Computed fields](Schemas.md#computed-fields) that a schema evaluates, in models, states and documents, give a plain `nothing` in all
-these cases, since schemas hold no failures.
+these cases, and so do they where they read a failure. A field of the type `:Failure` cannot be computed.
 
 #### Failures elsewhere
 
-**Stores, documents and JSON.** [Transactions](#failures-in-a-transaction) reject failures and states hold none.
+**Stores, documents and JSON.** A schema type takes a failure with a [`:Failure` alternative](Schemas.md#failures), in
+states, on the wire, in documents and in generated models; where a type has none, a failure is a plain `nothing`, and a
+[transaction](#failures-in-a-transaction) rejects it.
 [Text semantics](Semantics/Text.md#explicit-data-forms) and [documents](Documents.md) read `:Failure(…)`, and
-[message JSON](MessageFormat.md) writes and reads failures. On the wire and in schema types a failure is a plain `nothing`.
+[message JSON](MessageFormat.md) writes and reads failures.
 
 ## Collections and Selectors
 

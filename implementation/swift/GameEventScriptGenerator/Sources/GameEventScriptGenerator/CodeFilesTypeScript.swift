@@ -10,7 +10,7 @@ extension GesCodeFiles {
     // The exports of @gameeventscript/runtime that generated code may name.
     private static let runtimeNames = [
         "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDate", "GesDateTime", "GesDisc", "GesDuration", "GesHandle",
-        "GesHandlerSet", "GesInstant", "GesLayoutHandleType", "GesMessageArgument", "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTime", "GesTypeReference",
+        "GesHandlerSet", "GesInstant", "GesLayoutHandleType", "GesMessageArgument", "GesMessageSignature", "GesModelFailure", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTime", "GesTypeReference",
         "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules", "GesYearMonth", "GesYearWeek",
     ]
 
@@ -28,7 +28,7 @@ extension GesCodeFiles {
     ]
 
     // The imported names that are types only, which an import marks with `type` for compilers with verbatimModuleSyntax.
-    private static let typeOnlyNames: Set<String> = ["GesClock", "GesLayoutHandleType", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"]
+    private static let typeOnlyNames: Set<String> = ["GesClock", "GesLayoutHandleType", "GesModelFailure", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"]
 
     // The names that generated TypeScript must not declare, since it imports them.
     static func typeScriptImported() -> [String] { runtimeNames + networkNames }

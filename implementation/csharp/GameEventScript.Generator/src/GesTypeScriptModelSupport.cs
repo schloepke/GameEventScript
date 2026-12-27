@@ -9,14 +9,16 @@ namespace GameEventScript.Generator;
 // them, `:Box(lower, upper, center, size)`, `:Disc(center, radius)` and `:Poly(points)`.
 internal static class GesTypeScriptModelSupport
 {
-    internal static void Write(GesSchemaPlanner.Code code, bool messages, bool geometry, bool handles, bool handleMaps, bool flags, bool spatial)
+    internal static void Write(GesSchemaPlanner.Code code, bool messages, bool geometry, bool handles, bool handleMaps, bool flags, bool spatial, bool failures)
     {
-        var text = new System.Text.StringBuilder(Head);
+        // Only a plain nothing is an absent value where a value may be a failure.
+        var text = new System.Text.StringBuilder(failures ? Head.Replace("!value.isNothing ||", "!__GesModels.absent(value) ||").Replace("(value.isNothing ?", "(__GesModels.absent(value) ?") : Head);
         if (geometry || spatial) text.Append('\n').Append(Geometry);
         if (handles) text.Append('\n').Append(Handles);
         if (handleMaps) text.Append('\n').Append(HandleMaps);
         if (flags) text.Append('\n').Append(Flags);
         if (spatial) text.Append('\n').Append(Spatial);
+        if (failures) text.Append('\n').Append(Failures);
         if (messages) text.Append('\n').Append(Messages);
         text.Append('}');
         foreach (var line in text.ToString().Split('\n')) code.Line(line);
@@ -291,6 +293,33 @@ export class __GesModels {
     static readVector(value: GesValue, path: string, unit: GesQuantityUnit): GesVector {
         if (value.valueKind !== GesBytecodeTypeKind.vector || value.unit !== unit) throw __GesModels.failure(value, path);
         return new GesVector(value.x, value.y, value.z);
+    }
+
+""";
+
+    private const string Failures = """
+    /** Whether a value is absent: a plain nothing, since a failure says why there is none. */
+    static absent(value: GesValue): boolean {
+        return value.isNothing && !value.isFailure;
+    }
+
+    static failureValue(tag: string, details = GesValue.nothing): GesValue {
+        return __GesModels.tagValue(tag).isNothing ? GesValue.nothing : GesValue.failure(tag, details);
+    }
+
+    static readFailure<T>(value: GesValue, path: string, tag: (value: GesValue, path: string) => T): T {
+        if (value.failureTag === undefined || !value.failureDetails.isNothing) throw __GesModels.failure(value, path);
+        return tag(GesValue.tag(value.failureTag), path);
+    }
+
+    static readReason<T, D>(
+        value: GesValue,
+        path: string,
+        tag: (value: GesValue, path: string) => T,
+        details: (value: GesValue, path: string) => D | undefined,
+    ): GesModelFailure<T, D> {
+        if (value.failureTag === undefined) throw __GesModels.failure(value, path);
+        return { tag: tag(GesValue.tag(value.failureTag), path), details: details(value.failureDetails, path) };
     }
 
 """;

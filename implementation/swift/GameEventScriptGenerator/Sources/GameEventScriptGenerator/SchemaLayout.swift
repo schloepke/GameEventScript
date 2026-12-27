@@ -328,6 +328,8 @@ enum GesLayoutKind {
     case handleMap
     // A date and time value (specs/Schemas.md#date-and-time): a scalar count with its range, or the parts of a Duration in corners.
     case temporal
+    // A failure (specs/Schemas.md#failures): the tags of its closed set, or with details its tag and the optional details in corners.
+    case failure
 }
 
 // A class, because a list's element and a union's alternatives nest encodings.
@@ -382,7 +384,8 @@ final class GesLayoutEncoding {
     var depth = 0
 
     // Point and Vector axes, the corners lower and upper of a Box or the centre and the radius of a Disc, union alternatives
-    // and schema references. A Disc whose block leaves out the radius has the centre alone.
+    // and schema references. A Disc whose block leaves out the radius has the centre alone. A failure with details has
+    // its tag and them.
     var axes: [GesLayoutField] = []
     var corners: [GesLayoutField] = []
     var alternatives: [GesLayoutField] = []
@@ -722,6 +725,7 @@ enum GesSchemaLayoutBuilder {
         depends.formUnion(encoding.depends)
         if let element = encoding.element { collect(element, &depends) }
         for axis in encoding.axes { collect(axis, &depends) }
+        if encoding.kind == .failure { for part in encoding.corners { collect(part, &depends) } }
         for alternative in encoding.alternatives { collect(alternative, &depends) }
     }
 
@@ -879,15 +883,36 @@ enum GesSchemaLayoutBuilder {
             encoding.maxIndex = node.maxIndex
             encoding.width = node.width
         case .reference:
-            encoding.kind = .schema
-            encoding.schema = bound.infos[index].schemaName
-            encoding.depends = (type.schema?.parameters.map(\.name) ?? []).sorted(by: GesText.scalarLess)
             index = node.next
+            return reference(bound, start, type.schema!)
+        case .failure:
+            // The tag of the closed set, or a record of it and the details of the schema that `with` names.
+            encoding.kind = .failure
+            index = node.next
+            guard let schema = type.schema else {
+                encoding.tags = bound.infos[start].tags
+                encoding.width = node.width
+                return encoding
+            }
+            let reason = GesLayoutEncoding()
+            reason.kind = .tag
+            reason.width = bound.nodes[start + 1].width
+            reason.tags = bound.infos[start + 1].tags
+            encoding.corners.append(GesLayoutField(name: bound.infos[start + 1].name, path: bound.infos[start + 1].path, encoding: reason))
+            encoding.corners.append(GesLayoutField(name: bound.infos[start + 2].name, path: bound.infos[start + 2].path, optional: true, encoding: reference(bound, start + 2, schema)))
             return encoding
         default:
             preconditionFailure("A \(type.kind.rawValue) has no encoding.")
         }
         index += 1
+        return encoding
+    }
+
+    private static func reference(_ bound: GesBoundSchema, _ index: Int, _ schema: GesSchema) -> GesLayoutEncoding {
+        let encoding = GesLayoutEncoding()
+        encoding.kind = .schema
+        encoding.schema = bound.infos[index].schemaName
+        encoding.depends = schema.parameters.map(\.name).sorted(by: GesText.scalarLess)
         return encoding
     }
 

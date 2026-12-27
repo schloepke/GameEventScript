@@ -62,7 +62,7 @@ export class GesBitWriter {
             this.write32(value, width);
             return;
         }
-        if (width > 53) throw new GesApiError("A number holds at most 53 bits; write wider values as a bigint.");
+        if (width > 53) throw new GesApiError("A number holds at most 53 bits; wider values are a bigint.");
         this.write32(value % twoTo32 >>> 0, 32);
         this.write32(Math.floor(value / twoTo32), width - 32);
     }
@@ -216,7 +216,7 @@ export class GesBitReader {
     /** Reads a field of `width` bits, 0 to 53, as a `number`; the path names it in an error. */
     read(width: number, path: string): number {
         if (width === 0) return 0;
-        if (width > 53) throw new GesApiError("A number holds at most 53 bits; read wider values with readBig.");
+        if (width > 53) throw new GesApiError("A number holds at most 53 bits; wider values are a bigint.");
         this.require(width, path);
         if (width <= 32) return this.read32(width);
         const low = this.read32(32);

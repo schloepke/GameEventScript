@@ -261,7 +261,7 @@ internal static partial class GesSwiftEmitter
         if (model is not null) names.Add(("toModel", "the generated member toModel"));
         GesSchemaPlanner.Unique(type.Name, names, context.TopLevel, model is not null ? context.Converted : context.Inside);
 
-        code.Line(type.IsItem ? "/// An element of the list." : $"/// The {Kind(type)} `{Written(type)}`, read and written without allocation{(type.IsClass ? " once its storage has grown" : "")}.");
+        code.Line(type.IsItem ? type.IsFailure ? "/// A failure: its reason and what it says about it." : "/// An element of the list." : $"/// The {Kind(type)} `{Written(type)}`, read and written without allocation{(type.IsClass ? " once its storage has grown" : "")}.");
         code.Open(type.IsClass ? $"{access}final class {type.Name} {{" : $"{access}struct {type.Name}: Sendable {{");
         if (!type.IsItem)
         {
@@ -287,7 +287,7 @@ internal static partial class GesSwiftEmitter
         foreach (var field in type.Fields) ListAccess(code, field, access);
         if (!type.IsItem) context.Computed.Members(code, type.Name, type.Layout.Computed, access.TrimEnd());
         code.Blank();
-        code.Line(type.IsItem ? "/// Creates an element with every field at its zero value." : "/// Creates a record with every field at its zero value.");
+        code.Line(type.IsItem ? type.IsFailure ? "/// Creates a failure of the first tag, without details." : "/// Creates an element with every field at its zero value." : "/// Creates a record with every field at its zero value.");
         code.Line($"{access}init() {{}}");
         ArgumentInitializer(code, type, access);
         Methods(code, type, access);
@@ -361,6 +361,9 @@ internal static partial class GesSwiftEmitter
                 if (value.Encoding.Poly) names.Add((GesSchemaPlanner.Camel(value.Base) + "Poly", "the polygon view of " + field));
                 if (value.Item is not null) names.Add((value.Item.Name, GesSchemaPlanner.NestedTypeOrigin + "of the elements of " + field));
                 else Nested(value.Element!, names, field);
+                break;
+            case GesLayoutKind.Schema:
+                if (value.Item is not null) names.Add((value.Item.Name, GesSchemaPlanner.NestedTypeOrigin + "of " + field));
                 break;
             case GesLayoutKind.Union:
                 foreach (var alternative in value.Alternatives)
@@ -1206,6 +1209,11 @@ internal static partial class GesSwiftEmitter
                     Record(code, value.Item, access, context);
                 }
                 else Declarations(code, value.Element!, access, context);
+                break;
+            case GesLayoutKind.Schema:
+                if (value.Item is null) break;
+                code.Blank();
+                Record(code, value.Item, access, context);
                 break;
         }
     }

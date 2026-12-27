@@ -516,7 +516,7 @@ public static class GesSchemaValues
     {
         ref readonly var node = ref schema.Nodes[index];
         var field = new GesSchemaField(schema, index);
-        if (value.IsNothing && (node.Optional || node.Kind != GesSchemaNodeKind.Union))
+        if (value.IsNothing && (node.Optional || node.Kind != GesSchemaNodeKind.Union) && !(value.IsFailure && FailureNode(schema, index) >= 0))
         {
             if (!node.Optional) throw new GesWireException(GesWireException.NothingValue, node.Path);
             writer.WriteAbsent(field);
@@ -595,6 +595,13 @@ public static class GesSchemaValues
     {
         ref readonly var node = ref schema.Nodes[index];
         var field = new GesSchemaField(schema, index);
+        // A failure takes its own alternative; without one it is a nothing.
+        if (value.IsFailure && FailureNode(schema, index) is >= 0 and var taken)
+        {
+            EncodeFailure(ref writer, schema, index, taken, value, strict);
+            return;
+        }
+
         var position = 0;
         GesWireException? failure = null;
         for (var alternative = index + 1; alternative < node.Next; alternative = schema.Nodes[alternative].Next, position++)
@@ -627,11 +634,38 @@ public static class GesSchemaValues
         throw failure ?? new GesWireException(value.IsNothing ? GesWireException.NothingValue : GesWireException.TypeMismatch, node.Path);
     }
 
+    // The `:Failure` alternative of a union; -1 for another node or a union without one.
+    private static int FailureNode(GesBoundSchema schema, int index)
+    {
+        if (schema.Nodes[index].Kind != GesSchemaNodeKind.Union) return -1;
+        for (var alternative = index + 1; alternative < schema.Nodes[index].Next; alternative = schema.Nodes[alternative].Next)
+            if (schema.Nodes[alternative].ValueKind == GesSchemaTypeKind.Failure) return alternative;
+        return -1;
+    }
+
+    // The tag of the closed set, then the details, which only a type that names them takes.
+    private static void EncodeFailure(ref GesSchemaWriter writer, GesBoundSchema schema, int union, int index, GesValue value, bool strict)
+    {
+        var position = 0;
+        for (var alternative = union + 1; alternative != index; alternative = schema.Nodes[alternative].Next) position++;
+        writer.SelectAlternative(new GesSchemaField(schema, union), position);
+        ref readonly var node = ref schema.Nodes[index];
+        var hasDetails = node.Kind == GesSchemaNodeKind.Group;
+        var reasons = hasDetails ? index + 1 : index;
+        var tag = Array.IndexOf(schema.Nodes[reasons].Tags!, value.FailureTag!);
+        if (tag < 0) throw new GesWireException(GesWireException.UnknownTag, schema.Nodes[reasons].Path);
+        if (hasDetails) writer.BeginNested(new GesSchemaField(schema, index));
+        else if (!value.FailureDetails.IsNothing) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
+        writer.WriteTag(new GesSchemaField(schema, reasons), tag);
+        if (hasDetails) EncodeNode(ref writer, schema, reasons + 1, value.FailureDetails, strict);
+    }
+
     private static bool Selects(in GesSchemaNode candidate, GesValue value)
     {
         switch (candidate.ValueKind)
         {
             case GesSchemaTypeKind.Nothing: return value.IsNothing;
+            case GesSchemaTypeKind.Failure: return false;
             case GesSchemaTypeKind.Boolean: return value.ValueKind == GesBytecodeTypeKind.Boolean;
             case GesSchemaTypeKind.Tag: return value.ValueKind == GesBytecodeTypeKind.Tag;
             case GesSchemaTypeKind.Text: return value.ValueKind == GesBytecodeTypeKind.Text;
@@ -713,7 +747,7 @@ public static class GesSchemaValues
         for (var index = 0; index < fields.Length; index++)
         {
             var key = fields.KeyAt(index);
-            if (!names.Contains(key) && !fields.ValueAt(index).IsNothing)
+            if (!names.Contains(key) && (!fields.ValueAt(index).IsNothing || fields.ValueAt(index).IsFailure))
                 throw new GesWireException(GesWireException.TypeMismatch, path.Length == 0 ? key : path + "." + key, "an added field has no encoding");
         }
     }
@@ -752,7 +786,11 @@ public static class GesSchemaValues
         foreach (var type in alternatives)
         {
             if (!type.ReachesOpen) continue;
-            if (type.Reference is { } reference)
+            if (type.Details is { } details)
+            {
+                if (HoldsAdded(details, value.FailureDetails, unknown)) return true;
+            }
+            else if (type.Reference is { } reference)
             {
                 if (value.CustomTypeName == reference.Name && HoldsAdded(reference, in value, unknown)) return true;
             }
@@ -969,6 +1007,8 @@ public static class GesSchemaValues
 
                     return GesValue.GesMapOfKeys(keys, shapedValues);
                 }
+                case GesSchemaTypeKind.Failure when type.Details is { } details && value.FailureDetails is { IsNothing: false } described:
+                    return GesValue.Failure(value.FailureTag!, DocumentShape(details, described, chosen is null ? "" : GesSchemaDocumentCheck.Join(position, "details"), chosen));
                 case GesSchemaTypeKind.Reference when value.AsMap() is not null && (value.CustomTypeName is not { } name || name == type.ReferenceName):
                     return DocumentShapes(type.Reference!, value, position, chosen, held is null ? value.CustomTypeName : type.ReferenceName);
                 // A Text alternative before a date and time one keeps the text.
@@ -1079,6 +1119,12 @@ public static class GesSchemaValues
             }
 
             return stored is null ? value : GesValue.GesList(stored);
+        }
+
+        if (value.FailureDetails is { IsNothing: false } details)
+        {
+            var kept = WithoutComputed(computedFields, details);
+            return ReferenceEquals(kept.ObjectValue, details.ObjectValue) ? value : GesValue.Failure(value.FailureTag!, kept);
         }
 
         if (value.AsMap() is not { } map) return value;
@@ -1377,6 +1423,7 @@ public static class GesSchemaValues
         switch (node.Kind)
         {
             case GesSchemaNodeKind.Boolean: return GesValue.GesBoolean(reader.ReadBoolean(field));
+            case GesSchemaNodeKind.Tag when node.ValueKind == GesSchemaTypeKind.Failure: return GesValue.Failure(node.Tags![reader.ReadTag(field)]);
             case GesSchemaNodeKind.Tag: return GesValue.GesTag(node.Tags![reader.ReadTag(field)]);
             case GesSchemaNodeKind.Flags: return FlagMap(node.Tags!, reader.ReadFlags(field));
             case GesSchemaNodeKind.Text when node.IsBytes: return BytesValue(reader.ReadBytesValue(field));
@@ -1420,6 +1467,10 @@ public static class GesSchemaValues
                 return DecodeHandle(ref reader, schema, index);
             case GesSchemaNodeKind.Group when node.ValueKind == GesSchemaTypeKind.Duration:
                 return DecodeDuration(ref reader, schema, index);
+            case GesSchemaNodeKind.Group when node.ValueKind == GesSchemaTypeKind.Failure:
+                reader.BeginNested(field);
+                var reason = schema.Nodes[index + 1].Tags![reader.ReadTag(new GesSchemaField(schema, index + 1))];
+                return GesValue.Failure(reason, DecodeNode(ref reader, schema, index + 2));
             case GesSchemaNodeKind.Group:
                 reader.BeginNested(field);
                 return DecodeRecord(ref reader, schema, node.SchemaName, index + 1, node.Next);
@@ -1862,6 +1913,7 @@ public static class GesSchemaValues
     {
         GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag => Math.Min((value.AsText().Length * 3) + 16, StackBytes),
         GesBytecodeTypeKind.List => value.ObjectValue is GesValue[] { Length: 0 } && !node.Fixed ? 16 : StackBytes,
+        GesBytecodeTypeKind.Nothing when value.IsFailure => StackBytes,
         GesBytecodeTypeKind.Nothing or GesBytecodeTypeKind.Boolean or GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage => 16,
         _ => StackBytes
     };
@@ -1893,7 +1945,6 @@ public static class GesSchemaValues
     private static GesChangeBase? JsonBase(GesHandleType type, GesValue state, in GesChangePath path)
     {
         if (type.Resolved.State is not { } stateSchema) return null;
-        state = state.WithoutFailures();
         GesValue value;
         if (path.IsEntry) value = NormalizeState(stateSchema, state, type.Declarations, null, raw: stateSchema.Scope);
         else
@@ -1935,7 +1986,7 @@ public static class GesSchemaValues
             var index = path.Step(last).Index;
             if (index > 0 && declared.Alternatives is not [{ Kind: GesSchemaTypeKind.List }]) return null;
             if (absent) return GesChangeBase.Absent;
-            value = held.Kind == GesBytecodeTypeKind.Nothing && declared.Marker == GesSchemaFieldMarker.Optional
+            value = held.Kind == GesBytecodeTypeKind.Nothing && declared.Marker == GesSchemaFieldMarker.Optional && !KeepsFailure(declared.Alternatives, in held)
                 ? default
                 : StateElement(declared.Alternatives, FillState(declared, held), declared.Name, "", type.Declarations, null, false, stateSchema.Scope);
             if (index > 0)
@@ -1980,6 +2031,7 @@ public static class GesSchemaValues
     // counts as nothing. `chosen` holds the alternative the check chose for each union of several, as for DocumentShapes, so
     // that a Map of a Map or Flags alternative stays one beside a schema. A value no check has seen comes with `raw`, the names
     // of the schema's set: it must hold every required field, also one that takes Nothing (specs/Schemas.md#content-hash).
+    // A failure stays only in a field with a `:Failure` alternative and is a nothing elsewhere (specs/Schemas.md#failures).
     internal static GesValue NormalizeState(
         GesResolvedDeclaration schema,
         GesValue value,
@@ -1987,7 +2039,7 @@ public static class GesSchemaValues
         IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen,
         bool derive = false,
         GesFileScope? raw = null)
-        => NormalizeState(schema, value.WithoutFailures(), "", "", declarations, chosen is { Count: 0 } ? null : chosen, derive, raw);
+        => NormalizeState(schema, value, "", "", declarations, chosen is { Count: 0 } ? null : chosen, derive, raw);
 
     private static GesValue NormalizeState(
         GesResolvedDeclaration schema,
@@ -2011,13 +2063,101 @@ public static class GesSchemaValues
                 if (raw is not null || !GesSchemaRules.KeepsNothing(field)) throw new GesWireException(GesWireException.MissingField, fieldPath);
             }
 
-            if (held.Kind == GesBytecodeTypeKind.Nothing && field.Marker == GesSchemaFieldMarker.Optional) continue;
+            if (held.Kind == GesBytecodeTypeKind.Nothing && field.Marker == GesSchemaFieldMarker.Optional && !KeepsFailure(field.Alternatives, in held)) continue;
             keys.Add(field.Name);
             values.Add(StateElement(field.Alternatives, FillState(field, held), fieldPath, chosen is null ? "" : GesSchemaDocumentCheck.Join(position, field.Name), declarations, chosen, derive, raw));
         }
 
         if (derive && schema.Computed.Length > 0) Derive(schema.Computed, keys, values);
         return GesValue.GesRecord(schema.Name, keys.ToArray(), values.ToArray());
+    }
+
+    // Whether a value is a failure that the alternatives keep, rather than a nothing.
+    internal static bool KeepsFailure(GesResolvedType[] alternatives, in GesValue value) => value.IsFailure && GesSchemaRules.FailureType(alternatives) is not null;
+
+    // A Record of the schema as a model gives it, unchecked, with a nothing in place of each failure that no `:Failure` alternative
+    // takes; a Record that holds no such failure, also a lazy one, is returned as it is.
+    internal static GesValue KeptFailures(GesResolvedDeclaration schema, in GesValue value)
+    {
+        if (!value.HoldsFailure) return value;
+        if (!schema.ReachesFailure || value.ObjectValue is not (GesCustomObject or GesValueMap)) return value.WithoutFailures();
+        var lazy = (value.ObjectValue as GesCustomObject)?.Lazy;
+        var isKept = true;
+        foreach (var field in schema.Fields)
+        {
+            if ((lazy is null ? value.AsMap()!.Get(field.Name) : lazy.Get(field.Name)) is not { } held) continue;
+            if (!held.IsIdentical(KeptFailures(field.Alternatives, held))) isKept = false;
+        }
+
+        if (isKept) return value;
+        var map = value.AsMap()!;
+        var values = new GesValue[map.Length];
+        for (var index = 0; index < values.Length; index++)
+        {
+            var key = map.KeyAt(index);
+            var field = Array.Find(schema.Fields, candidate => candidate.Name == key);
+            values[index] = field is null ? map.ValueAt(index).WithoutFailures() : KeptFailures(field.Alternatives, map.ValueAt(index));
+        }
+
+        var kept = new GesValue();
+        if (value.CustomTypeName is { } name) kept.SetRecord(name, map.WithValues(values));
+        else kept.SetMap(map.WithValues(values));
+        return kept;
+    }
+
+    private static GesValue KeptFailures(GesResolvedType[] alternatives, in GesValue value)
+    {
+        if (!value.HoldsFailure) return value;
+        if (value.IsFailure)
+        {
+            if (GesSchemaRules.FailureType(alternatives) is not { } reasons) return default;
+            var details = value.FailureDetails;
+            if (!details.HoldsFailure) return value;
+            var kept = reasons.Details is null ? details.WithoutFailures() : KeptFailures(reasons.Details, details);
+            return kept.IsIdentical(details) ? value : GesValue.Failure(value.FailureTag!, kept);
+        }
+
+        foreach (var type in alternatives)
+        {
+            switch (type.Kind)
+            {
+                case GesSchemaTypeKind.Reference when value.ObjectValue is GesCustomObject or GesValueMap && (value.CustomTypeName is not { } name || name == type.ReferenceName):
+                    return KeptFailures(type.Reference!, in value);
+                case GesSchemaTypeKind.List when type.Element is { } element && value.ObjectValue is GesValue[] items:
+                {
+                    var kept = KeptFailures(element, items);
+                    if (kept is null) return value;
+                    var list = new GesValue();
+                    list.SetList(kept);
+                    return list;
+                }
+                case GesSchemaTypeKind.Map when type.Element is { } element && value.ObjectValue is GesValueMap map:
+                {
+                    var kept = KeptFailures(element, map.ValueList);
+                    if (kept is null) return value;
+                    var entries = new GesValue();
+                    entries.SetMap(map.WithValues(kept));
+                    return entries;
+                }
+            }
+        }
+
+        return value.WithoutFailures();
+    }
+
+    // The items with the failures their type takes, or null when that is all of them.
+    private static GesValue[]? KeptFailures(GesResolvedType[] element, GesValue[] items)
+    {
+        GesValue[]? result = null;
+        for (var index = 0; index < items.Length; index++)
+        {
+            var kept = KeptFailures(element, items[index]);
+            if (result is null && kept.IsIdentical(in items[index])) continue;
+            result ??= (GesValue[])items.Clone();
+            result[index] = kept;
+        }
+
+        return result;
     }
 
     // The value a record holds for a field, or its default, also that of a sibling; false without either.
@@ -2119,7 +2259,16 @@ public static class GesSchemaValues
         bool derive,
         GesFileScope? raw)
     {
-        if (value.Kind == GesBytecodeTypeKind.Nothing) return value;
+        if (value.Kind == GesBytecodeTypeKind.Nothing)
+        {
+            if (!value.IsFailure) return value;
+            if (GesSchemaRules.FailureType(alternatives) is not { } reasons) return default;
+            if (value.FailureDetails is not { IsNothing: false } described) return value;
+            return GesValue.Failure(value.FailureTag!, reasons.Details is null
+                ? described.WithoutFailures()
+                : StateElement(reasons.Details, described, path + ".details", chosen is null ? "" : GesSchemaDocumentCheck.Join(position, "details"), declarations, chosen, derive, raw));
+        }
+
         GesResolvedType? taken = null;
         chosen?.TryGetValue((position, alternatives), out taken);
         if (raw is not null && TakesMapInSeveral(alternatives, value)) taken = FirstHolding(alternatives, value, raw);
@@ -2160,7 +2309,7 @@ public static class GesSchemaValues
         // A field that only takes Records accepts no other value; other values are hashed as they are.
         if (value.AsMap() is null && Array.TrueForAll(alternatives, type => type.Kind == GesSchemaTypeKind.Reference))
             throw new GesWireException(GesWireException.TypeMismatch, path);
-        return value;
+        return value.WithoutFailures();
     }
 
     // The first alternative that holds a value, or null.

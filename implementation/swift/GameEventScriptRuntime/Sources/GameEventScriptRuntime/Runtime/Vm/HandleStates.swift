@@ -345,7 +345,6 @@ public enum GesHandleStates {
     // answer is, with the computed fields added.
     // `earlier` is a committed Record of which this one may share parts, with the state read of it.
     static func derived(_ type: GesHandleType, _ record: GesValue, earlier: (stored: GesValue, read: GesValue)? = nil) throws -> GesValue {
-        let record = record.withoutFailures
         if let plan = type.statePlan, record.kind == .record, record.isRecord(named: type.stateName) {
             let (outcome, state) = plan.normalize(record, names: type.names, derive: true, earlier: earlier)
             if outcome == .same || outcome == .changed { return state }
@@ -367,7 +366,7 @@ public enum GesHandleStates {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The model answering \(symbol) is no \(expected(type, projection)) model of this schema set.", symbol)
         }
         if checks { return try checkedRecord(type, projection, model.toStoredValue(), symbol, derive: true) }
-        let state = model.toGesValue().withoutFailures
+        let state = GesSchemaValues.keptFailures(declaration, model.toGesValue())
         // Nothing has checked what a model holds in its added fields, and a set without them refuses it.
         if declaration.reachesOpen && GesSchemaValues.holdsAdded(declaration, state) { return try checkedRecord(type, projection, model.toStoredValue(), symbol, derive: true) }
         return (declaration, state)
@@ -380,7 +379,6 @@ public enum GesHandleStates {
         guard record.kind == .record, let declaration = answerDeclaration(type, projection, record.customTypeName) else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no \(expected(type, projection)) Record.", symbol)
         }
-        let record = record.withoutFailures
         if let plan = type.statePlan, declaration === type.resolved.state {
             let (outcome, state) = plan.normalize(record, names: type.names, derive: derive)
             if outcome == .same || outcome == .changed { return (declaration, state) }

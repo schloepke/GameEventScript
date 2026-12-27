@@ -211,7 +211,7 @@ enum GesCSharpEmitter {
         let visibility = type.isItem ? "public" : access
         code.line(
             type.isItem
-                ? "/// <summary>An element of the list.</summary>"
+                ? type.isFailure ? "/// <summary>A failure: its reason and what it says about it.</summary>" : "/// <summary>An element of the list.</summary>"
                 : "/// <summary>The \(kind(type)) <c>\(written(type))</c>, read and written without allocation\(type.isClass ? " once its storage has grown" : "").</summary>"
         )
         code.line(type.isClass ? "\(visibility) sealed partial class \(type.name)" : "\(visibility) partial struct \(type.name)")
@@ -302,6 +302,8 @@ enum GesCSharpEmitter {
         case .list:
             if value.encoding.poly { names.append((value.base + "Poly", "the polygon view of " + field)) }
             if let item = value.item { names.append((item.name, GesSchemaPlanner.nestedTypeOrigin + "of the elements of " + field)) } else { nested(value.element!, &names, field) }
+        case .schema:
+            if let item = value.item { names.append((item.name, GesSchemaPlanner.nestedTypeOrigin + "of " + field)) }
         case .union:
             for alternative in value.alternatives {
                 if alternative.encoding.kind != .nothing { names.append((alternative.base, "the alternative \(alternative.label) of \(field)")) }
@@ -870,7 +872,7 @@ enum GesCSharpEmitter {
             code.line(fail("OutOfRange", value))
             code.close()
             code.close()
-        case .nothing, .handleMap:
+        case .nothing, .handleMap, .failure:
             break
         case .temporal where GesTemporalPlan.isDuration(value):
             // The parts the form excludes are zero, and each held part is an integer with its range.
@@ -1013,7 +1015,7 @@ enum GesCSharpEmitter {
             }
             code.close()
             code.close()
-        case .nothing, .handleMap:
+        case .nothing, .handleMap, .failure:
             break
         case .temporal where GesTemporalPlan.isDuration(value):
             // The parts in wire order; nonzero parts of different signs are no Duration.
@@ -1199,6 +1201,10 @@ enum GesCSharpEmitter {
             } else {
                 try declarations(&code, value.element!, access, context)
             }
+        case .schema:
+            guard let item = value.item else { break }
+            code.blank()
+            try record(&code, item, access, context)
         default:
             break
         }

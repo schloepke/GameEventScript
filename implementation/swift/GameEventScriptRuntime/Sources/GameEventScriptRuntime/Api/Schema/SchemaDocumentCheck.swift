@@ -256,7 +256,7 @@ struct GesSchemaDocumentCheck {
             frame.currentStart = start
             try under(field.name) {
                 let value = Self.resolved(written, start)
-                if !(field.marker == .optional && value == .nothing) {
+                if try !takesFailure(field.alternatives, written, start) && !(field.marker == .optional && value == .nothing) {
                     // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
                     if let fixedList = GesSchemaRules.filled(field) { attempts.filled.insert(ObjectIdentifier(fixedList)) }
                     try union(field.alternatives, value, start)
@@ -294,6 +294,7 @@ struct GesSchemaDocumentCheck {
 
     // The first alternative that holds decides; a single type reports its own error.
     func union(_ alternatives: [GesResolvedType], _ written: GesDocumentNode, _ start: Int) throws {
+        if try takesFailure(alternatives, written, start) { return }
         let value = Self.resolved(written, start)
         if alternatives.count == 1 { return try type(alternatives[0], value, start) }
         try ambiguous(alternatives, start)
@@ -410,6 +411,23 @@ struct GesSchemaDocumentCheck {
         attempts.choices.removeSubrange(mark...)
     }
 
+    // Whether a value is a failure that the alternatives take, whose tag and details it then checks; without a `:Failure`
+    // alternative one is read as a nothing (specs/Schemas.md#failures).
+    private func takesFailure(_ alternatives: [GesResolvedType], _ value: GesDocumentNode, _ start: Int) throws -> Bool {
+        guard case .form("failure", let labels, let arguments, _, let offsets) = value, let type = GesSchemaRules.failureType(alternatives) else { return false }
+        guard let positions = GesLiteralForms.positions("failure", labels), let first = positions.firstIndex(of: 0) else { throw fail(Self.fieldType, start) }
+        // `:Failure(...)` in place of the tag stays that failure.
+        if try takesFailure(alternatives, arguments[first], offsets[first]) { return true }
+        guard case .tag(let tag) = Self.resolved(arguments[first], offsets[first]) else { throw fail(Self.fieldType, offsets[first]) }
+        if let failure = GesSchemaRules.failure(type, tag, hasDetails: false) { throw fail(failure, offsets[first]) }
+        guard let second = positions.firstIndex(of: 1) else { return true }
+        let details = Self.resolved(arguments[second], offsets[second])
+        if details == .nothing { return true }
+        if let failure = GesSchemaRules.failure(type, tag, hasDetails: true) { throw fail(failure, offsets[second]) }
+        try under("details") { try self.type(type.details![0], details, offsets[second]) }
+        return true
+    }
+
     private func type(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
         if type.kind == .dependent { return try dependent(type, value, start) }
         if case .block(let block) = value { return try spelled(type, block.head, block, offset: block.offset, pending: block.pending) }
@@ -431,7 +449,7 @@ struct GesSchemaDocumentCheck {
         case .box:
             // A document has no geometry literal: a Box is the Map of its corners, as Points, or a Record "Box" of them.
             var fields = value
-            if case .form("record", let labels, let arguments, _) = value {
+            if case .form("record", let labels, let arguments, _, _) = value {
                 guard let positions = GesLiteralForms.positions("record", labels), let typeIndex = positions.firstIndex(of: 0), let fieldsIndex = positions.firstIndex(of: 1),
                     case .text(let name) = Self.resolved(arguments[typeIndex], start), name == "Box"
                 else { return try require(false) }
@@ -449,7 +467,7 @@ struct GesSchemaDocumentCheck {
         case .disc:
             // A Disc is the Map of its centre, a Point, and its radius, a number of the unit, or a Record "Disc" of them.
             var fields = value
-            if case .form("record", let labels, let arguments, _) = value {
+            if case .form("record", let labels, let arguments, _, _) = value {
                 guard let positions = GesLiteralForms.positions("record", labels), let typeIndex = positions.firstIndex(of: 0), let fieldsIndex = positions.firstIndex(of: 1),
                     case .text(let name) = Self.resolved(arguments[typeIndex], start), name == "Disc"
                 else { return try require(false) }
@@ -509,7 +527,7 @@ struct GesSchemaDocumentCheck {
             if type.entryList != nil { collect(type, start, list: (items, offsets)) }
         case .reference:
             var fields = value
-            if case .form("record", let labels, let arguments, _) = value {
+            if case .form("record", let labels, let arguments, _, _) = value {
                 // Labels may come in any order.
                 guard let positions = GesLiteralForms.positions("record", labels), let typeIndex = positions.firstIndex(of: 0), let fieldsIndex = positions.firstIndex(of: 1),
                     case .text(let name) = Self.resolved(arguments[typeIndex], start), name == type.referenceName
@@ -524,10 +542,10 @@ struct GesSchemaDocumentCheck {
             // Free data takes no bare names.
             try noNames(value)
         case .range:
-            if case .form("range", _, _, _) = value { return }
+            if case .form("range", _, _, _, _) = value { return }
             try require(false)
         case .series:
-            if case .form("series", _, _, _) = value { return }
+            if case .form("series", _, _, _, _) = value { return }
             try require(false)
         case .dice:
             guard case .dice(let rolls) = value else { return try require(false) }
@@ -535,21 +553,21 @@ struct GesSchemaDocumentCheck {
             for roll in rolls { try rule(GesSchemaRules.numeric(type.constraints, parameters, true, Int64(roll), Double(roll))) }
         case .message:
             if case .message = value { return }
-            if case .form("message", _, _, _) = value { return }
+            if case .form("message", _, _, _, _) = value { return }
             try require(false)
         case .handler where type.anchor == .handler:
             guard case .handler(let name, let labels) = value else { return try require(false) }
             try handlerIn(type, name, labels, start)
         case .handler:
             if case .handler = value { return }
-            if case .form("handler", _, _, _) = value { return }
+            if case .form("handler", _, _, _, _) = value { return }
             try require(false)
         case .type:
             guard case .typeValue(let text) = value else { return try require(false) }
             try typeValue(type, text, start)
         case .handlerSet:
             if case .handlerSet = value { return }
-            if case .form("handlerSet", _, _, _) = value { return }
+            if case .form("handlerSet", _, _, _, _) = value { return }
             try require(false)
         case .dependent:
             // Checked against what its anchor holds before any other kind.
@@ -560,6 +578,9 @@ struct GesSchemaDocumentCheck {
             if type.within != nil && (type.when.isEmpty || !attempts.frame!.foreign) { collect(type, start, text: text) }
         case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
             try temporal(type, value, start)
+        case .failure:
+            // Only a failure, which its union has checked before, is one.
+            try require(false)
         case .nothing:
             if case .nothing = value { return }
             try require(false)
@@ -572,7 +593,7 @@ struct GesSchemaDocumentCheck {
         let text: String
         switch value {
         case .text(let written): text = written
-        case .form(let form, _, let arguments, _) where form == GesLiteralForms.formName(type.kind.rawValue) && arguments.count == 1:
+        case .form(let form, _, let arguments, _, _) where form == GesLiteralForms.formName(type.kind.rawValue) && arguments.count == 1:
             guard case .text(let iso) = arguments[0] else { throw fail(Self.fieldType, start) }
             text = iso
         default: throw fail(Self.fieldType, start)
@@ -709,7 +730,7 @@ struct GesSchemaDocumentCheck {
         case .block(let block): throw fail(block.pending.code, block.pending.start)
         case .list(let items, _): for item in items { try noNames(item) }
         case .map(_, let values, _, _, _): for item in values { try noNames(item) }
-        case .form(_, _, let arguments, _), .message(_, _, let arguments, _): for item in arguments { try noNames(item) }
+        case .form(_, _, let arguments, _, _), .message(_, _, let arguments, _): for item in arguments { try noNames(item) }
         case .handlerSet(let items): for item in items { try noNames(item) }
         default: return
         }
@@ -752,7 +773,7 @@ struct GesSchemaDocumentCheck {
 
     // A form counts as the value it constructs; these five the check accepts by their type.
     static func resolved(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
-        guard case .form(let type, _, _, _) = value, !["record", "range", "series", "message", "handler"].contains(type) else { return value }
+        guard case .form(let type, _, _, _, _) = value, !["record", "range", "series", "message", "handler"].contains(type) else { return value }
         return GesDocumentReading.resolve(value, start: start)
     }
 }

@@ -221,12 +221,17 @@ function fillElement(nodes: readonly SchemaNode[], index: number, fallback: Layo
     return literal(nodes, index + 1, fallback, element.kind === NodeKind.Integer, element.percentage, element.unit);
 }
 
-function acceptsNothing(nodes: readonly SchemaNode[], index: number): boolean {
+// The alternatives of a union, or the node itself.
+function alternativesOf(nodes: readonly SchemaNode[], index: number): number[] {
     const node = nodes[index]!;
-    if (node.optional) return true;
-    if (node.kind !== NodeKind.Union) return false;
-    for (let alternative = index + 1; alternative < node.next; alternative = nodes[alternative]!.next) if (nodes[alternative]!.kind === NodeKind.Nothing) return true;
-    return false;
+    if (node.kind !== NodeKind.Union) return [index];
+    const alternatives: number[] = [];
+    for (let alternative = index + 1; alternative < node.next; alternative = nodes[alternative]!.next) alternatives.push(alternative);
+    return alternatives;
+}
+
+function acceptsNothing(nodes: readonly SchemaNode[], index: number): boolean {
+    return nodes[index]!.optional || alternativesOf(nodes, index).some((alternative) => nodes[alternative]!.kind === NodeKind.Nothing);
 }
 
 // A flag Map sets a member for true and leaves it unset for false or an absent key. Gives the wire code that rejects the
@@ -244,16 +249,35 @@ function flagMask(node: SchemaNode, value: GesValue): string | bigint {
     return mask;
 }
 
+// The `:Failure` alternative that a failure takes; undefined where it is a nothing like any other (specs/Schemas.md#failures).
+function failureNode(nodes: readonly SchemaNode[], index: number, value: GesValue): number | undefined {
+    return value.isFailure ? alternativesOf(nodes, index).find((alternative) => nodes[alternative]!.shape === NodeShape.Failure) : undefined;
+}
+
 // Strict encoding is the trial of a Map against a union alternative: a key without a field means that the alternative does not hold.
 function encodeNode(writer: GesBitWriter, nodes: readonly SchemaNode[], index: number, value: GesValue, strict: boolean): void {
     const node = nodes[index]!;
     const path = node.path;
-    if (value.isNothing && (node.optional || node.kind !== NodeKind.Union)) {
-        if (!node.optional) throw new GesWireError(GesWireError.nothingValue, path);
-        writer.write(0, 1);
-        return;
+    if (value.isNothing && failureNode(nodes, index, value) === undefined) {
+        if (node.optional || node.kind !== NodeKind.Union) {
+            if (!node.optional) throw new GesWireError(GesWireError.nothingValue, path);
+            writer.write(0, 1);
+            return;
+        }
+        value = GesValue.nothing;
     }
     if (node.optional) writer.write(1, 1);
+    if (node.shape === NodeShape.Failure) {
+        // The tag of the closed set, then the details, which only a type that names them takes.
+        const details = value.failureDetails;
+        value = GesValue.tag(value.failureTag!);
+        if (node.kind === NodeKind.Group)
+            value = GesValue.map([
+                ["tag", value],
+                ["details", details],
+            ]);
+        else if (!details.isNothing) mismatch(path);
+    }
     switch (node.kind) {
         case NodeKind.Boolean:
             if (value.k !== Kind.Boolean) mismatch(path);
@@ -376,9 +400,10 @@ function encodeUnion(writer: GesBitWriter, nodes: readonly SchemaNode[], index: 
 
 function selects(candidate: SchemaNode, value: GesValue): boolean {
     const kind = value.k;
+    if (candidate.shape === NodeShape.Failure) return value.isFailure;
     switch (candidate.kind) {
         case NodeKind.Nothing:
-            return kind === Kind.Nothing;
+            return kind === Kind.Nothing && !value.isFailure;
         case NodeKind.Boolean:
             return kind === Kind.Boolean;
         case NodeKind.Tag:
@@ -472,7 +497,7 @@ function encodeGroup(writer: GesBitWriter, nodes: readonly SchemaNode[], index: 
 // An added field of an open schema has no encoding, so it is refused rather than lost (specs/Schemas.md#added-fields).
 function refuseAdded(names: ReadonlySet<string> | undefined, path: string, fields: GesValueMap): void {
     if (names === undefined) return;
-    for (const [key, value] of fields) if (!names.has(key) && !value.isNothing) mismatch(path.length === 0 ? key : path + "." + key);
+    for (const [key, value] of fields) if (!names.has(key) && (!value.isNothing || value.isFailure)) mismatch(path.length === 0 ? key : path + "." + key);
 }
 
 function writeInteger(writer: GesBitWriter, node: SchemaNode, value: bigint): void {
@@ -694,7 +719,7 @@ function jsonBase(schema: GesBoundSchema, state: GesValue, path: string | undefi
         if (place === "absent") return { kind: "absent" };
         const { node, index } = place;
         if (place.missing && !nodes[node]!.optional) return undefined;
-        value = place.value.isNothing && nodes[node]!.optional ? GesValue.nothing : element(nodes, node, filledState(nodes, node, place.value));
+        value = element(nodes, node, place.value);
         if (index > 0) {
             if (value.k !== Kind.List || index > value.asList.length) return undefined;
             value = value.asList[index - 1]!;
@@ -715,12 +740,13 @@ function normalized(nodes: readonly SchemaNode[], start: number, end: number, fi
     const entries: [string, GesValue][] = [];
     for (let index = start; index < end; index = nodes[index]!.next) {
         const node = nodes[index]!;
-        const [last, value] = held(nodes, start, end, fields, index);
-        if (last >= 0 || (value.isNothing && node.optional)) {
+        const [last, given] = held(nodes, start, end, fields, index);
+        const value = element(nodes, index, given);
+        if (last >= 0 || (value.isNothing && !value.isFailure && node.optional)) {
             if (node.optional) continue;
             throw new GesWireError(GesWireError.missingField, node.path);
         }
-        entries.push([node.name, element(nodes, index, filledState(nodes, index, value))]);
+        entries.push([node.name, value]);
     }
     return GesValue.record(name, entries);
 }
@@ -749,11 +775,15 @@ function holds(nodes: readonly SchemaNode[], alternative: number, map: GesValue)
 // Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and handle
 // Map values normalize element by element. A Map without a type name takes the first alternative that holds it.
 function element(nodes: readonly SchemaNode[], index: number, value: GesValue): GesValue {
-    if (value.isNothing) return value;
+    if (value.isNothing) {
+        const reasons = failureNode(nodes, index, value);
+        if (reasons === undefined) return GesValue.nothing;
+        const details = value.failureDetails;
+        return details.isNothing || nodes[reasons]!.kind !== NodeKind.Group ? value : GesValue.failure(value.failureTag!, element(nodes, reasons + 2, details));
+    }
     const node = nodes[index]!;
-    const alternatives: number[] = [];
-    if (node.kind === NodeKind.Union) for (let alternative = index + 1; alternative < node.next; alternative = nodes[alternative]!.next) alternatives.push(alternative);
-    else alternatives.push(index);
+    const alternatives = alternativesOf(nodes, index);
+    value = filledState(nodes, index, value);
     const holding = value.k === Kind.Map && alternatives.length > 1 ? alternatives.find((alternative) => holds(nodes, alternative, value)) : undefined;
     for (const alternative of holding === undefined ? alternatives : [holding]) {
         const candidate = nodes[alternative]!;

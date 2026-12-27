@@ -298,7 +298,7 @@ extension GesSwiftModelEmitter {
                 if field.value.nullable { present.append("if \(fieldMember) != nil { count += 1 }") } else { required += 1 }
             } else {
                 code.line("value\(index) = \(lazyEncode(field.value, type.name, fieldMember, helper, support, lazy, layout, helper + "."))")
-                present.append("if !value\(index).isNothing { count += 1 }")
+                present.append("if \(field.value.takesFailure ? "!(\(absent("value\(index)", true)))" : "!value\(index).isNothing") { count += 1 }")
             }
         }
         for (index, field) in type.computed.enumerated() {
@@ -315,7 +315,9 @@ extension GesSwiftModelEmitter {
         code.blank()
         if GesModelPlanner.checksLazy(type) {
             let entries = GesModelPlanner.nothingEntries(type, fields).map {
-                GesModelPlanner.sourceKind(fields[$0].value) == .scalar ? "record.\(member(fields[$0].base)) != nil" : "!value\($0).isNothing"
+                GesModelPlanner.sourceKind(fields[$0].value) == .scalar
+                    ? "record.\(member(fields[$0].base)) != nil"
+                    : fields[$0].value.takesFailure ? "!(\(absent("value\($0)", true)))" : "!value\($0).isNothing"
             }
             let complete = entries + type.computed.indices.map { "!computed\($0).isNothing" }
             code.line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.")

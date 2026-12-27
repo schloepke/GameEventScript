@@ -92,6 +92,7 @@ symbol {"access":"public","declaration":"case displayPoint","kind":"swift.enum.c
 symbol {"access":"public","declaration":"case duration","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.duration"}
 symbol {"access":"public","declaration":"case em","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.em"}
 symbol {"access":"public","declaration":"case exact","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaDurationForm.exact"}
+symbol {"access":"public","declaration":"case failure","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.failure"}
 symbol {"access":"public","declaration":"case farad","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.farad"}
 symbol {"access":"public","declaration":"case flags","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.flags"}
 symbol {"access":"public","declaration":"case full","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaDurationForm.full"}

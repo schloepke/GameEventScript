@@ -189,7 +189,7 @@ internal static partial class GesCSharpEmitter
         GesSchemaPlanner.Unique(type.Name, names, context.TopLevel);
 
         var visibility = type.IsItem ? "public" : access;
-        code.Line(type.IsItem ? "/// <summary>An element of the list.</summary>" : $"/// <summary>The {Kind(type)} <c>{Written(type)}</c>, read and written without allocation{(type.IsClass ? " once its storage has grown" : "")}.</summary>");
+        code.Line(type.IsItem ? type.IsFailure ? "/// <summary>A failure: its reason and what it says about it.</summary>" : "/// <summary>An element of the list.</summary>" : $"/// <summary>The {Kind(type)} <c>{Written(type)}</c>, read and written without allocation{(type.IsClass ? " once its storage has grown" : "")}.</summary>");
         code.Line(type.IsClass ? $"{visibility} sealed partial class {type.Name}" : $"{visibility} partial struct {type.Name}");
         code.Open("{");
         if (!type.IsItem)
@@ -295,6 +295,9 @@ internal static partial class GesCSharpEmitter
                 if (value.Encoding.Poly) names.Add((value.Base + "Poly", "the polygon view of " + field));
                 if (value.Item is not null) names.Add((value.Item.Name, GesSchemaPlanner.NestedTypeOrigin + "of the elements of " + field));
                 else Nested(value.Element!, names, field);
+                break;
+            case GesLayoutKind.Schema:
+                if (value.Item is not null) names.Add((value.Item.Name, GesSchemaPlanner.NestedTypeOrigin + "of " + field));
                 break;
             case GesLayoutKind.Union:
                 foreach (var alternative in value.Alternatives)
@@ -1251,6 +1254,11 @@ internal static partial class GesCSharpEmitter
                     Record(code, value.Item, access, context);
                 }
                 else Declarations(code, value.Element!, access, context);
+                break;
+            case GesLayoutKind.Schema:
+                if (value.Item is null) break;
+                code.Blank();
+                Record(code, value.Item, access, context);
                 break;
         }
     }

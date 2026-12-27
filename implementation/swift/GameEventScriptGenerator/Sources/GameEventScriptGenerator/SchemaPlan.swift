@@ -14,8 +14,9 @@ final class GesPlanType {
     var kind = GesSchemaKind.schema
     var isClass = false
 
-    // A synthesized list element type, which shares the paths of its owner.
+    // A synthesized type that shares the paths of its owner: a list's element, or a failure with details.
     var isItem = false
+    var isFailure = false
 
     // The depth of a recursive schema's List of itself, 0 for other types. Only such a schema takes the level of its record
     // in the recursion, since its deepest List holds nothing; every other type keeps constant offsets.
@@ -357,6 +358,28 @@ enum GesSchemaPlanner {
             entryEncoding.kind = .schema
             entryEncoding.schema = name + "Entry"
             value.element = GesPlanValue(base: name + "Entry", node: node + 1, encoding: entryEncoding, isClass: entry.isClass)
+        case .failure where encoding.corners.isEmpty:
+            // A failure without details is its tag.
+            let reason = GesLayoutEncoding()
+            reason.kind = .tag
+            reason.tags = encoding.tags
+            reason.width = encoding.width
+            value.encoding = reason
+        case .failure:
+            // A failure with details is a record of its tag and its details, whose nodes follow the failure's group.
+            let reason = GesPlanType()
+            reason.name = name + "Reason"
+            reason.kind = .schema
+            reason.isItem = true
+            reason.isFailure = true
+            reason.isClass = value.isClass
+            reason.fields.append(GesPlanField(layout: encoding.corners[0], base: "Tag", value: self.value(context, encoding.corners[0].encoding, "Tag", "", 0)))
+            reason.fields.append(GesPlanField(layout: encoding.corners[1], base: "Details", optional: true, value: self.value(context, encoding.corners[1].encoding, "Details", "", 1)))
+            let record = GesLayoutEncoding()
+            record.kind = .schema
+            record.schema = reason.name
+            value.encoding = record
+            value.item = reason
         case .list:
             let element = encoding.element!.encoding
             if element.kind == .union || element.kind == .text || element.kind == .bytes || element.kind == .list {
@@ -382,6 +405,7 @@ enum GesSchemaPlanner {
         switch encoding.kind {
         case .text, .bytes, .list, .handleMap: true
         case .schema: isClass(context, encoding.schema)
+        case .failure: encoding.corners.contains { holdsStorage(context, $0.encoding) }
         case .union: encoding.alternatives.contains { holdsStorage(context, $0.encoding) }
         default: false
         }
@@ -449,6 +473,8 @@ enum GesSchemaPlanner {
             return encoding.corners.count + 1 + encoding.corners[0].encoding.axes.count
         case .temporal:
             return 1 + encoding.corners.count
+        case .failure:
+            return encoding.corners.isEmpty ? 1 : 2 + count(layout, encoding.corners[1].encoding, &counts)
         case .handle:
             let handle = layout.handle(encoding.handle)
             return 2 + (encoding.versioned ? 1 : 0) + (handle.hasPart ? 1 : 0)
@@ -521,7 +547,7 @@ enum GesSchemaPlanner {
             if !recursive(encoding, owner) { self.paths(layout, encoding.element!.path, encoding.element!.encoding, &paths, &cache) }
         case .point, .vector:
             for axis in encoding.axes { paths.append(axis.path) }
-        case .box, .disc, .temporal:
+        case .box, .disc, .temporal, .failure:
             for corner in encoding.corners { self.paths(layout, corner.path, corner.encoding, &paths, &cache) }
         case .union:
             for alternative in encoding.alternatives { self.paths(layout, alternative.path, alternative.encoding, &paths, &cache) }
@@ -727,7 +753,7 @@ enum GesSchemaPlanner {
         "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
         "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
         "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
-        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelReader",
+        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelFailure", "GesModelReader",
         "GesNetworkAddress", "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
         "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
         "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",

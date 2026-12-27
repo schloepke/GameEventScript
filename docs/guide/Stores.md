@@ -102,8 +102,22 @@ transactions, 64 by default. The table of reasons is in [transactions](../../spe
 
 > **Since: Unreleased** — failures
 
-A [failure](Language.md) never replaces a stored value: a block that would write one is rejected with `#failedValue`, and
-`failure of t.failure` holds its reason. Write `default nothing` behind the value where `nothing` is fine there. A cast or a
+A [failure](Language.md) never replaces a stored value unnoticed: a block that would write one is rejected with `#failedValue`, and
+`failure of t.failure` holds its reason. Write `default nothing` behind the value where `nothing` is fine there. Where the reason itself
+belongs into the state, its schema says so with a [`:Failure` alternative](../../specs/Schemas.md#failures):
+
+```gess
+schema :Obstacle as { cell: :Number integer }
+
+schema :UnitState as {
+  route: :List(:Number integer) max 64 | :Nothing | :Failure(#noPath, #blocked) with :Obstacle
+}
+
+handle @Unit of :UnitState with id :Number integer between 0 and 65535 versioned by revision
+```
+
+`set @Unit(3).route to route(...)` then stores the route or why there is none, and `failure of @Unit(3).route` reads it. Another reason
+is a change of the entry, although `=` ignores it. A failure with another tag still rejects the block. A cast or a
 calculation that fails counts too: `set unit.hp to input as :Number` with the text `"abc"` rejects the block with the reason
 `#invalidText` instead of resetting `hp`, and `scale` of an infinite value by 0 rejects it with `#invalidMath`.
 

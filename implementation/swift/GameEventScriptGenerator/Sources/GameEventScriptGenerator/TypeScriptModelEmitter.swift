@@ -87,7 +87,7 @@ final class GesTypeScriptModelEmitter {
         document.units.append(
             GesCodeUnit(owner: "") { code in
                 try emitter.declare(Self.support, "the helper of the value conversions")
-                GesTypeScriptModelSupport.write(&code, uses.messages, uses.geometry, uses.handles, uses.handleMaps, uses.flags, uses.spatial)
+                GesTypeScriptModelSupport.write(&code, uses.messages, uses.geometry, uses.handles, uses.handleMaps, uses.flags, uses.spatial, uses.failures)
             }
         )
         if derived {
@@ -119,9 +119,11 @@ final class GesTypeScriptModelEmitter {
         var handleMaps = false
         var flags = false
         var spatial = false
+        let failures: Bool
 
         init(_ layout: GesModelLayout) {
             messages = layout.types.contains { $0.kind != .schema }
+            failures = GesModelPlanner.usesFailures(layout)
             for type in layout.types {
                 for field in GesModelPlanner.fields(type) { visit(field.value) }
             }
@@ -233,6 +235,7 @@ final class GesTypeScriptModelEmitter {
         case .handleMap: "[\(plain(value.key!, owner)), \(type(value.element!, owner))][]"
         case .flags: "Set<\(Self.name(value, owner))>"
         case .nothing: "undefined"
+        case .failure: value.hasDetails ? "GesModelFailure<\(plain(value.alternatives[0], owner)), \(plain(value.alternatives[1], owner))>" : plain(value.alternatives[0], owner)
         default: Self.name(value, owner)
         }
     }
@@ -317,6 +320,8 @@ final class GesTypeScriptModelEmitter {
             return "\(support).handleMapValue(\(expression), (\(v)) => \(encode(value.key!, owner, v, stored, depth + 1)), (\(v)) => \(encode(value.element!, owner, v, stored, depth + 1)))"
         case .flags: return "\(support).flagsValue(\(expression), \(Self.name(value, owner)))"
         case .nothing: return "GesValue.nothing"
+        case .failure where value.hasDetails: return "\(support).failureValue(\(expression).tag, \(encode(value.alternatives[1], owner, expression + ".details", stored, depth)))"
+        case .failure: return "\(support).failureValue(\(expression))"
         default: return "\(Self.name(value, owner)).__value(\(expression), \(stored))"
         }
     }
@@ -325,7 +330,7 @@ final class GesTypeScriptModelEmitter {
     // is a name.
     func read(_ value: GesModelPlanValue, _ owner: String, _ expression: String, _ path: String, _ depth: Int = 0, _ nullable: Bool = true) -> String {
         let support = Self.support
-        if nullable && value.nullable { return "(\(expression).isNothing ? undefined : \(read(value, owner, expression, path, depth, false)))" }
+        if nullable && value.nullable { return "(\(value.takesFailure ? "\(support).absent(\(expression))" : "\(expression).isNothing") ? undefined : \(read(value, owner, expression, path, depth, false)))" }
         switch value.kind {
         case .boolean: return "\(support).readBoolean(\(expression), \(path))"
         case .number where value.model.type == "Percentage": return "\(support).readPercentage(\(expression), \(path))"
@@ -354,6 +359,7 @@ final class GesTypeScriptModelEmitter {
         case .handleMap: return "\(support).readHandleMap(\(expression), \(path), \(lambda(value.key!, owner, depth)), \(lambda(value.element!, owner, depth)))"
         case .flags: return "\(support).readFlags(\(expression), \(path), \(Self.name(value, owner)))"
         case .nothing: return "\(support).readNothing(\(expression), \(path))"
+        case .failure: return "\(support).\(value.hasDetails ? "readReason" : "readFailure")(\(expression), \(path), \(value.alternatives.map { lambda($0, owner, depth) }.joined(separator: ", ")))"
         default: return "\(Self.name(value, owner)).__read(\(expression), \(path))"
         }
     }
@@ -380,6 +386,7 @@ final class GesTypeScriptModelEmitter {
     func equal(_ value: GesModelPlanValue, _ owner: String, _ left: String, _ right: String, _ depth: Int = 0, _ nullable: Bool = true) -> String {
         switch value.kind {
         case .boolean, .number, .text, .tag, .nothing: return "\(left) === \(right)"
+        case .failure where !value.hasDetails: return "\(left) === \(right)"
         default: break
         }
         let support = Self.support
@@ -394,6 +401,7 @@ final class GesTypeScriptModelEmitter {
         case .handleMap: return "\(support).sameEntries(\(left), \(right), (\(x), \(y)) => \(equal(value.element!, owner, x, y, depth + 1)))"
         case .flags: return "\(support).sameSet(\(left), \(right))"
         case .union: return "\(Self.name(value, owner)).__equal(\(left), \(right))"
+        case .failure: return "\(left).tag === \(right).tag && \(equal(value.alternatives[1], owner, left + ".details", right + ".details", depth + 1))"
         default: return "\(left).equals(\(right))"
         }
     }
@@ -772,6 +780,8 @@ final class GesTypeScriptModelEmitter {
         } else if value.kind == .union {
             if value.union.isEmpty || value.union == union { try self.union(&code, value, owner, union != nil && value.union == union) }
             for alternative in value.alternatives { try declarations(&code, alternative, owner, union) }
+        } else if value.kind == .failure {
+            try declarations(&code, value.alternatives[0], owner, union)
         } else if let element = value.element {
             try declarations(&code, element, owner, union)
         }

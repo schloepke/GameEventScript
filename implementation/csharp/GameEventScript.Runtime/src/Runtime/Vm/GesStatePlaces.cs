@@ -45,6 +45,16 @@ internal static class GesStatePlaces
         }
     }
 
+    // The types of what a `set` or `append` at a place writes, the entry's state included: the element of its List below an index and
+    // for an append. Null for a place without any.
+    internal static GesResolvedType[]? Types(GesResolvedDeclaration schema, in GesChangePath path, bool append)
+    {
+        if (path.IsEntry) return [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = schema, ReferenceName = schema.Name }];
+        Missing(schema, path, out var field);
+        if (!append && path.Step(path.LastStep).Index == 0) return field?.Alternatives;
+        return field is null ? null : Array.Find(field.Alternatives, type => type.Kind == GesSchemaTypeKind.List)?.Element;
+    }
+
     // The value at a place whose only index is its last step, as the base path of every path is; Nothing when the state holds
     // none there. Below the state's own fields a left-out field reads as its default.
     internal static GesValue Read(GesResolvedDeclaration schema, in GesValue state, in GesChangePath path)
@@ -131,7 +141,7 @@ internal static class GesStatePlaces
     {
         if (EntersElement(path, step)) return true;
         if (verb == GesChangeVerb.RemoveFirst) return Rejected(storage, GesTransactionReason.IndexOutOfBounds);
-        return verb != GesChangeVerb.Set || !operand.IsNothing;
+        return verb != GesChangeVerb.Set || !operand.Clears;
     }
 
     // Writes below a record, which is created with its defaults when it is absent, unless the verb only takes something away.
@@ -174,7 +184,7 @@ internal static class GesStatePlaces
             var item = operand;
             if (verb == GesChangeVerb.Set)
             {
-                if (operand.IsNothing) return Rejected(storage, GesTransactionReason.TypeMismatch);
+                if (operand.Clears) return Rejected(storage, GesTransactionReason.TypeMismatch);
             }
             else
             {
@@ -191,7 +201,7 @@ internal static class GesStatePlaces
         switch (verb)
         {
             case GesChangeVerb.Set:
-                slot = operand.IsNothing ? fallback : operand;
+                slot = operand.Clears ? fallback : operand;
                 return true;
             case GesChangeVerb.Append or GesChangeVerb.RemoveFirst:
             {
@@ -199,7 +209,7 @@ internal static class GesStatePlaces
                 var length = slot.Kind == List ? slot.AsList().Length : 0;
                 if (verb == GesChangeVerb.Append)
                 {
-                    if (operand.IsNothing) return Rejected(storage, GesTransactionReason.TypeMismatch);
+                    if (operand.Clears) return Rejected(storage, GesTransactionReason.TypeMismatch);
                     if (length >= bound) return Rejected(storage, GesTransactionReason.IndexOutOfBounds);
                     var grown = new GesValue[length + 1];
                     for (var at = 0; at < length; at++) grown[at] = slot.AsList()[at];

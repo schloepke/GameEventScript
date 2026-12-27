@@ -365,13 +365,15 @@ internal sealed class GesStorage
 
     // Rejects the running block because a verb would write a failure (specs/Language.md#failures-in-a-transaction): the first in
     // canonical order the value holds, below the path of the verb, whose entry is null where it is not known. False when the
-    // value holds none.
-    internal bool RejectFailure(in GesValue value, GesHandle? entry, string path)
+    // value holds none, or only those that their `:Failure` alternatives in the state schema take at the place of a `set` or an
+    // `append` (specs/Schemas.md#failures).
+    internal bool RejectFailure(in GesValue value, GesHandle? entry, string path, GesResolvedDeclaration? state = null, in GesChangePath place = default, bool append = false)
     {
         if (!value.HoldsFailure) return false;
         if (Rejected) return true;
+        if (GesRejectedFailure.Of(in value, entry, path, state is { ReachesFailure: true } ? GesStatePlaces.Types(state, place, append) : null) is not { } failure) return false;
         _reason = GesTransactionReason.FailedValue;
-        _failure = GesRejectedFailure.Of(in value, entry, path);
+        _failure = failure;
         return true;
     }
 
@@ -381,7 +383,7 @@ internal sealed class GesStorage
     {
         if (Rejected) return;
         _reason = GesTransactionReason.FailedValue;
-        _failure = GesRejectedFailure.Of(in GesValue.InvalidMath, null, element < 0 ? string.Empty : "[" + (element + 1).ToString(CultureInfo.InvariantCulture) + "]");
+        _failure = new GesRejectedFailure(in GesValue.InvalidMath, null, element < 0 ? string.Empty : "[" + (element + 1).ToString(CultureInfo.InvariantCulture) + "]");
         _isUnplaced = true;
     }
 
@@ -395,7 +397,7 @@ internal sealed class GesStorage
     {
         if (!_isUnplaced) return;
         _isUnplaced = false;
-        _failure = GesRejectedFailure.Of(in GesValue.InvalidMath, entry, path + _failure!.Path);
+        _failure = new GesRejectedFailure(in GesValue.InvalidMath, entry, path + _failure!.Path);
     }
 
     private bool _isUnplaced;
@@ -992,7 +994,7 @@ internal sealed class GesStorage
         for (var field = 0; field < fields.Length; field++)
         {
             ref readonly var committed = ref store.Field(slot, field);
-            if (!fields[field].IsIdentical(in committed) && !fields[field].EqualsValue(in committed)) return true;
+            if (!fields[field].IsIdentical(in committed) && !fields[field].EqualsWithReasons(in committed)) return true;
         }
 
         return false;
@@ -1684,7 +1686,7 @@ internal sealed class GesLoggedIssues
 // the path of its place in the entry's state as far as it is known.
 internal sealed class GesRejectedFailure
 {
-    private GesRejectedFailure(in GesValue value, GesHandle? entry, string path)
+    internal GesRejectedFailure(in GesValue value, GesHandle? entry, string path)
     {
         Value = value;
         Entry = entry;
@@ -1697,28 +1699,41 @@ internal sealed class GesRejectedFailure
 
     internal string Path { get; }
 
-    // The first failure in canonical order of a value that holds one: List elements in their order, Map entries and Record fields
-    // in the order of their keys, the arguments of a Message in theirs.
-    internal static GesRejectedFailure Of(in GesValue value, GesHandle? entry, string path)
+    // The first failure in canonical order of a value that its place does not take: List elements in their order, Map entries and
+    // Record fields in the order of their keys, the arguments of a Message in theirs. `types` are the alternatives of the place, null
+    // for one that takes none. Null when each has its place.
+    internal static GesRejectedFailure? Of(in GesValue value, GesHandle? entry, string path, GesResolvedType[]? types)
     {
         var place = new StringBuilder(path);
-        var found = value;
-        while (!found.IsFailure) found = Next(in found, place);
-        return new GesRejectedFailure(in found, entry, place.ToString());
+        return First(in value, types, place, out var found) ? new GesRejectedFailure(in found, entry, place.ToString()) : null;
     }
 
-    private static GesValue Next(in GesValue value, StringBuilder place)
+    private static bool First(in GesValue value, GesResolvedType[]? types, StringBuilder place, out GesValue found)
     {
+        found = value;
+        if (!value.HoldsFailure) return false;
+        var length = place.Length;
         switch (value.Kind)
         {
+            case GesBytecodeTypeKind.Nothing:
+            {
+                var details = value.FailureDetails;
+                if (types is null || GesSchemaRules.FailureType(types) is not { } reasons || GesSchemaRules.Failure(reasons, value.FailureTag!, !details.IsNothing) is not null) return true;
+                if (!details.HoldsFailure) return false;
+                AppendKey(place, "details");
+                if (First(in details, reasons.Details, place, out found)) return true;
+                break;
+            }
             case GesBytecodeTypeKind.List:
             {
                 var items = value.AsList();
+                var element = types is null ? null : Array.Find(types, type => type.Kind == GesSchemaTypeKind.List)?.Element;
                 for (var index = 0; index < items.Length; index++)
                 {
                     if (!items[index].HoldsFailure) continue;
                     AppendIndex(place, index);
-                    return items[index];
+                    if (First(items[index], element, place, out found)) return true;
+                    place.Length = length;
                 }
 
                 break;
@@ -1731,26 +1746,49 @@ internal sealed class GesRejectedFailure
                     if (!arguments.ValueAt(index).HoldsFailure) continue;
                     if (arguments.NameAt(index) == "_") AppendIndex(place, index);
                     else AppendKey(place, arguments.NameAt(index));
-                    return arguments.ValueAt(index);
+                    return First(arguments.ValueAt(index), null, place, out found);
                 }
 
                 break;
             }
             default:
             {
+                // A Map takes the first alternative that takes all its failures; else the last one's failure counts.
                 var map = value.AsMap()!;
-                for (var index = 0; index < map.Length; index++)
+                var isTried = false;
+                foreach (var type in types ?? [])
                 {
-                    if (!map.ValueAt(index).HoldsFailure) continue;
-                    AppendKey(place, map.KeyAt(index));
-                    return map.ValueAt(index);
+                    var isRecord = type.Kind == GesSchemaTypeKind.Reference && (value.CustomTypeName is not { } name || name == type.ReferenceName);
+                    if (!isRecord && !(type.Kind == GesSchemaTypeKind.Map && type.Element is not null && value.Kind == GesBytecodeTypeKind.Map)) continue;
+                    isTried = true;
+                    place.Length = length;
+                    if (!FirstEntry(map, isRecord ? type.Reference : null, type.Element, place, out found)) return false;
                 }
 
+                if (isTried || FirstEntry(map, null, null, place, out found)) return true;
                 break;
             }
         }
 
-        throw new InvalidOperationException("The value holds no failure.");
+        place.Length = length;
+        return false;
+    }
+
+    // The first entry of a Map, of the fields of a schema or of elements of one type, that holds such a failure.
+    private static bool FirstEntry(GesValueMap map, GesResolvedDeclaration? schema, GesResolvedType[]? element, StringBuilder place, out GesValue found)
+    {
+        var length = place.Length;
+        for (var index = 0; index < map.Length; index++)
+        {
+            if (!map.ValueAt(index).HoldsFailure) continue;
+            var key = map.KeyAt(index);
+            AppendKey(place, key);
+            if (First(map.ValueAt(index), schema is null ? element : Array.Find(schema.Fields, field => field.Name == key)?.Alternatives, place, out found)) return true;
+            place.Length = length;
+        }
+
+        found = default;
+        return false;
     }
 
     private static void AppendIndex(StringBuilder place, int index) => place.Append('[').Append((index + 1).ToString(CultureInfo.InvariantCulture)).Append(']');

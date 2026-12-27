@@ -60,12 +60,15 @@ internal partial class GesVirtualMachine
         }
     }
 
+    // Whether a verb writes nothing: a failure that its place takes is a value, but that of the cast in front of the verb is none.
+    private static bool Clears(in GesValue value, bool isCast) => isCast ? value.IsNothing : value.Clears;
+
     private void ExecuteTransactionStore(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
         if (storage.Rejected) return;
         ref readonly var value = ref WrittenValue(instruction.AU);
-        if (RejectsFailure(storage, instruction, in value, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)) return;
+        if (RejectsFailure(storage, instruction, in value, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0, true)) return;
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
             RecordStore(storage, routed, instruction, in value);
@@ -91,14 +94,15 @@ internal partial class GesVirtualMachine
 
         ref var slot = ref storage.Field(row, field);
         // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
-        var written = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0 && Register(instruction.DU).IsNothing;
+        var isCast = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0;
+        var written = isCast && Register(instruction.DU).IsNothing;
         var element = (instruction.InstructionFlags & GesInstructionFlag.Element) != 0;
         // An external store's date and time places cast what the block writes, as the replay of a change request does.
         var cast = value;
         if (store.External && !GesStatePlaces.CastTemporal(storage, store.StateField(field), element ? 1 : 0, GesChangeVerb.Set, ref cast)) return;
         if (element)
         {
-            if (value.IsNothing || written)
+            if (Clears(in value, isCast) || written)
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
@@ -111,10 +115,10 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        if (value.IsNothing || written)
+        if (Clears(in value, isCast) || written)
         {
             // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
-            if (!written && (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)
+            if (!written && isCast)
                 storage.Reject(GesTransactionReason.TypeMismatch);
             else slot = store.Defaults[field];
             return;
@@ -126,7 +130,7 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionArithmetic(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected || RejectsFailure(storage, instruction, in Register(instruction.AU), false)) return;
+        if (storage.Rejected || RejectsFailure(storage, instruction, in Register(instruction.AU), false, false)) return;
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
             RecordArithmetic(storage, routed, instruction);
@@ -251,7 +255,7 @@ internal partial class GesVirtualMachine
             ref readonly var target = ref Register(instruction.YRegister);
             if (RoutedEntry(storage, routed, in target) is not { } entry) return;
             var template = ActiveProgram!.ChangePath(instruction.CU);
-            if (operand.IsNothing && (verb == GesChangeVerb.Append || verb == GesChangeVerb.Set && template.EndsInElement))
+            if (operand.Clears && (verb == GesChangeVerb.Append || verb == GesChangeVerb.Set && template.EndsInElement))
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
@@ -268,6 +272,8 @@ internal partial class GesVirtualMachine
         if (IndexedPath(storage, ActiveProgram!.ChangePath(instruction.CU), instruction.BU) is not { } path) return;
         if (store.Type.IsInternal)
         {
+            // An internal store takes no failure, so one here is that of the cast to the element's type.
+            if (operand.IsFailure) operand = default;
             if (store.Place(FetchStringByPointer(instruction.CU)) is not { Field: >= 0 } place) storage.Reject(GesTransactionReason.TypeMismatch);
             else if (!GesStatePlaces.Write(storage, place, ref storage.Field(row, place.Field), path, 0, verb, in operand, default))
                 storage.PlaceFailure(Register(instruction.YRegister).ObjectValue as GesHandle, path);
@@ -376,7 +382,8 @@ internal partial class GesVirtualMachine
         if (kind == GesTransactionVerbKind.Append)
         {
             var value = WrittenValue(instruction.AU);
-            if (value.IsNothing)
+            // An internal store takes no failure, so one here is that of the cast to the element's type.
+            if (Clears(in value, !store.External))
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
@@ -622,7 +629,7 @@ internal partial class GesVirtualMachine
         var index = 0;
         if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
         {
-            if (value.IsNothing || written)
+            if (Clears(in value, cast) || written)
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
@@ -715,7 +722,7 @@ internal partial class GesVirtualMachine
         if (kind == GesTransactionVerbKind.Append)
         {
             ref readonly var value = ref WrittenValue(instruction.AU);
-            if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
+            if (value.Clears) storage.Reject(GesTransactionReason.TypeMismatch);
             else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Append, name, entry, path, value, null, view));
             return;
         }

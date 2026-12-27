@@ -432,7 +432,7 @@ public struct GesValueMap: Hashable {
     // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
     func with(_ key: String, _ value: GesValue) -> GesValueMap {
         let place = place(of: key, from: 0, step: step(from: 0, remaining: 1))
-        if value.isNothing { return place < 0 ? self : without(at: place) }
+        if value.clears { return place < 0 ? self : without(at: place) }
         return changing(at: place, key, value)
     }
 

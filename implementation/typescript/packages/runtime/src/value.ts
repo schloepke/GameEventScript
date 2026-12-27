@@ -23,6 +23,8 @@ interface Spatial {
 }
 
 /** The type name and fields of a Record. */
+type FailurePayload = readonly [tag: string, details: GesValue];
+
 interface RecordPayload {
     readonly name: string;
     readonly fields: GesValueMap;
@@ -110,6 +112,16 @@ export class GesValue {
     static tag(name: string): GesValue {
         if (!isLowerName(name)) throw new GesApiError("'" + name + "' is no tag name.");
         return new GesValue(Kind.Tag, GesQuantityUnit.none, 0, name);
+    }
+
+    /**
+     * Creates a failure: a Nothing with a reason (specs/Language.md#failures), the tag name without `#`, and a Map or a Record
+     * with details, or Nothing for none. {@link isNothing} holds for it too, and equality ignores the reason.
+     * @throws {@link GesApiError} for an invalid tag name or details of another kind.
+     */
+    static failure(tag: string, details: GesValue = GesValue.nothing): GesValue {
+        if (!details.isNothing && details.asMap === undefined) throw new GesApiError("Failure details are a Map or a Record.");
+        return new GesValue(Kind.Nothing, GesQuantityUnit.none, 0, [GesValue.tag(tag).asText, details.isNothing ? GesValue.nothing : details]);
     }
 
     /** Creates a binary64 Vector with an optional unit; a NaN coordinate gives Nothing and signed zeroes are normalized. */
@@ -320,9 +332,24 @@ export class GesValue {
         return k === Kind.Boolean || k === Kind.Integer || k === Kind.Float || k === Kind.Percentage || k === Kind.Dice;
     }
 
-    /** Whether the value is Nothing. */
+    /** Whether the value is Nothing, a failure included. */
     get isNothing(): boolean {
         return this.k === Kind.Nothing;
+    }
+
+    /** Whether the value is a failure, a Nothing with a reason. */
+    get isFailure(): boolean {
+        return this.failureTag !== undefined;
+    }
+
+    /** The tag name of a failure's reason without `#`, otherwise undefined. */
+    get failureTag(): string | undefined {
+        return this.k === Kind.Nothing ? (this.o as FailurePayload | undefined)?.[0] : undefined;
+    }
+
+    /** The details of a failure, a Map or a Record; Nothing for a failure without any and every other value. */
+    get failureDetails(): GesValue {
+        return (this.k === Kind.Nothing && (this.o as FailurePayload | undefined)?.[1]) || GesValue.nothing;
     }
 
     /** Whether a unit other than `none` is attached. */

@@ -75,6 +75,7 @@ extension GesSwiftEmitter {
             }
         }
         code.close()
+        if type.isFailure { recordDeltas(&code, type, mutating) }
         if type.isItem { return }
         code.blank()
         code.line("/// Returns whether another \(type.kind == .message ? "message" : "schema") has the same wire values, so that it writes the same bytes.")
@@ -300,7 +301,7 @@ extension GesSwiftEmitter {
             for (part, first, second) in handleMembers(value, a, b) {
                 code.line(part.encoding.kind == .text ? "if !\(first).utf8.elementsEqual(\(second).utf8) { return false }" : "if \(first) != \(second) { return false }")
             }
-        case .handleMap, .nothing:
+        case .handleMap, .nothing, .failure:
             break
         }
     }
@@ -562,6 +563,12 @@ extension GesSwiftEmitter {
         code.line("buffer.copyBytes(from: bytes)")
         code.line("return try readDelta(from: UnsafeRawBufferPointer(rebasing: buffer[0..<bytes.count]), against: baseline, byteLimit: byteLimit)")
         code.close()
+        recordDeltas(&code, type, mutating)
+    }
+
+    // The changed fields of a record inside another one, or of the root, whose key its delta names.
+    private static func recordDeltas(_ code: inout Code, _ type: GesPlanType, _ mutating: String) {
+        let key = type.fields.first.flatMap { $0.key ? $0 : nil }
         let count = String(type.fields.count)
         let counted = key == nil ? count : "top ? \(type.fields.count - 1) : \(count)"
         code.blank()
@@ -768,7 +775,7 @@ extension GesSwiftEmitter {
             code.close("}")
         case .handle:
             handleDelta(&code, value, a, b, set)
-        case .handleMap, .nothing:
+        case .handleMap, .nothing, .failure:
             break
         }
     }
@@ -920,7 +927,7 @@ extension GesSwiftEmitter {
             code.close()
         case .handle:
             readHandleDelta(&code, value, a, b)
-        case .handleMap, .nothing:
+        case .handleMap, .nothing, .failure:
             break
         }
     }

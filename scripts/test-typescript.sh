@@ -79,6 +79,11 @@ ges_step "esbuild temporal-model test" "$workspace/node_modules/.bin/esbuild" pa
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/temporal-model.test.mjs"
 ges_step "node temporal-model test" node "$output/model-tests/temporal-model.test.mjs"
+# Failures pass over the wire in the bytes of the other ports and convert to GES values.
+ges_step "esbuild failures-model test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/failures-model.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/failures-model.test.mjs"
+ges_step "node failures-model test" node "$output/model-tests/failures-model.test.mjs"
 # The generated client of a network with several views of a handle type.
 ges_step "esbuild network-views test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/network-views.test.ts --bundle --platform=node --format=esm \
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
@@ -114,7 +119,7 @@ for kind in valueApi messageApi networkApi schemaApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'extension-check', 'failure-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-id-spelling', 'schema-api'}
+ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'extension-check', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-id-spelling', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]

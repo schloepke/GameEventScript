@@ -156,7 +156,7 @@ extension GameEventScriptHost {
             unchanged = (slot >= 0 ? store.revision(slot) : -1) == image.revision
         } else {
             let state = storage.stagedState(store, image.entry)
-            unchanged = state.isNothing ? image.after.isNothing : !image.after.isNothing && state == image.after
+            unchanged = state.isNothing ? image.after.isNothing : !image.after.isNothing && state.equalsWithReasons(image.after)
         }
 
         if !unchanged { return false }

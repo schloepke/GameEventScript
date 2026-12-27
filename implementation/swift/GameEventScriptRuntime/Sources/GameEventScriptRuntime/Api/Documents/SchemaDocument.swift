@@ -75,7 +75,7 @@ public struct GesSchemaDocument {
             }
         }
         schema = name
-        var shaped = GesSchemaValues.documentShapes(declaration, value, chosen: chosen)
+        var shaped = GesSchemaValues.keptFailures(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen))
         // An added field is a Record of its schema with every default, since no model fills it in; the whole value is then as a store
         // keeps it (specs/Schemas.md#added-fields).
         if declaration.reachesOpen {
@@ -165,7 +165,7 @@ public struct GesSchemaDocument {
     // The entries of a Map or of a Record form.
     static func entries(_ node: GesDocumentNode) -> GesDocumentNode? {
         if case .map = node { return node }
-        guard case .form("record", let labels, let arguments, _) = node, let positions = GesLiteralForms.positions("record", labels), let fields = positions.firstIndex(of: 1) else { return nil }
+        guard case .form("record", let labels, let arguments, _, _) = node, let positions = GesLiteralForms.positions("record", labels), let fields = positions.firstIndex(of: 1) else { return nil }
         if case .map = arguments[fields] { return arguments[fields] }
         return nil
     }

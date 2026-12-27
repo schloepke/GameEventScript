@@ -93,6 +93,8 @@ final class GesStatePlan: @unchecked Sendable {
         case temporal
         case spatial
         case nothing
+        // A failure, whose one element is the type of its details.
+        case failure
         case handle
         case flags
         case record
@@ -140,6 +142,8 @@ final class GesStatePlan: @unchecked Sendable {
         var isOptional = false
         // Without a value and default the record does not fit.
         var isRequired = false
+        // Whether an alternative takes a failure, which is a nothing elsewhere.
+        var takesFailure = false
         // Whether every alternative is a schema, so that a sibling's value may only be a Record.
         var isRecord = false
         // The siblings a default names, one after another, as positions in the record.
@@ -152,6 +156,11 @@ final class GesStatePlan: @unchecked Sendable {
         var isFilled = false
         var fill: GesValue?
         var derivedFill: GesValue?
+
+        // Whether a record that holds this nothing leaves the field out.
+        @inline(__always)
+        func isLeftOut(_ value: GesValue) -> Bool { isOptional && value.kind == .nothing && !(takesFailure && value.isFailure) }
+
         // Whether the normal form of its value is in normal form itself, and whether a Record inside computes fields.
         var isStable = true
         var hasComputed = false
@@ -254,6 +263,7 @@ final class GesStatePlan: @unchecked Sendable {
             case .list, .map:
                 nodes[index].isStable = isStable(nodes[index].first, nodes[index].count)
                 if !nodes[index].isStable { return false }
+            case .failure: if !isStable(nodes[index].first, nodes[index].count) { return false }
             case .other: if count > 1 { return false }
             case .unknown: return false
             default: break
@@ -266,7 +276,7 @@ final class GesStatePlan: @unchecked Sendable {
         (first..<first + count).contains { index in
             switch nodes[index].kind {
             case .record: records[nodes[index].first].hasDepth
-            case .list, .map: nodes[index].recursion >= 0 || nests(nodes[index].first, nodes[index].count)
+            case .list, .map, .failure: nodes[index].recursion >= 0 || nests(nodes[index].first, nodes[index].count)
             default: false
             }
         }
@@ -277,7 +287,7 @@ final class GesStatePlan: @unchecked Sendable {
         for index in first..<first + count {
             switch nodes[index].kind {
             case .record: if records[nodes[index].first].hasComputed { found = true }
-            case .list, .map:
+            case .list, .map, .failure:
                 nodes[index].hasComputed = computes(nodes[index].first, nodes[index].count)
                 if nodes[index].hasComputed { found = true }
             default: break
@@ -391,6 +401,7 @@ private final class GesStatePlanBuilder {
             fields[first + place].first = firstNode
             fields[first + place].count = count
             fields[first + place].isOptional = field.marker == .optional
+            fields[first + place].takesFailure = GesSchemaRules.failureType(field.alternatives) != nil
             fields[first + place].isRecord = field.alternatives.allSatisfy { $0.kind == .reference }
             defaults(declaration, field, order, &fields[first + place])
         }
@@ -497,6 +508,12 @@ private final class GesStatePlanBuilder {
             }
         case .nothing:
             nodes[index].kind = .nothing
+        case .failure:
+            nodes[index].kind = .failure
+            guard let details = type.details else { return }
+            let (first, count) = alternatives(details)
+            nodes[index].first = first
+            nodes[index].count = count
         case .handle:
             nodes[index].kind = .handle
         case .box, .disc, .poly:
@@ -624,7 +641,8 @@ private struct GesStateWalk {
         case .list, .map, .record, .external: return .unknown
         default: if field.pointee.isRecord { return .fails }
         }
-        value = given
+        // Only a field of one type takes a sibling's value, so a failure is a nothing here.
+        value = given.kind == .nothing ? .nothing : given
         return .changed
     }
 
@@ -654,7 +672,7 @@ private struct GesStateWalk {
             if position < keys.count && Self.isKey(keys, position, field) {
                 position += 1
                 outcome = self.field(values.baseAddress! + given, field, twin)
-                if outcome == .same && !(field.pointee.isOptional && values.baseAddress![given].isNothing) {
+                if outcome == .same && !field.pointee.isLeftOut(values.baseAddress![given]) {
                     if isChanged { output.append(values.baseAddress![given]) }
                     continue
                 }
@@ -698,17 +716,22 @@ private struct GesStateWalk {
             let field = fields + index
             let given = state.baseAddress! + index
             var outcome: Outcome
-            if given.pointee.isNothing {
+            // A failure without its alternative is a nothing, which takes its place.
+            let isLost = given.pointee.isNothing && given.pointee.isFailure && !field.pointee.takesFailure
+            if given.pointee.isNothing && (isLost || !given.pointee.isFailure) {
                 outcome = absent(state, field)
             } else if let earlier = committed(index) {
                 outcome = withUnsafePointer(to: earlier) { self.field(given, field, GesStateTwin(stored: $0)) }
             } else {
                 outcome = self.field(given, field, GesStateTwin())
             }
-            if outcome == .same { continue }
+            if outcome == .same {
+                if isLost { changed.append((index, .nothing)) }
+                continue
+            }
             if outcome != .changed { return outcome }
             // A required field that may hold nothing keeps it.
-            if given.pointee.isNothing && value.isNothing { continue }
+            if given.pointee.isNothing && !given.pointee.isFailure && value.isNothing { continue }
             changed.append((index, take()))
         }
         return changed.isEmpty ? .same : .changed
@@ -739,7 +762,7 @@ private struct GesStateWalk {
             var outcome: Outcome
             if position < keys.count && Self.isKey(keys, position, field) {
                 outcome = self.field(values.baseAddress! + position, field, twin)
-                if outcome == .same && !(field.pointee.isOptional && values.baseAddress![position].isNothing) {
+                if outcome == .same && !field.pointee.isLeftOut(values.baseAddress![position]) {
                     scope.values[record.pointee.storedPlaces[index]] = values.baseAddress![position]
                     position += 1
                     continue
@@ -773,7 +796,9 @@ private struct GesStateWalk {
     }
 
     private mutating func field(_ state: UnsafePointer<GesValue>, _ field: UnsafePointer<GesStatePlan.Field>, _ twin: GesStateTwin) -> Outcome {
-        if field.pointee.isOptional && state.pointee.isNothing { return .same }
+        if field.pointee.isOptional && state.pointee.isNothing {
+            return field.pointee.takesFailure && state.pointee.isFailure ? failure(state, field.pointee.first, field.pointee.count) : .same
+        }
         if let known = known(state, twin, field.pointee.isStable, field.pointee.hasComputed) { return known }
         if field.pointee.isFilled { return list(state, nodes + field.pointee.first, field, twin) }
         return union(state, field.pointee.first, field.pointee.count, twin)
@@ -795,7 +820,22 @@ private struct GesStateWalk {
         count == 1 ? node(state, nodes + first, twin) : several(state, first, count)
     }
 
+    // A failure takes its own alternative; without one it is a nothing.
+    private mutating func failure(_ state: UnsafePointer<GesValue>, _ first: Int, _ count: Int) -> Outcome {
+        for index in first..<first + count where nodes[index].kind == .failure {
+            let details = state.pointee.failureDetails
+            guard nodes[index].type._withUnsafeGuaranteedRef({ GesSchemaRules.failure($0, state.pointee.failureTag!, hasDetails: !details.isNothing) }) == nil else { return .fails }
+            if details.isNothing { return .same }
+            let outcome = withUnsafePointer(to: details) { node($0, nodes + nodes[index].first, GesStateTwin()) }
+            if outcome == .changed { value = .makeFailure(state.pointee.failureTagName!, value) }
+            return outcome
+        }
+        value.setNothing()
+        return (first..<first + count).contains { nodes[$0].kind == .nothing } ? .changed : .fails
+    }
+
     private mutating func several(_ state: UnsafePointer<GesValue>, _ first: Int, _ count: Int) -> Outcome {
+        if state.pointee.isFailure { return failure(state, first, count) }
         unions += 1
         defer { unions -= 1 }
         for index in first..<first + count {
@@ -837,6 +877,8 @@ private struct GesStateWalk {
             return axis[0].holds(false, 0, part.x) && axis[1].holds(false, 0, part.y) && axis[2].holds(false, 0, part.z) ? .same : .fails
         case .nothing:
             return kind == .nothing ? .same : .fails
+        case .failure:
+            return .fails
         case .handle:
             guard kind == .handle else { return .fails }
             return node.pointee.type._withUnsafeGuaranteedRef { GesSchemaRules.handle($0.handle!, nil, versioned: $0.versioned, state.pointee.handleValue!) } == nil ? .same : .fails
@@ -851,7 +893,11 @@ private struct GesStateWalk {
         case .geometry:
             return geometry(state, node)
         case .other:
-            return node.pointee.type._withUnsafeGuaranteedRef { GesSchemaValueCheck.holds($0, state.pointee, names) } ? .same : .fails
+            guard node.pointee.type._withUnsafeGuaranteedRef({ GesSchemaValueCheck.holds($0, state.pointee, names) }) else { return .fails }
+            if !state.pointee.holdsFailure { return .same }
+            // Free data takes no failure.
+            value = state.pointee.withoutFailures
+            return .changed
         case .unknown:
             return .unknown
         }

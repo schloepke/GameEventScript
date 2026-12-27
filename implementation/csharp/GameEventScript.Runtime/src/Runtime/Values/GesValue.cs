@@ -1109,7 +1109,7 @@ public partial struct GesValue : IEquatable<GesValue>
     };
 
     // The word a failure would have as a container: a failure with details is one level above them.
-    private readonly long FailureWord => ObjectValue is GesFailure failure ? failure.ContainerWord : HoldsFailureBit;
+    internal readonly long FailureWord => ObjectValue is GesFailure failure ? failure.ContainerWord : HoldsFailureBit;
 
     internal static long ContainerDepth(GesValue[] items, bool handleKeys = false)
     {

@@ -47,6 +47,9 @@ internal sealed class GesStatePlan
         Temporal,
         Spatial,
         Nothing,
+
+        // A failure, whose one element is the type of its details.
+        Failure,
         Handle,
         Flags,
         Record,
@@ -195,6 +198,9 @@ internal sealed class GesStatePlan
         // Without a value and default the record does not fit.
         internal bool IsRequired;
 
+        // Whether an alternative takes a failure, which is a nothing elsewhere.
+        internal bool TakesFailure;
+
         // Whether every alternative is a schema, so that a sibling's value may only be a Record.
         internal bool IsRecord;
 
@@ -214,6 +220,9 @@ internal sealed class GesStatePlan
         // normalization says.
         internal GesValue? Fallback;
         internal GesValue? DerivedFallback;
+
+        // Whether a record that holds this nothing leaves the field out.
+        internal readonly bool IsLeftOut(in GesValue value) => IsOptional && value.Kind == GesBytecodeTypeKind.Nothing && !(TakesFailure && value.IsFailure);
     }
 
     // A schema a state holds.
@@ -354,6 +363,7 @@ internal sealed class GesStatePlan
                     node.IsStable = IsStable(node.First, node.Count);
                     if (!node.IsStable) return false;
                     break;
+                case NodeKind.Failure when !IsStable(node.First, node.Count): return false;
                 case NodeKind.Other when count > 1: return false;
                 case NodeKind.Unknown: return false;
             }
@@ -368,7 +378,7 @@ internal sealed class GesStatePlan
         {
             ref readonly var node = ref _nodes[index];
             if (node.Kind == NodeKind.Record && _records[node.First].HasDepth) return true;
-            if (node.Kind is NodeKind.List or NodeKind.Map && (node.Recursion >= 0 || Nests(node.First, node.Count))) return true;
+            if (node.Kind is NodeKind.List or NodeKind.Map or NodeKind.Failure && (node.Recursion >= 0 || Nests(node.First, node.Count))) return true;
         }
 
         return false;
@@ -381,7 +391,7 @@ internal sealed class GesStatePlan
         {
             ref var node = ref _nodes[index];
             if (node.Kind == NodeKind.Record) found |= _records[node.First].HasComputed;
-            if (node.Kind is not (NodeKind.List or NodeKind.Map)) continue;
+            if (node.Kind is not (NodeKind.List or NodeKind.Map or NodeKind.Failure)) continue;
             node.HasComputed = Computes(node.First, node.Count);
             found |= node.HasComputed;
         }
@@ -463,6 +473,7 @@ internal sealed class GesStatePlan
                     First = AddAlternatives(field.Alternatives),
                     Count = field.Alternatives.Length,
                     IsOptional = field.Marker == GesSchemaFieldMarker.Optional,
+                    TakesFailure = GesSchemaRules.FailureType(field.Alternatives) is not null,
                     IsRecord = Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Reference),
                     IsStable = true,
                 };
@@ -584,6 +595,12 @@ internal sealed class GesStatePlan
                     break;
                 case GesSchemaTypeKind.Nothing:
                     node.Kind = NodeKind.Nothing;
+                    break;
+                case GesSchemaTypeKind.Failure:
+                    node.Kind = NodeKind.Failure;
+                    if (type.Details is not { } details) break;
+                    node.First = AddAlternatives(details);
+                    node.Count = details.Length;
                     break;
                 case GesSchemaTypeKind.Handle:
                     node.Kind = NodeKind.Handle;
@@ -727,7 +744,8 @@ internal sealed class GesStatePlan
             }
             else if (given.Kind is GesBytecodeTypeKind.List or GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Custom) return Outcome.Unknown;
             else if (field.IsRecord) return Outcome.Fails;
-            _value = given;
+            // Only a field of one type takes a sibling's value, so a failure is a nothing here.
+            _value = given.Kind == GesBytecodeTypeKind.Nothing ? default : given;
             return Outcome.Changed;
         }
 
@@ -762,7 +780,7 @@ internal sealed class GesStatePlan
                 {
                     position++;
                     outcome = FieldValue(in values[given], in field, in twin, in twins.Read(twinRead));
-                    if (outcome == Outcome.Same && !(field.IsOptional && values[given].Kind == GesBytecodeTypeKind.Nothing))
+                    if (outcome == Outcome.Same && !field.IsLeftOut(in values[given]))
                     {
                         if (output is not null) Append(ref output, ref written, in values[given]);
                         continue;
@@ -836,11 +854,18 @@ internal sealed class GesStatePlan
             {
                 ref readonly var field = ref _plan._fields[index];
                 ref readonly var given = ref state[index];
-                var outcome = given.IsNothing ? Missing(state, in field) : FieldValue(in given, in field, in committed is null ? ref Absent : ref committed.Field(slot, index), in Absent);
-                if (outcome == Outcome.Same) continue;
+                // A failure without its alternative is a nothing, which takes its place.
+                var isLost = given.IsNothing && given.IsFailure && !field.TakesFailure;
+                var outcome = given.IsNothing && (isLost || !given.IsFailure) ? Missing(state, in field) : FieldValue(in given, in field, in committed is null ? ref Absent : ref committed.Field(slot, index), in Absent);
+                if (outcome == Outcome.Same)
+                {
+                    if (isLost) (changed ??= []).Add((index, default));
+                    continue;
+                }
+
                 if (outcome != Outcome.Changed) return outcome;
                 // A required field that may hold nothing keeps it.
-                if (given.IsNothing && _value.IsNothing) continue;
+                if (given.IsNothing && !given.IsFailure && _value.IsNothing) continue;
                 (changed ??= []).Add((index, _value));
             }
 
@@ -873,7 +898,7 @@ internal sealed class GesStatePlan
                 {
                     ref readonly var given = ref values[position++];
                     outcome = FieldValue(in given, in field, in twin, in twins.Read(twinRead));
-                    if (outcome == Outcome.Same && !(field.IsOptional && given.Kind == GesBytecodeTypeKind.Nothing))
+                    if (outcome == Outcome.Same && !field.IsLeftOut(in given))
                     {
                         place = given;
                         continue;
@@ -895,7 +920,7 @@ internal sealed class GesStatePlan
 
         private Outcome FieldValue(in GesValue state, in Field field, in GesValue earlier, in GesValue read)
         {
-            if (field.IsOptional && state.IsNothing) return Outcome.Same;
+            if (field.IsOptional && state.IsNothing) return field.TakesFailure && state.IsFailure ? Failure(in state, field.First, field.Count) : Outcome.Same;
             if (IsKnown(in state, in earlier, in read, field.IsStable, field.HasComputed, out var known)) return known;
             return field.IsFilled ? List(in state, in _plan._nodes[field.First], _derive ? field.DerivedFill : field.Fill, in earlier, in read) : Union(in state, field.First, field.Count, in earlier, in read);
         }
@@ -924,6 +949,7 @@ internal sealed class GesStatePlan
 
         private Outcome Several(in GesValue state, int first, int count)
         {
+            if (state.IsFailure) return Failure(in state, first, count);
             for (var index = first; index < first + count; index++)
             {
                 var before = _visits;
@@ -936,6 +962,27 @@ internal sealed class GesStatePlan
             return Outcome.Fails;
         }
 
+        // A failure takes its own alternative; without one it is a nothing.
+        private Outcome Failure(in GesValue state, int first, int count)
+        {
+            var takesNothing = false;
+            for (var index = first; index < first + count; index++)
+            {
+                ref readonly var node = ref _plan._nodes[index];
+                takesNothing |= node.Kind == NodeKind.Nothing;
+                if (node.Kind != NodeKind.Failure) continue;
+                var details = state.FailureDetails;
+                if (GesSchemaRules.Failure(node.Type, state.FailureTag!, !details.IsNothing) is not null) return Outcome.Fails;
+                if (details.IsNothing) return Outcome.Same;
+                var outcome = Alternative(in details, in _plan._nodes[node.First], in Absent, in Absent);
+                if (outcome == Outcome.Changed) _value = GesValue.Failure(state.FailureTag!, _value);
+                return outcome;
+            }
+
+            _value = default;
+            return takesNothing ? Outcome.Changed : Outcome.Fails;
+        }
+
         private Outcome Alternative(in GesValue state, in Node node, in GesValue earlier, in GesValue read)
         {
             switch (node.Kind)
@@ -945,6 +992,11 @@ internal sealed class GesStatePlan
                 case NodeKind.Map: return HandleMap(in state, in node);
                 case NodeKind.Geometry: return Geometry(in state, in node);
                 case NodeKind.Unknown: return Outcome.Unknown;
+                case NodeKind.Other when state.HoldsFailure:
+                    // Free data takes no failure.
+                    if (!Holds(in state, in node)) return Outcome.Fails;
+                    _value = state.WithoutFailures();
+                    return Outcome.Changed;
                 default: return Holds(in state, in node) ? Outcome.Same : Outcome.Fails;
             }
         }

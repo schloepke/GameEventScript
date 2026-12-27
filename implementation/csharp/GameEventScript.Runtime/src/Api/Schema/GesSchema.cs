@@ -302,7 +302,7 @@ public sealed class GesSchemaType
     /// <summary>Gets the range of a delta, if there is one.</summary>
     public GesSchemaBound? Delta { get; }
 
-    /// <summary>Gets the closed set of a Tag, empty when any tag is allowed, or the members of Flags in declared order.</summary>
+    /// <summary>Gets the closed set of a Tag or of the reasons of a Failure, empty when any tag is allowed, or the members of Flags in declared order.</summary>
     public GesReadOnlyArray<string> Tags { get; }
 
     /// <summary>Gets the name of the declared tag set a Tag takes its members from, or an empty string; the name belongs to no
@@ -363,7 +363,8 @@ public sealed class GesSchemaType
     public GesReadOnlyArray<GesSchemaAxisInfo> Axes { get; }
 
     /// <summary>Gets the schema a <see cref="GesSchemaTypeKind.Reference"/> refers to, or that a <see cref="GesSchemaTypeKind.Type"/>
-    /// written <c>:Type of :Name</c> names.</summary>
+    /// written <c>:Type of :Name</c> names, or that a <see cref="GesSchemaTypeKind.Failure"/> written <c>with :Name</c> has as its
+    /// details.</summary>
     public GesSchema? Schema { get; }
 
     /// <summary>Gets the handle type of a <see cref="GesSchemaTypeKind.Handle"/>, the key type of a handle Map, or the handle type

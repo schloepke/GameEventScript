@@ -32,6 +32,19 @@ internal static class GesSchemaRules
     internal static bool KeepsNothing(GesResolvedField field)
         => field.Marker != GesSchemaFieldMarker.Optional && Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing);
 
+    // The `:Failure` alternative of a union, which takes every failure; null where a failure is a plain nothing
+    // (specs/Schemas.md#failures).
+    internal static GesResolvedType? FailureType(GesResolvedType[] alternatives)
+    {
+        foreach (var alternative in alternatives)
+            if (alternative.Kind == GesSchemaTypeKind.Failure) return alternative;
+        return null;
+    }
+
+    // A failure against its type: a tag of the closed set, and details only where the type names them.
+    internal static string? Failure(GesResolvedType type, string tag, bool hasDetails)
+        => type.Tags is { } tags && Array.IndexOf(tags, tag) < 0 || hasDetails && type.Details is null ? FieldType : null;
+
     // The fixed List of a field whose literal default fills a shorter List (specs/Schemas.md#fixed-lists), or null.
     internal static GesResolvedType? Filled(GesResolvedField field)
         => field.Alternatives is [{ Exact: true } fixedList] && field.Default is { Kind: not GesSchemaDefaultKind.Field } ? fixedList : null;

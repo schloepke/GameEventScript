@@ -59,7 +59,7 @@ struct GesDocumentReading {
 
     private static func node(_ value: GesValue, _ start: Int) -> GesDocumentNode {
         switch value.valueKind {
-        // A schema check reads a failure as a plain nothing (specs/Schemas.md).
+        // A schema check reads a failure without its alternative as a plain nothing (specs/Schemas.md#failures).
         case .nothing: return .nothing
         case .boolean: return .boolean(value.asBoolean)
         case .integer: return .number(.integer(value.integerValue!, unit: value.unit))
@@ -111,7 +111,7 @@ struct GesDocumentReading {
         case .list(let items, _): return .list(items.map { value($0) })
         case .map(let keys, let values, _, _, let handleKeys): return literal("@map", keys, values, offset: 0, keys: Self.mapKeys(keys, handleKeys))
         case .handle(let text, _, _): return (try? GesHandle(parsing: text)).map { .handle($0) } ?? .nothing
-        case .form(let type, let labels, let arguments, let offset): return literal(type, labels, arguments, offset: offset)
+        case .form(let type, let labels, let arguments, let offset, _): return literal(type, labels, arguments, offset: offset)
         case .message(let name, let labels, let arguments, let offset): return literal("@message:" + name, labels, arguments, offset: offset)
         case .handler(let name, let labels): return (try? .handler(GesMessageSignature(name: name, parameters: labels))) ?? .nothing
         case .typeValue(let reference): return (try? GesTypeReference(parsing: reference)).map { .type($0) } ?? .nothing

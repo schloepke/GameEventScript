@@ -342,7 +342,8 @@ enum GesSchemaLayoutJson {
             json.unsigned("deltaRange", encoding.deltaRange)
             json.number("deltaWidth", Int64(encoding.deltaWidth))
             json.strings("depends", encoding.depends)
-        case .tag, .flags:
+        case .tag, .flags,
+            .failure where encoding.corners.isEmpty:
             json.strings("tags", encoding.tags)
             if !encoding.tagSet.isEmpty { json.string("tagSet", encoding.tagSet) }
             json.number("width", Int64(encoding.width))
@@ -418,6 +419,10 @@ enum GesSchemaLayoutJson {
             json.number("lower", encoding.lower)
             json.number("upper", encoding.upper)
             json.number("width", Int64(encoding.width))
+        case .failure:
+            json.beginArray("fields")
+            for part in encoding.corners { field(&json, part, member: true) }
+            json.endArray()
         case .union:
             json.number("width", Int64(encoding.width))
             json.beginArray("alternatives")
@@ -461,6 +466,7 @@ enum GesSchemaLayoutJson {
         case .handleMap: "handleMap"
         case .nothing: "nothing"
         case .temporal: "temporal"
+        case .failure: "failure"
         }
     }
 

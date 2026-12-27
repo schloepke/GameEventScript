@@ -85,7 +85,7 @@ public struct GesSchemaType: Sendable {
     public let step: GesSchemaBound?
     /// The range of a delta, if there is one.
     public let delta: GesSchemaBound?
-    /// The closed set of a Tag, empty when any tag is allowed, or the members of Flags in declared order.
+    /// The closed set of a Tag or of the reasons of a Failure, empty when any tag is allowed, or the members of Flags in declared order.
     public let tags: [String]
     /// The name of the declared tag set a Tag takes its members from, or an empty string; the name belongs to no hash and
     /// does not change the encoding.
@@ -118,7 +118,8 @@ public struct GesSchemaType: Sendable {
     /// The axes of an axis block in x, y, z, radius order; empty without a block, when every axis is stored in full: x, y and
     /// z, x and y of a Poly, or x, y and the radius of a Disc.
     public let axes: [GesSchemaAxisInfo]
-    /// The schema a `.reference` refers to, or that a `.type` written `:Type of :Name` names.
+    /// The schema a `.reference` refers to, that a `.type` written `:Type of :Name` names, or that a `.failure` written `with :Name` has
+    /// as its details.
     public var schema: GesSchema? { schemaLink.target }
     /// The handle type of a `.handle`, the key type of a handle Map, or the handle type a `.type` written `:Type of @Name`
     /// names; nil for every other type.

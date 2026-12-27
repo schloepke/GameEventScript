@@ -362,6 +362,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema failures","language":"gess","source":"schema :S as {\n  a: :Number | :Nothing | :Failure(#noPath, #blocked) with :Why optional\n  failure: :Text max 8 | :Failure // any\n}\n","expect":[{"text":":Failure","occurrence":0,"kind":"type"},{"text":"#noPath","occurrence":0,"kind":"tag"},{"text":"with","occurrence":0,"kind":"keyword"},{"text":":Why","occurrence":0,"kind":"type"},{"text":"failure","occurrence":0,"kind":"identifier"},{"text":":Failure","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"document failure","language":"gesd","source":":Schema(:S)\na: :Failure(#blocked, [cell: 3])\n","expect":[{"text":":Failure","occurrence":0,"kind":"type"},{"text":"#blocked","occurrence":0,"kind":"tag"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema untrimmed Text","language":"gess","source":"schema :S as {\n  a: :Text max 8 untrimmed\n  b: :Text max 8\n    untrimmed // keeps its edges\n  untrimmed: :Boolean\n  trim: :Text max 8 // trim\n}\n","expect":[{"text":"untrimmed","occurrence":0,"kind":"keyword"},{"text":"untrimmed","occurrence":1,"kind":"keyword"},{"text":"untrimmed","occurrence":2,"kind":"identifier"},{"text":"trim","occurrence":3,"kind":"identifier"}],"diagnostics":[]}
 ```
 

@@ -362,7 +362,10 @@ class Codec {
         const typed = (type: string, ...rest: [string, Json][]): JsonObject => object(["type", type], ...rest);
         switch (value.k) {
             case Kind.Nothing:
-                return typed("Nothing");
+                if (value.failureTag === undefined) return typed("Nothing");
+                return value.failureDetails.isNothing
+                    ? typed("Failure", ["tag", value.failureTag])
+                    : typed("Failure", ["tag", value.failureTag], ["details", this.encode(value.failureDetails, depth + 1)]);
             case Kind.Integer:
             case Kind.Float:
                 return typed("Number", ["value", numberText(value)], ["unit", unitName(value.u)]);
@@ -486,6 +489,13 @@ class Codec {
             case "Nothing":
                 fields(node, "type");
                 return GesValue.nothing;
+            case "Failure": {
+                const described = isObject(node) && node.has("details");
+                fields(node, "type", "tag", ...(described ? ["details"] : []));
+                const tag = str(get(node, "tag"));
+                const details = described ? this.decode(get(node, "details"), depth + 1) : GesValue.nothing;
+                return isLowerName(tag) && (!described || details.asMap !== undefined) ? GesValue.failure(tag, details) : fail();
+            }
             case "Number": {
                 fields(node, "type", "value", "unit");
                 const value = number(get(node, "value"));

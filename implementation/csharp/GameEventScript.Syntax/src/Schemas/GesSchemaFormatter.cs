@@ -714,6 +714,11 @@ internal static class GesSchemaFormatter
                 builder.Append(":Flags");
                 Tags(type.Tags!, builder);
                 return;
+            case GesSchemaTypeKind.Failure:
+                builder.Append(":Failure");
+                if (type.Tags is { } reasons) Tags(reasons, builder);
+                if (type.Details.Length > 0) builder.Append(" with :").Append(type.Details);
+                return;
             case GesSchemaTypeKind.Text:
                 builder.Append(":Text");
                 Size(type, builder, lead);

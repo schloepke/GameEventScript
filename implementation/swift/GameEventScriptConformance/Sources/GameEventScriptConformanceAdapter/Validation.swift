@@ -385,6 +385,10 @@ enum Validation {
         let type = try input.text("type")
         switch type {
         case ":Nothing": try fields(input, ["type"])
+        case ":Failure":
+            try fields(input, ["type", "tag"], optional: ["details"])
+            _ = try input.text("tag")
+            if let details = input["details"] { try value(details) }
         case ":List":
             try fields(input, ["type", "items"])
             for item in try array(input.required("items")) { try value(item) }

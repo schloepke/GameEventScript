@@ -195,7 +195,7 @@ final class GesInternalStore: GesHandleResolver {
 
     // Whether an entry holds a value in a field.
     func holds(_ slot: Int, _ field: Int, _ value: GesValue) -> Bool {
-        value.isIdentical(to: columns[field][slot]) || value == columns[field][slot]
+        value.isIdentical(to: columns[field][slot]) || value.equalsWithReasons(columns[field][slot])
     }
 
     // Checks the fields of an entry against the state schema and normalizes them in place; `slot` is that of the committed
@@ -501,13 +501,13 @@ final class GesInternalStore: GesHandleResolver {
         var keys: [String] = []
         var values: [GesValue] = []
         var count = 0
-        for (field, value) in fields.enumerated() where !value.isNothing || keepsNothing(field) { count += 1 }
+        for (field, value) in fields.enumerated() where !value.clears || keepsNothing(field) { count += 1 }
         if count == fieldNames.count { return GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: fieldNames, values: Array(fields))) }
         keys.reserveCapacity(count)
         values.reserveCapacity(count)
         var name = 0
         for value in fields {
-            if !value.isNothing || keepsNothing(name) {
+            if !value.clears || keepsNothing(name) {
                 keys.append(fieldNames[name])
                 values.append(value)
             }
@@ -545,7 +545,8 @@ final class GesInternalStore: GesHandleResolver {
 
     // The fields of a Record of the state type in canonical order, written from `start`; false when it is no such Record.
     func readRecord(_ record: GesValue, into fields: inout [GesValue], _ start: Int) -> Bool {
-        if record.holdsFailure { return readRecord(record.withoutFailures, into: &fields, start) }
+        // The records of an internal store take no failure; a state schema decides itself when the block ends.
+        if !external && record.holdsFailure { return readRecord(record.withoutFailures, into: &fields, start) }
         guard record.kind == .record, let name = record.customTypeName, GesText.scalarEqual(name, type.stateName), let map = record.asMap else { return false }
         if external {
             // A schema state may leave optional fields out; it names no field the schema does not declare.
@@ -680,7 +681,7 @@ final class GesInternalStore: GesHandleResolver {
     // The logical bytes of a value (specs/HostRuntime.md#logical-bytes): what a document holds, not what a runtime uses.
     static func valueBytes(_ value: GesValue) -> Int64 {
         switch value.kind {
-        case .nothing: return 0
+        case .nothing: return value.isFailure ? 4 + valueBytes(value.failureDetails) : 0
         case .boolean: return 1
         case .integer, .float, .percentage: return 8
         case .tag: return 4

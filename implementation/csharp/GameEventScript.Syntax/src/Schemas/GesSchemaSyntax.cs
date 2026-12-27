@@ -245,6 +245,11 @@ internal sealed class GesSchemaTypeSyntax
 
     internal string[]? Tags { get; init; }
 
+    // The schema of the details a `:Failure ... with :Details` may have, without ':', and where it starts; empty for any other type.
+    internal string Details { get; init; } = "";
+
+    internal int DetailsOffset { get; init; }
+
     // The written maximum of Text and List, or the let that holds it, and where that name starts.
     internal long? Max { get; init; }
 

@@ -1379,6 +1379,10 @@ public sealed partial class GesStore : IGesHandleResolver
                     case GesDocumentNodeKind.List when type is { Kind: GesSchemaTypeKind.List, Element: { } elements }:
                         result.AddRange(elements);
                         break;
+                    // The details of a failure have the schema its alternative names.
+                    case GesDocumentNodeKind.Form when node.Name == "failure" && type is { Kind: GesSchemaTypeKind.Failure, Details: { } details }:
+                        result.AddRange(details);
+                        break;
                     case GesDocumentNodeKind.Form when record is not null && record[index] == 1 && type.Kind == GesSchemaTypeKind.Reference:
                         result.Add(type);
                         break;

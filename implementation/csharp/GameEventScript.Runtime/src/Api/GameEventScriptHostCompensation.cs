@@ -204,7 +204,7 @@ public sealed partial class GameEventScriptHost
         else
         {
             var state = storage.StagedState(store, image.Entry);
-            unchanged = state.IsNothing ? image.After.IsNothing : !image.After.IsNothing && state.EqualsValue(image.After);
+            unchanged = state.IsNothing ? image.After.IsNothing : !image.After.IsNothing && state.EqualsWithReasons(image.After);
         }
 
         if (!unchanged) return false;

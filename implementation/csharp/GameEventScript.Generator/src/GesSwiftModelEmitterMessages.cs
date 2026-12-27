@@ -290,7 +290,7 @@ internal static partial class GesSwiftModelEmitter
             else
             {
                 code.Line($"value{at} = {LazyEncode(field.Value, type.Name, member, helper, support, lazy, layout, helper + ".")}");
-                present.Add($"if !value{at}.isNothing {{ count += 1 }}");
+                present.Add($"if {(field.Value.TakesFailure ? $"!(value{at}.isNothing && !value{at}.isFailure)" : $"!value{at}.isNothing")} {{ count += 1 }}");
             }
         }
 
@@ -317,7 +317,9 @@ internal static partial class GesSwiftModelEmitter
             foreach (var index in GesModelPlanner.NothingEntries(type, fields))
                 complete.Add(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar
                     ? $"record.{Member(fields[index].Base)} != nil"
-                    : $"!value{index.ToString(CultureInfo.InvariantCulture)}.isNothing");
+                    : fields[index].Value.TakesFailure
+                        ? $"!(value{index.ToString(CultureInfo.InvariantCulture)}.isNothing && !value{index.ToString(CultureInfo.InvariantCulture)}.isFailure)"
+                        : $"!value{index.ToString(CultureInfo.InvariantCulture)}.isNothing");
             for (var index = 0; index < type.Computed.Length; index++) complete.Add($"!computed{index.ToString(CultureInfo.InvariantCulture)}.isNothing");
             code.Line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.");
             code.Line($"var complete: Bool {{ {string.Join(" && ", complete)} }}");

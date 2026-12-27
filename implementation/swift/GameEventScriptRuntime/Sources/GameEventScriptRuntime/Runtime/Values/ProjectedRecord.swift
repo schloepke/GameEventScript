@@ -65,14 +65,14 @@ final class GesProjectedRecordPlan {
         for index in plan.indexes.indices {
             let source = plan.indexes[index]
             if source >= 0 {
-                if !wider.readField(source).isNothing { present += 1 }
+                if !wider.readField(source).isPlainNothing { present += 1 }
                 continue
             }
             let path = projection.paths[index]
             if !plan.walks || path.count < 2 { continue }
             guard let value = try walk(path, wider) else { return nil }
             walked[index] = value
-            if !value.isNothing { present += 1 }
+            if !value.isPlainNothing { present += 1 }
         }
         return .record(GesProjectedRecordSource(plan, wider, walked, present), chargingTo: wider)
     }
@@ -86,14 +86,14 @@ final class GesProjectedRecordPlan {
             let found: GesValue?
             if let lazy = current.lazyRecord {
                 let value = lazy.field(named: path[segment].name)
-                found = value.isNothing ? nil : value
+                found = value.isPlainNothing ? nil : value
             } else if let map = current.asMap {
                 found = map.get(path[segment].name)
             } else {
                 throw GesWireError(code: GesWireError.typeMismatch, path: path[..<segment].map(\.name).joined(separator: "."))
             }
             guard let found else { return .nothing }
-            if segment == path.count - 1 { return found.isNothing ? nil : found }
+            if segment == path.count - 1 { return found.isPlainNothing ? nil : found }
             if found.isNothing { return .nothing }
             current = found
         }

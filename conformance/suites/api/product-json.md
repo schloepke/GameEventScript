@@ -2681,8 +2681,6 @@ A failure keeps its tag.
 ```yaml
 gesBlock: case
 id: "failure"
-requires:
-  optional: [failure-values]
 messageApi:
   signature:
     name: "Done"
@@ -2718,8 +2716,6 @@ Details are a Map or a Record, and a failure stands inside any container.
 ```yaml
 gesBlock: case
 id: "failure-details"
-requires:
-  optional: [failure-values]
 messageApi:
   signature:
     name: "Done"

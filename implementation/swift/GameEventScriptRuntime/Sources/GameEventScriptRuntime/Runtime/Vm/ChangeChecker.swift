@@ -180,8 +180,10 @@ final class GesChangeChecker {
     // Stages one operation as the transaction block verb of the same name does.
     private func replay(_ operationIndex: Int, _ operation: GesChangeOperation) throws {
         let store = storage.store(operation.typeName)!
-        // The writer's host refuses a failure in its block, which a client the owner does not trust may have skipped.
-        if storage.rejectFailure(operation.operand, operation.entry, operation.target.text ?? "") { return }
+        // The writer's host refuses a failure that its place does not take in its block, which a client the owner does not trust may
+        // have skipped.
+        let state = operation.verb == .set || operation.verb == .append ? store.type.resolved.state : nil
+        if storage.rejectFailure(operation.operand, operation.entry, operation.target.text ?? "", state, operation.target, append: operation.verb == .append) { return }
         if let entry = operation.entry, !store.type.takesId(entry) {
             storage.reject(.typeMismatch)
             return

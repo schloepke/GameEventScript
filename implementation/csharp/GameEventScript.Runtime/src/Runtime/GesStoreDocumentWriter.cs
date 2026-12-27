@@ -421,7 +421,7 @@ internal sealed class GesStoreDocumentWriter
         _opened = false;
     }
 
-    private bool IsWritten(int field, GesValue[] fields) => !fields[field].IsNothing && !(_store!.HasDefaults && fields[field].EqualsValue(in _store.Defaults[field]));
+    private bool IsWritten(int field, GesValue[] fields) => !fields[field].Clears && !(_store!.HasDefaults && fields[field].EqualsValue(in _store.Defaults[field]));
 
     // Apart from the loops that write the fields, whose compiled code it would slow down.
     private void Deepen(GesValue[] fields)

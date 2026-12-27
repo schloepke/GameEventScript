@@ -1293,11 +1293,16 @@ public final class GesStore: GesHandleResolver {
                     }
                     collect(pending, values[index], Self.mapChildTypes(types, keys[index], isHandleKey), &counter)
                 }
-            case .form(let type, let labels, let arguments, _):
+            case .form(let type, let labels, let arguments, _, _):
                 let record = !types.isEmpty && type == "record" ? GesLiteralForms.positions("record", labels) : nil
                 for index in arguments.indices {
                     var children: [GesResolvedType] = []
-                    if let record, record[index] == 1 { children = types.filter { $0.kind == .reference } }
+                    if let record, record[index] == 1 {
+                        children = types.filter { $0.kind == .reference }
+                    } else if type == "failure" {
+                        // The details of a failure have the schema its alternative names.
+                        children = types.flatMap { $0.details ?? [] }
+                    }
                     collect(pending, arguments[index], children, &counter)
                 }
             case .message(_, _, let arguments, _):
@@ -1599,8 +1604,8 @@ public final class GesStore: GesHandleResolver {
                     children.append(replace(values[index], replacements, typeNames, &counter))
                 }
                 return .map(keys: keys, values: children, keyOffsets: keyOffsets, valueOffsets: valueOffsets, handleKeys: handleKeys)
-            case .form(let type, let labels, let arguments, let offset):
-                return .form(type: type, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset)
+            case .form(let type, let labels, let arguments, let offset, let offsets):
+                return .form(type: type, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset, offsets: offsets)
             case .message(let name, let labels, let arguments, let offset):
                 return .message(name: name, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset)
             case .block(let block):

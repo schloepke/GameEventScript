@@ -11,6 +11,8 @@ oracle's bytes and the results of the interpreted path, values included. TypeScr
 joins as a fifth party where the TypeScript workspace is installed and must give the lines of C#. Negative controls qualify
 the comparison.
 
+Failures (specs/Schemas.md#failures), with and without details, belong to the records of the deltas.
+
 Date and time fields (specs/Schemas.md#date-and-time): random values at their bounds and between them encode to the bytes of an
 oracle over Python's calendar in both ports, and random and mutated bytes decode alike.
 
@@ -442,6 +444,8 @@ schema :Moving as {
     y between 0m and 100m step 1m
   }
   pick: :Number integer between 0 and 7 | :Part | :Nothing
+  lost: :Nothing | :Failure(#a, #b, #c)
+  why: :Nothing | :Failure(#a, #b, #c) with :Part
 }
 """
 
@@ -724,11 +728,20 @@ def moving(rng, base=None):
         'items': chosen('items', lambda: [rng.randrange(8) for _ in range(rng.randrange(3))]),
         'part': chosen('part', lambda: (rng.randrange(4), rng.random() < 0.5)),
         'at': chosen('at', lambda: (rng.randrange(101), rng.randrange(101))), 'pick': chosen('pick', pick),
+        'lost': chosen('lost', lambda: rng.choice((None, 0, 1, 2))),
+        'why': chosen('why', lambda: rng.choice((None, (rng.randrange(3), None), (rng.randrange(3), (rng.randrange(4), rng.random() < 0.5))))),
     }
 
 
 def part_value(part):
     return {'type': ':Part', 'entries': [{'key': 'on', 'value': {'type': ':Boolean', 'value': part[1]}}, {'key': 'v', 'value': number(part[0])}]}
+
+
+def failure_value(tag, details):
+    value = {'type': ':Failure', 'tag': 'abc'[tag]}
+    if details is not None:
+        value['details'] = part_value(details)
+    return value
 
 
 def moving_value(record):
@@ -741,6 +754,8 @@ def moving_value(record):
         'items': {'type': ':List', 'items': [number(item) for item in record['items']]}, 'part': part_value(record['part']),
         'at': {'type': ':Point', 'x': str(record['at'][0]), 'y': str(record['at'][1]), 'z': '0', 'unit': ':meter'},
         'pick': {'type': ':Nothing'} if record['pick'] is None else number(record['pick']) if isinstance(record['pick'], int) else part_value(record['pick']),
+        'lost': {'type': ':Nothing'} if record['lost'] is None else failure_value(record['lost'], None),
+        'why': {'type': ':Nothing'} if record['why'] is None else failure_value(*record['why']),
     }
     return {'type': ':Moving', 'entries': [{'key': key, 'value': fields[key]} for key in sorted(fields)]}
 
@@ -769,6 +784,8 @@ def moving_full(record):
     bits.put(record['at'][0], 7)
     bits.put(record['at'][1], 7)
     put_pick(bits, record['pick'])
+    put_failure(bits, None if record['lost'] is None else (record['lost'],))
+    put_failure(bits, record['why'])
     return bits.hex()
 
 
@@ -795,6 +812,23 @@ def put_pick(bits, pick):
         bits.put(1, 2)
         bits.put(pick[0], 2)
         bits.put(1 if pick[1] else 0, 1)
+
+
+def put_failure(bits, failure):
+    """The alternative, the tag and, for a type that names details, whether they are there and they (specs/Schemas.md#failures)."""
+    bits.put(0 if failure is None else 1, 1)
+    if failure is None:
+        return
+    bits.put(failure[0], 2)
+    if len(failure) > 1:
+        put_details(bits, failure[1])
+
+
+def put_details(bits, details):
+    bits.put(0 if details is None else 1, 1)
+    if details is not None:
+        bits.put(details[0], 2)
+        bits.put(1 if details[1] else 0, 1)
 
 
 def put_range(bits, value, base, reach, width, full_width, period=None):
@@ -839,6 +873,22 @@ def moving_delta(record, base):
         else:
             put_pick(bits, pick)
 
+    def why_payload():
+        why, held = record['why'], base['why']
+        if why is None or held is None:
+            put_failure(bits, why)
+            return
+
+        def details_payload():
+            if why[1] is None or held[1] is None:
+                put_details(bits, why[1])
+            else:
+                bits.put(1, 1)
+                part_payload(why[1], held[1])
+
+        bits.put(1, 1)
+        changes(((why[0] != held[0], lambda: bits.put(why[0], 2)), (why[1] != held[1], details_payload)))
+
     def at_payload():
         changes((
             (record['at'][0] != base['at'][0], lambda: put_range(bits, record['at'][0], base['at'][0], 3, 3, 7)),
@@ -859,6 +909,8 @@ def moving_delta(record, base):
         (record['part'] != base['part'], lambda: part_payload(record['part'], base['part'])),
         (record['at'] != base['at'], at_payload),
         (record['pick'] != base['pick'], pick_payload),
+        (record['lost'] != base['lost'], lambda: put_failure(bits, None if record['lost'] is None else (record['lost'],))),
+        (record['why'] != base['why'], why_payload),
     ))
     return bits.hex()
 

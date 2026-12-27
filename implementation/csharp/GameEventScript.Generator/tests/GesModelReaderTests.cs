@@ -5,6 +5,7 @@ using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using ComputedModel = GameEventScript.Tests.Generator.Computed.Model;
 using ContactModel = GameEventScript.Tests.Generator.Contacts.Model;
+using FailuresModel = GameEventScript.Tests.Generator.Failures.Model;
 using IntegersModel = GameEventScript.Tests.Generator.Integers.Model;
 using OpenContent = GameEventScript.Tests.Generator.Open.Content;
 using OpenFull = GameEventScript.Tests.Generator.Open.Full;
@@ -88,6 +89,10 @@ public sealed class GesModelReaderTests
         Check(OpenFull.Clear.ModelReader, "Clear", new OpenFull.Clear());
         Check(OpenContent.Equip.ModelReader, "Equip", new OpenContent.Equip(new OpenContent.Components(null, 3, null, tow), 1));
         Check(OpenContent.Clear.ModelReader, "Clear", new OpenContent.Clear());
+
+        // Failures: a reason with details in a message.
+        Check(FailuresModel.Answered.ModelReader, "Answered", new FailuresModel.Answered(3, new FailuresModel.Answered.ResultAlternative.Failure(FailuresModel.Answered.ResultFailureTag.Refused, new FailuresModel.Obstacle(1, null))));
+        Check(FailuresModel.Asked.ModelReader, "Asked", new FailuresModel.Asked(3));
 
         var missing = typeof(GesModelReaderTests).Assembly.GetTypes().Where(type => typeof(IGesMessageModel).IsAssignableFrom(type) && !covered.Contains(type)).Select(type => type.FullName);
         Assert.AreEqual("", string.Join(", ", missing));

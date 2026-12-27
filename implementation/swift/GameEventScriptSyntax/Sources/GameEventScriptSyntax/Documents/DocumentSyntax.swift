@@ -25,8 +25,9 @@
     case bytes([UInt8])
     case spatial(point: Bool, x: Double, y: Double, z: Double, unit: GesQuantityUnit)
     /// An explicit form such as `:Range(1, 5)` with its lowercase type, labels (`_` when unlabeled), arguments and
-    /// the UTF-8 offset of its `:`, where construction errors point.
-    case form(type: String, labels: [String], arguments: [GesDocumentNode], offset: Int)
+    /// the UTF-8 offset of its `:`, where construction errors point. `offsets` holds those of the arguments, which schema
+    /// checks report, and is empty for a form that no source holds.
+    case form(type: String, labels: [String], arguments: [GesDocumentNode], offset: Int, offsets: [Int] = [])
     /// The message of `:Message(Done(v: 1))` before its tags.
     case message(name: String, labels: [String], arguments: [GesDocumentNode], offset: Int)
     case handler(name: String, labels: [String])
@@ -90,7 +91,7 @@
         case .name, .block: return node
         case .list(let items, _), .handlerSet(let items): return firstName(items)
         case .map(_, let values, _, _, _): return firstName(values)
-        case .form(_, _, let arguments, _), .message(_, _, let arguments, _): return firstName(arguments)
+        case .form(_, _, let arguments, _, _), .message(_, _, let arguments, _): return firstName(arguments)
         default: return nil
         }
     }

@@ -6,13 +6,19 @@
 // Disc and a Poly have no GES value in the TypeScript client; they convert as the Record snapshots that value JSON writes of
 // them, `:Box(lower, upper, center, size)`, `:Disc(center, radius)` and `:Poly(points)`.
 enum GesTypeScriptModelSupport {
-    static func write(_ code: inout GesSchemaPlanner.Code, _ messages: Bool, _ geometry: Bool, _ handles: Bool, _ handleMaps: Bool, _ flags: Bool, _ spatial: Bool) {
+    static func write(_ code: inout GesSchemaPlanner.Code, _ messages: Bool, _ geometry: Bool, _ handles: Bool, _ handleMaps: Bool, _ flags: Bool, _ spatial: Bool, _ failures: Bool) {
+        // Only a plain nothing is an absent value where a value may be a failure.
         var text = head
+        if failures {
+            text = GesComputedEmitter.replace(text, "!value.isNothing ||", "!__GesModels.absent(value) ||")
+            text = GesComputedEmitter.replace(text, "(value.isNothing ?", "(__GesModels.absent(value) ?")
+        }
         if geometry || spatial { text += "\n" + self.geometry }
         if handles { text += "\n" + self.handles }
         if handleMaps { text += "\n" + self.handleMaps }
         if flags { text += "\n" + self.flags }
         if spatial { text += "\n" + self.spatial }
+        if failures { text += "\n" + self.failures }
         if messages { text += "\n" + self.messages }
         text += "}"
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) { code.line(String(line)) }
@@ -419,6 +425,33 @@ enum GesTypeScriptModelSupport {
                 if (value instanceof GesBox) return __GesModels.boxValue(value, unit);
                 if (value instanceof GesDisc) return __GesModels.discValue(value, unit);
                 return __GesModels.polyValue(value, unit);
+            }
+
+        """#
+
+    private static let failures = #"""
+            /** Whether a value is absent: a plain nothing, since a failure says why there is none. */
+            static absent(value: GesValue): boolean {
+                return value.isNothing && !value.isFailure;
+            }
+
+            static failureValue(tag: string, details = GesValue.nothing): GesValue {
+                return __GesModels.tagValue(tag).isNothing ? GesValue.nothing : GesValue.failure(tag, details);
+            }
+
+            static readFailure<T>(value: GesValue, path: string, tag: (value: GesValue, path: string) => T): T {
+                if (value.failureTag === undefined || !value.failureDetails.isNothing) throw __GesModels.failure(value, path);
+                return tag(GesValue.tag(value.failureTag), path);
+            }
+
+            static readReason<T, D>(
+                value: GesValue,
+                path: string,
+                tag: (value: GesValue, path: string) => T,
+                details: (value: GesValue, path: string) => D | undefined,
+            ): GesModelFailure<T, D> {
+                if (value.failureTag === undefined) throw __GesModels.failure(value, path);
+                return { tag: tag(GesValue.tag(value.failureTag), path), details: details(value.failureDetails, path) };
             }
 
         """#

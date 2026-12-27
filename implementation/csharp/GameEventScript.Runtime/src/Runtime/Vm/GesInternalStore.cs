@@ -514,7 +514,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         var count = _fieldNames.Length;
         if (External)
             for (var field = 0; field < _fieldNames.Length; field++)
-                if (_columns[field][slot].IsNothing && !KeepsNothing(field)) count--;
+                if (_columns[field][slot].Clears && !KeepsNothing(field)) count--;
         var keys = count == _fieldNames.Length ? _fieldNames : new string[count];
         var values = new GesValue[count];
         for (int field = 0, place = 0; place < count; field++)
@@ -522,7 +522,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
             ref readonly var value = ref _columns[field][slot];
             if (count < _fieldNames.Length)
             {
-                if (value.IsNothing && !KeepsNothing(field)) continue;
+                if (value.Clears && !KeepsNothing(field)) continue;
                 keys[place] = _fieldNames[field];
             }
 
@@ -542,7 +542,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     {
         var count = 0;
         for (var field = 0; field < fields.Length; field++)
-            if (!fields[field].IsNothing || KeepsNothing(field)) count++;
+            if (!fields[field].Clears || KeepsNothing(field)) count++;
         var record = new GesValue();
         if (count == _fieldNames.Length)
         {
@@ -555,7 +555,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         count = 0;
         for (var field = 0; field < fields.Length; field++)
         {
-            if (fields[field].IsNothing && !KeepsNothing(field)) continue;
+            if (fields[field].Clears && !KeepsNothing(field)) continue;
             keys[count] = _fieldNames[field];
             values[count++] = fields[field];
         }
@@ -598,7 +598,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The fields of a Record of the state type in canonical order; false when it is no such Record.
     internal bool ReadRecord(in GesValue record, Span<GesValue> fields)
     {
-        if (record.HoldsFailure) return ReadRecord(record.WithoutFailures(), fields);
+        // The records of an internal store take no failure; a state schema decides itself when the block ends.
+        if (!External && record.HoldsFailure) return ReadRecord(record.WithoutFailures(), fields);
         if (record.ObjectValue is not GesCustomObject custom || !string.Equals(custom.TypeName, Type.StateName, StringComparison.Ordinal)) return false;
         if (External)
         {
@@ -721,7 +722,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     {
         switch (value.ValueKind)
         {
-            case GesBytecodeTypeKind.Nothing: return 0;
+            case GesBytecodeTypeKind.Nothing: return value.IsFailure ? 4 + ValueBytes(value.FailureDetails) : 0;
             case GesBytecodeTypeKind.Boolean: return 1;
             case GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage: return 8;
             case GesBytecodeTypeKind.Tag: return 4;

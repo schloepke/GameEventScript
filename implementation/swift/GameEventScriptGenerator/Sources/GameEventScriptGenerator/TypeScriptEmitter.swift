@@ -186,10 +186,10 @@ extension GesTypeScriptEmitter {
             }
             try GesSchemaPlanner.unique(name, statics)
         }
-        try declare(name, type.isItem ? "the elements of a list in '\(owner)'" : "the \(Self.kind(type)) \(Self.written(type))")
+        try declare(name, type.isItem ? type.isFailure ? "the failures in '\(owner)'" : "the elements of a list in '\(owner)'" : "the \(Self.kind(type)) \(Self.written(type))")
         let outer = owner
         owner = name
-        code.line(type.isItem ? "/** An element of the list. */" : "/** The \(Self.kind(type)) `\(Self.written(type))`, written and read over the bit primitives. */")
+        code.line(type.isItem ? type.isFailure ? "/** A failure: its reason and what it says about it. */" : "/** An element of the list. */" : "/** The \(Self.kind(type)) `\(Self.written(type))`, written and read over the bit primitives. */")
         code.open("export class \(name) {")
         if !type.isItem {
             Self.constants(&code, type.layout)
@@ -324,7 +324,7 @@ extension GesTypeScriptEmitter {
         case .boolean: "boolean"
         case .integer: isBig(value) ? "bigint" : "number"
         case .quantized, .float: "number"
-        case .schema: value.encoding.schema
+        case .schema: value.item.map { owner + "_" + $0.name } ?? value.encoding.schema
         case .text: "string"
         case .bytes: "Uint8Array"
         case .point: "GesPoint"
@@ -1046,6 +1046,10 @@ extension GesTypeScriptEmitter {
             } else {
                 try declarations(&code, value.element!)
             }
+        case .schema:
+            guard let item = value.item else { break }
+            code.blank()
+            try record(&code, item, owner + "_" + item.name)
         default:
             break
         }

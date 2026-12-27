@@ -1374,6 +1374,15 @@ sealed class GameEventScript.Api.GesMessageTags
   property GameEventScript.Api.GesMessageTags Empty { get }
   property System.Int32 Count { get }
   property System.String Item { get }
+struct GameEventScript.Api.GesModelFailure`2
+  ctor GesModelFailure`2(TTag tag, TDetails details)
+  method System.Boolean Equals(GameEventScript.Api.GesModelFailure<TTag, TDetails> other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method static System.Boolean op_Equality(GameEventScript.Api.GesModelFailure<TTag, TDetails> left, GameEventScript.Api.GesModelFailure<TTag, TDetails> right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesModelFailure<TTag, TDetails> left, GameEventScript.Api.GesModelFailure<TTag, TDetails> right)
+  property TDetails Details { get }
+  property TTag Tag { get }
 abstract class GameEventScript.Api.GesModelReader`1
   method TModel Read(GameEventScript.Runtime.Values.GesValue value)
   property System.String SchemaName { get }
@@ -1934,6 +1943,7 @@ enum GameEventScript.Api.GesSchemaTypeKind
   enum-field YearWeek = 30
   enum-field YearMonth = 31
   enum-field Duration = 32
+  enum-field Failure = 33
 static class GameEventScript.Api.GesSchemaValues
   method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Api.GameEventScriptMessage message)
   method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesSchema schema, GameEventScript.Api.GameEventScriptMessage message)

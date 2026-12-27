@@ -68,7 +68,7 @@ internal static class GesSchemaTypeDefinitions
 
     private static void Reach(GesResolvedType type, string origin, Stack<(GesResolvedDeclaration, string)> pending)
     {
-        if (type is { Kind: GesSchemaTypeKind.Reference, Reference: { } reference }) pending.Push((reference, origin));
+        if (type is { Kind: GesSchemaTypeKind.Reference or GesSchemaTypeKind.Failure, Reference: { } reference }) pending.Push((reference, origin));
         if (type.Element is { } element)
             foreach (var alternative in element) Reach(alternative, origin, pending);
     }

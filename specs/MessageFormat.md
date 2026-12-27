@@ -86,9 +86,9 @@ A [failure](Language.md#failures) writes its reason, so that message and value J
 `{"tag":"noPath","type":"Failure"}`, or with details
 `{"details":{"entries":[{"key":"cell","value":{"type":"Number","unit":"","value":"7"}}],"type":"Map"},"tag":"noPath","type":"Failure"}`. A plain
 `nothing` stays `Nothing`. A missing or invalid tag, details that are no Map or Record, `Nothing` among them, and any
-other field are `message.invalidValue`. A reader that does not know the type, such as that of an earlier release or the TypeScript client,
-rejects the message with the same code instead of reading a `nothing`. The [content hash](Schemas.md#content-hash) and exports of states never see
-failures, because states hold none.
+other field are `message.invalidValue`. A reader that does not know the type, that of an earlier release,
+rejects the message with the same code instead of reading a `nothing`. The [content hash](Schemas.md#content-hash) and exports write a failure that a state
+holds in this form, so another reason gives another hash.
 
 ### Number writing
 

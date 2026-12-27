@@ -787,6 +787,8 @@ enum GesSchemaBinder {
         build.nodes[index].next = build.nodes.count
     }
 
+    private static let openFailure = "A :Failure without a set of tags has no hard limit and is only for documents and values."
+
     private static func addType(_ build: inout Build, _ scope: GesFileScope, _ type: GesResolvedType, _ name: String, _ path: String, optional: Bool, key: Bool, _ lists: Int) throws {
         try checkNodeCount(build, scope, type.offset)
         let index = build.nodes.count
@@ -922,6 +924,32 @@ enum GesSchemaBinder {
             build.levels[ObjectIdentifier(reference)] = level + 1
             for field in reference.fields { try addField(&build, field.scope, field, path, lists, top: false) }
             build.levels[ObjectIdentifier(reference)] = level == 0 ? nil : level
+        case .failure:
+            // The tag of the closed set. With details of the schema that `with` names it is laid out like a record of two fields,
+            // the tag and the details, which a failure may leave out (specs/Schemas.md#failures).
+            guard let reasons = type.tags else { throw scope.error(Code.notEncodable, type.offset, openFailure) }
+            guard let details = type.details else {
+                node.kind = .tag
+                info.tags = reasons
+                node.maxIndex = UInt64(reasons.count - 1)
+                node.width = bitLength(node.maxIndex)
+                break
+            }
+            node.kind = .group
+            let tag = GesResolvedType(
+                kind: .tag,
+                unit: .none,
+                tags: reasons,
+                max: nil,
+                element: nil,
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: nil,
+                referenceName: "",
+                offset: type.offset
+            )
+            try addType(&build, scope, tag, "tag", path + ".tag", optional: false, key: false, lists)
+            try addType(&build, scope, details[0], "details", path + ".details", optional: true, key: false, lists)
         case .handle:
             // The identity: the id, or the root id of a type with a root; the version for `~`, an attached type's its
             // root's; the part, if the type has one.
@@ -1109,6 +1137,9 @@ enum GesSchemaBinder {
             if lists >= maximumListNesting { throw scope.error(Code.notEncodable, type.offset, "Lists nest at most \(maximumListNesting) levels for encoding.") }
         case .reference:
             try checkEncodable(type.reference!, lists, &known, &levels)
+        case .failure:
+            if type.tags == nil { throw scope.error(Code.notEncodable, type.offset, openFailure) }
+            if let details = type.reference { try checkEncodable(details, lists, &known, &levels) }
         case .handle:
             try checkRootReach(scope, type.handle!, type.offset, levels)
         case .map where type.handle != nil:

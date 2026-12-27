@@ -1,0 +1,41 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in failure code (specs/Schemas.md#failures): a failure beside a value, beside a nothing and alone
+// with it, with details that need storage and details that do not, in a List, in a named union, in messages and beside a
+// schema, and the open form of values and documents.
+schema :Obstacle as {
+  cell: :Number integer between 0 and 255
+  note: :Text max 16 optional
+}
+
+schema :Lack as {
+  missing: :Number integer between 0 and 1000
+}
+
+type :Quote as :Number integer between 0 and 1000 | :Failure(#closed, #sold) with :Lack
+
+wire(failures) model(failures) schema :Order as {
+  id: :Number integer between 0 and 255 key
+  target: :Number integer between 0 and 1000 | :Failure(#unseen, #gone)
+  path: :List(:Number integer between 0 and 255) max 8 | :Nothing | :Failure(#blocked, #tooFar) with :Obstacle
+  price: :Number integer between 0 and 1000 | :Failure(#tooExpensive) with :Lack
+  wish: :Nothing | :Failure(#refused, #late)
+  steps: :List(:Boolean | :Failure(#blocked) with :Obstacle) max 4
+  quote: :Quote
+  best: :Quote optional
+  speed: :Quantity(m/s) between 0m/s and 50m/s step 0.1m/s | :Failure(#unseen)
+}
+
+wire(failures) model(failures) schema :Depot as {
+  orders: :List(:Order) max 8
+}
+
+model(failures) schema :Remark as {
+  text: :Text max 16 | :Failure
+  cause: :Nothing | :Failure with :Obstacle
+}
+
+message Answered(order: :Number integer between 0 and 255, result: :Lack | :Failure(#unknown, #refused) with :Obstacle)
+message Asked(order: :Number integer between 0 and 255)
+
+wire(failures) model(failures) messages Desk as (Answered, Asked)

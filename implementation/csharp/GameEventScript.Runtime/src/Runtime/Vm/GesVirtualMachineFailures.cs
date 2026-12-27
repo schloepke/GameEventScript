@@ -427,6 +427,8 @@ internal partial class GesVirtualMachine
         var written = new GesValue();
         switch (value.Kind)
         {
+            case Nothing when value.FailureDetails is { HoldsFailure: true } details:
+                return GesValue.Failure(value.FailureTag!, WithoutComputedFailures(in details));
             case List:
             {
                 var items = CopyList(in value);
@@ -472,8 +474,8 @@ internal partial class GesVirtualMachine
     // Whether a verb at a field, at one of its elements or at a whole entry would write a failure or names its place with one, which
     // rejects the block (specs/Language.md#failures-in-a-transaction). A failure its value held before the cast to the field's type
     // counts too, since the cast may give a value without it. Where that cast alone fails, the value has not the field's type,
-    // which the verb rejects itself.
-    private bool RejectsFailure(GesStorage storage, in GesBytecodeInstruction instruction, in GesValue value, bool isCast)
+    // which the verb rejects itself. A `set` writes a failure that the type of its place in an external store takes.
+    private bool RejectsFailure(GesStorage storage, in GesBytecodeInstruction instruction, in GesValue value, bool isCast, bool isSet)
     {
         ref readonly var target = ref Register(instruction.YRegister);
         var isElement = (instruction.InstructionFlags & GesInstructionFlag.Element) != 0;
@@ -488,7 +490,16 @@ internal partial class GesVirtualMachine
             if (index.Kind == Integer) path += "[" + index.IntegerValue.ToString(CultureInfo.InvariantCulture) + "]";
         }
 
-        return isCast ? RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(instruction.DU)), in value, entry, path) : storage.RejectFailure(in value, entry, path);
+        if (isCast) return RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(instruction.DU)), in value, entry, path);
+        return storage.RejectFailure(in value, entry, path, isSet ? StateOf(storage, instruction) : null,
+            instruction.CU == WholeRecord ? default : new GesChangePath(VerbField(storage, instruction), isElement ? 1 : 0));
+    }
+
+    // The state schema of the type a verb writes, null for an internal store, whose records take no failure.
+    private GesResolvedDeclaration? StateOf(GesStorage storage, in GesBytecodeInstruction instruction)
+    {
+        var name = FetchStringByPointer(instruction.StringIndex);
+        return storage.Routed(name) is { } routed ? routed.Type.Resolved.State : storage.Store(name) is { External: true } store ? store.Type.Resolved.State : null;
     }
 
     // The same for a value and what a cast to the type of its place made of it.
@@ -500,15 +511,15 @@ internal partial class GesVirtualMachine
         ref readonly var target = ref Register(instruction.YRegister);
         if (storage.RejectFailure(in target, null, string.Empty)) return true;
         return kind == GesTransactionVerbKind.Append && (Register(instruction.AU).HoldsFailure || UncastRegister(storage, instruction) is not null)
-            && RejectsAppendedFailure(storage, instruction, target.ObjectValue as GesHandle, VerbField(storage, instruction));
+            && RejectsAppendedFailure(storage, instruction, target.ObjectValue as GesHandle, VerbField(storage, instruction), new GesChangePath(VerbField(storage, instruction)));
     }
 
-    private bool RejectsAppendedFailure(GesStorage storage, in GesBytecodeInstruction instruction, GesHandle? entry, string path)
+    private bool RejectsAppendedFailure(GesStorage storage, in GesBytecodeInstruction instruction, GesHandle? entry, string path, in GesChangePath place)
     {
         ref readonly var value = ref WrittenValue(instruction.AU);
         return UncastRegister(storage, instruction) is { } uncast
             ? RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(uncast)), in value, entry, path)
-            : storage.RejectFailure(in value, entry, path);
+            : storage.RejectFailure(in value, entry, path, StateOf(storage, instruction), place, append: true);
     }
 
     // An Append names no uncast value: it is the source of the Cast in front of it, which the compiler emits for an internal
@@ -529,9 +540,10 @@ internal partial class GesVirtualMachine
         var template = ActiveProgram!.ChangePath(instruction.CU);
         var isCast = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0;
         var isAppend = (GesChangeVerb)instruction.DU == GesChangeVerb.Append;
+        var isSet = (GesChangeVerb)instruction.DU == GesChangeVerb.Set;
         var indexes = template.Indexes;
         var isFailing = operand.HoldsFailure || isAppend && UncastRegister(storage, instruction) is not null;
-        if (indexes == 0 && !isCast && !isAppend) return isFailing && storage.RejectFailure(in operand, target.ObjectValue as GesHandle, template.Text!);
+        if (indexes == 0 && !isCast && !isAppend) return isFailing && storage.RejectFailure(in operand, target.ObjectValue as GesHandle, template.Text!, isSet ? StateOf(storage, instruction) : null, template);
         var registers = Program.UInt16IndexLists.Resolve(instruction.BU);
         for (var position = 0; position < indexes; position++) isFailing |= Register(registers[position]).IsFailure;
         if (isCast) isFailing |= Register(registers[^1]).HoldsFailure;
@@ -549,7 +561,7 @@ internal partial class GesVirtualMachine
         }
 
         if (isCast) return RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(registers[^1])), in operand, entry, path.ToString());
-        return isAppend ? RejectsAppendedFailure(storage, instruction, entry, path.ToString()) : storage.RejectFailure(in operand, entry, path.ToString());
+        return isAppend ? RejectsAppendedFailure(storage, instruction, entry, path.ToString(), template) : storage.RejectFailure(in operand, entry, path.ToString(), isSet ? StateOf(storage, instruction) : null, template);
     }
 
     // The name of the field a verb's operand names, empty where its store is not known.

@@ -210,6 +210,10 @@ extension GesSwiftEmitter {
             case .temporal: GesTemporalPlan.typeName(value.model.temporal)
             case .schema: conversion.qualifier + value.model.schema
             case .handle: conversion.qualifier + GesModelPlanner.handleName(value.model.handle)
+            case .failure:
+                value.hasDetails
+                    ? "GesModelFailure<\(modelType(value.alternatives[0], owner, conversion)), \(GesCSharpEmitter.trimmed(modelType(value.alternatives[1], owner, conversion)))>"
+                    : modelType(value.alternatives[0], owner, conversion)
             case .handleMap: "[\(modelType(value.key!, owner, conversion)): \(modelType(value.element!, owner, conversion))]"
             default: modelNested(value, owner, conversion)
             }
@@ -267,6 +271,8 @@ extension GesSwiftEmitter {
             code.line("\(target) = \(source).map { Int($0) }")
         case .list:
             toModelList(&code, value, model, modelOwner, wired, source, target, conversion)
+        case .schema where value.item != nil:
+            toModelFailure(&code, value.item!, model, modelOwner, wired, source, target, conversion)
         case .schema where value.packed == nil:
             code.line("\(target) = \(source).toModel()")
         default:
@@ -303,6 +309,53 @@ extension GesSwiftEmitter {
         default:
             return source
         }
+    }
+
+    // A failure with details: its tag, and its details where it has them.
+    private static func toModelFailure(
+        _ code: inout Code,
+        _ reason: GesPlanType,
+        _ model: GesModelPlanValue,
+        _ modelOwner: String,
+        _ wired: String,
+        _ source: String,
+        _ target: String,
+        _ conversion: ModelConversion
+    ) {
+        let (tag, details) = (reason.fields[0], reason.fields[1])
+        let inner = wired + reason.name + "."
+        let local = conversion.local("details")
+        code.line("let \(local): \(modelType(model.alternatives[1], modelOwner, conversion))")
+        code.open("if \(source).has\(details.base) {")
+        toModel(&code, details.value, model.alternatives[1], modelOwner, source, inner, wireMember(source, details.value), local, conversion)
+        code.close("} else {")
+        code.indent()
+        code.line("\(local) = nil")
+        code.close()
+        code.line("\(target) = GesModelFailure(\(converted(tag.value, model.alternatives[0], modelOwner, wireMember(source, tag.value), toModel: true, inner, conversion)), details: \(local))")
+    }
+
+    private static func fromModelFailure(
+        _ code: inout Code,
+        _ reason: GesPlanType,
+        _ model: GesModelPlanValue,
+        _ modelOwner: String,
+        _ member: String,
+        _ wired: String,
+        _ source: String,
+        _ conversion: ModelConversion
+    ) {
+        let (tag, details) = (reason.fields[0], reason.fields[1])
+        let inner = wired + reason.name + "."
+        let local = conversion.local("details")
+        fromModel(&code, tag.value, model.alternatives[0], modelOwner, member, inner, source + ".tag", false, conversion)
+        code.open("if let \(local) = \(source).details {")
+        code.line("\(member).has\(details.base) = true")
+        fromModel(&code, details.value, model.alternatives[1], modelOwner, member, inner, local, false, conversion)
+        code.close("} else {")
+        code.indent()
+        code.line("\(member).has\(details.base) = false")
+        code.close()
     }
 
     private static func toModelList(
@@ -495,6 +548,8 @@ extension GesSwiftEmitter {
             code.line("\(member) = \(source).map { Int64($0) }")
         case .list:
             fromModelList(&code, value, model, modelOwner, owner, wired, source, pooled, conversion)
+        case .schema where value.item != nil:
+            fromModelFailure(&code, value.item!, model, modelOwner, member, wired, source, conversion)
         case .schema where value.packed == nil:
             code.line("\(attempt(model, conversion))\(member).read(model: \(source))")
         default:

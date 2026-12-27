@@ -103,7 +103,7 @@ internal static partial class GesSwiftModelEmitter
         if (schemaSet?.Declared is { } setName)
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, layout.Builtin, [], networks: false)));
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
-        if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, layout.Types.Exists(type => type.Open), handleMaps, GesModelPlanner.ClosedTags(layout))));
+        if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, layout.Types.Exists(type => type.Open), handleMaps, GesModelPlanner.UsesFailures(layout), GesModelPlanner.ClosedTags(layout))));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
@@ -768,6 +768,7 @@ internal static partial class GesSwiftModelEmitter
         GesModelKind.Schema => value.Model.Space + value.Model.Schema,
         GesModelKind.Handle => value.Model.Space + GesModelPlanner.HandleName(value.Model.Handle),
         GesModelKind.HandleMap => $"[{Plain(value.Key!)}: {Type(value.Element!)}]",
+        GesModelKind.Failure => value.HasDetails ? $"GesModelFailure<{Type(value.Alternatives[0])}, {Plain(value.Alternatives[1])}>" : Type(value.Alternatives[0]),
         _ => Nested(value)
     };
 
@@ -847,6 +848,7 @@ internal static partial class GesSwiftModelEmitter
             code.Close();
             if (!top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, access, union);
         }
+        else if (value.Kind == GesModelKind.Failure) Declarations(code, value.Alternatives[0], access, union);
         else if (value.Element is not null) Declarations(code, value.Element, access, union);
     }
 
@@ -881,6 +883,9 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Schema => plain ? $"{expression}.toGesValue()" : $"{expression}.externalValue()",
             GesModelKind.Handle => $"{expression}.toValue(versioned: {(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ $0.toValue(versioned: false) }}, {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
+            GesModelKind.Failure when value.HasDetails => $"{support}.failure({Encode(value.Alternatives[0], owner, expression + ".tag", helper, support)}, "
+                + $"{Encode(value.Alternatives[1], owner, expression + ".details", helper, support, plain: plain, stored: stored)})",
+            GesModelKind.Failure => $"{support}.failure({Encode(value.Alternatives[0], owner, expression, helper, support)})",
             _ when plain && stored is not null && value.HoldsSchema => $"{helper}.value({expression}, stored: {stored})",
             _ => $"{helper}.value({expression})"
         };
@@ -889,7 +894,7 @@ internal static partial class GesSwiftModelEmitter
     // Converts a GES value to a native value, or nil when it does not convert.
     private static string Decode(GesModelPlanValue value, string owner, string expression, string helper, string support, bool nullable = true, bool plain = false)
     {
-        if (nullable && value.Nullable) return $"{support}.optional({expression}, {{ {Decode(value, owner, "$0", helper, support, false, plain)} }})";
+        if (nullable && value.Nullable) return $"{support}.optional{(value.TakesFailure ? "OrFailure" : "")}({expression}, {{ {Decode(value, owner, "$0", helper, support, false, plain)} }})";
         return value.Kind switch
         {
             GesModelKind.Boolean => $"{support}.boolean({expression})",
@@ -915,6 +920,7 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Disc => $"GesDisc({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Temporal => $"({expression}).{GesTemporalPlan.Camel(value.Model.Temporal)}Value",
             GesModelKind.Schema => plain ? $"{helper}.decode{value.Model.Schema}({expression})" : $"{value.Model.Space}{value.Model.Schema}(externalValue: {expression})",
+            GesModelKind.Failure => $"{support}.failure({expression}, {string.Join(", ", value.Alternatives.ConvertAll(part => $"{{ {Decode(part, owner, "$0", helper, support, plain: plain)} }}"))})",
             GesModelKind.Handle => $"{Plain(value)}.read({expression}, versioned: {(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ {Decode(value.Key!, owner, "$0", helper, support, plain: plain)} }}, {{ {Decode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
             _ => $"{helper}.decode{GesModelPlanner.ConversionName(owner, value)}({expression})"
@@ -945,6 +951,9 @@ internal static partial class GesSwiftModelEmitter
         var kindName = GesSchemaPlanner.Camel(kind);
         return unit == "none" ? $"try! .init(name: {GesSchemaPlanner.Literal(name, true)}, kind: .{kindName})" : $"try! .init(name: {GesSchemaPlanner.Literal(name, true)}, kind: .{kindName}, unit: {Unit(unit)})";
     }
+
+    // The test for a value that is absent: a plain nothing, since a failure says why there is none (specs/Schemas.md#failures).
+    private static string Absent(string value, bool failures) => value + ".isNothing" + (failures ? $" && !{value}.isFailure" : "");
 
     // The unions of a type, including those in lists and alternatives, for their conversion functions.
     private static void Unions(GesModelPlanValue value, List<GesModelPlanValue> unions)
@@ -1221,6 +1230,7 @@ internal static partial class GesSwiftModelEmitter
         var first = true;
         var emitted = new HashSet<string>(StringComparer.Ordinal);
         var lazy = GesModelPlanner.LazyRecords(layout);
+        var failures = GesModelPlanner.UsesFailures(layout);
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
@@ -1448,7 +1458,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.");
             code.Open("static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {");
             code.Line("var absent = 0");
-            code.Line("for index in absentable where values[index].isNothing { absent += 1 }");
+            code.Line($"for index in absentable where {Absent("values[index]", failures)} {{ absent += 1 }}");
             code.Line("if absent == 0 { return .record(typeName: name, keys: names, values: values) }");
             code.Line("var keys: [String] = []");
             code.Line("var kept: [GesValue] = []");
@@ -1458,7 +1468,7 @@ internal static partial class GesSwiftModelEmitter
             code.Open("for index in values.indices {");
             code.Open("if next < absentable.count, absentable[next] == index {");
             code.Line("next += 1");
-            code.Line("if values[index].isNothing { continue }");
+            code.Line($"if {Absent("values[index]", failures)} {{ continue }}");
             code.Close();
             code.Line("keys.append(names[index])");
             code.Line("kept.append(values[index])");
@@ -1494,7 +1504,7 @@ internal static partial class GesSwiftModelEmitter
         code.Blank();
         code.Line("// A value that does not convert: nothing where a value is required, or a value of another type.");
         code.Open("static func failure(_ value: GesValue, _ path: String) -> GesWireError {");
-        code.Line("GesWireError(code: value.isNothing ? GesWireError.nothingValue : GesWireError.typeMismatch, path: path)");
+        code.Line($"GesWireError(code: {Absent("value", failures)} ? GesWireError.nothingValue : GesWireError.typeMismatch, path: path)");
         code.Close();
         code.Blank();
         code.Open("static func required(_ fields: GesValueMap, _ name: String, _ path: String) throws(GesWireError) -> GesValue {");
@@ -1525,7 +1535,7 @@ internal static partial class GesSwiftModelEmitter
 
     // The conversions that the script bindings and the plain values share, named after the header so that two generated
     // files can share a module.
-    private static void Support(GesSchemaPlanner.Code code, string name, bool open, bool handleMaps, List<(string Owner, GesModelPlanValue Value)> closedTags)
+    private static void Support(GesSchemaPlanner.Code code, string name, bool open, bool handleMaps, bool failures, List<(string Owner, GesModelPlanValue Value)> closedTags)
     {
         code.Blank();
         code.Line("/// The GES value conversions of the models of this file.");
@@ -1533,6 +1543,7 @@ internal static partial class GesSwiftModelEmitter
         Helpers(code);
         if (open) OpenHelpers(code);
         if (handleMaps) HandleHelpers(code);
+        if (failures) FailureHelpers(code);
         TagTables(code, closedTags);
         code.Close();
     }
@@ -1572,6 +1583,30 @@ internal static partial class GesSwiftModelEmitter
         code.Line("values.append(added.value(at: index))");
         code.Close();
         code.Line("return value.customTypeName.map { .record(typeName: $0, keys: keys, values: values) } ?? .map(keys: keys, values: values)");
+        code.Close();
+    }
+
+    // The conversions of a failure from its tag and its details, and of an optional value that may be one: only a plain nothing
+    // is an absent value there.
+    private static void FailureHelpers(GesSchemaPlanner.Code code)
+    {
+        code.Blank();
+        code.Open("static func failure(_ tag: GesValue, _ details: GesValue = .nothing) -> GesValue {");
+        code.Line("tag.isNothing ? .nothing : (try? .failure(tag.asText, details: details)) ?? .nothing");
+        code.Close();
+        code.Blank();
+        code.Open("static func failure<Tag>(_ value: GesValue, _ tag: (GesValue) -> Tag?) -> Tag? {");
+        code.Line("guard value.failureDetails.isNothing else { return nil }");
+        code.Line("return value.failureTag.flatMap { try? GesValue.tag($0) }.flatMap(tag)");
+        code.Close();
+        code.Blank();
+        code.Open("static func failure<Tag, Details>(_ value: GesValue, _ tag: (GesValue) -> Tag?, _ details: (GesValue) -> Details??) -> GesModelFailure<Tag, Details>? {");
+        code.Line("guard let reason = value.failureTag.flatMap({ try? GesValue.tag($0) }).flatMap(tag), let described = details(value.failureDetails) else { return nil }");
+        code.Line("return GesModelFailure(reason, details: described)");
+        code.Close();
+        code.Blank();
+        code.Open("static func optionalOrFailure<T>(_ value: GesValue, _ decode: (GesValue) -> T?) -> T?? {");
+        code.Line("value.isNothing && !value.isFailure ? .some(nil) : decode(value).map { .some($0) }");
         code.Close();
     }
 

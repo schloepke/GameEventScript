@@ -720,8 +720,17 @@ A [failure](Language.md#failures) is a value of the kind Nothing with a reason a
 The tag must be a tag name and the details a Map, a Record or Nothing: C# throws `ArgumentException`, Swift `GesValueError.invalidTag` or
 `GesApiError.invalidArgument`. `ValueKind`, `IsNothing`, `HasValue`, every `As...` read, the text, equality and hash of a failure are those of Nothing. A
 failure without details whose tag has at most ten characters needs no allocation in Swift; C# keeps the text it was given.
+TypeScript clients have `GesValue.failure(tag, details?)`, `isFailure`, `failureTag`, undefined for every other value, and `failureDetails`.
 The bridges convert a failure like Nothing, to null or nil where the native type is optional. A [lazy Record](#lazy-records)
-declares a field that may hold a failure as `Nested`, since the Record knows only of these whether it holds one.
+declares a field that may hold a failure as `Nested`, since the Record knows only of these whether it holds one, and such a failure
+counts as a field that is there.
+
+##### Failures in models
+
+`GesModelFailure<TTag, TDetails>` (Swift `GesModelFailure<Tag, Details>`, TypeScript a type of the same name) is what
+[generated models](Schemas.md#model-types) hold for a [failure](Schemas.md#failures) whose type names details: `Tag` and `Details`, null or nil
+without any. Two are equal when both are. C#: a readonly struct with the constructor `(TTag tag, TDetails details = default)`; Swift: a
+struct with `init(_:details:)` that is `Equatable`, `Hashable`, `Sendable` and `Codable` where its parts are.
 
 #### Free data
 
@@ -2494,7 +2503,7 @@ values are `bigint`, binary64 numbers `number`; times are microseconds as `numbe
 | --- | --- | --- |
 | values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference` (a List type has `kind` `list`, `element`, `max` and `isExact`), `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
 | messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature`; no [message derivation](#message-derivation), as a client receives messages decoded | |
-| JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md), without [failures](MessageFormat.md#failures), which it rejects with `message.invalidValue`); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
+| JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md)); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
 | schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) or the [model layout](Schemas.md#model-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
 | schema values | `GesSchemaValues.decode(schema, bytes)` turns a full record into a Record, a message into a `GameEventScriptMessage` value and a message set into the Message of its member (with the set's parameters, a Message of the set's name with the argument `message`); entry point `@gameeventscript/runtime/encode`: `GesSchemaEncoder.encode(schema, value)` and `encodeInto(schema, value, buffer)`, and `GesSchemaEncoder.trimText(text)`, a Text without the [white space at both ends](Schemas.md#untrimmed-text) as C# `GesSchemaValues.TrimText` gives it | |
 | change bases | the type `GesChangeBase` (`absent`, `bytes` or `hash`); entry point `@gameeventscript/runtime/encode`: `GesChangeBase.of(layout, typeName, state, path)`, the base of a read state as C# `GesChangeBase.Of` computes it, `undefined` where none exists, `GesApiError` for its argument errors and for a layout without the handle type or its state schema ([change bases](HostRuntime.md#change-bases)) | `GesChangeOperation.base` takes it; its optional `path` names the [place in the state](HostRuntime.md#change-paths) that the verb changes, checked by `requestChange`, its `projection` names another [view](Network.md#rights-to-change) than that of the cache whose `requestChange` sends it, and the first operation must belong to this cache |

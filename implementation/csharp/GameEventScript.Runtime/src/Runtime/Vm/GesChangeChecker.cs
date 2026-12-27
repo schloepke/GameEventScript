@@ -219,8 +219,10 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     private void Replay(int operationIndex, GesChangeOperation operation)
     {
         var store = storage.Store(operation.TypeName)!;
-        // The writer's host refuses a failure in its block, which a client the owner does not trust may have skipped.
-        if (storage.RejectFailure(operation.Operand, operation.Entry, operation.Target.Text ?? string.Empty)) return;
+        // The writer's host refuses a failure that its place does not take in its block, which a client the owner does not trust may
+        // have skipped.
+        if (storage.RejectFailure(operation.Operand, operation.Entry, operation.Target.Text ?? string.Empty,
+                operation.Verb is GesChangeVerb.Set or GesChangeVerb.Append ? store.Type.Resolved.State : null, operation.Target, operation.Verb == GesChangeVerb.Append)) return;
         if (operation.Entry is { } named && !store.Type.TakesId(named))
         {
             storage.Reject(GesTransactionReason.TypeMismatch);

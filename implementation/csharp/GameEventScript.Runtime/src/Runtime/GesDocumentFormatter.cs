@@ -495,13 +495,13 @@ internal static class GesDocumentFormatter
                 }
                 builder.Append(']');
                 break;
-            // No schema type takes a failure, so where a schema directs printing a failure is a plain nothing.
-            case Nothing when scope is null && value.FailureTag is { } reason:
+            // Where a schema directs printing, a failure without its alternative is a plain nothing.
+            case Nothing when value.FailureTag is { } reason && (types is null ? scope is null : GesSchemaRules.FailureType(types) is not null):
                 builder.Append(":Failure(#").Append(reason);
                 if (value.FailureDetails is { IsNothing: false } details)
                 {
                     builder.Append(", ");
-                    if (!AppendInline(builder, in details, format, stop, null, null, null, BlockPlace.None)) return false;
+                    if (!AppendInline(builder, in details, format, stop, scope, types is null ? null : GesSchemaRules.FailureType(types)!.Details, null, BlockPlace.None)) return false;
                 }
 
                 builder.Append(')');

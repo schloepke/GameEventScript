@@ -17,7 +17,7 @@ internal static partial class GesCodeFiles
     private static readonly string[] RuntimeNames =
     [
         "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDate", "GesDateTime", "GesDisc", "GesDuration", "GesHandle", "GesHandlerSet", "GesInstant", "GesLayoutHandleType", "GesMessageArgument",
-        "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTime", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules", "GesYearMonth", "GesYearWeek"
+        "GesMessageSignature", "GesModelFailure", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTime", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules", "GesYearMonth", "GesYearWeek"
     ];
 
     // The exports of @gameeventscript/runtime/handle-id that generated code names, each under a private name.
@@ -37,7 +37,7 @@ internal static partial class GesCodeFiles
     // The imported names that are types only, which an import marks with `type` for compilers with verbatimModuleSyntax.
     private static readonly HashSet<string> TypeOnlyNames = new(StringComparer.Ordinal)
     {
-        "GesClock", "GesLayoutHandleType", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"
+        "GesClock", "GesLayoutHandleType", "GesModelFailure", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"
     };
 
     // The names that generated TypeScript must not declare, since it imports them.

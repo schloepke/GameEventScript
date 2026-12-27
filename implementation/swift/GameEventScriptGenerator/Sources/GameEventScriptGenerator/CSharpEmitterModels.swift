@@ -153,7 +153,7 @@ extension GesCSharpEmitter {
         GesGeneratorError(GesGeneratorError.usage, "The field \(field) of the \(kind(type)) \(written(type)) has no counterpart in the model; generate the model from the same schema.")
     }
 
-    private static func trimmed(_ text: String) -> String {
+    static func trimmed(_ text: String) -> String {
         var text = text
         while text.hasSuffix("?") { text.removeLast() }
         return text
@@ -210,6 +210,8 @@ extension GesCSharpEmitter {
             toModelHandleMap(&code, value, model, modelOwner, wired, source, target, conversion)
         case .list:
             toModelList(&code, value, model, modelOwner, wired, source, target, conversion)
+        case .schema where value.item != nil:
+            toModelFailure(&code, value.item!, model, modelOwner, wired, source, target, conversion)
         case .schema where value.packed == nil:
             code.line("\(target) = \(source).ToModel();")
         case .bytes:
@@ -348,6 +350,49 @@ extension GesCSharpEmitter {
         code.close()
     }
 
+    // A failure with details: its tag, and its details where it has them.
+    private static func toModelFailure(
+        _ code: inout Code,
+        _ reason: GesPlanType,
+        _ model: GesModelPlanValue,
+        _ modelOwner: String,
+        _ wired: String,
+        _ source: String,
+        _ target: String,
+        _ conversion: ModelConversion
+    ) {
+        let (tag, details) = (reason.fields[0], reason.fields[1])
+        let inner = wired + reason.name + "."
+        let local = conversion.local("details")
+        code.line("\(GesCSharpModelEmitter.type(model.alternatives[1], conversion.qualifier, modelOwner)) \(local) = null;")
+        block(&code, "if (\(source).Has\(details.base))")
+        toModel(&code, details.value, model.alternatives[1], modelOwner, source, inner, "\(source).\(details.value.base)", local, conversion)
+        code.close()
+        let name = converted(tag.value, model.alternatives[0], modelOwner, "\(source).\(tag.value.base)", toModel: true, inner, conversion)
+        code.line("\(target) = new \(trimmed(GesCSharpModelEmitter.type(model, conversion.qualifier, modelOwner)))(\(name), \(local));")
+    }
+
+    private static func fromModelFailure(
+        _ code: inout Code,
+        _ reason: GesPlanType,
+        _ model: GesModelPlanValue,
+        _ modelOwner: String,
+        _ member: String,
+        _ wired: String,
+        _ source: String,
+        _ conversion: ModelConversion
+    ) {
+        let (tag, details) = (reason.fields[0], reason.fields[1])
+        let inner = wired + reason.name + "."
+        let local = conversion.local("details")
+        fromModel(&code, tag.value, model.alternatives[0], modelOwner, member, inner, source + ".Tag", pooled: false, conversion)
+        block(&code, "if (\(source).Details is { } \(local))")
+        code.line("\(member).Has\(details.base) = true;")
+        fromModel(&code, details.value, model.alternatives[1], modelOwner, member, inner, local, pooled: false, conversion)
+        code.close()
+        code.line("else \(member).Has\(details.base) = false;")
+    }
+
     // Fills a field of `owner` from the model member `source`.
     private static func fromModelField(
         _ code: inout Code,
@@ -398,6 +443,8 @@ extension GesCSharpEmitter {
             fromModelHandleMap(&code, value, model, modelOwner, owner, wired, source, pooled, conversion)
         case .list:
             fromModelList(&code, value, model, modelOwner, owner, wired, source, pooled, conversion)
+        case .schema where value.item != nil:
+            fromModelFailure(&code, value.item!, model, modelOwner, member, wired, source, conversion)
         case .schema where value.packed == nil:
             code.line("\(member).CopyFrom(\(source));")
         case .bytes:

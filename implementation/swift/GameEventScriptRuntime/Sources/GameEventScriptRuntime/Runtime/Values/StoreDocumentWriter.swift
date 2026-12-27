@@ -253,7 +253,7 @@ struct GesStoreDocumentWriter {
 
     private func isWritten(_ column: Column, _ fields: [GesValue]) -> Bool {
         let field = column.field
-        if fields[field].isNothing { return false }
+        if fields[field].clears { return false }
         return defaults.map { $0[field] != fields[field] } ?? true
     }
 

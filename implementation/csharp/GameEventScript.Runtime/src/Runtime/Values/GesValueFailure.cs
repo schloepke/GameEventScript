@@ -66,6 +66,46 @@ public partial struct GesValue
     /// </summary>
     public readonly GesValue FailureDetails => ObjectValue is GesFailure failure ? failure.Details : default;
 
+    // Whether the value is a Nothing without a reason.
+    internal readonly bool IsPlainNothing => Kind is Nothing && IntegerValue == 0;
+
+    // Whether a verb that writes the value clears its place: a nothing, but no failure, which the place has taken before.
+    internal readonly bool Clears => IsNothing && !IsFailure;
+
+    // Whether equal values also hold the same failures at the same places. Equality leaves the reason of a nothing out
+    // (specs/Language.md#failures), but a state that changes one changes (specs/HostRuntime.md#storage).
+    internal readonly bool EqualsWithReasons(in GesValue other) => EqualsValue(in other) && HasReasonsOf(in other);
+
+    private readonly bool HasReasonsOf(in GesValue other)
+    {
+        if (!HoldsFailure) return !other.HoldsFailure;
+        if (!other.HoldsFailure) return false;
+        switch (Kind)
+        {
+            case Nothing:
+                return IntegerValue == other.IntegerValue && string.Equals(FailureTag, other.FailureTag, StringComparison.Ordinal) && FailureDetails.EqualsWithReasons(other.FailureDetails);
+            case List:
+                return HaveReasonsOf((GesValue[])ObjectValue!, (GesValue[])other.ObjectValue!);
+            case GesBytecodeTypeKind.Message:
+            {
+                var arguments = Message!.Arguments;
+                var others = other.Message!.Arguments;
+                for (var index = 0; index < arguments.Count; index++)
+                    if (!arguments.ValueAt(index).HasReasonsOf(others.ValueAt(index))) return false;
+                return true;
+            }
+            default:
+                return HaveReasonsOf(AsMap()!.ValueList, other.AsMap()!.ValueList);
+        }
+    }
+
+    private static bool HaveReasonsOf(GesValue[] items, GesValue[] others)
+    {
+        for (var index = 0; index < items.Length; index++)
+            if (!items[index].HasReasonsOf(in others[index])) return false;
+        return true;
+    }
+
     // Whether the value may be a failure's details: a Map or a Record, but no external value.
     internal readonly bool IsFailureDetails => Kind is Map || Kind is Custom && ObjectValue is GesCustomObject;
 

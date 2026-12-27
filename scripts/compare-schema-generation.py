@@ -193,6 +193,7 @@ ARGUMENTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/arguments.gess
 COMPUTED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/computed.gess"
 SPATIAL_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/spatial.gess"
 GEOMETRY_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/geometry.gess"
+FAILURES_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/failures.gess"
 # Models that hold free data: Maps and Lists without an element type.
 FREEDATA_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/freedata.gess"
 # Models of documents with type values, handlers, handler sets and dependent values.
@@ -273,6 +274,10 @@ GOLDENS = (
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--wire", "geometry", "--values"], "swift", "GeometryWire", SWIFT_GENERATED / "GeometryWire.swift"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.Geometry.Model", CSHARP_GENERATED / "GeometryModel.g.cs"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry", "--bindings", "--documents"], "swift", "GeometryModel", SWIFT_GENERATED / "GeometryModel.swift"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--wire", "failures", "--values"], "csharp", "GameEventScript.Tests.Generator.Failures.Wire", CSHARP_GENERATED / "FailuresWire.g.cs"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--wire", "failures", "--values"], "swift", "FailuresWire", SWIFT_GENERATED / "FailuresWire.swift"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.Failures.Model", CSHARP_GENERATED / "FailuresModel.g.cs"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures", "--bindings", "--documents"], "swift", "FailuresModel", SWIFT_GENERATED / "FailuresModel.swift"),
     (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata", "--values", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.FreeData.Model", CSHARP_GENERATED / "FreeDataModel.g.cs"),
     (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata", "--values", "--bindings", "--documents"], "swift", "FreeDataModel", SWIFT_GENERATED / "FreeDataModel.swift"),
     (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views", "--values", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.Views.Model", CSHARP_GENERATED / "ViewsModel.g.cs"),
@@ -363,6 +368,8 @@ TYPESCRIPT_GOLDENS = (
     (TREE_FIXTURE.parent, [TREE_FIXTURE.name], ["--model", "tree"], TYPESCRIPT_GENERATED / "TreeModel.ts"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--wire", "geometry"], TYPESCRIPT_GENERATED / "GeometryWire.ts"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry"], TYPESCRIPT_GENERATED / "GeometryModel.ts"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--wire", "failures"], TYPESCRIPT_GENERATED / "FailuresWire.ts"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures"], TYPESCRIPT_GENERATED / "FailuresModel.ts"),
     (COMPUTED_FIXTURE.parent, [COMPUTED_FIXTURE.name], ["--wire", "computed"], TYPESCRIPT_GENERATED / "ComputedWire.ts"),
     (COMPUTED_FIXTURE.parent, [COMPUTED_FIXTURE.name], ["--model", "computed"], TYPESCRIPT_GENERATED / "ComputedModel.ts"),
     # The models of the store states that the static store test reads from conformance/fixtures/StoreExport.

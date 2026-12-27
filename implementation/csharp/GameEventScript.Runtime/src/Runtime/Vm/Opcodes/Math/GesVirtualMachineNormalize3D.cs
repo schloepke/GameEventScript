@@ -19,17 +19,17 @@ internal partial class GesVirtualMachine
 
         if (ReadSameUnit3(in x, in y, in z) is not { } read)
         {
-            SetNothing(destinationRegister, in x, in y, in z);
+            SetInvalidMath(destinationRegister, in x, in y, in z);
             return;
         }
 
         var length = Math.Sqrt(read.A * read.A + read.B * read.B + read.C * read.C);
         if (length == 0d || double.IsNaN(length))
         {
-            SetNothing(destinationRegister, in x, in y, in z);
+            SetInvalidMath(destinationRegister, in x, in y, in z);
             return;
         }
 
-        SetVector(destinationRegister, read.A / length, read.B / length, read.C / length);
+        SetMathVector(destinationRegister, read.A / length, read.B / length, read.C / length);
     }
 }

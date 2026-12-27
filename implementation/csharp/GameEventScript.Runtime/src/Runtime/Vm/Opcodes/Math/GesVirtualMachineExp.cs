@@ -21,10 +21,10 @@ internal partial class GesVirtualMachine
 
         if (a.HasUnit || !a.IsNumeric)
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in a);
             return;
         }
 
-        SetFloat(destinationRegister, Math.Exp(a.AsNumeric));
+        SetMathFloat(destinationRegister, Math.Exp(a.AsNumeric));
     }
 }

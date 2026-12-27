@@ -28,6 +28,9 @@ calendar in milliseconds, and have no time zone:
 | `:Duration` | months, days and milliseconds (see below) | see below |
 
 - Leap seconds and `24:00` do not exist. A value outside its range is `nothing`, wherever it would arise.
+- In a script such a `nothing` has a [reason](../Language.md#reasons-of-ges): `#invalidText` for a Text and `#invalidCast` for another
+  value that a cast does not take, `#invalidCast` for a constructor with parts, and `#invalidMath` for arithmetic. Comparisons,
+  part reads and formats give a plain one. *Since: Unreleased.*
 - Every count fits in ±2^53.
 - These values are neither true nor false, never empty, and have no numeric view: `is :Number` is false.
 

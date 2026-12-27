@@ -18,7 +18,7 @@ internal partial class GesVirtualMachine
 
         if (ReadSameUnit6(in x1, in y1, in z1, in x2, in y2, in z2) is not { } read)
         {
-            SetNothing(destinationRegister, in x1, in y1, in z1, in x2, in y2, in z2);
+            SetInvalidMath(destinationRegister, in x1, in y1, in z1, in x2, in y2, in z2);
             return;
         }
 

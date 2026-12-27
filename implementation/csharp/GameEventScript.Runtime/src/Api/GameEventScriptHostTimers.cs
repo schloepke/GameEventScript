@@ -52,7 +52,7 @@ public sealed partial class GameEventScriptHost
     /// order under new send IDs, so a following <see cref="Start"/> runs it as the initial group. Send IDs keep counting
     /// and the random generator is neither reseeded nor rewound. A reset is also allowed after a failed start, which has already detached its Programs.
     /// Unless <paramref name="keepStorage"/> is set, every internal store is emptied, the transaction log cleared and transaction
-    /// ids start again at 1; the declared store types, the storage limit and the dropped-write count remain.
+    /// ids start again at 1; the declared store types and the storage limit remain.
     /// The idempotency keys of keyed transactions are forgotten either way.
     /// </remarks>
     /// <param name="keepStorage">Whether the internal stores and the transaction log keep their contents.</param>

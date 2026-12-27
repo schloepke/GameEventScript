@@ -961,7 +961,8 @@ and invalid mathematics. For arithmetic, numeric unary operations, `Clamp`, and
 numeric random-range evaluation, any source operand that is `nothing` produces
 `nothing`. If all source operands are present but the operation cannot be
 computed as valid mathematics, the internal result may be numeric `NaN`; at the
-DSL boundary it is observed as `nothing`.
+DSL boundary it is observed as the failure `#invalidMath`
+([Reasons of GES](Language.md#reasons-of-ges), *Since: Unreleased*).
 
 Invalid numeric results include non-numeric operands in numeric operations,
 incompatible quantity units, invalid vector/point arithmetic, and `mod`/`rem`
@@ -1001,7 +1002,7 @@ intrinsics accept both source forms `op x` and `op(x)`. `ln` lowers to `LogN`,
 `exp` lowers to `Exp`, and `abs` lowers to `Abs`. `sin`, `cos`, and `tan`
 accept unitless radians or `degree` quantities and always write a unitless
 numeric result. `asin` and `acos` accept only unitless numeric input in
-`[-1, 1]`; outside that domain they write `nothing`. `atan` accepts unitless
+`[-1, 1]`; outside that domain they write the failure `#invalidMath`. `atan` accepts unitless
 numeric input. `atan2(y, x)` accepts two unitless or same-unit numeric operands,
 writes unitless radians, and defines `atan2(0, 0)` as `0`.
 
@@ -1025,10 +1026,10 @@ results preserve matching units.
 `distance squared(...)` and `length squared(...)` follow the same arity rules as
 their non-squared counterparts but always write unitless numeric results because
 the VM has no square-unit representation. `normalize(...)` writes a unitless
-vector and writes `nothing` for zero-length inputs. `dot(...)` and `cross(...)`
+vector and writes the failure `#invalidMath` for zero-length inputs. `dot(...)` and `cross(...)`
 accept compatible units and strip units from the result; object/3D `cross`
 writes a unitless vector, while 2D `cross(x1, y1, x2, y2)` writes the scalar z
-component. `angle between(...)` writes unitless radians and writes `nothing`
+component. `angle between(...)` writes unitless radians and writes the failure `#invalidMath`
 when either vector length is zero.
 
 Logical operations use three-valued truth tables with `nothing` as unknown.
@@ -1658,8 +1659,8 @@ nibble is a format convention, not a second runtime dispatch step.
 
 Group 2 numeric operations treat `nothing` as absent input: if any direct
 numeric source operand is `nothing`, the result register receives `nothing`.
-Otherwise, a present but non-computable numeric operation writes numeric `NaN`
-to the result register. Scalar `Divide` keeps IEEE floating-point behavior for zero
+Otherwise, a present but non-computable numeric operation has numeric `NaN` as its
+result, which the result register holds as the failure `#invalidMath`. Scalar `Divide` keeps IEEE floating-point behavior for zero
 denominators; `Modulo` and `Remainder` by zero write `NaN`.
 Text is not implicitly numeric in Group 2. `Add` is the exception: when either
 operand is text it concatenates text before numeric or collection handling.
@@ -2044,8 +2045,22 @@ to it, one `RandomPop` for each scope its routine has open, and `ReturnValue`. A
 
 A failure is a Nothing for every instruction that tests for one, `JumpIfNothing` among them. An instruction that writes Nothing because
 an operand is Nothing writes that operand, by the rule of [Language](Language.md#passing-failures-on): the first failure in
-the order in which the source writes the operands. Staged registers, List elements and arguments count in their order. An
-instruction whose operands are present writes a plain Nothing.
+the order in which the source writes the operands. Staged registers, List elements and arguments count in their order.
+
+An instruction whose operands are present and that has no result writes a plain Nothing or one of the
+[reasons of GES](Language.md#reasons-of-ges), which are failures without details:
+
+| Instructions | Reason |
+| --- | --- |
+| the arithmetic, rounding, transcendental, navigation, `Clamp`, `Min`, `Max` and `Chance` instructions of Group 2, also over dates and times; `CreateRange`, `CreateRangeWithStep` and their iterators over present operands that are no finite numbers of one unit | `#invalidMath` |
+| the casts to Number, Quantity, Percentage, Vector, Point, Tag, Bytes, a date or time type and a custom type, and `CastValue` | `#invalidText` for a Text read as Number, Percentage, Tag, Bytes or a date or time, else `#invalidCast` |
+| `ConstructData`, `CreateVector`, `CreatePoint`, `CreateRecordValue` and `CreateExternalType` | as the cast for one unlabeled argument, else `#invalidCast` |
+| `ParseLiteral` with the flag Strict | `#invalidText` for a Text it does not recognize |
+| `CheckCustomType` in a chain of checks of one register whose end writes Nothing to that register | `#invalidCast` when no check of the chain takes the value |
+
+`CastCustom` of a handle whose state is absent, not visible or not resolvable writes a plain Nothing, and so does every other instruction.
+An instruction in [Numeric mode](#numeric-arithmetic-mode) writes a plain Nothing for an operand that is not numeric. A compiler does
+not fold an operation whose result is a reason of GES.
 
 <a id="failures-of-invalid-sources"></a>**Failures of invalid sources.** Compilers lower a selector over a source it cannot take, and a declared
 List or handle type over a value it does not hold, to a jump to a `LoadNothing` of the result. So that a failure passes
@@ -2121,7 +2136,7 @@ from left to right; Map results iterate values, and Dice order is preserved.
 `Numeric`. With the bit clear their existing
 overloaded behavior is unchanged. With the bit set every source operand must satisfy
 `CheckNumeric`: Integer, Float (including quantities), Percentage, Boolean or Dice.
-Otherwise the instruction writes Nothing. Boolean is evaluated as integer 0/1;
+Otherwise the instruction writes a plain Nothing; numeric operands without a result give `#invalidMath`. Boolean is evaluated as integer 0/1;
 Dice is evaluated as its exact Int64 roll sum, including zero for empty Dice.
 These numeric views bypass collection overloads. Integer/Float and Percentage
 retain their existing exact-integer, binary64, unit, percentage, overflow and

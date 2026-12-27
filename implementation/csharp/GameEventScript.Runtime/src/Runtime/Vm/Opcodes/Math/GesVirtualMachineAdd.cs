@@ -32,7 +32,7 @@ internal partial class GesVirtualMachine
     private void ExecuteAddGeneral(ushort destinationRegister, in GesValue a, in GesValue b)
     {
         var dst = AddValues(in a, in b, this);
-        SetResult(destinationRegister, in dst, in a, in b);
+        SetMathResult(destinationRegister, in dst, in a, in b);
     }
 
     private void ExecuteAddNumeric(ushort destinationRegister, ushort left, ushort right)
@@ -46,31 +46,33 @@ internal partial class GesVirtualMachine
                 if (SameUnit(in a, in b) is { } unit)
                 {
                     if (GesNumber.AddExact(a.IntegerValue, b.IntegerValue) is { } integerResult) SetInteger(destinationRegister, integerResult, unit);
-                    else SetFloat(destinationRegister, (double)a.IntegerValue + b.IntegerValue, unit);
+                    else SetMathFloat(destinationRegister, (double)a.IntegerValue + b.IntegerValue, unit);
                 }
-                else SetFloat(destinationRegister, double.NaN);
+                else SetInvalidMath(destinationRegister, in a, in b);
                 return;
             case Float when b.NumericKind is Float:
-                if (SameUnit(in a, in b) is { } floatUnit) SetFloat(destinationRegister, a.FloatValue + b.FloatValue, floatUnit);
-                else SetFloat(destinationRegister, double.NaN);
+                if (SameUnit(in a, in b) is { } floatUnit) SetMathFloat(destinationRegister, a.FloatValue + b.FloatValue, floatUnit);
+                else SetInvalidMath(destinationRegister, in a, in b);
                 return;
             case Float or Integer when b.NumericKind is Float or Integer:
-                if (SameUnit(in a, in b) is { } mixedUnit) SetFloat(destinationRegister, a.AsNumeric + b.AsNumeric, mixedUnit);
-                else SetFloat(destinationRegister, double.NaN);
+                if (SameUnit(in a, in b) is { } mixedUnit) SetMathFloat(destinationRegister, a.AsNumeric + b.AsNumeric, mixedUnit);
+                else SetInvalidMath(destinationRegister, in a, in b);
                 return;
             case Integer when b.NumericKind is Percentage:
-                if (PercentageUnit(in a) is { } integerPercentUnit) SetFloat(destinationRegister, a.IntegerValue + a.IntegerValue * b.FloatValue, integerPercentUnit);
-                else SetFloat(destinationRegister, double.NaN);
+                if (PercentageUnit(in a) is { } integerPercentUnit) SetMathFloat(destinationRegister, a.IntegerValue + a.IntegerValue * b.FloatValue, integerPercentUnit);
+                else SetInvalidMath(destinationRegister, in a, in b);
                 return;
             case Float when b.NumericKind is Percentage:
-                if (PercentageUnit(in a) is { } floatPercentUnit) SetFloat(destinationRegister, a.FloatValue + a.FloatValue * b.FloatValue, floatPercentUnit);
-                else SetFloat(destinationRegister, double.NaN);
+                if (PercentageUnit(in a) is { } floatPercentUnit) SetMathFloat(destinationRegister, a.FloatValue + a.FloatValue * b.FloatValue, floatPercentUnit);
+                else SetInvalidMath(destinationRegister, in a, in b);
                 return;
             case Percentage when b.NumericKind is Percentage:
-                SetPercentage(destinationRegister, a.FloatValue + b.FloatValue);
+                SetMathPercentage(destinationRegister, a.FloatValue + b.FloatValue);
                 return;
             default:
-                SetNothing(destinationRegister, in a, in b);
+                // Two numbers that do not add up, such as a percentage and a Number, or a value that is no number.
+                if (a.IsNumeric && b.IsNumeric) SetInvalidMath(destinationRegister, in a, in b);
+                else SetNothing(destinationRegister, in a, in b);
                 return;
         }
     }

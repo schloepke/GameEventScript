@@ -19,10 +19,10 @@ internal partial class GesVirtualMachine
 
         if (ReadRadians(in value) is not { } radians)
         {
-            SetNothing(destinationRegister, in value);
+            SetInvalidMath(destinationRegister, in value);
             return;
         }
 
-        SetFloat(destinationRegister, Math.Cos(radians));
+        SetMathFloat(destinationRegister, Math.Cos(radians));
     }
 }

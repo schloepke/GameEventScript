@@ -14,7 +14,7 @@ internal partial class GesVirtualMachine
     private void ExecuteLogN(ushort destinationRegister, in GesValue a)
     {
         var dst = LogNValue(in a, this);
-        SetResult(destinationRegister, in dst, in a);
+        SetMathResult(destinationRegister, in dst, in a);
     }
 
     private static GesValue LogNValue(in GesValue a, GesVirtualMachine state)

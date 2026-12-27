@@ -23,10 +23,10 @@ internal partial class GesVirtualMachine
             xValue is not { } xNumber ||
             yNumber.Unit != xNumber.Unit)
         {
-            SetNothing(destinationRegister, in y, in x);
+            SetInvalidMath(destinationRegister, in y, in x);
             return;
         }
 
-        SetFloat(destinationRegister, yNumber.Number == 0d && xNumber.Number == 0d ? 0d : Math.Atan2(yNumber.Number, xNumber.Number));
+        SetMathFloat(destinationRegister, yNumber.Number == 0d && xNumber.Number == 0d ? 0d : Math.Atan2(yNumber.Number, xNumber.Number));
     }
 }

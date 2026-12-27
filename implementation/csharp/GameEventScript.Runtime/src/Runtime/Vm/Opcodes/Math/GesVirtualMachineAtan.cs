@@ -19,10 +19,10 @@ internal partial class GesVirtualMachine
 
         if (ReadUnitlessNumeric(in value) is not { } number)
         {
-            SetNothing(destinationRegister, in value);
+            SetInvalidMath(destinationRegister, in value);
             return;
         }
 
-        SetFloat(destinationRegister, Math.Atan(number));
+        SetMathFloat(destinationRegister, Math.Atan(number));
     }
 }

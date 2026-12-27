@@ -235,9 +235,9 @@ final class TransactionTests: XCTestCase {
         #endif
     }
 
-    func testANotANumberResultIsDroppedAndCountedOncePerElement() throws {
-        // Infinity minus Infinity is not a number: the field keeps its value, each List element counts once, a set of
-        // 0 / 0 resets to the default without counting, and the count survives a reset of the host.
+    func testANotANumberResultRejectsTheBlockAtItsPlace() throws {
+        // Infinity minus Infinity is not a number: the block is rejected with #invalidMath at the field or the first List element
+        // it happens at, and no verb of it takes effect.
         let host = try start(
             """
             record :Gauge as { level: :Number default 2, marks: :List(:Number) max 3 default [] }
@@ -245,26 +245,28 @@ final class TransactionTests: XCTestCase {
             on Go(key) {
               transaction {
                 set @Gauge(1).level to 1 / 0
-                append 1 / 0 to @Gauge(1).marks
-                append 1 / 0 to @Gauge(1).marks
                 append 5 to @Gauge(1).marks
+                append 1 / 0 to @Gauge(1).marks
               }
-              let result be transaction {
+              let field be transaction {
+                set @Gauge(2).level to 7
                 subtract 1 / 0 from @Gauge(1).level
-                subtract 1 / 0 from @Gauge(1).marks
-                set @Gauge(2).level to 0 / 0
               }
-              emit Seen(reason: (result.status as :Text) + " " + (@Gauge(1).level as :Text) + " " + (@Gauge(1).marks as :Text) + " " + (@Gauge(2).level as :Text))
+              let list be transaction { subtract 1 / 0 from @Gauge(1).marks }
+              let written be transaction { set @Gauge(2).level to 0 / 0 }
+              for t in [field, list, written] {
+                emit Seen(reason: (t.reason as :Text) + " " + (failure of t.failure as :Text) + " " + (t.issues[1].entry as :Text) + " " + t.issues[1].path)
+              }
+              emit Seen(reason: (@Gauge(1).level as :Text) + " " + (@Gauge(1).marks as :Text) + " " + (@Gauge(2).level as :Text))
             }
             """
         )
         let seen = try subscribe(host)
-        XCTAssertEqual(host.droppedWrites, 0)
         try send(host, 1)
-        XCTAssertEqual(host.droppedWrites, 3)
-        XCTAssertEqual(seen.seen, ["#applied Infinity [Infinity, Infinity, -Infinity] 2"])
-        try host.reset()
-        XCTAssertEqual(host.droppedWrites, 3)
+        XCTAssertEqual(
+            seen.seen,
+            ["#failedValue #invalidMath @Gauge:1 level", "#failedValue #invalidMath @Gauge:1 marks[2]", "#failedValue #invalidMath @Gauge:2 level", "Infinity [5, Infinity] nothing"]
+        )
     }
 
     // The store type hash covers the fields of a nested record, so Programs that order them differently cannot share a store.

@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Globalization;
 using System.Text;
 using GameEventScript.Api;
@@ -63,6 +64,130 @@ internal partial class GesVirtualMachine
     {
         if (result.Kind is Nothing) SetNothing(index, in a, in b, in c);
         else SetValue(index, in result);
+    }
+
+    // The operations below give one of GES's own reasons when they have no result although every operand is present
+    // (specs/Language.md#reasons-of-ges). A Nothing among the operands is the reason instead and is handed on as above.
+    private void SetInvalidMath(ushort index) => RegisterValues[index + RegisterFrameStart].SetInvalidMath();
+
+    private void SetInvalidMath(ushort index, in GesValue a)
+    {
+        if (a.Kind is Nothing) SetNothing(index, in a);
+        else RegisterValues[index + RegisterFrameStart].SetInvalidMath();
+    }
+
+    private void SetInvalidMath(ushort index, in GesValue a, in GesValue b)
+    {
+        if (a.Kind is Nothing || b.Kind is Nothing) SetNothing(index, in a, in b);
+        else RegisterValues[index + RegisterFrameStart].SetInvalidMath();
+    }
+
+    private void SetInvalidMath(ushort index, in GesValue a, in GesValue b, in GesValue c)
+    {
+        if (a.Kind is Nothing || b.Kind is Nothing || c.Kind is Nothing) SetNothing(index, in a, in b, in c);
+        else RegisterValues[index + RegisterFrameStart].SetInvalidMath();
+    }
+
+    private void SetInvalidMath(ushort index, in GesValue a, in GesValue b, in GesValue c, in GesValue d)
+    {
+        if (a.Kind is Nothing || b.Kind is Nothing || c.Kind is Nothing || d.Kind is Nothing) SetNothing(index, in a, in b, in c, in d);
+        else RegisterValues[index + RegisterFrameStart].SetInvalidMath();
+    }
+
+    private void SetInvalidMath(ushort index, in GesValue a, in GesValue b, in GesValue c, in GesValue d, in GesValue e, in GesValue f)
+    {
+        if (a.Kind is Nothing || b.Kind is Nothing || c.Kind is Nothing || d.Kind is Nothing || e.Kind is Nothing || f.Kind is Nothing) SetNothing(index, in a, in b, in c, in d, in e, in f);
+        else RegisterValues[index + RegisterFrameStart].SetInvalidMath();
+    }
+
+    private void SetMathResult(ushort index, in GesValue result, in GesValue a)
+    {
+        if (result.Kind is Nothing) SetInvalidMath(index, in a);
+        else SetValue(index, in result);
+    }
+
+    private void SetMathResult(ushort index, in GesValue result, in GesValue a, in GesValue b)
+    {
+        if (result.Kind is Nothing) SetInvalidMath(index, in a, in b);
+        else SetValue(index, in result);
+    }
+
+    private void SetMathResult(ushort index, in GesValue result, in GesValue a, in GesValue b, in GesValue c)
+    {
+        if (result.Kind is Nothing) SetInvalidMath(index, in a, in b, in c);
+        else SetValue(index, in result);
+    }
+
+    // The result of a calculation with present operands, for which NaN means that there is none.
+    private void SetMathFloat(ushort index, double value, GesQuantityUnit unit = GesQuantityUnit.UnitNone)
+    {
+        ref var destination = ref RegisterValues[index + RegisterFrameStart];
+        if (double.IsNaN(value)) destination.SetInvalidMath();
+        else destination.SetNumber(value, unit);
+    }
+
+    private void SetMathPercentage(ushort index, double ratio)
+    {
+        ref var destination = ref RegisterValues[index + RegisterFrameStart];
+        destination.SetPercentage(ratio);
+        if (destination.Kind is Nothing) destination.SetInvalidMath();
+    }
+
+    private void SetMathVector(ushort index, double x, double y, double z, GesQuantityUnit unit = GesQuantityUnit.UnitNone)
+    {
+        ref var destination = ref RegisterValues[index + RegisterFrameStart];
+        destination.SetVector(x, y, z, unit);
+        if (destination.Kind is Nothing) destination.SetInvalidMath();
+    }
+
+    private void SetMathPoint(ushort index, double x, double y, double z, GesQuantityUnit unit = GesQuantityUnit.UnitNone)
+    {
+        ref var destination = ref RegisterValues[index + RegisterFrameStart];
+        destination.SetPoint(x, y, z, unit);
+        if (destination.Kind is Nothing) destination.SetInvalidMath();
+    }
+
+    // A cast without a result: `reads` says that it reads a Text, which then does not hold what the type needs.
+    private void SetInvalidCast(ushort index, in GesValue source, bool reads = false)
+    {
+        if (source.Kind is Nothing) SetNothing(index, in source);
+        else if (reads && source.Kind is Text) RegisterValues[index + RegisterFrameStart].SetInvalidText();
+        else RegisterValues[index + RegisterFrameStart].SetInvalidCast();
+    }
+
+    // Whether a cast to the kind reads a Text (specs/Language.md#reasons-of-ges).
+    private static bool ReadsText(GesBytecodeTypeKind type) => type is Integer or Float or Percentage or Tag or Bytes or >= Instant and <= Duration;
+
+    // A constructor of data without a result, whose arguments may be a cast's operand alone.
+    private void SetConstructed(ushort index, in GesValue constructed, string type, ushort labels, GesValue[] arguments)
+    {
+        if (constructed.Kind is not Nothing || constructed.IsFailure || type == "nothing")
+        {
+            SetValue(index, in constructed);
+            return;
+        }
+
+        for (var argument = 0; argument < arguments.Length; argument++)
+        {
+            if (arguments[argument].Kind is not Nothing) continue;
+            SetNothing(index);
+            return;
+        }
+
+        // A date or time form with one labeled part is no cast.
+        if (arguments.Length == 1)
+            SetInvalidCast(index, in arguments[0], type is "number" or "percentage" or "tag" or "bytes"
+                || GesDataConstruction.TemporalKind(type) is not null && FetchStringByPointer(Program.UInt16IndexLists.Resolve(labels)[0]) == "_");
+        else RegisterValues[index + RegisterFrameStart].SetInvalidCast();
+    }
+
+    // SetNothingOfStage for a constructor: #invalidCast where every staged argument is present.
+    private void SetInvalidCastOfStage(ushort index)
+    {
+        SetNothingOfStage(index);
+        for (ushort staged = 0; staged < StageLength; staged++)
+            if (RegisterStaged(staged).Kind is Nothing) return;
+        RegisterValues[index + RegisterFrameStart].SetInvalidCast();
     }
 
     private void ExecuteSplitText(in GesBytecodeInstruction instruction)
@@ -252,11 +377,27 @@ internal partial class GesVirtualMachine
         }
     }
 
-    // CheckCustomType of a failure where a parameter or field takes one of several handle types: checks of one register that all
-    // jump behind a LoadNothing of it, which the failure passes.
-    private void CheckCustomTypeOfFailure(in GesBytecodeInstruction instruction)
+    // CheckCustomType that does not hold, where a parameter or field takes one of several handle types: checks of one register
+    // that all jump behind a LoadNothing of it. A failure passes that LoadNothing, and a present value that no check takes gives
+    // #invalidCast there.
+    private void CheckCustomTypeWithoutMatch(in GesBytecodeInstruction instruction)
     {
         var code = Program.Code;
+        ref readonly var value = ref Register(instruction.XRegister);
+        if (value.Kind is not Nothing)
+        {
+            if (InstructionPointer + 1 < code.Count && code[InstructionPointer] is { OpCode: JumpIfTrue } last && last.ConditionRegister == instruction.DestinationRegister
+                && last.TargetAddress == InstructionPointer + 2 && code[InstructionPointer + 1] is { OpCode: LoadNothing } none
+                && none.DestinationRegister == instruction.XRegister && instruction.XRegister != instruction.DestinationRegister)
+            {
+                SetInvalidCast(instruction.XRegister, in value);
+                JumpAddress(last.TargetAddress);
+            }
+
+            return;
+        }
+
+        if (!value.IsFailure) return;
         for (int address = InstructionPointer; address + 1 < code.Count; address += 2)
         {
             if (code[address] is not { OpCode: JumpIfTrue } jump || jump.ConditionRegister != instruction.DestinationRegister) return;
@@ -268,13 +409,73 @@ internal partial class GesVirtualMachine
         }
     }
 
+    // The value of a register as a verb writes it. The failure of a computed field of a Record is no written one: it is a plain
+    // Nothing in a state, as the constructor gives it again when the block ends (specs/Language.md#failures-in-a-transaction).
+    private ref readonly GesValue WrittenValue(ushort register)
+    {
+        ref readonly var value = ref Register(register);
+        if (!value.HoldsFailure) return ref value;
+        _writtenValue = WithoutComputedFailures(in value);
+        return ref _writtenValue;
+    }
+
+    private GesValue _writtenValue;
+
+    private GesValue WithoutComputedFailures(in GesValue value)
+    {
+        if (!value.HoldsFailure) return value;
+        var written = new GesValue();
+        switch (value.Kind)
+        {
+            case List:
+            {
+                var items = CopyList(in value);
+                for (var index = 0; index < items.Length; index++) items[index] = WithoutComputedFailures(in items[index]);
+                written.SetList(items);
+                return written;
+            }
+            case Map:
+            {
+                var map = value.AsMap()!;
+                var values = new GesValue[map.Length];
+                for (var index = 0; index < values.Length; index++) values[index] = WithoutComputedFailures(map.ValueAt(index));
+                written.SetMap(map.WithValues(values));
+                return written;
+            }
+            case Custom when value.ObjectValue is GesCustomObject record:
+            {
+                var constructor = ActiveProgram!.RecordConstructor(record.TypeName);
+                var values = new GesValue[record.Map.Length];
+                for (var index = 0; index < values.Length; index++)
+                {
+                    var field = record.Map.ValueAt(index);
+                    values[index] = field.HoldsFailure && constructor is { } known && IsComputed(known, record.Map, index) ? field.WithoutFailures() : WithoutComputedFailures(in field);
+                }
+
+                written.SetRecord(record.TypeName, record.Map.WithValues(values));
+                return written;
+            }
+            default:
+                return value;
+        }
+    }
+
+    // Whether a field of a Record is computed: its constructor takes every other field by its name. A record with an unlabeled
+    // field is in no state.
+    private bool IsComputed(GesBindingSegment.Entry constructor, GesValueMap fields, int index)
+    {
+        foreach (var argument in constructor.ArgumentNames)
+            if (FetchStringByPointer(argument) is var name && (name == "_" || string.Equals(name, fields.KeyAt(index), StringComparison.Ordinal))) return false;
+        return true;
+    }
+
     // Whether a verb at a field, at one of its elements or at a whole entry would write a failure or names its place with one, which
     // rejects the block (specs/Language.md#failures-in-a-transaction). A failure its value held before the cast to the field's type
-    // counts too, since the cast may give a value without it.
-    private bool RejectsFailure(GesStorage storage, in GesBytecodeInstruction instruction, bool isCast)
+    // counts too, since the cast may give a value without it. Where that cast alone fails, the value has not the field's type,
+    // which the verb rejects itself.
+    private bool RejectsFailure(GesStorage storage, in GesBytecodeInstruction instruction, in GesValue value, bool isCast)
     {
         ref readonly var target = ref Register(instruction.YRegister);
-        ref readonly var value = ref Register(instruction.AU);
         var isElement = (instruction.InstructionFlags & GesInstructionFlag.Element) != 0;
         if (!target.IsFailure && !value.HoldsFailure && !(isElement && Register(instruction.BU).IsFailure) && !(isCast && Register(instruction.DU).HoldsFailure)) return false;
         if (storage.RejectFailure(in target, null, string.Empty)) return true;
@@ -287,16 +488,38 @@ internal partial class GesVirtualMachine
             if (index.Kind == Integer) path += "[" + index.IntegerValue.ToString(CultureInfo.InvariantCulture) + "]";
         }
 
-        return isCast && storage.RejectFailure(in Register(instruction.DU), entry, path) || storage.RejectFailure(in value, entry, path);
+        return isCast ? RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(instruction.DU)), in value, entry, path) : storage.RejectFailure(in value, entry, path);
     }
+
+    // The same for a value and what a cast to the type of its place made of it.
+    private static bool RejectsFailureOfCast(GesStorage storage, in GesValue before, in GesValue value, GesHandle? entry, string path)
+        => storage.RejectFailure(in before, entry, path) || !value.IsFailure && storage.RejectFailure(in value, entry, path);
 
     private bool RejectsFailureInVerb(GesStorage storage, GesTransactionVerbKind kind, in GesBytecodeInstruction instruction)
     {
         ref readonly var target = ref Register(instruction.YRegister);
         if (storage.RejectFailure(in target, null, string.Empty)) return true;
-        if (kind != GesTransactionVerbKind.Append) return false;
-        var written = AppendedValue(instruction);
-        return written.HoldsFailure && storage.RejectFailure(in written, target.ObjectValue as GesHandle, VerbField(storage, instruction));
+        return kind == GesTransactionVerbKind.Append && (Register(instruction.AU).HoldsFailure || UncastRegister(storage, instruction) is not null)
+            && RejectsAppendedFailure(storage, instruction, target.ObjectValue as GesHandle, VerbField(storage, instruction));
+    }
+
+    private bool RejectsAppendedFailure(GesStorage storage, in GesBytecodeInstruction instruction, GesHandle? entry, string path)
+    {
+        ref readonly var value = ref WrittenValue(instruction.AU);
+        return UncastRegister(storage, instruction) is { } uncast
+            ? RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(uncast)), in value, entry, path)
+            : storage.RejectFailure(in value, entry, path);
+    }
+
+    // An Append names no uncast value: it is the source of the Cast in front of it, which the compiler emits for an internal
+    // store. Null without such a cast, and where neither its source nor its result holds a failure.
+    private ushort? UncastRegister(GesStorage storage, in GesBytecodeInstruction instruction)
+    {
+        var cast = Program.Code[InstructionPointer - 2];
+        if (cast.OpCode is not (Cast or CastNumeric or CastUnit or CastCustom) || cast.DestinationRegister != instruction.AU || cast.XRegister == instruction.AU) return null;
+        if (!Register(cast.XRegister).HoldsFailure && !Register(instruction.AU).HoldsFailure) return null;
+        var name = FetchStringByPointer(instruction.StringIndex);
+        return storage.Routed(name) is null && storage.Store(name) is { External: false } ? cast.XRegister : null;
     }
 
     private bool RejectsFailureAtPath(GesStorage storage, in GesBytecodeInstruction instruction, in GesValue operand)
@@ -305,9 +528,10 @@ internal partial class GesVirtualMachine
         if (storage.RejectFailure(in target, null, string.Empty)) return true;
         var template = ActiveProgram!.ChangePath(instruction.CU);
         var isCast = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0;
+        var isAppend = (GesChangeVerb)instruction.DU == GesChangeVerb.Append;
         var indexes = template.Indexes;
-        var isFailing = operand.HoldsFailure;
-        if (indexes == 0 && !isCast) return isFailing && storage.RejectFailure(in operand, target.ObjectValue as GesHandle, template.Text!);
+        var isFailing = operand.HoldsFailure || isAppend && UncastRegister(storage, instruction) is not null;
+        if (indexes == 0 && !isCast && !isAppend) return isFailing && storage.RejectFailure(in operand, target.ObjectValue as GesHandle, template.Text!);
         var registers = Program.UInt16IndexLists.Resolve(instruction.BU);
         for (var position = 0; position < indexes; position++) isFailing |= Register(registers[position]).IsFailure;
         if (isCast) isFailing |= Register(registers[^1]).HoldsFailure;
@@ -324,7 +548,8 @@ internal partial class GesVirtualMachine
             if (index.Kind == Integer) path.Append('[').Append(index.IntegerValue.ToString(CultureInfo.InvariantCulture)).Append(']');
         }
 
-        return isCast && storage.RejectFailure(in Register(registers[^1]), entry, path.ToString()) || storage.RejectFailure(in operand, entry, path.ToString());
+        if (isCast) return RejectsFailureOfCast(storage, WithoutComputedFailures(in Register(registers[^1])), in operand, entry, path.ToString());
+        return isAppend ? RejectsAppendedFailure(storage, instruction, entry, path.ToString()) : storage.RejectFailure(in operand, entry, path.ToString());
     }
 
     // The name of the field a verb's operand names, empty where its store is not known.
@@ -333,15 +558,5 @@ internal partial class GesVirtualMachine
         var name = FetchStringByPointer(instruction.StringIndex);
         if (storage.Routed(name) is { } routed) return instruction.CU < routed.FieldNames.Length ? routed.FieldNames[instruction.CU] : string.Empty;
         return storage.Store(name) is { } store && store.OperandField(instruction.CU) is >= 0 and var field ? store.FieldName(field) : string.Empty;
-    }
-
-    // The value an Append writes: what the value was before a cast to the element type, where that held a failure, since the cast
-    // of a failure to Boolean, Text, List, Map or Dice gives a value without it.
-    private GesValue AppendedValue(in GesBytecodeInstruction instruction)
-    {
-        ref readonly var value = ref Register(instruction.AU);
-        if (value.HoldsFailure) return value;
-        var cast = Program.Code[InstructionPointer - 2];
-        return cast.OpCode == Cast && cast.DestinationRegister == instruction.AU && cast.XRegister != instruction.AU && Register(cast.XRegister).HoldsFailure ? Register(cast.XRegister) : value;
     }
 }

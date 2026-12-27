@@ -26,7 +26,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = ModuloValues(in a, in b, this);
-        SetResult(destinationRegister, in dst, in a, in b);
+        SetMathResult(destinationRegister, in dst, in a, in b);
     }
 
     private void ExecuteModuloNumeric(ushort destinationRegister, ushort aRegister, ushort bRegister)

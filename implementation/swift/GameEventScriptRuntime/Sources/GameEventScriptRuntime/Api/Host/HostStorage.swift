@@ -25,10 +25,6 @@ extension GameEventScriptHost {
     /// The logical bytes all internal stores of this host hold now.
     public var storageBytes: Int64 { storage.bytes }
 
-    /// The number of writes a transaction dropped because their value could not be stored, such as an arithmetic result
-    /// that is not a number; the transaction kept the field's previous value.
-    public var droppedWrites: Int64 { storage.droppedWrites }
-
     /// The id of the latest transaction of this host, or 0 before the first one.
     public var lastTransactionId: Int64 { storage.log.lastId }
 

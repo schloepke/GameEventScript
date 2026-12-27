@@ -7,29 +7,29 @@ extension GesVirtualMachine {
         switch registers[x].kind {
         case .integer:
             let integer = registers[x].integerValue!
-            return integer == .min ? registers[target].setFloat(-Double(integer), unit: unit) : registers[target].setInteger(-integer, unit: unit)
+            return integer == .min ? registers[target].setMathFloat(-Double(integer), unit: unit) : registers[target].setInteger(-integer, unit: unit)
         case .float:
             let value = registers[x].floatValue!
-            return registers[target].setFloat(-value, unit: unit)
+            return registers[target].setMathFloat(-value, unit: unit)
         case .percentage:
             let value = registers[x].floatValue!
-            return registers[target].setPercentage(-value)
+            return registers[target].setMathPercentage(-value)
         case .vector:
-            return registers[target].setVector(x: -registers[x].x, y: -registers[x].y, z: -registers[x].z, unit: unit)
+            return registers[target].setMathVector(x: -registers[x].x, y: -registers[x].y, z: -registers[x].z, unit: unit)
         case .point, .nothing:
-            return registers.setNothing(target, x)
+            return registers.setInvalidMath(target, x)
         case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
-            registers[target] = GesTemporalOperations.negate(registers[x])
+            registers.setMathResult(target, GesTemporalOperations.negate(registers[x]), x)
         default:
             let value = registers[x].asNumber
-            return registers[target].setFloat(-value, unit: unit)
+            return registers[target].setMathFloat(-value, unit: unit)
         }
     }
 
     func executeNegateNumeric(_ target: Int, _ x: Int) {
         guard registers[x].isNumeric else { return registers.setNothing(target, x) }
-        if let integer = registers[x].numericIntegerValue { return integer == .min ? registers[target].setFloat(-Double(integer), unit: registers[x].unit) : registers[target].setInteger(-integer, unit: registers[x].unit) }
+        if let integer = registers[x].numericIntegerValue { return integer == .min ? registers[target].setMathFloat(-Double(integer), unit: registers[x].unit) : registers[target].setInteger(-integer, unit: registers[x].unit) }
         let number = -registers[x].asNumber
-        return registers[x].kind == .percentage ? registers[target].setPercentage(number) : registers[target].setFloat(number, unit: registers[x].unit)
+        return registers[x].kind == .percentage ? registers[target].setMathPercentage(number) : registers[target].setMathFloat(number, unit: registers[x].unit)
     }
 }

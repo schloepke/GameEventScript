@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = ClampValues(in value, in min, in max, this);
-        SetResult(destinationRegister, in dst, in value, in min, in max);
+        SetMathResult(destinationRegister, in dst, in value, in min, in max);
     }
 
     private void ExecuteClampNumeric(ushort destinationRegister, ushort valueRegister, ushort minRegister, ushort maxRegister)

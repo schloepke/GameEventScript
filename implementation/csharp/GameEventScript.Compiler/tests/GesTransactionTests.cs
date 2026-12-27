@@ -268,35 +268,37 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
-    public void ANotANumberResultIsDroppedAndCountedOncePerElement()
+    public void ANotANumberResultRejectsTheBlockAtItsPlace()
     {
-        // Infinity minus Infinity is not a number: the field keeps its value, each List element counts once, a set of
-        // 0 / 0 resets to the default without counting, and the count survives a reset of the host.
+        // Infinity minus Infinity is not a number: the block is rejected with #invalidMath at the field or the first List element
+        // it happens at, and no verb of it takes effect.
         var host = Start("""
             record :Gauge as { level: :Number default 2, marks: :List(:Number) max 3 default [] }
             handle @Gauge of :Gauge with id :Number integer between 1 and 9
             on Go(key) {
               transaction {
                 set @Gauge(1).level to 1 / 0
-                append 1 / 0 to @Gauge(1).marks
-                append 1 / 0 to @Gauge(1).marks
                 append 5 to @Gauge(1).marks
+                append 1 / 0 to @Gauge(1).marks
               }
-              let result be transaction {
+              let field be transaction {
+                set @Gauge(2).level to 7
                 subtract 1 / 0 from @Gauge(1).level
-                subtract 1 / 0 from @Gauge(1).marks
-                set @Gauge(2).level to 0 / 0
               }
-              emit Seen(reason: (result.status as :Text) + " " + (@Gauge(1).level as :Text) + " " + (@Gauge(1).marks as :Text) + " " + (@Gauge(2).level as :Text))
+              let list be transaction { subtract 1 / 0 from @Gauge(1).marks }
+              let written be transaction { set @Gauge(2).level to 0 / 0 }
+              for t in [field, list, written] {
+                emit Seen(reason: (t.reason as :Text) + " " + (failure of t.failure as :Text) + " " + (t.issues[1].entry as :Text) + " " + t.issues[1].path)
+              }
+              emit Seen(reason: (@Gauge(1).level as :Text) + " " + (@Gauge(1).marks as :Text) + " " + (@Gauge(2).level as :Text))
             }
             """);
         var seen = Subscribe(host);
-        Assert.AreEqual(0, host.DroppedWrites);
         Send(host, 1);
-        Assert.AreEqual(3, host.DroppedWrites);
-        Assert.AreEqual("#applied Infinity [Infinity, Infinity, -Infinity] 2", seen.Single());
-        host.Reset();
-        Assert.AreEqual(3, host.DroppedWrites);
+        CollectionAssert.AreEqual(new[]
+        {
+            "#failedValue #invalidMath @Gauge:1 level", "#failedValue #invalidMath @Gauge:1 marks[2]", "#failedValue #invalidMath @Gauge:2 level", "Infinity [5, Infinity] nothing",
+        }, seen);
     }
 
     [TestMethod]

@@ -106,7 +106,6 @@ final class GesStorage {
     /// How large a store document the host loads and prints.
     var documentLimits = GesDocumentLimits.stores
     @exclusivity(unchecked) private(set) var bytes: Int64 = 0
-    private(set) var droppedWrites: Int64 = 0
     @exclusivity(unchecked) private(set) var inBlock = false
 
     init(logCapacity: Int, clock: GesClockSource?) {
@@ -265,8 +264,6 @@ final class GesStorage {
         bytes = 0
     }
 
-    func countDroppedWrite() { droppedWrites += 1 }
-
     // Whether the running or last block is a `transaction overwrite` block, whose routed operations carry no base.
     @exclusivity(unchecked) private(set) var overwrite = false
 
@@ -367,6 +364,28 @@ final class GesStorage {
         failure = GesRejectedFailure(in: value, entry, path)
         return true
     }
+
+    // Rejects the running block because an arithmetic verb has no result for its present operands, at the whole place of the
+    // verb or, from 0, at an element of its List. The caller then names the place.
+    func rejectInvalidMath(_ element: Int) {
+        if rejected { return }
+        reason = .failedValue
+        failure = GesRejectedFailure(in: .invalidMath, nil, element < 0 ? "" : "[\(element + 1)]")
+        isUnplaced = true
+    }
+
+    // Names the entry and the place of the verb that rejectInvalidMath rejected; nothing after any other end of the verb.
+    func placeFailure(_ entry: GesHandle?, _ path: GesChangePath) {
+        if isUnplaced { placeFailure(entry, path.text ?? "") }
+    }
+
+    func placeFailure(_ entry: GesHandle?, _ path: String) {
+        if !isUnplaced { return }
+        isUnplaced = false
+        failure = GesRejectedFailure(in: .invalidMath, entry, path + failure!.path)
+    }
+
+    @exclusivity(unchecked) private var isUnplaced = false
 
     // The tag of the failure that rejected the running block.
     var failureTag: String? { failure?.value.failureTag }

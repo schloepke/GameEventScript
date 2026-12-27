@@ -1095,7 +1095,7 @@ extension GameEventScriptHost {
     /// a following `start()` runs it as the initial group. Send IDs keep counting and the random generator is neither
     /// reseeded nor rewound. A reset is also allowed after a failed start, which has already detached its Programs.
     /// Unless `keepStorage` is set, every internal store is emptied, the transaction log cleared and transaction ids start
-    /// again at 1; the declared store types, the storage limit and the dropped-write count remain. The idempotency keys of
+    /// again at 1; the declared store types and the storage limit remain. The idempotency keys of
     /// keyed transactions are forgotten either way.
     ///
     /// - Parameter keepStorage: Whether the internal stores and the transaction log keep their contents.

@@ -899,6 +899,12 @@ public partial struct GesValue : IEquatable<GesValue>
             return;
         }
 
+        SetNumber(value, unit);
+    }
+
+    // SetFloat of a value that is no NaN.
+    internal void SetNumber(double value, GesQuantityUnit unit)
+    {
         // ReSharper disable once CompareOfFloatsByEqualityOperator
         if (Runtime.GesNumber.CanRepresentAsInteger(value))
         {

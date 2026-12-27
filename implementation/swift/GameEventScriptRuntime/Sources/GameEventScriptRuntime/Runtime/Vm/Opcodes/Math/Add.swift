@@ -25,39 +25,39 @@ extension GesVirtualMachine {
             let left = registers[x].integerValue!
             let right = registers[y].integerValue!
             let unit = registers[x].unit
-            guard unit == registers[y].unit else { return registers.setNothing(destination, x, y) }
+            guard unit == registers[y].unit else { return registers.setInvalidMath(destination, x, y) }
             let (result, overflow) = left.addingReportingOverflow(right)
-            if overflow { return registers[destination].setFloat(Double(left) + Double(right), unit: unit) }
+            if overflow { return registers[destination].setMathFloat(Double(left) + Double(right), unit: unit) }
             registers[destination].setInteger(result, unit: unit)
         case .float where rightKind == .float:
             let unit = registers[x].unit
-            guard unit == registers[y].unit else { return registers.setNothing(destination, x, y) }
+            guard unit == registers[y].unit else { return registers.setInvalidMath(destination, x, y) }
             let result = registers[x].floatValue! + registers[y].floatValue!
-            registers[destination].setFloat(result, unit: unit)
+            registers[destination].setMathFloat(result, unit: unit)
         case .integer where rightKind == .float:
             let unit = registers[x].unit
-            guard unit == registers[y].unit else { return registers.setNothing(destination, x, y) }
+            guard unit == registers[y].unit else { return registers.setInvalidMath(destination, x, y) }
             let result = Double(registers[x].integerValue!) + registers[y].floatValue!
-            registers[destination].setFloat(result, unit: unit)
+            registers[destination].setMathFloat(result, unit: unit)
         case .float where rightKind == .integer:
             let unit = registers[x].unit
-            guard unit == registers[y].unit else { return registers.setNothing(destination, x, y) }
+            guard unit == registers[y].unit else { return registers.setInvalidMath(destination, x, y) }
             let result = registers[x].floatValue! + Double(registers[y].integerValue!)
-            registers[destination].setFloat(result, unit: unit)
+            registers[destination].setMathFloat(result, unit: unit)
         case .percentage where rightKind == .percentage:
             let result = registers[x].asNumber + registers[y].asNumber
-            registers[destination].setPercentage(result)
+            registers[destination].setMathPercentage(result)
         case .vector where rightKind == .vector, .point where rightKind == .vector:
             let unit = registers[x].unit
-            guard unit == registers[y].unit else { return registers.setNothing(destination, x, y) }
+            guard unit == registers[y].unit else { return registers.setInvalidMath(destination, x, y) }
             let vx = registers[x].x + registers[y].x
             let vy = registers[x].y + registers[y].y
             let vz = registers[x].z + registers[y].z
-            if leftKind == .point { return registers[destination].setPoint(x: vx, y: vy, z: vz, unit: unit) }
-            registers[destination].setVector(x: vx, y: vy, z: vz, unit: unit)
+            if leftKind == .point { return registers[destination].setMathPoint(x: vx, y: vy, z: vz, unit: unit) }
+            registers[destination].setMathVector(x: vx, y: vy, z: vz, unit: unit)
         case .nothing,
             _ where rightKind == .nothing:
-            registers.setNothing(destination, x, y)
+            registers.setInvalidMath(destination, x, y)
         case .text,
             _ where rightKind == .text:
             let result = registers[x].toText + registers[y].toText
@@ -74,11 +74,11 @@ extension GesVirtualMachine {
         case _ where registers[x].isTemporalValue || (leftKind == .integer || leftKind == .float) && registers[y].isTemporalValue:
             let left = registers[x]
             let right = registers[y]
-            registers.setResult(destination, GesTemporalOperations.join(left, right) ?? GesTemporalOperations.add(left, right), x, y)
+            registers.setMathResult(destination, GesTemporalOperations.join(left, right) ?? GesTemporalOperations.add(left, right), x, y)
         // Bytes join only Bytes, Text and Lists; any other partner yields nothing.
         case .bytes,
             _ where rightKind == .bytes:
-            guard let left = registers[x].bytesValue, let right = registers[y].bytesValue else { return registers.setNothing(destination, x, y) }
+            guard let left = registers[x].bytesValue, let right = registers[y].bytesValue else { return registers.setInvalidMath(destination, x, y) }
             registers[destination].setBytes(left + right)
         case .dice,
             _ where rightKind == .dice:
@@ -90,23 +90,23 @@ extension GesVirtualMachine {
                 let result = [Int32(registers[x].asInteger)] + dice
                 return registers[destination].setDice(result)
             }
-            registers.setNothing(destination, x, y)
+            registers.setInvalidMath(destination, x, y)
         case .vector, .point,
             _ where rightKind == .vector || rightKind == .point:
-            registers.setNothing(destination, x, y)
+            registers.setInvalidMath(destination, x, y)
         case .percentage:
-            registers.setNothing(destination, x, y)
+            registers.setInvalidMath(destination, x, y)
         case _ where rightKind == .percentage:
-            guard registers[x].unit.acceptsPercentage else { return registers.setNothing(destination, x, y) }
+            guard registers[x].unit.acceptsPercentage else { return registers.setInvalidMath(destination, x, y) }
             let left = registers[x].asNumber
             let result = left + left * registers[y].asNumber
             let unit = registers[x].unit
-            registers[destination].setFloat(result, unit: unit)
+            registers[destination].setMathFloat(result, unit: unit)
         default:
             let unit = registers[x].unit
-            guard unit == registers[y].unit else { return registers.setNothing(destination, x, y) }
+            guard unit == registers[y].unit else { return registers.setInvalidMath(destination, x, y) }
             let result = registers[x].asNumber + registers[y].asNumber
-            registers[destination].setFloat(result, unit: unit)
+            registers[destination].setMathFloat(result, unit: unit)
         }
     }
 
@@ -114,13 +114,13 @@ extension GesVirtualMachine {
         guard registers[x].isNumeric, registers[y].isNumeric else { return registers.setNothing(target, x, y) }
         if let av = registers[x].numericIntegerValue, let bv = registers[y].numericIntegerValue {
             guard registers[x].unit == registers[y].unit else {
-                registers.setNothing(target, x, y)
+                registers.setInvalidMath(target, x, y)
                 return
             }
             let unit = registers[x].unit
             let (result, overflow) = av.addingReportingOverflow(bv)
             if overflow {
-                registers[target].setFloat(Double(av) + Double(bv), unit: unit)
+                registers[target].setMathFloat(Double(av) + Double(bv), unit: unit)
                 return
             }
             registers[target].setInteger(result, unit: unit)
@@ -129,14 +129,14 @@ extension GesVirtualMachine {
         let left = registers[x].asNumber
         let right = registers[y].asNumber
         if registers[x].kind == .percentage {
-            guard registers[y].kind == .percentage else { return registers.setNothing(target, x, y) }
-            return registers[target].setPercentage(left + right)
+            guard registers[y].kind == .percentage else { return registers.setInvalidMath(target, x, y) }
+            return registers[target].setMathPercentage(left + right)
         }
         if registers[y].kind == .percentage {
-            guard registers[x].unit.acceptsPercentage else { return registers.setNothing(target, x, y) }
-            return registers[target].setFloat(left + left * right, unit: registers[x].unit)
+            guard registers[x].unit.acceptsPercentage else { return registers.setInvalidMath(target, x, y) }
+            return registers[target].setMathFloat(left + left * right, unit: registers[x].unit)
         }
-        guard registers[x].unit == registers[y].unit else { return registers.setNothing(target, x, y) }
-        return registers[target].setFloat(left + right, unit: registers[x].unit)
+        guard registers[x].unit == registers[y].unit else { return registers.setInvalidMath(target, x, y) }
+        return registers[target].setMathFloat(left + right, unit: registers[x].unit)
     }
 }

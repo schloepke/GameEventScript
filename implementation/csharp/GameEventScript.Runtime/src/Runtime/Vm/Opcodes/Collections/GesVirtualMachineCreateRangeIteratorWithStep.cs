@@ -33,7 +33,7 @@ internal partial class GesVirtualMachine
         }
         else
         {
-            SetNothing(destinationRegister, in from, in to, in step);
+            SetInvalidMath(destinationRegister, in from, in to, in step);
         }
     }
 }

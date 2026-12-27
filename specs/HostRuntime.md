@@ -348,7 +348,7 @@ captured context's `Emit` or `Publish`; the rejection changes nothing.
 internal or [external](#sources), is emptied, the transaction log cleared, transaction ids start again at 1 and the VM
 drops its cached handle states; with `keepStorage` the stores and the log keep their
 contents, without the changes of a block a paused handler had not finished
-([Transactions](#transactions)). Either way the declared store types, the storage limit and the dropped-write count remain. Native sources and store files are never touched; the
+([Transactions](#transactions)). Either way the declared store types, and the storage limit remain. Native sources and store files are never touched; the
 host only forgets the states it read of them and their pending [reports](#sources).
 
 ## Random Ownership, Boundaries, and Limits
@@ -869,7 +869,7 @@ position. The compiler rejects the statically visible cases
 ([Language](Language.md#internal-stores)).
 
 The embedding inspects the storage through the host: `StorageBytes` (the logical bytes
-of all stores), `StorageBytesOf(typeName)` (0 for an undeclared type), `DroppedWrites`,
+of all stores), `StorageBytesOf(typeName)` (0 for an undeclared type),
 `LastTransactionId` (0 before the first block) and `SnapshotStores()`, which returns
 an immutable `GesStoreSnapshot` per store in type-name order, with its entries in key
 order, and is rejected from the host's own callbacks (Swift spellings in
@@ -926,11 +926,8 @@ The [observer](PublicApi.md#nativemessagehandler-and-runtimeobserver) receives `
 the change of the host's bytes, negative when the block freed bytes, after the writes,
 or `TransactionRejected(id, reason)` with the first reason (`GesTransactionReason`).
 
-A write whose value cannot be stored, an arithmetic result that is not a number,
-keeps the field's previous value and increments `DroppedWrites`; the block still
-commits. Each element of a List an arithmetic verb applies to counts once. A `set`
-never drops a write: its value has no observable `NaN`
-([Transactions](Language.md#transactions)).
+No write is dropped: an arithmetic result that is not a number rejects the block with
+`FailedValue` ([Failures in a transaction](Language.md#failures-in-a-transaction)).
 
 `WithStorageLimit(bytes)` on the builder sets the limit of the hosts it builds, and the
 host's `StorageLimit` property reads and changes it; 0 or less, the default, means no
@@ -1320,7 +1317,7 @@ the route and the other checks:
    `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
    the List, `Append` beyond the `max` of the List at the path and `RemoveFirst` on an empty List are `#indexOutOfBounds`.
    [Paths](#change-paths) that go on below a field follow the rules given there. A result
-   that is not a number is a dropped write, as in a block. A path to a place the state's schema does not have rejects
+   that is not a number, also of one element of a List, is `#failedValue` with the detail `#invalidMath`, as in a block. A path to a place the state's schema does not have rejects
    whatever the base. Before it stages any other operation with a base, the host compares the base with
    the one its committed value of the same path gives (`Absent` for a missing entry), unless an earlier operation of the
    request [replaced the place](#change-bases); a mismatch is decided after the replay, below.
@@ -1487,7 +1484,7 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#conflict` | every operation whose base conflicts, parked ones included, none that merged away; a conflict replaces the issue of a failed replay |
 | `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
 | `#fieldRule` of the record rules | of the operations on the entry whose staged state breaks its type's rules, the one whose [path](#change-paths) shares the most leading names and indices with the first place that breaks them; the first of several equal ones, the nearest operation of [issues at places](#issues-at-places) |
-| `#failedValue` | the first operation whose operand, base entry or index holds a [failure](Language.md#failures-in-a-transaction), with the failure's tag as detail (*Since: Unreleased*) |
+| `#failedValue` | the first operation whose operand, base entry or index holds a [failure](Language.md#failures-in-a-transaction), with the failure's tag as detail, or whose arithmetic has no number as its result, with `#invalidMath` (*Since: Unreleased*) |
 | `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
 A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and the

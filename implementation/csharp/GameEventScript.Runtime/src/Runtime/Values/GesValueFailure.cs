@@ -100,7 +100,23 @@ public partial struct GesValue
     }
 
     private const string InvalidFailure = "invalidFailure";
-    private static readonly ulong InvalidFailureWord = GesNameWord.IsTag(InvalidFailure, out var word) ? word : 0;
+    private static readonly ulong InvalidFailureWord = WordOf(InvalidFailure);
+
+    // The reasons GES gives itself, without details (specs/Language.md#reasons-of-ges).
+    private static readonly GesValue InvalidCast = Failure("invalidCast");
+    private static readonly GesValue InvalidText = Failure("invalidText");
+    internal static readonly GesValue InvalidMath = Failure("invalidMath");
+
+    // The value is present and has no form in the type it was cast to.
+    internal void SetInvalidCast() => this = InvalidCast;
+
+    // The text does not read as what it was to be read as.
+    internal void SetInvalidText() => this = InvalidText;
+
+    // Present operands have no mathematical result.
+    internal void SetInvalidMath() => this = InvalidMath;
+
+    private static ulong WordOf(string tag) => GesNameWord.IsTag(tag, out var word) ? word : 0;
 
     // The value with a plain Nothing in place of every failure: no state holds the reason of one (specs/HostRuntime.md#stores).
     // A value without failures is returned as it is, without a look inside.

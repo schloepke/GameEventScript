@@ -73,6 +73,17 @@ extension GesValue {
         return makeFailure(isTag ? tag.tagName : invalidFailure, details.isFailureDetails ? details : .nothing)
     }
 
+    // The reasons GES gives itself, without details (specs/Language.md#reasons-of-ges).
+    // The value is present and has no form in the type it was cast to.
+    static var invalidCast: Self { makeFailure(invalidCastTag, .nothing) }
+    // The text does not read as what it was to be read as.
+    static var invalidText: Self { makeFailure(invalidTextTag, .nothing) }
+    // Present operands have no mathematical result.
+    static var invalidMath: Self { makeFailure(invalidMathTag, .nothing) }
+
+    private static let invalidCastTag = GesTagName("invalidCast", word: GesNameWord.tag("invalidCast"))
+    private static let invalidTextTag = GesTagName("invalidText", word: GesNameWord.tag("invalidText"))
+    private static let invalidMathTag = GesTagName("invalidMath", word: GesNameWord.tag("invalidMath"))
     private static let invalidFailure = GesTagName("invalidFailure", word: GesNameWord.tag("invalidFailure"))
 
     // The value with a plain Nothing in place of every failure: no state holds the reason of one (specs/HostRuntime.md#stores).

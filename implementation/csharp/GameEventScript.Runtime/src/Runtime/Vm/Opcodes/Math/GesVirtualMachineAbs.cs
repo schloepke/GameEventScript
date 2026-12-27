@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = AbsValue(in a, this);
-        SetResult(destinationRegister, in dst, in a);
+        SetMathResult(destinationRegister, in dst, in a);
     }
 
     private void ExecuteAbsNumeric(ushort destinationRegister, ushort aRegister)

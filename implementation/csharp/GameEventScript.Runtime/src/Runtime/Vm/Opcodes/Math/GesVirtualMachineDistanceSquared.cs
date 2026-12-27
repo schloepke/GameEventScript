@@ -20,24 +20,24 @@ internal partial class GesVirtualMachine
         {
             if (ReadSameUnit2(in left, in right) is not { } scalarRead)
             {
-                SetNothing(destinationRegister, in left, in right);
+                SetInvalidMath(destinationRegister, in left, in right);
                 return;
             }
 
             var d = scalarRead.A - scalarRead.B;
-            SetFloat(destinationRegister, d * d);
+            SetMathFloat(destinationRegister, d * d);
             return;
         }
 
         if (ReadPair3D(in left, in right) is not { } pair)
         {
-            SetNothing(destinationRegister, in left, in right);
+            SetInvalidMath(destinationRegister, in left, in right);
             return;
         }
 
         var dx = pair.Lx - pair.Rx;
         var dy = pair.Ly - pair.Ry;
         var dz = pair.Lz - pair.Rz;
-        SetFloat(destinationRegister, dx * dx + dy * dy + dz * dz);
+        SetMathFloat(destinationRegister, dx * dx + dy * dy + dz * dz);
     }
 }

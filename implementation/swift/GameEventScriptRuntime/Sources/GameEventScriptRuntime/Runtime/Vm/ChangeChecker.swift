@@ -229,7 +229,7 @@ final class GesChangeChecker {
             path.isNested
             ? GesStatePlaces.write(storage, store.type.resolved.state!, &slot, path, operation.verb, operand)
             : GesStatePlaces.apply(storage, &slot, path.index, operation.verb, operand, store.listBound(field), store.defaults[field], store.stateField(field))
-        if written { storage.setField(row, field, slot) }
+        if written { storage.setField(row, field, slot) } else { storage.placeFailure(key, path) }
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an

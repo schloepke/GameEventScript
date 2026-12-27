@@ -44,7 +44,6 @@ sealed class GameEventScript.Api.GameEventScriptHost
   property System.Int32 HandleCacheCount { get }
   property System.Int32 HeldMessageCount { get }
   property System.Int32 PendingMessageCount { get }
-  property System.Int64 DroppedWrites { get }
   property System.Int64 HandleCacheEvictions { get }
   property System.Int64 HandlerRevision { get }
   property System.Int64 LastTransactionId { get }

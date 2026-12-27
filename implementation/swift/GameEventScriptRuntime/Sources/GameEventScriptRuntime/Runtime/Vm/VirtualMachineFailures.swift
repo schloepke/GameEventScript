@@ -38,9 +38,69 @@ extension GesRegisterFile {
     func setResult(_ destination: Int, _ result: GesValue, _ a: Int, _ b: Int, _ c: Int) {
         if result.isNothing { setNothing(destination, a, b, c) } else { self[destination] = result }
     }
+
+    // The operations below give one of GES's own reasons when they have no result although every operand is present
+    // (specs/Language.md#reasons-of-ges). A Nothing among the operands is the reason instead and is handed on as above.
+    func setInvalidMath(_ destination: Int, _ a: Int) {
+        if self[a].isNothing { setNothing(destination, a) } else { self[destination].setInvalidMath() }
+    }
+
+    func setInvalidMath(_ destination: Int, _ a: Int, _ b: Int) {
+        if self[a].isNothing || self[b].isNothing { setNothing(destination, a, b) } else { self[destination].setInvalidMath() }
+    }
+
+    func setInvalidMath(_ destination: Int, _ a: Int, _ b: Int, _ c: Int) {
+        if self[a].isNothing || self[b].isNothing || self[c].isNothing { setNothing(destination, a, b, c) } else { self[destination].setInvalidMath() }
+    }
+
+    func setInvalidMath(_ destination: Int, _ a: Int, _ b: Int, _ c: Int, _ d: Int) {
+        if self[a].isNothing || self[b].isNothing || self[c].isNothing || self[d].isNothing { setNothing(destination, a, b, c, d) } else { self[destination].setInvalidMath() }
+    }
+
+    func setInvalidMath(_ destination: Int, _ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int, _ f: Int) {
+        if self[a].isNothing || self[b].isNothing || self[c].isNothing || self[d].isNothing || self[e].isNothing || self[f].isNothing { setNothing(destination, a, b, c, d, e, f) } else { self[destination].setInvalidMath() }
+    }
+
+    func setMathResult(_ destination: Int, _ result: GesValue, _ a: Int) {
+        if result.isNothing { setInvalidMath(destination, a) } else { self[destination] = result }
+    }
+
+    func setMathResult(_ destination: Int, _ result: GesValue, _ a: Int, _ b: Int) {
+        if result.isNothing { setInvalidMath(destination, a, b) } else { self[destination] = result }
+    }
+
+    func setMathResult(_ destination: Int, _ result: GesValue, _ a: Int, _ b: Int, _ c: Int) {
+        if result.isNothing { setInvalidMath(destination, a, b, c) } else { self[destination] = result }
+    }
 }
 
 extension GesValue {
+    // Never inlined: the reason is rare, and the hot loop needs no code for its payload.
+    @inline(never)
+    mutating func setInvalidMath() { self = .invalidMath }
+
+    // The result of a calculation with present operands, for which NaN means that there is none. Inlined as setFloat is, which
+    // these replace in the hot loop.
+    @inline(__always)
+    mutating func setMathFloat(_ value: Double, unit: GesQuantityUnit = .none) {
+        if value.isNaN { setInvalidMath() } else { setNumber(value, unit: unit) }
+    }
+
+    @inline(__always)
+    mutating func setMathPercentage(_ value: Double) {
+        if value.isNaN { setInvalidMath() } else { setPercentage(value) }
+    }
+
+    mutating func setMathVector(x: Double, y: Double, z: Double, unit: GesQuantityUnit) {
+        setVector(x: x, y: y, z: z, unit: unit)
+        if isNothing { setInvalidMath() }
+    }
+
+    mutating func setMathPoint(x: Double, y: Double, z: Double, unit: GesQuantityUnit) {
+        setPoint(x: x, y: y, z: z, unit: unit)
+        if isNothing { setInvalidMath() }
+    }
+
     // The first failure of values, or plain Nothing.
     static func firstFailure(_ values: [GesValue]) -> GesValue { values.first(where: \.isFailure) ?? .nothing }
 }
@@ -57,6 +117,42 @@ extension GesVirtualMachine {
     // The first failure among the staged registers, or plain Nothing.
     func setNothingOfStage(_ destination: Int) {
         setValue(destination, GesValue.firstFailure((0..<stageLength).map(staged)))
+    }
+
+    // A cast without a result: `reads` says that it reads a Text, which then does not hold what the type needs.
+    func setInvalidCast(_ destination: Int, _ source: GesValue, reads: Bool = false) {
+        setValue(destination, source.isNothing ? GesValue.firstFailure([source]) : reads && source.kind == .text ? .invalidText : .invalidCast)
+    }
+
+    // Whether a cast to the kind reads a Text (specs/Language.md#reasons-of-ges).
+    static func readsText(_ type: GesBytecodeTypeKind) -> Bool {
+        switch type {
+        case .integer, .float, .percentage, .tag, .bytes, .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: true
+        default: false
+        }
+    }
+
+    // What a constructor of data without a result needs to know of its arguments: whether one is Nothing, and whether there is
+    // only one, a Text.
+    enum ConstructionArguments { case absent, text, present }
+
+    func constructionArguments(_ list: UInt16) -> ConstructionArguments {
+        let arguments = program.uint16IndexLists.lists[Int(list)]
+        for register in arguments where registers[frameStart + Int(register)].isNothing { return .absent }
+        return arguments.count == 1 && registers[frameStart + Int(arguments[0])].kind == .text ? .text : .present
+    }
+
+    // The reason of a constructor of data with present arguments and without a result.
+    func setInvalidConstruction(_ destination: Int, _ type: String, _ labels: UInt16, _ arguments: ConstructionArguments) {
+        if type == "nothing" { return }
+        // A date or time form with one labeled part is no cast.
+        let isText = arguments == .text && (["number", "percentage", "tag", "bytes"].contains(type) || GesDataConstruction.temporalKind(type) != nil && text(list(labels)[0]) == "_")
+        setValue(destination, isText ? .invalidText : .invalidCast)
+    }
+
+    // setNothingOfStage for a constructor: #invalidCast where every staged argument is present.
+    func setInvalidCastOfStage(_ destination: Int) {
+        if (0..<stageLength).contains(where: { staged($0).isNothing }) { setNothingOfStage(destination) } else { setValue(destination, .invalidCast) }
     }
 
     // Failure: makes a failure of a tag and details, or reads one (specs/Bytecode.md#failures).
@@ -182,10 +278,24 @@ extension GesVirtualMachine {
         }
     }
 
-    // CheckCustomType of a failure where a parameter or field takes one of several handle types: checks of one register that all
-    // jump behind a LoadNothing of it, which the failure passes.
-    func checkCustomTypeOfFailure(_ instruction: GesBytecodeInstruction) {
+    // CheckCustomType that does not hold, where a parameter or field takes one of several handle types: checks of one register
+    // that all jump behind a LoadNothing of it. A failure passes that LoadNothing, and a present value that no check takes gives
+    // #invalidCast there.
+    func checkCustomTypeWithoutMatch(_ instruction: GesBytecodeInstruction) {
         let code = program.code.instructions
+        let value = self.value(Int(instruction.word1))
+        if !value.isNothing {
+            guard ip + 1 < code.count, instruction.word1 != instruction.word0 else { return }
+            let last = code[ip]
+            let none = code[ip + 1]
+            if last.opcode == .jumpIfTrue, last.word1 == instruction.word0, Int(last.word2) == ip + 2, none.opcode == .loadNothing, none.word0 == instruction.word1 {
+                setInvalidCast(Int(instruction.word1), value)
+                ip = Int(last.word2)
+            }
+            return
+        }
+
+        guard value.isFailure else { return }
         var address = ip
         while address + 1 < code.count {
             let jump = code[address]
@@ -200,14 +310,51 @@ extension GesVirtualMachine {
         }
     }
 
+    // The value of a register as a verb writes it. The failure of a computed field of a Record is no written one: it is a plain
+    // Nothing in a state, as the constructor gives it again when the block ends (specs/Language.md#failures-in-a-transaction).
+    func writtenValue(_ register: Int) -> GesValue {
+        let value = self.value(register)
+        return value.holdsFailure ? withoutComputedFailures(value) : value
+    }
+
+    private func withoutComputedFailures(_ value: GesValue) -> GesValue {
+        guard value.holdsFailure else { return value }
+        switch value.kind {
+        case .list: return .list(value.listValue!.map(withoutComputedFailures))
+        case .map:
+            let map = value.asMap!
+            return .map(map.withValues(map.valueStorage.map(withoutComputedFailures)))
+        case .record:
+            let fields = value.asMap!
+            let constructor = linked!.recordsByName[value.customTypeName!]
+            var values = fields.valueStorage
+            for index in values.indices where values[index].holdsFailure {
+                let isPlain = constructor.map { isComputed($0, fields.keyStorage[index]) } ?? false
+                values[index] = isPlain ? values[index].withoutFailures : withoutComputedFailures(values[index])
+            }
+            return .record(typeName: value.customTypeName!, fields: fields.withValues(values))
+        default: return value
+        }
+    }
+
+    // Whether a field of a Record is computed: its constructor takes every other field by its name. A record with an unlabeled
+    // field is in no state.
+    private func isComputed(_ constructor: GesBindingSegment.Entry, _ field: String) -> Bool {
+        for argument in constructor.argumentNames {
+            let name = text(argument)
+            if name == "_" || GesText.scalarEqual(name, field) { return false }
+        }
+        return true
+    }
+
     // Whether a verb at a field, at one of its elements or at a whole entry would write a failure or names its place with one, which
     // rejects the block (specs/Language.md#failures-in-a-transaction). A failure its value held before the cast to the field's type
-    // counts too, since the cast may give a value without it.
+    // counts too, since the cast may give a value without it. Where that cast alone fails, the value has not the field's type,
+    // which the verb rejects itself.
     func rejectsFailure(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, isCast: Bool) -> Bool {
         let target = frameStart + Int(instruction.word2)
-        let written = frameStart + Int(instruction.a)
         let isElement = instruction.modifiers & Self.elementFlag != 0
-        if !registers[target].isFailure && !registers[written].holdsFailure && !(isElement && value(Int(instruction.b)).isFailure) && !(isCast && value(Int(instruction.d)).holdsFailure) { return false }
+        if !registers[target].isFailure && !registers[frameStart + Int(instruction.a)].holdsFailure && !(isElement && value(Int(instruction.b)).isFailure) && !(isCast && value(Int(instruction.d)).holdsFailure) { return false }
         if storage.rejectFailure(registers[target], nil, "") { return true }
         let entry = registers[target].handleValue
         var path = instruction.c == Self.wholeRecord ? "" : verbField(storage, instruction)
@@ -216,15 +363,41 @@ extension GesVirtualMachine {
             if storage.rejectFailure(index, entry, path) { return true }
             if let integer = index.integerValue { path += "[\(integer)]" }
         }
-        return isCast && storage.rejectFailure(value(Int(instruction.d)), entry, path) || storage.rejectFailure(registers[written], entry, path)
+        let written = writtenValue(Int(instruction.a))
+        return isCast ? Self.rejectsFailureOfCast(storage, writtenValue(Int(instruction.d)), written, entry, path) : storage.rejectFailure(written, entry, path)
+    }
+
+    // The same for a value and what a cast to the type of its place made of it.
+    private static func rejectsFailureOfCast(_ storage: GesStorage, _ before: GesValue, _ value: GesValue, _ entry: GesHandle?, _ path: String) -> Bool {
+        storage.rejectFailure(before, entry, path) || !value.isFailure && storage.rejectFailure(value, entry, path)
     }
 
     func rejectsFailureInVerb(_ storage: GesStorage, _ kind: GesTransactionVerbKind, _ instruction: GesBytecodeInstruction) -> Bool {
         let target = frameStart + Int(instruction.word2)
         if registers[target].isFailure { return storage.rejectFailure(registers[target], nil, "") }
-        guard kind == .append else { return false }
-        let written = appendedRegister(instruction)
-        return registers[written].holdsFailure && storage.rejectFailure(registers[written], registers[target].handleValue, verbField(storage, instruction))
+        guard kind == .append, registers[frameStart + Int(instruction.a)].holdsFailure || uncastRegister(storage, instruction) != nil else { return false }
+        return rejectsAppendedFailure(storage, instruction, registers[target].handleValue, verbField(storage, instruction))
+    }
+
+    private func rejectsAppendedFailure(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, _ entry: GesHandle?, _ path: String) -> Bool {
+        let value = writtenValue(Int(instruction.a))
+        guard let uncast = uncastRegister(storage, instruction) else { return storage.rejectFailure(value, entry, path) }
+        return Self.rejectsFailureOfCast(storage, writtenValue(uncast), value, entry, path)
+    }
+
+    // An append names no uncast value: it is the source of the Cast in front of it, which the compiler emits for an internal
+    // store. Nil without such a cast, and where neither its source nor its result holds a failure.
+    private func uncastRegister(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) -> Int? {
+        guard ip >= 2 else { return nil }
+        let cast = program.code.instructions[ip - 2]
+        switch cast.opcode {
+        case .cast, .castNumeric, .castUnit, .castCustom: break
+        default: return nil
+        }
+        guard cast.word0 == instruction.a, cast.word1 != instruction.a else { return nil }
+        if !registers[frameStart + Int(cast.word1)].holdsFailure && !registers[frameStart + Int(instruction.a)].holdsFailure { return nil }
+        let name = text(instruction.word1)
+        return storage.routed(name) == nil && storage.store(name).map { !$0.external } == true ? Int(cast.word1) : nil
     }
 
     func rejectsFailureAtPath(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, _ operand: GesValue) -> Bool {
@@ -232,10 +405,11 @@ extension GesVirtualMachine {
         if registers[target].isFailure { return storage.rejectFailure(registers[target], nil, "") }
         let template = linked!.changePath(instruction.c)
         let isCast = instruction.modifiers & Self.checkedCastFlag != 0
+        let isAppend = GesChangeVerb(pathVerb: instruction.d) == .append
         let indexes = (0...template.lastStep).count { template.step($0).index != 0 }
-        if indexes == 0 && !isCast { return operand.holdsFailure && storage.rejectFailure(operand, registers[target].handleValue, template.text ?? "") }
+        var isFailing = operand.holdsFailure || isAppend && uncastRegister(storage, instruction) != nil
+        if indexes == 0 && !isCast && !isAppend { return isFailing && storage.rejectFailure(operand, registers[target].handleValue, template.text ?? "") }
         let list = program.uint16IndexLists[Int(instruction.b)]
-        var isFailing = operand.holdsFailure
         for position in 0..<indexes where value(Int(list[position])).isFailure { isFailing = true }
         if isCast && value(Int(list.last!)).holdsFailure { isFailing = true }
         if !isFailing { return false }
@@ -251,26 +425,16 @@ extension GesVirtualMachine {
             if storage.rejectFailure(index, entry, path) { return true }
             if let integer = index.integerValue { path += "[\(integer)]" }
         }
-        return isCast && storage.rejectFailure(value(Int(list.last!)), entry, path) || storage.rejectFailure(operand, entry, path)
+        if isCast { return Self.rejectsFailureOfCast(storage, writtenValue(Int(list.last!)), operand, entry, path) }
+        return isAppend ? rejectsAppendedFailure(storage, instruction, entry, path) : storage.rejectFailure(operand, entry, path)
     }
 
     // The name of the field a verb's operand names, empty where its store is not known.
-    private func verbField(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) -> String {
+    func verbField(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) -> String {
         let name = text(instruction.word1)
         if let routed = storage.routed(name) { return Int(instruction.c) < routed.fieldNames.count ? routed.fieldNames[Int(instruction.c)] : "" }
         guard let store = storage.store(name) else { return "" }
         let field = store.operandField(Int(instruction.c))
         return field >= 0 ? store.fieldName(field) : ""
-    }
-
-    // The register of the value an append writes: what the value was before a cast to the element type, where that held a failure,
-    // since the cast of a failure to Boolean, Text, List, Map or Dice gives a value without it.
-    private func appendedRegister(_ instruction: GesBytecodeInstruction) -> Int {
-        let written = frameStart + Int(instruction.a)
-        if registers[written].holdsFailure || ip < 2 { return written }
-        let cast = program.code.instructions[ip - 2]
-        guard cast.opcode == .cast, cast.word0 == instruction.a, cast.word1 != instruction.a else { return written }
-        let source = frameStart + Int(cast.word1)
-        return registers[source].holdsFailure ? source : written
     }
 }

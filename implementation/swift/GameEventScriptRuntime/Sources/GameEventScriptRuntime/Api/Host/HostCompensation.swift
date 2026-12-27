@@ -81,7 +81,7 @@ extension GameEventScriptHost {
     }
 
     // Applies the inverse of an entry's operations when every one is an Int64 add or subtract of a whole field that applied
-    // exactly, without a clamp or a dropped write. Nil when they are not; false for a conflict, when the entry no longer
+    // exactly, without a clamp. Nil when they are not; false for a conflict, when the entry no longer
     // holds such values.
     // The change a participant still decides for the party's request, or for the first request of a keyed repeat; it applies
     // the request itself, so the owner cannot undo it. Nil when there is none.

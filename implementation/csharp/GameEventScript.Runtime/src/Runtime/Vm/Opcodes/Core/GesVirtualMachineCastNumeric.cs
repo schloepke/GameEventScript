@@ -10,6 +10,7 @@ internal partial class GesVirtualMachine
     private void ExecuteCastNumeric(ushort destinationRegister, in GesValue xValue)
     {
         var dst = CastNumericValue(in xValue, this);
-        SetResult(destinationRegister, in dst, in xValue);
+        if (!dst.IsNothing) SetValue(destinationRegister, in dst);
+        else SetInvalidCast(destinationRegister, in xValue, reads: true);
     }
 }

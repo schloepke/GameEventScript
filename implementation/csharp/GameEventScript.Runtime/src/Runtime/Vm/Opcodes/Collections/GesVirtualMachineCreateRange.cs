@@ -17,10 +17,11 @@ internal partial class GesVirtualMachine
         else if (from.IsNumeric && to.IsNumeric)
         {
             SetFloatRange(destinationRegister, from.AsNumeric, to.AsNumeric, 1.0d);
+            if (IsRegisterNothing(destinationRegister)) SetInvalidMath(destinationRegister);
         }
         else
         {
-            SetNothing(destinationRegister, in from, in to);
+            SetInvalidMath(destinationRegister, in from, in to);
         }
     }
 }

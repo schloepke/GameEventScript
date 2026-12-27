@@ -17,7 +17,7 @@ internal partial class GesVirtualMachine
         if (typeName.Length > 0 && typeName[0] == '@')
         {
             var text = new HandleTypeText(typeName);
-            if (!IsHandleType(in xValue, typeName)) SetNothing(destinationRegister, in xValue);
+            if (!IsHandleType(in xValue, typeName)) SetInvalidCast(destinationRegister, in xValue);
             else if (text.Projected) CastHandleView(destinationRegister, in xValue, (GesHandle)xValue.ObjectValue!, in text);
             else SetValue(destinationRegister, in xValue);
             return;
@@ -25,7 +25,10 @@ internal partial class GesVirtualMachine
 
         if (xValue.ObjectValue is GesHandle handle)
         {
-            if (!TryCastHandleState(destinationRegister, handle, typeName)) SetNothing(destinationRegister, in xValue);
+            // An object this host cannot resolve is absent, as a missing entry is.
+            if (TryCastHandleState(destinationRegister, handle, typeName)) return;
+            if (HandleBinding(handle) is null) SetNothing(destinationRegister);
+            else SetInvalidCast(destinationRegister, in xValue);
             return;
         }
 
@@ -37,7 +40,7 @@ internal partial class GesVirtualMachine
                 return;
             }
 
-            SetNothing(destinationRegister, in xValue);
+            SetInvalidCast(destinationRegister, in xValue);
             return;
         }
 
@@ -70,10 +73,10 @@ internal partial class GesVirtualMachine
                 return;
             }
 
-            SetNothing(destinationRegister, in xValue);
+            SetInvalidCast(destinationRegister, in xValue);
             return;
         }
 
-        SetNothing(destinationRegister, in xValue);
+        SetInvalidCast(destinationRegister, in xValue);
     }
 }

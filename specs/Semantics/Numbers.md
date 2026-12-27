@@ -61,7 +61,8 @@ binary64 before an exact in-range integer operation.
 ## Binary64 special values
 
 - A scalar NaN is the internal marker for invalid mathematics or numeric
-  conversion and canonicalizes to `nothing` at the value boundary. It is never
+  conversion and canonicalizes to `nothing` at the value boundary, for an operation of a
+  script with a [reason](../Language.md#reasons-of-ges) (*Since: Unreleased*). It is never
   an observable scalar number. A conversion implementation may instead report
   an invalid result directly; this has the same script-visible outcome.
 - Positive and negative infinity are observable binary64 values. Operators use
@@ -182,7 +183,8 @@ requires at least one digit. Examples of invalid input are `12,34`, `100,2`,
 `1__000`, `1_.25`, `1,_000`, `1,000.2_5`, `.5`, `1.`, `1e`, `1e+`, `1000-`,
 `10 m`, and `10ft`.
 
-Invalid input is a failed numeric conversion. An internal NaN or invalid-result
+Invalid input is a failed numeric conversion, for a cast of a script the failure
+`#invalidText` ([Reasons of GES](../Language.md#reasons-of-ges)). An internal NaN or invalid-result
 marker is normalized to script-visible `nothing`, just as invalid mathematics
 is. Explicit `NaN` text has the same result. There is no observable scalar NaN
 and no script exception for a failed text cast.
@@ -393,7 +395,7 @@ The contract does not prescribe a parser or formatter implementation.
 
 - `/` converts scalar operands to binary64 and performs IEEE binary64 division.
   `1 / 0` is `+Infinity`, `-1 / 0` is `-Infinity`, and `0 / 0` becomes `nothing`
-  through NaN canonicalization.
+  through NaN canonicalization, with the reason `#invalidMath`.
 - `div` is floor division: `floor(a / b)`. Integer operands use exact integer
   quotient/remainder arithmetic so values above `2^53` do not lose precision.
   The exceptional integer case `Int64.MinValue div -1` produces binary64 `2^63`.
@@ -401,7 +403,7 @@ The contract does not prescribe a parser or formatter implementation.
   operand: `-7 rem 3 = -1`, `7 rem -3 = 1`.
 - `mod` is the floor-modulo companion of `div`. A non-zero result has the sign
   of the right operand: `-7 mod 3 = 2`, `7 mod -3 = -2`.
-- `mod` or `rem` by zero is invalid mathematics and becomes `nothing`.
+- `mod` or `rem` by zero is invalid mathematics and becomes `nothing` with the reason `#invalidMath`.
 - `Int64.MinValue mod -1` and `Int64.MinValue rem -1` are exactly integer zero;
   they do not overflow. Integer `div` by zero uses the same infinity or
   `nothing` outcomes as `/` by zero.

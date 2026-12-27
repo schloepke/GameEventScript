@@ -794,12 +794,12 @@ on Start {
     ['f³', f³, #f],
     ['2 * (3 + f) - g', 2 * (3 + f) - g, #f],
     ['g - 2 * (3 + f)', g - 2 * (3 + f), #g],
-    ['0 / 0', 0 / 0, #none],
-    ['1m + 2s', 1m + 2s, #none],
+    ['0 / 0', 0 / 0, #invalidMath],
+    ['1m + 2s', 1m + 2s, #invalidMath],
     ['f + "x"', f + "x", #f],
     ['3m * f', 3m * f, #f],
     ['f / 0', f / 0, #f],
-    ['0 mod 0 + f', 0 mod 0 + f, #f]
+    ['0 mod 0 + f', 0 mod 0 + f, #invalidMath]
   ]
   emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
 }
@@ -1181,7 +1181,7 @@ on Start {
     [':Point(1, f, 3)', :Point(1, f, 3), #f],
     [':Dice(f)', :Dice(f), #value],
     [':Series("fibonacci", f)', :Series("fibonacci", f), #f],
-    ['"x" as :Number', "x" as :Number, #none],
+    ['"x" as :Number', "x" as :Number, #invalidText],
     ['n as :Number', n as :Number, #none]
   ]
   emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
@@ -1376,7 +1376,7 @@ on Start {
     ['max of 3 and f', max of 3 and f, #f],
     ['min of f and g', min of f and g, #f],
     ['max of n and f', max of n and f, #f],
-    ['sqrt (0 - 1)', sqrt (0 - 1), #none]
+    ['sqrt (0 - 1)', sqrt (0 - 1), #invalidMath]
   ]
   emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
 }
@@ -1900,7 +1900,7 @@ on Start {
     ['parse f default 3', parse f default 3, #value],
     ['parse ":Failure(#g)"', parse ":Failure(#g)", #g],
     ['parse "nothing"', parse "nothing", #none],
-    ['parse strict "%%"', parse strict "%%", #none]
+    ['parse strict "%%"', parse strict "%%", #invalidText]
   ]
   emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
 }
@@ -1920,5 +1920,1018 @@ steps:
   run:
     local:
       - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "15"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: arithmetic
+
+Present operands without a result give `#invalidMath`: units that do not fit, a value that is no number, `mod` and `rem` by zero and a result that is no number.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-arithmetic
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-arithmetic.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let zero be 0
+  let one be 1
+  let three be 3m
+  let two be 2s
+  let text be "x"
+  let list be [1, 2]
+  let map be [a: 1]
+  let vector be :Vector(1, 2, 3)
+  let point be :Point(1, 2, 3)
+  let infinite be 1 / 0
+  let date be :Date('2026-01-31')
+  let rows be [
+    ['zero / zero', zero / zero, #invalidMath],
+    ['three + two', three + two, #invalidMath],
+    ['three - two', three - two, #invalidMath],
+    ['three / (5dB)', three / (5dB), #invalidMath],
+    ['three * two', three * two, #invalidMath],
+    ['three mod two', three mod two, #invalidMath],
+    ['three rem two', three rem two, #invalidMath],
+    ['three div two', three div two, #invalidMath],
+    ['three + one', three + one, #invalidMath],
+    ['one mod zero', one mod zero, #invalidMath],
+    ['one rem zero', one rem zero, #invalidMath],
+    ['three ^ three', three ^ three, #invalidMath],
+    ['2 ^ three', 2 ^ three, #invalidMath],
+    ['three ^ 2.5', three ^ 2.5, #invalidMath],
+    ['(0 - 8) ^ 0.5', (0 - 8) ^ 0.5, #invalidMath],
+    ['infinite - infinite', infinite - infinite, #invalidMath],
+    ['infinite * zero', infinite * zero, #invalidMath],
+    ['infinite / infinite', infinite / infinite, #invalidMath],
+    ['infinite mod 2', infinite mod 2, #invalidMath],
+    ['infinite rem 2', infinite rem 2, #invalidMath],
+    ['50% + one', 50% + one, #invalidMath],
+    ['50% - one', 50% - one, #invalidMath],
+    ['one + map', one + map, #invalidMath],
+    ['one - text', one - text, #invalidMath],
+    ['text * 2', text * 2, #invalidMath],
+    ['2 * text', 2 * text, #invalidMath],
+    ['text / 2', text / 2, #invalidMath],
+    ['text div 2', text div 2, #invalidMath],
+    ['text mod 2', text mod 2, #invalidMath],
+    ['text rem 2', text rem 2, #invalidMath],
+    ['text ^ 2', text ^ 2, #invalidMath],
+    ['-text', -text, #invalidMath],
+    ['-list', -list, #invalidMath],
+    ['-map', -map, #invalidMath],
+    ['-point', -point, #invalidMath],
+    ['text²', text², #invalidMath],
+    ['list³', list³, #invalidMath],
+    ['map + 1', map + 1, #invalidMath],
+    ['1 + map', 1 + map, #invalidMath],
+    ['list * 2', list * 2, #invalidMath],
+    ['list - map', list - map, #invalidMath],
+    ['one / text', one / text, #invalidMath],
+    ['#a * 2', #a * 2, #invalidMath],
+    ['#a - 1', #a - 1, #invalidMath],
+    ['map / 2', map / 2, #invalidMath],
+    ['vector + one', vector + one, #invalidMath],
+    ['one - vector', one - vector, #invalidMath],
+    ['vector + point', vector + point, #invalidMath],
+    ['vector * vector', vector * vector, #invalidMath],
+    ['vector / vector', vector / vector, #invalidMath],
+    ['vector / zero', vector / zero, #invalidMath],
+    ['vector div 2', vector div 2, #invalidMath],
+    ['vector mod 2', vector mod 2, #invalidMath],
+    ['point * 2', point * 2, #invalidMath],
+    ['2 * point', 2 * point, #invalidMath],
+    ['point / 2', point / 2, #invalidMath],
+    ['point + point', point + point, #invalidMath],
+    ['vector + :Vector(1m, 2m)', vector + :Vector(1m, 2m), #invalidMath],
+    ['date + date', date + date, #invalidMath],
+    ['date + 1', date + 1, #invalidMath],
+    ['date * 2', date * 2, #invalidMath],
+    ['date / 2', date / 2, #invalidMath],
+    ['-date', -date, #invalidMath],
+    ['date - :Time(`10:00:00`)', date - :Time('10:00:00'), #invalidMath],
+    [':Type(:Number) * 2', :Type(:Number) * 2, #invalidMath],
+    ['(5dB) + 10%', (5dB) + 10%, #invalidMath],
+    ['(5dB) * 50%', (5dB) * 50%, #invalidMath],
+    [':Bytes[1] + 1', :Bytes[1] + 1, #invalidMath],
+    [':Bytes[1] - :Bytes[1]', :Bytes[1] - :Bytes[1], #invalidMath],
+    ['(from 1 to 3) * 2', (from 1 to 3) * 2, #invalidMath],
+    ['one / zero', one / zero, #value],
+    ['zero ^ zero', zero ^ zero, #value],
+    ['text + 1', text + 1, #value],
+    ['list + 1', list + 1, #value],
+    ['list - 1', list - 1, #value],
+    ['three / two', three / two, #value],
+    ['three + 10%', three + 10%, #value],
+    ['one mod 2', one mod 2, #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "78"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: intrinsics
+
+An intrinsic outside its domain or over a value it does not take gives `#invalidMath`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-intrinsics
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-intrinsics.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let zero be 0
+  let one be 1
+  let three be 3m
+  let two be 2s
+  let text be "x"
+  let list be [1, 2]
+  let map be [a: 1]
+  let vector be :Vector(1, 2, 3)
+  let point be :Point(1, 2, 3)
+  let infinite be 1 / 0
+  let date be :Date('2026-01-31')
+  let rows be [
+    ['sqrt (zero - 1)', sqrt (zero - 1), #invalidMath],
+    ['ln (zero - 1)', ln (zero - 1), #invalidMath],
+    ['ln three', ln three, #invalidMath],
+    ['exp three', exp three, #invalidMath],
+    ['sqrt text', sqrt text, #invalidMath],
+    ['ln text', ln text, #invalidMath],
+    ['exp text', exp text, #invalidMath],
+    ['cbrt text', cbrt text, #invalidMath],
+    ['abs text', abs text, #invalidMath],
+    ['abs point', abs point, #invalidMath],
+    ['floor text', floor text, #invalidMath],
+    ['ceil map', ceil map, #invalidMath],
+    ['truncate list', truncate list, #invalidMath],
+    ['round half even text', round half even text, #invalidMath],
+    ['round half up text', round half up text, #invalidMath],
+    ['round half down text', round half down text, #invalidMath],
+    ['rad three', rad three, #invalidMath],
+    ['rad text', rad text, #invalidMath],
+    ['deg text', deg text, #invalidMath],
+    ['deg 90°', deg 90°, #invalidMath],
+    ['deg infinite', deg infinite, #invalidMath],
+    ['sin three', sin three, #invalidMath],
+    ['sin text', sin text, #invalidMath],
+    ['sin infinite', sin infinite, #invalidMath],
+    ['cos text', cos text, #invalidMath],
+    ['tan three', tan three, #invalidMath],
+    ['asin 2', asin 2, #invalidMath],
+    ['asin text', asin text, #invalidMath],
+    ['acos (0 - 2)', acos (0 - 2), #invalidMath],
+    ['acos three', acos three, #invalidMath],
+    ['atan three', atan three, #invalidMath],
+    ['atan text', atan text, #invalidMath],
+    ['wrap degree three', wrap degree three, #invalidMath],
+    ['wrap degree text', wrap degree text, #invalidMath],
+    ['wrap degree infinite', wrap degree infinite, #invalidMath],
+    ['chance text', chance text, #invalidMath],
+    ['chance three', chance three, #invalidMath],
+    ['chance infinite', chance infinite, #invalidMath],
+    ['atan2(three, two)', atan2(three, two), #invalidMath],
+    ['atan2(text, 1)', atan2(text, 1), #invalidMath],
+    ['hypot(three, two)', hypot(three, two), #invalidMath],
+    ['hypot(text, 1)', hypot(text, 1), #invalidMath],
+    ['hypot(1, 2, three)', hypot(1, 2, three), #invalidMath],
+    ['distance(three, two)', distance(three, two), #invalidMath],
+    ['distance(text, 1)', distance(text, 1), #invalidMath],
+    ['distance(1, 2, three, 4)', distance(1, 2, three, 4), #invalidMath],
+    ['distance(vector, one)', distance(vector, one), #invalidMath],
+    ['distance(1, 2, 3, 4, 5, text)', distance(1, 2, 3, 4, 5, text), #invalidMath],
+    ['distance squared(three, two)', distance squared(three, two), #invalidMath],
+    ['distance squared(1, 2, text, 4)', distance squared(1, 2, text, 4), #invalidMath],
+    ['length squared(text)', length squared(text), #invalidMath],
+    ['length squared(1, text)', length squared(1, text), #invalidMath],
+    ['normalize(:Vector(0, 0, 0))', normalize(:Vector(0, 0, 0)), #invalidMath],
+    ['normalize(0, 0)', normalize(0, 0), #invalidMath],
+    ['normalize(0, 0, 0)', normalize(0, 0, 0), #invalidMath],
+    ['normalize(text)', normalize(text), #invalidMath],
+    ['dot(vector, one)', dot(vector, one), #invalidMath],
+    ['dot(1, 2, 3, text)', dot(1, 2, 3, text), #invalidMath],
+    ['cross(vector, text)', cross(vector, text), #invalidMath],
+    ['cross(1, 2, 3, text)', cross(1, 2, 3, text), #invalidMath],
+    ['angle between(vector, :Vector(0, 0, 0))', angle between(vector, :Vector(0, 0, 0)), #invalidMath],
+    ['angle between(0, 0, 1, 1)', angle between(0, 0, 1, 1), #invalidMath],
+    ['angle between(vector, one)', angle between(vector, one), #invalidMath],
+    ['clamp text between 1 and 3', clamp text between 1 and 3, #invalidMath],
+    ['clamp 2 between three and 5', clamp 2 between three and 5, #invalidMath],
+    ['clamp date between 1 and 3', clamp date between 1 and 3, #invalidMath],
+    ['clamp 2 between 1 and text', clamp 2 between 1 and text, #invalidMath],
+    ['min of three and two', min of three and two, #invalidMath],
+    ['max of date and 1', max of date and 1, #invalidMath],
+    ['max of three and 1', max of three and 1, #invalidMath],
+    ['round half even infinite', round half even infinite, #value],
+    ['ln zero', ln zero, #value],
+    ['sqrt zero', sqrt zero, #value],
+    ['atan infinite', atan infinite, #value],
+    ['atan2(0, 0)', atan2(0, 0), #value],
+    ['clamp 5 between 1 and 3', clamp 5 between 1 and 3, #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "76"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: sums and ranges
+
+A sum of numbers without a result and a Range of present operands that are no finite numbers give `#invalidMath`; a value of a sum that is no number stays a plain `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-ranges-and-sums
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-ranges-and-sums.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function fails(_ tag) be fail tag
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let n be nothing
+  let zero be 0
+  let three be 3m
+  let two be 2s
+  let text be "x"
+  let list be [1, 2]
+  let map be [a: 1]
+  let infinite be 1 / 0
+  let rows be [
+    ['[three, two][:sum]', [three, two][:sum], #invalidMath],
+    ['[three, two][:average]', [three, two][:average], #invalidMath],
+    ['[50%, 1][:sum]', [50%, 1][:sum], #invalidMath],
+    ['[infinite, -infinite][:sum]', [infinite, -infinite][:sum], #invalidMath],
+    ['[infinite, -infinite][:average]', [infinite, -infinite][:average], #invalidMath],
+    ['list[:select i => i / 0 - i / 0][:sum]', list[:select i => i / 0 - i / 0][:sum], #invalidMath],
+    ['[1, zero / zero, text as :Number][:sum]', [1, zero / zero, text as :Number][:sum], #invalidMath],
+    ['[f, zero / zero][:sum]', [f, zero / zero][:sum], #f],
+    ['[zero / zero, f][:sum]', [zero / zero, f][:sum], #invalidMath],
+    ['[1, "x"][:sum]', [1, "x"][:sum], #none],
+    ['[1, "x"][:average]', [1, "x"][:average], #none],
+    ['[1, n][:sum]', [1, n][:sum], #none],
+    ['[][:average]', [][:average], #none],
+    ['from text to 3', from text to 3, #invalidMath],
+    ['from 1 to map', from 1 to map, #invalidMath],
+    ['from 1 to 5 step text', from 1 to 5 step text, #invalidMath],
+    ['from 1 to infinite', from 1 to infinite, #invalidMath],
+    ['(from text to 3)[:sum]', (from text to 3)[:sum], #invalidMath],
+    ['(from 1 to map)[:count]', (from 1 to map)[:count], #value],
+    ['from f to 3', from f to 3, #f],
+    ['from 1 to n', from 1 to n, #none],
+    ['from n to text', from n to text, #none],
+    ['from 1 to 3 step f', from 1 to 3 step f, #f],
+    ['(from text to 3)[:select i => i]', (from text to 3)[:select i => i], #invalidMath]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "24"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: casts
+
+A cast reads a Text or gives `#invalidText`; any other present value without a form in the type gives `#invalidCast`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-casts
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-casts.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Item as { x: :Number }
+record :Numbers as { list: :List(:Number) }
+function fails(_ tag) be fail tag
+function typed(_ x as :Number) be x
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let n be nothing
+  let zero be 0
+  let one be 1
+  let three be 3m
+  let text be "x"
+  let list be [1, 2]
+  let map be [a: 1]
+  let vector be :Vector(1, 2, 3)
+  let date be :Date('2026-01-31')
+  let rows be [
+    ['text as :Number', text as :Number, #invalidText],
+    ['text as :Percentage', text as :Percentage, #invalidText],
+    ['"1,2" as :Number', "1,2" as :Number, #invalidText],
+    ['"" as :Number', "" as :Number, #invalidText],
+    ['"NaN" as :Number', "NaN" as :Number, #invalidText],
+    ['"A b" as :Tag', "A b" as :Tag, #invalidText],
+    ['"" as :Tag', "" as :Tag, #invalidText],
+    ['"zz" as :Bytes', "zz" as :Bytes, #invalidText],
+    ['text as :Instant', text as :Instant, #invalidText],
+    ['text as :DateTime', text as :DateTime, #invalidText],
+    ['("2026-02-3" + one) as :Date', ("2026-02-3" + one) as :Date, #invalidText],
+    ['("25:0" + zero) as :Time', ("25:0" + zero) as :Time, #invalidText],
+    ['text as :YearWeek', text as :YearWeek, #invalidText],
+    ['text as :YearMonth', text as :YearMonth, #invalidText],
+    ['text as :Duration', text as :Duration, #invalidText],
+    ['typed(text)', typed(text), #invalidText],
+    [':Item(x: text).x', :Item(x: text).x, #invalidText],
+    ['list as :Number', list as :Number, #invalidCast],
+    ['map as :Number', map as :Number, #invalidCast],
+    ['vector as :Number', vector as :Number, #invalidCast],
+    ['date as :Number', date as :Number, #invalidCast],
+    ['#a as :Number', #a as :Number, #invalidCast],
+    [':Type(:Number) as :Number', :Type(:Number) as :Number, #invalidCast],
+    ['list as :Percentage', list as :Percentage, #invalidCast],
+    ['map as :Tag', map as :Tag, #invalidCast],
+    ['one as :Tag', one as :Tag, #invalidCast],
+    ['one as :Bytes', one as :Bytes, #invalidCast],
+    ['map as :Bytes', map as :Bytes, #invalidCast],
+    ['[1, 300] as :Bytes', [1, 300] as :Bytes, #invalidCast],
+    ['one as :Date', one as :Date, #invalidCast],
+    ['map as :Duration', map as :Duration, #invalidCast],
+    ['three as :Quantity(s)', three as :Quantity(s), #invalidCast],
+    ['text as :Quantity(m)', text as :Quantity(m), #invalidCast],
+    ['"3m" as :Quantity(s)', "3m" as :Quantity(s), #invalidCast],
+    ['list as :Quantity(m)', list as :Quantity(m), #invalidCast],
+    ['text as :Vector', text as :Vector, #invalidCast],
+    ['date as :Vector', date as :Vector, #invalidCast],
+    ['text as :Point', text as :Point, #invalidCast],
+    ['one as :Range', one as :Range, #invalidCast],
+    ['text as :Range', text as :Range, #invalidCast],
+    ['text as :Series', text as :Series, #invalidCast],
+    ['one as :Series', one as :Series, #invalidCast],
+    ['one as :Message', one as :Message, #invalidCast],
+    ['text as :Message', text as :Message, #invalidCast],
+    ['text as :Handler', text as :Handler, #invalidCast],
+    ['one as :Handler', one as :Handler, #invalidCast],
+    ['text as :HandlerSet', text as :HandlerSet, #invalidCast],
+    ['list as :HandlerSet', list as :HandlerSet, #invalidCast],
+    ['one as :Type', one as :Type, #invalidCast],
+    ['[0] as :Dice', [0] as :Dice, #invalidCast],
+    ['["a"] as :Dice', ["a"] as :Dice, #invalidCast],
+    ['one as :Item', one as :Item, #invalidCast],
+    ['text as :Item', text as :Item, #invalidCast],
+    ['list as :Item', list as :Item, #invalidCast],
+    ['typed(list)', typed(list), #invalidCast],
+    [':Item(x: list).x', :Item(x: list).x, #invalidCast],
+    ['n as :Number', n as :Number, #none],
+    ['n as :Item', n as :Item, #none],
+    ['one as :Nothing', one as :Nothing, #none],
+    ['text as :Nothing', text as :Nothing, #none],
+    ['f as :Nothing', f as :Nothing, #f],
+    ['one as :Text', one as :Text, #value],
+    ['one as :Boolean', one as :Boolean, #value],
+    ['one as :List', one as :List, #value],
+    ['one as :Map', one as :Map, #value],
+    ['one as :Dice', one as :Dice, #value],
+    ['map as :Item', map as :Item, #value],
+    ['"3" as :Number', "3" as :Number, #value],
+    ['"50%" as :Percentage', "50%" as :Percentage, #value],
+    [':Numbers(list: ["x"]).list', :Numbers(list: ["x"]).list, #invalidText],
+    [':Numbers(list: [map]).list', :Numbers(list: [map]).list, #invalidCast],
+    [':Numbers(list: [n]).list', :Numbers(list: [n]).list, #none],
+    [':Numbers(list: [f]).list', :Numbers(list: [f]).list, #f],
+    ['[text as :Number][1]', [text as :Number][1], #invalidText]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "74"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: constructors
+
+A constructor with one argument is a cast. One with several gives `#invalidCast`, unless an argument is `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-constructors
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-constructors.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function fails(_ tag) be fail tag
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let n be nothing
+  let one be 1
+  let three be 3m
+  let text be "x"
+  let list be [1, 2]
+  let map be [a: 1]
+  let vector be :Vector(1, 2, 3)
+  let rows be [
+    [':Number(text)', :Number(text), #invalidText],
+    [':Percentage(text)', :Percentage(text), #invalidText],
+    [':Tag("A b")', :Tag("A b"), #invalidText],
+    [':Bytes("zz")', :Bytes("zz"), #invalidText],
+    [':Date(text)', :Date(text), #invalidText],
+    [':Duration(text)', :Duration(text), #invalidText],
+    [':Instant(text)', :Instant(text), #invalidText],
+    [':Number(list)', :Number(list), #invalidCast],
+    [':Tag(one)', :Tag(one), #invalidCast],
+    [':Bytes(one)', :Bytes(one), #invalidCast],
+    [':Date(one)', :Date(one), #invalidCast],
+    [':Number(3, "nope")', :Number(3, "nope"), #invalidCast],
+    [':Number(three, "s")', :Number(three, "s"), #invalidCast],
+    [':Number(text, "m")', :Number(text, "m"), #invalidCast],
+    [':Range(1, text)', :Range(1, text), #invalidCast],
+    [':Range(1m, 3)', :Range(1m, 3), #invalidCast],
+    [':Record("no name", map)', :Record("no name", map), #invalidCast],
+    [':Record("Item", 1)', :Record("Item", 1), #invalidCast],
+    [':Series("primes")', :Series("primes"), #invalidCast],
+    [':Series("fibonacci", -1)', :Series("fibonacci", -1), #invalidCast],
+    [':Date(2026, 2, 30 + one)', :Date(2026, 2, 30 + one), #invalidCast],
+    [':Date(2026, text, 1)', :Date(2026, text, 1), #invalidCast],
+    [':Time(24 + one, 0)', :Time(24 + one, 0), #invalidCast],
+    [':Duration(days: text)', :Duration(days: text), #invalidCast],
+    [':HandlerSet(one)', :HandlerSet(one), #invalidCast],
+    [':Vector(text)', :Vector(text), #invalidCast],
+    [':Vector(1, text)', :Vector(1, text), #invalidCast],
+    [':Vector(1m, 2s)', :Vector(1m, 2s), #invalidCast],
+    [':Vector(x: vector, y: 3)', :Vector(x: vector, y: 3), #invalidCast],
+    [':Point(1, text, 3)', :Point(1, text, 3), #invalidCast],
+    [':Point(vector, 1, 2)', :Point(vector, 1, 2), #invalidCast],
+    [':Number(n)', :Number(n), #none],
+    [':Number(3, n)', :Number(3, n), #none],
+    [':Range(1, n)', :Range(1, n), #none],
+    [':Vector(1, n)', :Vector(1, n), #none],
+    [':Date(2026, n, 1)', :Date(2026, n, 1), #none],
+    [':Nothing(1)', :Nothing(1), #none],
+    [':Number(f, "nope")', :Number(f, "nope"), #f],
+    [':Number("x", f)', :Number("x", f), #f],
+    [':Vector(text, f)', :Vector(text, f), #f],
+    [':Date(n, text, f)', :Date(n, text, f), #f],
+    [':Failure(1)', :Failure(1), #invalidFailure],
+    [':Number("3", "m")', :Number("3", "m"), #value],
+    [':Text(one)', :Text(one), #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "44"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: parse strict
+
+`parse strict` of a Text it does not recognize gives `#invalidText`. A form that is recognized and constructs `nothing` gives a plain one, as does an operand that is no Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-parse
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-parse.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Item as { x: :Number }
+function fails(_ tag) be fail tag
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let n be nothing
+  let one be 1
+  let text be "x"
+  let rows be [
+    ['parse strict "%%"', parse strict "%%", #invalidText],
+    ['parse strict text', parse strict text, #invalidText],
+    ['parse strict ""', parse strict "", #invalidText],
+    ['parse strict "[1, "', parse strict "[1, ", #invalidText],
+    ['parse strict "3 KB"', parse strict "3 KB", #invalidText],
+    ['parse strict ":Nope(1)"', parse strict ":Nope(1)", #invalidText],
+    ['parse strict "nothing"', parse strict "nothing", #none],
+    ['parse strict n', parse strict n, #none],
+    ['parse strict 5', parse strict 5, #none],
+    ['parse 5', parse 5, #none],
+    ['parse n', parse n, #none],
+    ['parse "nothing"', parse "nothing", #none],
+    ['parse strict ":Date(2026, 2, 31)"', parse strict ":Date(2026, 2, 31)", #none],
+    ['parse ":Date(2026, 2, 31)"', parse ":Date(2026, 2, 31)", #none],
+    ['parse strict "NaN"', parse strict "NaN", #none],
+    ['"a,b"[:split on ""]', "a,b"[:split on ""], #none],
+    ['one[:split on ","]', one[:split on ","], #none],
+    ['parse text', parse text, #value],
+    ['parse strict "3m"', parse strict "3m", #value],
+    ['parse strict text default 3', parse strict text default 3, #value],
+    ['parse strict f', parse strict f, #f],
+    ['parse strict ":Failure(#g)"', parse strict ":Failure(#g)", #g],
+    ['parse strict ":Item(x: %%)"', parse strict ":Item(x: %%)", #invalidText]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "23"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: absence has none
+
+A missing key, field or element, a selector over a value it does not take, and a comparison, order or truth that present values do not have stay a plain `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-absent
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-absent.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Item as { x: :Number }
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let n be nothing
+  let one be 1
+  let three be 3m
+  let two be 2s
+  let text be "x"
+  let list be [1, 2]
+  let map be [a: 1]
+  let date be :Date('2026-01-31')
+  let rows be [
+    ['map.b', map.b, #none],
+    ['map["b"]', map["b"], #none],
+    ['list[3]', list[3], #none],
+    ['list[0]', list[0], #none],
+    ['one.a', one.a, #none],
+    ['text.a', text.a, #none],
+    ['list.a', list.a, #none],
+    ['one[1]', one[1], #none],
+    ['date.a', date.a, #none],
+    [':Item(x: n).x', :Item(x: n).x, #none],
+    ['date < :Duration(days: 1)', date < :Duration(days: 1), #none],
+    ['date < one', date < one, #none],
+    ['date >= :Time(1, 0)', date >= :Time(1, 0), #none],
+    ['not list', not list, #none],
+    ['not map', not map, #none],
+    ['list and true', list and true, #none],
+    ['false or map', false or map, #none],
+    ['map xor true', map xor true, #none],
+    ['list -> false', list -> false, #none],
+    ['one[:first]', one[:first], #none],
+    ['one[:sum]', one[:sum], #none],
+    ['one[:sort ascending]', one[:sort ascending], #none],
+    ['[three, two][:sort descending]', [three, two][:sort descending], #none],
+    ['[][:first]', [][:first], #none],
+    ['[][:last]', [][:last], #none],
+    ['[1, 2][:single]', [1, 2][:single], #none],
+    ['[][:max i => i]', [][:max i => i], #none],
+    ['one | list', one | list, #none],
+    ['list & map', list & map, #none],
+    ['one zip list', one zip list, #none],
+    ['map[:reverse]', map[:reverse], #none],
+    ['one[:keys]', one[:keys], #none],
+    ['one[:term 2]', one[:term 2], #none],
+    ['list[:term 2]', list[:term 2], #none],
+    ['[][:reduce acc, i => acc + i]', [][:reduce acc, i => acc + i], #none],
+    ['n + 1', n + 1, #none],
+    ['map.b + 1', map.b + 1, #none],
+    ['(map.b as :Number) * 2', (map.b as :Number) * 2, #none],
+    ['n is 5', n is 5, #none]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "39"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: a nothing operand wins
+
+A `nothing` or a failure among the operands is handed on, first from the left, and a reason of GES never replaces it. The reason itself passes on like every other.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-handed-on
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-handed-on.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Item as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let zero be 0
+  let three be 3m
+  let text be "x"
+  let list be [1, 2]
+  let rows be [
+    ['f + text', f + text, #f],
+    ['text + 1 - f', text + 1 - f, #f],
+    ['zero / zero + f', zero / zero + f, #invalidMath],
+    ['f + zero / zero', f + zero / zero, #f],
+    ['text * f', text * f, #f],
+    ['n * text', n * text, #none],
+    ['text * n', text * n, #none],
+    ['three + n', three + n, #none],
+    ['zero mod n', zero mod n, #none],
+    ['n / zero', n / zero, #none],
+    ['f mod zero', f mod zero, #f],
+    ['sqrt f', sqrt f, #f],
+    ['atan2(text, f)', atan2(text, f), #f],
+    ['atan2(text, n)', atan2(text, n), #none],
+    ['distance(1, text, n, f)', distance(1, text, n, f), #f],
+    ['clamp text between f and g', clamp text between f and g, #f],
+    ['clamp text between n and 1', clamp text between n and 1, #none],
+    ['min of text and f', min of text and f, #f],
+    ['1 + 2 * (zero / zero)', 1 + 2 * (zero / zero), #invalidMath],
+    ['(text as :Number) + (zero / zero)', (text as :Number) + (zero / zero), #invalidText],
+    ['(zero / zero) + (text as :Number)', (zero / zero) + (text as :Number), #invalidMath],
+    ['(list as :Number) < 5', (list as :Number) < 5, #invalidCast],
+    ['(zero / zero) = 1', (zero / zero) = 1, #invalidMath],
+    ['not (zero / zero)', not (zero / zero), #invalidMath],
+    ['(zero / zero) and true', (zero / zero) and true, #invalidMath],
+    ['(zero / zero) and false', (zero / zero) and false, #value],
+    ['zero / zero default 4', zero / zero default 4, #value],
+    ['(zero / zero) as :Text', (zero / zero) as :Text, #value],
+    ['(zero / zero) as :Tag', (zero / zero) as :Tag, #invalidMath],
+    ['-(text as :Number)', -(text as :Number), #invalidText],
+    ['(zero / zero).a', (zero / zero).a, #invalidMath],
+    ['list[zero / zero]', list[zero / zero], #invalidMath],
+    ['same(zero / zero)', same(zero / zero), #invalidMath],
+    ['typed(zero / zero)', typed(zero / zero), #invalidMath],
+    ['fails(zero / zero)', fails(zero / zero), #invalidMath],
+    [':Item(x: zero / zero).x', :Item(x: zero / zero).x, #invalidMath],
+    ['failure details of (zero / zero)', failure details of (zero / zero), #none],
+    ['failure of (zero / zero)', failure of (zero / zero), #value],
+    ['[zero / zero] = [n]', [zero / zero] = [n], #value],
+    ['[text as :Number, n][:distinct][1]', [text as :Number, n][:distinct][1], #invalidText]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "40"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: constant operands
+
+The compiler folds no constant operation that fails, so literals give the same reasons as computed operands.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-constant-operands
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-constant-operands.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let rows be [
+    ['0 / 0', 0 / 0, #invalidMath],
+    ['0.0 / 0', 0.0 / 0, #invalidMath],
+    ['1 mod 0', 1 mod 0, #invalidMath],
+    ['1 rem 0', 1 rem 0, #invalidMath],
+    ['1.5 mod 0', 1.5 mod 0, #invalidMath],
+    ['1.5 rem 0', 1.5 rem 0, #invalidMath],
+    ['0 div 0', 0 div 0, #invalidMath],
+    ['1m mod 0m', 1m mod 0m, #invalidMath],
+    ['1m + 2s', 1m + 2s, #invalidMath],
+    ['1m - 2s', 1m - 2s, #invalidMath],
+    ['1m mod 2s', 1m mod 2s, #invalidMath],
+    ['1m div 2s', 1m div 2s, #invalidMath],
+    ['5% + 1', 5% + 1, #invalidMath],
+    ['1 - 5%', 1 - 5%, #value],
+    ['0 mod 0 + 1', 0 mod 0 + 1, #invalidMath],
+    ['1 + 1 mod 0', 1 + 1 mod 0, #invalidMath],
+    ['2 * (3 mod 0)', 2 * (3 mod 0), #invalidMath],
+    ['-(1 mod 0)', -(1 mod 0), #invalidMath],
+    ['"x" as :Number', "x" as :Number, #invalidText],
+    ['[1] as :Number', [1] as :Number, #invalidCast],
+    ['[a: 1] as :Number', [a: 1] as :Number, #invalidCast],
+    ['#a as :Number', #a as :Number, #invalidCast],
+    ['("x" as :Number) + 1', ("x" as :Number) + 1, #invalidText],
+    ['floor "x"', floor "x", #invalidMath],
+    ['ceil [1]', ceil [1], #invalidMath],
+    ['truncate #a', truncate #a, #invalidMath],
+    ['round half even "x"', round half even "x", #invalidMath],
+    ['round half up "x"', round half up "x", #invalidMath],
+    ['round half down "x"', round half down "x", #invalidMath],
+    ['rad "x"', rad "x", #invalidMath],
+    ['rad 3m', rad 3m, #invalidMath],
+    ['deg "x"', deg "x", #invalidMath],
+    ['deg 3m', deg 3m, #invalidMath],
+    ['wrap degree "x"', wrap degree "x", #invalidMath],
+    ['wrap degree 3m', wrap degree 3m, #invalidMath],
+    ['-"x"', -"x", #invalidMath],
+    ['abs "x"', abs "x", #invalidMath],
+    ['"x" * 2', "x" * 2, #invalidMath],
+    ['2 ^ 3m', 2 ^ 3m, #invalidMath],
+    ['nothing + 1', nothing + 1, #none],
+    ['1 mod nothing', 1 mod nothing, #none],
+    ['nothing as :Number', nothing as :Number, #none],
+    ['floor nothing', floor nothing, #none],
+    ['not nothing', not nothing, #none],
+    ['not [1]', not [1], #none],
+    ['1 = nothing', 1 = nothing, #none],
+    ['nothing and true', nothing and true, #none],
+    ['1 / 0', 1 / 0, #value],
+    ['5 div 0', 5 div 0, #value],
+    ['10 ^ 200 * 10 ^ 200', 10 ^ 200 * 10 ^ 200, #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "50"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: reasons of GES: handle unions
+
+A parameter or a field of several handle types takes a handle of one of them; any other present value gives `#invalidCast`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-handle-unions
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-handle-unions.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Mark as { at: @Drone | @Rock }
+function fails(_ tag) be fail tag
+handle @Drone of :Mark with id :Number integer between 0 and 9
+handle @Rock of :Mark with id :Number integer between 0 and 9
+handle @Tree of :Mark with id :Number integer between 0 and 9
+function single(_ x as @Drone) be x
+function either(_ x as @Drone | @Rock) be x
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let n be nothing
+  let one be 1
+  let text be "x"
+  let rows be [
+    ['single(one)', single(one), #invalidCast],
+    ['single(text)', single(text), #invalidCast],
+    ['either(one)', either(one), #invalidCast],
+    ['either(text)', either(text), #invalidCast],
+    ['either(@Drone(1))', either(@Drone(1)), #value],
+    ['either(@Rock(1))', either(@Rock(1)), #value],
+    ['either(@Tree(1))', either(@Tree(1)), #invalidCast],
+    ['either(n)', either(n), #none],
+    ['either(f)', either(f), #f],
+    [':Mark(at: one).at', :Mark(at: one).at, #invalidCast],
+    [':Mark(at: @Tree(1)).at', :Mark(at: @Tree(1)).at, #invalidCast],
+    [':Mark(at: n).at', :Mark(at: n).at, #none],
+    [':Mark(at: @Rock(1)).at', :Mark(at: @Rock(1)).at, #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "13"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
     diagnostics: []
 ```

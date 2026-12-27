@@ -103,7 +103,9 @@ transactions, 64 by default. The table of reasons is in [transactions](../../spe
 > **Since: Unreleased** — failures
 
 A [failure](Language.md) never replaces a stored value: a block that would write one is rejected with `#failedValue`, and
-`failure of t.failure` holds its reason. Write `default nothing` behind the value where `nothing` is fine there.
+`failure of t.failure` holds its reason. Write `default nothing` behind the value where `nothing` is fine there. A cast or a
+calculation that fails counts too: `set unit.hp to input as :Number` with the text `"abc"` rejects the block with the reason
+`#invalidText` instead of resetting `hp`, and `scale` of an infinite value by 0 rejects it with `#invalidMath`.
 
 The host may set a *storage limit* in logical bytes. A commit that would grow the stores beyond it is rejected with
 `#storageLimit`; a commit that frees bytes always passes. The *store document limits* are something else: they bound the

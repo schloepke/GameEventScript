@@ -22,17 +22,17 @@ internal partial class GesVirtualMachine
 
         if (!a.IsNumeric || a.Unit.IsNumericUnit() && a.Unit != UnitDegree)
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in a);
             return;
         }
 
         var number = a.AsNumeric;
         if (!double.IsFinite(number))
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in a);
             return;
         }
 
-        SetFloat(destinationRegister, number / 180d * GesMathConstants.Pi);
+        SetMathFloat(destinationRegister, number / 180d * GesMathConstants.Pi);
     }
 }

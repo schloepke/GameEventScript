@@ -1171,7 +1171,7 @@ Text in another form or a value of another kind is `#typeMismatch` at that verb.
 `P + E` and `P - E` ([Arithmetic](Semantics/Time.md#arithmetic)) with a Duration or a seconds Quantity `E`, so
 `add :Duration('P1M') to task.due` clamps to the month's end. `raise` and `lower` take `E` of the same type and keep the later
 or earlier value where the two [compare](Semantics/Time.md#comparison). An arithmetic result that is `nothing` and an `E`
-these verbs do not take are `#typeMismatch`, never a dropped write; a result outside the field's `between` breaks its rule
+these verbs do not take are `#typeMismatch`; a result outside the field's `between` breaks its rule
 (`#fieldRule`). `scale` does not apply.
 
 <a id="places-inside-a-field"></a>**Places inside a field.** The path may go on through records and elements of Lists of records, and every verb but
@@ -1235,17 +1235,17 @@ None of these is a script fault:
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
 | `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: 0.7.0* |
 | `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: 0.7.0* |
-| `#failedValue` | a verb would write a [failure](#failures-in-a-transaction), or a failure stands in its target or in `keyed by`; *Since: Unreleased* |
+| `#failedValue` | a verb would write a [failure](#failures-in-a-transaction), its value could not be made, an arithmetic verb has no number as its result, or a failure stands in its target or in `keyed by`; *Since: Unreleased* |
 | `#documentLimit` | the host's [commit writer](HostRuntime.md#commit-writer) could not print a store document, because the host could not load it again ([store document limits](HostRuntime.md#store-document-limits)); *Since: Unreleased* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
 never become a transaction's reason.
 
-An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
-([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
-evaluated first, and an expression that would be `NaN` is already `nothing` ([Numbers](Semantics/Numbers.md)), so
-`set P to 0 / 0` resets the field to its default like `set P to nothing`, without counting a dropped write, while a
-value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
+No write is dropped silently. An arithmetic verb whose operands fit but whose result is no number, such as
+`subtract 1 / 0 from P` on an infinite `P`, rejects the block with `#failedValue` and the reason `#invalidMath`, at the element
+where a List has one; so does `set P to 0 / 0`, whose value is a [failure of GES](#reasons-of-ges). A value that is there but that
+the verb cannot cast to the field's type, a unit that does not fit, a non-number and a plain `nothing` operand of an arithmetic
+verb are `#typeMismatch`, and `set P to nothing` resets the field to its default. The `@Transaction` entry reads
 `status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
 (`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
 conflicts the owner [parked](#parked-conflicts), else 0), `issues` (a List of `ChangeIssue` Records, one per operation a
@@ -1274,6 +1274,17 @@ The [`@Transaction`](#transactions) then has the failure as `failure`, with its 
 order counts, and within a value the first place in canonical order: List elements by index, Map keys and Record fields by the
 [order of their texts](Semantics/Determinism.md). A failure is found before every other check of its verb.
 
+The [reasons of GES](#reasons-of-ges) count like those of a script, so a value that could not be made never empties a field:
+
+| Verb | Result |
+| --- | --- |
+| `set P to text as :Number` with `text` = `"x"` | `#failedValue`, the failure `#invalidText` |
+| `add list as :Number to P` with a List of numbers | `#failedValue`, the failure `#invalidCast` |
+| `set P to 0 / 0` | `#failedValue`, the failure `#invalidMath` |
+| `subtract 1 / 0 from P` on an infinite `P`, `scale P by 0` on an infinite element `P[2]` | `#failedValue`, the failure `#invalidMath`; `path` names `P`, or `P[2]` for the first such element |
+| `set P to "x"` on a number field, `add 1m to P` on kilograms, `add nothing to P` | `#typeMismatch`: the cast and the check of the verb itself give no failure |
+| `set P to map.missing`, `set P to (text as :Number) default nothing` | the field takes its default as for every `nothing` |
+
 A failure in the target of a verb, its handle, root, index or key, or in the block's `keyed by` rejects the block in the same way.
 Its issue has the path as far as it is known, for an index that of its List, and no `entry` where the failure keeps the entry unknown.
 
@@ -1286,7 +1297,8 @@ A plain `nothing` behaves as in every verb. To write what `nothing` writes inste
 Record constructor that casts a failure to `:Text`, `:Boolean`, `:List` or `:Map` holds the value of that cast, and no failure.
 
 States hold no failures, whoever writes them: one in a loaded document, in the answer of a native source or a model, in a
-record default or a computed field is a plain `nothing` there.
+record default or a computed field is a plain `nothing` there. So a computed field without a result, such as
+`computed by hits / shots` with no shots, never rejects a block that writes the Record.
 
 #### Transaction keys
 
@@ -1863,7 +1875,8 @@ are owned by [Text semantics](Semantics/Text.md#literal-recognition-from-text).
 
 > **Since: 0.5.0** — strict literal parsing
 
-`parse strict` recognizes the same literals but produces `nothing` instead of the
+`parse strict` recognizes the same literals but produces the failure `#invalidText`
+([Reasons of GES](#reasons-of-ges), *Since: Unreleased*) instead of the
 original Text when its operand is not a complete data literal:
 
 ```ges
@@ -2007,7 +2020,8 @@ comparison wherever double precision values participate.
 Numeric operations distinguish absence from invalid mathematics. If any operand
 of a numeric operation is `nothing`, the result is `nothing`. When all operands
 are present but the operation cannot be computed as valid mathematics, the
-result is numeric `NaN`.
+result is numeric `NaN`, which scripts see as the failure `#invalidMath`
+([Reasons of GES](#reasons-of-ges), *Since: Unreleased*).
 
 Examples of invalid mathematics include non-numeric operands in numeric
 operators, incompatible quantity units, invalid vector or point arithmetic, and
@@ -2357,7 +2371,7 @@ ambiguous between `kB` and `KiB`, so they are no units and readers reject them
 instead of reading something else: directly after a number in source they are
 the syntax error `parse.ambiguousUnit`, whose symbol is the spelling, and in a
 document `document.ambiguousUnit`. The fix is `kB` or `KiB` (`kB/s` or `KiB/s`).
-`parse` yields the original Text and `parse strict` `nothing`, as for every
+`parse` yields the original Text and `parse strict` the failure `#invalidText`, as for every
 unrecognized text.
 
 `:Quantity(unit)` accepts `none`, every symbol and ASCII spelling, and the long
@@ -3372,7 +3386,7 @@ quoted Text, as in `~'1.0'` or `~'feature/x'`. Refs exist only in documents and 
 
 `nothing` is the absence value. NaN is not a DSL value or special tag. If an
 internal numeric operation or conversion produces NaN, the script-visible value
-behaves as `nothing`. The spelling `#nan` is an ordinary tag with no numeric
+is a `nothing` with the reason `#invalidMath` ([Reasons of GES](#reasons-of-ges)). The spelling `#nan` is an ordinary tag with no numeric
 meaning.
 
 `empty` is true for:
@@ -3402,7 +3416,8 @@ operands are not evaluated (see [Expressions and Operators](#expressions-and-ope
 > **Since: Unreleased**
 
 A failure is a `nothing` that carries a reason: a Tag, and optionally details, a Map or a Record. [`fail`](#fail) ends a function
-with one, [`:Failure(tag, details)`](#explicit-data-constructors) builds one anywhere, and an extension may give one.
+with one, [`:Failure(tag, details)`](#explicit-data-constructors) builds one anywhere, an extension may give one, and GES gives its
+[own](#reasons-of-ges) where a present value has no result.
 
 ```ges
 function weaponOf(kind) {
@@ -3411,7 +3426,8 @@ function weaponOf(kind) {
 ```
 
 Everything that treats `nothing` as absent treats a failure alike: it is `empty`, `is nothing`, `default` replaces it, `if let` and
-a condition do not take it, and its text is `nothing`. A script that never asks for the reason sees no difference.
+a condition do not take it, and its text is `nothing`. A script that never asks for the reason sees no difference, except that a
+[transaction](#failures-in-a-transaction) refuses to write one.
 
 **Equality.** The reason and the details never count: in Lists, Maps, Records and messages, in membership, `:distinct`, grouping,
 set operators, sorting and Map values a failure equals `nothing` and every other failure
@@ -3444,8 +3460,7 @@ let range be (weaponOf(kind: #civil) as :Number) * 2 + 1  // the failure #unarme
 let known be range > 5                               // the failure #unarmed
 ```
 
-An operation that gives `nothing` for another reason, such as a missing key, a failed cast of a present value, `0 / 0` or
-operands with different units, gives a plain `nothing`.
+An operation whose operands are all present gives a [reason of GES](#reasons-of-ges) or a plain `nothing`.
 
 The reason is lost where the result is a value and no `nothing`:
 
@@ -3465,6 +3480,38 @@ failure when values cannot be ordered because of it. Selectors that return eleme
 
 **Containers.** A List, Map, Record or message keeps the failures inside it, with reason and details; it is no failure
 itself. `for`, reads and selectors give them out again. A Record field with a declared type casts first.
+
+#### Reasons of GES
+
+Where every operand is present and still nothing comes out, GES names the reason itself, always without details:
+
+| Reason | Operations |
+| --- | --- |
+| `#invalidMath` | `+`, `-`, `*`, `/`, `div`, `mod`, `rem`, `^`, unary `-`, `²`, `³` and the numeric intrinsics, from `abs` and `sqrt` to `distance`, `normalize`, `atan2`, `clamp`, `min of`, `max of` and `chance`, without a result for present operands: units that do not fit, an operand that is no number, `mod` or `rem` by zero, a value outside the domain, a [date or time](Semantics/Time.md#arithmetic) out of its range, a result that is no number such as `0 / 0`; `[:sum]` and `[:average]` over numbers without a common result; `from`, `to` and `step` of a Range that are present but no finite numbers of one unit |
+| `#invalidText` | a Text cast to `:Number`, `:Percentage`, `:Tag`, `:Bytes` or a [date or time type](Semantics/Time.md) whose form it does not have, also through a declared parameter or field and as the constructor with one argument such as `:Number(text)`; `parse strict` of a Text it does not recognize |
+| `#invalidCast` | every other cast of a present value without a form in the type, also through a declared parameter, field or handle union; an [explicit constructor](#explicit-data-constructors) with several arguments, all present, that make no value |
+
+Everything absent stays a plain `nothing`, and so does everything that is no arithmetic, cast or text:
+
+| Plain `nothing` | Example |
+| --- | --- |
+| a missing key, field, element, entry or store, and reading a member, an index or a selector on a value that has none | `map.b`, `list[9]`, `(1).name`, `[][:first]` |
+| a comparison, an order or a sort that present values do not have | `date < 3`, `[1m, 2s][:sort ascending]` |
+| `not` and logic over a value without a truth | `not [1]` |
+| `[:sum]` and `[:average]` with a value that is no number, a collection operator over a value it does not take | `[1, "x"][:sum]`, `1 & [2]` |
+| a field value outside its bounds, a List longer than its bound | `:Hit(power: 200)` with `between 0 and 100` |
+| a cast to `:Nothing`, a handle whose state is not there or not visible read as its record | `h as :State` |
+| `parse` and `parse strict` of a value that is no Text, of the text `nothing` and of a form that is recognized but makes no value | `parse strict ':Date(2026, 2, 31)'` |
+| the result of an extension, unless it [gives a failure](PublicApi.md#failure-values) itself | |
+
+A reason of GES never replaces what an operand brings: `missing + 1` stays plain, `weaponOf(kind: #civil) * "x"` stays
+`#unarmed`, and `[1, text as :Number, 0 / 0][:sum]` gives the first of its two. The compiler folds no constant operation that has a
+reason, so `0 / 0` in source gives the same as with values from a message.
+
+[Computed fields](Schemas.md#computed-fields) that a schema evaluates, in models, states and documents, give a plain `nothing` in all
+these cases, since schemas hold no failures.
+
+#### Failures elsewhere
 
 **Stores, documents and JSON.** [Transactions](#failures-in-a-transaction) reject failures and states hold none.
 [Text semantics](Semantics/Text.md#explicit-data-forms) and [documents](Documents.md) read `:Failure(…)`, and
@@ -4084,7 +4131,7 @@ Field constraints:
   left out; since `nothing` is absence in a script, an argument that gives
   `nothing` counts as left out. *Since: 0.7.0.*
 - `:List(T)` casts every element to `T` and gives the field `nothing` when an
-  element does not convert. `max n` bounds it from above and `exactly n` makes
+  element does not convert, with the reason of the first such element. `max n` bounds it from above and `exactly n` makes
   it a fixed List of `n` elements, `n` being a positive whole number of at most
   12 digits; the same bounded List as a [schema List](Schemas.md#fixed-lists).
   A List longer than its bound gives `nothing`. A fixed List's `default` is
@@ -4207,7 +4254,7 @@ Runtime limits are reset per handler, while a host frame budget is an independen
 scheduling constraint. Crossing a limit terminates the active handler through a
 structured runtime diagnostic; it must not escape as an implementation-language
 exception or corrupt later dispatch. Ordinary unsupported value operations use
-the explicitly documented `nothing`, boolean, empty-collection, or numeric `NaN`
+the explicitly documented `nothing`, [failure](#reasons-of-ges), boolean, empty-collection, or numeric `NaN`
 result instead.
 
 ## Informative example

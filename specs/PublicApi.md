@@ -1398,7 +1398,6 @@ pumps.
 | `StorageBytes` | The logical bytes the host's own storage holds now: all internal stores and the external types it stores with `WithHandleStorage`. |
 | `StorageBytesOf(typeName)` | The logical bytes of one store, named without `@`; 0 when no loaded Program declares the type. A null name is an invalid argument. |
 | `EntryBytesOf(typeName)` | The logical bytes of one entry of an internal store type with full lists, as the declaring Program carries it; 0 when no loaded Program declares an internal type of that name. A null name is an invalid argument. |
-| `DroppedWrites` | The number of writes a transaction dropped, keeping the field's previous value. |
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
 | `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
 | `LoadStores(document, types)` | [Loads](HostRuntime.md#loading-stores) the entries of the named types, without `@`, from a store document as one transaction and returns its `GesStoreLoadResult`; without `types`, every type of the header the host knows. Throws `GesStoreException` when the document cannot be read for the types, `ArgumentException` for a null or repeated name, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
@@ -1421,7 +1420,7 @@ for an entry the document does not hold).
 `OverwriteForbidden` (16), `MissingRoot` (17) and `Leased` (21); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
-Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
+Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`,
 `lastTransactionId`, `snapshotStores()`, `loadStores(_:types:)` and `printStores(_:format:)`, which throw `GesApiError.invalidOperation`,
 `loadStores` also `GesStoreError` and `printStores` also `GesApiError.invalidArgument`; the load result's members are `transactionId`, `reason`, `isCommitted` and `orphans`, whose `GesStoreOrphan` has `handle` and `origin`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and

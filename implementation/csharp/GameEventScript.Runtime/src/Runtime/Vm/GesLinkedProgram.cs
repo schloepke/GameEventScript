@@ -88,6 +88,14 @@ internal sealed class GesLinkedProgram
     internal GesChangePath ChangePath(ushort stringIndex)
         => (_changePaths ??= new GesChangePath?[StringPool.Length])[stringIndex] ??= GesChangePath.ParseTemplate(StringPool[stringIndex], out _)!.Value;
 
+    // The constructor of a script record by its type name; null for a type the Program does not construct.
+    internal GesBindingSegment.Entry? RecordConstructor(string typeName)
+    {
+        foreach (var bind in RecordConstructors)
+            if (bind.Kind == Record && string.Equals(FetchString(bind.Name), typeName, StringComparison.Ordinal)) return bind;
+        return null;
+    }
+
     private HashSet<string>? _recordTypeNames;
 
     // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store

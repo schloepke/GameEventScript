@@ -22,7 +22,8 @@ extension GesVirtualMachine {
             }
             let value = try GesCallbacks.convert(staged(index), to: parameter.typeName, c)
             if value.isNothing {
-                registers.setNothing(frameStart + destination, frameStart + frameLength + index)
+                let source = staged(index)
+                if parameter.typeName == "Nothing" { setValue(destination, GesValue.firstFailure([source])) } else { setInvalidCast(destination, source, reads: parameter.typeName == "numeric" || parameter.kind.map(Self.readsText) == true) }
                 return
             }
             arguments.append(GesExternalTypeNames.coerce(value, kind: parameter.kind, unit: parameter.unit))

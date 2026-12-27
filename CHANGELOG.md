@@ -63,6 +63,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Failures: a `nothing` that says why (specs/Language.md#failures). `fail #noPath with [cell: cell]` ends a function or predicate with one, as
   a statement or inside an expression, `:Failure(#noPath, details)` builds one, and an extension gives one with `SetFailure`. An operation that gives
   `nothing` because an operand is `nothing` hands that operand on, so the reason survives arithmetic, member reads, casts and calls.
+  GES gives reasons itself where present values have no result: `#invalidMath` for arithmetic such as `0 / 0` and `3m + 2s`, `#invalidText` for a
+  Text that a cast or `parse strict` does not read, `#invalidCast` for every other failed cast or constructor
+  (specs/Language.md#reasons-of-ges). A missing key, element or entry stays a plain `nothing`.
   `x is failure`, `failure of x` and `failure details of x` ask for it, and
   `try let path be route(...) on failure as reason, details { ... }` runs a block for it. Everything else treats a failure as `nothing`: text,
   `default`, `if let`, conditions, equality, order and hashes. Message and value JSON write `{"tag":"noPath","type":"Failure"}`, `parse` and
@@ -141,6 +144,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Breaking for hosts that switch over `GesTransactionReason`: a `transaction` whose verb would write a failure, or whose target, index or key is one,
   is rejected with the new reason `#failedValue` (23), and `@Transaction` has it as `failure` with one issue. A plain `nothing` is written as before; drop the
   reason with `default nothing`. Sides of a network of an earlier version close at the new reason, so update them together.
+- Breaking: a failed cast or calculation in a verb of a `transaction` rejects the block with `#failedValue`, where it wrote a plain `nothing` and so
+  often the field's default before: `set P to text as :Number` with an unreadable Text, `set P to 0 / 0`. Write `… default nothing` or a value where
+  that is fine. An arithmetic verb whose own result is no number, such as `subtract 1 / 0 from P` on an infinite field or List element, rejects the
+  block the same way, with `#invalidMath` as reason, also in a change request; it kept the old value silently before.
+- Breaking: `GameEventScriptHost.DroppedWrites` (Swift `droppedWrites`) is removed, since a transaction no longer drops a write.
 - `return` at the start of a statement is a word now; a binding, parameter or field of that name stays valid everywhere else.
 - `:Box`, `:Poly` and `:Disc` values never change, so they compare by content: `=` of two equal ones is `true` in scripts and hosts,
   where it was always `false` (specs/Semantics/Determinism.md#equality). They are free data as well: `GesDataMap`, `GesDataList` and `GesDataValue`
@@ -180,6 +188,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `--values` or `--bindings`: the file lacked `using GameEventScript.Runtime.Values;`.
 - `validate.forbiddenInChangeRequest` of a send, `transaction` block or verb statement points at that statement in both compilers instead of
   the start of the source.
+- A product or sum of constants beyond the binary64 range gives `infinity`, as the same calculation with variables does, instead of `nothing`.
 - C#: a `.gesb` whose change request handler reaches a forbidden instruction fails with `InvalidProgram`, as specified and as in
   Swift, instead of `InvalidCallAddress`.
 - A `transaction` block whose handler never reaches its end is closed at once in both runtimes: after a runtime error or a runtime limit

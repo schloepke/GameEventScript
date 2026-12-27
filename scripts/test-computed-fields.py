@@ -9,6 +9,8 @@ program prints each computed field. Both CLIs run it on their virtual machine, a
 the corpus expectation, which the value path of both runtimes and the generated code of both languages already meet. A case
 that compares binary64 within a number of ULPs, for functions of the platform's math library such as `sin` or `exp`, is
 compared within that tolerance; square roots, rounding and arithmetic stay bit-exact.
+A computed field without a result is a plain nothing in a schema and has a reason of GES, such as #invalidMath, in a script;
+both print as nothing and count as equal.
 Closed tags and handles, which computed fields compare with `=` and `<>`, become Tag fields and internal handles of the
 script, whose identity a handle compares as a schema handle does; a version is left out, since equality ignores it.
 Date and time fields become fields of the same type, constructed from their text.

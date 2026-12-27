@@ -98,8 +98,6 @@ internal sealed class GesStorage
 
     internal long Bytes { get; private set; }
 
-    internal long DroppedWrites { get; private set; }
-
     internal bool InBlock { get; private set; }
 
     internal IReadOnlyCollection<GesInternalStore> Stores => _stores.Values;
@@ -263,8 +261,6 @@ internal sealed class GesStorage
         Bytes = 0;
     }
 
-    internal void CountDroppedWrite() => DroppedWrites++;
-
     internal void Begin(bool overwrite = false)
     {
         // Nothing of the block before may be left.
@@ -378,6 +374,31 @@ internal sealed class GesStorage
         _failure = GesRejectedFailure.Of(in value, entry, path);
         return true;
     }
+
+    // Rejects the running block because an arithmetic verb has no result for its present operands, at the whole place of the
+    // verb or, from 0, at an element of its List. The caller then names the place.
+    internal void RejectInvalidMath(int element)
+    {
+        if (Rejected) return;
+        _reason = GesTransactionReason.FailedValue;
+        _failure = GesRejectedFailure.Of(in GesValue.InvalidMath, null, element < 0 ? string.Empty : "[" + (element + 1).ToString(CultureInfo.InvariantCulture) + "]");
+        _isUnplaced = true;
+    }
+
+    // Names the entry and the place of the verb that RejectInvalidMath rejected; nothing after any other end of the verb.
+    internal void PlaceFailure(GesHandle? entry, in GesChangePath path)
+    {
+        if (_isUnplaced) PlaceFailure(entry, path.Text ?? string.Empty);
+    }
+
+    internal void PlaceFailure(GesHandle? entry, string path)
+    {
+        if (!_isUnplaced) return;
+        _isUnplaced = false;
+        _failure = GesRejectedFailure.Of(in GesValue.InvalidMath, entry, path + _failure!.Path);
+    }
+
+    private bool _isUnplaced;
 
     // The tag of the failure that rejected the running block.
     internal string? FailureTag => _failure?.Value.FailureTag;

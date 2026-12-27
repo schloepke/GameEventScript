@@ -21,7 +21,7 @@ internal partial class GesVirtualMachine
 
         if (!a.IsNumeric)
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in a);
             return;
         }
 

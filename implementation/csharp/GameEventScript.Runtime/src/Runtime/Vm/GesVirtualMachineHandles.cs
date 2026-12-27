@@ -526,7 +526,8 @@ internal partial class GesVirtualMachine
                     projected = default;
                 }
 
-                SetValue(destinationRegister, in projected);
+                if (projected.IsNothing) SetInvalidCast(destinationRegister, in value);
+                else SetValue(destinationRegister, in projected);
                 return true;
             }
 

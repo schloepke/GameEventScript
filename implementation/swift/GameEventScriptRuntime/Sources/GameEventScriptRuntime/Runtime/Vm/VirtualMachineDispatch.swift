@@ -86,7 +86,10 @@ extension GesVirtualMachine {
                 case .call: call(y, destination: d, predicate: instruction.normalizeResultAsPredicate)
                 case .returnVoid: try returnValue()
                 case .returnValue: try returnRegister(x)
-                case .castNumeric: if isNothing(x) { handOn(d, x) } else { GesCasts.number(value(x), sink: output(d)) }
+                case .castNumeric:
+                    // A number is the value of its cast.
+                    let kind = registers[frameStart + x].kind
+                    if kind == .integer || kind == .float { registers[frameStart + d] = registers[frameStart + x] } else { executeCastNumeric(d, x) }
                 case .checkType:
                     let type = GesBytecodeTypeKind(rawValue: instruction.word2)!
                     setBoolean(d, GesCasts.check(value(x), type))
@@ -251,8 +254,9 @@ extension GesVirtualMachine {
         case .emitMessage, .emitMessageWithTags, .publishMessage, .publishMessageWithTags, .emitMessageValue, .emitMessageValueWithTags, .publishMessageValue, .publishMessageValueWithTags: try emitOrPublishMessage(instruction, context)
         case .cast:
             let value = self.value(x)
-            try GesCasts.cast(value, GesBytecodeTypeKind(rawValue: instruction.word2)!, context, sink: output(d))
-            if value.isFailure && isNothing(d) { setValue(d, value) }
+            let type = GesBytecodeTypeKind(rawValue: instruction.word2)!
+            try GesCasts.cast(value, type, context, sink: output(d))
+            if isNothing(d) && (type != .nothing || value.isFailure) { setInvalidCast(d, value, reads: Self.readsText(type)) }
         case .castCustom:
             let value = self.value(x)
             let type = text(instruction.word2)
@@ -260,14 +264,15 @@ extension GesVirtualMachine {
             if type.utf8.first == UInt8(ascii: "@") {
                 let handleText = linked!.handleTypeText(instruction.word2)
                 if !isHandleType(value, handleText) {
-                    registers.setNothing(frameStart + d, frameStart + x)
+                    setInvalidCast(d, value)
                 } else if handleText.projected {
                     try castHandleView(d, value, value.handleValue!, handleText)
                 } else {
                     setValue(d, value)
                 }
             } else if let handle = value.handleValue {
-                if try !tryCastHandleState(d, handle, type) { setNothing(d) }
+                // An object this host cannot resolve is absent, as a missing entry is.
+                if try !tryCastHandleState(d, handle, type) { if handleBinding(handle) == nil { setNothing(d) } else { setInvalidCast(d, value) } }
             } else if value.customTypeName == type && (value.kind == .record || !linked!.namesRecordType(type)) {
                 // An external value never passes as a Record type the Program knows (specs/Schemas.md#schema-types-in-scripts).
                 setValue(d, value)
@@ -277,12 +282,19 @@ extension GesVirtualMachine {
                 for name in binding.argumentNames { stageValue(value.asMap!.get(text(name)) ?? .nothing) }
                 if processing { call(Int(binding.entryAddress), destination: d) }
             } else {
-                registers.setNothing(frameStart + d, frameStart + x)
+                setInvalidCast(d, value)
             }
-        case .castUnit: if isNothing(x) { registers.setNothing(frameStart + d, frameStart + x) } else { GesCasts.unit(value(x), instruction.decodedUnit, sink: output(d)) }
+        case .castUnit:
+            let value = self.value(x)
+            GesCasts.unit(value, instruction.decodedUnit, sink: output(d))
+            if isNothing(d) { setInvalidCast(d, value) }
         case .constructData:
             if let positions = linked!.dataConstructionPositions(type: instruction.word1, labels: instruction.a) {
-                try GesDataConstruction.create(text(instruction.word1), positions: positions, registers: instruction.word2, self, context, sink: output(d))
+                let type = text(instruction.word1)
+                // Read before the construction, whose result may take the register of an argument.
+                let arguments = constructionArguments(instruction.word2)
+                try GesDataConstruction.create(type, positions: positions, registers: instruction.word2, self, context, sink: output(d))
+                if arguments != .absent, isNothing(d), !registers[frameStart + d].isFailure { setInvalidConstruction(d, type, instruction.a, arguments) }
             } else {
                 setNothing(d)
             }
@@ -291,7 +303,7 @@ extension GesVirtualMachine {
         case .checkCustomType:
             let type = text(instruction.word2)
             setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), linked!.handleTypeText(instruction.word2)) : isCustomType(value(x), type))
-            if registers[frameStart + x].isFailure { checkCustomTypeOfFailure(instruction) }
+            if registers[frameStart + d].asBoolean == false { checkCustomTypeWithoutMatch(instruction) }
         case .transactionBegin: executeTransactionBegin(instruction)
         case .transactionArithmetic: try executeTransactionArithmetic(instruction)
         case .transactionStore: try executeTransactionStore(instruction)
@@ -402,7 +414,7 @@ extension GesVirtualMachine {
             call(Int(binding.entryAddress), destination: d)
         case .createRecordValue:
             let value = self.value(x)
-            if let fields = value.asMap, value.kind == .map { setRecord(d, typeName: text(instruction.word2), fields: fields) } else { registers.setNothing(frameStart + d, frameStart + x) }
+            if let fields = value.asMap, value.kind == .map { setRecord(d, typeName: text(instruction.word2), fields: fields) } else { setInvalidCast(d, value) }
         case .createExternalType:
             try executeCreateExternalType(instruction, context)
             clearStage()

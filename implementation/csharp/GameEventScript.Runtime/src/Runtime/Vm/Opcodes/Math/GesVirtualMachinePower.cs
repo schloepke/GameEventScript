@@ -15,7 +15,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = GesNumber.Power(in a, in b);
-        SetResult(destinationRegister, in dst, in a, in b);
+        SetMathResult(destinationRegister, in dst, in a, in b);
     }
 
     private void ExecutePowerNumeric(ushort destinationRegister, ushort aRegister, ushort bRegister)

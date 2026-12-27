@@ -179,7 +179,7 @@ internal static class GesStatePlaces
             else
             {
                 item = slot.AsList()[position];
-                if (!Combine(storage, verb, ref item, in operand)) return false;
+                if (!Combine(storage, verb, ref item, in operand, -1)) return false;
             }
 
             var copy = GesVirtualMachine.CopyList(in slot);
@@ -216,11 +216,11 @@ internal static class GesStatePlaces
             }
         }
 
-        if (slot.Kind != List) return Combine(storage, verb, ref slot, in operand);
+        if (slot.Kind != List) return Combine(storage, verb, ref slot, in operand, -1);
         var combined = GesVirtualMachine.CopyList(in slot);
         for (var at = 0; at < combined.Length; at++)
         {
-            if (!Combine(storage, verb, ref combined[at], in operand) && storage.Rejected) return false;
+            if (!Combine(storage, verb, ref combined[at], in operand, at)) return false;
         }
 
         slot.SetList(combined);
@@ -246,8 +246,9 @@ internal static class GesStatePlaces
         return true;
     }
 
-    // Combines one number with the operand; a result that is no number drops the write and keeps the old value.
-    private static bool Combine(GesStorage storage, GesChangeVerb verb, ref GesValue number, in GesValue operand)
+    // Combines one number, the element from 0 of a List or the whole place, with the operand. A result that is no number rejects the
+    // block with #invalidMath, whose place the caller of Write or Apply names (GesStorage.PlaceFailure).
+    private static bool Combine(GesStorage storage, GesChangeVerb verb, ref GesValue number, in GesValue operand, int element)
     {
         var result = number;
         switch (GesVirtualMachine.Combine(Operator(verb), ref result, in operand))
@@ -255,7 +256,7 @@ internal static class GesStatePlaces
             case GesVirtualMachine.ArithmeticStatus.Mismatch:
                 return Rejected(storage, GesTransactionReason.TypeMismatch);
             case GesVirtualMachine.ArithmeticStatus.NotANumber:
-                storage.CountDroppedWrite();
+                storage.RejectInvalidMath(element);
                 return false;
             default:
                 number = result;

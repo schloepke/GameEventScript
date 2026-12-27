@@ -30,7 +30,7 @@ struct GesLiteralParser {
             return (.nothing, [])
         }
         if let result { return (result, parser.nodes) }
-        return (strict ? .nothing : input, [])
+        return (strict ? .invalidText : input, [])
     }
 
     /// Recognizes data literals outside a running Program, for the public GesValue API; nil when the input is

@@ -63,16 +63,17 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionStore(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected || RejectsFailure(storage, instruction, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)) return;
+        if (storage.Rejected) return;
+        ref readonly var value = ref WrittenValue(instruction.AU);
+        if (RejectsFailure(storage, instruction, in value, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)) return;
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
-            RecordStore(storage, routed, instruction);
+            RecordStore(storage, routed, instruction, in value);
             return;
         }
 
         if (PendingRow(storage, instruction) is not { } pending) return;
         var (store, row) = pending;
-        ref readonly var value = ref Register(instruction.AU);
         if (instruction.CU == WholeRecord)
         {
             var fields = storage.Fields(row);
@@ -125,7 +126,7 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionArithmetic(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected || RejectsFailure(storage, instruction, false)) return;
+        if (storage.Rejected || RejectsFailure(storage, instruction, in Register(instruction.AU), false)) return;
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
             RecordArithmetic(storage, routed, instruction);
@@ -157,7 +158,7 @@ internal partial class GesVirtualMachine
 
             if (status == ArithmeticStatus.NotANumber)
             {
-                storage.CountDroppedWrite();
+                RejectInvalidMath(storage, instruction, index);
                 return;
             }
 
@@ -179,7 +180,11 @@ internal partial class GesVirtualMachine
                     return;
                 }
 
-                if (status == ArithmeticStatus.NotANumber) storage.CountDroppedWrite();
+                if (status == ArithmeticStatus.NotANumber)
+                {
+                    RejectInvalidMath(storage, instruction, index);
+                    return;
+                }
             }
 
             slot.SetList(copy);
@@ -193,12 +198,19 @@ internal partial class GesVirtualMachine
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
             case ArithmeticStatus.NotANumber:
-                storage.CountDroppedWrite();
+                RejectInvalidMath(storage, instruction, -1);
                 return;
             default:
                 slot = result;
                 return;
         }
+    }
+
+    // Rejects the block for an arithmetic verb whose operands are numbers that have no result, at the field or an element of it.
+    private void RejectInvalidMath(GesStorage storage, in GesBytecodeInstruction instruction, int element)
+    {
+        storage.RejectInvalidMath(element);
+        storage.PlaceFailure(Register(instruction.YRegister).ObjectValue as GesHandle, VerbField(storage, instruction));
     }
 
     // A verb at a place inside a field of an entry (specs/Language.md#transactions): the entry of an owned external type is written
@@ -221,7 +233,7 @@ internal partial class GesVirtualMachine
         }
 
         var verb = (GesChangeVerb)instruction.DU;
-        var operand = verb == GesChangeVerb.RemoveFirst ? default : Register(instruction.AU);
+        var operand = verb == GesChangeVerb.RemoveFirst ? default : WrittenValue(instruction.AU);
         if (RejectsFailureAtPath(storage, instruction, in operand)) return;
         if ((instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)
         {
@@ -257,14 +269,16 @@ internal partial class GesVirtualMachine
         if (store.Type.IsInternal)
         {
             if (store.Place(FetchStringByPointer(instruction.CU)) is not { Field: >= 0 } place) storage.Reject(GesTransactionReason.TypeMismatch);
-            else GesStatePlaces.Write(storage, place, ref storage.Field(row, place.Field), path, 0, verb, in operand, default);
+            else if (!GesStatePlaces.Write(storage, place, ref storage.Field(row, place.Field), path, 0, verb, in operand, default))
+                storage.PlaceFailure(Register(instruction.YRegister).ObjectValue as GesHandle, path);
             return;
         }
 
         var state = store.Type.Resolved.State;
         var missing = state is null ? GesTransactionReason.TypeMismatch : GesStatePlaces.Missing(state, path);
         if (missing != GesTransactionReason.None) storage.Reject(missing);
-        else GesStatePlaces.Write(storage, state!, ref storage.Field(row, store.FieldIndex(path.Name!)), path, verb, in operand);
+        else if (!GesStatePlaces.Write(storage, state!, ref storage.Field(row, store.FieldIndex(path.Name!)), path, verb, in operand))
+            storage.PlaceFailure(Register(instruction.YRegister).ObjectValue as GesHandle, path);
     }
 
     // Records what an internal store needs for a verb at a path: a default record for each record on it and the bound of its List.
@@ -361,7 +375,7 @@ internal partial class GesVirtualMachine
 
         if (kind == GesTransactionVerbKind.Append)
         {
-            var value = Register(instruction.AU);
+            var value = WrittenValue(instruction.AU);
             if (value.IsNothing)
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
@@ -419,8 +433,9 @@ internal partial class GesVirtualMachine
         if (storage.Rejected || _transactionRow < 0 || storage.Store(FetchStringByPointer(instruction.StringIndex)) is not { } store) return;
         var fields = storage.Fields(_transactionRow);
         var scratch = storage.Scratch(fields.Length);
-        if (storage.RejectFailure(in Register(instruction.YRegister), storage.KeyOf(_transactionRow), string.Empty)) return;
-        if (!store.ReadRecord(in Register(instruction.YRegister), scratch))
+        // The written fields hold no failure. What the constructor makes of them may: a computed field's is a plain nothing in a
+        // state, and one in place of a written value breaks the field's rule below.
+        if (!store.ReadRecord(Register(instruction.YRegister).WithoutFailures(), scratch))
         {
             storage.Reject(GesTransactionReason.FieldRule);
             return;
@@ -454,6 +469,7 @@ internal partial class GesVirtualMachine
 
         _transactionCursor = 0;
         _transactionRow = -1;
+        _writtenValue = default;
         if ((instruction.InstructionFlags & GesInstructionFlag.WithHandle) == 0) return;
         var handle = new GesValue();
         handle.SetHandle(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
@@ -583,11 +599,10 @@ internal partial class GesVirtualMachine
 
     // Records a store verb on a type another host owns as a change request operation (specs/HostRuntime.md#change-requests);
     // the owner checks the state, so the writer rejects only what no request can carry.
-    private void RecordStore(GesStorage storage, GesRoutedType routed, in GesBytecodeInstruction instruction)
+    private void RecordStore(GesStorage storage, GesRoutedType routed, in GesBytecodeInstruction instruction, in GesValue value)
     {
         if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is not { } entry) return;
         var view = RoutedView(routed, in Register(instruction.YRegister));
-        ref readonly var value = ref Register(instruction.AU);
         var field = instruction.CU;
         if (field == WholeRecord)
         {
@@ -699,7 +714,7 @@ internal partial class GesVirtualMachine
         var path = new GesChangePath(routed.FieldNames[field]);
         if (kind == GesTransactionVerbKind.Append)
         {
-            ref readonly var value = ref Register(instruction.AU);
+            ref readonly var value = ref WrittenValue(instruction.AU);
             if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
             else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Append, name, entry, path, value, null, view));
             return;
@@ -820,7 +835,7 @@ internal partial class GesVirtualMachine
     }
 
     // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
-    // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
+    // percentage adds to a quantity by its own magnitude, and a result that is not a number leaves the target as it is.
     internal static ArithmeticStatus Combine(GesTransactionOperator op, ref GesValue target, in GesValue operand)
     {
         if (target.IsTemporalValue) return CombineTemporal(op, ref target, in operand);
@@ -880,7 +895,7 @@ internal partial class GesVirtualMachine
 
     // Applies an arithmetic verb to a date or time value (specs/Language.md#transactions): `add` and `subtract` take a Duration or a
     // seconds Quantity as `target ± operand` does, `raise` and `lower` the later or earlier of two values of the type that compare,
-    // and `scale` none. A result that is no value of the type is a mismatch, never a dropped write.
+    // and `scale` none. A result that is no value of the type is a mismatch.
     private static ArithmeticStatus CombineTemporal(GesTransactionOperator op, ref GesValue target, in GesValue operand)
     {
         GesValue result;

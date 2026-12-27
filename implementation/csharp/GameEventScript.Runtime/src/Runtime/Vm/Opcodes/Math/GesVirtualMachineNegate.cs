@@ -15,7 +15,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = NegateValue(in a, this);
-        SetResult(destinationRegister, in dst, in a);
+        SetMathResult(destinationRegister, in dst, in a);
     }
 
     private void ExecuteNegateNumeric(ushort destinationRegister, ushort aRegister)

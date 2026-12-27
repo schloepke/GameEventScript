@@ -19,17 +19,17 @@ internal partial class GesVirtualMachine
 
         if (value.Kind is not (Vector or Point) || value.ObjectValue is not GesSpatialValue triplet)
         {
-            SetNothing(destinationRegister, in value);
+            SetInvalidMath(destinationRegister, in value);
             return;
         }
 
         var length = Math.Sqrt(triplet.X * triplet.X + triplet.Y * triplet.Y + triplet.Z * triplet.Z);
         if (length == 0d || double.IsNaN(length))
         {
-            SetNothing(destinationRegister, in value);
+            SetInvalidMath(destinationRegister, in value);
             return;
         }
 
-        SetVector(destinationRegister, triplet.X / length, triplet.Y / length, triplet.Z / length);
+        SetMathVector(destinationRegister, triplet.X / length, triplet.Y / length, triplet.Z / length);
     }
 }

@@ -272,8 +272,10 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
 
         CheckBase(operationIndex, store, operation);
         ref var slot = ref storage.Field(storage.Upsert(store, key), field);
-        if (path.IsNested) GesStatePlaces.Write(storage, store.Type.Resolved.State!, ref slot, path, operation.Verb, in operand);
-        else GesStatePlaces.Apply(storage, ref slot, path.Index, operation.Verb, in operand, store.ListBound(field), in store.Defaults[field], store.StateField(field));
+        var isWritten = path.IsNested
+            ? GesStatePlaces.Write(storage, store.Type.Resolved.State!, ref slot, path, operation.Verb, in operand)
+            : GesStatePlaces.Apply(storage, ref slot, path.Index, operation.Verb, in operand, store.ListBound(field), in store.Defaults[field], store.StateField(field));
+        if (!isWritten) storage.PlaceFailure(key, path);
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an

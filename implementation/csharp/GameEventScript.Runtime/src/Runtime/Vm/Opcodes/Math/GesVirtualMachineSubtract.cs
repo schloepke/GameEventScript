@@ -24,64 +24,64 @@ internal partial class GesVirtualMachine
                 if (SameUnit(in a, in b) is { } unit)
                 {
                     if (GesNumber.SubtractExact(a.IntegerValue, b.IntegerValue) is { } integerResult) SetInteger(dst, integerResult, unit);
-                    else SetFloat(dst, (double)a.IntegerValue - b.IntegerValue, unit);
+                    else SetMathFloat(dst, (double)a.IntegerValue - b.IntegerValue, unit);
                 }
-                else SetFloat(dst, double.NaN);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Float when b.Kind is Float:
-                if (SameUnit(in a, in b) is { } floatUnit) SetFloat(dst, a.FloatValue - b.FloatValue, floatUnit);
-                else SetFloat(dst, double.NaN);
+                if (SameUnit(in a, in b) is { } floatUnit) SetMathFloat(dst, a.FloatValue - b.FloatValue, floatUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Float or Integer when b.Kind is Float or Integer:
-                if (SameUnit(in a, in b) is { } mixedUnit) SetFloat(dst, a.AsNumeric - b.AsNumeric, mixedUnit);
-                else SetFloat(dst, double.NaN);
+                if (SameUnit(in a, in b) is { } mixedUnit) SetMathFloat(dst, a.AsNumeric - b.AsNumeric, mixedUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Integer when b.Kind is Percentage:
-                if (PercentageUnit(in a) is { } integerPercentUnit) SetFloat(dst, a.IntegerValue - a.IntegerValue * b.FloatValue, integerPercentUnit);
-                else SetFloat(dst, double.NaN);
+                if (PercentageUnit(in a) is { } integerPercentUnit) SetMathFloat(dst, a.IntegerValue - a.IntegerValue * b.FloatValue, integerPercentUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Float when b.Kind is Percentage:
-                if (PercentageUnit(in a) is { } floatPercentUnit) SetFloat(dst, a.FloatValue - a.FloatValue * b.FloatValue, floatPercentUnit);
-                else SetFloat(dst, double.NaN);
+                if (PercentageUnit(in a) is { } floatPercentUnit) SetMathFloat(dst, a.FloatValue - a.FloatValue * b.FloatValue, floatPercentUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Percentage when b.Kind is Percentage:
-                SetPercentage(dst, a.FloatValue - b.FloatValue);
+                SetMathPercentage(dst, a.FloatValue - b.FloatValue);
                 return;
             case Vector when b.Kind is Vector:
             {
-                if (a.ObjectValue is GesSpatialValue av && b.ObjectValue is GesSpatialValue bv && SameUnit(in a, in b) is { } vectorUnit) SetVector(dst, av.X - bv.X, av.Y - bv.Y, av.Z - bv.Z, vectorUnit);
-                else SetFloat(dst, double.NaN);
+                if (a.ObjectValue is GesSpatialValue av && b.ObjectValue is GesSpatialValue bv && SameUnit(in a, in b) is { } vectorUnit) SetMathVector(dst, av.X - bv.X, av.Y - bv.Y, av.Z - bv.Z, vectorUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             }
             case Vector:
-                if (b.Kind is not Nothing) SetFloat(dst, double.NaN);
-                else SetNothing(dst, in a, in b);
+                if (b.Kind is not Nothing) SetInvalidMath(dst, in a, in b);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Point when b.Kind is Vector:
             {
-                if (a.ObjectValue is GesSpatialValue ap && b.ObjectValue is GesSpatialValue bv && SameUnit(in a, in b) is { } pointUnit) SetPoint(dst, ap.X - bv.X, ap.Y - bv.Y, ap.Z - bv.Z, pointUnit);
-                else SetFloat(dst, double.NaN);
+                if (a.ObjectValue is GesSpatialValue ap && b.ObjectValue is GesSpatialValue bv && SameUnit(in a, in b) is { } pointUnit) SetMathPoint(dst, ap.X - bv.X, ap.Y - bv.Y, ap.Z - bv.Z, pointUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             }
             case Point when b.Kind is Point:
             {
-                if (a.ObjectValue is GesSpatialValue ap && b.ObjectValue is GesSpatialValue bp && SameUnit(in a, in b) is { } pointUnit) SetVector(dst, ap.X - bp.X, ap.Y - bp.Y, ap.Z - bp.Z, pointUnit);
-                else SetFloat(dst, double.NaN);
+                if (a.ObjectValue is GesSpatialValue ap && b.ObjectValue is GesSpatialValue bp && SameUnit(in a, in b) is { } pointUnit) SetMathVector(dst, ap.X - bp.X, ap.Y - bp.Y, ap.Z - bp.Z, pointUnit);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             }
             case Point:
-                if (b.Kind is not Nothing) SetFloat(dst, double.NaN);
-                else SetNothing(dst, in a, in b);
+                if (b.Kind is not Nothing) SetInvalidMath(dst, in a, in b);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             case Integer or Float or Percentage when b.Kind is Vector or Point:
-                SetFloat(dst, double.NaN);
+                SetInvalidMath(dst, in a, in b);
                 return;
             // Date and time values (specs/Semantics/Time.md#arithmetic); a seconds Quantity counts as an exact Duration.
             case >= Instant and <= Duration:
             case Integer or Float when b.Kind is >= Instant and <= Duration:
             {
                 var result = GesTemporalOperations.Subtract(in a, in b);
-                SetResult(dst, in result, in a, in b);
+                SetMathResult(dst, in result, in a, in b);
                 return;
             }
             case List when b.Kind is List or Dice and not Nothing or not Map && a.ObjectValue is GesValue[] aList:
@@ -256,18 +256,18 @@ internal partial class GesVirtualMachine
             {
                 if ((b.Kind is Text or Tag && !aMap.HasHandleKeys ? aMap.Without(b.TextValue) : SelectedEntries(aMap, in b, keep: false)) is { } left)
                     SetChangedMap(dst, in a, in a, left, a.IntegerValue == GesValue.FlatContainer);
-                else SetNothing(dst, in a, in b);
+                else SetInvalidMath(dst, in a, in b);
                 return;
             }
             case not List and not Map and not Nothing when b.Kind is List or Map:
-                SetNothing(dst, in a, in b);
+                SetInvalidMath(dst, in a, in b);
                 return;
             case Percentage:
-                if (b.Kind is not Nothing) SetFloat(dst, double.NaN);
-                else SetNothing(dst, in a, in b);
+                if (b.Kind is not Nothing) SetInvalidMath(dst, in a, in b);
+                else SetInvalidMath(dst, in a, in b);
                 break;
             case Dice:
-                SetNothing(dst, in a, in b);
+                SetInvalidMath(dst, in a, in b);
                 break;
             case Nothing:
                 SetNothing(dst, in a, in b);
@@ -282,15 +282,15 @@ internal partial class GesVirtualMachine
                     var aNum = a.AsNumeric;
                     if (double.IsNaN(aNum))
                     {
-                        SetFloat(dst, double.NaN);
+                        SetInvalidMath(dst, in a, in b);
                     }
                     else
                     {
                         var bNum = b.AsNumeric;
-                        if (double.IsNaN(bNum)) SetFloat(dst, double.NaN);
-                        else if (b.Kind is Percentage) SetFloat(dst, aNum - aNum * bNum, a.Unit);
-                        else if (SameUnit(in a, in b) is { } fallbackUnit) SetFloat(dst, aNum - bNum, fallbackUnit);
-                        else SetFloat(dst, double.NaN);
+                        if (double.IsNaN(bNum)) SetInvalidMath(dst, in a, in b);
+                        else if (b.Kind is Percentage) SetMathFloat(dst, aNum - aNum * bNum, a.Unit);
+                        else if (SameUnit(in a, in b) is { } fallbackUnit) SetMathFloat(dst, aNum - bNum, fallbackUnit);
+                        else SetInvalidMath(dst, in a, in b);
                     }
                 }
 

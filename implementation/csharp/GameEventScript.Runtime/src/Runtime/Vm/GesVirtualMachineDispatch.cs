@@ -397,8 +397,9 @@ internal partial class GesVirtualMachine
                 var registers = Program.UInt16IndexLists.Resolve(instruction.ListIndex);
                 var arguments = new GesValue[registers.Length];
                 for (var i = 0; i < arguments.Length; i++) arguments[i] = Register(registers[i]);
-                var constructed = GesDataConstruction.Create(FetchStringByPointer(instruction.StringIndex), positions, arguments, this, context);
-                SetValue(instruction.DestinationRegister, constructed);
+                var type = FetchStringByPointer(instruction.StringIndex);
+                var constructed = GesDataConstruction.Create(type, positions, arguments, this, context);
+                SetConstructed(instruction.DestinationRegister, in constructed, type, instruction.AU, arguments);
                 break;
             }
             case SplitText:
@@ -481,7 +482,7 @@ internal partial class GesVirtualMachine
                 break;
             case CheckCustomType:
                 ExecuteCheckCustomType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.SecondaryStringIndex);
-                if (Register(instruction.XRegister).IsFailure) CheckCustomTypeOfFailure(in instruction);
+                if (IsRegisterNotTrue(instruction.DestinationRegister)) CheckCustomTypeWithoutMatch(in instruction);
                 break;
             case CheckUnit:
                 ExecuteCheckUnit(instruction.DestinationRegister, Register(instruction.XRegister), instruction.Unit);

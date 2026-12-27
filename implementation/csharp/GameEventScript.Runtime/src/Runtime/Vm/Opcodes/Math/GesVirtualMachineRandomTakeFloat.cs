@@ -20,13 +20,13 @@ internal partial class GesVirtualMachine
 
         if (SameUnit(in from, in to) is not { } unit)
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in from, in to);
             return;
         }
 
         var left = from.AsNumeric;
         var right = to.AsNumeric;
-        if (double.IsFinite(left) && double.IsFinite(right)) SetFloat(destinationRegister, randomGenerator.NextFloat(left, right), unit);
-        else SetFloat(destinationRegister, double.NaN);
+        if (double.IsFinite(left) && double.IsFinite(right)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(left, right), unit);
+        else SetInvalidMath(destinationRegister, in from, in to);
     }
 }

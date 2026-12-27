@@ -256,6 +256,12 @@ public struct GesValue: Hashable, CustomStringConvertible {
             setNothing()
             return
         }
+        setNumber(value, unit: unit)
+    }
+
+    // setFloat of a value that is no NaN.
+    @inline(__always)
+    mutating func setNumber(_ value: Double, unit: GesQuantityUnit) {
         if let integer = GesNumber.exactInteger(value) {
             setInteger(integer, unit: unit)
             return

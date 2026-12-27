@@ -12,7 +12,7 @@ internal partial class GesVirtualMachine
     {
         if (a.IsNothing || a.HasUnit)
         {
-            SetNothing(dstRegister, in a);
+            SetInvalidMath(dstRegister, in a);
             return;
         }
 
@@ -33,13 +33,13 @@ internal partial class GesVirtualMachine
                 ratio = ratio is > 1d or < -1d ? ratio / 100d : ratio;
                 break;
             default:
-                SetNothing(dstRegister, in a);
+                SetInvalidMath(dstRegister, in a);
                 return;
         }
 
         if (double.IsNaN(ratio) || double.IsInfinity(ratio))
         {
-            SetNothing(dstRegister, in a);
+            SetInvalidMath(dstRegister, in a);
         }
         else if (ratio <= 0d)
         {

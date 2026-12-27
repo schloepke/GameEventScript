@@ -16,6 +16,6 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        SetNothing(destinationRegister, in mapValue);
+        SetInvalidCast(destinationRegister, in mapValue);
     }
 }

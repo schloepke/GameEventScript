@@ -189,7 +189,7 @@ enum GesStatePlaces {
             if verb == .set {
                 if operand.isNothing { return rejected(storage, .typeMismatch) }
                 copy[position] = operand
-            } else if !combine(storage, verb, &copy[position], operand) {
+            } else if !combine(storage, verb, &copy[position], operand, -1) {
                 return false
             }
             slot = .list(copy)
@@ -217,8 +217,8 @@ enum GesStatePlaces {
             break
         }
 
-        guard var copy = slot.listValue else { return combine(storage, verb, &slot, operand) }
-        for at in copy.indices where !combine(storage, verb, &copy[at], operand) && storage.rejected { return false }
+        guard var copy = slot.listValue else { return combine(storage, verb, &slot, operand, -1) }
+        for at in copy.indices where !combine(storage, verb, &copy[at], operand, at) { return false }
         slot = .list(copy)
         return true
     }
@@ -240,12 +240,13 @@ enum GesStatePlaces {
         return true
     }
 
-    // Combines one number with the operand; a result that is no number drops the write and keeps the old value.
-    private static func combine(_ storage: GesStorage, _ verb: GesChangeVerb, _ number: inout GesValue, _ operand: GesValue) -> Bool {
+    // Combines one number, the element from 0 of a List or the whole place, with the operand. A result that is no number rejects the
+    // block with #invalidMath, whose place the caller of write or apply names (GesStorage.placeFailure).
+    private static func combine(_ storage: GesStorage, _ verb: GesChangeVerb, _ number: inout GesValue, _ operand: GesValue, _ element: Int) -> Bool {
         switch GesVirtualMachine.combine(changeOperator(verb), &number, operand) {
         case .mismatch: return rejected(storage, .typeMismatch)
         case .notANumber:
-            storage.countDroppedWrite()
+            storage.rejectInvalidMath(element)
             return false
         case .changed: return true
         }

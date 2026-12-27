@@ -76,7 +76,7 @@ internal partial class GesVirtualMachine
                 converted = CastUnitValue(in source, quantityUnit, this);
                 if (converted.IsNothing)
                 {
-                    SetNothing(destinationRegister, in source);
+                    SetInvalidCast(destinationRegister, in source);
                     return;
                 }
 
@@ -150,7 +150,8 @@ internal partial class GesVirtualMachine
 
             if (converted.IsNothing)
             {
-                SetNothing(destinationRegister, in source);
+                if (parameter.TypeName == "Nothing") SetNothing(destinationRegister, in source);
+                else SetInvalidCast(destinationRegister, in source, parameter.TypeName is "numeric" || GesExternalTypeNames.GetKindAndUnit(parameter.TypeName).Kind is { } kind && ReadsText(kind));
                 return;
             }
 

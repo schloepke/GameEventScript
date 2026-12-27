@@ -143,6 +143,16 @@ This prints `no weapon: #unarmed #civil` and `armed: false, with bare hands`. Co
 `nothing` as before, and `=` does not tell failures apart. A failure passes through further operations, so `weaponOf(kind: kind).damage * 2` still
 has the reason `#unarmed`. To ask without `try`, use `x is failure`, `failure of x` and `failure details of x`.
 
+GES gives reasons itself where values are there but have no result:
+
+| Reason | Example |
+| --- | --- |
+| `#invalidText` | `"abc" as :Number`, `parse strict "[1, "` |
+| `#invalidCast` | `[1, 2] as :Number` |
+| `#invalidMath` | `0 / 0`, `3m + 2s`, `5 mod 0`, `sqrt(-1)` |
+
+What is merely absent, such as a missing key or list element, stays a plain `nothing`.
+
 A [transaction](Stores.md) that would write a failure is rejected with `#failedValue`, so an error does not empty a field
 unnoticed. Where an empty field is what you want, drop the reason with `default nothing`:
 `set unit.weapon to weaponOf(kind: kind) default nothing`. The [specification](../../specs/Language.md#failures) lists how each
@@ -297,7 +307,7 @@ arguments that look like numbers. Convert deliberately with `as :Number`, or use
 
 `parse` returns unrecognized input unchanged as Text, so `parse "standard"` and
 `parse "[1, 2"` are both Text. Use `parse strict` when only complete literals are
-acceptable: it yields `nothing` instead, and Text must then be quoted:
+acceptable: it yields `nothing` instead, with the reason `#invalidText`, and Text must then be quoted:
 
 ```ges
 on Main(args) {

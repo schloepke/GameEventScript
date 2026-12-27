@@ -15,7 +15,6 @@ handler-call	swift	Runtime	executeFrameCore in Host.swift
 handler-missing	swift	Runtime	BindHandler
 handler-missing	swift	Runtime	Cast
 handler-missing	swift	Runtime	CastCustom
-handler-missing	swift	Runtime	CastNumeric
 handler-missing	swift	Runtime	CastUnit
 handler-missing	swift	Runtime	CheckCustomType
 handler-missing	swift	Runtime	CheckFractional

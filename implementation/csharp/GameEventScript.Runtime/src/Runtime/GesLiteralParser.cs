@@ -49,7 +49,11 @@ internal struct GesLiteralParser
             context.RuntimeBudget.Exhaust(limit, "Literal parsing exceeds the resource limit.", LimitValue(limit));
             return GesValue.GesNothing();
         }
-        return result ?? (strict ? GesValue.GesNothing() : input);
+        if (result is { } value) return value;
+        if (!strict) return input;
+        var unrecognized = new GesValue();
+        unrecognized.SetInvalidText();
+        return unrecognized;
     }
 
     /// <summary>Recognizes data literals outside a running Program, for the public GesValue API.</summary>

@@ -592,3 +592,339 @@ steps:
       - {"name": "Out", "args": [{"name": "label", "value": {"type": ":Nothing"}}, {"name": "failed", "value": {"type": ":Boolean", "value": "false"}}, {"name": "strength", "value": {"type": ":Number.int64", "value": "42"}}, {"name": "other", "value": {"type": ":Boolean", "value": "false"}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}, {"name": "size", "value": {"type": ":Number.int64", "value": "4"}}]}
     diagnostics: []
 ```
+
+---
+
+## Test: a cast or a calculation of the verb fails
+
+A value that GES could not make has a reason, so the block is rejected with `#failedValue`. The verb's own check of a value that is there keeps `#typeMismatch`, and a plain `nothing` behaves as ever.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-of-values
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-of-values.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Step as { name: :Text, n: :Number }
+record :Order as { price: :Number default 0, weight: :Quantity(kg), day: :Date, steps: :List(:Step) max 4 default [], marks: :List(:Number) max 4 default [], tags: :List(:Text) max 4 default [], ok: :Boolean default false }
+handle @Order of :Order with id :Text max 16
+function show(_ t) be nothing when t.status = #applied otherwise [t.reason, failure of t.failure, failure details of t.failure, t.issues[1].path]
+on Start {
+  let text be 'x'
+  let zero be 0
+  let list be [1]
+  transaction { set @Order('a') to :Order(price: 1, weight: 2kg, day: :Date('2026-01-31'), steps: [:Step(name: 's', n: 1)], marks: [1, 1 / 0]) }
+  let t1 be transaction { set @Order('a').price to text as :Number }
+  let t2 be transaction { add text as :Number to @Order('a').price }
+  let t3 be transaction { add list as :Number to @Order('a').price }
+  let t4 be transaction { scale @Order('a').price by zero / zero }
+  let t5 be transaction { set @Order('a').weight to 1kg + 2m }
+  let t6 be transaction { raise @Order('a').price to at least sqrt (zero - 1) }
+  let t7 be transaction { append text as :Number to @Order('a').marks }
+  let t8 be transaction { append text as :Step to @Order('a').steps }
+  let t9 be transaction { set @Order('a').steps[1].n to text as :Number }
+  let t10 be transaction { set @Order('a').steps to [:Step(name: 's', n: text)] }
+  let t11 be transaction { set @Order('a').marks to [1, zero / zero] }
+  let t12 be transaction { set @Order('a').price to parse strict '%%' }
+  let t13 be transaction { set @Order('a').price to 1m }
+  let t14 be transaction { add 1m to @Order('a').price }
+  let t15 be transaction { add nothing to @Order('a').price }
+  let t16 be transaction { add text to @Order('a').price }
+  let t17 be transaction { append list to @Order('a').marks }
+  let t18 be transaction { append text to @Order('a').steps }
+  let t19 be transaction { set @Order('a').price to text }
+  let t20 be transaction { set @Order('a').price to [a: 1].b }
+  let t21 be transaction { set @Order('a').price to (text as :Number) default 4 }
+  let rows be [
+    ['set @Order(`a`).price to text as :Number', show(t1), [#failedValue, #invalidText, nothing, 'price']],
+    ['add text as :Number to @Order(`a`).price', show(t2), [#failedValue, #invalidText, nothing, 'price']],
+    ['add list as :Number to @Order(`a`).price', show(t3), [#failedValue, #invalidCast, nothing, 'price']],
+    ['scale @Order(`a`).price by zero / zero', show(t4), [#failedValue, #invalidMath, nothing, 'price']],
+    ['set @Order(`a`).weight to 1kg + 2m', show(t5), [#failedValue, #invalidMath, nothing, 'weight']],
+    ['raise @Order(`a`).price to at least sqrt (zero - 1)', show(t6), [#failedValue, #invalidMath, nothing, 'price']],
+    ['append text as :Number to @Order(`a`).marks', show(t7), [#failedValue, #invalidText, nothing, 'marks']],
+    ['append text as :Step to @Order(`a`).steps', show(t8), [#failedValue, #invalidCast, nothing, 'steps']],
+    ['set @Order(`a`).steps[1].n to text as :Number', show(t9), [#failedValue, #invalidText, nothing, 'steps[1].n']],
+    ['set @Order(`a`).steps to [:Step(name: `s`, n: text)]', show(t10), [#failedValue, #invalidText, nothing, 'steps[1].n']],
+    ['set @Order(`a`).marks to [1, zero / zero]', show(t11), [#failedValue, #invalidMath, nothing, 'marks[2]']],
+    ['set @Order(`a`).price to parse strict `%%`', show(t12), [#failedValue, #invalidText, nothing, 'price']],
+    ['set @Order(`a`).price to 1m', show(t13), [#typeMismatch, nothing, nothing, 'price']],
+    ['add 1m to @Order(`a`).price', show(t14), [#typeMismatch, nothing, nothing, 'price']],
+    ['add nothing to @Order(`a`).price', show(t15), [#typeMismatch, nothing, nothing, nothing]],
+    ['add text to @Order(`a`).price', show(t16), [#typeMismatch, nothing, nothing, nothing]],
+    ['append list to @Order(`a`).marks', show(t17), [#typeMismatch, nothing, nothing, nothing]],
+    ['append text to @Order(`a`).steps', show(t18), [#typeMismatch, nothing, nothing, nothing]],
+    ['set @Order(`a`).price to text', show(t19), [#typeMismatch, nothing, nothing, nothing]],
+    ['set @Order(`a`).price to [a: 1].b', show(t20), nothing],
+    ['set @Order(`a`).price to (text as :Number) default 4', show(t21), nothing]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where r[2] <> r[3]][:select r => [r[1], r[2]]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "21"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: an arithmetic verb without a result
+
+Operands that fit and a result that is no number reject the block with `#failedValue` and the reason `#invalidMath`, at the field or at the first element of a List. Nothing of the block takes effect.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-of-results
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-of-results.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Step as { name: :Text, n: :Number }
+record :Order as { price: :Number default 0, weight: :Quantity(kg), day: :Date, steps: :List(:Step) max 4 default [], marks: :List(:Number) max 4 default [], tags: :List(:Text) max 4 default [], ok: :Boolean default false }
+handle @Order of :Order with id :Text max 16
+function show(_ t) be nothing when t.status = #applied otherwise [t.reason, failure of t.failure, failure details of t.failure, t.issues[1].path]
+on Start {
+  let text be 'x'
+  let zero be 0
+  let list be [1]
+  transaction { set @Order('a') to :Order(price: 1, weight: 2kg, day: :Date('2026-01-31'), steps: [:Step(name: 's', n: 1)], marks: [1, 1 / 0]) }
+  let t1 be transaction { subtract 1 / 0 from @Order('a').price; set @Order('a').weight to 9kg }
+  let t2 be transaction { add 1 / 0 to @Order('a').price }
+  let t3 be transaction { scale @Order('a').price by 0 }
+  let t4 be transaction { subtract 1 / 0 from @Order('a').marks }
+  let t5 be transaction { scale @Order('a').marks by 0 }
+  let t6 be transaction { scale @Order('a').weight by 1 / 0; scale @Order('a').weight by 0 }
+  let t7 be transaction { set @Order('a').steps[1].n to 1 / 0; subtract 1 / 0 from @Order('a').steps[1].n }
+  let t8 be transaction { scale @Order('a').weight by 2kg }
+  let t9 be transaction { add 1 to @Order('a').price; set @Order('a').weight to 7kg }
+  let rows be [
+    ['subtract 1 / 0 from @Order(`a`).price; set @Order(`a`).weight to 9kg', show(t1), nothing],
+    ['add 1 / 0 to @Order(`a`).price', show(t2), [#failedValue, #invalidMath, nothing, 'price']],
+    ['scale @Order(`a`).price by 0', show(t3), [#failedValue, #invalidMath, nothing, 'price']],
+    ['subtract 1 / 0 from @Order(`a`).marks', show(t4), [#failedValue, #invalidMath, nothing, 'marks[2]']],
+    ['scale @Order(`a`).marks by 0', show(t5), [#failedValue, #invalidMath, nothing, 'marks[2]']],
+    ['scale @Order(`a`).weight by 1 / 0; scale @Order(`a`).weight by 0', show(t6), [#failedValue, #invalidMath, nothing, 'weight']],
+    ['set @Order(`a`).steps[1].n to 1 / 0; subtract 1 / 0 from @Order(`a`).steps[1].n', show(t7), [#failedValue, #invalidMath, nothing, 'steps[1].n']],
+    ['scale @Order(`a`).weight by 2kg', show(t8), [#typeMismatch, nothing, nothing, nothing]],
+    ['add 1 to @Order(`a`).price; set @Order(`a`).weight to 7kg', show(t9), nothing]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where r[2] <> r[3]][:select r => [r[1], r[2]]], price: @Order('a').price = -(1 / 0), weight: @Order('a').weight)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "9"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}, {"name": "price", "value": {"type": ":Boolean", "value": "true"}}, {"name": "weight", "value": {"type": ":Quantity.int64", "value": "7", "unit": "kg"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: computed fields of a written Record
+
+A state holds no failure, so a computed field without a result is a plain `nothing` there and rejects nothing, while a declared field with one rejects the block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-of-computed-fields
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-of-computed-fields.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Step as { name: :Text, n: :Number }
+record :Priced as { price: :Number, ratio: :Number computed by price / price, tag: :Number computed by checked(price) }
+record :Order as { price: :Number default 0, weight: :Quantity(kg), day: :Date, steps: :List(:Step) max 4 default [], marks: :List(:Number) max 4 default [], tags: :List(:Text) max 4 default [], ok: :Boolean default false }
+handle @Order of :Order with id :Text max 16
+handle @Priced of :Priced with id :Text max 16
+function checked(_ x) {
+  if x > 1 { fail #noTag }
+  return x
+}
+function show(_ t) be nothing when t.status = #applied otherwise [t.reason, failure of t.failure, failure details of t.failure, t.issues[1].path]
+on Start {
+  let text be 'x'
+  let zero be 0
+  let list be [1]
+  let t1 be transaction { set @Priced('a') to :Priced(price: 1) }
+  let t2 be transaction { set @Priced('b') to :Priced(price: 0) }
+  let t3 be transaction { set @Priced('c') to :Priced(price: 2) }
+  let t4 be transaction { set @Priced('d') to :Priced(price: text) }
+  let t5 be transaction { set @Priced('a').price to 0 }
+  let rows be [
+    ['set @Priced(`a`) to :Priced(price: 1)', show(t1), nothing],
+    ['set @Priced(`b`) to :Priced(price: 0)', show(t2), nothing],
+    ['set @Priced(`c`) to :Priced(price: 2)', show(t3), nothing],
+    ['set @Priced(`d`) to :Priced(price: text)', show(t4), [#failedValue, #invalidText, nothing, 'price']],
+    ['set @Priced(`a`).price to 0', show(t5), [#fieldRule, nothing, nothing, nothing]]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where r[2] <> r[3]][:select r => [r[1], r[2]]], ratios: [@Priced('a').ratio, @Priced('b').ratio, @Priced('c').ratio, @Priced('b').ratio is failure, @Priced('c').tag, @Priced('c').tag is failure])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "5"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}, {"name": "ratios", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Nothing"}, {"type": ":Number.int64", "value": "1"}, {"type": ":Boolean", "value": false}, {"type": ":Nothing"}, {"type": ":Boolean", "value": false}]}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: an arithmetic verb of a request
+
+The owner finds that a verb has no result when it runs the request again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-in-a-request
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-in-a-request.ges
+    program: main
+handles: {"schemas": ["schema :Contact as { strength: :Number, marks: :List(:Number) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"], "storage": ["Target"], "access": {"Target": "writable"}}
+stepActions: {"write": [{"loadStores": {"document": ":Store(@Target)\n3: [strength: Infinity, marks: [1, Infinity]]\n"}, "expectResult": true}, {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "add", "path": "strength", "value": "-Infinity"}]}, "expectResult": true}, {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "scale", "path": "marks", "value": "0"}]}, "expectResult": true}, {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "add", "path": "strength", "value": "1m"}]}, "expectResult": true}, {"submitChangeRequest": {"author": 2, "transaction": 4, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "add", "path": "strength", "value": "1"}]}, "expectResult": true}]}
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength, marks: target.marks[:count]) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input: {"args": [{"name": "target", "value": {"type": ":Handle", "value": "@Target:3"}}]}
+    local:
+      - {"name": "Out", "args": [{"name": "strength", "value": {"type": ":Number.binary64", "value": "Infinity"}}, {"name": "marks", "value": {"type": ":Number.int64", "value": "2"}}]}
+    diagnostics: []
+    changeAnswers:
+      - {"id": 2, "author": 2, "transaction": 1, "status": "rejected", "reason": "failedValue", "issues": [{"operation": 0, "detail": "invalidMath"}]}
+      - {"id": 3, "author": 2, "transaction": 2, "status": "rejected", "reason": "failedValue", "issues": [{"operation": 0, "detail": "invalidMath"}]}
+      - {"id": 4, "author": 2, "transaction": 3, "status": "rejected", "reason": "typeMismatch", "issues": [{"operation": 0, "detail": "typeMismatch"}]}
+      - {"id": 5, "author": 2, "transaction": 4, "status": "applied"}
+```
+
+---
+
+## Test: an arithmetic verb of a checked request
+
+The check without a script host finds the same.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reasons-in-a-check
+kind: scriptApi
+level: scenario
+sources:
+  - name: reasons-in-a-check.ges
+    program: main
+handles: {"schemas": ["schema :Contact as { strength: :Number, marks: :List(:Number) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"], "resolvers": ["Target"], "access": {"Target": "readOnly"}, "participants": {"Target": {"reject": "refused"}}, "answers": [{"handle": "@Target:3", "document": ":Schema(:Contact)\nstrength: Infinity\nmarks: [1, Infinity]\n"}]}
+stepActions: {"write": [{"checkChangeRequest": {"author": 2, "transaction": 1, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "add", "path": "strength", "value": "-Infinity"}]}, "expectResult": true}, {"checkChangeRequest": {"author": 2, "transaction": 2, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "scale", "path": "marks", "value": "0"}]}, "expectResult": true}, {"checkChangeRequest": {"author": 2, "transaction": 3, "operations": [{"type": "Target", "entry": "@Target:3", "verb": "add", "path": "strength", "value": "1m"}]}, "expectResult": true}]}
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength, marks: target.marks[:count]) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input: {"args": [{"name": "target", "value": {"type": ":Handle", "value": "@Target:3"}}]}
+    local:
+      - {"name": "Out", "args": [{"name": "strength", "value": {"type": ":Number.binary64", "value": "Infinity"}}, {"name": "marks", "value": {"type": ":Number.int64", "value": "2"}}]}
+    diagnostics: []
+    changeChecks:
+      - {"status": "rejected", "reason": "failedValue", "issues": [{"operation": 0, "detail": "invalidMath"}], "entries": []}
+      - {"status": "rejected", "reason": "failedValue", "issues": [{"operation": 0, "detail": "invalidMath"}], "entries": []}
+      - {"status": "rejected", "reason": "typeMismatch", "issues": [{"operation": 0, "detail": "typeMismatch"}], "entries": []}
+```

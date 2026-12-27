@@ -352,21 +352,21 @@ separate from literal-recognition failure and follows the fixed
 
 `parse strict` applies exactly the same recognition, evaluation and limits as
 `parse`. The only difference is the recognition-failure result: where `parse`
-returns the original Text, `parse strict` produces `nothing`. Text values must
+returns the original Text, `parse strict` produces the failure `#invalidText`
+([Reasons of GES](../Language.md#reasons-of-ges), *Since: Unreleased*). Text values must
 therefore be quoted; a bare word such as `standard`, empty or whitespace-only
 input, malformed syntax, trailing input and unknown type constructors all
-produce `nothing`. A recognized `nothing` literal also produces `nothing`, so a
-script that must distinguish both cases inspects the input Text. A non-Text
-operand produces `nothing` in both modes.
+produce it. A recognized `nothing` literal produces a plain `nothing`, and so does a non-Text
+operand in both modes.
 
 | Input contents | `parse` | `parse strict` |
 | --- | --- | --- |
 | `150kW` | Quantity `150000 W` | Quantity `150000 W` |
 | `#standard` | Tag `standard` | Tag `standard` |
 | `'standard'` | Text `standard` | Text `standard` |
-| `standard` | Text `standard` | `nothing` |
-| `[1, 2` | Text `[1, 2` | `nothing` |
-| empty | empty Text | `nothing` |
+| `standard` | Text `standard` | the failure `#invalidText` |
+| `[1, 2` | Text `[1, 2` | the failure `#invalidText` |
+| empty | empty Text | the failure `#invalidText` |
 
 ### Recognition outside a Program
 

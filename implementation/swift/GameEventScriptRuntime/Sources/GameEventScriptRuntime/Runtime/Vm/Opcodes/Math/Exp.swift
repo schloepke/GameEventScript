@@ -15,6 +15,6 @@
 
 extension GesVirtualMachine {
     func executeExp(_ target: Int, _ x: Int) {
-        return registers[x].hasUnit || registers[x].isNothing ? registers.setNothing(target, x) : registers[target].setFloat(exp(registers[x].asNumber))
+        return registers[x].hasUnit || registers[x].isNothing ? registers.setInvalidMath(target, x) : registers[target].setMathFloat(exp(registers[x].asNumber))
     }
 }

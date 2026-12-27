@@ -3,14 +3,14 @@
 
 extension GesVirtualMachine {
     func executeDot(_ target: Int, _ x: Int, _ y: Int) {
-        guard registers[x].unit == registers[y].unit else { return registers.setNothing(target, x, y) }
-        guard registers[x].spatialValue != nil, registers[y].spatialValue != nil else { return registers.setNothing(target, x, y) }
+        guard registers[x].unit == registers[y].unit else { return registers.setInvalidMath(target, x, y) }
+        guard registers[x].spatialValue != nil, registers[y].spatialValue != nil else { return registers.setInvalidMath(target, x, y) }
         let ax = registers[x].x
         let ay = registers[x].y
         let az = registers[x].z
         let bx = registers[y].x
         let by = registers[y].y
         let bz = registers[y].z
-        return registers[target].setFloat(ax * bx + ay * by + az * bz)
+        return registers[target].setMathFloat(ax * bx + ay * by + az * bz)
     }
 }

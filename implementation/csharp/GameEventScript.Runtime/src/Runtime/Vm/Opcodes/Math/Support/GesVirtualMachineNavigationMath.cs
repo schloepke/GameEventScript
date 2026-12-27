@@ -144,13 +144,13 @@ internal partial class GesVirtualMachine
         var rightLength = Math.Sqrt(bx * bx + by * by + bz * bz);
         if (leftLength == 0d || rightLength == 0d || double.IsNaN(leftLength) || double.IsNaN(rightLength))
         {
-            vm.SetNothing(destinationRegister);
+            vm.SetInvalidMath(destinationRegister);
             return;
         }
 
         var ratio = (ax * bx + ay * by + az * bz) / (leftLength * rightLength);
         if (ratio > 1d) ratio = 1d;
         else if (ratio < -1d) ratio = -1d;
-        vm.SetFloat(destinationRegister, Math.Acos(ratio));
+        vm.SetMathFloat(destinationRegister, Math.Acos(ratio));
     }
 }

@@ -688,18 +688,18 @@ steps:
 
 ---
 
-## Test: an arithmetic result that is not a number keeps the old value
+## Test: an arithmetic result that is not a number rejects the block
 
-Subtracting infinity from infinity and scaling an infinite element by 0 keep the previous values while the block
-applies; `set` to `0 / 0` writes `nothing` and resets the field to its default.
+Subtracting infinity from infinity, scaling an infinite element by 0 and `set` to `0 / 0` have no result, so each
+rejects its block with `#failedValue` and every field keeps its value.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: transaction-drops-nan
+id: transaction-rejects-nan
 sources:
-  - name: transaction-drops-nan.ges
+  - name: transaction-rejects-nan.ges
     program: main
 ```
 
@@ -711,10 +711,10 @@ record :Unit as { hp: :Number default 5, rate: :Number default 2, vals: :List(:N
 handle @Unit of :Unit with id :Number integer between 1 and 99
 on Go {
   transaction { set @Unit(1).hp to 1 / 0; set @Unit(2).rate to 7; append 1 / 0 to @Unit(2).vals; append 4 to @Unit(2).vals }
-  let dropped be transaction { subtract 1 / 0 from @Unit(1).hp; add 1 to @Unit(2).rate; scale @Unit(2).vals by 0 }
-  let rate be @Unit(2).rate
-  let reset be transaction { set @Unit(2).rate to 0 / 0 }
-  emit Out(dropped: dropped.status, kept: @Unit(1).hp = infinity, first: @Unit(2).vals[1] = infinity, second: @Unit(2).vals[2], rate: rate, reset: reset.status, restored: @Unit(2).rate)
+  let field be transaction { add 1 to @Unit(2).rate; subtract 1 / 0 from @Unit(1).hp }
+  let element be transaction { scale @Unit(2).vals by 0 }
+  let written be transaction { set @Unit(2).rate to 0 / 0 }
+  emit Out(field: field.reason, element: element.reason, written: written.reason, kept: @Unit(1).hp = infinity, first: @Unit(2).vals[1] = infinity, second: @Unit(2).vals[2], rate: @Unit(2).rate)
 }
 ```
 
@@ -735,13 +735,13 @@ steps:
     local:
       - name: Out
         args:
-          - { name: dropped, value: { type: ":Tag", value: "applied" } }
+          - { name: field, value: { type: ":Tag", value: "failedValue" } }
+          - { name: element, value: { type: ":Tag", value: "failedValue" } }
+          - { name: written, value: { type: ":Tag", value: "failedValue" } }
           - { name: kept, value: { type: ":Boolean", value: true } }
           - { name: first, value: { type: ":Boolean", value: true } }
-          - { name: second, value: { type: ":Number.int64", value: "0" } }
-          - { name: rate, value: { type: ":Number.int64", value: "8" } }
-          - { name: reset, value: { type: ":Tag", value: "applied" } }
-          - { name: restored, value: { type: ":Number.int64", value: "2" } }
+          - { name: second, value: { type: ":Number.int64", value: "4" } }
+          - { name: rate, value: { type: ":Number.int64", value: "7" } }
 ```
 
 ---

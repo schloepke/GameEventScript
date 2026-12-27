@@ -16,17 +16,17 @@ internal partial class GesVirtualMachine
         {
             case Integer when to.Kind is Integer:
                 if (SameUnit(in from, in to) is { } unit) SetInteger(destinationRegister, randomGenerator.NextInclusiveInteger(from.IntegerValue, to.IntegerValue), unit);
-                else SetFloat(destinationRegister, double.NaN);
+                else SetInvalidMath(destinationRegister, in from, in to);
                 return;
             case Float when to.Kind is Float:
                 if (SameUnit(in from, in to) is { } floatUnit)
                 {
                     var left = from.FloatValue;
                     var right = to.FloatValue;
-                    if (double.IsFinite(left) && double.IsFinite(right)) SetFloat(destinationRegister, randomGenerator.NextFloat(left, right), floatUnit);
-                    else SetFloat(destinationRegister, double.NaN);
+                    if (double.IsFinite(left) && double.IsFinite(right)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(left, right), floatUnit);
+                    else SetInvalidMath(destinationRegister, in from, in to);
                 }
-                else SetFloat(destinationRegister, double.NaN);
+                else SetInvalidMath(destinationRegister, in from, in to);
 
                 return;
             case Float or Integer when to.Kind is Float or Integer:
@@ -34,39 +34,39 @@ internal partial class GesVirtualMachine
                 {
                     var left = from.AsNumeric;
                     var right = to.AsNumeric;
-                    if (double.IsFinite(left) && double.IsFinite(right)) SetFloat(destinationRegister, randomGenerator.NextFloat(left, right), mixedUnit);
-                    else SetFloat(destinationRegister, double.NaN);
+                    if (double.IsFinite(left) && double.IsFinite(right)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(left, right), mixedUnit);
+                    else SetInvalidMath(destinationRegister, in from, in to);
                 }
-                else SetFloat(destinationRegister, double.NaN);
+                else SetInvalidMath(destinationRegister, in from, in to);
 
                 return;
             case Percentage when to.Kind is Percentage:
-                if (double.IsFinite(from.FloatValue) && double.IsFinite(to.FloatValue)) SetFloat(destinationRegister, randomGenerator.NextFloat(from.FloatValue, to.FloatValue));
-                else SetFloat(destinationRegister, double.NaN);
+                if (double.IsFinite(from.FloatValue) && double.IsFinite(to.FloatValue)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(from.FloatValue, to.FloatValue));
+                else SetInvalidMath(destinationRegister, in from, in to);
                 return;
             case Percentage when to.Kind is Integer or Float:
                 if (to.HasUnit)
                 {
-                    SetFloat(destinationRegister, double.NaN);
+                    SetInvalidMath(destinationRegister, in from, in to);
                     return;
                 }
 
                 var percentageLeft = from.FloatValue;
                 var numericRight = to.AsNumeric;
-                if (double.IsFinite(percentageLeft) && double.IsFinite(numericRight)) SetFloat(destinationRegister, randomGenerator.NextFloat(percentageLeft, numericRight));
-                else SetFloat(destinationRegister, double.NaN);
+                if (double.IsFinite(percentageLeft) && double.IsFinite(numericRight)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(percentageLeft, numericRight));
+                else SetInvalidMath(destinationRegister, in from, in to);
                 return;
             case Integer or Float when to.Kind is Percentage:
                 if (from.HasUnit)
                 {
-                    SetFloat(destinationRegister, double.NaN);
+                    SetInvalidMath(destinationRegister, in from, in to);
                     return;
                 }
 
                 var numericLeft = from.AsNumeric;
                 var percentageRight = to.FloatValue;
-                if (double.IsFinite(numericLeft) && double.IsFinite(percentageRight)) SetFloat(destinationRegister, randomGenerator.NextFloat(numericLeft, percentageRight));
-                else SetFloat(destinationRegister, double.NaN);
+                if (double.IsFinite(numericLeft) && double.IsFinite(percentageRight)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(numericLeft, percentageRight));
+                else SetInvalidMath(destinationRegister, in from, in to);
                 return;
             case Nothing:
                 SetNothing(destinationRegister, in from, in to);
@@ -80,14 +80,14 @@ internal partial class GesVirtualMachine
 
                 if (SameUnit(in from, in to) is not { } fallbackUnit)
                 {
-                    SetFloat(destinationRegister, double.NaN);
+                    SetInvalidMath(destinationRegister, in from, in to);
                     return;
                 }
 
                 var fallbackLeft = from.AsNumeric;
                 var fallbackRight = to.AsNumeric;
-                if (double.IsFinite(fallbackLeft) && double.IsFinite(fallbackRight)) SetFloat(destinationRegister, randomGenerator.NextFloat(fallbackLeft, fallbackRight), fallbackUnit);
-                else SetFloat(destinationRegister, double.NaN);
+                if (double.IsFinite(fallbackLeft) && double.IsFinite(fallbackRight)) SetMathFloat(destinationRegister, randomGenerator.NextFloat(fallbackLeft, fallbackRight), fallbackUnit);
+                else SetInvalidMath(destinationRegister, in from, in to);
                 return;
         }
     }

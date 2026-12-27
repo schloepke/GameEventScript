@@ -52,7 +52,7 @@ extension GesVirtualMachine {
         }
 
         guard let (store, row) = try pendingRow(storage, instruction) else { return }
-        let value = self.value(Int(instruction.a))
+        let value = writtenValue(Int(instruction.a))
         if instruction.c == Self.wholeRecord {
             if !storage.readRecord(row, value) { storage.reject(.typeMismatch) }
             return
@@ -120,7 +120,7 @@ extension GesVirtualMachine {
             var copy = slot.listValue!
             switch Self.combine(op, &copy[index], operand) {
             case .mismatch: storage.reject(.typeMismatch)
-            case .notANumber: storage.countDroppedWrite()
+            case .notANumber: rejectInvalidMath(storage, instruction, index)
             case .changed: storage.setField(row, field, .list(copy))
             }
             return
@@ -133,7 +133,9 @@ extension GesVirtualMachine {
                 case .mismatch:
                     storage.reject(.typeMismatch)
                     return
-                case .notANumber: storage.countDroppedWrite()
+                case .notANumber:
+                    rejectInvalidMath(storage, instruction, index)
+                    return
                 case .changed: break
                 }
             }
@@ -144,9 +146,15 @@ extension GesVirtualMachine {
         var result = slot
         switch Self.combine(op, &result, operand) {
         case .mismatch: storage.reject(.typeMismatch)
-        case .notANumber: storage.countDroppedWrite()
+        case .notANumber: rejectInvalidMath(storage, instruction, -1)
         case .changed: storage.setField(row, field, result)
         }
+    }
+
+    // Rejects the block for an arithmetic verb whose operands are numbers that have no result, at the field or an element of it.
+    private func rejectInvalidMath(_ storage: GesStorage, _ instruction: GesBytecodeInstruction, _ element: Int) {
+        storage.rejectInvalidMath(element)
+        storage.placeFailure(value(Int(instruction.word2)).handleValue, verbField(storage, instruction))
     }
 
     // A verb at a place inside a field of an entry (specs/Language.md#transactions): the entry of an owned external type is written
@@ -166,7 +174,7 @@ extension GesVirtualMachine {
         }
 
         let verb = GesChangeVerb(pathVerb: instruction.d)!
-        var operand = verb == .removeFirst ? .nothing : value(Int(instruction.a))
+        var operand = verb == .removeFirst ? .nothing : writtenValue(Int(instruction.a))
         if rejectsFailureAtPath(storage, instruction, operand) { return }
         if instruction.modifiers & Self.checkedCastFlag != 0 {
             // A nothing written as such stays nothing; a cast that turned a value into nothing is a type mismatch.
@@ -200,7 +208,11 @@ extension GesVirtualMachine {
                 return
             }
             var slot = storage.field(row, place.field)
-            if GesStatePlaces.write(storage, place, &slot, path, 0, verb, operand, .nothing) { storage.setField(row, place.field, slot) }
+            if GesStatePlaces.write(storage, place, &slot, path, 0, verb, operand, .nothing) {
+                storage.setField(row, place.field, slot)
+            } else {
+                storage.placeFailure(value(Int(instruction.word2)).handleValue, path)
+            }
             return
         }
         guard let state = store.type.resolved.state else {
@@ -214,7 +226,11 @@ extension GesVirtualMachine {
         }
         let field = store.fieldIndex(path.name!)
         var slot = storage.field(row, field)
-        if GesStatePlaces.write(storage, state, &slot, path, verb, operand) { storage.setField(row, field, slot) }
+        if GesStatePlaces.write(storage, state, &slot, path, verb, operand) {
+            storage.setField(row, field, slot)
+        } else {
+            storage.placeFailure(value(Int(instruction.word2)).handleValue, path)
+        }
     }
 
     // Records what an internal store needs for a verb at a path: a default record for each record on it and the bound of its List.
@@ -294,7 +310,7 @@ extension GesVirtualMachine {
 
         let items = slot.listValue ?? []
         if kind == .append {
-            var value = self.value(Int(instruction.a))
+            var value = writtenValue(Int(instruction.a))
             if value.isNothing {
                 storage.reject(.typeMismatch)
                 return
@@ -340,8 +356,9 @@ extension GesVirtualMachine {
         guard !storage.rejected, transactionRow >= 0, let store = storage.store(text(instruction.word1)) else { return }
         let fields = storage.fields(transactionRow)
         var scratch = [GesValue](repeating: .nothing, count: fields.count)
-        if registers[frameStart + Int(instruction.word2)].holdsFailure, storage.rejectFailure(value(Int(instruction.word2)), storage.keyOf(transactionRow), "") { return }
-        if !store.readRecord(value(Int(instruction.word2)), into: &scratch, 0) {
+        // The written fields hold no failure. What the constructor makes of them may: a computed field's is a plain nothing in a
+        // state, and one in place of a written value breaks the field's rule below.
+        if !store.readRecord(value(Int(instruction.word2)).withoutFailures, into: &scratch, 0) {
             storage.reject(.fieldRule)
             return
         }
@@ -486,7 +503,7 @@ extension GesVirtualMachine {
     private func recordStore(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) throws {
         guard let entry = Self.routedEntry(storage, routed, value(Int(instruction.word2))) else { return }
         let view = try Self.routedView(routed, value(Int(instruction.word2)))
-        let value = self.value(Int(instruction.a))
+        let value = writtenValue(Int(instruction.a))
         let field = instruction.c
         if field == Self.wholeRecord {
             if value.isNothing {
@@ -584,7 +601,7 @@ extension GesVirtualMachine {
         let view = try Self.routedView(routed, value(y))
         let path = GesChangePath(routed.fieldNames[field])
         if kind == .append {
-            let value = self.value(Int(instruction.a))
+            let value = writtenValue(Int(instruction.a))
             if value.isNothing {
                 storage.reject(.typeMismatch)
             } else {
@@ -693,7 +710,7 @@ extension GesVirtualMachine {
     private static func isNumber(_ value: GesValue) -> Bool { value.kind == .integer || value.kind == .float || value.kind == .percentage }
 
     // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
-    // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
+    // percentage adds to a quantity by its own magnitude, and a result that is not a number leaves the target as it is.
     static func combine(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
         if target.isTemporalValue { return combineTemporal(op, &target, operand) }
         guard isNumber(target), isNumber(operand) else { return .mismatch }
@@ -738,7 +755,7 @@ extension GesVirtualMachine {
 
     // Applies an arithmetic verb to a date or time value (specs/Language.md#transactions): `add` and `subtract` take a Duration or a
     // seconds Quantity as `target ± operand` does, `raise` and `lower` the later or earlier of two values of the type that compare,
-    // and `scale` none. A result that is no value of the type is a mismatch, never a dropped write.
+    // and `scale` none. A result that is no value of the type is a mismatch.
     private static func combineTemporal(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
         let result: GesValue
         switch op {

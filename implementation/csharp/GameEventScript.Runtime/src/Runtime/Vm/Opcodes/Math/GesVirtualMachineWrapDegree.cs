@@ -22,19 +22,19 @@ internal partial class GesVirtualMachine
 
         if (!a.IsNumeric || a.Unit.IsNumericUnit() && a.Unit != UnitDegree)
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in a);
             return;
         }
 
         var number = a.AsNumeric;
         if (!double.IsFinite(number))
         {
-            SetFloat(destinationRegister, double.NaN);
+            SetInvalidMath(destinationRegister, in a);
             return;
         }
 
         var wrapped = number % 360d;
         if (wrapped < 0d) wrapped += 360d;
-        SetFloat(destinationRegister, wrapped == 360d ? 0d : wrapped, UnitDegree);
+        SetMathFloat(destinationRegister, wrapped == 360d ? 0d : wrapped, UnitDegree);
     }
 }

@@ -580,10 +580,34 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
                 return GesValue.GesMap(keys, values);
             }
             case GesTypeCastExpressionNode typeCastExpression: return EvaluateConstantTypeCastValue(typeCastExpression);
-            case GesUnaryExpressionNode unaryExpression: return EvaluateConstantUnaryValue(unaryExpression);
-            case GesBinaryExpressionNode binaryExpression: return EvaluateConstantBinaryValue(binaryExpression);
+            case GesUnaryExpressionNode unaryExpression: return EvaluateConstantUnary(unaryExpression);
+            case GesBinaryExpressionNode binaryExpression: return EvaluateConstantBinary(binaryExpression);
             default: return null;
         }
+    }
+
+    // An operation without a result although its operands are present has a reason the runtime gives, so it never folds to
+    // `nothing` (specs/Language.md#reasons-of-ges). Logic over values without a truth and `default` give no reason.
+    private static GesValue? EvaluateConstantUnary(GesUnaryExpressionNode unary)
+    {
+        if (EvaluateConstantValue(unary.Operand) is not { } operand) return null;
+        var value = EvaluateConstantUnaryValue(unary.Operator, operand);
+        return value is { IsNothing: true } && !operand.IsNothing && unary.Operator is not GesUnaryOperator.Not ? null : value;
+    }
+
+    private static GesValue? EvaluateConstantBinary(GesBinaryExpressionNode binary)
+    {
+        if (EvaluateConstantValue(binary.Left) is not { } left ||
+            EvaluateConstantValue(binary.Right) is not { } right)
+        {
+            return null;
+        }
+
+        var value = EvaluateConstantBinaryValue(binary.Operator, left, right);
+        return value is { IsNothing: true } && !left.IsNothing && !right.IsNothing
+            && binary.Operator is not (GesBinaryOperator.Default or GesBinaryOperator.Or or GesBinaryOperator.And or GesBinaryOperator.Xor or GesBinaryOperator.Implies)
+            ? null
+            : value;
     }
 
     private static GesValue? EvaluateConstantTypeCastValue(GesTypeCastExpressionNode typeCast)
@@ -593,16 +617,14 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         switch (typeCast.TypeName)
         {
             case "number":
-            case "numeric": return GesNumber.Cast(in source);
+            case "numeric": return GesNumber.Cast(in source) is { IsNothing: false } number ? number : source.IsNothing ? source : null;
             default: return null;
         }
     }
 
-    private static GesValue? EvaluateConstantUnaryValue(GesUnaryExpressionNode unary)
+    private static GesValue? EvaluateConstantUnaryValue(GesUnaryOperator unaryOperator, GesValue operand)
     {
-        if (EvaluateConstantValue(unary.Operand) is not { } operand) return null;
-
-        switch (unary.Operator)
+        switch (unaryOperator)
         {
             case GesUnaryOperator.Not:
                 return operand.Kind is GesBytecodeTypeKind.Nothing or
@@ -637,7 +659,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             case GesUnaryOperator.RoundHalfDown:
                 if (operand.Kind is not (GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage or GesBytecodeTypeKind.Boolean)) return GesValue.GesNothing();
 
-                var rounded = unary.Operator switch
+                var rounded = unaryOperator switch
                 {
                     GesUnaryOperator.Floor => Math.Floor(operand.AsNumber()),
                     GesUnaryOperator.Ceil => Math.Ceiling(operand.AsNumber()),
@@ -682,15 +704,9 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         }
     }
 
-    private static GesValue? EvaluateConstantBinaryValue(GesBinaryExpressionNode binary)
+    private static GesValue? EvaluateConstantBinaryValue(GesBinaryOperator binaryOperator, GesValue left, GesValue right)
     {
-        if (EvaluateConstantValue(binary.Left) is not { } left ||
-            EvaluateConstantValue(binary.Right) is not { } right)
-        {
-            return null;
-        }
-
-        switch (binary.Operator)
+        switch (binaryOperator)
         {
             case GesBinaryOperator.Default: return left.HasValue ? left : right;
             case GesBinaryOperator.Or: return EvaluateConstantOr(left, right);
@@ -706,7 +722,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         if (left.IsNothing || right.IsNothing)
         {
             // List subtraction treats Nothing as an element to remove, not scalar propagation.
-            if (binary.Operator == GesBinaryOperator.Subtract && left.Kind == GesBytecodeTypeKind.List) return null;
+            if (binaryOperator == GesBinaryOperator.Subtract && left.Kind == GesBytecodeTypeKind.List) return null;
             return GesValue.GesNothing();
         }
 
@@ -715,7 +731,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
                            right.Kind == GesBytecodeTypeKind.Integer;
         if (bothIntegers && sameUnit)
         {
-            switch (binary.Operator)
+            switch (binaryOperator)
             {
                 case GesBinaryOperator.IntegerDivide:
                     return GesNumber.FloorDivideExact(left.IntegerValue, right.IntegerValue) is { } quotient
@@ -732,7 +748,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             return null;
         }
 
-        switch (binary.Operator)
+        switch (binaryOperator)
         {
             case GesBinaryOperator.Equal:
                 if (!bothIntegers || !sameUnit) goto default;

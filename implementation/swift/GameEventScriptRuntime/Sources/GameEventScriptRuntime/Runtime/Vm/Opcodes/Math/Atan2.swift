@@ -15,7 +15,7 @@
 
 extension GesVirtualMachine {
     func executeAtan2(_ target: Int, _ x: Int, _ y: Int) {
-        if !registers[x].isNumeric || !registers[y].isNumeric || registers[x].unit != registers[y].unit { return registers.setNothing(target, x, y) }
-        return registers[target].setFloat(registers[x].asNumber == 0 && registers[y].asNumber == 0 ? 0 : atan2(registers[x].asNumber, registers[y].asNumber))
+        if !registers[x].isNumeric || !registers[y].isNumeric || registers[x].unit != registers[y].unit { return registers.setInvalidMath(target, x, y) }
+        return registers[target].setMathFloat(registers[x].asNumber == 0 && registers[y].asNumber == 0 ? 0 : atan2(registers[x].asNumber, registers[y].asNumber))
     }
 }

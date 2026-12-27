@@ -42,12 +42,6 @@ public sealed partial class GameEventScriptHost
     /// <summary>Gets the logical bytes all internal stores of this host hold now.</summary>
     public long StorageBytes => Storage.Bytes;
 
-    /// <summary>
-    /// Gets the number of writes a transaction dropped because their value could not be stored, such as an arithmetic
-    /// result that is not a number; the transaction kept the field's previous value.
-    /// </summary>
-    public long DroppedWrites => Storage.DroppedWrites;
-
     /// <summary>Gets the id of the latest transaction of this host, or 0 before the first one.</summary>
     public long LastTransactionId => Storage.Log.LastId;
 

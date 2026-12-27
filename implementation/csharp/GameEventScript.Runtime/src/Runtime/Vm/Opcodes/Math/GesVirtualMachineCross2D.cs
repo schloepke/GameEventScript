@@ -18,10 +18,10 @@ internal partial class GesVirtualMachine
 
         if (ReadSameUnit4(in x1, in y1, in x2, in y2) is not { } read)
         {
-            SetNothing(destinationRegister, in x1, in y1, in x2, in y2);
+            SetInvalidMath(destinationRegister, in x1, in y1, in x2, in y2);
             return;
         }
 
-        SetFloat(destinationRegister, read.A * read.D - read.B * read.C);
+        SetMathFloat(destinationRegister, read.A * read.D - read.B * read.C);
     }
 }

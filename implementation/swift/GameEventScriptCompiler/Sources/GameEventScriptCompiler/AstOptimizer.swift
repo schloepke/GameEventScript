@@ -341,16 +341,23 @@ struct GesAstOptimizer {
             return .map(keys: entries.map(\.0), values: values)
         case .cast(let source, let type):
             guard type == "number" || type == "numeric", let value = evaluate(source) else { return nil }
-            return GesCompilerSupport.castNumber(value)
+            return withResult(GesCompilerSupport.castNumber(value), value.isNothing)
         case .unary(let op, let operand):
             guard let value = evaluate(operand) else { return nil }
-            return unary(op, value)
+            return op == .not ? unary(op, value) : withResult(unary(op, value), value.isNothing)
         case .binary(let op, let left, let right):
             guard let a = evaluate(left), let b = evaluate(right) else { return nil }
-            return binary(op, a, b)
+            switch op {
+            case .default, .or, .and, .xor, .implies: return binary(op, a, b)
+            default: return withResult(binary(op, a, b), a.isNothing || b.isNothing)
+            }
         default: return nil
         }
     }
+
+    // An operation without a result although its operands are present has a reason the runtime gives, so it never folds to
+    // `nothing` (specs/Language.md#reasons-of-ges). Logic over values without a truth and `default` give no reason.
+    static func withResult(_ value: GesValue?, _ isOperandNothing: Bool) -> GesValue? { value?.isNothing == true && !isOperandNothing ? nil : value }
 
     static func indeterminate(_ value: GesValue) -> Bool { [.nothing, .list, .map, .dice, .bytes].contains(value.valueKind) }
 

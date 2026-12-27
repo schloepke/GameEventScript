@@ -18,10 +18,10 @@ internal partial class GesVirtualMachine
 
         if (ReadPair3D(in left, in right) is not { } pair)
         {
-            SetNothing(destinationRegister, in left, in right);
+            SetInvalidMath(destinationRegister, in left, in right);
             return;
         }
 
-        SetFloat(destinationRegister, pair.Lx * pair.Rx + pair.Ly * pair.Ry + pair.Lz * pair.Rz);
+        SetMathFloat(destinationRegister, pair.Lx * pair.Rx + pair.Ly * pair.Ry + pair.Lz * pair.Rz);
     }
 }

@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = RemainderValues(in a, in b, this);
-        SetResult(destinationRegister, in dst, in a, in b);
+        SetMathResult(destinationRegister, in dst, in a, in b);
     }
 
     private void ExecuteRemainderNumeric(ushort destinationRegister, ushort aRegister, ushort bRegister)

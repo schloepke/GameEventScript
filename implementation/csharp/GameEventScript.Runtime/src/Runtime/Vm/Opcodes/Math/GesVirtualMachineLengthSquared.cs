@@ -22,18 +22,18 @@ internal partial class GesVirtualMachine
             case Integer or Float or Percentage or GesBytecodeTypeKind.Boolean or Dice:
                 if (!value.IsNumeric)
                 {
-                    SetNothing(destinationRegister, in value);
+                    SetInvalidMath(destinationRegister, in value);
                     return;
                 }
 
                 var n = value.AsNumeric;
-                SetFloat(destinationRegister, n * n);
+                SetMathFloat(destinationRegister, n * n);
                 return;
             case Vector or Point when value.ObjectValue is GesSpatialValue triplet:
-                SetFloat(destinationRegister, triplet.X * triplet.X + triplet.Y * triplet.Y + triplet.Z * triplet.Z);
+                SetMathFloat(destinationRegister, triplet.X * triplet.X + triplet.Y * triplet.Y + triplet.Z * triplet.Z);
                 return;
             default:
-                SetNothing(destinationRegister, in value);
+                SetInvalidMath(destinationRegister, in value);
                 return;
         }
     }

@@ -231,7 +231,8 @@ internal sealed class GesLiteralEvaluation
                 if (node.Type == "list" && args.Length == 1 && args[0].Kind == GesBytecodeTypeKind.Range && !WithinRangeItems(args[0].CollectionCount, node.Offset))
                     return;
                 result = GesDataConstruction.Create(node.Type, node.Labels, args, _state, _context);
-                if (_document && result.Kind == GesBytecodeTypeKind.Nothing && node.Type != "nothing")
+                // Only `:Nothing(...)` and `:Failure(...)` construct a nothing on purpose.
+                if (_document && result.Kind == GesBytecodeTypeKind.Nothing && node.Type != "nothing" && !(node.Type == "failure" && result.IsFailure))
                 {
                     _invalidOffset = node.Offset;
                     return;

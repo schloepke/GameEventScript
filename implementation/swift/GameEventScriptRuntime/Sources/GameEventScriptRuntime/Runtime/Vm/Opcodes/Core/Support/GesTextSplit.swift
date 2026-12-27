@@ -10,11 +10,11 @@ enum GesTextSplit {
     }
 
     static func split<Output: GesValueOutput>(_ input: GesValue, _ delimiter: GesValue, whitespace: Bool, sink: Output) -> Output.Result {
-        guard input.kind == .text, let text = input.textValue else { return sink.nothing }
+        guard input.kind == .text, let text = input.textValue else { return sink.copy(GesValue.firstFailure([input, delimiter])) }
         if whitespace {
             return sink.list(text.unicodeScalars.split(whereSeparator: Self.whitespace).map { .text(String(String.UnicodeScalarView($0))) })
         }
-        guard delimiter.kind == .text, let separator = delimiter.textValue, !separator.isEmpty else { return sink.nothing }
+        guard delimiter.kind == .text, let separator = delimiter.textValue, !separator.isEmpty else { return sink.copy(GesValue.firstFailure([delimiter])) }
         // Scalar arrays avoid Swift's canonical-equivalence and grapheme-cluster matching.
         let scalars = Array(text.unicodeScalars)
         let needle = Array(separator.unicodeScalars)

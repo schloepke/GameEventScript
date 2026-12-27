@@ -13,13 +13,13 @@ internal partial class GesVirtualMachine
     {
         if (value.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in value);
             return;
         }
 
         if (ReadRadians(in value) is not { } radians)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in value);
             return;
         }
 

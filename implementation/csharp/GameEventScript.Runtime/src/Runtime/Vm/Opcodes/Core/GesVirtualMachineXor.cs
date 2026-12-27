@@ -10,6 +10,6 @@ internal partial class GesVirtualMachine
     private void ExecuteXor(ushort dstRegister, in GesValue a, in GesValue b)
     {
         if (a.IsTruthDeterminate && b.IsTruthDeterminate) SetBoolean(dstRegister, a.IsTrue ^ b.IsTrue);
-        else SetNothing(dstRegister);
+        else SetNothing(dstRegister, in a, in b);
     }
 }

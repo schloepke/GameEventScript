@@ -61,7 +61,7 @@ internal partial class GesVirtualMachine
                 SetBoolean(dst, value.EqualsValue(a));
                 return;
             case Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             default:
                 SetBoolean(dst, false);

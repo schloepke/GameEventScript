@@ -116,12 +116,21 @@ The body of a `FunctionDefinition` or `PredicateDefinition` is an expression, or
 `return` at the start of a statement, in every body, is a `ReturnStatement` node with an optional expression that starts on the
 same line; elsewhere the word keeps its meaning as a name.
 
+> **Since: Unreleased** — failures
+
+[`fail`](Language.md#fail) with its operand is a `FailStatement` node at the start of a statement and a `FailExpression` node inside an
+expression, each with the tag and optionally the details as children. The parser recognizes the word before a Tag, a name or a constant
+in every body, and before `(` and `when` inside a function or predicate, so that a `fail` in a handler is reported by validation.
+[`try`](Language.md#try) at the start of a statement is a `TryStatement` node: a `LetStatement` or the tested expression, then the `Block`. A
+`transaction` block or a send as the tested part keeps its own node. `x is failure` is an ordinary type operation, and `failure of x` and `failure details of x` are
+`UnaryExpression` nodes. `fail`, `try`, `failure` and `details` have the contextual keyword role there and are names elsewhere.
+
 ## Roles
 
 The parser records a role for each token whose meaning depends on its
 position: bindings by their binding construct (let, condition, loop, selector,
 weight, fold accumulator, generated collection, deferred-send entry `as`
-(**Since: 0.7.0**)), parameters and fields with or
+(**Since: 0.7.0**), reason and details of `try` (**Since: Unreleased**)), parameters and fields with or
 without label, called and declared callables, predicate tests, argument
 labels, members, map keys, message names, inline-assembly declarations,
 opcodes and labels, and identifiers that the grammar reads as contextual
@@ -155,7 +164,8 @@ parameter (`validate.invalidChangeRequestHandler`), the statements and expressio
 contain (`validate.forbiddenInChangeRequest`) and a decision on every path
 (`validate.undecidedChangeRequest`; **Since: 0.7.0**), and the effects of functions, predicates and
 records (`validate.functionEffect`), `return` in a handler (`validate.returnOutsideFunction`) and statements
-behind a `return` (`validate.unreachableStatement`; **Since: Unreleased**). A send, `cancel`, verb or block in a function,
+behind a `return` or `fail` (`validate.unreachableStatement`), `fail` outside functions and predicates (`validate.failOutsideFunction`), a `transaction` or
+send behind `try` (`validate.invalidTry`) and a predicate named `failure` (`validate.invalidPredicate`; **Since: Unreleased**). A send, `cancel`, verb or block in a function,
 predicate or record reports only `validate.functionEffect`, once for the outermost. It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and

@@ -93,6 +93,10 @@ extension GesCompiler {
         case "RandomPop": return ""
         case "HasPattern", "TakePattern": return line.operands.count == 5 ? "wrpsr" : "wrps"
         case "SplitText": return line.operands.count == 2 ? "wr" : "wrr"
+        case "Failure":
+            guard line.operands.count == 3 else { return "wr" }
+            if case .name = line.operands[1].kind { return "wrr" }
+            return "wtr"
         case "Subscribe", "Unsubscribe": return line.operands.count == 2 ? "wr" : line.operands.count == 3 ? "wtr" : "wtrr"
         case "CancelTimers" where line.operands.count == 2:
             if case .name = line.operands[1].kind { return "wr" }
@@ -119,6 +123,21 @@ extension GesCompiler {
             if !assemblyScalar(operand) { throw assemblyFailure(line, "Symbolic arguments must be scalar literals or names.") }
         }
         return operands
+    }
+
+    // `Failure d, tag[, details]` makes a failure; `Failure d, #test|#tag|#details, value` reads one.
+    func assemblyFailureInstruction(_ args: [GesExpression], _ regs: [Int], _ r: GesRoutine) throws {
+        var creates = args.count == 2
+        if !creates, case .name = args[1].kind { creates = true }
+        if creates { return createFailure(regs[0], regs[1], args.count == 3 ? regs[2] : nil, r) }
+        let mode: GesFailureMode
+        switch try assemblyText(args[1]) {
+        case "test": mode = .test
+        case "tag": mode = .tag
+        case "details": mode = .details
+        case let name: throw assemblyFailure(args[1].location, "Unknown failure mode.", name)
+        }
+        r.emit(.failure, regs[0], regs[2], payload: UInt64(mode.rawValue))
     }
 
     func assemblySymbolic(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutine, _ scope: GesScope) throws -> Bool {
@@ -283,6 +302,7 @@ extension GesCompiler {
                 }
             }
             r.emit(.cancelTimers, regs[0], mode == 0 ? regs[1] : 0, payload: UInt64(mode))
+        case "Failure": try assemblyFailureInstruction(args, regs, r)
         case "Subscribe", "Unsubscribe":
             var mode = 0
             if args.count != 2 {

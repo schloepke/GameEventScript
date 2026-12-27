@@ -10,6 +10,6 @@ internal partial class GesVirtualMachine
     private void ExecuteNot(ushort dstRegister, in GesValue a)
     {
         if (a.IsTruthDeterminate) SetBoolean(dstRegister, !a.IsTrue);
-        else SetNothing(dstRegister);
+        else SetNothing(dstRegister, in a);
     }
 }

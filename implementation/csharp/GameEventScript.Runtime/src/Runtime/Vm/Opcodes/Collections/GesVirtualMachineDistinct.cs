@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
         switch (source.Kind)
         {
             case Nothing:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source);
                 return;
             case List when source.ObjectValue is GesValue[] list:
             {

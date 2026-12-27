@@ -81,12 +81,16 @@ extension GesVirtualMachine {
                 case .jumpIfTrue: if truth(x) == true { ip = y }
                 case .jumpIfFalse: if truth(x) == false { ip = y }
                 case .jumpIfNotTrue: if truth(x) != true { ip = y }
-                case .jumpIfNothing: if isNothing(x) { ip = y }
+                case .jumpIfNothing:
+                    if isNothing(x) { if registers[frameStart + x].isFailure { jumpWithFailure(instruction) } else { ip = y } }
                 case .call: call(y, destination: d, predicate: instruction.normalizeResultAsPredicate)
                 case .returnVoid: try returnValue()
                 case .returnValue: try returnRegister(x)
-                case .castNumeric: GesCasts.number(value(x), sink: output(d))
-                case .checkType: setBoolean(d, GesCasts.check(value(x), GesBytecodeTypeKind(rawValue: instruction.word2)!))
+                case .castNumeric: if isNothing(x) { handOn(d, x) } else { GesCasts.number(value(x), sink: output(d)) }
+                case .checkType:
+                    let type = GesBytecodeTypeKind(rawValue: instruction.word2)!
+                    setBoolean(d, GesCasts.check(value(x), type))
+                    if registers[frameStart + x].isFailure { checkTypeOfFailure(d, value(x), type) }
                 case .move:
                     if instruction.modifiers & 0x40 != 0 { numericCopy(d, x) } else { move(d, x) }
                 case .memberAccess:
@@ -104,7 +108,7 @@ extension GesVirtualMachine {
                     } else {
                         let value = self.value(y)
                         // The meta members `@...` belong to handles only; no other value has them.
-                        if let handle = value.handleValue { try readHandleMember(d, key, handle, keyIndex: Int(instruction.word1)) } else if key.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(key, sink: output(d)) }
+                        if let handle = value.handleValue { try readHandleMember(d, key, handle, keyIndex: Int(instruction.word1)) } else if key.utf8.first == UInt8(ascii: "@") { handOn(d, y) } else { try value.member(key, sink: output(d)) }
                     }
                 case .indexAccess: value(y).index(Int64(instruction.word1), sink: output(d))
                 case .loadNothing: setNothing(d)
@@ -245,7 +249,10 @@ extension GesVirtualMachine {
         case .subscribe: try executeSubscribe(instruction, context)
         case .unsubscribe: try executeUnsubscribe(instruction, context)
         case .emitMessage, .emitMessageWithTags, .publishMessage, .publishMessageWithTags, .emitMessageValue, .emitMessageValueWithTags, .publishMessageValue, .publishMessageValueWithTags: try emitOrPublishMessage(instruction, context)
-        case .cast: try GesCasts.cast(value(x), GesBytecodeTypeKind(rawValue: instruction.word2)!, context, sink: output(d))
+        case .cast:
+            let value = self.value(x)
+            try GesCasts.cast(value, GesBytecodeTypeKind(rawValue: instruction.word2)!, context, sink: output(d))
+            if value.isFailure && isNothing(d) { setValue(d, value) }
         case .castCustom:
             let value = self.value(x)
             let type = text(instruction.word2)
@@ -253,7 +260,7 @@ extension GesVirtualMachine {
             if type.utf8.first == UInt8(ascii: "@") {
                 let handleText = linked!.handleTypeText(instruction.word2)
                 if !isHandleType(value, handleText) {
-                    setNothing(d)
+                    registers.setNothing(frameStart + d, frameStart + x)
                 } else if handleText.projected {
                     try castHandleView(d, value, value.handleValue!, handleText)
                 } else {
@@ -270,9 +277,9 @@ extension GesVirtualMachine {
                 for name in binding.argumentNames { stageValue(value.asMap!.get(text(name)) ?? .nothing) }
                 if processing { call(Int(binding.entryAddress), destination: d) }
             } else {
-                setNothing(d)
+                registers.setNothing(frameStart + d, frameStart + x)
             }
-        case .castUnit: GesCasts.unit(value(x), instruction.decodedUnit, sink: output(d))
+        case .castUnit: if isNothing(x) { registers.setNothing(frameStart + d, frameStart + x) } else { GesCasts.unit(value(x), instruction.decodedUnit, sink: output(d)) }
         case .constructData:
             if let positions = linked!.dataConstructionPositions(type: instruction.word1, labels: instruction.a) {
                 try GesDataConstruction.create(text(instruction.word1), positions: positions, registers: instruction.word2, self, context, sink: output(d))
@@ -284,6 +291,7 @@ extension GesVirtualMachine {
         case .checkCustomType:
             let type = text(instruction.word2)
             setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), linked!.handleTypeText(instruction.word2)) : isCustomType(value(x), type))
+            if registers[frameStart + x].isFailure { checkCustomTypeOfFailure(instruction) }
         case .transactionBegin: executeTransactionBegin(instruction)
         case .transactionArithmetic: try executeTransactionArithmetic(instruction)
         case .transactionStore: try executeTransactionStore(instruction)
@@ -292,6 +300,7 @@ extension GesVirtualMachine {
         case .transactionReplace: executeTransactionReplace(instruction)
         case .transactionCommit: try executeTransactionCommit(instruction)
         case .makeHandle: executeMakeHandle(instruction)
+        case .failure: executeFailure(instruction)
         case .storeBytes: executeStoreBytes(instruction)
         case .transactionPath: try executeTransactionPath(instruction)
         case .transactionDefaults: executeTransactionDefaults(instruction)
@@ -327,7 +336,7 @@ extension GesVirtualMachine {
                     let second = text.utf8.first == UInt8(ascii: "@") ? text.utf8.dropFirst().first ?? 0 : 0
                     if second >= UInt8(ascii: "A") && second <= UInt8(ascii: "Z") { setNothing(d) } else { try readHandleMember(d, text, handle) }
                 } else if text.utf8.first == UInt8(ascii: "@") {
-                    setNothing(d)
+                    registers.setNothing(frameStart + d, frameStart + y)
                 } else if let entry = value.borrowedMapEntry(text, linked!.keyPlaces + (ip - 1)) {
                     setValue(d, entry)
                 } else {
@@ -336,9 +345,9 @@ extension GesVirtualMachine {
             } else if let handle = key.handleValue, value.kind == .map, let field = value.asMap!.get(handle) {
                 setValue(d, field)
             } else {
-                setNothing(d)
+                registers.setNothing(frameStart + d, frameStart + y, frameStart + x)
             }
-        case .bindHandler: if let message = value(x).signatureValue?.makeMessage(values(instruction.word2)) { setMessage(d, message) } else { setNothing(d) }
+        case .bindHandler: if let message = value(x).signatureValue?.makeMessage(values(instruction.word2)) { setMessage(d, message) } else { registers.setNothing(frameStart + d, frameStart + x) }
         case .loadHandler, .loadMessage:
             let shape = list(instruction.opcode == .loadHandler ? instruction.word2 : instruction.word1)
             if shape.isEmpty || (instruction.opcode == .loadMessage && list(instruction.word2).count != shape.count - 1) {
@@ -393,7 +402,7 @@ extension GesVirtualMachine {
             call(Int(binding.entryAddress), destination: d)
         case .createRecordValue:
             let value = self.value(x)
-            if let fields = value.asMap, value.kind == .map { setRecord(d, typeName: text(instruction.word2), fields: fields) } else { setNothing(d) }
+            if let fields = value.asMap, value.kind == .map { setRecord(d, typeName: text(instruction.word2), fields: fields) } else { registers.setNothing(frameStart + d, frameStart + x) }
         case .createExternalType:
             try executeCreateExternalType(instruction, context)
             clearStage()
@@ -404,7 +413,7 @@ extension GesVirtualMachine {
         case .randomPop: if !context.random.pop() && !runtimeBudget.isExhausted { raiseError("runtime.randomStackUnderflow") }
         case .iteratorCreate, .iteratorCreateOrJump:
             try executeIteratorCreate(instruction, context)
-            if instruction.opcode == .iteratorCreateOrJump, isRegisterData(d) { ip = y }
+            if instruction.opcode == .iteratorCreateOrJump, isRegisterData(d) { jumpWithoutIterator(instruction) }
         case .cartesian:
             executeCartesian(d, value(x), value(y), runtimeBudget)
         case .listBuilderCreate, .mapBuilderCreate, .distinctBuilderCreate, .groupBuilderCreate, .orderBuilderCreate:

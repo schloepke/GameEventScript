@@ -66,6 +66,7 @@ internal sealed partial class GesSyntaxBinder
         NodeKind.MembershipExpression => BindMembership(node),
         NodeKind.TypeOperationExpression => BindTypeOperation(node),
         NodeKind.UnaryExpression => BindUnary(node),
+        NodeKind.FailExpression => BindFail(node),
         NodeKind.IntrinsicCallExpression => BindIntrinsicCall(node),
         NodeKind.SeriesExpression => BindSeries(node),
         NodeKind.ClampExpression => BindClamp(node),
@@ -271,6 +272,7 @@ internal sealed partial class GesSyntaxBinder
         if (c.MatchWord("integer")) return Merge(new GesTypeCheckExpressionNode(subject, "numeric:integer"), subject);
         if (c.MatchWord("fractional")) return Merge(new GesTypeCheckExpressionNode(subject, "numeric:fractional"), subject);
         if (c.Match(Nothing)) return Merge(new GesNothingCheckExpressionNode(subject), subject);
+        if (c.MatchWord("failure")) return Merge(new GesUnaryExpressionNode(GesUnaryOperator.IsFailure, subject), subject);
         if (c.IsNode(NodeKind.TypeReference)) return Merge(new GesTypeCheckExpressionNode(subject, BindTypeName(c.TakeNode())), subject);
         if (c.Match(Empty)) return Merge(new GesUnaryExpressionNode(GesUnaryOperator.Empty, subject), subject);
         if (c.MatchWord("between"))
@@ -375,6 +377,19 @@ internal sealed partial class GesSyntaxBinder
             return Set(new GesUnaryExpressionNode(GesUnaryOperator.TypeOf, typed), start, c.Previous);
         }
 
+        if (start.Kind == Identifier && start.IsWord("failure"))
+        {
+            // `failure of x` and `failure details of x`.
+            c.Advance();
+            c.SkipNewLines();
+            var details = c.MatchWord("details");
+            if (details) c.SkipNewLines();
+            c.Expect(Of);
+            c.SkipNewLines();
+            var asked = Operand(ref c);
+            return Set(new GesUnaryExpressionNode(details ? GesUnaryOperator.FailureDetailsOf : GesUnaryOperator.FailureOf, asked), start, c.Previous);
+        }
+
         if (start.Kind is OperatorMinus or KeywordParse or Empty or OperatorNot)
         {
             c.Advance();
@@ -396,6 +411,22 @@ internal sealed partial class GesSyntaxBinder
         }
 
         return Set(new GesUnaryExpressionNode(keywordOperator, keywordOperand), start, c.Previous);
+    }
+
+    // The statement and the expression `fail tag [with details]` have the same parts.
+    private GesFailExpressionNode BindFail(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        var tag = Expression(ref c);
+        GesExpressionNode? details = null;
+        if (c.Match(With))
+        {
+            c.SkipNewLines();
+            details = Expression(ref c);
+        }
+
+        return Set(new GesFailExpressionNode(tag, details), start, c.Previous);
     }
 
     private static (GesUnaryOperator Operator, double? RootExponent) KeywordOperator(ref Cursor c)

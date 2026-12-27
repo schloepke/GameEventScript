@@ -17,7 +17,7 @@ struct GesLiteralParser {
     }
 
     static func parse(_ input: GesValue, strict: Bool, context: GesContext, state: GesVirtualMachine) -> (GesValue, [GesLiteralNode]) {
-        guard input.kind == .text, let text = input.textValue else { return (.nothing, []) }
+        guard input.kind == .text, let text = input.textValue else { return (GesValue.firstFailure([input]), []) }
         if text.unicodeScalars.count > 1_048_576 {
             context.budget.exhaust("MaxLiteralInputScalars", 1_048_576)
             return (.nothing, [])

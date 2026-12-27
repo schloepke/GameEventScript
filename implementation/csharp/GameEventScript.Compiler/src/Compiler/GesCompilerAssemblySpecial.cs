@@ -28,6 +28,7 @@ internal static partial class GesCompiler
             "HasPattern" or "TakePattern" => line.Operands.Count == 5 ? "wrpsr" : "wrps",
             "SplitText" => line.Operands.Count == 2 ? "wr" : "wrr",
             "CancelTimers" when line.Operands.Count == 2 => line.Operands[1] is GesIdentifierExpressionNode ? "wr" : "wt",
+            "Failure" => line.Operands.Count == 3 ? line.Operands[1] is GesIdentifierExpressionNode ? "wrr" : "wtr" : "wr",
             "Subscribe" or "Unsubscribe" => line.Operands.Count switch { 2 => "wr", 3 => "wtr", _ => "wtrr" },
             _ => null
         };
@@ -123,6 +124,17 @@ internal static partial class GesCompiler
                     };
                     _builder.AddOpcode(GesBytecodeOpCode.CancelTimers, dst: GesOperand.Register(registers[0]),
                         x: mode == 0 ? GesOperand.Register(registers[1]) : default, a: GesOperand.U16(mode));
+                    break;
+                case "Failure":
+                    if (args.Count == 2 || args[1] is GesIdentifierExpressionNode) _builder.CreateFailure(registers[0], registers[1], args.Count == 3 ? registers[2] : null);
+                    else
+                        _builder.ReadFailure(registers[0], registers[2], AssemblyText(args[1]) switch
+                        {
+                            "test" => GesFailureMode.Test,
+                            "tag" => GesFailureMode.Tag,
+                            "details" => GesFailureMode.Details,
+                            var name => throw AssemblyFailure("Unknown failure mode.", name, args[1])
+                        });
                     break;
                 case "Subscribe" or "Unsubscribe":
                     var subscription = args.Count == 2 ? (ushort)0 : AssemblyText(args[1]) switch

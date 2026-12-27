@@ -115,6 +115,15 @@ internal sealed partial class GesBinaryBuilder
 
     public GesBinaryBuilder TypeOf(GesRegisterRef destination, GesRegisterRef source) => AddOpcode(GesBytecodeOpCode.TypeOf, dst: GesOperand.Register(destination), x: GesOperand.Register(source));
 
+    // A failure from a tag and optional details, which hands on a failure in place of the tag.
+    public GesBinaryBuilder CreateFailure(GesRegisterRef destination, GesRegisterRef tag, GesRegisterRef? details)
+        => AddOpcode(GesBytecodeOpCode.Failure, dst: GesOperand.Register(destination), x: GesOperand.Register(tag), y: details is { } register ? GesOperand.Register(register) : default,
+            a: GesOperand.U16((ushort)(details is null ? GesFailureMode.Create : GesFailureMode.CreateWithDetails)));
+
+    // Whether a value is a failure, its tag or its details.
+    public GesBinaryBuilder ReadFailure(GesRegisterRef destination, GesRegisterRef source, GesFailureMode mode)
+        => AddOpcode(GesBytecodeOpCode.Failure, dst: GesOperand.Register(destination), x: GesOperand.Register(source), a: GesOperand.U16((ushort)mode));
+
     public GesBinaryBuilder CheckSignature(GesRegisterRef destination, GesRegisterRef source, IReadOnlyList<string> shape)
         => AddOpcode(GesBytecodeOpCode.CheckSignature, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.TextList(shape));
 

@@ -2667,3 +2667,269 @@ gesBlock: expect
 message:
   error: "message.invalidValue"
 ```
+
+---
+
+## Test: a failure
+
+> **Since: Unreleased**
+
+A failure keeps its tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure"
+requires:
+  optional: [failure-values]
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"tag\":\"noPath\",\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"tag\":\"noPath\",\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: a failure with details
+
+> **Since: Unreleased**
+
+Details are a Map or a Record, and a failure stands inside any container.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-details"
+requires:
+  optional: [failure-values]
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"items\":[{\"details\":{\"entries\":[{\"key\":\"n\",\"value\":{\"tag\":\"inner\",\"type\":\"Failure\"}}],\"name\":\"Data\",\"type\":\"Record\"},\"tag\":\"aNameOfMoreThanTen\",\"type\":\"Failure\"},{\"details\":{\"entries\":[],\"type\":\"Map\"},\"tag\":\"x\",\"type\":\"Failure\"}],\"type\":\"List\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"items\":[{\"details\":{\"entries\":[{\"key\":\"n\",\"value\":{\"tag\":\"inner\",\"type\":\"Failure\"}}],\"name\":\"Data\",\"type\":\"Record\"},\"tag\":\"aNameOfMoreThanTen\",\"type\":\"Failure\"},{\"details\":{\"entries\":[],\"type\":\"Map\"},\"tag\":\"x\",\"type\":\"Failure\"}],\"type\":\"List\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: a failure without a tag
+
+> **Since: Unreleased**
+
+The reader rejects the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-without-tag"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: a failure with an invalid tag
+
+> **Since: Unreleased**
+
+The reader rejects the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-empty-tag"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"tag\":\"no path\",\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: a failure whose tag is no text
+
+> **Since: Unreleased**
+
+The reader rejects the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-number-tag"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"tag\":1,\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: a failure with details of another kind
+
+> **Since: Unreleased**
+
+The reader rejects the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-scalar-details"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"details\":{\"type\":\"Text\",\"value\":\"x\"},\"tag\":\"x\",\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: a failure with nothing as details
+
+> **Since: Unreleased**
+
+The reader rejects the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-nothing-details"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"details\":{\"type\":\"Nothing\"},\"tag\":\"x\",\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: a failure with an unknown field
+
+> **Since: Unreleased**
+
+The reader rejects the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "failure-unknown-field"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"reason\":\"x\",\"tag\":\"x\",\"type\":\"Failure\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```

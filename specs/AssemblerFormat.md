@@ -312,6 +312,9 @@ in order:
 | `StoreBytes` | destination register, store |
 | `TransactionDefaults` | store, skip label |
 
+`Failure` prints its destination register, its [mode](Bytecode.md#failures) as `Create`, `CreateWithDetails`, `Test`, `Tag` or
+`Details`, the source register and for `CreateWithDetails` the details register (*Since: Unreleased*).
+
 The operator prints as `Add`, `Subtract`, `Scale`, `Raise` or `Lower` and the verb as
 `Append`, `RemoveFirst`, `RemoveEntry`, `RemoveParts`, `RemoveStore`, `Reject` or
 `SetDefaults`. The verb of `TransactionPath` prints as `Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`,

@@ -24,7 +24,7 @@ internal partial class GesVirtualMachine
         }
 
         if (RuntimeTypeOf(in xValue) is { } reference) RegisterValues[destinationRegister + RegisterFrameStart].SetTypeReference(reference);
-        else SetNothing(destinationRegister);
+        else SetNothing(destinationRegister, in xValue);
     }
 
     internal static GesTypeReference? RuntimeTypeOf(in GesValue value) => value.Kind switch

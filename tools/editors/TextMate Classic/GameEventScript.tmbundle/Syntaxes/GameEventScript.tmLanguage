@@ -146,6 +146,28 @@
 				</dict>
 				<dict>
 					<key>match</key>
+					<string>\b(on)[ \t]+(failure)\b(?:[ \t]+(as)\b)?(?=[ \t]*(?:$|//|\{|[a-z`]))</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
 					<string>\bon\b</string>
 					<key>name</key>
 					<string>keyword.control.handler.gameeventscript</string>
@@ -310,6 +332,56 @@
 						<dict>
 							<key>name</key>
 							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>fail ends a function or predicate with a failure; it is a word before a tag, a constant, a name, a parenthesis or a choice.</string>
+					<key>match</key>
+					<string>(?&lt;![.`$#@:A-Za-z0-9_])(fail)\b(?=[ \t]+(?:#[a-z]|\$[a-z]|when\b|\(|(?!(?:then|between|where|from|at|named|is|as|has|in|not|and|or|xor|default|otherwise|with|starts|ends|zip|be|by|to)\b)[a-z`]))</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>try tests a binding or an expression for a failure; its block names the reason.</string>
+					<key>match</key>
+					<string>(?:^|(?&lt;=[{;]))[ \t]*\b(try)\b(?=[ \t]+(?![=*/+&lt;&gt;|&amp;.,)\]]|(?:is|be|as|has|in|default)\b)\S)</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(?&lt;![.`$#@:A-Za-z0-9_])(failure)(?:[ \t]+(details))?[ \t]+(of)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.word.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.word.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.word.gameeventscript</string>
 						</dict>
 					</dict>
 				</dict>
@@ -1237,7 +1309,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>:(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])</string>
+					<string>:(?:Nothing|Failure|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])</string>
 					<key>name</key>
 					<string>support.type.primitive.gameeventscript</string>
 				</dict>
@@ -1532,7 +1604,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b(is)([ \t]+)(not)([ \t]+)(empty|nothing|numeric|integer|fractional|between)\b</string>
+					<string>\b(is)([ \t]+)(not)([ \t]+)(empty|nothing|failure|numeric|integer|fractional|between)\b</string>
 					<key>name</key>
 					<string>meta.keyword-phrase.gameeventscript</string>
 					<key>captures</key>
@@ -1556,7 +1628,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b(is)([ \t]+)(empty|nothing|numeric|integer|fractional|between)\b</string>
+					<string>\b(is)([ \t]+)(empty|nothing|failure|numeric|integer|fractional|between)\b</string>
 					<key>name</key>
 					<string>meta.keyword-phrase.gameeventscript</string>
 					<key>captures</key>

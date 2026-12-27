@@ -32,6 +32,8 @@ extension GesAstValidator {
         case .name(let name): return types[name] ?? "unknown"
         case .constant(let name): return constants[name].map(child) ?? "unknown"
         case .constructor("number", let args) where args.count == 2: return numberWithUnit(args)
+        // A failure is nothing with a reason, and `fail` gives no value at all.
+        case .constructor("failure", _), .fail: return "nothing"
         case .cast(_, let type), .constructor(let type, _): return type
         case .check, .signatureCheck, .predicate, .between: return "boolean"
         case .typeValue: return "type"
@@ -52,8 +54,8 @@ extension GesAstValidator {
             guard let type = handleTypes[String(typeName.dropFirst())], type.isInternal, (type.part == nil) == (part == nil) else { return "other" }
             return typeName
         case .unary(let op, let value):
-            if [.predicate, .empty, .hasValue, .chance].contains(op) { return "boolean" }
-            if op == .parse || op == .parseStrict || op == .typeOf { return "unknown" }
+            if [.predicate, .empty, .hasValue, .chance, .isFailure].contains(op) { return "boolean" }
+            if op == .parse || op == .parseStrict || op == .typeOf || op == .failureOf || op == .failureDetailsOf { return "unknown" }
             if op == .negate { return child(value) }
             // abs and rounding keep a scalar Quantity's unit, so a statically unknown operand leaves the result unknown too.
             // Only abs accepts a vector, whose magnitude keeps a unit the nominal type does not expose; rounding a vector
@@ -149,10 +151,13 @@ extension GesAstValidator {
         }
     }
 
-    // Whether control may reach the end of the statements: not behind a `return`, nor behind an `if` whose branches all return.
+    // Whether control may reach the end of the statements: not behind a `return` or a `fail`, nor behind an `if` whose branches all return.
     private static func reachesEnd(_ list: [GesStatement]) -> Bool {
         switch list.last?.kind {
         case .result: return false
+        case .expression(let value):
+            if case .fail = value.kind { return false }
+            return true
         case .condition(_, let then, let otherwise): return reachesEnd(then) || reachesEnd(otherwise)
         case .seeded(_, let body): return reachesEnd(body)
         default: return true

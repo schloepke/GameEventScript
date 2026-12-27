@@ -38,7 +38,7 @@ internal partial class GesVirtualMachine
                 break;
         }
 
-        SetValue(destinationRegister, in result);
+        SetResult(destinationRegister, in result, in source);
     }
 
     private static GesValue TakeLastList(GesVirtualMachine vm, GesValue[] source, short count)

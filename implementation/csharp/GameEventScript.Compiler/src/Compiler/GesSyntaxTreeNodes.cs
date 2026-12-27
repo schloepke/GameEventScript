@@ -187,7 +187,11 @@ internal sealed record GesCancelExpressionNode(int Mode, GesExpressionNode? Name
 // `subscribe` or `unsubscribe` of a store, a root's parts or an entry; it yields whether the host holds the subscription.
 internal sealed record GesSubscribeExpressionNode(bool Unsubscribe, GesExpressionNode Target) : GesExpressionNode;
 internal sealed record GesPublishStatementNode(GesPublishStatementKind Kind, GesExpressionNode MessageExpression, IReadOnlyList<GesExpressionNode> TagExpressions) : GesStatementNode;
-internal sealed record GesLetStatementNode(string Identifier, GesExpressionNode Expression) : GesStatementNode;
+internal sealed record GesLetStatementNode(string Identifier, GesExpressionNode Expression) : GesStatementNode
+{
+    // Starts the name of a value that the source does not name, which is no debug symbol.
+    public const string HiddenPrefix = " try ";
+}
 internal sealed record GesStatementBodyNode(bool IsBlock, IReadOnlyList<GesStatementNode> Statements) : GesScriptNode;
 internal sealed record GesIfConditionNode(GesExpressionNode Expression, string? Binding = null) : GesScriptNode;
 internal sealed record GesIfStatementNode(IReadOnlyList<GesIfConditionNode> Conditions, GesStatementBodyNode ThenBody, GesStatementBodyNode? ElseBody) : GesStatementNode;
@@ -200,6 +204,9 @@ internal sealed record GesExpressionStatementNode(GesExpressionNode Expression) 
 
 // `return expression`, or `return` for nothing, which ends a function or predicate with its result (specs/Language.md#return).
 internal sealed record GesReturnStatementNode(GesExpressionNode? Expression) : GesStatementNode;
+
+// `fail tag [with details]`, which ends the function or predicate with a failure (specs/Language.md#fail).
+internal sealed record GesFailExpressionNode(GesExpressionNode Tag, GesExpressionNode? Details) : GesExpressionNode;
 
 // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
 internal sealed record GesDecisionStatementNode(bool Accept, string? Detail) : GesStatementNode;
@@ -263,7 +270,10 @@ internal enum GesUnaryOperator
     Asin,
     Acos,
     Atan,
-    TypeOf
+    TypeOf,
+    IsFailure,
+    FailureOf,
+    FailureDetailsOf
 }
 
 internal enum GesIntrinsicFunction
@@ -343,6 +353,9 @@ internal static class GesOperatorText
             GesUnaryOperator.Acos => "acos",
             GesUnaryOperator.Atan => "atan",
             GesUnaryOperator.TypeOf => "type of",
+            GesUnaryOperator.IsFailure => "is failure",
+            GesUnaryOperator.FailureOf => "failure of",
+            GesUnaryOperator.FailureDetailsOf => "failure details of",
             _ => op.ToString()
         };
 

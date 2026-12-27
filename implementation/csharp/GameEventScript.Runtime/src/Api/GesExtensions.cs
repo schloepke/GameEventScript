@@ -274,6 +274,15 @@ public sealed class GesExtensionCall
     public void SetNothing() => SetValue(GesValue.GesNothing());
 
     /// <summary>
+    /// Sets the result to a failure: a Nothing that carries a reason (specs/Language.md#failures).
+    /// </summary>
+    /// <param name="tag">The reason's tag name without the leading <c>#</c>.</param>
+    /// <param name="details">A Map or a Record with details, or Nothing for none.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="tag"/> is no tag name, or <paramref name="details"/> is
+    /// neither a Map, a Record nor Nothing.</exception>
+    public void SetFailure(string tag, GesValue details = default) => SetValue(GesValue.Failure(tag, details));
+
+    /// <summary>
     /// Sets the result to the supplied value.
     /// </summary>
     /// <param name="value">The result value.</param>

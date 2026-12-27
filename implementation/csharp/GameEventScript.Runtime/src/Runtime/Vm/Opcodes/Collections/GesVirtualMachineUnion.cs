@@ -14,7 +14,7 @@ internal partial class GesVirtualMachine
     {
         if (a.Kind is Nothing || b.Kind is Nothing)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
 
@@ -42,7 +42,7 @@ internal partial class GesVirtualMachine
                         // The entries of the map win over the added flags.
                         else if (GesValueMap.OfKeys(keys) is { } added)
                             SetChangedMap(dst, in a, in a, added.MergedByKeys(aMap), kept: false);
-                        else SetNothing(dst);
+                        else SetNothing(dst, in a, in b);
                         return;
                     }
                 }
@@ -99,7 +99,7 @@ internal partial class GesVirtualMachine
             }
         }
 
-        SetNothing(dst);
+        SetNothing(dst, in a, in b);
     }
 
     // The keys of a List a map lacks, each with the value true; null when an item is neither a Text nor a Tag.
@@ -145,7 +145,7 @@ internal partial class GesVirtualMachine
         }
         else if (kept)
         {
-            var word = Math.Max(a.NestingDepth, b.NestingDepth) | (a.IntegerValue | b.IntegerValue) & GesValue.HoldsHandleBit;
+            var word = Math.Max(a.NestingDepth, b.NestingDepth) | (a.IntegerValue | b.IntegerValue) & GesValue.ContainerMarks;
             RegisterValues[dst + RegisterFrameStart].SetMap(map, word);
         }
         else

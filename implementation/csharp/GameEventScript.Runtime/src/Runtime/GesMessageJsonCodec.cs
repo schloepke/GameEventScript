@@ -155,6 +155,11 @@ internal sealed class GesMessageJsonCodec
         Enter(depth);
         switch (value.Kind)
         {
+            case Nothing when value.IsFailure:
+            {
+                var tag = ("tag", Text(value.FailureTag!));
+                return value.FailureDetails is { IsNothing: false } details ? Typed("Failure", tag, ("details", Encode(details, depth + 1))) : Typed("Failure", tag);
+            }
             case Nothing:
                 return Typed("Nothing");
             case Integer:
@@ -319,6 +324,17 @@ internal sealed class GesMessageJsonCodec
             case "Nothing":
                 Fields(value, "type");
                 return default;
+            case "Failure":
+            {
+                var withDetails = value.AsMap()?.ContainsKey("details") == true;
+                if (withDetails) Fields(value, "type", "tag", "details");
+                else Fields(value, "type", "tag");
+                var reason = String(Get(value, "tag"));
+                var failureDetails = withDetails ? Decode(Get(value, "details"), depth + 1) : default;
+                if (!GesTagRules.IsValidTagName(reason) || withDetails && !failureDetails.IsFailureDetails)
+                    throw Error();
+                return GesValue.Failure(reason, failureDetails);
+            }
             case "Number":
                 Fields(value, "type", "value", "unit");
                 var number = Number(Get(value, "value"));

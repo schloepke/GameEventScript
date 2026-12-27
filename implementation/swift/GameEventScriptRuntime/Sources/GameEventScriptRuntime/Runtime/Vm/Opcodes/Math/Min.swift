@@ -6,14 +6,14 @@ extension GesVirtualMachine {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
         let y = frameStart + otherRegister
-        return setValue(destination, GesComparison.extreme(registers[x].registerValue, registers[y].registerValue, maximum: false))
+        registers.setResult(frameStart + destination, GesComparison.extreme(registers[x].registerValue, registers[y].registerValue, maximum: false), x, y)
     }
 
     func executeMinNumeric(_ destinationRegister: Int, _ sourceRegister: Int, _ otherRegister: Int) {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
         let y = frameStart + otherRegister
-        guard registers[x].isNumeric, registers[y].isNumeric, registers[x].unit == registers[y].unit else { return setNothing(destination) }
+        guard registers[x].isNumeric, registers[y].isNumeric, registers[x].unit == registers[y].unit else { return registers.setNothing(frameStart + destination, x, y) }
         let chooseLeft: Bool
         if let left = registers[x].numericIntegerValue, let right = registers[y].numericIntegerValue {
             chooseLeft = left <= right

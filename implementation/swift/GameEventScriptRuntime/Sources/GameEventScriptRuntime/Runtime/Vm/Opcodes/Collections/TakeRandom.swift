@@ -6,7 +6,7 @@ extension GesVirtualMachine {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
         let count = max(0, countOperand)
-        if registers[x].seriesValue != nil { return setNothing(destination) }
+        if registers[x].seriesValue != nil { return registers.setNothing(frameStart + destination, x) }
         if registers[x].integerRangeValue != nil || registers[x].floatRangeValue != nil {
             let length = GesCollectionOperators.length(registers[x].registerValue)
             let selectedCount = min(Int64(count), length)
@@ -24,7 +24,7 @@ extension GesVirtualMachine {
             }
             return setList(destination, indexes.map { registers[x].index($0 + 1) })
         }
-        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return setNothing(destination) }
+        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return registers.setNothing(frameStart + destination, x) }
         let number = min(count, values.count)
         var available = Array(values.indices)
         var result: [GesValue] = []

@@ -50,7 +50,7 @@ internal partial class GesVirtualMachine
         if (source is { Kind: Iterator, ObjectValue: IGesIterator sourceIterator }) iterator = sourceIterator;
         else if (source.CreateIterator() is not { } createdIterator)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in source);
             return;
         }
         else

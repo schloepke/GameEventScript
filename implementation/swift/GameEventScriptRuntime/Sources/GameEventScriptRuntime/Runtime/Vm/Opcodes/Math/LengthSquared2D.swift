@@ -5,9 +5,9 @@ extension GesVirtualMachine {
     func executeLengthSquared2D(_ target: Int, _ x: Int, _ otherRegister: Int) {
         let component0 = x
         let component1 = otherRegister
-        guard registers[component0].isNumeric, registers[component0].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component0].isNumeric, registers[component0].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister) }
         let ax = registers[component0].asNumber
-        guard registers[component1].isNumeric, registers[component1].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component1].isNumeric, registers[component1].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister) }
         let ay = registers[component1].asNumber
         let az = 0.0
         let squared = ax * ax + ay * ay + az * az

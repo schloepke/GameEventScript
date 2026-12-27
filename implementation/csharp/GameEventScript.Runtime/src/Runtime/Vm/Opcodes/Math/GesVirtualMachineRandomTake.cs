@@ -69,12 +69,12 @@ internal partial class GesVirtualMachine
                 else SetFloat(destinationRegister, double.NaN);
                 return;
             case Nothing:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in from, in to);
                 return;
             default:
                 if (to.Kind is Nothing)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in from, in to);
                     return;
                 }
 

@@ -15,7 +15,7 @@ internal partial class GesVirtualMachine
     {
         if (a.Kind is Nothing || b.Kind is Nothing)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
 
@@ -24,7 +24,7 @@ internal partial class GesVirtualMachine
             case Map when a.ObjectValue is GesValueMap aMap:
             {
                 if (SelectedEntries(aMap, in b, keep: true) is { } selected) SetChangedMap(dst, in a, in a, selected, a.IntegerValue == GesValue.FlatContainer);
-                else SetNothing(dst);
+                else SetNothing(dst, in a, in b);
                 return;
             }
             case List when a.ObjectValue is GesValue[] leftList:
@@ -175,7 +175,7 @@ internal partial class GesVirtualMachine
             }
         }
 
-        SetNothing(dst);
+        SetNothing(dst, in a, in b);
     }
 
     // The entries of a map whose key is (`keep`) or is not among the keys of a Map or a List, or is not a single key; null for

@@ -11,7 +11,7 @@ internal partial class GesVirtualMachine
     private void ExecuteMoveNumeric(ushort destination, ushort source)
     {
         ref readonly var value = ref Register(source);
-        if (!value.IsNumeric) SetNothing(destination);
+        if (!value.IsNumeric) SetNothing(destination, in value);
         else if (value.Kind is GesBytecodeTypeKind.Boolean or Dice) SetInteger(destination, value.IntegerValue);
         else SetValue(destination, in value);
     }

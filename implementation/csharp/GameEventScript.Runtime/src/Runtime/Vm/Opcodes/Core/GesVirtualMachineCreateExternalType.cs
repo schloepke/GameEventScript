@@ -76,7 +76,7 @@ internal partial class GesVirtualMachine
                 converted = CastUnitValue(in source, quantityUnit, this);
                 if (converted.IsNothing)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in source);
                     return;
                 }
 
@@ -150,7 +150,7 @@ internal partial class GesVirtualMachine
 
             if (converted.IsNothing)
             {
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source);
                 return;
             }
 

@@ -12,7 +12,8 @@
     case objectPattern, objectPatternEntry, parenthesizedExpression, storeExpression, literalExpression, nameExpression, messageExpression, callExpression
     case handlerLiteralExpression, listLiteralExpression, diceLiteralExpression, bytesLiteralExpression, collectionFactoryExpression, generatedCollectionExpression
     case mapLiteralExpression, mapEntry, randomExpression, rangeExpression, seededRandomExpression, diceExpression, extensionCallExpression
-    case typeConstructorExpression, clampExpression, variadicExpression, handleDefinition, transactionBlock, verbStatement, changeRequestHandler, decisionStatement, refusalStatement, returnStatement, error
+    case typeConstructorExpression, clampExpression, variadicExpression, handleDefinition, transactionBlock, verbStatement, changeRequestHandler, decisionStatement, refusalStatement, returnStatement, failStatement, failExpression
+    case tryStatement, error
 }
 
 /// The role a name token plays, recorded while parsing for validation and highlighting.
@@ -37,6 +38,8 @@
     case generatedBinding
     /// The entry a deferred send binds with `as`, which only its message's arguments see.
     case watchBinding
+    /// The reason and the details a `try` statement binds for its block.
+    case failureBinding
     /// A register an assembly block declares.
     case assemblyDeclaration
     /// A parameter whose name is also its label.

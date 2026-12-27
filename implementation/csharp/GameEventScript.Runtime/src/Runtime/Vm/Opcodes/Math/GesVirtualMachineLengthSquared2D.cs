@@ -12,13 +12,13 @@ internal partial class GesVirtualMachine
     {
         if (x.Kind is Nothing || y.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x, in y);
             return;
         }
 
         if (ReadSameUnit2(in x, in y) is not { } read)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x, in y);
             return;
         }
 

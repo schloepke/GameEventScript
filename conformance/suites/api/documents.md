@@ -4697,3 +4697,121 @@ document:
     line: 2
     column: 7
 ```
+
+---
+
+## Test: a failure in a document
+
+> **Since: Unreleased**
+
+This case checks the following contract: The literal form of a failure reads with or without details, positionally or with labels, and prints back.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "failure"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :Failure(#noPath)\nb: [1, :Failure(#aNameOfMoreThanTen, [n: 1])]\nc: :Failure(tag: #x, details: [m: :Failure(#inner)])\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value: {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Nothing"}}, {"key": "b", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Nothing"}]}}, {"key": "c", "value": {"type": ":Nothing"}}]}
+```
+
+---
+
+## Test: a failure without a tag
+
+> **Since: Unreleased**
+
+This case checks the following contract: The first argument is a tag.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "failure-argument"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: 1\nb: :Failure(5)"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 2
+    column: 4
+```
+
+---
+
+## Test: a failure without arguments
+
+> **Since: Unreleased**
+
+This case checks the following contract: The tag is required.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "failure-empty"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "b: :Failure()"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 1
+    column: 4
+```
+
+---
+
+## Test: a failure with scalar details
+
+> **Since: Unreleased**
+
+This case checks the following contract: Details are a Map or a Record.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "failure-details"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "b: :Failure(#x, 'text')"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 1
+    column: 4
+```

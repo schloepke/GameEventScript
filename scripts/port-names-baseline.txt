@@ -100,6 +100,7 @@ only	csharp	Compiler	GesExpressionSelectorNode
 only	csharp	Compiler	GesExpressionStatementNode
 only	csharp	Compiler	GesExtensionCallExpressionNode
 only	csharp	Compiler	GesExtensionPredicateExpressionNode
+only	csharp	Compiler	GesFailExpressionNode
 only	csharp	Compiler	GesFilterSelectorNode
 only	csharp	Compiler	GesFloatLiteralExpressionNode
 only	csharp	Compiler	GesFoldSelectorNode

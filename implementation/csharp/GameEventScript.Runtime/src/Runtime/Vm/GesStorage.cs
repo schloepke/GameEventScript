@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Syntax;
@@ -359,7 +361,26 @@ internal sealed class GesStorage
         _reason = reason;
         _detail = null;
         _issues.Clear();
+        _failure = null;
     }
+
+    // The failure that rejected the running block with #failedValue and the place a verb would have written it to; null without.
+    private GesRejectedFailure? _failure;
+
+    // Rejects the running block because a verb would write a failure (specs/Language.md#failures-in-a-transaction): the first in
+    // canonical order the value holds, below the path of the verb, whose entry is null where it is not known. False when the
+    // value holds none.
+    internal bool RejectFailure(in GesValue value, GesHandle? entry, string path)
+    {
+        if (!value.HoldsFailure) return false;
+        if (Rejected) return true;
+        _reason = GesTransactionReason.FailedValue;
+        _failure = GesRejectedFailure.Of(in value, entry, path);
+        return true;
+    }
+
+    // The tag of the failure that rejected the running block.
+    internal string? FailureTag => _failure?.Value.FailureTag;
 
     // Adds an issue of the running change request's rejection; the caller adds them in ascending operation order.
     internal void AddIssue(IReadOnlyList<GesChangeOperation> operations, GesChangeIssue issue)
@@ -371,13 +392,14 @@ internal sealed class GesStorage
     // Lets go of the request's operations too, whose bases hold states.
     private void ClearIssues()
     {
+        _failure = null;
         if (_issueOperations is null) return;
         _issues.Clear();
         _issueOperations = null;
     }
 
     // The issues of the running block's rejection with the operations they name; null without issues.
-    internal GesLoggedIssues? Issues => _issues.Count == 0 ? null : new GesLoggedIssues(_issues.ToArray(), _issueOperations!);
+    internal GesLoggedIssues? Issues => _issues.Count > 0 ? new GesLoggedIssues(_issues.ToArray(), _issueOperations!, _failure) : _failure is { } failure ? new GesLoggedIssues(failure) : null;
 
     // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
     // root (#missingRoot), then the first in handle order.
@@ -479,6 +501,8 @@ internal sealed class GesStorage
         target.Touch();
         return ref target.Fields[field];
     }
+
+    internal GesHandle KeyOf(int row) => _rows[row].Key;
 
     internal Span<GesValue> Fields(int row)
     {
@@ -588,8 +612,10 @@ internal sealed class GesStorage
         if (_reason != GesTransactionReason.None)
         {
             ClearOperations();
-            var rejected = Log.Add(_reason, _detail);
-            RecordKey(rejected, _reason, _detail, 0, pending: false, null);
+            var issues = Issues;
+            var rejected = Log.Add(_reason, _detail, 0, issues);
+            RecordKey(rejected, _reason, _detail, 0, pending: false, issues);
+            ClearIssues();
             observer?.TransactionRejected(rejected, _reason);
             return rejected;
         }
@@ -1361,7 +1387,7 @@ internal sealed class GesRoutedType(GesHandleType type, IGesChangeRoute route, s
 internal sealed class GesTransactionLog : IGesHandleResolver
 {
     internal const int DefaultCapacity = 64;
-    private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"];
+    private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "failure", "issues", "orphanType", "reason", "status"];
 
     // The rings of the latest results, by id. They are created with the first transaction, because many hosts run none; until then
     // no id is in them.
@@ -1507,14 +1533,15 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         }
 
         var pending = !Settled(id.AsInteger(), out var reason, out var detail, out var conflicts, out var issues);
-        var values = new GesValue[7];
+        var values = new GesValue[8];
         values[0] = GesValue.GesBoolean(!pending && IsCompensated(id.AsInteger()));
         values[1] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
         if (reason != GesTransactionReason.None && detail is not null) values[2] = GesValue.GesTag(detail);
-        values[3] = reason != GesTransactionReason.None && issues is not null ? issues.Value() : GesValue.GesList([]);
-        if (InRing(id.AsInteger()) && _orphanTypes[(int)(id.AsInteger() % _reasons.Length)] is { } orphanType) values[4] = GesValue.GesText(orphanType);
-        if (reason != GesTransactionReason.None) values[5] = GesValue.GesTag(ReasonTag(reason));
-        values[6] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
+        if (reason == GesTransactionReason.FailedValue && issues is not null) values[3] = issues.Failure;
+        values[4] = reason != GesTransactionReason.None && issues is not null ? issues.Value() : GesValue.GesList([]);
+        if (InRing(id.AsInteger()) && _orphanTypes[(int)(id.AsInteger() % _reasons.Length)] is { } orphanType) values[5] = GesValue.GesText(orphanType);
+        if (reason != GesTransactionReason.None) values[6] = GesValue.GesTag(ReasonTag(reason));
+        values[7] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
         var record = new GesValue();
         record.SetRecord(GesHandleType.TransactionTypeName, new GesValueMap(FieldNames, values));
         call.SetState(record, GesValue.GesInteger(0));
@@ -1539,7 +1566,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 
     // Whether an owner answers a change request with a reason; the others answer only a compensation.
     internal static bool AnswersChange(GesTransactionReason reason)
-        => reason is >= GesTransactionReason.None and <= GesTransactionReason.MissingRoot or GesTransactionReason.Leased or GesTransactionReason.DocumentLimit;
+        => reason is >= GesTransactionReason.None and <= GesTransactionReason.MissingRoot or GesTransactionReason.Leased or GesTransactionReason.DocumentLimit or GesTransactionReason.FailedValue;
 
     internal static string ReasonTag(GesTransactionReason reason) => reason switch
     {
@@ -1564,6 +1591,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.NotCompensable => "notCompensable",
         GesTransactionReason.Leased => "leased",
         GesTransactionReason.DocumentLimit => "documentLimit",
+        GesTransactionReason.FailedValue => "failedValue",
         _ => "notOwned",
     };
 }
@@ -1573,12 +1601,26 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 internal sealed class GesLoggedIssues
 {
     private readonly (GesHandle? Entry, GesChangePath Path)[] _places;
+    private readonly GesRejectedFailure? _failure;
 
-    internal GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<GesChangeOperation> operations)
+    internal GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<GesChangeOperation> operations, GesRejectedFailure? failure = null)
     {
         Issues = GesChangeIssue.View(issues);
         _places = Array.ConvertAll(issues, issue => (operations[issue.Operation].Entry, operations[issue.Operation].Target));
+        _failure = failure;
     }
+
+    // The one issue of a block that a failure rejected, whose place may lie deeper than a change path reaches.
+    internal GesLoggedIssues(GesRejectedFailure failure)
+    {
+        Issues = GesChangeIssue.View([new GesChangeIssue(0, failure.Value.FailureTag)]);
+        _places = [(failure.Entry, default)];
+        _failure = failure;
+    }
+
+    // The failure of a rejection with #failedValue: the one that rejected the block, or what the owner's answer to a change
+    // request tells of it, whose issue names its tag.
+    internal GesValue Failure => _failure is { } failure ? failure.Value : Issues[0].Detail is { } tag ? GesValue.Failure(tag) : default;
 
     private static readonly string[] FieldNames = ["detail", "entry", "path"];
 
@@ -1607,12 +1649,103 @@ internal sealed class GesLoggedIssues
             var values = new GesValue[3];
             if (issue.Detail is { } detail) values[0] = GesValue.GesTag(detail);
             if (place is { } entry) values[1] = GesValue.GesHandle(entry);
-            values[2] = GesValue.GesText(path.Text ?? string.Empty);
+            values[2] = GesValue.GesText(_failure is { } failure && index == Issues.Count - 1 ? failure.Path : path.Text ?? string.Empty);
             var record = new GesValue();
             record.SetRecord("ChangeIssue", new GesValueMap(FieldNames, values));
             items[index] = record;
         }
 
         return GesValue.GesList(items);
+    }
+}
+
+// A failure a verb would have written (specs/Language.md#failures-in-a-transaction), with the entry, null where it is not known, and
+// the path of its place in the entry's state as far as it is known.
+internal sealed class GesRejectedFailure
+{
+    private GesRejectedFailure(in GesValue value, GesHandle? entry, string path)
+    {
+        Value = value;
+        Entry = entry;
+        Path = path;
+    }
+
+    internal GesValue Value { get; }
+
+    internal GesHandle? Entry { get; }
+
+    internal string Path { get; }
+
+    // The first failure in canonical order of a value that holds one: List elements in their order, Map entries and Record fields
+    // in the order of their keys, the arguments of a Message in theirs.
+    internal static GesRejectedFailure Of(in GesValue value, GesHandle? entry, string path)
+    {
+        var place = new StringBuilder(path);
+        var found = value;
+        while (!found.IsFailure) found = Next(in found, place);
+        return new GesRejectedFailure(in found, entry, place.ToString());
+    }
+
+    private static GesValue Next(in GesValue value, StringBuilder place)
+    {
+        switch (value.Kind)
+        {
+            case GesBytecodeTypeKind.List:
+            {
+                var items = value.AsList();
+                for (var index = 0; index < items.Length; index++)
+                {
+                    if (!items[index].HoldsFailure) continue;
+                    AppendIndex(place, index);
+                    return items[index];
+                }
+
+                break;
+            }
+            case GesBytecodeTypeKind.Message:
+            {
+                var arguments = value.Message!.Arguments;
+                for (var index = 0; index < arguments.Count; index++)
+                {
+                    if (!arguments.ValueAt(index).HoldsFailure) continue;
+                    if (arguments.NameAt(index) == "_") AppendIndex(place, index);
+                    else AppendKey(place, arguments.NameAt(index));
+                    return arguments.ValueAt(index);
+                }
+
+                break;
+            }
+            default:
+            {
+                var map = value.AsMap()!;
+                for (var index = 0; index < map.Length; index++)
+                {
+                    if (!map.ValueAt(index).HoldsFailure) continue;
+                    AppendKey(place, map.KeyAt(index));
+                    return map.ValueAt(index);
+                }
+
+                break;
+            }
+        }
+
+        throw new InvalidOperationException("The value holds no failure.");
+    }
+
+    private static void AppendIndex(StringBuilder place, int index) => place.Append('[').Append((index + 1).ToString(CultureInfo.InvariantCulture)).Append(']');
+
+    // A key that is no field name stands quoted in brackets, as a script reads it.
+    private static void AppendKey(StringBuilder place, string key)
+    {
+        if (GesText.IsFieldName(key))
+        {
+            if (place.Length > 0) place.Append('.');
+            place.Append(key);
+            return;
+        }
+
+        place.Append('[');
+        GesTextLiteralReader.AppendQuoted(place, key);
+        place.Append(']');
     }
 }

@@ -240,6 +240,7 @@ private final class GesProgramDump {
         case .watchCondition: return watchCondition(i.d)
         case .pathVerb:
             return i.d == GesPathVerb.defaults ? "Defaults" : i.d == GesPathVerb.setDefaults ? "SetDefaults" : GesChangeVerb(pathVerb: i.d).map(enumName) ?? String(i.d)
+        case .failureMode: return GesFailureMode(rawValue: i.a).map(enumName) ?? String(i.a)
         case .arithmeticOperator: return GesTransactionOperator(rawValue: i.d).map(enumName) ?? String(i.d)
         default: return ""
         }

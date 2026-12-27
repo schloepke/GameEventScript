@@ -13,7 +13,7 @@ extension GesVirtualMachine {
             setHandler(destination, GesMessageSignature(normalizedName: message.name, parameters: message.arguments.signatureLabels))
             return
         }
-        if let reference = Self.runtimeTypeOf(value) { registers[frameStart + destination].setTypeReference(reference) } else { setNothing(destination) }
+        if let reference = Self.runtimeTypeOf(value) { registers[frameStart + destination].setTypeReference(reference) } else { registers.setNothing(frameStart + destination, frameStart + x) }
     }
 
     static func runtimeTypeOf(_ value: GesValue) -> GesValueObject<GesTypeReference>? {

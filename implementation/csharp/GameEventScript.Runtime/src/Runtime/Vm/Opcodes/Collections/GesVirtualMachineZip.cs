@@ -13,7 +13,7 @@ internal partial class GesVirtualMachine
     {
         if (a.Kind is not List || b.Kind is not List || a.ObjectValue is not GesValue[] aList || b.ObjectValue is not GesValue[] bList)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
 

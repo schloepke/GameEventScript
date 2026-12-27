@@ -102,8 +102,13 @@ Validation uses the following semantic codes:
 - `validate.functionEffect` (a [function, a predicate](Language.md#functions-and-predicates) or a record's computed
   field, default or bound that sends, cancels a send, subscribes, unsubscribes or writes stores, located at that statement,
   expression or assembly instruction), `validate.returnOutsideFunction` (a [`return`](Language.md#return) in a handler) and
-  `validate.unreachableStatement` (the first statement behind a `return` in the same block; behind `accept` or `reject` it is
+  `validate.unreachableStatement` (the first statement behind a `return` or `fail` in the same block; behind `accept` or `reject` it is
   a warning, see below); **Since: Unreleased** — functions.
+- `validate.failOutsideFunction` (a [`fail`](Language.md#fail) outside a function or predicate, located at it) and
+  `validate.invalidTry` (a [`try`](Language.md#try) in front of a `transaction` block, an `emit` or a `publish`, located at that
+  block or send). A predicate named `failure` is `validate.invalidPredicate`, a record named `Failure` `validate.duplicateType`, and `:Failure` as the target of
+  a cast, check or type declaration as well as details that are known to be neither a Map nor a Record
+  `validate.invalidTypeConstructor`; **Since: Unreleased** — failures.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an

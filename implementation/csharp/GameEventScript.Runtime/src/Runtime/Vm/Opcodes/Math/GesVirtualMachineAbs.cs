@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = AbsValue(in a, this);
-        SetValue(destinationRegister, in dst);
+        SetResult(destinationRegister, in dst, in a);
     }
 
     private void ExecuteAbsNumeric(ushort destinationRegister, ushort aRegister)
@@ -24,7 +24,7 @@ internal partial class GesVirtualMachine
         ref readonly var a = ref Register(aRegister);
         if (!a.IsNumeric)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in a);
             return;
         }
         if (a.Kind is GesBytecodeTypeKind.Boolean or Dice)

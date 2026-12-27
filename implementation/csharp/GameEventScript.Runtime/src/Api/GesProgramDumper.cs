@@ -469,6 +469,7 @@ internal static class GesProgramDumper
             VerbKind => ((GesTransactionVerbKind)instruction.DU).ToString(),
             WatchCondition => FormatWatchCondition(instruction.DU),
             ArithmeticOperator => ((GesTransactionOperator)instruction.DU).ToString(),
+            FailureMode => ((GesFailureMode)instruction.AU).ToString(),
             PathVerb => instruction.DU switch
             {
                 GesPathVerb.Defaults => "Defaults",

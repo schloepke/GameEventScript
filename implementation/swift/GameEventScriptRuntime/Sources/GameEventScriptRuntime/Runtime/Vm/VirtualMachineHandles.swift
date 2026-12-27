@@ -633,6 +633,8 @@ extension GesVirtualMachine {
                 if let map = value.asMap {
                     for index in 0..<map.length where map.value(at: index).mayHoldHandle { pending.append(map.value(at: index)) }
                 }
+            case .nothing:
+                pending.append(value.failureDetails)
             default:
                 break
             }

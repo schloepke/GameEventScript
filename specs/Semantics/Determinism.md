@@ -232,7 +232,7 @@ host remains usable for later handlers and messages.
 
 The script operators `=` and `<>` use script equality:
 
-- If either operand is `nothing`, the result is `nothing`.
+- If either operand is `nothing`, the result is `nothing`, the failure of an operand included ([Failures](#failures)).
 - Boolean, integer, float, percentage, and dice values have a numeric view.
   Different numeric kinds compare through that view, quantities require the
   same unit, and binary64 comparison follows [Number semantics](Numbers.md).
@@ -262,6 +262,19 @@ set-like collection operators, public value equality, and message argument
 equality. Finite Binary64 values compare exactly there; positive and negative
 zero are equal, equal-signed infinities are equal, and internal NaN values are
 never exposed as ordinary script values. An external value other than a shape is structurally equal only to itself.
+
+### Failures
+
+> **Since: Unreleased**
+
+The reason and the details of a [failure](../Language.md#failures) take part in no comparison and no order. Structural
+equality, membership, distinct, grouping, set-like operators, Map values, message argument equality, public value equality
+and hashing take a failure as `nothing`, equal to a plain one and to every other failure, and it has the rank of `nothing` below.
+An operation that keeps one of several equal values keeps the first, with its reason.
+
+Which failure an operation gives is as defined as any other result: of several operands it is the first in source order,
+of the elements of a List the one with the lowest position, and inside a written value the first in canonical order:
+elements by position, Map keys and Record fields by [text order](#text-order).
 
 ## Ordering and stable sorting
 

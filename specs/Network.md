@@ -1941,7 +1941,7 @@ transaction id of 0 or no operation closes the owner with `network.malformed`; s
 a transaction id of 0, a detail that is no tag name or comes with an application, or issues that come with an
 application, name an operation above 2³¹−1, do not name their operations in strictly ascending order or have a detail
 that is no tag name at the receiver. A receiver knows the reasons of its own version: one of 0.7.0 closes at
-`documentLimit` (*Since: Unreleased*), so the sides are updated together. The receiver does not know the request's operations;
+`documentLimit` or `failedValue` (*Since: Unreleased*), so the sides are updated together. The receiver does not know the request's operations;
 its host leaves out an issue
 for an operation the request did not have. A compensation with
 a transaction id of 0 or bytes left over closes the owner with `network.malformed`, and a compensation answer with a

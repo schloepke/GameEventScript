@@ -228,7 +228,7 @@ final class GesInternalStore: GesHandleResolver {
         values.reserveCapacity(map.length)
         for index in 0..<map.length {
             names.append(map.key(at: index))
-            values.append(map.value(at: index))
+            values.append(map.value(at: index).withoutFailures)
         }
         fieldNames = names
         defaults = values
@@ -545,6 +545,7 @@ final class GesInternalStore: GesHandleResolver {
 
     // The fields of a Record of the state type in canonical order, written from `start`; false when it is no such Record.
     func readRecord(_ record: GesValue, into fields: inout [GesValue], _ start: Int) -> Bool {
+        if record.holdsFailure { return readRecord(record.withoutFailures, into: &fields, start) }
         guard record.kind == .record, let name = record.customTypeName, GesText.scalarEqual(name, type.stateName), let map = record.asMap else { return false }
         if external {
             // A schema state may leave optional fields out; it names no field the schema does not declare.

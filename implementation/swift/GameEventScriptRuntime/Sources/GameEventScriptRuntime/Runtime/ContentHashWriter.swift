@@ -44,7 +44,7 @@ struct GesContentHashWriter {
     static func tryHash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesHash32? {
         GesSha256.withStream { stream in
             var writer = GesContentHashWriter(sha: stream, declarations: declarations)
-            do { try writer.state(schema, state, 0) } catch { return nil }
+            do { try writer.state(schema, state.withoutFailures, 0) } catch { return nil }
             guard writer.jsonItems <= maxJsonItems && writer.length <= maxJsonLength else { return nil }
             return writer.sha.finish()
         }

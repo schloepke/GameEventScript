@@ -15,7 +15,7 @@
 
 extension GesVirtualMachine {
     func executeTan(_ target: Int, _ x: Int) {
-        guard registers[x].isNumeric, registers[x].unit == .none || registers[x].unit == .degree else { return registers[target].setNothing() }
+        guard registers[x].isNumeric, registers[x].unit == .none || registers[x].unit == .degree else { return registers.setNothing(target, x) }
         let n = registers[x].unit == .degree ? registers[x].asNumber / 180 * Double.pi : registers[x].asNumber
         return registers[target].setFloat(tan(n))
     }

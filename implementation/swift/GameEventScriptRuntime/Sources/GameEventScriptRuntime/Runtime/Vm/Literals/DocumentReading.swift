@@ -59,6 +59,7 @@ struct GesDocumentReading {
 
     private static func node(_ value: GesValue, _ start: Int) -> GesDocumentNode {
         switch value.valueKind {
+        // A schema check reads a failure as a plain nothing (specs/Schemas.md).
         case .nothing: return .nothing
         case .boolean: return .boolean(value.asBoolean)
         case .integer: return .number(.integer(value.integerValue!, unit: value.unit))

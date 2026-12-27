@@ -8,7 +8,7 @@ extension GesVirtualMachine {
         let all = false
         let iterator: GesIterator?
         if let source = registers[x].iteratorValue { iterator = source } else { iterator = GesIterator.make(registers[x].registerValue) }
-        if registers[x].isNothing, registers[x].isRegisterData { return setNothing(destination) }
+        if registers[x].isNothing, registers[x].isRegisterData { return registers.setNothing(frameStart + destination, x) }
         // An integer Range decides without visiting items: it has a nonzero item unless it is just 0.
         if let range = registers[x].integerRangeValue {
             iterator?.close()
@@ -19,7 +19,7 @@ extension GesVirtualMachine {
         defer { iterator.close() }
         let chargeItems = registers[x].floatRangeValue != nil
         while let value = iterator.next() {
-            if chargeItems && !chargeRangeItem() { return setNothing(destination) }
+            if chargeItems && !chargeRangeItem() { return registers.setNothing(frameStart + destination, x) }
             let truth = registers[x].spatialValue != nil ? value.asNumber.isFinite && value.asNumber != 0 : value.asBoolean
             if truth != all { return setBoolean(destination, !all) }
         }

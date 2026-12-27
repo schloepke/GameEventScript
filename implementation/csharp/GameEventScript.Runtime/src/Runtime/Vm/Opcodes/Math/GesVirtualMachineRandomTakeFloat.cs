@@ -14,7 +14,7 @@ internal partial class GesVirtualMachine
     {
         if (from.Kind is Nothing || to.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in from, in to);
             return;
         }
 

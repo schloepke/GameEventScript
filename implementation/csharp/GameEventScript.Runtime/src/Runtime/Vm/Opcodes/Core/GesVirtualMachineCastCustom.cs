@@ -12,13 +12,12 @@ internal partial class GesVirtualMachine
 {
     private void ExecuteCastCustom(ushort destinationRegister, in GesValue xValue, ushort typeTextPointer)
     {
-        var dst = new GesValue();
         var typeName = FetchStringByPointer(typeTextPointer);
         // A handle type checks without converting; a handle casts only to its type's state schema.
         if (typeName.Length > 0 && typeName[0] == '@')
         {
             var text = new HandleTypeText(typeName);
-            if (!IsHandleType(in xValue, typeName)) SetNothing(destinationRegister);
+            if (!IsHandleType(in xValue, typeName)) SetNothing(destinationRegister, in xValue);
             else if (text.Projected) CastHandleView(destinationRegister, in xValue, (GesHandle)xValue.ObjectValue!, in text);
             else SetValue(destinationRegister, in xValue);
             return;
@@ -26,7 +25,7 @@ internal partial class GesVirtualMachine
 
         if (xValue.ObjectValue is GesHandle handle)
         {
-            if (!TryCastHandleState(destinationRegister, handle, typeName)) SetNothing(destinationRegister);
+            if (!TryCastHandleState(destinationRegister, handle, typeName)) SetNothing(destinationRegister, in xValue);
             return;
         }
 
@@ -34,13 +33,11 @@ internal partial class GesVirtualMachine
         {
             if (xValue.Kind is Custom)
             {
-                dst = xValue;
-                SetValue(destinationRegister, in dst);
+                SetValue(destinationRegister, in xValue);
                 return;
             }
 
-            dst.SetNothing();
-            SetValue(destinationRegister, in dst);
+            SetNothing(destinationRegister, in xValue);
             return;
         }
 
@@ -73,12 +70,10 @@ internal partial class GesVirtualMachine
                 return;
             }
 
-            dst.SetNothing();
-            SetValue(destinationRegister, in dst);
+            SetNothing(destinationRegister, in xValue);
             return;
         }
 
-        dst.SetNothing();
-        SetValue(destinationRegister, in dst);
+        SetNothing(destinationRegister, in xValue);
     }
 }

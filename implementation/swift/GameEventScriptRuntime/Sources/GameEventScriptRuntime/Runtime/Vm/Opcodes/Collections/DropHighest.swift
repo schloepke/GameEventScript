@@ -6,7 +6,7 @@ extension GesVirtualMachine {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
         let count = max(0, countOperand)
-        if registers[x].seriesValue != nil { return setNothing(destination) }
+        if registers[x].seriesValue != nil { return registers.setNothing(frameStart + destination, x) }
         if registers[x].integerRangeValue != nil || registers[x].floatRangeValue != nil {
             let length = GesCollectionOperators.length(registers[x].registerValue)
             if count == 0 { return setValue(destination, registers[x].registerValue) }
@@ -17,12 +17,12 @@ extension GesVirtualMachine {
             let last = dropLast ? length - Int64(count) : length
             let preserveEnd = !dropLast
             if let range = registers[x].integerRangeValue {
-                guard let from = range.term(at: first), let to = preserveEnd ? range.to : range.term(at: last) else { return setNothing(destination) }
+                guard let from = range.term(at: first), let to = preserveEnd ? range.to : range.term(at: last) else { return registers.setNothing(frameStart + destination, x) }
                 return setIntegerRange(destination, from: from, to: to, step: range.step)
             }
             return setFloatRangeSlice(destination, registers[x].floatRangeValue!, start: first - 1, count: last - first + 1, reversed: false)
         }
-        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return setNothing(destination) }
+        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return registers.setNothing(frameStart + destination, x) }
         let number = min(count, values.count)
         var selected = [Bool](repeating: false, count: values.count)
         var chosen: [GesValue] = []

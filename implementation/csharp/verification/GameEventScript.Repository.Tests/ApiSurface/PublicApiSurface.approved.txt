@@ -471,6 +471,7 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field Unsubscribe = 241
   enum-field CheckSignature = 242
   enum-field TransactionPath = 243
+  enum-field Failure = 244
 enum GameEventScript.Api.GesBytecodePatternKind
   enum-field CountAny = 0
   enum-field CountFace = 1
@@ -813,6 +814,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateDuplicatePublishArgument
   field static System.String ValidateDuplicateType
   field static System.String ValidateDuplicateVariable
+  field static System.String ValidateFailOutsideFunction
   field static System.String ValidateForbiddenInChangeRequest
   field static System.String ValidateForbiddenInTransaction
   field static System.String ValidateFunctionEffect
@@ -831,6 +833,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateInvalidTag
   field static System.String ValidateInvalidTagFilter
   field static System.String ValidateInvalidTransactionKey
+  field static System.String ValidateInvalidTry
   field static System.String ValidateInvalidTypeConstructor
   field static System.String ValidateInvalidVerb
   field static System.String ValidateInvalidWatch
@@ -987,6 +990,7 @@ sealed class GameEventScript.Api.GesExtensionCall
   ctor GesExtensionCall()
   ctor GesExtensionCall(GameEventScript.Api.GesContext context)
   method System.Void SetBoolean(System.Boolean value)
+  method System.Void SetFailure(System.String tag, GameEventScript.Runtime.Values.GesValue details)
   method System.Void SetFloat(System.Double value, GameEventScript.Api.GesQuantityUnit unit)
   method System.Void SetInteger(System.Int64 value, GameEventScript.Api.GesQuantityUnit unit)
   method System.Void SetNothing()
@@ -2246,6 +2250,7 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field NotCompensable = 20
   enum-field Leased = 21
   enum-field DocumentLimit = 22
+  enum-field FailedValue = 23
 sealed class GameEventScript.Api.GesTypeReference
   method System.Boolean Equals(GameEventScript.Api.GesTypeReference other)
   method System.Boolean Equals(System.Object obj)
@@ -3154,6 +3159,8 @@ struct GameEventScript.Runtime.Values.GesValue
   method System.String Format(GameEventScript.Api.GesDocumentFormat format)
   method System.String ToJson()
   method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesValue Failure(GameEventScript.Api.GesTagName tag, GameEventScript.Runtime.Values.GesValue details)
+  method static GameEventScript.Runtime.Values.GesValue Failure(System.String tag, GameEventScript.Runtime.Values.GesValue details)
   method static GameEventScript.Runtime.Values.GesValue FromJson(System.String json)
   method static GameEventScript.Runtime.Values.GesValue GesBoolean(System.Boolean boolean)
   method static GameEventScript.Runtime.Values.GesValue GesBytes(System.ReadOnlySpan<System.Byte> bytes)
@@ -3201,9 +3208,11 @@ struct GameEventScript.Runtime.Values.GesValue
   property GameEventScript.Api.GesTypeReference TypeReference { get }
   property GameEventScript.Api.IGesExternalValue ExternalValue { get }
   property GameEventScript.Api.IGesRecordSource RecordSource { get }
+  property GameEventScript.Runtime.Values.GesValue FailureDetails { get }
   property GameEventScript.Runtime.Values.GesValue Item { get }
   property System.Boolean HasUnit { get }
   property System.Boolean HasValue { get }
+  property System.Boolean IsFailure { get }
   property System.Boolean IsNothing { get }
   property System.Boolean IsNumeric { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesMessageSignature> HandlerSet { get }
@@ -3212,6 +3221,7 @@ struct GameEventScript.Runtime.Values.GesValue
   property System.Double Z { get }
   property System.Int32 Length { get }
   property System.String CustomTypeName { get }
+  property System.String FailureTag { get }
 struct GameEventScript.Runtime.Values.GesValueArguments
   ctor GesValueArguments(GameEventScript.Runtime.Values.GesValue[] values)
   field static GameEventScript.Runtime.Values.GesValueArguments Empty

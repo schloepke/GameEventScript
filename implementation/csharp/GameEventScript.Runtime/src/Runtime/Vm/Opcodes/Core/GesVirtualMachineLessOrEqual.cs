@@ -13,7 +13,7 @@ internal partial class GesVirtualMachine
         switch (a.Kind)
         {
             case Nothing:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in a, in b);
                 return;
             case Integer when b.Kind is Integer:
                 SetBoolean(destinationRegister, a.Unit == b.Unit && a.IntegerValue <= b.IntegerValue);
@@ -25,7 +25,7 @@ internal partial class GesVirtualMachine
                 // Handles have no numeric view, so ordering them gives nothing (specs/Language.md#handles).
                 if (b.Kind is Nothing or Handle || a.Kind is Handle)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in a, in b);
                     return;
                 }
 
@@ -33,7 +33,7 @@ internal partial class GesVirtualMachine
                 if (a.IsTemporalValue || b.IsTemporalValue)
                 {
                     if (GesTemporalOperations.Compare(in a, in b) is { } order) SetBoolean(destinationRegister, order <= 0);
-                    else SetNothing(destinationRegister);
+                    else SetNothing(destinationRegister, in a, in b);
                     return;
                 }
 

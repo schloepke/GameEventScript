@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = ClampValues(in value, in min, in max, this);
-        SetValue(destinationRegister, in dst);
+        SetResult(destinationRegister, in dst, in value, in min, in max);
     }
 
     private void ExecuteClampNumeric(ushort destinationRegister, ushort valueRegister, ushort minRegister, ushort maxRegister)
@@ -26,7 +26,7 @@ internal partial class GesVirtualMachine
         ref readonly var max = ref Register(maxRegister);
         if (!value.IsNumeric || !min.IsNumeric || !max.IsNumeric)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in value, in min, in max);
             return;
         }
         if (value.Kind is GesBytecodeTypeKind.Boolean or Dice || min.Kind is GesBytecodeTypeKind.Boolean or Dice || max.Kind is GesBytecodeTypeKind.Boolean or Dice)

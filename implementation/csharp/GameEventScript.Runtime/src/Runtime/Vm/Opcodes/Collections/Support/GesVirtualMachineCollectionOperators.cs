@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
         switch (source.Kind)
         {
             case Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in source);
                 return;
             case Iterator when source.ObjectValue is IGesIterator iterator:
             {
@@ -262,7 +262,7 @@ internal partial class GesVirtualMachine
                 {
                     if (!ChargeRangeItem())
                     {
-                        SetNothing(dst);
+                        SetNothing(dst, in source);
                         return;
                     }
 
@@ -295,7 +295,7 @@ internal partial class GesVirtualMachine
     {
         if (b.Kind is Nothing)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
 
@@ -405,7 +405,7 @@ internal partial class GesVirtualMachine
                 {
                     if (!ChargeRangeItem())
                     {
-                        SetNothing(dst);
+                        SetNothing(dst, in a, in b);
                         return;
                     }
 
@@ -436,7 +436,7 @@ internal partial class GesVirtualMachine
                 {
                     if (!ChargeRangeItem())
                     {
-                        SetNothing(dst);
+                        SetNothing(dst, in a, in b);
                         return;
                     }
 
@@ -514,7 +514,7 @@ internal partial class GesVirtualMachine
                     if (!ChargeRangeItem())
                     {
                         if (iterator is IDisposable exhausted) exhausted.Dispose();
-                        SetNothing(dst);
+                        SetNothing(dst, in a);
                         return;
                     }
 
@@ -533,7 +533,7 @@ internal partial class GesVirtualMachine
                     if (!ChargeRangeItem())
                     {
                         if (iterator is IDisposable exhausted) exhausted.Dispose();
-                        SetNothing(dst);
+                        SetNothing(dst, in a);
                         return;
                     }
 

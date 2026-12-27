@@ -47,6 +47,7 @@ There are no public Integer/Binary64 value tags.
 | type | Additional fields |
 | --- | --- |
 | `Nothing` | none |
+| `Failure` | `tag`: bare valid tag name of the reason; optionally `details`: a Map or Record value object ([failures](#failures)). *Since: Unreleased* |
 | `Number` | `value`: numeric Text; `unit`: `""` or the canonical unit symbol, such as `"s"`, `"m/s"` or `"°/s"`; ASCII and prefixed spellings are invalid |
 | `Percentage` | `value`: numeric Text containing the ratio, e.g. `"0.1"` for 10% |
 | `Boolean` | `value`: JSON Boolean |
@@ -76,6 +77,18 @@ A [date and time value](Semantics/Time.md) writes its type name and its canonica
 canonical text: the basic format, a week or ordinal date, an offset other than `Z`, `09:00:00` for `09:00`, `P2W` for
 `P14D` or any other spelling is `message.invalidValue`. The [content hash](Schemas.md#content-hash) and every export that uses
 product JSON follow.
+
+### Failures
+
+> **Since: Unreleased**
+
+A [failure](Language.md#failures) writes its reason, so that message and value JSON lose nothing:
+`{"tag":"noPath","type":"Failure"}`, or with details
+`{"details":{"entries":[{"key":"cell","value":{"type":"Number","unit":"","value":"7"}}],"type":"Map"},"tag":"noPath","type":"Failure"}`. A plain
+`nothing` stays `Nothing`. A missing or invalid tag, details that are no Map or Record, `Nothing` among them, and any
+other field are `message.invalidValue`. A reader that does not know the type, such as that of an earlier release or the TypeScript client,
+rejects the message with the same code instead of reading a `nothing`. The [content hash](Schemas.md#content-hash) and exports of states never see
+failures, because states hold none.
 
 ### Number writing
 

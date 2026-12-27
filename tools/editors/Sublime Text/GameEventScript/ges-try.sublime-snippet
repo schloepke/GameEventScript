@@ -1,0 +1,10 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<snippet>
+<content>try let ${1:value} be ${2:expression} on failure as ${3:reason} {
+	$0
+}</content>
+<tabTrigger>ges-try</tabTrigger>
+<scope>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</scope>
+<description>Try with a reason</description>
+</snippet>

@@ -342,7 +342,7 @@ struct GesExtensionMacro: MemberMacro {
             let entry = """
                 try GesBridgeExtension(namespace: \(quoted(namespace)), name: \(quoted(name)), parameters: [\(labels.map(quoted).joined(separator: ", "))]) { call in
                     guard \(conditions.joined(separator: ", ")) else {
-                        call.setNothing()
+                        call.setValue((0..<call.arguments.count).lazy.map { call.arguments[$0] }.first { $0.isFailure } ?? .nothing)
                         return
                     }
                     let result = \(throwing ? "try " : "")\(target)(\(values.joined(separator: ", ")))

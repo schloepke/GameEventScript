@@ -13,7 +13,7 @@ internal partial class GesVirtualMachine
     {
         if (value.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in value);
             return;
         }
 
@@ -22,7 +22,7 @@ internal partial class GesVirtualMachine
             case Integer or Float or Percentage or GesBytecodeTypeKind.Boolean or Dice:
                 if (!value.IsNumeric)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in value);
                     return;
                 }
 
@@ -33,7 +33,7 @@ internal partial class GesVirtualMachine
                 SetFloat(destinationRegister, triplet.X * triplet.X + triplet.Y * triplet.Y + triplet.Z * triplet.Z);
                 return;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in value);
                 return;
         }
     }

@@ -45,6 +45,7 @@ extension GesSyntaxBinder {
         case .membershipExpression: return try membership(node)
         case .typeOperationExpression: return try typeOperation(node)
         case .unaryExpression: return try unary(node)
+        case .failExpression: return try failure(node)
         case .intrinsicCallExpression: return try intrinsicCall(node)
         case .clampExpression: return try clamp(node)
         case .variadicExpression: return try variadic(node)
@@ -199,6 +200,7 @@ extension GesSyntaxBinder {
         if c.isNode(.typeReference) { return ranged(.check(input, try typeName(c.takeNode())), input) }
         if c.is(.numeric) || c.is(.nothing) || c.isWord("integer") || c.isWord("fractional") { return ranged(.check(input, try c.advance().text), input) }
         if try c.match(.empty) { return ranged(.unary(.empty, input), input) }
+        if try c.matchWord("failure") { return ranged(.unary(.isFailure, input), input) }
         if c.isOwnToken && c.current.kind.isSelector && c.peekSignificant(1).kind == .dot {
             let (ns, function) = try extensionSymbol(&c)
             // The call ranges from the subject to the function name.
@@ -269,6 +271,30 @@ extension GesSyntaxBinder {
         return (namespace, function)
     }
 
+    // `failure of x` and `failure details of x`.
+    func failureOf(_ c: inout Cursor, _ start: GesToken) throws -> GesExpression {
+        try c.advance()
+        try c.newlines()
+        let details = try c.matchWord("details")
+        if details { try c.newlines() }
+        try c.expect(.of)
+        try c.newlines()
+        return node(.unary(details ? .failureDetailsOf : .failureOf, try expression(&c)), start, c.previous)
+    }
+
+    // The statement and the expression `fail tag [with details]` have the same parts.
+    func failure(_ node: GesSyntaxNode) throws -> GesExpression {
+        var c = cursor(node)
+        let start = try c.advance()
+        let tag = try expression(&c)
+        var details: GesExpression?
+        if try c.match(.with) {
+            try c.newlines()
+            details = try expression(&c)
+        }
+        return self.node(.fail(tag, details), start, c.previous)
+    }
+
     func unary(_ unary: GesSyntaxNode) throws -> GesExpression {
         var c = cursor(unary)
         let start = c.current
@@ -281,6 +307,7 @@ extension GesSyntaxBinder {
             let value = try expression(&c)
             return node(.unary(.typeOf, value), start, c.previous)
         }
+        if start.isIdentifier("failure") { return try failureOf(&c, start) }
         if Self.prefixOperators.contains(start.kind) {
             let op = try c.advance().kind
             // `strict` directly after `parse` is the mode word.

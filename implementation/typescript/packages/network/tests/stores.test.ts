@@ -348,7 +348,7 @@ test("every reason of a rejected change request arrives, and an unknown one clos
         server.store([6, 4, ...text(reason), 0, 0, 0]);
         return { events: storeEvents(server.client), state: server.client.state };
     };
-    for (const reason of ["storageLimit", "sourceFailed", "missingRoot", "leased", "documentLimit"]) {
+    for (const reason of ["storageLimit", "sourceFailed", "missingRoot", "leased", "documentLimit", "failedValue"]) {
         assert.deepEqual(received(reason).events, [{ kind: "changeAnswered", typeName: "Unit", transaction: 4n, reason, detail: "", conflicts: 0, issues: [] }]);
     }
     for (const reason of ["diskFull", "notCompensable"]) {

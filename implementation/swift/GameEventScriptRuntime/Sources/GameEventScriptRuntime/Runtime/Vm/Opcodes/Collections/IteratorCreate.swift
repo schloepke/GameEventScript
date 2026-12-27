@@ -10,12 +10,16 @@ extension GesVirtualMachine {
             return
         }
         let result: GesIterator?
+        let failure: GesValue
         if mode == 6 {
-            if let map = try value(Int(instruction.word1)).materializedMap() { result = GesEntriesIterator(map, budget: context.budget) } else { result = nil }
+            let source = value(Int(instruction.word1))
+            failure = GesValue.firstFailure([source])
+            if let map = try source.materializedMap() { result = GesEntriesIterator(map, budget: context.budget) } else { result = nil }
         } else {
             let sources = linked!.program.uint16IndexLists[Int(instruction.word1)].map { value(Int($0)) }
+            failure = GesValue.firstFailure(sources)
             result = GesCompoundSources.create(sources, mode: mode, budget: context.budget)
         }
-        if let result { setIterator(destination, result) } else { setNothing(destination) }
+        if let result { setIterator(destination, result) } else { setValue(destination, failure) }
     }
 }

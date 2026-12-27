@@ -267,7 +267,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         for (var index = 0; index < names.Length; index++)
         {
             names[index] = map.KeyAt(index);
-            defaults[index] = map.ValueAt(index);
+            defaults[index] = map.ValueAt(index).WithoutFailures();
         }
 
         _fieldNames = names;
@@ -598,6 +598,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The fields of a Record of the state type in canonical order; false when it is no such Record.
     internal bool ReadRecord(in GesValue record, Span<GesValue> fields)
     {
+        if (record.HoldsFailure) return ReadRecord(record.WithoutFailures(), fields);
         if (record.ObjectValue is not GesCustomObject custom || !string.Equals(custom.TypeName, Type.StateName, StringComparison.Ordinal)) return false;
         if (External)
         {

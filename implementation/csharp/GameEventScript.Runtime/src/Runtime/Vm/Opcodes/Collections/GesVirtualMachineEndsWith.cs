@@ -18,7 +18,7 @@ internal partial class GesVirtualMachine
                 SetBoolean(dst, a.TextValue.EndsWith(b.TextValue, StringComparison.Ordinal));
                 return;
             case Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             case not (List or Dice or GesBytecodeTypeKind.Range):
                 SetBoolean(dst, false);
@@ -101,7 +101,7 @@ internal partial class GesVirtualMachine
         {
             if (chargeItems && !ChargeRangeItem())
             {
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             }
 

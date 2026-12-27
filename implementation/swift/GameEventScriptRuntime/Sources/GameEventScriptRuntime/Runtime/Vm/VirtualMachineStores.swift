@@ -60,7 +60,7 @@ extension GesVirtualMachine {
         guard let (binding, projection) = storeBinding(typeText), binding.type.part != nil, let rootType = binding.type.root, let given = rootValue.handleValue, !given.hasPart,
             given.typeName.utf8.elementsEqual(rootType.name.utf8)
         else {
-            setNothing(destination)
+            setValue(destination, GesValue.firstFailure([rootValue]))
             return
         }
 

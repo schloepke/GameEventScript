@@ -86,6 +86,12 @@
       "match": "\\bmodule\\b"
       "scope": "keyword.control.module.gameeventscript"
     -
+      "match": "\\b(on)[ \\t]+(failure)\\b(?:[ \\t]+(as)\\b)?(?=[ \\t]*(?:$|//|\\{|[a-z`]))"
+      "captures":
+        1: "keyword.control.gameeventscript"
+        2: "keyword.control.gameeventscript"
+        3: "keyword.control.gameeventscript"
+    -
       "match": "\\bon\\b"
       "scope": "keyword.control.handler.gameeventscript"
     -
@@ -141,6 +147,20 @@
       "match": "(?<=[A-Za-z0-9_)\\]}\"'%])[ \\t]+(return)\\b(?=[ \\t]+[@A-Za-z0-9_\"'#:$`(\\[])"
       "captures":
         1: "keyword.control.gameeventscript"
+    -
+      "match": "(?<![.`$#@:A-Za-z0-9_])(fail)\\b(?=[ \\t]+(?:#[a-z]|\\$[a-z]|when\\b|\\(|(?!(?:then|between|where|from|at|named|is|as|has|in|not|and|or|xor|default|otherwise|with|starts|ends|zip|be|by|to)\\b)[a-z`]))"
+      "captures":
+        1: "keyword.control.gameeventscript"
+    -
+      "match": "(?:^|(?<=[{;]))[ \\t]*\\b(try)\\b(?=[ \\t]+(?![=*/+<>|&.,)\\]]|(?:is|be|as|has|in|default)\\b)\\S)"
+      "captures":
+        1: "keyword.control.gameeventscript"
+    -
+      "match": "(?<![.`$#@:A-Za-z0-9_])(failure)(?:[ \\t]+(details))?[ \\t]+(of)\\b"
+      "captures":
+        1: "keyword.operator.word.gameeventscript"
+        2: "keyword.operator.word.gameeventscript"
+        3: "keyword.operator.word.gameeventscript"
     -
       "match": "(?:^|(?<=\\{))[ \\t]*\\b(accept|reject)\\b(?=[ \\t]*(?:$|//|\\}|#[a-z]))"
       "captures":
@@ -444,7 +464,7 @@
         1: "support.type.primitive.gameeventscript"
         3: "punctuation.bracket.gameeventscript"
     -
-      "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])"
+      "match": ":(?:Nothing|Failure|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])"
       "scope": "support.type.primitive.gameeventscript"
     -
       "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][A-Za-z0-9]*(?:\\.(?:[a-z][A-Za-z0-9]*|`[a-z][A-Za-z0-9]*`))+"
@@ -554,14 +574,14 @@
         1: "keyword.operator.wordlike.gameeventscript"
         3: "keyword.operator.wordlike.gameeventscript"
     -
-      "match": "\\b(is)([ \\t]+)(not)([ \\t]+)(empty|nothing|numeric|integer|fractional|between)\\b"
+      "match": "\\b(is)([ \\t]+)(not)([ \\t]+)(empty|nothing|failure|numeric|integer|fractional|between)\\b"
       "scope": "meta.keyword-phrase.gameeventscript"
       "captures":
         1: "keyword.operator.wordlike.gameeventscript"
         3: "keyword.operator.wordlike.gameeventscript"
         5: "keyword.operator.wordlike.gameeventscript"
     -
-      "match": "\\b(is)([ \\t]+)(empty|nothing|numeric|integer|fractional|between)\\b"
+      "match": "\\b(is)([ \\t]+)(empty|nothing|failure|numeric|integer|fractional|between)\\b"
       "scope": "meta.keyword-phrase.gameeventscript"
       "captures":
         1: "keyword.operator.wordlike.gameeventscript"

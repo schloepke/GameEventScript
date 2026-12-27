@@ -21,6 +21,7 @@ internal sealed class RuntimeFixtures : IGesExtensionRegistry
             "test.fail()" => new FixtureFunction("fail"),
             "test.toJson(_)" => new FixtureFunction("toJson"),
             "test.fromJson(_)" => new FixtureFunction("fromJson"),
+            "test.failing(_,_)" => new FixtureFunction("failing"),
             "test.vectorSum(_)" => new FixtureFunction("vectorSum"),
             "nav.shortestTurn(from,to)" or "nav.core.shortestTurn(from,to)" => new FixtureFunction("shortestTurn"),
             "math.floor(_)" => new FixtureFunction("floor"),
@@ -51,6 +52,7 @@ internal sealed class RuntimeFixtures : IGesExtensionRegistry
                 case "declaredFault": throw new GesExtensionFaultException("test.declaredFault", "Configured conformance declared fault.");
                 case "truth": call.SetBoolean(true); break;
                 case "floor": call.SetFloat(Math.Floor(call.Arguments.GetAsNumber(0)), call.Arguments.UnitAt(0)); break;
+                case "failing": call.SetFailure(call.Arguments[0].ToString(), call.Arguments[1]); break;
                 case "vectorSum":
                     if (call.Arguments.KindAt(0) == GesBytecodeTypeKind.Vector)
                         call.SetFloat(call.Arguments.GetX(0) + call.Arguments.GetY(0) + call.Arguments.GetZ(0), call.Arguments.UnitAt(0));

@@ -5,7 +5,7 @@
 @_spi(Syntax) public enum GesLiteralForms {
     @_spi(Syntax) public static let types = [
         "nothing", "number", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "vector", "point", "range", "series", "message", "handler", "handlerSet", "record", "type", "instant", "dateTime", "date", "time", "yearWeek",
-        "yearMonth", "duration",
+        "yearMonth", "duration", "failure",
     ]
 
     /// The date and time forms (specs/Semantics/Time.md#constructors).
@@ -30,6 +30,7 @@
         case "series": parameters = ["kind", "offset"]
         case "record": parameters = ["type", "fields"]
         case "message": parameters = ["value", "tags"]
+        case "failure": parameters = ["tag", "details"]
         // `utf8` replaces `value` for the UTF-8 conversion between Text and Bytes.
         case "text", "bytes": parameters = ["value", "utf8"]
         default: parameters = ["value"]

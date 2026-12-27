@@ -5,11 +5,11 @@ extension GesVirtualMachine {
     func executeUnion(_ target: Int, _ x: Int, _ y: Int) {
         if registers[x].kind == .map {
             if registers[y].kind == .map { return setChangedMap(target, x, y, registers[x].withMaps(registers[y]) { $0.merged(with: $1, linked!.keyPlaces + (ip - 1)) }) }
-            guard let list = registers[y].listValue else { return registers[target].setNothing() }
+            guard let list = registers[y].listValue else { return registers.setNothing(target, x, y) }
             let map = registers[x].asMap!
             if map.hasHandleKeys || !list.allSatisfy({ $0.textValue != nil }) {
                 // The entries of the map win over the added flags.
-                guard let added = GesValueMap.ofKeys(list) else { return registers[target].setNothing() }
+                guard let added = GesValueMap.ofKeys(list) else { return registers.setNothing(target, x, y) }
                 let change = added.mergedByKeys(with: map)
                 if case .unchanged = change { registers[target].setMap(added) } else { setChangedMap(target, x, x, change) }
                 return
@@ -24,7 +24,7 @@ extension GesVirtualMachine {
         }
         guard let left = registers[x].listValue ?? registers[x].diceRolls?.map({ .integer(Int64($0)) }),
             let right = registers[y].listValue ?? registers[y].diceRolls?.map({ .integer(Int64($0)) })
-        else { return registers[target].setNothing() }
+        else { return registers.setNothing(target, x, y) }
         let result = left + right
         return registers[x].kind == .dice && registers[y].kind == .dice ? registers[target].setDice(result.map { Int32($0.asInteger) }) : registers[target].setList(result)
     }
@@ -36,11 +36,11 @@ extension GesVirtualMachine {
         case .right: registers[target] = registers[y]
         case .new(let map, kept: false): registers[target].setMap(map)
         case .new(let map, kept: true):
-            // The words of the two maps give the depth and handle bit without walking the values.
+            // The words of the two maps give the depth and the marks without walking the values.
             let left = registers[x].containerWord
             let right = registers[y].containerWord
-            let bit = GesValue.holdsHandleBit
-            registers[target].setMap(map, word: Swift.max(left & ~bit, right & ~bit) | (left | right) & bit)
+            let marks = GesValue.containerMarks
+            registers[target].setMap(map, word: Swift.max(left & ~marks, right & ~marks) | (left | right) & marks)
         }
     }
 

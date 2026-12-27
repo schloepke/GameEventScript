@@ -127,7 +127,7 @@ internal partial class GesVirtualMachine
                 SetBoolean(dst, ContainsFloatRange(in a, range));
                 return;
             case Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             default:
                 SetBoolean(dst, false);

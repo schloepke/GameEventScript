@@ -198,7 +198,7 @@ public readonly struct GesValueArguments
     public string GetAsText(int index)
     {
         ref readonly var value = ref ValueAt(index);
-        return value.TextValue.Length > 0 || value.Kind is GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag
+        return value.Kind is GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag
             ? value.TextValue
             : value.ToText;
     }

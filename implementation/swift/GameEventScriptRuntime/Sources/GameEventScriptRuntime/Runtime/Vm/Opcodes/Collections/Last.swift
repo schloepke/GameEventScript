@@ -7,13 +7,13 @@ extension GesVirtualMachine {
         let x = frameStart + sourceRegister
         if let iterator = registers[x].iteratorValue {
             defer { iterator.close() }
-            guard let first = iterator.next() else { return setNothing(destination) }
+            guard let first = iterator.next() else { return registers.setNothing(frameStart + destination, x) }
 
             var last = first
             while let value = iterator.next() { last = value }
             return setValue(destination, last)
         }
-        guard GesIterator.make(registers[x].registerValue) != nil else { return setNothing(destination) }
+        guard GesIterator.make(registers[x].registerValue) != nil else { return registers.setNothing(frameStart + destination, x) }
 
         if let map = registers[x].asMap { return setValue(destination, map.valueStorage.last ?? .nothing) }
         if registers[x].spatialValue != nil { return setFloat(destination, registers[x].z) }

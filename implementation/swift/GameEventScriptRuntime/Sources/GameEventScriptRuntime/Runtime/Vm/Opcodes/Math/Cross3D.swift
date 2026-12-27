@@ -9,17 +9,17 @@ extension GesVirtualMachine {
         let component3 = operandB
         let component4 = operandC
         let component5 = operandD
-        guard registers[component0].isNumeric, registers[component0].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component0].isNumeric, registers[component0].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB, operandC, operandD) }
         let ax = registers[component0].asNumber
-        guard registers[component1].isNumeric, registers[component1].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component1].isNumeric, registers[component1].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB, operandC, operandD) }
         let ay = registers[component1].asNumber
-        guard registers[component2].isNumeric, registers[component2].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component2].isNumeric, registers[component2].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB, operandC, operandD) }
         let az = registers[component2].asNumber
-        guard registers[component3].isNumeric, registers[component3].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component3].isNumeric, registers[component3].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB, operandC, operandD) }
         let bx = registers[component3].asNumber
-        guard registers[component4].isNumeric, registers[component4].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component4].isNumeric, registers[component4].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB, operandC, operandD) }
         let by = registers[component4].asNumber
-        guard registers[component5].isNumeric, registers[component5].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component5].isNumeric, registers[component5].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB, operandC, operandD) }
         let bz = registers[component5].asNumber
         return registers[target].setVector(x: ay * bz - az * by, y: az * bx - ax * bz, z: ax * by - ay * bx, unit: .none)
     }

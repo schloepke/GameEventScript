@@ -48,7 +48,7 @@ internal partial class GesVirtualMachine
 
                 if (length > int.MaxValue)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in source);
                     break;
                 }
 
@@ -81,7 +81,7 @@ internal partial class GesVirtualMachine
 
                 if (length > int.MaxValue)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in source);
                     break;
                 }
 
@@ -100,7 +100,7 @@ internal partial class GesVirtualMachine
                 ShuffleIterator(this, destinationRegister, iterator, randomGenerator);
                 break;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source);
                 break;
         }
     }

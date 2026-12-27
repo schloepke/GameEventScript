@@ -75,7 +75,7 @@ internal partial class GesVirtualMachine
             binding.Type.Root is not { } rootType || rootValue.ObjectValue is not GesHandle given || given.HasPart ||
             !string.Equals(given.TypeName, rootType.Name, StringComparison.Ordinal))
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in rootValue);
             return;
         }
 

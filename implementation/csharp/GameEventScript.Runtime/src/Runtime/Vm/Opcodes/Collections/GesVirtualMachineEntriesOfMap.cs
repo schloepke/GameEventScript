@@ -22,7 +22,7 @@ internal partial class GesVirtualMachine
                 SetList(dst, externalValue.ToMap().EntryList);
                 break;
             default:
-                SetNothing(dst);
+                SetNothing(dst, in a);
                 break;
         }
     }

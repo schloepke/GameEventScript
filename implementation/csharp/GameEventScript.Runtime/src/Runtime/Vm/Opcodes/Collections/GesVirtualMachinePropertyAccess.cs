@@ -23,7 +23,7 @@ internal partial class GesVirtualMachine
                 SetValue(destinationRegister, in value);
                 return;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in obj, in property);
                 return;
         }
     }
@@ -36,7 +36,7 @@ internal partial class GesVirtualMachine
         if (fields is not (GesValueMap or GesLazyRecord))
         {
             // `@Root` reads the root only as the member the compiler names; a key a script holds names no type.
-            if (obj.Kind == GesBytecodeTypeKind.Handle && key.TextValue is ['@', >= 'A' and <= 'Z', ..]) SetNothing(destinationRegister);
+            if (obj.Kind == GesBytecodeTypeKind.Handle && key.TextValue is ['@', >= 'A' and <= 'Z', ..]) SetNothing(destinationRegister, in key, in obj);
             else ExecuteMemberAccess(destinationRegister, key.TextValue, in obj);
             return;
         }
@@ -59,6 +59,6 @@ internal partial class GesVirtualMachine
             }
         }
 
-        SetNothing(destinationRegister);
+        SetNothing(destinationRegister, in key, in obj);
     }
 }

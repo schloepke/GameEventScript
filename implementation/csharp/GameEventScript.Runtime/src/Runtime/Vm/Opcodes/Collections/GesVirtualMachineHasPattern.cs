@@ -32,7 +32,7 @@ internal partial class GesVirtualMachine
                     SetBoolean(destinationRegister, HasPatternBufferFace(read.Items, read.Length, in face, count));
                     return;
                 case Series:
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in source, in face);
                     return;
                 default:
                     SetBoolean(destinationRegister, false);
@@ -58,7 +58,7 @@ internal partial class GesVirtualMachine
                 SetBoolean(destinationRegister, HasPatternBuffer(read.Items, read.Length, pattern, count));
                 return;
             case Series:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source, in face);
                 return;
             default:
                 SetBoolean(destinationRegister, false);

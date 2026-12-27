@@ -19,7 +19,7 @@ namespace GameEventScript.Runtime.Values;
 internal readonly record struct GesNumericWithUnit(double Value, GesQuantityUnit Unit);
 
 /// <summary>
-/// An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,
+/// An immutable GES value: Nothing, also with the reason of a failure, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,
 /// Bytes, List, Map, Record, external value, Range, Series, Message, Handler, handler set, handle or type value. Equality is strict and structural.
 /// </summary>
 [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
@@ -652,7 +652,7 @@ public partial struct GesValue : IEquatable<GesValue>
     /// language text as <see cref="ToString"/>.
     /// </summary>
     /// <returns>The text.</returns>
-    public readonly string AsText() => TextValue.Length > 0 || Kind is GesBytecodeTypeKind.Text or Tag ? TextValue : ToText;
+    public readonly string AsText() => Kind is GesBytecodeTypeKind.Text or Tag ? TextValue : ToText;
 
     /// <summary>
     /// Gets the x coordinate of a Vector or Point, or zero for every other kind.
@@ -678,7 +678,7 @@ public partial struct GesValue : IEquatable<GesValue>
     internal readonly long CollectionCount => ObjectValue switch
     {
         GesTextPayload text => text.Count,
-        string text => text.Length,
+        string text when Kind is not Nothing => text.Length,
         int[] dice => dice.Length,
         byte[] bytes => bytes.Length,
         GesValue[] list => list.Length,
@@ -1075,51 +1075,66 @@ public partial struct GesValue : IEquatable<GesValue>
     // Lists, Maps, Records and Messages keep their nesting depth in the numeric word, which they use for nothing else, so
     // the depth of a new container follows from its items without walking them (specs/HostRuntime.md#value-nesting).
     // HoldsHandleBit of that word marks a container with a handle anywhere inside, so the check for handle refs skips all
-    // others without walking them.
+    // others without walking them, and HoldsFailureBit one with a failure anywhere inside.
     internal const long HoldsHandleBit = 1L << 62;
-    // That word of a container whose items are neither containers nor handles.
+    internal const long HoldsFailureBit = 1L << 61;
+    internal const long ContainerMarks = HoldsHandleBit | HoldsFailureBit;
+    // That word of a container whose items are neither containers, handles nor failures.
     internal const long FlatContainer = 1;
 
-    // Whether another value nests at least as deep and holds a handle when this one does, so that a container in which the
-    // other one replaces this one has the word that follows from both containers' words.
+    // Whether another value nests at least as deep and holds a handle or a failure when this one does, so that a container in
+    // which the other one replaces this one has the word that follows from both containers' words.
     internal readonly bool NestsWithin(in GesValue other)
-        => Kind is not (List or Map or Custom or GesBytecodeTypeKind.Message or GesBytecodeTypeKind.Handle)
-            || NestingDepth <= other.NestingDepth && (HandleBits & ~other.HandleBits) == 0;
+        => Kind is not (List or Map or Custom or GesBytecodeTypeKind.Message or GesBytecodeTypeKind.Handle or Nothing)
+            || NestingDepth <= other.NestingDepth && (MarkBits & ~other.MarkBits) == 0;
 
-    internal readonly long NestingDepth => Kind is List or Map or Custom or GesBytecodeTypeKind.Message ? IntegerValue & ~HoldsHandleBit : 0;
+    internal readonly long NestingDepth => Kind is List or Map or Custom or GesBytecodeTypeKind.Message ? IntegerValue & ~ContainerMarks
+        : ObjectValue is GesFailure failure ? failure.ContainerWord & ~ContainerMarks : 0;
 
     // Whether the value is a handle or a container with a handle inside.
-    internal readonly bool MayHoldHandle => HandleBits != 0;
+    internal readonly bool MayHoldHandle => (MarkBits & HoldsHandleBit) != 0;
 
-    private readonly long HandleBits => Kind switch
+    private readonly long MarkBits => Kind switch
     {
         GesBytecodeTypeKind.Handle => HoldsHandleBit,
-        List or Map or Custom or GesBytecodeTypeKind.Message => IntegerValue & HoldsHandleBit,
+        List or Map or Custom or GesBytecodeTypeKind.Message => IntegerValue & ContainerMarks,
+        Nothing when IntegerValue != 0 => FailureWord & ContainerMarks,
         _ => 0,
     };
 
+    // The word a failure would have as a container: a failure with details is one level above them.
+    private readonly long FailureWord => ObjectValue is GesFailure failure ? failure.ContainerWord : HoldsFailureBit;
+
     internal static long ContainerDepth(GesValue[] items, bool handleKeys = false)
     {
-        // One kind test per item: a container contributes its word's depth and handle bit, a handle only the bit.
+        // One kind test per item: a container contributes its word's depth and marks, a handle only its mark, and a Nothing with
+        // a reason those of its details.
         long deepest = 0;
-        var handles = handleKeys ? HoldsHandleBit : 0;
+        var marks = handleKeys ? HoldsHandleBit : 0;
         for (var i = 0; i < items.Length; i++)
         {
+            long word;
             switch (items[i].Kind)
             {
                 case List or Map or Custom or GesBytecodeTypeKind.Message:
-                    var word = items[i].IntegerValue;
-                    handles |= word;
-                    word &= ~HoldsHandleBit;
-                    if (word > deepest) deepest = word;
+                    word = items[i].IntegerValue;
                     break;
                 case GesBytecodeTypeKind.Handle:
-                    handles |= HoldsHandleBit;
+                    marks |= HoldsHandleBit;
+                    continue;
+                case Nothing when items[i].IntegerValue != 0:
+                    word = items[i].FailureWord;
                     break;
+                default:
+                    continue;
             }
+
+            marks |= word;
+            word &= ~ContainerMarks;
+            if (word > deepest) deepest = word;
         }
 
-        return (deepest + 1) | (handles & HoldsHandleBit);
+        return (deepest + 1) | (marks & ContainerMarks);
     }
 
     internal void SetList(GesValue[] list)
@@ -1366,6 +1381,7 @@ public partial struct GesValue : IEquatable<GesValue>
     {
         switch (Kind)
         {
+            // The reason of a failure never counts (specs/Language.md#failures).
             case Nothing:
                 return true;
             case Float or Percentage:

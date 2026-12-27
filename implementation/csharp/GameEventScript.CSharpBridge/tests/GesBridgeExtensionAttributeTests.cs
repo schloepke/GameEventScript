@@ -179,6 +179,19 @@ public sealed class GesBridgeExtensionAttributeTests
             [GesParam("d", GesBytecodeTypeKind.Float)] long d) => 1000 * a + 100 * b + 10 * c + d + random.NextInclusiveInteger(0, 0);
     }
 
+    [TestMethod]
+    public void AnArgumentThatIsAFailureIsNullOrTheResult()
+    {
+        var (seen, _) = Run("let f be :Failure(#noPath, [a: 1])\nemit Seen(a: :strict.maybe(f), b: :strict.whole(f), c: :strict.whole('x'), d: f is :navigation.isFar)",
+            GesBridgeExtensionRegistry.Create(typeof(StrictExtensions), typeof(NavigationExtensions)));
+        var arguments = seen!.Arguments;
+        Assert.AreEqual("none", arguments[0].AsText());
+        Assert.AreEqual("noPath", arguments[1].FailureTag);
+        Assert.AreEqual(1L, arguments[1].FailureDetails.AsMap()!.ValueAt(0).AsInteger());
+        Assert.IsTrue(arguments[2].IsNothing && !arguments[2].IsFailure);
+        Assert.AreEqual("noPath", arguments[3].FailureTag);
+    }
+
     private static (GameEventScriptMessage? Seen, GesExecutionResult Result) Run(string body, IGesExtensionRegistry registry, long? seed = null)
     {
         var program = new GesProgramBuilder().AddScript("on Start() {\n" + body + "\n}").Compile();

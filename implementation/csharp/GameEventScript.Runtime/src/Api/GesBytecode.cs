@@ -142,6 +142,16 @@ internal static class GesWatchWord
     internal const int BoundShift = 8;
 }
 
+/// <summary>What a <see cref="GesBytecodeOpCode.Failure"/> instruction does, stored in its AU word.</summary>
+internal enum GesFailureMode : ushort
+{
+    Create = 0,
+    CreateWithDetails = 1,
+    Test = 2,
+    Tag = 3,
+    Details = 4,
+}
+
 /// <summary>The verb of a <see cref="GesBytecodeOpCode.TransactionVerb"/> instruction, stored in its DU word.</summary>
 internal enum GesTransactionVerbKind : ushort
 {
@@ -259,6 +269,11 @@ public enum GesTransactionReason : ushort
     /// nests too deep, so the host could not have loaded the document again (specs/HostRuntime.md#store-document-limits).
     /// </summary>
     DocumentLimit = 22,
+    /// <summary>
+    /// A verb of the block, or an operation of the change request, would write a failure (specs/Language.md#failures-in-a-transaction).
+    /// The transaction has one issue with the place and the failure's tag, and its field <c>failure</c> holds the failure.
+    /// </summary>
+    FailedValue = 23,
 }
 
 /// <summary>
@@ -1604,6 +1619,12 @@ public enum GesBytecodeOpCode : byte
     /// values of <c>DU</c> teach an internal store the default records of the path.
     /// </summary>
     TransactionPath = 0xF3,
+
+    /// <summary>
+    /// Makes a failure of the tag in <c>X</c>, with the details in <c>Y</c> (AU 1) or without (AU 0), or writes whether <c>X</c>
+    /// is a failure (AU 2), its tag (AU 3) or its details (AU 4), Nothing for a value that is no failure.
+    /// </summary>
+    Failure = 0xF4,
 
     #endregion
 }

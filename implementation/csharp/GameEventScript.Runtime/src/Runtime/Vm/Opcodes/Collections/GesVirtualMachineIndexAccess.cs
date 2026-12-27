@@ -14,7 +14,7 @@ internal partial class GesVirtualMachine
     {
         if (indexIn <= 0)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in obj);
             return;
         }
 
@@ -23,15 +23,15 @@ internal partial class GesVirtualMachine
         {
             case List when obj.ObjectValue is GesValue[] list:
                 if (index < list.Length) SetValue(destinationRegister, in list[(int)index]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in obj);
                 return;
             case Dice when obj.ObjectValue is int[] dices:
                 if (index < dices.Length) SetInteger(destinationRegister, dices[(int)index]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in obj);
                 return;
             case Bytes when obj.ObjectValue is byte[] bytes:
                 if (index < bytes.Length) SetInteger(destinationRegister, bytes[(int)index]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in obj);
                 return;
             case Vector or Point when obj.ObjectValue is GesSpatialValue vp:
                 switch (index)
@@ -46,24 +46,24 @@ internal partial class GesVirtualMachine
                         SetFloat(destinationRegister, vp.Z, obj.Unit);
                         break;
                     default:
-                        SetNothing(destinationRegister);
+                        SetNothing(destinationRegister, in obj);
                         break;
                 }
                 return;
             case Range when obj.ObjectValue is GesIntegerRange integerRange:
                 if (GesRangeMath.GetTerm(integerRange.From, integerRange.To, integerRange.Step, indexIn) is { } intRangeValue) SetInteger(destinationRegister, intRangeValue);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in obj);
                 return;
             case Range when obj.ObjectValue is GesFloatRange floatRange:
                 if (GesRangeMath.GetTerm(floatRange.From, floatRange.To, floatRange.Step, indexIn) is { } floatRangeValue) SetFloat(destinationRegister, floatRangeValue);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in obj);
                 return;
             case Text or Tag:
                 if (GesText.ScalarAt(obj.TextValue, index) is { } scalar) SetText(destinationRegister, scalar);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in obj);
                 return;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in obj);
                 return;
         }
     }

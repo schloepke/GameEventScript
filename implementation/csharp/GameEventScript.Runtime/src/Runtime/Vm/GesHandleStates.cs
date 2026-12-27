@@ -397,6 +397,7 @@ internal static class GesHandleStates
     // `earlier` is a committed Record of which this one may share parts, with the state read of it; Nothing without one.
     internal static GesValue Derived(GesHandleType type, GesValue record, in GesValue earlier = default, in GesValue read = default)
     {
+        record = record.WithoutFailures();
         if (type.StatePlan is { } plan && record.ObjectValue is GesCustomObject custom && string.Equals(custom.TypeName, type.StateName, StringComparison.Ordinal)
             && plan.Normalize(in record, true, in earlier, in read, out var derived) <= GesStatePlan.Outcome.Changed) return derived;
         CheckedRecord(type, null, record, new Symbol("@" + type.Name), true, out var state);
@@ -424,7 +425,7 @@ internal static class GesHandleStates
         if (AnswerDeclaration(type, projection, model.SchemaName) is not { } declaration || declaration.Public.Hash != model.SchemaHash)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The model answering {symbol} is no {Expected(type, projection)} model of this schema set.", symbol);
         if (checks) return CheckedRecord(type, projection, model.ToStoredValue(), symbol, true, out state);
-        state = model.ToGesValue();
+        state = model.ToGesValue().WithoutFailures();
         // Nothing has checked what a model holds in its added fields, and a set without them refuses it.
         if (declaration.ReachesOpen && GesSchemaValues.HoldsAdded(declaration, in state)) return CheckedRecord(type, projection, model.ToStoredValue(), symbol, true, out state);
         return declaration;
@@ -437,6 +438,7 @@ internal static class GesHandleStates
     {
         if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is not { } declaration)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no {Expected(type, projection)} Record.", symbol);
+        record = record.WithoutFailures();
         if (ReferenceEquals(declaration, type.Resolved.State) && type.StatePlan is { } plan && plan.Normalize(in record, derive, default, default, out state) <= GesStatePlan.Outcome.Changed) return declaration;
         state = FullyChecked(type, projection, record, symbol, declaration, derive);
         return declaration;
@@ -616,6 +618,8 @@ internal static class GesHandleStates
                 for (var index = 0; index < map.Length; index++)
                     if ((map.HandleKey(index) is { } key && Matches(key, internals)) || ChildHolds(map.ValueAt(index), internals, depth, deep)) return true;
                 return false;
+            case GesBytecodeTypeKind.Nothing when value.ObjectValue is GesFailure failure:
+                return ChildHolds(failure.Details, internals, depth, deep);
             default:
                 return false;
         }

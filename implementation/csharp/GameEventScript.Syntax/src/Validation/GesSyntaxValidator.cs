@@ -35,6 +35,9 @@ internal static class GesSyntaxValidator
     internal const string FunctionEffect = "validate.functionEffect";
     internal const string ReturnOutsideFunction = "validate.returnOutsideFunction";
     internal const string UnreachableStatement = "validate.unreachableStatement";
+    internal const string FailOutsideFunction = "validate.failOutsideFunction";
+    internal const string InvalidTry = "validate.invalidTry";
+    internal const string InvalidPredicate = "validate.invalidPredicate";
 
     // The tree must come from a source without syntax errors.
     internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
@@ -78,6 +81,8 @@ internal static class GesSyntaxValidator
         private bool _changeRequest;
         // Whether the walk is in a function, a predicate or a record, where effects report only that.
         private bool _effectFree;
+        // Whether the walk is in the body of a function or a predicate, which `fail` ends.
+        private bool _callable;
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
@@ -275,12 +280,15 @@ internal static class GesSyntaxValidator
         {
             var name = Text(OwnToken(node, GesSyntaxRole.Callable));
             if (!GesText.IsCallableName(name)) Report(InvalidIdentifierCase, $"{kind} names must start with a lowercase ASCII letter and contain only ASCII letters or digits", name, symbolKind, Span(node));
+            // `x is failure` asks for a failure, so no test could call such a predicate.
+            if (name == "failure" && symbolKind == GesSyntaxSymbolKind.Predicate) Report(InvalidPredicate, "A predicate cannot be named 'failure'; 'is failure' asks for a failure", name, symbolKind, Span(node));
             var parameters = Parameters(Child(node, NodeKind.ParameterList));
             CheckParameters(parameters, kind, name, symbolKind, DuplicateDefinitionParameter);
             var scope = new Scope();
             foreach (var parameter in parameters) scope.Declare(Text(parameter.Name));
             Effects(node, kind == "Function" ? "A function" : "A predicate");
             _effectFree = true;
+            _callable = true;
             if (Child(node, NodeKind.Block) is { } block)
             {
                 var shadow = new Scope();
@@ -288,6 +296,7 @@ internal static class GesSyntaxValidator
                 Statements(block, scope, shadow);
             }
             else Elements(node, scope, validate: true, shadow: true);
+            _callable = false;
             _effectFree = false;
         }
 
@@ -488,19 +497,19 @@ internal static class GesSyntaxValidator
 
         private void Statements(GesSyntaxNode block, Scope validation, Scope shadow)
         {
-            var returned = false;
+            string? ended = null;
             var reported = false;
             foreach (var statement in block.Children)
             {
                 // Only the first statement no path reaches reports; those behind it follow from it.
-                if (returned && !reported)
+                if (ended is not null && !reported)
                 {
-                    Report(UnreachableStatement, "No path reaches this statement after 'return'", "return", GesSyntaxSymbolKind.Variable, Span(statement));
+                    Report(UnreachableStatement, $"No path reaches this statement after '{ended}'", ended, GesSyntaxSymbolKind.Variable, Span(statement));
                     reported = true;
                 }
 
                 Statement(statement, validation, shadow);
-                returned |= _effectFree && statement.Kind == NodeKind.ReturnStatement;
+                if (_callable && ended is null && statement.Kind is NodeKind.ReturnStatement or NodeKind.FailStatement) ended = statement.Kind == NodeKind.FailStatement ? "fail" : "return";
             }
         }
 
@@ -527,6 +536,13 @@ internal static class GesSyntaxValidator
                 case NodeKind.ReturnStatement:
                     if (!_effectFree) Report(ReturnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", null, GesSyntaxSymbolKind.Variable, Span(node));
                     Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.FailStatement:
+                    if (!_callable) FailOutside(node);
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.TryStatement:
+                    Try(node, validation, shadow);
                     return;
                 case NodeKind.RefusalStatement:
                     // The entry and the indexes are expressions; the place's names are fields of the state.
@@ -561,6 +577,53 @@ internal static class GesSyntaxValidator
                     Body(body, validation, shadow);
                     return;
             }
+        }
+
+        private void FailOutside(GesSyntaxNode node)
+            => Report(FailOutsideFunction, "'fail' ends a function or a predicate; write ':Failure(...)' for the value", null, GesSyntaxSymbolKind.Variable, Span(node));
+
+        // A `try` statement: its `let` binds in the scope around the statement, the reason and the details only in its block.
+        private void Try(GesSyntaxNode node, Scope validation, Scope shadow)
+        {
+            var block = node.Children[node.Children.Count - 1];
+            if (node.Children.Count > 1)
+            {
+                var tested = node.Children[0];
+                if (tested.Kind == NodeKind.LetStatement)
+                {
+                    foreach (var value in tested.Children) InvalidTried(value);
+                    Statement(tested, validation, shadow);
+                }
+                else
+                {
+                    InvalidTried(tested);
+                    if (IsExpression(tested) && tested.Kind is not (NodeKind.TransactionBlock or NodeKind.EmitStatement or NodeKind.PublishStatement)) Expression(tested, shadow, validate: true, shadow: true);
+                    else Statement(tested, validation, shadow);
+                }
+            }
+
+            for (var token = node.FirstToken; token < block.FirstToken; token++)
+                if (node.Children.Count == 1 || token >= node.Children[0].EndToken) Token(token, shadow);
+
+            var names = OwnTokens(node, GesSyntaxRole.FailureBinding);
+            var bodyValidation = new Scope(validation);
+            var bodyShadow = new Scope(shadow);
+            foreach (var name in names) Binding(Text(name), (name, name), bodyValidation, bodyShadow);
+            Statements(block, new Scope(bodyValidation), new Scope(bodyShadow));
+        }
+
+        // What a transaction or a send gives is no failure, so `try` cannot test it.
+        private void InvalidTried(GesSyntaxNode node)
+        {
+            var value = node;
+            while (value.Kind == NodeKind.ParenthesizedExpression && value.Children.Count == 1) value = value.Children[0];
+            var what = value.Kind switch
+            {
+                NodeKind.TransactionBlock => "a transaction; read its '@Transaction' instead",
+                NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.SendExpression => "a send",
+                _ => null,
+            };
+            if (what is not null) Report(InvalidTry, $"'try' cannot test {what}", null, GesSyntaxSymbolKind.Variable, Span(value));
         }
 
         // A transaction block: its body opens a scope of its own and admits only data work.
@@ -839,6 +902,10 @@ internal static class GesSyntaxValidator
                     return;
                 case NodeKind.TypeConstructorExpression:
                     TypeConstructor(node, scope, validate, shadow);
+                    return;
+                case NodeKind.FailExpression:
+                    if (validate && !_callable) FailOutside(node);
+                    Elements(node, scope, validate, shadow);
                     return;
                 case NodeKind.TypeOperationExpression:
                     TypeOperation(node, scope, validate, shadow);

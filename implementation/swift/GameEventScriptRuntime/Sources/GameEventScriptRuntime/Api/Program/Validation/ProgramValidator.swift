@@ -383,6 +383,10 @@ enum GesProgramValidator {
             let registers = i.d == GesPathVerb.setDefaults ? path.records : path.indexes + (i.modifiers & 0x40 != 0 ? 1 : 0)
             if p.uint16IndexLists[Int(i.b)].count != registers { throw failure(.invalidOperand, 16, index) }
         }
+        if i.opcode == .failure {
+            // Only the creation with details reads a second register.
+            guard GesFailureMode(rawValue: i.a) != nil, i.b == 0, i.c == 0, i.d == 0, i.a == GesFailureMode.createWithDetails.rawValue || i.word2 == 0 else { throw failure(.invalidOperand, 16, index) }
+        }
         if i.opcode == .constructData {
             let type = p.stringConstants[Int(i.word1)]
             if type != "handlerSet" && p.uint16IndexLists[Int(i.a)].count > GesLiteralForms.maxParameters { throw failure(.invalidOperand, 16, index) }
@@ -512,6 +516,7 @@ extension GesBytecodeInstruction {
             return result
         }
         if (opcode == .subscribe || opcode == .unsubscribe) && a == 2 { return [.targetRegister, .sourceRegister, .rightRegister, .countImmediate] }
+        if opcode == .failure && a == GesFailureMode.createWithDetails.rawValue { return opcode.operands + [.rightRegister] }
         if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }
         if opcode.isTransaction { return transactionOperands }
         if opcode == .hasPattern || opcode == .takePattern {

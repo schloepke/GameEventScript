@@ -24,7 +24,7 @@ internal partial class GesVirtualMachine
                     var result = found < count
                         ? new GesValue()
                         : SetTakenByFace(buffer, buffer.Length, in face, count, diceResult: true);
-                    SetValue(destinationRegister, in result);
+                    SetResult(destinationRegister, in result, in source, in face);
                     return;
                 case List when source.ObjectValue is GesValue[] list:
                     var matches = 0;
@@ -32,12 +32,12 @@ internal partial class GesVirtualMachine
                     result = matches < count
                         ? new GesValue()
                         : SetTakenByFace(list, list.Length, in face, count, diceResult: false);
-                    SetValue(destinationRegister, in result);
+                    SetResult(destinationRegister, in result, in source, in face);
                     return;
                 case Iterator when source.ObjectValue is IGesIterator iterator:
                     if (!iterator.IsPatternSequence)
                     {
-                        SetNothing(destinationRegister);
+                        SetNothing(destinationRegister, in source, in face);
                         return;
                     }
                     var read = ReadIterator(iterator);
@@ -46,10 +46,10 @@ internal partial class GesVirtualMachine
                     result = iteratorMatches < count
                         ? new GesValue()
                         : SetTakenByFace(read.Items, read.Length, in face, count, diceResult: false);
-                    SetValue(destinationRegister, in result);
+                    SetResult(destinationRegister, in result, in source, in face);
                     return;
                 default:
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in source, in face);
                     return;
             }
         }
@@ -58,24 +58,24 @@ internal partial class GesVirtualMachine
         {
             case Dice when source.ObjectValue is int[] dice:
                 var result = TakePatternDice(dice, pattern, count);
-                SetValue(destinationRegister, in result);
+                SetResult(destinationRegister, in result, in source, in face);
                 return;
             case List when source.ObjectValue is GesValue[] list:
                 result = TakePatternList(list, pattern, count);
-                SetValue(destinationRegister, in result);
+                SetResult(destinationRegister, in result, in source, in face);
                 return;
             case Iterator when source.ObjectValue is IGesIterator iterator:
                 if (!iterator.IsPatternSequence)
                 {
-                    SetNothing(destinationRegister);
+                    SetNothing(destinationRegister, in source, in face);
                     return;
                 }
                 var read = ReadIterator(iterator);
                 result = TakePatternBuffer(read.Items, read.Length, pattern, count, diceResult: false);
-                SetValue(destinationRegister, in result);
+                SetResult(destinationRegister, in result, in source, in face);
                 return;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source, in face);
                 return;
         }
     }

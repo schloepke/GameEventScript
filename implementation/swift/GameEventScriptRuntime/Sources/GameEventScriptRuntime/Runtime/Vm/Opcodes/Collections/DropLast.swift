@@ -6,7 +6,7 @@ extension GesVirtualMachine {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
         let count = max(0, countOperand)
-        if registers[x].seriesValue != nil { return setNothing(destination) }
+        if registers[x].seriesValue != nil { return registers.setNothing(frameStart + destination, x) }
         if registers[x].integerRangeValue != nil || registers[x].floatRangeValue != nil {
             let length = GesCollectionOperators.length(registers[x].registerValue)
             if count == 0 { return setValue(destination, registers[x].registerValue) }
@@ -14,13 +14,13 @@ extension GesVirtualMachine {
             let first: Int64 = 1
             let last: Int64 = length - Int64(count)
             if let range = registers[x].integerRangeValue {
-                guard let from = range.term(at: first), let to = range.term(at: last) else { return setNothing(destination) }
+                guard let from = range.term(at: first), let to = range.term(at: last) else { return registers.setNothing(frameStart + destination, x) }
                 return setIntegerRange(destination, from: from, to: to, step: range.step)
             }
             return setFloatRangeSlice(destination, registers[x].floatRangeValue!, start: 0, count: last, reversed: false)
         }
         if let bytes = registers[x].bytesValue { return setByteSlice(destination, x, bytes, 0..<(bytes.count - min(count, bytes.count))) }
-        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return setNothing(destination) }
+        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return registers.setNothing(frameStart + destination, x) }
         let number = min(count, values.count)
         let result = Array(values.dropLast(number))
         return registers[x].kind == .dice ? setDice(destination, result.map { Int32($0.asInteger) }) : setList(destination, result)

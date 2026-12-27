@@ -10,12 +10,8 @@ internal partial class GesVirtualMachine
 {
     private void ExecuteOrderBuilderFinishAscending(ushort destinationRegister, in GesValue orderBuilder)
     {
-        if (orderBuilder.Kind is OrderBuilder && orderBuilder.ObjectValue is GesVmOrderBuilder builder && builder.ToList(descending: false) is { } list)
-        {
-            SetList(destinationRegister, list);
-            return;
-        }
-
-        SetNothing(destinationRegister);
+        if (orderBuilder.Kind is not OrderBuilder || orderBuilder.ObjectValue is not GesVmOrderBuilder builder) SetNothing(destinationRegister);
+        else if (builder.ToList(descending: false) is { } list) SetList(destinationRegister, list);
+        else SetValue(destinationRegister, builder.FirstFailure());
     }
 }

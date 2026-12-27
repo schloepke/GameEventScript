@@ -86,7 +86,7 @@ internal partial class GesVirtualMachine
                 else SetFloat(dst, double.NaN);
                 return;
             case Vector when b.Kind is Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             case Vector:
                 var vectorScalar = b.AsNumeric;
@@ -95,7 +95,7 @@ internal partial class GesVirtualMachine
                 else SetFloat(dst, double.NaN);
                 return;
             case Point when b.Kind is Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             case Point:
                 SetFloat(dst, double.NaN);
@@ -105,7 +105,7 @@ internal partial class GesVirtualMachine
             case Integer or Float when b.Kind is Duration:
             {
                 var result = GesTemporalOperations.Multiply(in a, in b);
-                SetValue(dst, in result);
+                SetResult(dst, in result, in a, in b);
                 return;
             }
             case Integer or Float when b.Kind is Vector:
@@ -120,7 +120,7 @@ internal partial class GesVirtualMachine
             case Percentage:
                 if (b.Kind is Nothing)
                 {
-                    SetNothing(dst);
+                    SetNothing(dst, in a, in b);
                     return;
                 }
 
@@ -136,13 +136,13 @@ internal partial class GesVirtualMachine
                 else SetFloat(dst, percentageResult);
                 return;
             case Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
         }
 
         if (b.Kind is Nothing)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
 
@@ -185,7 +185,7 @@ internal partial class GesVirtualMachine
         ref readonly var b = ref Register(bRegister);
         if (!a.IsNumeric || !b.IsNumeric)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
         if (a.Kind is GesBytecodeTypeKind.Boolean or Dice || b.Kind is GesBytecodeTypeKind.Boolean or Dice)

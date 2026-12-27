@@ -39,6 +39,10 @@ enum GesUnaryOperator {
     case atan
     // `type of x`.
     case typeOf
+    // `x is failure`, `failure of x` and `failure details of x`.
+    case isFailure
+    case failureOf
+    case failureDetailsOf
     case predicate
 
     // Function-style prefix operator after multi-word forms such as `wrap degree` are resolved.
@@ -173,6 +177,8 @@ final class GesExpression {
         case cancel(Int, GesExpression?)
         // `subscribe` or `unsubscribe` (the flag) of a store, a root's parts or an entry; it yields whether the host holds the subscription.
         case subscribe(Bool, GesExpression)
+        // `fail tag [with details]`, which ends the function or predicate with a failure (specs/Language.md#fail).
+        case fail(GesExpression, GesExpression?)
         case message(String, [GesArgument])
         case handler(String, [GesParameter])
         case list([GesExpression])

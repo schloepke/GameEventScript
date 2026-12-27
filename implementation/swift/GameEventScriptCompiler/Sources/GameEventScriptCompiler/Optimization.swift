@@ -149,7 +149,7 @@ extension GesBinaryBuilder {
         private static func hasVariableShape(_ opcode: GesBytecodeOpCode) -> Bool {
             switch opcode {
             case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .emitOn, .publishOn, .cancelTimers, .subscribe,
-                .unsubscribe,
+                .unsubscribe, .failure,
                 .transactionBegin, .transactionArithmetic, .transactionStore, .transactionVerb, .transactionPath, .transactionCommit, .makeHandle:
                 true
             default: false

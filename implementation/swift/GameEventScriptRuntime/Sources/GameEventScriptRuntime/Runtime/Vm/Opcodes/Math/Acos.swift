@@ -15,7 +15,7 @@
 
 extension GesVirtualMachine {
     func executeAcos(_ target: Int, _ x: Int) {
-        guard registers[x].isNumeric, !registers[x].hasUnit else { return registers[target].setNothing() }
+        guard registers[x].isNumeric, !registers[x].hasUnit else { return registers.setNothing(target, x) }
         return registers[target].setFloat(acos(registers[x].asNumber))
     }
 }

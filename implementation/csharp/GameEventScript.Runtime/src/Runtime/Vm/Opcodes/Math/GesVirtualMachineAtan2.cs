@@ -13,7 +13,7 @@ internal partial class GesVirtualMachine
     {
         if (y.Kind is Nothing || x.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in y, in x);
             return;
         }
 
@@ -23,7 +23,7 @@ internal partial class GesVirtualMachine
             xValue is not { } xNumber ||
             yNumber.Unit != xNumber.Unit)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in y, in x);
             return;
         }
 

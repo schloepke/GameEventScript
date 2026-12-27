@@ -82,7 +82,7 @@ final class GesCollectionBuilder: GesValue.Payload {
             if !handleKeys.isEmpty { return sink.map(mapWithHandles(groups.map { .list($0) })) }
             return sink.map(zip(textKeys, groups).map { .init(key: $0.0, value: .list($0.1)) })
         case .order:
-            guard let sorted = GesComparison.sorted(values, keys: keys, descending: descending) else { return sink.nothing }
+            guard let sorted = GesComparison.sorted(values, keys: keys, descending: descending) else { return sink.copy(GesValue.firstFailure(keys)) }
             return sink.list(sorted)
         }
     }

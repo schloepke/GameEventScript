@@ -16,7 +16,7 @@ extension GesVirtualMachine {
         if kind == .list || kind == .map { return setInteger(destination, Int64(registers[x].length)) }
         if registers[x].isNothing { return setInteger(destination, 0) }
         if let set = registers[x].registerValue.handlerSetPayload { return setInteger(destination, Int64(set.count)) }
-        if registers[x].kind == .series || registers[x].kind == .external || GesIterator.make(registers[x].registerValue) == nil { return setNothing(destination) }
+        if registers[x].kind == .series || registers[x].kind == .external || GesIterator.make(registers[x].registerValue) == nil { return registers.setNothing(frameStart + destination, x) }
         return setInteger(destination, GesCollectionOperators.length(registers[x].registerValue))
     }
 }

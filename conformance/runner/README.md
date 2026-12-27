@@ -242,7 +242,7 @@ input messages cross the adapter boundary. Comparison settings and expected
 messages never reach the implementation.
 
 The adapter includes the shared test extension effects `test.echo(_)`,
-`test.notify(_)`, `test.truth()`, `test.fail()`, `test.failWithRandomScope()`, `test.toJson(_)`, and
+`test.notify(_)`, `test.truth()`, `test.fail()`, `test.failing(_,_)`, `test.failWithRandomScope()`, `test.toJson(_)`, and
 `test.fromJson(_)`, `test.vectorSum(_)`, `nav.shortestTurn(from,to)` and the
 unary `nav.isNorth` and `math.floor(_)` fixtures. These use Runtime APIs directly and contain no assertions.
 Unbound extensions produce a setup error; there is no permissive fallback.

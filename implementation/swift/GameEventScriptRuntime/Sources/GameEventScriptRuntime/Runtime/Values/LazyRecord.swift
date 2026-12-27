@@ -58,18 +58,18 @@ final class GesLazyRecord: GesValue.Payload {
 
     var map: GesValueMap { builtMap ?? materialize() }
 
-    // The nesting word of the Record: one level above its deepest nested field, with the handle bit when a handle or
-    // nested field holds a handle. Reads exactly the fields the shape reads at creation.
+    // The nesting word of the Record: one level above its deepest nested field, with the marks for a handle or a
+    // failure in them. Reads exactly the fields the shape reads at creation.
     func word() -> UInt64 {
         guard shape.readsAtCreation else { return 1 }
         var deepest: Int64 = 0
-        var handles = false
+        var marks: UInt64 = 0
         for (index, kind) in shape.fieldKinds.enumerated() where kind == .handle || kind == .nested {
             let field = readField(index)
             deepest = max(deepest, field.nestingDepth)
-            if field.mayHoldHandle { handles = true }
+            marks |= field.markBits
         }
-        return UInt64(bitPattern: deepest + 1) | (handles ? GesValue.holdsHandleBit : 0)
+        return UInt64(bitPattern: deepest + 1) | marks
     }
 
     // One field by declared index, Nothing when absent: plain and handle fields from the source, the others kept.

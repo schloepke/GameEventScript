@@ -55,7 +55,7 @@ internal partial class GesVirtualMachine
             }
             case Vector:
                 if (b.Kind is not Nothing) SetFloat(dst, double.NaN);
-                else SetNothing(dst);
+                else SetNothing(dst, in a, in b);
                 return;
             case Point when b.Kind is Vector:
             {
@@ -71,7 +71,7 @@ internal partial class GesVirtualMachine
             }
             case Point:
                 if (b.Kind is not Nothing) SetFloat(dst, double.NaN);
-                else SetNothing(dst);
+                else SetNothing(dst, in a, in b);
                 return;
             case Integer or Float or Percentage when b.Kind is Vector or Point:
                 SetFloat(dst, double.NaN);
@@ -81,7 +81,7 @@ internal partial class GesVirtualMachine
             case Integer or Float when b.Kind is >= Instant and <= Duration:
             {
                 var result = GesTemporalOperations.Subtract(in a, in b);
-                SetValue(dst, in result);
+                SetResult(dst, in result, in a, in b);
                 return;
             }
             case List when b.Kind is List or Dice and not Nothing or not Map && a.ObjectValue is GesValue[] aList:
@@ -256,26 +256,26 @@ internal partial class GesVirtualMachine
             {
                 if ((b.Kind is Text or Tag && !aMap.HasHandleKeys ? aMap.Without(b.TextValue) : SelectedEntries(aMap, in b, keep: false)) is { } left)
                     SetChangedMap(dst, in a, in a, left, a.IntegerValue == GesValue.FlatContainer);
-                else SetNothing(dst);
+                else SetNothing(dst, in a, in b);
                 return;
             }
             case not List and not Map and not Nothing when b.Kind is List or Map:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             case Percentage:
                 if (b.Kind is not Nothing) SetFloat(dst, double.NaN);
-                else SetNothing(dst);
+                else SetNothing(dst, in a, in b);
                 break;
             case Dice:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 break;
             case Nothing:
-                SetNothing(dst);
+                SetNothing(dst, in a, in b);
                 return;
             default:
                 if (b.Kind is Nothing)
                 {
-                    SetNothing(dst);
+                    SetNothing(dst, in a, in b);
                 }
                 else
                 {
@@ -304,7 +304,7 @@ internal partial class GesVirtualMachine
         ref readonly var b = ref Register(bRegister);
         if (!a.IsNumeric || !b.IsNumeric)
         {
-            SetNothing(dst);
+            SetNothing(dst, in a, in b);
             return;
         }
         if (a.Kind is GesBytecodeTypeKind.Boolean or Dice || b.Kind is GesBytecodeTypeKind.Boolean or Dice)

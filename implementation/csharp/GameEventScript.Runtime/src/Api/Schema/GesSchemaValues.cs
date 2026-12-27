@@ -1893,6 +1893,7 @@ public static class GesSchemaValues
     private static GesChangeBase? JsonBase(GesHandleType type, GesValue state, in GesChangePath path)
     {
         if (type.Resolved.State is not { } stateSchema) return null;
+        state = state.WithoutFailures();
         GesValue value;
         if (path.IsEntry) value = NormalizeState(stateSchema, state, type.Declarations, null, raw: stateSchema.Scope);
         else
@@ -1986,7 +1987,7 @@ public static class GesSchemaValues
         IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen,
         bool derive = false,
         GesFileScope? raw = null)
-        => NormalizeState(schema, value, "", "", declarations, chosen is { Count: 0 } ? null : chosen, derive, raw);
+        => NormalizeState(schema, value.WithoutFailures(), "", "", declarations, chosen is { Count: 0 } ? null : chosen, derive, raw);
 
     private static GesValue NormalizeState(
         GesResolvedDeclaration schema,

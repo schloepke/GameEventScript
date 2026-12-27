@@ -16,8 +16,8 @@ extension GesVirtualMachine {
             return registers[target].setPercentage(-value)
         case .vector:
             return registers[target].setVector(x: -registers[x].x, y: -registers[x].y, z: -registers[x].z, unit: unit)
-        case .point:
-            return registers[target].setNothing()
+        case .point, .nothing:
+            return registers.setNothing(target, x)
         case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
             registers[target] = GesTemporalOperations.negate(registers[x])
         default:
@@ -27,7 +27,7 @@ extension GesVirtualMachine {
     }
 
     func executeNegateNumeric(_ target: Int, _ x: Int) {
-        guard registers[x].isNumeric else { return registers[target].setNothing() }
+        guard registers[x].isNumeric else { return registers.setNothing(target, x) }
         if let integer = registers[x].numericIntegerValue { return integer == .min ? registers[target].setFloat(-Double(integer), unit: registers[x].unit) : registers[target].setInteger(-integer, unit: registers[x].unit) }
         let number = -registers[x].asNumber
         return registers[x].kind == .percentage ? registers[target].setPercentage(number) : registers[target].setFloat(number, unit: registers[x].unit)

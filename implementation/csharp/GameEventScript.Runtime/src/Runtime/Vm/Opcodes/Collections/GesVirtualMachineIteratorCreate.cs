@@ -17,6 +17,7 @@ internal partial class GesVirtualMachine
             return;
         }
         IGesIterator? iterator = null;
+        GesValue failure;
         if (mode == 6)
         {
             var source = Register(instruction.XRegister);
@@ -27,6 +28,7 @@ internal partial class GesVirtualMachine
                 GesExternalStorage external => external.ToMap(),
                 _ => null
             };
+            failure = source;
             if (map is not null) iterator = new GesEntriesIterator(map, budget);
         }
         else
@@ -34,9 +36,10 @@ internal partial class GesVirtualMachine
             var registers = FetchUInt16SliceTableByPointer(instruction.XRegister);
             var sources = new GesValue[registers.Length];
             for (var index = 0; index < sources.Length; index++) sources[index] = Register(registers[index]);
+            failure = FirstFailure(sources, sources.Length);
             iterator = GesCompoundSources.Create(sources, mode, budget);
         }
-        if (iterator is null) SetNothing(instruction.DestinationRegister);
+        if (iterator is null) SetNothing(instruction.DestinationRegister, in failure);
         else SetIterator(instruction.DestinationRegister, iterator);
     }
 }

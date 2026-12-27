@@ -49,6 +49,9 @@ internal sealed partial class GesSyntaxParser
 
     // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
     private bool _inChangeRequest;
+
+    // Whether the parser is inside the body of a function or a predicate, where `fail` also stands before a parenthesis or a choice.
+    private bool _inFunction;
     private int _expressionNesting;
     private int _statementNesting;
     private int _delimiterDepth;
@@ -553,6 +556,13 @@ internal sealed partial class GesSyntaxParser
         ExpectIdentifier();
         Role(GesSyntaxRole.Callable);
         ParseDefinitionParameters();
+        _inFunction = true;
+        try { ParseCallableBody(); }
+        finally { _inFunction = false; }
+    }
+
+    private void ParseCallableBody()
+    {
         if (_reader.PeekSignificant(0).Kind == LeftBrace)
         {
             SkipNewLines();
@@ -735,6 +745,82 @@ internal sealed partial class GesSyntaxParser
         if (Current.Kind is not (NewLine or Semicolon or RightBrace or EndOfFile or Else)) ParseExpression();
     }
 
+    // `fail` is a word before a tag and otherwise a name outside functions and predicates; inside them, a name, a constant, a
+    // parenthesis or a choice on its line makes it a word too (specs/Language.md#fail).
+    private bool IsFailStart() => IsFail(Current, _reader.Peek(1));
+
+    private bool IsFail(GesToken word, GesToken next)
+        => word.IsWord("fail") && (next.Kind is Tag or ConstantReference ||
+            next.Kind == Identifier && !(next.IsWord("then") || next.IsWord("between") || next.IsWord("where") || next.IsWord("from") || next.IsWord("at") || next.IsWord("named")) ||
+            _inFunction && next.Kind is LeftParen or When);
+
+    // As a statement, the tag and the details are whole expressions, so `fail #a when x otherwise #b` chooses the tag.
+    private void ParseFailStatement()
+    {
+        AdvanceKeyword();
+        ParseExpression();
+        if (!Match(With)) return;
+        SkipNewLines();
+        ParseExpression();
+    }
+
+    // `try` is a word at the start of a statement before `let` or an operand on its line, and a name everywhere else.
+    private bool IsTryStatementStart() => IsTry(Current, _reader.Peek(1).Kind);
+
+    private static bool IsTry(GesToken word, GesTokenKind next)
+        => word.IsWord("try") && (next is Let or Transaction or Emit or Publish || IsExtensionOperandKind(next) && next is not (LeftParen or LeftBracket or OperatorMinus or Has));
+
+    // `try let x be E on failure [as reason[, details]] { … }` and `try E on failure … { … }` (specs/Language.md#try). A transaction
+    // or a send is read here too, so that the validator can name what is wrong with it.
+    private void ParseTryStatement()
+    {
+        AdvanceKeyword();
+        if (Is(Let))
+        {
+            _tree.StartNode(GesSyntaxNodeKind.LetStatement);
+            Advance();
+            ParseLetStatement();
+            _tree.FinishNode();
+        }
+        else if (Is(Transaction))
+        {
+            _tree.StartNode(GesSyntaxNodeKind.TransactionBlock);
+            ParseTransactionBlockCore();
+            _tree.FinishNode();
+        }
+        else if (Is(Emit) || Is(Publish))
+        {
+            _tree.StartNode(Is(Emit) ? GesSyntaxNodeKind.EmitStatement : GesSyntaxNodeKind.PublishStatement);
+            Advance();
+            ParsePublishStatement();
+            _tree.FinishNode();
+        }
+        else ParseExpression();
+
+        SkipNewLines();
+        Expect(On);
+        SkipNewLines();
+        ExpectWord("failure");
+        SkipNewLines();
+        if (Match(As))
+        {
+            SkipNewLines();
+            ExpectIdentifier();
+            Role(GesSyntaxRole.FailureBinding);
+            if (Match(Comma))
+            {
+                SkipNewLines();
+                ExpectIdentifier();
+                Role(GesSyntaxRole.FailureBinding);
+            }
+
+            SkipNewLines();
+        }
+
+        if (!Is(LeftBrace)) throw new ParseException($"Expected '{{' but found {Current.Kind}", Current);
+        ParseStatementBody();
+    }
+
     private void ParseEventHandlerMessageName()
     {
         ThrowIfIllegalToken();
@@ -815,6 +901,8 @@ internal sealed partial class GesSyntaxParser
         _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsDecisionStatementStart() ? GesSyntaxNodeKind.DecisionStatement :
             IsRefusalStatementStart() ? GesSyntaxNodeKind.RefusalStatement :
             IsReturnStatementStart() ? GesSyntaxNodeKind.ReturnStatement :
+            IsFailStart() ? GesSyntaxNodeKind.FailStatement :
+            IsTryStatementStart() ? GesSyntaxNodeKind.TryStatement :
             IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
             IsVerbStatementStart() ? GesSyntaxNodeKind.VerbStatement : Current.Kind switch
             {
@@ -836,6 +924,8 @@ internal sealed partial class GesSyntaxParser
         else if (IsDecisionStatementStart()) ParseDecisionStatement();
         else if (IsRefusalStatementStart()) ParseRefusalStatement();
         else if (IsReturnStatementStart()) ParseReturnStatement();
+        else if (IsFailStart()) ParseFailStatement();
+        else if (IsTryStatementStart()) ParseTryStatement();
         else if (IsSeededRandomStatementStart()) ParseSeededRandomStatement();
         else if (Match(Emit) || Match(Publish)) ParsePublishStatement();
         else if (Match(Let)) ParseLetStatement();
@@ -898,7 +988,7 @@ internal sealed partial class GesSyntaxParser
             Transaction => significant != Colon,
             KeywordRandom => significant == With,
             _ => IsVerb(first, next) || IsDecision(first, next) || IsRefusal(first, next) || first.IsWord("asm") && significant == LeftBrace ||
-                 first.IsWord("return") && significant != Colon ||
+                 first.IsWord("return") && significant != Colon || IsFail(first, _reader.Peek(offset + 1)) || IsTry(first, next) ||
                  first.IsWord("handle") && significant == HandleTypeName || IsRecordFieldAhead(first, significant)
         };
     }

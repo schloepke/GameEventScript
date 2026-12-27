@@ -4,12 +4,12 @@
 extension GesVirtualMachine {
     func executeCartesian(_ destination: Int, _ left: GesValue, _ right: GesValue, _ budget: GesRuntimeBudget) {
         guard let a = left.listValue, let b = right.listValue else {
-            setNothing(destination)
+            setValue(destination, GesValue.firstFailure([left, right]))
             return
         }
         let (count, overflow) = a.count.multipliedReportingOverflow(by: b.count)
         guard !overflow, budget.generated(count), count <= Int32.max, count == 0 || budget.generated(2) else {
-            setNothing(destination)
+            setValue(destination, GesValue.firstFailure([left, right]))
             return
         }
         var result: [GesValue] = []

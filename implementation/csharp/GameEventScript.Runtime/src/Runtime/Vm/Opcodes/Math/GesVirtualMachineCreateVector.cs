@@ -21,13 +21,13 @@ internal partial class GesVirtualMachine
                 case Point:
                     if (StageLength > 2)
                     {
-                        SetNothing(destinationRegister);
+                        SetNothingOfStage(destinationRegister);
                         return;
                     }
 
                     if (first.ObjectValue is not GesSpatialValue triplet)
                     {
-                        SetNothing(destinationRegister);
+                        SetNothingOfStage(destinationRegister);
                         return;
                     }
 
@@ -40,7 +40,7 @@ internal partial class GesVirtualMachine
                         liftedZ = lifted.Value;
                         if (double.IsNaN(liftedZ) || liftedUnit != lifted.Unit)
                         {
-                            SetNothing(destinationRegister);
+                            SetNothingOfStage(destinationRegister);
                             return;
                         }
                     }
@@ -92,7 +92,7 @@ internal partial class GesVirtualMachine
         }
         if (!unit.HasValue || double.IsNaN(x) || double.IsNaN(y) || double.IsNaN(z))
         {
-            SetNothing(destinationRegister);
+            SetNothingOfStage(destinationRegister);
         }
         else
         {

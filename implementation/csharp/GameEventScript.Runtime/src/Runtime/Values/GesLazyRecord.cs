@@ -47,7 +47,7 @@ internal sealed class GesLazyRecord
     internal long Word()
     {
         long deepest = 0;
-        long handles = 0;
+        long marks = 0;
         if (Shape.ReadsAtCreation)
         {
             var kinds = Shape.Kinds;
@@ -59,18 +59,18 @@ internal sealed class GesLazyRecord
                 {
                     case List or GesBytecodeTypeKind.Map or Custom or GesBytecodeTypeKind.Message:
                         var word = value.IntegerValue;
-                        handles |= word;
-                        word &= ~GesValue.HoldsHandleBit;
+                        marks |= word;
+                        word &= ~GesValue.ContainerMarks;
                         if (word > deepest) deepest = word;
                         break;
                     case GesBytecodeTypeKind.Handle:
-                        handles |= GesValue.HoldsHandleBit;
+                        marks |= GesValue.HoldsHandleBit;
                         break;
                 }
             }
         }
 
-        return (deepest + 1) | (handles & GesValue.HoldsHandleBit);
+        return (deepest + 1) | (marks & GesValue.ContainerMarks);
     }
 
     // One field by declared index, Nothing when absent: Plain and Handle fields from the source, the others kept.

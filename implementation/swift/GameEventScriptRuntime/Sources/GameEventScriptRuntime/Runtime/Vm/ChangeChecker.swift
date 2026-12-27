@@ -59,6 +59,8 @@ final class GesChangeChecker {
             let reason = storage.rejection
             if reason == .fieldRule || reason == .typeMismatch || reason == .indexOutOfBounds {
                 storage.addIssue(request.operations, GesChangeIssue(operation: index, reason: reason))
+            } else if reason == .failedValue {
+                storage.addIssue(request.operations, GesChangeIssue(operation: index, checkedDetail: storage.failureTag))
             }
             break
         }
@@ -178,6 +180,8 @@ final class GesChangeChecker {
     // Stages one operation as the transaction block verb of the same name does.
     private func replay(_ operationIndex: Int, _ operation: GesChangeOperation) throws {
         let store = storage.store(operation.typeName)!
+        // The writer's host refuses a failure in its block, which a client the owner does not trust may have skipped.
+        if storage.rejectFailure(operation.operand, operation.entry, operation.target.text ?? "") { return }
         if let entry = operation.entry, !store.type.takesId(entry) {
             storage.reject(.typeMismatch)
             return

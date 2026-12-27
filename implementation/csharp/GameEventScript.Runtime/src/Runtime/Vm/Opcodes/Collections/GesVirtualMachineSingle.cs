@@ -16,32 +16,32 @@ internal partial class GesVirtualMachine
         {
             case List when source.ObjectValue is GesValue[] list:
                 if (list.Length == 1) SetValue(destinationRegister, in list[0]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case Dice when source.ObjectValue is int[] dice:
                 if (dice.Length == 1) SetInteger(destinationRegister, dice[0]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case Bytes when source.ObjectValue is byte[] bytes:
                 if (bytes.Length == 1) SetInteger(destinationRegister, bytes[0]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case GameEventScript.Api.GesBytecodeTypeKind.Range when source.ObjectValue is GesIntegerRange range:
                 if (GesRangeMath.GetLength(range.From, range.To, range.Step) == 1) SetInteger(destinationRegister, range.From);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case GameEventScript.Api.GesBytecodeTypeKind.Range when source.ObjectValue is GesFloatRange range:
                 if (GesRangeMath.GetLength(range.From, range.To, range.Step) == 1) SetFloat(destinationRegister, range.From);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case Map when source.ObjectValue is GesValueMap map:
                 if (map.ValueList.Length == 1) SetValue(destinationRegister, in map.ValueList[0]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case Custom when source.ObjectValue is GesCustomObject customObject:
                 var customMap = customObject.Map;
                 if (customMap.ValueList.Length == 1) SetValue(destinationRegister, in customMap.ValueList[0]);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 return;
             case Text or Tag:
                 SingleFromText(this, destinationRegister, in source);
@@ -50,7 +50,7 @@ internal partial class GesVirtualMachine
                 SingleFromIterator(this, destinationRegister, iterator);
                 return;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source);
                 return;
         }
     }
@@ -79,6 +79,6 @@ internal partial class GesVirtualMachine
     private static void SingleFromText(GesVirtualMachine vm, ushort destinationRegister, in GesValue source)
     {
         if (source.CollectionCount == 1) vm.SetText(destinationRegister, source.TextValue);
-        else vm.SetNothing(destinationRegister);
+        else vm.SetNothing(destinationRegister, in source);
     }
 }

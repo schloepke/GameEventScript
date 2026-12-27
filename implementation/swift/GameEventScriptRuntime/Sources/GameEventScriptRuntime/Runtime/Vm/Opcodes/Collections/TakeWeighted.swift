@@ -7,7 +7,7 @@ extension GesVirtualMachine {
         let x = frameStart + sourceRegister
         let y = frameStart + operandA
         let count = countOperand
-        guard var items = registers[x].listValue, let weights = registers[y].listValue, weights.count >= items.count else { return setNothing(destination) }
+        guard var items = registers[x].listValue, let weights = registers[y].listValue, weights.count >= items.count else { return registers.setNothing(frameStart + destination, x, y) }
         if items.isEmpty || count <= 0 { return setList(destination, []) }
         var weightsBuffer = weights.prefix(items.count).map(\.asNumber)
         if weightsBuffer.contains(where: { !$0.isFinite || $0 <= 0 }) { return setList(destination, []) }

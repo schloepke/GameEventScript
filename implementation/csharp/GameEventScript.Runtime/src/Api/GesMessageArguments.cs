@@ -62,8 +62,11 @@ public sealed class GesMessageArguments : IReadOnlyCollection<GesMessageArgument
         ContainerWord = GesValue.ContainerDepth(values);
     }
 
+    // The arguments with the same labels and other values, which the caller owns.
+    internal GesMessageArguments WithValues(GesValue[] values) => new(_names, values);
+
     // The numeric word of a Message value: one level deeper than its deepest argument
-    // (specs/HostRuntime.md#value-nesting), with GesValue.HoldsHandleBit when an argument holds a handle.
+    // (specs/HostRuntime.md#value-nesting), with the marks of a handle or a failure an argument holds.
     internal long ContainerWord { get; }
 
     /// <summary>
@@ -246,7 +249,7 @@ public sealed class GesMessageArguments : IReadOnlyCollection<GesMessageArgument
     /// </summary>
     /// <param name="index">The zero-based argument index; it must be nonnegative and less than <see cref="Count"/>.</param>
     /// <returns>The argument text.</returns>
-    public string GetAsText(int index) => _values[index].TextValue.Length > 0 || _values[index].Kind is GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag
+    public string GetAsText(int index) => _values[index].Kind is GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag
         ? _values[index].TextValue
         : _values[index].ToText;
 

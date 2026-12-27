@@ -9,6 +9,7 @@ extension GesValue {
     }
 
     func index<Output: GesValueOutput>(_ oneBased: Int64, sink: Output) -> Output.Result {
+        if isNothing { return sink.copy(self) }
         if oneBased <= 0 { return sink.nothing }
         let index = oneBased - 1
         switch kind {
@@ -70,6 +71,6 @@ extension GesValue {
             default: return sink.nothing
             }
         }
-        return sink.nothing
+        return sink.copy(isNothing ? self : .nothing)
     }
 }

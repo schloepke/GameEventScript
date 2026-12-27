@@ -208,7 +208,8 @@ export type GesTransactionReason =
     | "notFound"
     | "notCompensable"
     | "leased"
-    | "documentLimit";
+    | "documentLimit"
+    | "failedValue";
 
 /**
  * One issue of a rejected change request, as C# GesChangeIssue (specs/HostRuntime.md#answer-issues): the 0-based position
@@ -244,6 +245,7 @@ export const transactionReasons: readonly GesTransactionReason[] = [
     "notCompensable",
     "leased",
     "documentLimit",
+    "failedValue",
 ];
 
 /**

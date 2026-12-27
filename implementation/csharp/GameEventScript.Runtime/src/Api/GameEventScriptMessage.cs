@@ -309,6 +309,14 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     internal static GameEventScriptMessage CreatePrecomputedWithNormalizedTags(string normalizedName, GesMessageArguments arguments, string signatureId, GesMessageTags tags)
         => new(normalizedName, arguments, signatureId, tags);
 
+    // The message with a plain Nothing in place of every failure its arguments hold.
+    internal GameEventScriptMessage WithoutFailures()
+    {
+        var values = new GesValue[Arguments.Count];
+        for (var index = 0; index < values.Length; index++) values[index] = Arguments.ValueAt(index).WithoutFailures();
+        return new GameEventScriptMessage(Name, Arguments.WithValues(values), SignatureId, CheckedTags);
+    }
+
     // The normalized name of a tag as given, checked; empty for a tag that normalization skips.
     internal static string NormalizeTagName(string tag)
     {

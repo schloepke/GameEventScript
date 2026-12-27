@@ -55,6 +55,7 @@ enum GesOperand: Int, Sendable {
     case watchCondition
     case arithmeticOperator
     case pathVerb
+    case failureMode
     case jumpTarget
     case entryTarget
     case callableEntry
@@ -181,6 +182,7 @@ extension GesBytecodeOpCode {
         case .`loadType`: [.targetRegister, .typeName]
         case .`typeOf`: [.targetRegister, .sourceRegister]
         case .checkSignature: [.targetRegister, .sourceRegister, .messageShapeList]
+        case .failure: [.targetRegister, .failureMode, .sourceRegister]
         case .transactionPath: [.pathVerb, .storeName, .objectRegister, .valueRegister, .changePath, .indexRegisterList]
         case .`loadMessage`: [.targetRegister, .messageShapeList, .argumentRegisterList]
         case .`stageRegister`: [.sourceRegister]

@@ -433,10 +433,7 @@ internal static partial class GesCompiler
                     case GesReturnStatementNode returned:
                     {
                         // The result is computed inside the `random with` bodies around the statement, which end before the frame does.
-                        var result = returned.Expression is { } value ? EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)) : (GesRegisterRef?)null;
-                        for (var scope = 0; scope < _randomScopes; scope++) _builder.RandomPop();
-                        if (result is { } register) _builder.ReturnValue(register);
-                        else _builder.ReturnVoid();
+                        EmitReturn(returned.Expression is { } value ? EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)) : null);
                         break;
                     }
 
@@ -478,6 +475,14 @@ internal static partial class GesCompiler
 
                 if (awaitingUse is { } pending) RequireNoDeferredStoreRead(pending);
             }
+        }
+
+        // Ends the routine from inside its open `random with` scopes.
+        private void EmitReturn(GesRegisterRef? result)
+        {
+            for (var scope = 0; scope < _randomScopes; scope++) _builder.RandomPop();
+            if (result is { } register) _builder.ReturnValue(register);
+            else _builder.ReturnVoid();
         }
 
         private void EmitIf(GesIfStatementNode ifStatement, LoweringContext context)
@@ -697,6 +702,16 @@ internal static partial class GesCompiler
                 }
                 case GesSendExpressionNode send: EmitSend(destination, send, context, state); return true;
                 case GesCancelExpressionNode cancel: EmitCancel(destination, cancel, context, state); return true;
+                case GesFailExpressionNode fail:
+                {
+                    // The function ends here, so whatever reads the destination is never reached.
+                    var tag = EmitExpressionForRead(fail.Tag, context, state);
+                    var details = fail.Details is null ? (GesRegisterRef?)null : EmitExpressionForRead(fail.Details, context, state);
+                    var failure = state.AllocateTemporary(_builder, context);
+                    _builder.CreateFailure(failure, tag, details);
+                    EmitReturn(failure);
+                    return true;
+                }
                 case GesSubscribeExpressionNode subscribe: EmitSubscribe(destination, subscribe, context, state); return true;
                 case GesUnaryExpressionNode unary:
                 {
@@ -794,11 +809,13 @@ internal static partial class GesCompiler
                 }
                 case GesSeededRandomExpressionNode seededRandom:
                     EmitRandomPush(seededRandom.SeedExpression, context, state);
+                    _randomScopes++;
                     if (!EmitExpressionToRegister(seededRandom.BodyExpression, destination, context, state))
                     {
                         var result = EmitExpressionForRead(seededRandom.BodyExpression, context, state);
                         if (result.Id != destination.Id) _builder.Move(destination, result);
                     }
+                    _randomScopes--;
                     _builder.RandomPop();
                     return true;
                 case GesGeneratedCollectionExpressionNode generatedCollection: EmitGeneratedCollectionInto(generatedCollection, destination, context, state); return true;
@@ -2324,6 +2341,14 @@ internal static partial class GesCompiler
                 );
                 return;
             }
+            if (constructor.TypeName == "failure")
+            {
+                // The arguments evaluate in source order; the validator has checked their positions.
+                var inputs = EmitArgumentExpressionRegisters(constructor.Arguments, context, state);
+                var detailsFirst = constructor.Arguments[0].Label == "details";
+                _builder.CreateFailure(destination, inputs[detailsFirst ? 1 : 0], inputs.Length == 1 ? null : inputs[detailsFirst ? 0 : 1]);
+                return;
+            }
             if (constructor.TypeName is "record" or "handlerSet" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" or "instant" or "dateTime" or "date" or "time" or "yearWeek" or "yearMonth" or "duration" &&
                 (constructor.Arguments.Count != 1 || constructor.Arguments[0].Label is not null || constructor.TypeName == "series"))
             {
@@ -2465,6 +2490,9 @@ internal static partial class GesCompiler
                 case GesUnaryOperator.Acos: _builder.Acos(destination, operand); return;
                 case GesUnaryOperator.Atan: _builder.Atan(destination, operand); return;
                 case GesUnaryOperator.TypeOf: _builder.TypeOf(destination, operand); return;
+                case GesUnaryOperator.IsFailure: _builder.ReadFailure(destination, operand, GesFailureMode.Test); return;
+                case GesUnaryOperator.FailureOf: _builder.ReadFailure(destination, operand, GesFailureMode.Tag); return;
+                case GesUnaryOperator.FailureDetailsOf: _builder.ReadFailure(destination, operand, GesFailureMode.Details); return;
                 default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support unary operator '{operation.ToSourceText()}'.");
             }
         }
@@ -2732,7 +2760,7 @@ internal static partial class GesCompiler
 
         public GesRegisterRef Declare(string name)
         {
-            var register = _routine.AddRegister(name);
+            var register = name.StartsWith(GesLetStatementNode.HiddenPrefix, StringComparison.Ordinal) ? _routine.AddTemporaryRegister(null) : _routine.AddRegister(name);
             _registers[name] = register;
             RegisterCount++;
             return register;

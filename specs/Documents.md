@@ -74,6 +74,9 @@ key        = LowerName | quoted Text | handle     ; handle: Since: 0.7.0
   [explicit data forms](Semantics/Text.md#explicit-data-forms). Explicit forms
   construct their values with the same rules as `parse`, except that a failed
   construction is an error rather than `nothing` (see [Strictness](#strictness)).
+- `:Failure(#tag)` and `:Failure(#tag, [key: value])` are the [failure](Language.md#failures) data form (*Since: Unreleased*). A document without a
+  schema keeps the failure and prints it in this form; where a schema or a state type directs the reading or printing, a failure is a plain `nothing`, since
+  no field type takes one.
 - Program Record constructors such as `:Hit(5)` are not resolved: documents
   have no Program, so the form is an unknown type. `:Record("Hit", [...])`
   writes Record data directly.
@@ -290,7 +293,7 @@ value and never falls back to Text.
   instead of the value `nothing`; `Infinity` and `-Infinity` remain numbers.
 - An explicit form other than `:Nothing(...)` whose arguments are recognized but
   construct `nothing`, such as `:Range(1)`, `:Number("abc")` or
-  `:Message(Done(v: 1) with 5)`, is an error instead of the value `nothing`.
+  `:Message(Done(v: 1) with 5)`, and a `:Failure(...)` without a Tag or with other details than a Map or Record, is an error instead of the value `nothing`.
 
 The result is plain immutable data. Maps sort their keys as usual. Reading has no
 access to host bindings, extensions, registries or scripts and evaluates no

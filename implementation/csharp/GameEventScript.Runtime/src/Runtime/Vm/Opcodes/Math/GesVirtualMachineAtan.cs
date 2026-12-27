@@ -13,13 +13,13 @@ internal partial class GesVirtualMachine
     {
         if (value.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in value);
             return;
         }
 
         if (ReadUnitlessNumeric(in value) is not { } number)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in value);
             return;
         }
 

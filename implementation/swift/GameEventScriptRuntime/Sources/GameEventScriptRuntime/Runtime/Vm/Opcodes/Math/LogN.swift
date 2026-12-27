@@ -15,6 +15,6 @@
 
 extension GesVirtualMachine {
     func executeLogN(_ target: Int, _ x: Int) {
-        return registers[x].hasUnit ? registers[target].setNothing() : registers[target].setFloat(log(registers[x].asNumber))
+        return registers[x].hasUnit || registers[x].isNothing ? registers.setNothing(target, x) : registers[target].setFloat(log(registers[x].asNumber))
     }
 }

@@ -63,6 +63,14 @@ def main():
     if "AU == 0" not in line or found != [["targetRegister", "sourceRegister", "countImmediate"], ["targetRegister", "countImmediate"]]:
         raise RuntimeError("Changed dynamic CancelTimers operands")
     expected["cancelTimers"] = found[1]
+    # Failure reads a second register only when it makes a failure with details. Swift's base operands are the other form; its
+    # validator adds the register.
+    line = printer.split("GesBytecodeOpCode.Failure =>", 1)[1].split("\n", 1)[0]
+    found = [[lower(part.strip()) for part in form.split(",")] for form in re.findall(r"\[([^\]]*)\]", line)]
+    base = ["targetRegister", "failureMode", "sourceRegister"]
+    if "GesFailureMode.CreateWithDetails" not in line or found != [[*base, "rightRegister"], base]:
+        raise RuntimeError("Changed dynamic Failure operands")
+    expected["failure"] = base
     # TransactionBegin reads a key register and a jump target only when Keyed. Swift's
     # base operands are empty; its validator adds the keyed form.
     line = printer.split("GesBytecodeOpCode.TransactionBegin =>", 1)[1].split("\n", 1)[0]

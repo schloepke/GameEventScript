@@ -13,13 +13,13 @@ internal partial class GesVirtualMachine
     {
         if (x1.Kind is Nothing || y1.Kind is Nothing || z1.Kind is Nothing || x2.Kind is Nothing || y2.Kind is Nothing || z2.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x1, in y1, in z1, in x2, in y2, in z2);
             return;
         }
 
         if (ReadSameUnit6(in x1, in y1, in z1, in x2, in y2, in z2) is not { } read)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x1, in y1, in z1, in x2, in y2, in z2);
             return;
         }
 

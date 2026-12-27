@@ -32,7 +32,7 @@ internal partial class GesVirtualMachine
     private void ExecuteAddGeneral(ushort destinationRegister, in GesValue a, in GesValue b)
     {
         var dst = AddValues(in a, in b, this);
-        SetValue(destinationRegister, in dst);
+        SetResult(destinationRegister, in dst, in a, in b);
     }
 
     private void ExecuteAddNumeric(ushort destinationRegister, ushort left, ushort right)
@@ -70,7 +70,7 @@ internal partial class GesVirtualMachine
                 SetPercentage(destinationRegister, a.FloatValue + b.FloatValue);
                 return;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in a, in b);
                 return;
         }
     }

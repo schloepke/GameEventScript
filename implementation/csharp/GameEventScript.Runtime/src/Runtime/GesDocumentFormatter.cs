@@ -99,6 +99,8 @@ internal static class GesDocumentFormatter
                 for (var i = 0; i < message.Arguments.Count; i++)
                     if (!IsPrintable(message.Arguments[i], handles, geometry)) return false;
                 return true;
+            case Nothing when value.IsFailure:
+                return IsPrintable(value.FailureDetails, handles, geometry);
             case Nothing or GesBytecodeTypeKind.Boolean or Integer or Float or Percentage or Tag or Text or Bytes or Vector or Point
                 or GesBytecodeTypeKind.Range or Series or GesBytecodeTypeKind.Type or GesBytecodeTypeKind.HandlerSet or (>= Instant and <= Duration):
                 return true;
@@ -492,6 +494,17 @@ internal static class GesDocumentFormatter
                     if (!AppendInline(builder, in list[i], format, stop, scope, Elements(types), Element(node, i, list.Length), children)) return false;
                 }
                 builder.Append(']');
+                break;
+            // No schema type takes a failure, so where a schema directs printing a failure is a plain nothing.
+            case Nothing when scope is null && value.FailureTag is { } reason:
+                builder.Append(":Failure(#").Append(reason);
+                if (value.FailureDetails is { IsNothing: false } details)
+                {
+                    builder.Append(", ");
+                    if (!AppendInline(builder, in details, format, stop, null, null, null, BlockPlace.None)) return false;
+                }
+
+                builder.Append(')');
                 break;
             case Map when value.ObjectValue is GesValueMap map:
                 var fields = MapOf(in value, scope, types);

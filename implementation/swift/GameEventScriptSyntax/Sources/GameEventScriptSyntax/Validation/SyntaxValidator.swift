@@ -27,6 +27,9 @@
     static let functionEffect = "validate.functionEffect"
     static let returnOutsideFunction = "validate.returnOutsideFunction"
     static let unreachableStatement = "validate.unreachableStatement"
+    static let failOutsideFunction = "validate.failOutsideFunction"
+    static let invalidTry = "validate.invalidTry"
+    static let invalidPredicate = "validate.invalidPredicate"
 
     /// The validation diagnostics of a source without syntax errors, in source order.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
@@ -70,6 +73,8 @@
         var changeRequest = false
         // Whether the walk is in a function, a predicate or a record, where effects report only that.
         var effectFree = false
+        // Whether the walk is in the body of a function or a predicate, which `fail` ends.
+        var callable = false
 
         init(_ tree: GesSyntaxTree) {
             self.tree = tree
@@ -268,13 +273,19 @@
         func callable(_ node: GesSyntaxNode, _ kind: String, _ symbolKind: GesSyntaxSymbolKind) {
             let name = text(ownToken(node, .callable))
             callableCase(name, "\(kind) names must start with a lowercase ASCII letter and contain only ASCII letters or digits", name, symbolKind, span(node))
+            // `x is failure` asks for a failure, so no test could call such a predicate.
+            if name == "failure" && symbolKind == .predicate { report(invalidPredicate, "A predicate cannot be named 'failure'; 'is failure' asks for a failure", name, symbolKind, span(node)) }
             let parameters = self.parameters(child(node, .parameterList))
             checkParameters(parameters, kind, name, symbolKind, duplicateDefinitionParameter)
             let scope = Scope()
             for parameter in parameters { scope.declare(text(parameter.name)) }
             effects(node, kind == "Function" ? "A function" : "A predicate")
             effectFree = true
-            defer { effectFree = false }
+            callable = true
+            defer {
+                effectFree = false
+                callable = false
+            }
             guard let block = child(node, .block) else { return elements(node, scope, validate: true, shadow: true) }
             let shadow = Scope()
             for parameter in parameters { shadow.declare(text(parameter.name)) }
@@ -453,16 +464,16 @@
         // MARK: Statements
 
         func statements(_ block: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
-            var returned = false
+            var ended: String?
             var reported = false
             for statement in block.children {
                 // Only the first statement no path reaches reports; those behind it follow from it.
-                if returned && !reported {
-                    report(unreachableStatement, "No path reaches this statement after 'return'", "return", .variable, span(statement))
+                if let ended, !reported {
+                    report(unreachableStatement, "No path reaches this statement after '\(ended)'", ended, .variable, span(statement))
                     reported = true
                 }
                 self.statement(statement, validation, shadow)
-                if effectFree && statement.kind == .returnStatement { returned = true }
+                if callable && ended == nil && (statement.kind == .returnStatement || statement.kind == .failStatement) { ended = statement.kind == .failStatement ? "fail" : "return" }
             }
         }
 
@@ -485,6 +496,10 @@
             case .returnStatement:
                 if !effectFree { report(returnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", nil, .variable, span(node)) }
                 elements(node, shadow, validate: true, shadow: true)
+            case .failStatement:
+                if !callable { failOutside(node) }
+                elements(node, shadow, validate: true, shadow: true)
+            case .tryStatement: tryStatement(node, validation, shadow)
             case .refusalStatement:
                 // The entry and the indexes are expressions; the place's names are fields of the state.
                 elements(node, shadow, validate: true, shadow: true)
@@ -515,6 +530,47 @@
                 self.body(body, validation, shadow)
             default: break
             }
+        }
+
+        func failOutside(_ node: GesSyntaxNode) { report(failOutsideFunction, "'fail' ends a function or a predicate; write ':Failure(...)' for the value", nil, .variable, span(node)) }
+
+        // A `try` statement: its `let` binds in the scope around the statement, the reason and the details only in its block.
+        func tryStatement(_ node: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
+            let block = node.children[node.children.count - 1]
+            var behind = node.firstToken
+            if node.children.count > 1 {
+                let tested = node.children[0]
+                behind = tested.endToken
+                if tested.kind == .letStatement {
+                    for value in tested.children { invalidTried(value) }
+                    statement(tested, validation, shadow)
+                } else {
+                    invalidTried(tested)
+                    if isExpression(tested) && ![.transactionBlock, .emitStatement, .publishStatement].contains(tested.kind) {
+                        expression(tested, shadow, validate: true, shadow: true)
+                    } else {
+                        statement(tested, validation, shadow)
+                    }
+                }
+            }
+            for token in behind..<max(behind, block.firstToken) { self.token(token, shadow) }
+            let bodyValidation = Scope(validation)
+            let bodyShadow = Scope(shadow)
+            for name in ownTokens(node, .failureBinding) { binding(text(name), (name, name), bodyValidation, bodyShadow) }
+            statements(block, Scope(bodyValidation), Scope(bodyShadow))
+        }
+
+        // What a transaction or a send gives is no failure, so `try` cannot test it.
+        func invalidTried(_ node: GesSyntaxNode) {
+            var value = node
+            while value.kind == .parenthesizedExpression && value.children.count == 1 { value = value.children[0] }
+            let what: String
+            switch value.kind {
+            case .transactionBlock: what = "a transaction; read its '@Transaction' instead"
+            case .emitStatement, .publishStatement, .sendExpression: what = "a send"
+            default: return
+            }
+            report(invalidTry, "'try' cannot test \(what)", nil, .variable, span(value))
         }
 
         // A transaction block: its body opens a scope of its own and admits only data work.
@@ -693,6 +749,9 @@
                 }
             case .handlerLiteralExpression: if validate { handlerLiteral(text(ownToken(node, .messageName)), range(node), parameters(node), ranged: true) }
             case .typeConstructorExpression: typeConstructor(node, scope, validate: validate, shadow: shadow)
+            case .failExpression:
+                if validate && !callable { failOutside(node) }
+                elements(node, scope, validate: validate, shadow: shadow)
             case .typeOperationExpression: typeOperation(node, scope, validate: validate, shadow: shadow)
             case .memberAccessExpression:
                 if validate {
@@ -1005,7 +1064,7 @@
     static func canonicalTypeName(_ typeName: String) -> String {
         [
             "Record", "Nothing", "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "Type", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Instant", "DateTime", "Date", "Time", "YearWeek",
-            "YearMonth", "Duration",
+            "YearMonth", "Duration", "Failure",
         ].contains(typeName)
             ? GesLiteralForms.formName(typeName) : typeName
     }

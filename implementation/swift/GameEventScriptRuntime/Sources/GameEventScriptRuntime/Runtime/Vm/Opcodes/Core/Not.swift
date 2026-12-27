@@ -3,7 +3,7 @@
 
 extension GesVirtualMachine {
     func executeNot(_ target: Int, _ x: Int) {
-        guard let truth = registers[x].truth else { return registers[target].setNothing() }
+        guard let truth = registers[x].truth else { return registers.setNothing(target, x) }
         return registers[target].setBoolean(!truth)
     }
 }

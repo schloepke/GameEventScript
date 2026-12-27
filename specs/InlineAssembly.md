@@ -478,12 +478,19 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `Subscribe result, handle` | Subscribe an entry or root handle; `Unsubscribe` takes the same forms |
 | `Subscribe result, #store, name` | Subscribe the store whose type name a Text register holds, as `Name` or `Name(:P)` |
 | `Subscribe result, #root, name, root` | Subscribe the parts of the root handle in `root` of the type named in `name` |
+| `Failure result, tag` | A [failure](Language.md#failures) with the reason in `tag` |
+| `Failure result, tag, details` | A failure with the details in `details` |
+| `Failure result, #test, value` | Whether `value` is a failure |
+| `Failure result, #tag, value` | The reason of a failure in `value`, else `nothing` |
+| `Failure result, #details, value` | The details of a failure in `value`, else `nothing` |
 
 > **Since: 0.7.0** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`
 
 > **Since: 0.7.0** — `EmitOn`, `EmitOnNamed` and `EmitOnEvery`
 
 > **Since: 0.7.0** — `Subscribe` and `Unsubscribe`
+
+> **Since: Unreleased** — `Failure`, which ends no function
 
 The deferred-send forms watch a register: they cannot watch a whole store or bind the firing entry (`as`); use
 ordinary GES for those. An unknown condition tag, or `EmitOnEvery` with an outcome condition, is

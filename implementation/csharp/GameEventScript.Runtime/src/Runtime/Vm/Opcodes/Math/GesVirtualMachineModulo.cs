@@ -26,7 +26,7 @@ internal partial class GesVirtualMachine
     {
 
         var dst = ModuloValues(in a, in b, this);
-        SetValue(destinationRegister, in dst);
+        SetResult(destinationRegister, in dst, in a, in b);
     }
 
     private void ExecuteModuloNumeric(ushort destinationRegister, ushort aRegister, ushort bRegister)
@@ -35,7 +35,7 @@ internal partial class GesVirtualMachine
         ref readonly var b = ref Register(bRegister);
         if (!a.IsNumeric || !b.IsNumeric)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in a, in b);
             return;
         }
         if (a.Kind is GesBytecodeTypeKind.Boolean or Dice || b.Kind is GesBytecodeTypeKind.Boolean or Dice)

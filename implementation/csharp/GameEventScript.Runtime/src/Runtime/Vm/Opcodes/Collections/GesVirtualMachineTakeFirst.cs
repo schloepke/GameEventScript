@@ -41,7 +41,7 @@ internal partial class GesVirtualMachine
                 break;
         }
 
-        SetValue(destinationRegister, in result);
+        SetResult(destinationRegister, in result, in source);
     }
 
     private static GesValue TakeFirstSeries(GesVirtualMachine vm, GesSeriesValue series, short count)

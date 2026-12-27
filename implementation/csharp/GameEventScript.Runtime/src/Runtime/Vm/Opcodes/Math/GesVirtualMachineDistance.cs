@@ -13,7 +13,7 @@ internal partial class GesVirtualMachine
     {
         if (left.Kind is Nothing || right.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in left, in right);
             return;
         }
 
@@ -21,7 +21,7 @@ internal partial class GesVirtualMachine
         {
             if (ReadSameUnit2(in left, in right) is not { } scalarRead)
             {
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in left, in right);
                 return;
             }
 
@@ -31,7 +31,7 @@ internal partial class GesVirtualMachine
 
         if (ReadPair3D(in left, in right) is not { } pair)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in left, in right);
             return;
         }
 

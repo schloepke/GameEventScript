@@ -20,6 +20,7 @@ The fixed V1 extension registry contains:
 | `:nav.shortestTurn from: _ to: _` | two numeric angles | `((to - from + 540) mod 360) - 180` in degrees |
 | `value is :nav.isNorth` / `:nav.isNorth value` | one numeric angle | true when the angle wrapped to `[0,360)` is at most 45 or at least 315 |
 | `:test.vectorSum _` | one vector | `x + y + z` as Binary64 with the vector unit; otherwise `nothing` |
+| `:test.failing(_, _)` | a Text and a value | a [failure](../Language.md#failures) with the Text as its tag and the value, a Map, a Record or `nothing`, as its details |
 | `:test.nested.echo _`, `` :test.`if`.`empty` _ ``, `:test.length.distance _`, `:count.echo _`, `:zip.echo _`, `:split.echo _`, `:shuffle.nested.echo _` | exactly one value | as `:test.echo` |
 | `:test.nested.deep.truth()` | no values | as `:test.truth()` |
 | `:nav.core.shortestTurn from: _ to: _` | two numeric angles | as `:nav.shortestTurn` |

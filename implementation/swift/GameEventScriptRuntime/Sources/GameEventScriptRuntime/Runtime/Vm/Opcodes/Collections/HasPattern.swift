@@ -8,7 +8,7 @@ extension GesVirtualMachine {
         let face = frameStart + operandB
         let pattern = GesBytecodePatternKind(rawValue: operandA)!
         let count = countOperand
-        if registers[x].kind == .series { return setNothing(destination) }
+        if registers[x].kind == .series { return registers.setNothing(frameStart + destination, x, face) }
         let values: [GesValue]
         if let iterator = registers[x].iteratorValue {
             if !iterator.isPatternSequence { return setBoolean(destination, false) }

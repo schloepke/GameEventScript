@@ -36,7 +36,7 @@ internal struct GesLiteralParser
 
     internal static GesValue Parse(in GesValue input, bool strict, GesContext context, GesVirtualMachine state)
     {
-        if (input.Kind != GesBytecodeTypeKind.Text) return GesValue.GesNothing();
+        if (input.Kind != GesBytecodeTypeKind.Text) return input.IsFailure ? input : GesValue.GesNothing();
         if (input.Length > MaximumInputScalars)
         {
             context.RuntimeBudget.Exhaust("MaxLiteralInputScalars", "Literal input exceeds the scalar limit.", MaximumInputScalars);

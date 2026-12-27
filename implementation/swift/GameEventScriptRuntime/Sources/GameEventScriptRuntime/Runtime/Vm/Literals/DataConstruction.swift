@@ -16,6 +16,18 @@ enum GesDataConstruction {
     // Positions come from GesLiteralForms, resolved once per constant type/label list.
     static func create<Output: GesValueOutput>(_ type: String, positions: [Int], _ arguments: [GesValue], _ context: GesContext?, sink: Output) throws -> Output.Result {
         guard arguments.count == positions.count else { return sink.nothing }
+        if let failure = arguments.first(where: \.isFailure), type != "failure" { return sink.copy(try handOn(failure, type, positions, arguments, context)) }
+        return try construct(type, positions: positions, arguments, context, sink: sink)
+    }
+
+    // A construction without a result gives the first failure among its arguments (specs/Language.md#passing-failures-on).
+    @inline(never)
+    private static func handOn(_ failure: GesValue, _ type: String, _ positions: [Int], _ arguments: [GesValue], _ context: GesContext?) throws -> GesValue {
+        let value = try construct(type, positions: positions, arguments, context, sink: GesValueFactory())
+        return value.isNothing ? failure : value
+    }
+
+    private static func construct<Output: GesValueOutput>(_ type: String, positions: [Int], _ arguments: [GesValue], _ context: GesContext?, sink: Output) throws -> Output.Result {
         if type == "handlerSet" { return handlerSet(arguments.count, { arguments[$0] }, sink: sink) }
         if let temporal = temporalKind(type) { return sink.copy(self.temporal(temporal, positions, { arguments[$0] })) }
         var slots = (GesValue.nothing, GesValue.nothing, GesValue.nothing)
@@ -28,6 +40,9 @@ enum GesDataConstruction {
     static func create<Output: GesValueOutput>(_ type: String, positions: [Int], registers list: UInt16, _ state: GesVirtualMachine, _ context: GesContext, sink: Output) throws -> Output.Result {
         let registers = state.list(list)
         guard registers.count == positions.count else { return sink.nothing }
+        if registers.contains(where: { state.value(Int($0)).isFailure }), type != "failure" {
+            return try create(type, positions: positions, registers.map { state.value(Int($0)) }, context, sink: sink)
+        }
         if type == "handlerSet" { return handlerSet(registers.count, { state.value(Int(registers[$0])) }, sink: sink) }
         if let temporal = temporalKind(type) { return sink.copy(self.temporal(temporal, positions, { state.value(Int(registers[$0])) })) }
         var slots = (GesValue.nothing, GesValue.nothing, GesValue.nothing)
@@ -97,6 +112,11 @@ enum GesDataConstruction {
         let first = slots.0
         switch type {
         case "nothing": return sink.nothing
+        // The data form takes only a tag, and only a Map or a Record as details; `:Failure(...)` in a script is an instruction
+        // that also takes other values.
+        case "failure":
+            guard first.kind == .tag, count == 1 || slots.1.isFailureDetails else { return sink.nothing }
+            return sink.copy(GesValue.makeFailure(tag: first, details: slots.1))
         case "number":
             if count == 1 { return GesCasts.number(first, sink: sink) }
             let number = GesCasts.number(first)

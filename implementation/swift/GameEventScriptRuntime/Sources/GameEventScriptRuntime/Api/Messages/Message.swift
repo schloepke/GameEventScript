@@ -103,6 +103,12 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
         )
     }
 
+    // The message with a plain Nothing in place of every failure its arguments hold.
+    var withoutFailures: GameEventScriptMessage {
+        let values = arguments.values.map(\.withoutFailures)
+        return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: arguments.signatureLabels, values: values), signatureId: signatureId, tags: checkedTags)
+    }
+
     /// Formats the message name, arguments, and optional delivery tags.
     public var description: String {
         let message = arguments.isEmpty ? name : name + "(" + arguments.description + ")"
@@ -173,7 +179,7 @@ final class GesMessageStorage: GesValue.Payload {
     let checkedTags: GesMessageTags
     let signatureId: String
     // The numeric word of a Message value: one level deeper than its deepest argument
-    // (specs/HostRuntime.md#value-nesting), with GesValue.holdsHandleBit when an argument holds a handle.
+    // (specs/HostRuntime.md#value-nesting), with the marks of handles and failures in the arguments.
     let containerWord: Int64
 
     @inline(__always)

@@ -27,7 +27,7 @@ internal partial class GesVirtualMachine
                 for (var i = 0; i < list.Length; i++) result[i] = list[i];
                 if (!SortValues(result, list.Length, descending))
                 {
-                    vm.SetNothing(destinationRegister);
+                    vm.SetValue(destinationRegister, FirstFailure(list, list.Length));
                     return;
                 }
 
@@ -71,7 +71,7 @@ internal partial class GesVirtualMachine
                     return;
                 }
 
-                vm.SetNothing(destinationRegister);
+                vm.SetNothing(destinationRegister, in source);
                 return;
             }
             case GesBytecodeTypeKind.Range when source.ObjectValue is GesFloatRange range:
@@ -120,7 +120,7 @@ internal partial class GesVirtualMachine
 
                 if (!SortValues(values, count, descending))
                 {
-                    vm.SetNothing(destinationRegister);
+                    vm.SetValue(destinationRegister, FirstFailure(values, count));
                     return;
                 }
 
@@ -130,7 +130,7 @@ internal partial class GesVirtualMachine
                 return;
             }
             default:
-                vm.SetNothing(destinationRegister);
+                vm.SetNothing(destinationRegister, in source);
                 return;
         }
     }

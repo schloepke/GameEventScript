@@ -82,6 +82,7 @@ internal static class GesOpcodePrinter
         WatchCondition,
         ArithmeticOperator,
         PathVerb,
+        FailureMode,
 
         JumpTarget,
         EntryTarget,
@@ -260,6 +261,7 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.LoadHandler => [TargetRegister, MessageShapeList],
             GesBytecodeOpCode.LoadType => [TargetRegister, TypeName],
             GesBytecodeOpCode.TypeOf => [TargetRegister, SourceRegister],
+            GesBytecodeOpCode.Failure => instruction.AU == (ushort)GesFailureMode.CreateWithDetails ? [TargetRegister, FailureMode, SourceRegister, RightRegister] : [TargetRegister, FailureMode, SourceRegister],
             GesBytecodeOpCode.CheckSignature => [TargetRegister, SourceRegister, MessageShapeList],
             GesBytecodeOpCode.LoadMessage => [TargetRegister, MessageShapeList, ArgumentRegisterList],
 

@@ -18,5 +18,6 @@ internal partial class GesVirtualMachine
             Custom => false,
             _ => xValue.IsNotNothing && xValue.Kind == type
         });
+        if (xValue.IsFailure) CheckTypeOfFailure(destinationRegister, in xValue, type);
     }
 }

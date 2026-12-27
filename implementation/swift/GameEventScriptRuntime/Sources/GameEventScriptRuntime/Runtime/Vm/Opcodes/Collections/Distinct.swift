@@ -5,7 +5,7 @@ extension GesVirtualMachine {
     func executeDistinct(_ destinationRegister: Int, _ sourceRegister: Int) {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
-        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return setNothing(destination) }
+        guard let values = GesCollectionOperators.materialize(registers[x], ranges: false) else { return registers.setNothing(frameStart + destination, x) }
         var seen = Set<GesValue>()
         var result: [GesValue] = []
         for value in values where seen.insert(value).inserted { result.append(value) }

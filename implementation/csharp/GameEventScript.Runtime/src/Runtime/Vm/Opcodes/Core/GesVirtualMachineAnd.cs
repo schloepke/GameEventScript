@@ -11,6 +11,6 @@ internal partial class GesVirtualMachine
     {
         if (a.IsTruthDeterminate && b.IsTruthDeterminate) SetBoolean(dstRegister, a.IsTrue && b.IsTrue);
         else if (a.IsTruthIndeterminate && b.IsFalse || a.IsFalse && b.IsTruthIndeterminate) SetBoolean(dstRegister, false);
-        else SetNothing(dstRegister);
+        else SetNothing(dstRegister, in a, in b);
     }
 }

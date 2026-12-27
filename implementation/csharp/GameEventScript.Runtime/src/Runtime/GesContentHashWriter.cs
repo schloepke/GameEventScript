@@ -60,7 +60,7 @@ internal ref struct GesContentHashWriter
         var writer = new GesContentHashWriter(stackalloc byte[ChunkBytes], declarations);
         try
         {
-            writer.State(schema, state, 0);
+            writer.State(schema, state.WithoutFailures(), 0);
             if (writer._jsonItems <= MaxJsonItems && writer._length <= MaxJsonLength) return writer.Finish();
         }
         catch (GiveUp)

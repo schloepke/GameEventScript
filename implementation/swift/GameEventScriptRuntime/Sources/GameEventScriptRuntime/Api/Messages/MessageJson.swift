@@ -235,7 +235,10 @@ final class GesMessageJsonCodec {
     func encode(_ value: GesValue, _ depth: Int) throws -> GesValue {
         try enter(depth)
         switch value.kind {
-        case .nothing: return Self.typed("Nothing")
+        case .nothing:
+            guard let tag = value.failureTag else { return Self.typed("Nothing") }
+            let details = value.failureDetails
+            return Self.typed("Failure", [("tag", .text(tag))] + (details.isNothing ? [] : [("details", try encode(details, depth + 1))]))
         case .integer, .float:
             return Self.typed("Number", [("value", .text(value.integerValue.map(String.init) ?? GesNumber.format(value.asNumber))), ("unit", .text(value.unit.suffix))])
         case .percentage: return Self.typed("Percentage", [("value", .text(GesNumber.format(value.asNumber)))])
@@ -338,6 +341,13 @@ final class GesMessageJsonCodec {
         case "Nothing":
             try fields()
             return .nothing
+        case "Failure":
+            let withDetails = value.asMap?.get("details") != nil
+            if withDetails { try fields("tag", "details") } else { try fields("tag") }
+            let tag = try Self.string(get("tag"))
+            let details = withDetails ? try decode(get("details"), depth + 1) : .nothing
+            if !GesNames.plain(tag) || withDetails && !details.isFailureDetails { throw GesJson.error() }
+            return try .failure(tag, details: details)
         case "Number":
             try fields("value", "unit")
             let number = try Self.number(get("value"))

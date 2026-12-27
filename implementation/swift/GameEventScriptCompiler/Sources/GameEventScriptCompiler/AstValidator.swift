@@ -591,7 +591,7 @@ final class GesAstValidator {
         case .name, .handler, .member, .map, .generated: namedReferences(e, types)
         case .store, .storeRead: storeReferences(e, types)
         case .call, .message, .constructor: argumentReferences(e, types)
-        case .predicate, .send, .watch, .cancel, .subscribe, .intrinsic, .seeded, .check, .signatureCheck, .cast, .typeValue: checkedOperands(e, types)
+        case .predicate, .send, .watch, .cancel, .subscribe, .fail, .intrinsic, .seeded, .check, .signatureCheck, .cast, .typeValue: checkedOperands(e, types)
         case .choice: choiceReferences(e, types)
         case .selector: selectorReferences(e, types)
         }
@@ -774,6 +774,11 @@ final class GesAstValidator {
             }
         case .cancel(_, let name): if let name { timerName(name, types) }
         case .subscribe(_, let target): subscription(target, types)
+        case .fail(let tag, let details):
+            expression(tag, types)
+            guard let details else { return }
+            failureDetails(details, types)
+            expression(details, types)
         case .intrinsic(_, let args): for arg in args { expression(arg, types) }
         case .seeded(let seed, let body):
             expression(seed, types)
@@ -1144,10 +1149,29 @@ final class GesAstValidator {
 
     private static func constantOperand(_ e: GesExpression) -> GesValue? { GesAstOptimizer.evaluate(e) ?? constantTemporal(e) }
 
+    private func failureConstructor(_ args: [GesArgument], _ e: GesExpression, _ types: [String: String]) {
+        guard GesCompilerSupport.dataArguments("failure", args.map(\.label)) else {
+            return report("validate.invalidTypeConstructor", e.location, symbol: "failure", kind: .type, message: "A failure takes a tag and optionally details; use ':Failure(#tag, details)'.")
+        }
+        if args.count == 2 { failureDetails(args[args[0].label == "details" ? 0 : 1].value, types) }
+    }
+
+    // The details of a failure are a Map or a Record; an expression known to be anything else is an error, a value that turns
+    // out to be something else at run time is left out (specs/Language.md#failures).
+    private func failureDetails(_ details: GesExpression, _ types: [String: String]) {
+        if case .fail = details.kind { return }
+        var known = false
+        if case .list = details.kind { known = true }
+        let type = infer(details, types)
+        if ["boolean", "nothing", "integer", "float"].contains(type) || type.hasPrefix("@") && !type.contains("|") || type != "map" && Self.builtinConstructorType(type) { known = true }
+        if known { report("validate.invalidTypeConstructor", details.location, symbol: "failure", kind: .type, message: "The details of a failure are a Map or a Record.") }
+    }
+
     private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ types: [String: String]) {
         func invalid() { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type) }
 
         if ["__split", "__splitWhitespace"].contains(type) { return }
+        if type == "failure" { return failureConstructor(args, e, types) }
         if type == "handlerSet" { return handlerSetConstructor(args, e) }
         if let name = GesCompilerSupport.temporalTypeName(type) { return temporalConstructor(type, name, args, e) }
         if ["record", "range", "series", "number", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler"].contains(type) {

@@ -9,7 +9,7 @@ namespace GameEventScript.Syntax;
 // The explicit data forms such as `:Range(from: 1, to: 5)`: their lowercase type names and parameters.
 internal static class GesLiteralForms
 {
-    internal static bool IsType(string name) => name is "nothing" or "number" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "vector" or "point" or "range" or "series" or "message" or "handler" or "handlerSet" or "record" or "type" || IsTemporal(name);
+    internal static bool IsType(string name) => name is "nothing" or "number" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "vector" or "point" or "range" or "series" or "message" or "handler" or "handlerSet" or "record" or "type" or "failure" || IsTemporal(name);
     // The date and time forms (specs/Semantics/Time.md#constructors).
     internal static bool IsTemporal(string name) => name is "instant" or "dateTime" or "date" or "time" or "yearWeek" or "yearMonth" or "duration";
     // The most parameters any form takes, so readers can reject longer label lists before decoding them.
@@ -60,6 +60,11 @@ internal static class GesLiteralForms
             {
                 "value",
                 "tags"
+            },
+            "failure" => new[]
+            {
+                "tag",
+                "details"
             },
             // `utf8` replaces `value` for the UTF-8 conversion between Text and Bytes.
             "text" or "bytes" => new[]

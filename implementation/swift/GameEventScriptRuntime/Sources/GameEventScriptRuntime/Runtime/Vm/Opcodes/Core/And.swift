@@ -4,6 +4,6 @@
 extension GesVirtualMachine {
     func executeAnd(_ target: Int, _ x: Int, _ y: Int) {
         if registers[x].truth == false || registers[y].truth == false { return registers[target].setBoolean(false) }
-        return registers[x].truth != nil && registers[y].truth != nil ? registers[target].setBoolean(true) : registers[target].setNothing()
+        return registers[x].truth != nil && registers[y].truth != nil ? registers[target].setBoolean(true) : registers.setNothing(target, x, y)
     }
 }

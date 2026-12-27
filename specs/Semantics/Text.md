@@ -161,7 +161,7 @@ of source quoting.
 | Quantity `10m` | numeric magnitude followed by the unit, such as `10m` |
 | Tag `#ready` | `#ready` |
 | Boolean true / false | `true` / `false` |
-| `nothing` | `nothing` |
+| `nothing`, also a [failure](../Language.md#failures) at any depth | `nothing` |
 | List containing Number `1` and Text `Hello` | `[1, "Hello"]` |
 | Map with field `name` containing Text `Ada` | `[name: "Ada"]` |
 | empty List | `[]` |
@@ -398,7 +398,7 @@ The case-sensitive constructor forms in
 inside Text. This includes Number with an optional unit, Percentage, Boolean,
 Text, Tag, Nothing, List, Map, Dice, Range, built-in Series, Handler, Message and
 Record data, and the [date and time](Time.md#constructors) forms (*Since: 0.7.0*), which read the
-extended and the basic ISO text. Existing literals remain accepted, and guessing/fallback behavior is
+extended and the basic ISO text, and `:Failure(#tag)` or `:Failure(#tag, details)` with a Map or a Record as details (*Since: Unreleased*). Existing literals remain accepted, and guessing/fallback behavior is
 unchanged. Explicit forms allow disambiguation such as `:Text("123")`.
 *Since: 0.5.0 — the rules of this paragraph.* As in source, the type name follows its `:` directly: `: Number(5)` and
 `[: Text("a")]` are not typed forms and fail recognition of the complete input.
@@ -425,7 +425,7 @@ Text, and so does a Message form without its argument list, such as
 
 *Since: 0.5.0:* a complete built-in form whose values are invalid is recognized and yields
 `nothing` in both `parse` and `parse strict`: `:Record("hit", [a: 1])`, whose Text
-is no `TypeName`, `:Record("Hit", 1)` or `:Range(1, "x")`. A message or handler
+is no `TypeName`, `:Record("Hit", 1)`, `:Range(1, "x")` or `:Failure(1)`. A message or handler
 name is syntax rather than a value, so an invalid one is a malformed form.
 
 After successful recognition, nested arguments are evaluated left to right,

@@ -675,6 +675,9 @@ internal static class GesAstValidator
 
             case GesNothingLiteralExpressionNode: return StaticExpressionInfo.Nothing;
 
+            // A failure is nothing with a reason, and `fail` gives no value at all.
+            case GesFailExpressionNode: return StaticExpressionInfo.Nothing;
+
             // A constant is replaced by its literal, so it has that literal's type (specs/Language.md#declared-constants-and-mathematical-constants).
             case GesConstantReferenceExpressionNode constant:
                 return declaredTypes.TryGetValue("$" + constant.Name, out var constantType) ? FromDeclaredType(constantType) : StaticExpressionInfo.Other();
@@ -760,7 +763,7 @@ internal static class GesAstValidator
         => typeName switch
         {
             "boolean" => StaticExpressionInfo.Boolean,
-            "nothing" => StaticExpressionInfo.Nothing,
+            "nothing" or "failure" => StaticExpressionInfo.Nothing,
             null or "" => StaticExpressionInfo.Unknown,
             _ => StaticExpressionInfo.Other(typeName)
         };
@@ -987,11 +990,11 @@ internal static class GesAstValidator
         }
     }
 
-    // Whether control may reach the end of the statements: not behind a `return`, nor behind an `if` whose branches all return.
+    // Whether control may reach the end of the statements: not behind a `return` or a `fail`, nor behind an `if` whose branches all return.
     private static bool ReachesEnd(IReadOnlyList<GesStatementNode> statements)
         => statements.Count == 0 || statements[^1] switch
         {
-            GesReturnStatementNode => false,
+            GesReturnStatementNode or GesExpressionStatementNode { Expression: GesFailExpressionNode } => false,
             GesIfStatementNode ifStatement => ifStatement.ElseBody is null || ReachesEnd(ifStatement.ThenBody.Statements) || ReachesEnd(ifStatement.ElseBody.Statements),
             GesSeededRandomStatementNode seeded => ReachesEnd(seeded.Body.Statements),
             _ => true
@@ -1015,8 +1018,8 @@ internal static class GesAstValidator
     {
         return unary.Operator switch
         {
-            GesUnaryOperator.Parse or GesUnaryOperator.ParseStrict or GesUnaryOperator.TypeOf => StaticExpressionInfo.Unknown,
-            GesUnaryOperator.HasValue or GesUnaryOperator.Empty or GesUnaryOperator.Chance => StaticExpressionInfo.Boolean,
+            GesUnaryOperator.Parse or GesUnaryOperator.ParseStrict or GesUnaryOperator.TypeOf or GesUnaryOperator.FailureOf or GesUnaryOperator.FailureDetailsOf => StaticExpressionInfo.Unknown,
+            GesUnaryOperator.HasValue or GesUnaryOperator.Empty or GesUnaryOperator.Chance or GesUnaryOperator.IsFailure => StaticExpressionInfo.Boolean,
             GesUnaryOperator.Abs => ClassifyUnitPreserving(unary.Operand, vectorMagnitude: true, callables, typeDefinitions, declaredTypes, callableResults),
             GesUnaryOperator.Floor or GesUnaryOperator.Ceil or GesUnaryOperator.Truncate or
                 GesUnaryOperator.RoundHalfEven or GesUnaryOperator.RoundHalfUp or GesUnaryOperator.RoundHalfDown
@@ -1241,6 +1244,13 @@ internal static class GesAstValidator
                     ValidateSubscription(parsedScriptContext, subscribe.Target, callables, typeDefinitions, errors, declaredTypes);
                     return;
                 case GesUnaryExpressionNode unary: expression = unary.Operand; continue;
+
+                case GesFailExpressionNode fail:
+                    ValidateExpressionReferences(parsedScriptContext, fail.Tag, callables, typeDefinitions, errors, declaredTypes);
+                    if (fail.Details is null) return;
+                    ValidateFailureDetails(parsedScriptContext, fail.Details, callables, typeDefinitions, errors, declaredTypes);
+                    expression = fail.Details;
+                    continue;
 
                 case GesVariadicTaggedExpressionNode variadic:
                     for (var argumentIndex = 0; argumentIndex < variadic.Arguments.Count; argumentIndex++)
@@ -1643,6 +1653,19 @@ internal static class GesAstValidator
         if (GesDataConstruction.TemporalKind(constructor.TypeName) is { } temporalKind)
         {
             ValidateTemporalConstructor(parsedScriptContext, constructor, temporalKind, errors);
+            return;
+        }
+        if (constructor.TypeName == "failure")
+        {
+            var names = new string[constructor.Arguments.Count];
+            for (var i = 0; i < names.Length; i++) names[i] = constructor.Arguments[i].Name;
+            if (GesDataConstruction.Positions(constructor.TypeName, names) is not { } positions)
+            {
+                AddTypeConstructorError(parsedScriptContext, constructor, "A failure takes a tag and optionally details; use ':Failure(#tag, details)'.", errors);
+                return;
+            }
+
+            if (names.Length == 2) ValidateFailureDetails(parsedScriptContext, constructor.Arguments[positions[1]].Expression, callables, typeDefinitions, errors, declaredTypes);
             return;
         }
         if (constructor.TypeName is "record" or "range" or "series" or "number" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler")
@@ -2175,6 +2198,20 @@ internal static class GesAstValidator
 
     private static readonly Dictionary<string, GesHandleType> NoHandleTypes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, GesTypeDefinitionNode> NoRecordDefinitions = new(StringComparer.Ordinal);
+
+    // The details of a failure are a Map or a Record; an expression known to be anything else is an error, a value that turns
+    // out to be something else at run time is left out (specs/Language.md#failures).
+    private static void ValidateFailureDetails(GesParsedScript parsedScriptContext, GesExpressionNode details, ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+    {
+        if (details is GesFailExpressionNode) return;
+        var info = ClassifyExpression(details, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults());
+        var known = details is GesListLiteralExpressionNode || info.Kind is StaticExpressionKind.Boolean or StaticExpressionKind.Nothing ||
+                    info.TypeName is { } type && type.IndexOf('|') < 0 &&
+                    (type is "integer" or "float" || type[0] == '@' || type is not ("map" or "record") && IsBuiltinConstructorType(type));
+        if (known)
+            errors.Add(parsedScriptContext, "The details of a failure are a Map or a Record.", "failure", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, details);
+    }
 
     private static bool IsBuiltinConstructorType(string typeName)
         => typeName is "nothing" or "tag" or "text" or "percentage" or

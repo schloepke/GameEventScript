@@ -5,7 +5,7 @@ extension GesVirtualMachine {
     func executeKeysOfMap(_ destinationRegister: Int, _ sourceRegister: Int) throws {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
-        guard let map = try registers[x].asMap ?? registers[x].externalMap() else { return setNothing(destination) }
+        guard let map = try registers[x].asMap ?? registers[x].externalMap() else { return registers.setNothing(frameStart + destination, x) }
         return setList(destination, map.keys)
     }
 }

@@ -3,8 +3,8 @@
 
 extension GesVirtualMachine {
     func executeDot(_ target: Int, _ x: Int, _ y: Int) {
-        guard registers[x].unit == registers[y].unit else { return registers[target].setNothing() }
-        guard registers[x].spatialValue != nil, registers[y].spatialValue != nil else { return registers[target].setNothing() }
+        guard registers[x].unit == registers[y].unit else { return registers.setNothing(target, x, y) }
+        guard registers[x].spatialValue != nil, registers[y].spatialValue != nil else { return registers.setNothing(target, x, y) }
         let ax = registers[x].x
         let ay = registers[x].y
         let az = registers[x].z

@@ -120,6 +120,34 @@ as `firstOver` does when no item is over the limit. Functions, predicates and th
 what it found and send or store it in the handler. The [specification](../../specs/Language.md#functions-and-predicates) has
 all rules.
 
+> **Since: Unreleased** — failures
+
+A function that cannot give a result can say why. `fail` ends it with a failure, a `nothing` that carries a reason and, if
+you like, details. `try` asks for that reason:
+
+```ges
+function weaponOf(kind) {
+    return #laser when kind is #scout, otherwise fail #unarmed with [kind: kind]
+}
+
+on Main(args) {
+    let kind be #civil
+    try let weapon be weaponOf(kind: kind) on failure as reason, details {
+        emit ConsoleOut("no weapon: ", reason, " ", details.kind)
+    }
+    emit ConsoleOut("armed: ", weapon has value, ", with ", weapon default "bare hands")
+}
+```
+
+This prints `no weapon: #unarmed #civil` and `armed: false, with bare hands`. Code that does not care about the reason sees a
+`nothing` as before, and `=` does not tell failures apart. A failure passes through further operations, so `weaponOf(kind: kind).damage * 2` still
+has the reason `#unarmed`. To ask without `try`, use `x is failure`, `failure of x` and `failure details of x`.
+
+A [transaction](Stores.md) that would write a failure is rejected with `#failedValue`, so an error does not empty a field
+unnoticed. Where an empty field is what you want, drop the reason with `default nothing`:
+`set unit.weapon to weaponOf(kind: kind) default nothing`. The [specification](../../specs/Language.md#failures) lists how each
+operation treats a failure.
+
 > **Since: 0.5.0** — names in backticks
 
 A name that is also a GES keyword can be written in backticks. `` `length` ``

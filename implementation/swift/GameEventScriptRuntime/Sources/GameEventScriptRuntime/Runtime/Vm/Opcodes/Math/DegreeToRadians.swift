@@ -3,6 +3,6 @@
 
 extension GesVirtualMachine {
     func executeDegreeToRadians(_ target: Int, _ x: Int) {
-        return registers[x].isNumeric && registers[x].asNumber.isFinite && (registers[x].unit == .none || registers[x].unit == .degree) ? registers[target].setFloat(registers[x].asNumber / 180 * Double.pi) : registers[target].setNothing()
+        return registers[x].isNumeric && registers[x].asNumber.isFinite && (registers[x].unit == .none || registers[x].unit == .degree) ? registers[target].setFloat(registers[x].asNumber / 180 * Double.pi) : registers.setNothing(target, x)
     }
 }

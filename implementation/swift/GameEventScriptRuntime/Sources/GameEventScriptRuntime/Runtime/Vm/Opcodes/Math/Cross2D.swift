@@ -7,13 +7,13 @@ extension GesVirtualMachine {
         let component1 = otherRegister
         let component2 = operandA
         let component3 = operandB
-        guard registers[component0].isNumeric, registers[component0].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component0].isNumeric, registers[component0].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB) }
         let ax = registers[component0].asNumber
-        guard registers[component1].isNumeric, registers[component1].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component1].isNumeric, registers[component1].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB) }
         let ay = registers[component1].asNumber
-        guard registers[component2].isNumeric, registers[component2].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component2].isNumeric, registers[component2].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB) }
         let bx = registers[component2].asNumber
-        guard registers[component3].isNumeric, registers[component3].unit == registers[x].unit else { return registers[target].setNothing() }
+        guard registers[component3].isNumeric, registers[component3].unit == registers[x].unit else { return registers.setNothing(target, x, otherRegister, operandA, operandB) }
         let by = registers[component3].asNumber
         return registers[target].setFloat(ax * by - ay * bx)
     }

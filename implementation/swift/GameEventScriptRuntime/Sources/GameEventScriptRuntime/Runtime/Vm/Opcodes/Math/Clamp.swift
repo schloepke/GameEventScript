@@ -6,10 +6,10 @@ extension GesVirtualMachine {
         let upper = operandA
         // Date and time values take part only within one ordered type (specs/Semantics/Time.md#comparison).
         if registers[x].isTemporalValue {
-            registers[target] = Self.clampTemporal(registers[x], registers[y], registers[upper])
+            registers.setResult(target, Self.clampTemporal(registers[x], registers[y], registers[upper]), x, y, upper)
             return
         }
-        guard registers[x].unit == registers[y].unit, registers[y].unit == registers[upper].unit, registers[x].isNumeric, registers[y].isNumeric, registers[upper].isNumeric else { return registers[target].setNothing() }
+        guard registers[x].unit == registers[y].unit, registers[y].unit == registers[upper].unit, registers[x].isNumeric, registers[y].isNumeric, registers[upper].isNumeric else { return registers.setNothing(target, x, y, operandA) }
         if let av = registers[x].integerValue, let bv = registers[y].integerValue, let cv = registers[upper].integerValue {
             return registers[target].setInteger(Swift.min(Swift.max(av, Swift.min(bv, cv)), Swift.max(bv, cv)), unit: registers[x].unit)
         }
@@ -26,7 +26,7 @@ extension GesVirtualMachine {
 
     func executeClampNumeric(_ target: Int, _ x: Int, _ y: Int, _ operandA: Int) {
         let upper = operandA
-        guard registers[x].unit == registers[y].unit, registers[y].unit == registers[upper].unit, registers[x].isNumeric, registers[y].isNumeric, registers[upper].isNumeric else { return registers[target].setNothing() }
+        guard registers[x].unit == registers[y].unit, registers[y].unit == registers[upper].unit, registers[x].isNumeric, registers[y].isNumeric, registers[upper].isNumeric else { return registers.setNothing(target, x, y, operandA) }
         if let av = registers[x].numericIntegerValue, let bv = registers[y].numericIntegerValue, let cv = registers[upper].numericIntegerValue {
             return registers[target].setInteger(Swift.min(Swift.max(av, Swift.min(bv, cv)), Swift.max(bv, cv)), unit: registers[x].unit)
         }

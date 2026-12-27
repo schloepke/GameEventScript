@@ -26,6 +26,11 @@ extension GesVirtualMachine {
             return
         }
         // The key is checked before the block begins, so a fault leaves no open block behind.
+        if value(Int(instruction.word1)).isFailure {
+            storage.begin(overwrite: overwrite)
+            _ = storage.rejectFailure(value(Int(instruction.word1)), nil, "")
+            return
+        }
         guard let key = GesIdempotencyKeys.keyOf(0, value(Int(instruction.word1))) else {
             raiseError(GesDiagnosticCodes.runtimeInvalidTransactionKey)
             return
@@ -40,7 +45,7 @@ extension GesVirtualMachine {
 
     func executeTransactionStore(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        if storage.rejected { return }
+        if storage.rejected || rejectsFailure(storage, instruction, isCast: instruction.modifiers & Self.checkedCastFlag != 0) { return }
         if let routed = storage.routed(text(instruction.word1)) {
             try recordStore(storage, routed, instruction)
             return
@@ -94,7 +99,7 @@ extension GesVirtualMachine {
 
     func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        if storage.rejected { return }
+        if storage.rejected || rejectsFailure(storage, instruction, isCast: false) { return }
         if let routed = storage.routed(text(instruction.word1)) {
             try recordArithmetic(storage, routed, instruction)
             return
@@ -162,6 +167,7 @@ extension GesVirtualMachine {
 
         let verb = GesChangeVerb(pathVerb: instruction.d)!
         var operand = verb == .removeFirst ? .nothing : value(Int(instruction.a))
+        if rejectsFailureAtPath(storage, instruction, operand) { return }
         if instruction.modifiers & Self.checkedCastFlag != 0 {
             // A nothing written as such stays nothing; a cast that turned a value into nothing is a type mismatch.
             if value(Int(program.uint16IndexLists[Int(instruction.b)].last!)).isNothing {
@@ -215,7 +221,7 @@ extension GesVirtualMachine {
     private func setPathDefaults(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) {
         let name = text(instruction.word1)
         guard storage.routed(name) == nil, let store = Self.storeOf(storage, name) else { return }
-        let records = program.uint16IndexLists[Int(instruction.b)].map { value(Int($0)) }
+        let records = program.uint16IndexLists[Int(instruction.b)].map { value(Int($0)).withoutFailures }
         let field = store.fieldIndex(linked!.changePath(instruction.c).name!)
         store.setPlace(text(instruction.c), GesStoredPlace(field: field, records: records, bound: instruction.a > 0 ? Int64(instruction.a) : .max))
     }
@@ -238,6 +244,8 @@ extension GesVirtualMachine {
             storage.reject(GesTransactionReason(rawValue: instruction.c) ?? .none)
             return
         }
+
+        if kind != .setDefaults && kind != .removeStore && rejectsFailureInVerb(storage, kind, instruction) { return }
 
         if let routed = storage.routed(text(instruction.word1)) {
             try recordVerb(storage, routed, kind, instruction)
@@ -332,6 +340,7 @@ extension GesVirtualMachine {
         guard !storage.rejected, transactionRow >= 0, let store = storage.store(text(instruction.word1)) else { return }
         let fields = storage.fields(transactionRow)
         var scratch = [GesValue](repeating: .nothing, count: fields.count)
+        if registers[frameStart + Int(instruction.word2)].holdsFailure, storage.rejectFailure(value(Int(instruction.word2)), storage.keyOf(transactionRow), "") { return }
         if !store.readRecord(value(Int(instruction.word2)), into: &scratch, 0) {
             storage.reject(.fieldRule)
             return
@@ -374,7 +383,8 @@ extension GesVirtualMachine {
         guard let type = name == GesHandleType.transactionTypeName ? GesHandleType.transaction : storage.store(name)?.type,
             let handle = Self.makeStoreHandle(type, value(Int(instruction.word2)), instruction.modifiers & Self.elementFlag != 0, value(Int(instruction.a)))
         else {
-            setNothing(destination)
+            let parts = instruction.modifiers & Self.elementFlag != 0 ? [value(Int(instruction.word2)), value(Int(instruction.a))] : [value(Int(instruction.word2))]
+            setValue(destination, GesValue.firstFailure(parts))
             return
         }
 

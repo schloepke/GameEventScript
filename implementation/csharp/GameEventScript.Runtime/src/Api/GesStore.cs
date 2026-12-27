@@ -1709,7 +1709,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 return false;
             }
 
-            pending.Entry = new GesStoreEntry(pending.Id, pending.Identity!, state, pending.KeyFile.At(pending.Item.KeyOffset));
+            pending.Entry = new GesStoreEntry(pending.Id, pending.Identity!, state.WithoutFailures(), pending.KeyFile.At(pending.Item.KeyOffset));
             return true;
         }
 

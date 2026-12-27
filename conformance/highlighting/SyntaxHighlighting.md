@@ -78,6 +78,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"failures","language":"ges","source":"function find(xs, fail) {\n  try let n be fail + 1 on failure as reason, details { return failure of n }\n  try find(xs: n, fail: 1)\n  on failure { fail #none with [n: n] }\n  if n is not failure return failure details of n default :Failure(#a)\n  return n default fail when xs then #b otherwise #c\n}\non Go(try, failure) { emit Out(value: try + failure) }\n","expect":[{"text":"fail","occurrence":0,"kind":"identifier"},{"text":"try","occurrence":0,"kind":"keyword"},{"text":"fail","occurrence":1,"kind":"identifier"},{"text":"failure","occurrence":0,"kind":"keyword"},{"text":"reason","kind":"identifier"},{"text":"details","occurrence":0,"kind":"identifier"},{"text":"failure","occurrence":1,"kind":"keyword"},{"text":"of","occurrence":0,"kind":"keyword"},{"text":"try","occurrence":1,"kind":"keyword"},{"text":"fail","occurrence":4,"kind":"identifier"},{"text":"fail","occurrence":6,"kind":"keyword"},{"text":"fail","occurrence":9,"kind":"keyword"},{"text":"#none","kind":"tag"},{"text":"with","kind":"keyword"},{"text":"failure","occurrence":3,"kind":"keyword"},{"text":"failure","occurrence":4,"kind":"keyword"},{"text":"details","occurrence":1,"kind":"keyword"},{"text":"of","occurrence":1,"kind":"keyword"},{"text":":Failure","kind":"type"},{"text":"try","occurrence":2,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"zero-width end and embedded block","language":"gesa","source":".segment source \"bot.ges\"\nlet x be 42\n.region-end \"source\"\n.segment code\nLoadInteger r1, #42\n","expect":[{"text":".segment","kind":"keyword"},{"text":"let","kind":"keyword"},{"text":"42","kind":"number"},{"text":"LoadInteger","kind":"keyword"},{"text":"r1","kind":"register"},{"text":"#42","kind":"number"}]}
 ```
 

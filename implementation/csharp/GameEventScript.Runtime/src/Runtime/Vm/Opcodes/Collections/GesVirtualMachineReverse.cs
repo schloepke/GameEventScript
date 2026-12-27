@@ -38,7 +38,7 @@ internal partial class GesVirtualMachine
                 }
 
                 if (GesRangeMath.GetTerm(range.From, range.To, range.Step, length) is { } last) SetIntegerRange(destinationRegister, last, range.From, -range.Step);
-                else SetNothing(destinationRegister);
+                else SetNothing(destinationRegister, in source);
                 break;
             }
             case GesBytecodeTypeKind.Range when source.ObjectValue is GesFloatRange range:
@@ -58,7 +58,7 @@ internal partial class GesVirtualMachine
                 ReverseIterator(this, destinationRegister, iterator);
                 break;
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in source);
                 break;
         }
     }

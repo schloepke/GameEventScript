@@ -158,6 +158,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     private static let objectFlag: UInt8 = 16
     // A Record whose payload is a GesLazyRecord rather than its fields (specs/PublicApi.md#lazy-records).
     private static let lazyFlag: UInt8 = 32
+    // A failure whose payload is a GesFailure rather than the text of a long tag; no failure is a Record.
+    private static let detailsFlag: UInt8 = 32
     private static let iteratorFlag: UInt8 = 64
     private static let builderFlag: UInt8 = 128
     // These shared payloads contain only immutable empty data, never host values or VM objects.
@@ -308,6 +310,33 @@ public struct GesValue: Hashable, CustomStringConvertible {
         if let payload { object = payload } else { releaseObject() }
     }
 
+    // A failure is a Nothing with the word of its tag in the numeric word, which is never 0, so that plain Nothing is the only
+    // one with 0 there. A short tag without details is complete with it; a long one has its text as payload, as a Tag has, and
+    // a failure with details a GesFailure (specs/Language.md#failures).
+    mutating func setFailure(_ tag: GesTagName, _ details: GesValue) {
+        let payload: GesValue.Payload? = details.storageKind == .nothing ? tag.payload : GesFailure(tag, details)
+        storageKind = .nothing
+        valueUnit = .none
+        flags = (payload == nil ? 0 : Self.objectFlag) | (details.storageKind == .nothing ? 0 : Self.detailsFlag)
+        numericBits = tag.word
+        object = payload
+    }
+
+    /// Whether the value is a failure, a Nothing with a reason; `isNothing` is true for it too.
+    public var isFailure: Bool { storageKind == .nothing && numericBits != 0 }
+
+    // The tag and the details of a failure that has details.
+    var failurePayload: GesFailure? { storageKind == .nothing && flags & Self.detailsFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesFailure.self) : nil }
+
+    // Whether the value is a failure or a List, Map, Record or Message with one anywhere inside.
+    var holdsFailure: Bool {
+        switch storageKind {
+        case .nothing: return numericBits != 0
+        case .list, .map, .record, .message: return numericBits & Self.holdsFailureBit != 0
+        default: return false
+        }
+    }
+
     // The Tag of a linked string constant, which shares the Text's payload when it is long. A Program's tag names are not
     // validated: without a word such a text is compared itself.
     static func tag(constant text: GesValue) -> GesValue {
@@ -387,60 +416,72 @@ public struct GesValue: Hashable, CustomStringConvertible {
     // Lists, Maps, Records and Messages keep their nesting depth in the numeric word, which they use for nothing else, so
     // the depth of a new container follows from its items without walking them (specs/HostRuntime.md#value-nesting).
     // holdsHandleBit of that word marks a container with a handle anywhere inside, so the check for handle refs skips all
-    // others without walking them.
+    // others without walking them, and holdsFailureBit one with a failure anywhere inside.
     static let holdsHandleBit: UInt64 = 1 << 62
+    static let holdsFailureBit: UInt64 = 1 << 61
+    static let containerMarks: UInt64 = holdsHandleBit | holdsFailureBit
 
     var nestingDepth: Int64 {
         switch storageKind {
-        case .list, .map, .record, .message: return Int64(bitPattern: numericBits & ~Self.holdsHandleBit)
+        case .list, .map, .record, .message: return Int64(bitPattern: numericBits & ~Self.containerMarks)
+        case .nothing: return failurePayload.map { Int64(bitPattern: $0.containerWord & ~Self.containerMarks) } ?? 0
         default: return 0
         }
     }
 
     /// Whether the value is a handle or a container with a handle inside.
-    @_spi(Network) public var mayHoldHandle: Bool { handleBits != 0 }
+    @_spi(Network) public var mayHoldHandle: Bool { markBits & Self.holdsHandleBit != 0 }
 
-    private var handleBits: UInt64 {
+    // The marks a container takes over from the value.
+    var markBits: UInt64 {
         switch storageKind {
         case .handle: return Self.holdsHandleBit
-        case .list, .map, .record, .message: return numericBits & Self.holdsHandleBit
+        case .list, .map, .record, .message: return numericBits & Self.containerMarks
+        case .nothing: return numericBits == 0 ? 0 : failureWord & Self.containerMarks
         default: return 0
         }
     }
 
-    // That word of a container whose items are neither containers nor handles.
+    // The word a failure would have as a container: a failure with details is one level above them.
+    private var failureWord: UInt64 { failurePayload?.containerWord ?? Self.holdsFailureBit }
+
+    // That word of a container whose items are neither containers, handles nor failures.
     static let flatContainer: UInt64 = 1
 
     // The word of a List, Map, Record or Message.
     var containerWord: UInt64 { numericBits }
 
-    // Whether another value nests at least as deep and holds a handle when this one does, so that a container in which the
-    // other one replaces this one has the word that follows from both containers' words.
+    // Whether another value nests at least as deep and holds a handle or a failure when this one does, so that a container in
+    // which the other one replaces this one has the word that follows from both containers' words.
     func nests(within other: GesValue) -> Bool {
         switch storageKind {
-        case .list, .map, .record, .message, .handle: return nestingDepth <= other.nestingDepth && handleBits & ~other.handleBits == 0
+        case .list, .map, .record, .message, .handle, .nothing: return nestingDepth <= other.nestingDepth && markBits & ~other.markBits == 0
         default: return true
         }
     }
 
     static func containerDepth(_ items: [GesValue], handleKeys: Bool = false) -> Int64 {
-        // One kind test per item: a container contributes its word's depth and handle bit, a handle only the bit.
+        // One kind test per item: a container contributes its word's depth and marks, a handle only its mark, and a Nothing with
+        // a reason those of its details.
         var deepest: UInt64 = 0
-        var handles = handleKeys ? holdsHandleBit : 0
+        var marks = handleKeys ? holdsHandleBit : 0
         for item in items {
             switch item.storageKind {
             case .list, .map, .record, .message:
                 let word = item.numericBits
-                handles |= word
-                let depth = word & ~holdsHandleBit
+                marks |= word
+                let depth = word & ~containerMarks
                 if depth > deepest { deepest = depth }
             case .handle:
-                handles |= holdsHandleBit
+                marks |= holdsHandleBit
+            case .nothing where item.numericBits != 0:
+                marks |= item.markBits
+                deepest = max(deepest, UInt64(bitPattern: item.nestingDepth))
             default:
                 break
             }
         }
-        return Int64(bitPattern: (deepest + 1) | (handles & holdsHandleBit))
+        return Int64(bitPattern: (deepest + 1) | (marks & containerMarks))
     }
 
     mutating func setList(_ value: [GesValue]) {
@@ -531,7 +572,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         }
     }
 
-    // A map whose word, the depth and handle bit of containerDepth, is known without walking its values.
+    // A map whose word, the depth and marks of containerDepth, is known without walking its values.
     mutating func setMap(_ map: consuming GesValueMap, word: UInt64) {
         let hasValue = map.length != 0
         setObject(.map, GesValueObject(map), hasValue: hasValue)
@@ -1130,6 +1171,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public static func == (a: Self, b: Self) -> Bool {
         guard a.kind == b.kind, a.unit == b.unit else { return false }
         switch a.kind {
+        // The reason of a failure never counts (specs/Language.md#failures).
         case .nothing: return true
         case .boolean, .integer, .float, .percentage: return a.numericBits == b.numericBits
         case .text: return a.equalsText(b)

@@ -27,6 +27,15 @@
     ],
     "description": "Function with a block"
   },
+  "Try with a reason": {
+    "prefix": "ges-try",
+    "body": [
+      "try let ${1:value} be ${2:expression} on failure as ${3:reason} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Try with a reason"
+  },
   "Fold collection": {
     "prefix": "ges-fold",
     "body": [

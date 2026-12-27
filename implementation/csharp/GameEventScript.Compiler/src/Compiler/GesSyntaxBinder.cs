@@ -692,6 +692,7 @@ internal sealed partial class GesSyntaxBinder
     {
         "Record" => "record",
         "Nothing" => "nothing",
+        "Failure" => "failure",
         "Boolean" => "boolean",
         "Number" => "number",
         "Percentage" => "percentage",
@@ -765,7 +766,8 @@ internal sealed partial class GesSyntaxBinder
         while (c.Node is { } statement)
         {
             c.TakeNode();
-            statements.Add(BindStatement(statement));
+            if (statement.Kind == NodeKind.TryStatement) statements.AddRange(BindTry(statement));
+            else statements.Add(BindStatement(statement));
             c.SkipSeparators();
         }
 
@@ -825,6 +827,11 @@ internal sealed partial class GesSyntaxBinder
                 var start = c.Advance();
                 var result = c.AtEnd ? null : Expression(ref c);
                 return Set(new GesReturnStatementNode(result), start, c.Previous);
+            }
+            case NodeKind.FailStatement:
+            {
+                var fail = BindFail(node);
+                return Merge(new GesExpressionStatementNode(fail), fail);
             }
             case NodeKind.RefusalStatement:
             {
@@ -1073,8 +1080,71 @@ internal sealed partial class GesSyntaxBinder
             return Set(new GesStatementBodyNode(true, statements), start, c.Previous);
         }
 
-        var statement = BindStatement(c.TakeNode());
-        return Set(new GesStatementBodyNode(false, [statement]), start, c.Previous);
+        var node = c.TakeNode();
+        return Set(new GesStatementBodyNode(false, node.Kind == NodeKind.TryStatement ? BindTry(node) : [BindStatement(node)]), start, c.Previous);
+    }
+
+    // `try let x be E on failure as reason, details { … }` is `let x be E` and an `if x is failure` whose body first binds the
+    // names it is given. `try E` binds its value to a name no source can write.
+    private GesStatementNode[] BindTry(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        GesLetStatementNode let;
+        // The Syntax validator has rejected a transaction or a send in place of the expression; its block still binds, for the diagnostics in it.
+        if (c.IsNode(NodeKind.LetStatement))
+        {
+            var statement = c.TakeNode();
+            if (BindStatement(statement) is GesLetStatementNode bound) let = bound;
+            else
+            {
+                var rejected = new Cursor(this, statement);
+                var first = rejected.Advance();
+                let = Set(new GesLetStatementNode(rejected.Expect(Identifier).Text, Set(new GesNothingLiteralExpressionNode(), first, first)), first, rejected.Previous);
+            }
+        }
+        else
+        {
+            var first = c.Current;
+            GesExpressionNode value;
+            if (c.IsNode(NodeKind.TransactionBlock) || c.IsNode(NodeKind.EmitStatement) || c.IsNode(NodeKind.PublishStatement))
+            {
+                c.TakeNode();
+                value = Set(new GesNothingLiteralExpressionNode(), first, c.Previous);
+            }
+            else value = Expression(ref c);
+
+            let = Set(new GesLetStatementNode(GesLetStatementNode.HiddenPrefix + node.FirstToken, value), first, c.Previous);
+        }
+
+        c.SkipNewLines();
+        var on = c.Expect(On);
+        c.SkipNewLines();
+        c.ExpectWord("failure");
+        var last = c.Previous;
+        c.SkipNewLines();
+        var tried = Set(new GesIdentifierExpressionNode(let.Identifier), on, last);
+        var statements = new List<GesStatementNode>();
+        if (c.Match(As))
+        {
+            c.SkipNewLines();
+            var reason = c.Expect(Identifier);
+            statements.Add(Set(new GesLetStatementNode(reason.Text, Set(new GesUnaryExpressionNode(GesUnaryOperator.FailureOf, tried), reason, reason)), reason, reason));
+            if (c.Match(Comma))
+            {
+                c.SkipNewLines();
+                var details = c.Expect(Identifier);
+                statements.Add(Set(new GesLetStatementNode(details.Text, Set(new GesUnaryExpressionNode(GesUnaryOperator.FailureDetailsOf, tried), details, details)), details, details));
+            }
+
+            c.SkipNewLines();
+        }
+
+        var bodyStart = c.Current;
+        statements.AddRange(BindBlock(c.TakeNode(NodeKind.Block)));
+        var body = Set(new GesStatementBodyNode(true, statements), bodyStart, c.Previous);
+        var condition = Set(new GesIfConditionNode(Set(new GesUnaryExpressionNode(GesUnaryOperator.IsFailure, tried), on, last)), on, last);
+        return [let, Set(new GesIfStatementNode([condition], body, null), start, c.Previous)];
     }
 
     private (string Identifier, IReadOnlyList<string> Names) BindingNames(ref Cursor c)

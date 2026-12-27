@@ -843,6 +843,18 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
             => GesValue.GesFloat(value.Value, value.Unit.ToStoredUnit());
     }
 
+    // The result of a call whose arguments do not convert: the first failure among them, otherwise Nothing.
+    private static GesValue Unconverted(GesExtensionCall call)
+    {
+        for (var index = 0; index < call.Arguments.Length; index++)
+        {
+            var argument = call.Arguments.ValueAt(index);
+            if (argument.IsFailure) return argument;
+        }
+
+        return GesValue.GesNothing();
+    }
+
     private sealed class AnnotatedExtensionFunction0<R>(
         Func<R> invoke,
         int argumentCount,
@@ -851,7 +863,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         public void Invoke(GesExtensionCall call)
             => call.SetValue(call.Arguments.Length == argumentCount
                 ? returnConverter.Convert(invoke())
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedExtensionFunction1<T1, R>(
@@ -864,7 +876,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
             => call.SetValue(call.Arguments.Length == argumentCount &&
                reader1.Read(call, 0, out var value1)
                 ? returnConverter.Convert(invoke(value1))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedExtensionFunction2<T1, T2, R>(
@@ -879,7 +891,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader1.Read(call, 0, out var value1) &&
                reader2.Read(call, 1, out var value2)
                 ? returnConverter.Convert(invoke(value1, value2))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedExtensionFunction3<T1, T2, T3, R>(
@@ -896,7 +908,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader2.Read(call, 1, out var value2) &&
                reader3.Read(call, 2, out var value3)
                 ? returnConverter.Convert(invoke(value1, value2, value3))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedExtensionFunction4<T1, T2, T3, T4, R>(
@@ -915,7 +927,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader3.Read(call, 2, out var value3) &&
                reader4.Read(call, 3, out var value4)
                 ? returnConverter.Convert(invoke(value1, value2, value3, value4))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedExtensionFunction5<T1, T2, T3, T4, T5, R>(
@@ -936,7 +948,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader4.Read(call, 3, out var value4) &&
                reader5.Read(call, 4, out var value5)
                 ? returnConverter.Convert(invoke(value1, value2, value3, value4, value5))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedContextExtensionFunction0<R>(
@@ -947,7 +959,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         public void Invoke(GesExtensionCall call)
             => call.SetValue(call.Arguments.Length == argumentCount
                 ? returnConverter.Convert(invoke(call))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedContextExtensionFunction1<T1, R>(
@@ -960,7 +972,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
             => call.SetValue(call.Arguments.Length == argumentCount &&
                reader1.Read(call, 0, out var value1)
                 ? returnConverter.Convert(invoke(call, value1))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedContextExtensionFunction2<T1, T2, R>(
@@ -975,7 +987,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader1.Read(call, 0, out var value1) &&
                reader2.Read(call, 1, out var value2)
                 ? returnConverter.Convert(invoke(call, value1, value2))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedContextExtensionFunction3<T1, T2, T3, R>(
@@ -992,7 +1004,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader2.Read(call, 1, out var value2) &&
                reader3.Read(call, 2, out var value3)
                 ? returnConverter.Convert(invoke(call, value1, value2, value3))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedContextExtensionFunction4<T1, T2, T3, T4, R>(
@@ -1011,7 +1023,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader3.Read(call, 2, out var value3) &&
                reader4.Read(call, 3, out var value4)
                 ? returnConverter.Convert(invoke(call, value1, value2, value3, value4))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 
     private sealed class AnnotatedContextExtensionFunction5<T1, T2, T3, T4, T5, R>(
@@ -1032,6 +1044,6 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
                reader4.Read(call, 3, out var value4) &&
                reader5.Read(call, 4, out var value5)
                 ? returnConverter.Convert(invoke(call, value1, value2, value3, value4, value5))
-                : GesValue.GesNothing());
+                : Unconverted(call));
     }
 }

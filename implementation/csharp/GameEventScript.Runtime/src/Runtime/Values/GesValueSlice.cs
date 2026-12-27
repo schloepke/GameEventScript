@@ -170,7 +170,7 @@ public readonly struct GesValueSlice
     public string GetAsText(int index)
     {
         ref readonly var value = ref _values![Start + index];
-        return value.TextValue.Length > 0 || value.Kind is GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag
+        return value.Kind is GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag
             ? value.TextValue
             : value.ToText;
     }

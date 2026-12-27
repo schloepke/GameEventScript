@@ -577,6 +577,7 @@ or normalized per message.
 struct or another compact representation. Public factory operations create:
 
 - Nothing and Boolean;
+- [failures](#failure-values), a Nothing with a reason (*Since: Unreleased*);
 - signed-64 Integer, Binary64 Float, Percentage, and numeric values with a unit;
 - Text and Tag;
 - Vector and Point;
@@ -702,6 +703,25 @@ take such a Record back without reading a map. A resolver's
 [model answer](HostRuntime.md#model-answers) whose value is a lazy Record stays lazy as the host's handle state, and the
 host's unfiltered projections of it are lazy Records over it; `GesSchemaValues.Project` (Swift `project(_:state:)`) still
 returns an eager Record.
+
+#### Failure values
+
+> **Since: Unreleased**
+
+A [failure](Language.md#failures) is a value of the kind Nothing with a reason and optionally details:
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| create | `GesValue.Failure(string tag, GesValue details = default)`, `GesValue.Failure(GesTagName tag, GesValue details = default)` | `GesValue.failure(_:details:)` for a `String` and a `GesTagName` |
+| ask | `IsFailure` | `isFailure` |
+| reason without `#` | `FailureTag`, null for every other value | `failureTag`, nil for every other value |
+| details | `FailureDetails`, Nothing without any and for every other value | `failureDetails` |
+
+The tag must be a tag name and the details a Map, a Record or Nothing: C# throws `ArgumentException`, Swift `GesValueError.invalidTag` or
+`GesApiError.invalidArgument`. `ValueKind`, `IsNothing`, `HasValue`, every `As...` read, the text, equality and hash of a failure are those of Nothing. A
+failure without details whose tag has at most ten characters needs no allocation in Swift; C# keeps the text it was given.
+The bridges convert a failure like Nothing, to null or nil where the native type is optional. A [lazy Record](#lazy-records)
+declares a field that may hold a failure as `Nested`, since the Record knows only of these whether it holds one.
 
 #### Free data
 
@@ -1396,7 +1416,7 @@ for an entry the document does not hold).
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
-`SourceFailed` (7), `SeveralSources` (8), `DocumentLimit` (22, *Since: Unreleased*) and the [change request](#change-requests) reasons `NoRight` (9),
+`SourceFailed` (7), `SeveralSources` (8), `DocumentLimit` (22, *Since: Unreleased*), `FailedValue` (23, *Since: Unreleased*) and the [change request](#change-requests) reasons `NoRight` (9),
 `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13), `PendingLimit` (14), `Conflict` (15),
 `OverwriteForbidden` (16), `MissingRoot` (17) and `Leased` (21); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
@@ -1407,7 +1427,7 @@ Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBy
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
-`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden`, `missingRoot`, `leased` and `documentLimit` of `GesTransactionReason`.
+`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden`, `missingRoot`, `leased`, `documentLimit` and `failedValue` of `GesTransactionReason`.
 
 ### Host state cache
 
@@ -1693,7 +1713,8 @@ is a predicate.
 ExtensionCall is a reusable call-scoped mutable adapter. During Invoke it exposes
 borrowed ordered `Arguments`, Host `Context`, `Random`, and `RuntimeLimits`.
 Exactly one result may be selected through `SetNothing`, `SetValue`,
-`SetBoolean`, `SetInteger`, `SetFloat`, `SetPercentage`, `SetText`, or `SetTag`;
+`SetBoolean`, `SetInteger`, `SetFloat`, `SetPercentage`, `SetText`, `SetTag`, or
+`SetFailure(tag, details)` (Swift `setFailure(_:details:)`), which gives a [failure](#failure-values) (*Since: Unreleased*);
 the last setter call is the effective result. Omitting a result produces Nothing.
 
 The callback must not retain the call, arguments, Context, or borrowed values.
@@ -2411,7 +2432,7 @@ Reflection, and both follow one set of rules:
   written type, `GesRandomGenerator` or `GameEventScriptRuntime.GesRandomGenerator`, not through a type alias. A C#
   method may still take a leading `GesExtensionCall` for the whole call context.
 - **Failures.** An argument that does not convert, or another argument count, gives `nothing`, as GES operations do for a
-  domain failure; an error the method throws stays an extension fault (`runtime.extensionCallFailed`, or the declared fault).
+  domain failure, or the first [failure](#failure-values) among the arguments (*Since: Unreleased*); an error the method throws stays an extension fault (`runtime.extensionCallFailed`, or the declared fault).
 - **Instances.** Instance methods need an instance: Swift generates an instance `gesExtensions()` that also lists the static
   ones, and C# registers them with `GesBridgeExtensionRegistryBuilder.AddInstance(instance)`. The registry retains the
   instance (Swift copies a struct and references a class) and calls the methods on it, so a host can expose game state.
@@ -2474,7 +2495,7 @@ values are `bigint`, binary64 numbers `number`; times are microseconds as `numbe
 | --- | --- | --- |
 | values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference` (a List type has `kind` `list`, `element`, `max` and `isExact`), `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
 | messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature`; no [message derivation](#message-derivation), as a client receives messages decoded | |
-| JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md)); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
+| JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md), without [failures](MessageFormat.md#failures), which it rejects with `message.invalidValue`); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
 | schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) or the [model layout](Schemas.md#model-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
 | schema values | `GesSchemaValues.decode(schema, bytes)` turns a full record into a Record, a message into a `GameEventScriptMessage` value and a message set into the Message of its member (with the set's parameters, a Message of the set's name with the argument `message`); entry point `@gameeventscript/runtime/encode`: `GesSchemaEncoder.encode(schema, value)` and `encodeInto(schema, value, buffer)`, and `GesSchemaEncoder.trimText(text)`, a Text without the [white space at both ends](Schemas.md#untrimmed-text) as C# `GesSchemaValues.TrimText` gives it | |
 | change bases | the type `GesChangeBase` (`absent`, `bytes` or `hash`); entry point `@gameeventscript/runtime/encode`: `GesChangeBase.of(layout, typeName, state, path)`, the base of a read state as C# `GesChangeBase.Of` computes it, `undefined` where none exists, `GesApiError` for its argument errors and for a layout without the handle type or its state schema ([change bases](HostRuntime.md#change-bases)) | `GesChangeOperation.base` takes it; its optional `path` names the [place in the state](HostRuntime.md#change-paths) that the verb changes, checked by `requestChange`, its `projection` names another [view](Network.md#rights-to-change) than that of the cache whose `requestChange` sends it, and the first operation must belong to this cache |

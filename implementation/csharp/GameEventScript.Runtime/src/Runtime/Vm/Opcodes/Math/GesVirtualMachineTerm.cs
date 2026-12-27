@@ -14,7 +14,7 @@ internal partial class GesVirtualMachine
     private void ExecuteTerm(ushort destinationRegister, in GesValue source, in GesValue termValue)
     {
         var dst = TermValue(in source, in termValue, this);
-        SetValue(destinationRegister, in dst);
+        SetResult(destinationRegister, in dst, in source, in termValue);
     }
 
     private static GesValue TermValue(in GesValue source, in GesValue termValue, GesVirtualMachine state)

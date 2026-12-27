@@ -386,7 +386,7 @@ groups are:
 0xA0 Group 3: collection slicing, text/collection operators, map projections
 0xB0 Group 3 membership, collection algebra, map projections, element terminals
 0xC0 Group 3 iterators, aggregations, weighted terminals, collect terminals
-0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, signature checks, nested transaction paths, reserved tail 0xF4..0xFF
+0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, signature checks, nested transaction paths, failures, reserved tail 0xF5..0xFF
 ```
 
 The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group with an unused tail range ends with one `reserved` row for it.
@@ -397,7 +397,7 @@ The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this
 
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
-permanent standard opcodes. `0xF4..0xF7` remains available for future standard
+permanent standard opcodes. `0xF5..0xF7` remains available for future standard
 allocations.
 
 This reservation defines no executable instructions or operand layouts.
@@ -440,7 +440,7 @@ its byte is `0`. An opcode defines its byte from these fields:
 | Field | Bits | Opcodes | Valid values |
 | --- | --- | --- | --- |
 | unit | 0..5 | `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit`, `CheckUnit` | a defined UnitId of the table below; `0` is no unit |
-| NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result |
+| NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result; a [failure](#failures) stays one (*Since: Unreleased*) |
 | Numeric | `0x40` | `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`, `Remainder`, `Min`, `Max`, `Negate`, `Abs`, `Clamp` | the strict numeric view, see [Numeric arithmetic mode](#numeric-arithmetic-mode) |
 | Strict | `0x40` | `ParseLiteral` | `parse strict` |
 | Iterate | `0x20` | `KeysOfStore`, `ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts`, `EntriesOfParts` | writes an iterator over the read |
@@ -1869,7 +1869,8 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xF1 | `Unsubscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Ends a subscription of the running instance; see subscription instructions below. |
 | 0xF2 | `CheckSignature` | - | Boolean result | `XRegister`=source | `ListIndex`=message shape | - | Writes whether `X` is a Message or Handler of exactly the signature `[messageNameStringIndex, argumentNameStringIndex...]`. *Since: 0.7.0.* |
 | 0xF3 | `TransactionPath` | CheckedCast 0x40 | zero | store type name | handle | `AU`=value, `BU`=`ListIndex` of index registers, `CU`=path `StringPool` index, `DU`=verb | Stages a verb at a place inside a field of an entry; see transaction instructions below. *Since: 0.7.0.* |
-| 0xF4..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF4..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
+| 0xF4 | `Failure` | - | result register | tag or value register | details register in mode 1, else zero | `AU`=mode | Makes a [failure](#failures) or reads one. *Since: Unreleased.* |
+| 0xF5..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF5..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
 
@@ -2021,6 +2022,46 @@ reads may name `@Transaction` without one. The name of a `StoreType` binding als
 serves as a handle type name for casts, checks, store reads and root members. A store
 read names its type as `@X` or, read through a projection, `@X(:P)`; never with `~`.
 A projection the linked type does not declare reads `nothing`.
+
+### Failures
+
+> **Since: Unreleased**
+
+`Failure` (0xF4) makes and reads [failures](Language.md#failures). `AU` selects the mode:
+
+| `AU` | Mode | Destination |
+| --- | --- | --- |
+| 0 | `Create` | the failure with the tag in `X`, without details |
+| 1 | `CreateWithDetails` | the failure with the tag in `X` and the details in `Y` |
+| 2 | `Test` | a Boolean: whether `X` holds a failure |
+| 3 | `Tag` | the Tag of the failure in `X`, Nothing for any other value |
+| 4 | `Details` | the details of the failure in `X`, Nothing without any and for any other value |
+
+Modes 0 and 1 follow [`fail`](Language.md#fail): a failure in `X` is written as it is, any other value but a Tag gives
+`#invalidFailure`, and details that are neither a Map nor a Record are left out. The instruction ends nothing; `fail` compiles
+to it, one `RandomPop` for each scope its routine has open, and `ReturnValue`. A mode above 4, a nonzero `Y` outside mode 1 and nonzero
+`BU`, `CU` or `DU` are `InvalidOperand`.
+
+A failure is a Nothing for every instruction that tests for one, `JumpIfNothing` among them. An instruction that writes Nothing because
+an operand is Nothing writes that operand, by the rule of [Language](Language.md#passing-failures-on): the first failure in
+the order in which the source writes the operands. Staged registers, List elements and arguments count in their order. An
+instruction whose operands are present writes a plain Nothing.
+
+<a id="failures-of-invalid-sources"></a>**Failures of invalid sources.** Compilers lower a selector over a source it cannot take, and a declared
+List or handle type over a value it does not hold, to a jump to a `LoadNothing` of the result. So that a failure passes
+there without other code, a VM takes the failure in place of that `LoadNothing` and goes on behind it:
+
+- An *invalid result* is a `LoadNothing` directly behind a `Jump` that leads behind it, or to where a `Jump` directly behind it leads.
+- `IteratorCreateOrJump` that finds a failure and leads to an invalid result writes the failure to the register of that
+  `LoadNothing` and continues behind it. When it leads instead to the instruction that follows a `LoadTrue` behind it, the seed of a fold
+  over combined sources, and only loads, stages and container instructions stand before a `JumpIfNotTrue` of that register to an
+  invalid result, the same holds for that result.
+- `JumpIfNothing` of a failure does so for an invalid result it leads to, directly or through an `IteratorClose`, which it runs first.
+- `CheckType` of a failure does so when the checks behind it lead to the same invalid result as the iterator or the
+  operation of combined sources that follows them; `CheckType` with Nothing does so directly behind such an operation.
+- `CheckCustomType` of a failure in a chain of checks of one register, whose end writes Nothing to that register, skips that write.
+
+These rules change only which Nothing is written. A Program compiled before failures existed passes them on alike.
 
 ### Explicit data instruction validation
 

@@ -250,7 +250,7 @@ The expression starts on the line of its `return`; a line break, `;`, `}` or `el
 `return` may stand in loops, which it leaves, and in `random with`, whose random state it restores like the end of that
 body, for every nested one. The expression is evaluated before that, so it draws from the innermost stream.
 
-- A statement behind a `return` in the same block is `validate.unreachableStatement`, one error for each block.
+- A statement behind a `return` or a [`fail`](#fail) in the same block is `validate.unreachableStatement`, one error for each block.
 - Every `return` of a predicate must statically give `:Boolean` or `nothing`, as its `be expression` must
   (`validate.invalidPredicate`).
 - A handler has no result: `return` in it is `validate.returnOutsideFunction`. A [change request handler](#change-requests)
@@ -263,6 +263,40 @@ Where the static type of a call counts, for example as a random seed, a function
 expression`. With several results, a `return` alone and an end that can be reached count as `nothing`, and the function has a
 type only when all results have the same, or when each is `:Boolean` or `nothing`, which makes it `:Boolean`. The end cannot be
 reached behind a `return`, an `if` with an `else` whose branches cannot reach theirs, or a `random with` whose body cannot.
+
+### `fail`
+
+> **Since: Unreleased**
+
+`fail` ends a function or predicate like `return`, with a [failure](#failures): a `nothing` that carries a reason, a Tag, and
+optionally details, a Map or a Record.
+
+```ges
+function route(cell, goal, grid) {
+  let start be grid.cells[cell] default fail #unknownCell with [cell: cell]
+  if start.blocked { fail #startBlocked }
+  return start.paths[goal] default fail #noPath
+}
+```
+
+`fail tag` and `fail tag with details` are statements and expressions, anywhere in the body, also inside a selector, where they
+end the whole function, not one projection. Like `return`, `fail` restores the random state of every `random with` it
+leaves. As a statement, the tag and the details are whole expressions, so `fail #far when d > 9 otherwise #blocked` chooses the
+tag. In an expression both are single operands, so that a `default` or a choice around it keeps its meaning; a choice as its
+tag starts with `when` there or stands in parentheses.
+
+- A failure in place of the tag is passed on as it is, and `with` is ignored. Any other value that is no Tag, `nothing` among
+  them, gives the reason `#invalidFailure`, so the function fails in any case.
+- Details that are neither a Map nor a Record are left out; where the compiler knows such a value, it is
+  `validate.invalidTypeConstructor`.
+- Outside functions and predicates `fail` is `validate.failOutsideFunction`; the [constructor](#explicit-data-constructors)
+  `:Failure(#tag)` gives the same value without ending anything.
+- A `fail` adds nothing to the static type of its function, so a function with `return 1` and `fail #none` has the type
+  `:Number`. A function that only fails is statically `nothing`. A predicate may fail; its result is then unknown.
+
+`fail` is a word where a Tag, a name or a constant follows on its line, and inside a function or predicate also before `(` or
+`when`. Everywhere else it is an ordinary name; the contextual words `then`, `between`, `where`, `from`, `at` and `named`
+behind it leave it one. A function that calls or reads something named `fail` in such a place writes it in backticks.
 
 ### Call graphs
 
@@ -993,6 +1027,34 @@ Inside parentheses (including argument lists), list/map literals and pipeline
 selectors, `and` retains its ordinary expression meaning. Clauses may span lines,
 and the final body may be braced or a single statement.
 
+### `try`
+
+> **Since: Unreleased**
+
+`try` runs a block when an expression gives a [failure](#failures):
+
+```ges
+on Move(unit, goal) {
+  try let path be route(cell: unit.cell, goal: goal, grid: unit.grid) on failure as reason, details {
+    emit Rejected(unit: unit, reason: reason, details: details)
+  }
+  if path has value { emit Moved(unit: unit, path: path) }
+}
+```
+
+`try let name be expression on failure { … }` binds the value as `let` does; the name is visible in the block and behind the
+statement, and holds the failure if there is one. `try expression on failure { … }` binds nothing. The block runs only for a failure, not for a
+plain `nothing`, and afterwards the script goes on behind it; in a function the block may `return` or `fail`. `as` names the
+reason, a Tag, and optionally the details, `nothing` without any; both names are visible only in the block. `on failure` may
+start the next line, and the braces are required.
+
+`try` stops nothing: the expression is evaluated to its end, and only its result is tested. A `transaction` block, an `emit` and
+a `publish` as the expression are `validate.invalidTry`, because their results are never a failure; read the
+[`@Transaction`](#transactions) instead.
+
+`try` is a word only at the start of a statement, before `let` or an operand on its line that does not begin with `(`, `[` or a
+sign. Everywhere else it is an ordinary name.
+
 ### Expression statements
 
 Any expression may be used as a statement. It is evaluated for its observable
@@ -1173,6 +1235,7 @@ None of these is a script fault:
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
 | `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: 0.7.0* |
 | `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: 0.7.0* |
+| `#failedValue` | a verb would write a [failure](#failures-in-a-transaction), or a failure stands in its target or in `keyed by`; *Since: Unreleased* |
 | `#documentLimit` | the host's [commit writer](HostRuntime.md#commit-writer) could not print a store document, because the host could not load it again ([store document limits](HostRuntime.md#store-document-limits)); *Since: Unreleased* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
@@ -1186,13 +1249,44 @@ value the cast to the field's type turns into `nothing` rejects the block with `
 `status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
 (`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
 conflicts the owner [parked](#parked-conflicts), else 0), `issues` (a List of `ChangeIssue` Records, one per operation a
-rejected change request names, each with the `entry` handle, the [`path`](HostRuntime.md#change-paths) Text such as `strength` or `tags[2]`, empty for the
+rejected change request names and one after `#failedValue`, each with the `entry` handle, the [`path`](HostRuntime.md#change-paths) Text such as `strength` or `tags[2]`, empty for the
 whole entry, and the `detail` tag or `nothing`, else empty, [answer issues](HostRuntime.md#answer-issues)), `orphanType` (after `#missingRoot` the Text name of
-the type whose entry would have no root, else `nothing`) and
+the type whose entry would have no root, else `nothing`), `failure` (after `#failedValue` the [failure](#failures-in-a-transaction), else `nothing`; *Since: Unreleased*) and
 `compensated` (true once the owner undid a change request
 this host settled `#unreachable` but the owner applied late, [compensation](HostRuntime.md#compensation)), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
 of other parties to this host or of this host's blocks to an owner elsewhere
 ([Host runtime](HostRuntime.md#change-requests)).
+
+#### Failures in a transaction
+
+> **Since: Unreleased**
+
+A [failure](#failures) never enters a store silently. A verb that would write one rejects the whole block with `#failedValue`,
+also when the failure stands anywhere inside a written Record, List or Map, a free `:Map` of an external type among them:
+
+```ges
+let result be transaction { set unit.weapon to weaponOf(kind: kind) }
+if result.reason is #failedValue { emit NoWeapon(reason: failure of result.failure) }
+```
+
+The [`@Transaction`](#transactions) then has the failure as `failure`, with its details, and one issue: `entry` is the written entry,
+`path` the place of the failure such as `weapon` or `steps[2].name`, and `detail` its tag. The first failing verb in source
+order counts, and within a value the first place in canonical order: List elements by index, Map keys and Record fields by the
+[order of their texts](Semantics/Determinism.md). A failure is found before every other check of its verb.
+
+A failure in the target of a verb, its handle, root, index or key, or in the block's `keyed by` rejects the block in the same way.
+Its issue has the path as far as it is known, for an index that of its List, and no `entry` where the failure keeps the entry unknown.
+
+A block for another host's store is checked before anything is sent: it is rejected at once and is never `#pending`. The owner
+of a store checks each [change request](#change-requests) again; the requester then gets `failure` from the tag of the owner's
+issue, without details.
+
+A plain `nothing` behaves as in every verb. To write what `nothing` writes instead of a failure, drop the reason with
+[`default`](#presence-and-emptiness): `set unit.weapon to weaponOf(kind: kind) default nothing`. A cast on the way drops it too: a
+Record constructor that casts a failure to `:Text`, `:Boolean`, `:List` or `:Map` holds the value of that cast, and no failure.
+
+States hold no failures, whoever writes them: one in a loaded document, in the answer of a native source or a model, in a
+record default or a computed field is a plain `nothing` there.
 
 #### Transaction keys
 
@@ -1312,7 +1406,7 @@ From high to low precedence:
 
 1. Postfix: member access `x.y`, lookup/selector `x[...]`
 2. Power: `^`, `²`, `³`
-3. Unary: `-`, `not`, `!`, `~`, `¬`, `empty`, `parse`, `parse strict`, prefix intrinsics
+3. Unary: `-`, `not`, `!`, `~`, `¬`, `empty`, `parse`, `parse strict`, prefix intrinsics; `fail tag` in an expression has the place of its operand
 4. Multiplicative: `*`, `×`, `·`, `⋅`, `/`, `÷`, `div`, `mod`, `rem`
 5. Additive: `+`, `-`, `−`
 6. Relational: `<`, `>`, `<=`, `>=`, `≤`, `≥`
@@ -1371,7 +1465,7 @@ Conditions and logical operators use a three-state truth view:
 | text | true for ASCII-case-insensitive `true` or exact `1`; false otherwise |
 | tag | false, including `#true` and `#false` |
 | vector or point | false when every component is zero; true otherwise |
-| `nothing`, list, map, record, range, dice, series, message, or handler | indeterminate |
+| `nothing` with or without a [reason](#failures), list, map, record, range, dice, series, message, or handler | indeterminate |
 
 Logical operators return `nothing` for an indeterminate result. Their complete
 truth tables are:
@@ -1803,6 +1897,7 @@ let seriesValue be :Series(fibonacci, offset: 3)
 let signature be :Handler(Done(value, _, _))
 let message be :Message(Done(value: 10) with #ready)
 let snapshot be :Record("Hit", [amount: 100])
+let blocked be :Failure(#blocked, [cell: 7])
 ```
 
 `:Boolean(value)`, `:Text(value)`, `:Tag(value)`, `:List(value)`,
@@ -1815,6 +1910,9 @@ and `:Bytes[...]` a Bytes literal.
 from [Quantities](#quantities), such as `none`, `m`, `second`, `m/s` or
 `deg/s`; prefixed spellings and unknown names yield `nothing`, as does a
 conflicting existing unit. Percentage construction uses the numeric ratio.
+`:Failure(tag)` and `:Failure(tag, details)` give a [failure](#failures) with the rules of [`fail`](#fail), without ending
+anything; both arguments may be labeled `tag` and `details` (**Since: Unreleased**). `Failure` is a built-in type name, so a record cannot have it (`validate.duplicateType`);
+as the target of a cast, a check or a type declaration it is `validate.invalidTypeConstructor`.
 `:Range(from, to, step)` defaults its step to 1. `:Series(kind, offset)` accepts
 `fibonacci`/`factorial` (bare or quoted, also with the label `kind`), defaulting
 offset to zero; it must be a nonnegative unitless integer. A labeled `:Range` needs
@@ -1873,7 +1971,7 @@ This operation performs no CSV quoting, escaping or tabular interpretation.
 `is fractional` are numeric checks rather than type names. `is :Map` is true for
 plain maps and map-backed custom values. Quantity checks require the exact unit
 and accept numeric, vector, or point values. Other built-in checks require the
-corresponding runtime kind; a custom check requires the exact declared or
+corresponding runtime kind; `is failure` asks for a [failure](#asking-for-a-failure); a custom check requires the exact declared or
 external type name. An external value never passes as a Record type the Program
 knows, a script record, the record of an internal store or a known schema type,
 even under the same name ([Schemas](Schemas.md#schema-types-in-scripts));
@@ -2002,7 +2100,7 @@ representable binary64 value may still be presented.
 
 Equality operators are `=` and `<>`/`≠`. If either operand is `nothing`, or an invalid numeric result that is
 observed as `nothing`, the equality result is `nothing`; `nothing = nothing`
-therefore produces `nothing`, not `true`.
+therefore produces `nothing`, not `true`. The reason of a [failure](#failures) never counts in a comparison.
 
 For present operands, exact equality first tries the same numeric view used by
 numeric operators. Numeric values, percentages, booleans (`false` = `0`,
@@ -3299,6 +3397,79 @@ let displayName be unit.name default 'Unknown'
 `a default b default c` stops at the first operand that has a value; later
 operands are not evaluated (see [Expressions and Operators](#expressions-and-operators)).
 
+### Failures
+
+> **Since: Unreleased**
+
+A failure is a `nothing` that carries a reason: a Tag, and optionally details, a Map or a Record. [`fail`](#fail) ends a function
+with one, [`:Failure(tag, details)`](#explicit-data-constructors) builds one anywhere, and an extension may give one.
+
+```ges
+function weaponOf(kind) {
+  return #laser when kind is #scout, otherwise fail #unarmed with [kind: kind]
+}
+```
+
+Everything that treats `nothing` as absent treats a failure alike: it is `empty`, `is nothing`, `default` replaces it, `if let` and
+a condition do not take it, and its text is `nothing`. A script that never asks for the reason sees no difference.
+
+**Equality.** The reason and the details never count: in Lists, Maps, Records and messages, in membership, `:distinct`, grouping,
+set operators, sorting and Map values a failure equals `nothing` and every other failure
+([Determinism](Semantics/Determinism.md#failures)). `[missing, failed][:distinct]` keeps the first. To compare two failures,
+compare their tags: `failure of a = failure of b`.
+
+#### Asking for a failure
+
+| Expression | Result |
+| --- | --- |
+| `x is failure` | true for a failure, false for every other value, a plain `nothing` among them |
+| `x is not failure` | the opposite |
+| `failure of x` | the reason as a Tag, `nothing` for every other value |
+| `failure details of x` | the details, `nothing` without details and for every other value |
+
+`failure of` and `failure details of` take one operand like [`type of`](#type-values), so `failure of result.failure` reads the
+field first and `failure of x = #blocked` compares the tag. The word `failure` is special only before `of`, before
+`details of` and behind `is`; otherwise it is an ordinary name. A predicate cannot be named `failure`
+(`validate.invalidPredicate`). [`try`](#try) asks and names both in one statement.
+
+#### Passing failures on
+
+One rule holds for all operations: **an operation that gives `nothing` because an operand is `nothing` gives that operand.** With
+several such operands the first failure from the left counts, and plain `nothing` only when none is a failure. So a reason
+survives arithmetic, comparison and `=`, `not`, member and index reads, casts and typed parameters, intrinsics, constructors,
+calls of predicates, and the unknown result of `and`, `or`, `xor` and `->`:
+
+```ges
+let range be (weaponOf(kind: #civil) as :Number) * 2 + 1  // the failure #unarmed
+let known be range > 5                               // the failure #unarmed
+```
+
+An operation that gives `nothing` for another reason, such as a missing key, a failed cast of a present value, `0 / 0` or
+operands with different units, gives a plain `nothing`.
+
+The reason is lost where the result is a value and no `nothing`:
+
+| Place | Result |
+| --- | --- |
+| `failure and false`, `failure or true`, `failure -> true` | `false`, `true`, `true`: the answer does not depend on it |
+| conditions, choice conditions, filters, `:any`, `:all`, `:has` | it does not pass |
+| `default`, `if let` | the other branch; `x default nothing` drops the reason |
+| `as :Boolean`, `as :List`, `as :Map`, `as :Text` and output | `false`, `[]`, `[:]`, the text `nothing` |
+| a `:Dice` cast, `[:count]`, `for` | empty Dice, 0, no pass |
+| checks such as `is :Number` | `false` |
+
+**Selectors.** A selector whose source is a failure gives that failure, except `[:count]`. `:sum` and `:average` give the first failure in order
+among their values, also behind a value that is merely not numeric. `:sort` and `:order by` give the first
+failure when values cannot be ordered because of it. Selectors that return elements, such as `:first`, `:max` or
+`:filter`, return them as they are.
+
+**Containers.** A List, Map, Record or message keeps the failures inside it, with reason and details; it is no failure
+itself. `for`, reads and selectors give them out again. A Record field with a declared type casts first.
+
+**Stores, documents and JSON.** [Transactions](#failures-in-a-transaction) reject failures and states hold none.
+[Text semantics](Semantics/Text.md#explicit-data-forms) and [documents](Documents.md) read `:Failure(…)`, and
+[message JSON](MessageFormat.md) writes and reads failures. On the wire and in schema types a failure is a plain `nothing`.
+
 ## Collections and Selectors
 
 ### Lists
@@ -3427,7 +3598,7 @@ Dice), including singleton input. Number/Quantity and Percentage retain their
 existing numeric, unit and percentage arithmetic rules. Text, tags and other
 nonnumeric values are not converted.
 A nonnumeric value (including Nothing) or incompatible units makes the result
-Nothing, even for a singleton. Remaining projections still execute in order;
+Nothing, even for a singleton; a [failure](#passing-failures-on) among the values gives itself. Remaining projections still execute in order;
 an invalid intermediate result cannot recover. Empty valid input gives integer
 zero for `sum` and Nothing for `average`; invalid input gives Nothing for both.
 String concatenation and other overloaded additions remain available via `fold`.
@@ -3962,7 +4133,7 @@ value combination, failed cast, missing member/index, or invalid numeric domain
 evaluates to a defined value instead of aborting the handler. Depending on the
 operation that value is `nothing`, an explicitly documented boolean or empty
 collection, or an internal numeric `NaN`; internal `NaN` is normalized and
-observed by scripts as `nothing`.
+observed by scripts as `nothing`. A script gives its own reasons with [failures](#failures), which are such a `nothing` too.
 
 Most ordinary operators propagate a `nothing` operand to `nothing`, but this is
 not a universal rewrite rule. Presence and recovery constructs intentionally
@@ -3986,7 +4157,7 @@ Their stable language-neutral codes and locations are defined by
 - callable arity
 - direct and indirect cyclic calls (recursion is not part of the language)
 - predicate return type (`:Boolean` or `nothing`)
-- effects in functions, predicates and records, `return` outside of functions and predicates, and statements behind a `return`
+- effects in functions, predicates and records, `return` and `fail` outside of functions and predicates, and statements behind them
 - handler message-name shape
 - record field definitions
 - unknown or invalid type forms
@@ -4120,7 +4291,7 @@ handler_tag_filter ::= 'matching' tag_alternatives (',' tag_alternatives)*
 tag_alternatives ::= TAG_LITERAL ('|' NL* TAG_LITERAL)*
 statement_separator ::= NL | ';'
 
-statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | transaction_block | verb_statement | return_statement | expression_statement
+statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | transaction_block | verb_statement | return_statement | fail_statement | try_statement | expression_statement
 emit_statement ::= 'emit' (message_expression [tag_clause] | delayed_send)
 publish_statement ::= 'publish' (message_expression [tag_clause] | delayed_send)
 message_expression ::= MESSAGE_NAME [parenthesized_arguments] | expression
@@ -4145,6 +4316,8 @@ for_statement ::= 'for' for_clause ('and' for_clause)* statement_body
 for_clause ::= binding_names ('in' expression | range_source)
 seeded_random_statement ::= 'random' 'with' expression statement_body
 return_statement ::= 'return' [expression]
+fail_statement ::= 'fail' expression ['with' expression]
+try_statement ::= 'try' ('let' VARIABLE_NAME 'be' expression | expression) NL* 'on' 'failure' ['as' VARIABLE_NAME [',' VARIABLE_NAME]] '{' separators [statement (statement_separator statement)*] separators '}'
 expression_statement ::= expression
 statement_body ::= statement | '{' separators [statement (statement_separator statement)*] separators '}'
 
@@ -4167,7 +4340,7 @@ membership_expression ::= type_operation_expression (membership_operator type_op
 membership_operator ::= 'in' | '∈' | '∉' | 'has' 'value' | 'in' 'values' 'of' | 'starts' 'with' | 'ends' 'with'
 type_operation_expression ::= relational_expression type_operation*
 type_operation ::= 'as' type_reference |
-                   'is' [not_operator] ('nothing' | type_reference | HANDLE_TYPE | numeric_check | 'empty' | extension_reference | LOWER_NAME |
+                   'is' [not_operator] ('nothing' | 'failure' | type_reference | HANDLE_TYPE | numeric_check | 'empty' | extension_reference | LOWER_NAME |
                    signature_check |
                    'between' additive_expression 'and' additive_expression |
                    'at' ('least' | 'most') additive_expression | ('less' | 'more') 'than' additive_expression |
@@ -4179,8 +4352,10 @@ unary_expression ::= ('-' | '−' | not_operator | 'empty' | 'parse' ['strict'])
 not_operator ::= 'not' | '!' | '~' | '¬'
 power_expression ::= power_base_expression [('^' unary_expression) | '²' | '³']
 power_base_expression ::= parenthesized_intrinsic_expression | series_expression | extension_call_expression | intrinsic_call_expression |
-                          clamp_expression | variadic_expression | type_of_expression | postfix_expression
+                          clamp_expression | variadic_expression | type_of_expression | failure_of_expression | fail_expression | postfix_expression
 type_of_expression ::= 'type' 'of' unary_expression
+failure_of_expression ::= 'failure' ['details'] 'of' unary_expression
+fail_expression ::= 'fail' (condition_first_choice | unary_expression) ['with' unary_expression]
 signature_check ::= MESSAGE_NAME ['(' [signature_label (',' signature_label)*] ')']
 signature_label ::= LOWER_NAME | '_'
 
@@ -4316,7 +4491,8 @@ multiplication operator.
 `transaction` is a keyword. `handle` begins a declaration only at the top level,
 and the verb words `set`, `add`, `append`, `subtract`, `scale`, `raise`, `lower`
 and `remove` begin a `verb_statement` only at the start of a statement when an
-operand follows on the same line; elsewhere they remain ordinary names.
+operand follows on the same line; elsewhere they remain ordinary names. The same holds for `return`, [`fail`](#fail) and [`try`](#try)
+with the conditions given there.
 
 
 ## Inline assembly

@@ -145,7 +145,8 @@ final class GesLiteralEvaluation {
                 } else {
                     if node.type == "list", args.count == 1, let count = args[0].integerRangeValue?.count ?? args[0].floatRangeValue?.count, try !withinRangeItems(count, offset: node.offset) { return }
                     result = try GesDataConstruction.create(node.type, node.labels, args, context)
-                    if document && result.kind == .nothing && node.type != "nothing" {
+                    // Only `:Nothing(...)` and `:Failure(...)` construct a nothing on purpose.
+                    if document && result.kind == .nothing && node.type != "nothing" && !(node.type == "failure" && result.isFailure) {
                         invalidOffset = node.offset
                         return
                     }

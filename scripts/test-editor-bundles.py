@@ -305,6 +305,14 @@ class EditorTests(unittest.TestCase):
             tokens = [token for token, scope in tokenize(grammar, text) if scope == 'keyword.control.gameeventscript']
             self.assertEqual(count, tokens.count('return'), text)
 
+    def test_failure_words_are_keywords_only_in_their_forms(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScript.tmbundle/Syntaxes/GameEventScript.tmLanguage.json').read_text())
+        for text, words in {'function f(x) {\n  try let y be x on failure as reason, details {\n    fail reason with [a: details]\n  }\n  try x on failure { fail }\n'
+                            '  return x default fail #a\n}\n': ['try', 'on', 'failure', 'as', 'fail', 'try', 'on', 'failure', 'fail'],
+                            'on A(x) {\n  let try be failure of x\n  let fail be failure details of x\n  emit B(fail: x.fail, failure: x, c: fail is 2, try: try)\n}\n': []}.items():
+            tokens = [token.strip() for token, scope in tokenize(grammar, text) if scope == 'keyword.control.gameeventscript']
+            self.assertEqual(words, [token for token in tokens if token in ('try', 'on', 'failure', 'as', 'fail')], text)
+
     @unittest.skipUnless(shutil.which('bat') or shutil.which('batcat'), 'bat not installed; adapter checks still run')
     def test_bat_loads_all_grammars_and_highlights_embedded_source(self):
         bat = shutil.which('bat') or shutil.which('batcat')

@@ -38,6 +38,13 @@ internal partial class GesVirtualMachine
         }
 
         // The key is checked before the block begins, so a fault leaves no open block behind.
+        if (Register(instruction.XRegister).IsFailure)
+        {
+            Storage.Begin(overwrite);
+            Storage.RejectFailure(in Register(instruction.XRegister), null, string.Empty);
+            return;
+        }
+
         if (GesIdempotencyKeys.KeyOf(0, in Register(instruction.XRegister)) is not { } key)
         {
             RaiseError(GesDiagnosticCodes.RuntimeInvalidTransactionKey,
@@ -56,7 +63,7 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionStore(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected) return;
+        if (storage.Rejected || RejectsFailure(storage, instruction, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)) return;
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
             RecordStore(storage, routed, instruction);
@@ -118,7 +125,7 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionArithmetic(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected) return;
+        if (storage.Rejected || RejectsFailure(storage, instruction, false)) return;
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
             RecordArithmetic(storage, routed, instruction);
@@ -215,6 +222,7 @@ internal partial class GesVirtualMachine
 
         var verb = (GesChangeVerb)instruction.DU;
         var operand = verb == GesChangeVerb.RemoveFirst ? default : Register(instruction.AU);
+        if (RejectsFailureAtPath(storage, instruction, in operand)) return;
         if ((instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)
         {
             // A nothing written as such stays nothing; a cast that turned a value into nothing is a type mismatch.
@@ -265,7 +273,7 @@ internal partial class GesVirtualMachine
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is not null || StoreOf(storage, instruction.StringIndex) is not { } store) return;
         var registers = Program.UInt16IndexLists.Resolve(instruction.BU);
         var records = new GesValue[registers.Length];
-        for (var index = 0; index < records.Length; index++) records[index] = Register(registers[index]);
+        for (var index = 0; index < records.Length; index++) records[index] = Register(registers[index]).WithoutFailures();
         store.SetPlace(FetchStringByPointer(instruction.CU), new GesStoredPlace(store.FieldIndex(ActiveProgram!.ChangePath(instruction.CU).Name!), records, instruction.AU > 0 ? instruction.AU : long.MaxValue));
     }
 
@@ -295,6 +303,8 @@ internal partial class GesVirtualMachine
             storage.Reject((GesTransactionReason)instruction.CU);
             return;
         }
+
+        if (kind is not (GesTransactionVerbKind.SetDefaults or GesTransactionVerbKind.RemoveStore) && RejectsFailureInVerb(storage, kind, instruction)) return;
 
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
@@ -409,6 +419,7 @@ internal partial class GesVirtualMachine
         if (storage.Rejected || _transactionRow < 0 || storage.Store(FetchStringByPointer(instruction.StringIndex)) is not { } store) return;
         var fields = storage.Fields(_transactionRow);
         var scratch = storage.Scratch(fields.Length);
+        if (storage.RejectFailure(in Register(instruction.YRegister), storage.KeyOf(_transactionRow), string.Empty)) return;
         if (!store.ReadRecord(in Register(instruction.YRegister), scratch))
         {
             storage.Reject(GesTransactionReason.FieldRule);
@@ -458,7 +469,8 @@ internal partial class GesVirtualMachine
             (instruction.InstructionFlags & GesInstructionFlag.Element) != 0, in Register(instruction.AU));
         if (handle is null)
         {
-            SetNothing(instruction.DestinationRegister);
+            if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0) SetNothing(instruction.DestinationRegister, in Register(instruction.YRegister), in Register(instruction.AU));
+            else SetNothing(instruction.DestinationRegister, in Register(instruction.YRegister));
             return;
         }
 

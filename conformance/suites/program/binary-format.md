@@ -1988,26 +1988,26 @@ binary:
 
 ---
 
-## Test: invalid-reserved-opcode-f4
+## Test: invalid-reserved-opcode-f5
 
-This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f4.
+This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f5.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: invalid-reserved-opcode-f4
+id: invalid-reserved-opcode-f5
 compile:
   debugInfo: []
 binaryFixture:
-  id: gesb-v1-invalid-reserved-opcode-f4
-  resourceId: gesb-v1.invalid-reserved-opcode-f4
-  relativePath: GesbV1/invalid-reserved-opcode-f4.gesb
-  sha256: D8C99C47F687A3D9A9EEB17F179CD540EF37C3D48A4AC97A2FAAFFE03F4E269D
+  id: gesb-v1-invalid-reserved-opcode-f5
+  resourceId: gesb-v1.invalid-reserved-opcode-f5
+  relativePath: GesbV1/invalid-reserved-opcode-f5.gesb
+  sha256: 4714486C6D07E3CF1CC5FBA605BAF68ADA0369DF4636D80A154FC7E83DEFF005
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f4."
+  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f5."
 ```
 
 ### Source code under test
@@ -6149,4 +6149,349 @@ binary:
   outcome: validationError
   errorCode: InvalidProgram
   sectionType: 4
+```
+
+---
+
+## Test: Canonical failure instructions read and rewrite
+
+> **Since: Unreleased**
+
+`Failure` makes a failure with and without details, tests a value and reads its tag and its details; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure
+  resourceId: gesb-v1.failure
+  relativePath: GesbV1/failure.gesb
+  sha256: A6202EF110468F62D750EB8B05F3423BD6942494648B59D624A2E29932AA14C2
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: A6202EF110468F62D750EB8B05F3423BD6942494648B59D624A2E29932AA14C2
+  moduleName: failing
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: An unknown failure mode is invalid
+
+> **Since: Unreleased**
+
+`AU` is 0 to 4.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-unknown-mode
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure-unknown-mode
+  resourceId: gesb-v1.failure-unknown-mode
+  relativePath: GesbV1/failure-unknown-mode.gesb
+  sha256: DD8DF003B70A37FD6EED7E29AF0B940CD299FBDC5911006A0B42D4BBEC7F1063
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace AU of the first Failure with 5 at file byte offset 328; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A test takes no details register
+
+> **Since: Unreleased**
+
+Only the mode that makes a failure with details uses `Y`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-test-with-details
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure-test-with-details
+  resourceId: gesb-v1.failure-test-with-details
+  relativePath: GesbV1/failure-test-with-details.gesb
+  sha256: 97D9F6D7F1F17D423720994EE881FE769D78020AC5DBE5EA67E8E6192C19E9A0
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace Y of the first Failure with 1 at file byte offset 326; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The value register of a failure lies in the frame
+
+> **Since: Unreleased**
+
+`X` names a register of the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-value-register
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure-value-register
+  resourceId: gesb-v1.failure-value-register
+  relativePath: GesbV1/failure-value-register.gesb
+  sha256: 6C315320AEEC66E95D8074E8F508529900B96806823C6568CD7AA1D4129C6E93
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace X of the first Failure with 64 at file byte offset 324; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The details register of a failure lies in the frame
+
+> **Since: Unreleased**
+
+`Y` of the mode with details names a register of the function.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-details-register
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure-details-register
+  resourceId: gesb-v1.failure-details-register
+  relativePath: GesbV1/failure-details-register.gesb
+  sha256: 725E1838104BFE35CA72135AFA8DC2D285A2A652882EA3706EA165CA9DBF8820
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace Y of the last Failure with 64 at file byte offset 566; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The reserved operands of a failure are zero
+
+> **Since: Unreleased**
+
+`BU`, `CU` and `DU` are zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-reserved-operand
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure-reserved-operand
+  resourceId: gesb-v1.failure-reserved-operand
+  relativePath: GesbV1/failure-reserved-operand.gesb
+  sha256: 2AF53321DD199A539CC714094692DB9DC1218E81D628D5563E6D55AAD9CC5833
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace BU of the second Failure with 1 at file byte offset 346; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A failure instruction takes no modifiers
+
+> **Since: Unreleased**
+
+The modifier byte is zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-modifiers
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-failure-modifiers
+  resourceId: gesb-v1.failure-modifiers
+  relativePath: GesbV1/failure-modifiers.gesb
+  sha256: 148378C504C12744CD66714D9C7EB2A39BF2CA47603D1C6955862B66C612044A
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the Modifiers of the second Failure with 1 at file byte offset 336; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module failing
+function a(x) {
+  if x = 1 { fail #one }
+  fail #two with [x: x]
+}
+on Go(x) {
+  let f be a(x: x)
+  emit Done(test: f is failure, tag: failure of f, details: failure details of f)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
 ```

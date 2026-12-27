@@ -100,6 +100,11 @@ When the block ends, each changed entry passes through its record's constructor,
 `#typeMismatch`, `#fieldRule` or `#storageLimit`, and `t.@id` is the transaction's number. The log keeps the latest
 transactions, 64 by default. The table of reasons is in [transactions](../../specs/Language.md#transactions).
 
+> **Since: Unreleased** — failures
+
+A [failure](Language.md) never replaces a stored value: a block that would write one is rejected with `#failedValue`, and
+`failure of t.failure` holds its reason. Write `default nothing` behind the value where `nothing` is fine there.
+
 The host may set a *storage limit* in logical bytes. A commit that would grow the stores beyond it is rejected with
 `#storageLimit`; a commit that frees bytes always passes. The *store document limits* are something else: they bound the
 documents a host [loads and prints](#load-print-and-inspect-stores).

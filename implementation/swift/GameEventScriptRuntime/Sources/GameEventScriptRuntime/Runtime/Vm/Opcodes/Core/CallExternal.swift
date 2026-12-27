@@ -33,6 +33,6 @@ extension GesVirtualMachine {
             raiseError(.init(phase: .runtime, code: GesWireError.unresolvedRef, message: "Extension '\(name)' returned a handle with an unresolved ref.", symbol: name))
             return
         }
-        setValue(destination, i.normalizeResultAsPredicate && call.result.kind != .boolean ? .nothing : call.result)
+        setValue(destination, i.normalizeResultAsPredicate && call.result.kind != .boolean && !call.result.isNothing ? .nothing : call.result)
     }
 }

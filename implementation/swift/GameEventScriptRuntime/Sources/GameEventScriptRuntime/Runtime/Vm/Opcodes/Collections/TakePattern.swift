@@ -8,15 +8,15 @@ extension GesVirtualMachine {
         let face = frameStart + operandB
         let pattern = GesBytecodePatternKind(rawValue: operandA)!
         let count = countOperand
-        if registers[x].kind == .series { return setNothing(destination) }
+        if registers[x].kind == .series { return registers.setNothing(frameStart + destination, x, face) }
         let values: [GesValue]
         if let iterator = registers[x].iteratorValue {
-            if !iterator.isPatternSequence { return setNothing(destination) }
+            if !iterator.isPatternSequence { return registers.setNothing(frameStart + destination, x, face) }
             values = GesCollectionOperators.read(iterator)
         } else if let array = GesCollectionOperators.materialize(registers[x], ranges: false) {
             values = array
         } else {
-            return setNothing(destination)
+            return registers.setNothing(frameStart + destination, x, face)
         }
         var result: [GesValue]?
         switch pattern {
@@ -53,7 +53,7 @@ extension GesVirtualMachine {
             if numbers.count < 2 { break }
             if numbers.indices.dropFirst().allSatisfy({ numbers[$0 - 1] != .max && numbers[$0 - 1] + 1 == numbers[$0] }) { result = selected }
         }
-        guard let result else { return setNothing(destination) }
+        guard let result else { return registers.setNothing(frameStart + destination, x, face) }
         return registers[x].kind == .dice ? setDice(destination, result.map { Int32($0.asInteger) }) : setList(destination, result)
     }
 }

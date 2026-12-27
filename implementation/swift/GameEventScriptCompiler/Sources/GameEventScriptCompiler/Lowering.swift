@@ -58,7 +58,26 @@ extension GesCompiler {
 
     // The result is computed inside the `random with` bodies around the statement, which end before the frame does.
     func returnStatement(_ value: GesExpression?, _ r: GesRoutine, _ scope: GesScope) throws {
-        let result = try value.map { try expression($0, r, scope) }
+        endRoutine(try value.map { try expression($0, r, scope) }, r)
+    }
+
+    // The function ends here, so whatever reads the expression's register is never reached.
+    func failExpression(_ e: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard case .fail(let tag, let details) = e.kind else { preconditionFailure() }
+        let tagRegister = try expression(tag, r, scope)
+        let detailsRegister = try details.map { try expression($0, r, scope) }
+        let failure = r.temporary()
+        createFailure(failure, tagRegister, detailsRegister, r)
+        endRoutine(failure, r)
+    }
+
+    // A failure from a tag and optional details, which hands on a failure in place of the tag.
+    func createFailure(_ d: Int, _ tag: Int, _ details: Int?, _ r: GesRoutine) {
+        r.emit(.failure, d, tag, details ?? 0, payload: UInt64((details == nil ? GesFailureMode.create : .createWithDetails).rawValue))
+    }
+
+    // Ends the routine from inside its open `random with` scopes.
+    func endRoutine(_ result: Int?, _ r: GesRoutine) {
         for _ in 0..<randomScopes { r.emit(.randomPop) }
         if let result { r.emit(.returnValue, 0, result) } else { r.emit(.returnVoid) }
     }
@@ -214,9 +233,10 @@ extension GesCompiler {
     // A local binding in its own register, as C# declares it for `let`.
     // A deferred store read waits for its single use (CompilerLazyBindings.swift).
     func letBinding(_ name: String, _ value: GesExpression, _ r: GesRoutine, _ scope: GesScope, deferRead: Bool = false) throws -> Int {
-        let d = r.local()
+        let isHidden = name.hasPrefix(GesSyntaxBinder.hiddenPrefix)
+        let d = isHidden ? r.temporary() : r.local()
         // Declared before its value is evaluated, so the symbol precedes bindings declared inside the value.
-        r.symbols.append((name, d, false))
+        if !isHidden { r.symbols.append((name, d, false)) }
         scope.values[name] = d
         if deferRead { r.deferredStoreReads[d] = value } else { _ = try expression(value, r, scope, destination: d) }
         if knownNonList(value, r, scope) { r.nonListBindings.insert(d) }
@@ -273,6 +293,7 @@ extension GesCompiler {
         case .watch: try watchExpression(e, d, r, scope)
         case .cancel: try cancelExpression(e, d, r, scope)
         case .subscribe: try subscribeExpression(e, d, r, scope)
+        case .fail: try failExpression(e, r, scope)
         case .message: try messageExpression(e, d, r, scope)
         case .constructor: try constructorExpression(e, d, r, scope)
         case .list, .map: try collectionLiteral(e, d, r, scope)
@@ -345,7 +366,7 @@ extension GesCompiler {
             r.emit(.loadTrue, d)
             r.emit(.equal, d, a, d)
         } else {
-            r.emit(op.opcode, d, a, flags: op == .parseStrict ? 64 : 0)
+            r.emit(op.opcode, d, a, payload: op.failureMode.map { UInt64($0.rawValue) } ?? 0, flags: op == .parseStrict ? 64 : 0)
         }
     }
 
@@ -648,7 +669,9 @@ extension GesCompiler {
     func seededExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard case .seeded(let seed, let value) = e.kind else { preconditionFailure() }
         try randomPush(seed, r, scope)
+        randomScopes += 1
         _ = try expression(value, r, scope, destination: d)
+        randomScopes -= 1
         r.emit(.randomPop)
     }
 
@@ -697,12 +720,20 @@ extension GesCompiler {
 
     func constructor(_ type: String, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         if Self.splitTypes.contains(type) { return try splitText(arguments, d, r, scope) }
+        if type == "failure" { return try failureConstructor(arguments, d, r, scope) }
         if type == "record" || type == "series" || type == "handlerSet" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
         if type == "vector" || type == "point" { return try spatial(type, arguments, d, r, scope) }
         if let record = records[type] { return try recordConstructor(type, record, arguments, d, r, scope) }
         if type.first?.isUppercase == true, let external = try catalog?.resolve(type) { return try externalConstructor(type, external, arguments, d, r, scope) }
         guard arguments.count == 1 else { throw compileError("compile.invalidArity", r.location, symbol: type, phase: .compile) }
         try cast(d, expression(arguments[0].value, r, scope), type, r)
+    }
+
+    // The arguments evaluate in source order; the validator has checked their positions.
+    func failureConstructor(_ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        let inputs = try arguments.map { try expression($0.value, r, scope) }
+        let detailsFirst = arguments[0].label == "details"
+        createFailure(d, inputs[detailsFirst ? 1 : 0], inputs.count == 1 ? nil : inputs[detailsFirst ? 0 : 1], r)
     }
 
     func splitText(_ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -807,7 +838,18 @@ extension GesUnaryOperator {
         case .acos: .acos
         case .atan: .atan
         case .typeOf: .typeOf
+        case .isFailure, .failureOf, .failureDetailsOf: .failure
         case .predicate: .equal
+        }
+    }
+
+    // What a `failure` instruction of the operator reads.
+    var failureMode: GesFailureMode? {
+        switch self {
+        case .isFailure: .test
+        case .failureOf: .tag
+        case .failureDetailsOf: .details
+        default: nil
         }
     }
 }

@@ -333,7 +333,7 @@ extension GesSyntaxParser {
             try typeName(allowHandle: true)
             return try ranged(input)
         }
-        if currentKind == .numeric || currentKind == .nothing || current.isIdentifier("integer") || current.isIdentifier("fractional") {
+        if currentKind == .numeric || currentKind == .nothing || current.isIdentifier("integer") || current.isIdentifier("fractional") || current.isIdentifier("failure") {
             if currentKind == .identifier { advanceKeyword() } else { advance() }
             return try ranged(input)
         }
@@ -428,11 +428,14 @@ extension GesSyntaxParser {
     func isPrefixForm() -> Bool {
         let kind = currentKind
         return Self.prefixOperators.contains(kind) || Self.unaryIntrinsics.contains(kind) || Self.listIntrinsics.contains(kind) || kind == .clamp || (kind == .min || kind == .max) && peekKind() == .of
-            || isExtensionCallStart() || isTypeOfStart()
+            || isExtensionCallStart() || isTypeOfStart() || isFailureOfStart() || isFailStart()
     }
 
     // `type of x`: `type` is a keyword only before `of`.
     func isTypeOfStart() -> Bool { current.isIdentifier("type") && peekKind() == .of }
+
+    // `failure of x` and `failure details of x`: the words are keywords only before `of`.
+    func isFailureOfStart() -> Bool { current.isIdentifier("failure") && (peekKind() == .of || peek().isIdentifier("details") && peekKind(2) == .of) }
 
     func prefixForm() throws -> Expression {
         let kind = currentKind
@@ -442,7 +445,40 @@ extension GesSyntaxParser {
         if kind == .clamp { return try clampIntrinsic() }
         if kind == .min || kind == .max, peekKind() == .of { return try variadicIntrinsic() }
         if isTypeOfStart() { return try typeOfExpression() }
+        if isFailureOfStart() { return try failureOfExpression() }
+        if isFailStart() { return try failExpression() }
         return try extensionCall()
+    }
+
+    func failureOfExpression() throws -> Expression {
+        startNode(.unaryExpression)
+        let start = index
+        advanceKeyword()
+        newlines()
+        if matchWord("details") { newlines() }
+        advance()
+        _ = try expression(15)
+        return finishNode(try node(start))
+    }
+
+    // In an expression, the tag and the details of `fail` are single operands, so that a choice, a `default` or an operator
+    // around it keeps its meaning; only a choice that starts with `when` belongs to `fail`.
+    func failExpression() throws -> Expression {
+        startNode(.failExpression)
+        let start = index
+        advanceKeyword()
+        if currentKind == .when { try nestedChoice() } else { _ = try expression(15) }
+        if match(.with) { _ = try expression(15) }
+        return finishNode(try node(start))
+    }
+
+    func nestedChoice() throws {
+        if expressionDepth >= 32 { throw expressionNestingLimit() }
+        expressionDepth += 1
+        defer { expressionDepth -= 1 }
+        let first = index
+        let choice = try conditionFirstExpression()
+        completedDepths.append((first, choice.depth))
     }
 
     func typeOfExpression() throws -> Expression {

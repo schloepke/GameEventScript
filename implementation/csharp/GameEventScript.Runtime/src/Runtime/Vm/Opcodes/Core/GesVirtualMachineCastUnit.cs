@@ -11,6 +11,6 @@ internal partial class GesVirtualMachine
     private void ExecuteCastUnit(ushort destinationRegister, in GesValue xValue, GesQuantityUnit unit)
     {
         var dst = CastUnitValue(in xValue, unit, this);
-        SetValue(destinationRegister, in dst);
+        SetResult(destinationRegister, in dst, in xValue);
     }
 }

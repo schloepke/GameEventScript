@@ -10,7 +10,7 @@ extension GesVirtualMachine {
             if kind == .tag { return registers[target].setBoolean(registers[x].equalsTag(registers[y])) }
             if kind == .text { return registers[target].setBoolean(registers[x].equalsText(registers[y])) }
         }
-        if kind == .nothing || registers[y].isNothing { return registers[target].setNothing() }
+        if kind == .nothing || registers[y].isNothing { return registers.setNothing(target, x, y) }
         return registers[target].setBoolean(GesComparison.equal(registers[x].registerValue, registers[y].registerValue) == true)
     }
 }

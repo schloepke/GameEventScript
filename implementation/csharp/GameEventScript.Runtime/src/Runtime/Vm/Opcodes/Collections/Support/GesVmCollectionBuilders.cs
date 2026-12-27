@@ -379,6 +379,12 @@ internal sealed class GesVmOrderBuilder
         _count++;
     }
 
+    // The first failure of the keys, which keeps the values from being ordered.
+    internal GesValue FirstFailure()
+    {
+        return GesVirtualMachine.FirstFailure(_keys, _count);
+    }
+
     internal GesValue[]? ToList(bool descending)
     {
         if (_count == 0)

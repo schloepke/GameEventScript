@@ -122,6 +122,8 @@
     var fragment = false
     // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
     var inChangeRequest = false
+    // Whether the parser is inside the body of a function or a predicate, where `fail` also stands before a parenthesis or a choice.
+    var inFunction = false
     var diagnostics: [GesSyntaxDiagnostic] = []
     var tree = GesSyntaxTreeBuilder()
     var roles: [GesSyntaxRole] = []
@@ -357,7 +359,7 @@
 
     static let builtinTypeNames: Set<String> = [
         "Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record", "Instant", "DateTime", "Date", "Time", "YearWeek",
-        "YearMonth", "Duration",
+        "YearMonth", "Duration", "Failure",
     ]
 
     // What starts a quantity unit: uppercase unit symbols such as N or Hz read as message-name tokens, and `deg` is the only
@@ -758,6 +760,12 @@
         _ = try identifier()
         role(.callable)
         try parameters()
+        inFunction = true
+        defer { inFunction = false }
+        try callableBody()
+    }
+
+    func callableBody() throws {
         if peekKind(0) == .leftBrace {
             newlines()
             startNode(.block)
@@ -828,6 +836,80 @@
         case .newLine, .semicolon, .rightBrace, .endOfFile, .else: break
         default: _ = try expression()
         }
+    }
+
+    // `fail` is a word before a tag and otherwise a name outside functions and predicates; inside them, a name, a constant, a
+    // parenthesis or a choice on its line makes it a word too (specs/Language.md#fail).
+    func isFailStart() -> Bool { isFail(at: index) }
+
+    func isFail(at position: Int) -> Bool {
+        guard tokens[position].isIdentifier("fail") else { return false }
+        let next = tokens[min(position + 1, tokens.count - 1)]
+        switch next.kind {
+        case .tag, .constantReference: return true
+        case .identifier: return next.isQuotedName || !["then", "between", "where", "from", "at", "named"].contains(next.text)
+        case .leftParen, .when: return inFunction
+        default: return false
+        }
+    }
+
+    // As a statement, the tag and the details are whole expressions, so `fail #a when x otherwise #b` chooses the tag.
+    func failStatement() throws {
+        advanceKeyword()
+        _ = try expression()
+        guard match(.with) else { return }
+        newlines()
+        _ = try expression()
+    }
+
+    // `try` is a word at the start of a statement before `let` or an operand on its line, and a name everywhere else.
+    func isTryStatementStart() -> Bool { isTry(at: index) }
+
+    func isTry(at position: Int) -> Bool {
+        guard tokens[position].isIdentifier("try") else { return false }
+        let next = tokens[min(position + 1, tokens.count - 1)]
+        switch next.kind {
+        case .let, .transaction, .emit, .publish, .identifier, .float, .percentage, .unitNumber: return true
+        case .leftParen, .leftBracket, .operatorMinus, .has: return false
+        default: return Self.extensionOperandKinds.contains(next.kind)
+        }
+    }
+
+    // `try let x be E on failure [as reason[, details]] { … }` and `try E on failure … { … }` (specs/Language.md#try). A transaction
+    // or a send is read here too, so that the validator can name what is wrong with it.
+    func tryStatement() throws {
+        advanceKeyword()
+        switch currentKind {
+        case .let: try triedStatement(.letStatement)
+        case .transaction: try triedStatement(.transactionBlock)
+        case .emit: try triedStatement(.emitStatement)
+        case .publish: try triedStatement(.publishStatement)
+        default: _ = try expression()
+        }
+        newlines()
+        try expect(.on)
+        newlines()
+        try expectWord("failure")
+        newlines()
+        if match(.as) {
+            newlines()
+            _ = try identifier()
+            role(.failureBinding)
+            if match(.comma) {
+                newlines()
+                _ = try identifier()
+                role(.failureBinding)
+            }
+            newlines()
+        }
+        guard currentKind == .leftBrace else { throw failure("Expected '{' but found \(currentKind).") }
+        try body()
+    }
+
+    func triedStatement(_ kind: GesSyntaxNodeKind) throws {
+        startNode(kind)
+        try statementCore()
+        finishNode()
     }
 
     func isRefusalStatementStart() -> Bool { isRefusal(at: index) }
@@ -950,6 +1032,10 @@
             startNode(.refusalStatement)
         } else if isReturnStatementStart() {
             startNode(.returnStatement)
+        } else if isFailStart() {
+            startNode(.failStatement)
+        } else if isTryStatementStart() {
+            startNode(.tryStatement)
         } else if currentKind == .keywordRandom && peekKind() == .with {
             startNode(.seededRandomStatement)
         } else if isVerbStatementStart() {
@@ -979,6 +1065,10 @@
             try refusalStatement()
         } else if isReturnStatementStart() {
             try returnStatement()
+        } else if isFailStart() {
+            try failStatement()
+        } else if isTryStatementStart() {
+            try tryStatement()
         } else if currentKind == .emit || currentKind == .publish {
             if peek().isIdentifier("after") || peek().isIdentifier("every") || peek().kind == .on {
                 advance()
@@ -1063,7 +1153,7 @@
         case .transaction: return peekKind(1) != .colon
         case .keywordRandom: return peekKind(1) == .with
         default:
-            if isVerb(at: position) || isDecision(at: position) || isRefusal(at: position) { return true }
+            if isVerb(at: position) || isDecision(at: position) || isRefusal(at: position) || isFail(at: position) || isTry(at: position) { return true }
             if first.isIdentifier("return") && peekKind(1) != .colon { return true }
             if first.isIdentifier("asm") && peekKind(1) == .leftBrace || first.isIdentifier("handle") && peekKind(1) == .handleTypeName { return true }
             return isRecordFieldAhead(first)

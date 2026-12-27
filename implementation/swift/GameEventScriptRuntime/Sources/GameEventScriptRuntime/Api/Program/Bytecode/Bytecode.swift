@@ -573,6 +573,23 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// each index, BU the list of the registers that hold the indexes and DU the verb. Two more values of DU teach an internal
     /// store the default records of the path.
     case transactionPath = 0xF3
+    /// Makes a failure of the tag in `X`, with the details in `Y` (AU 1) or without (AU 0), or writes whether `X` is a
+    /// failure (AU 2), its tag (AU 3) or its details (AU 4), Nothing for a value that is no failure.
+    case failure = 0xF4
+}
+
+/// What a `failure` instruction does, stored in its AU word.
+@_spi(Compiler) public enum GesFailureMode: UInt16 {
+    /// Makes a failure of a tag.
+    case create = 0
+    /// Makes a failure of a tag and details.
+    case createWithDetails = 1
+    /// Writes whether the value is a failure.
+    case test = 2
+    /// Writes the tag of a failure.
+    case tag = 3
+    /// Writes the details of a failure.
+    case details = 4
 }
 
 /// The condition of an `emitOn` or `publishOn` instruction, in bits 0 to 3 of its DU word.
@@ -732,9 +749,12 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     /// The host's `GesCommitWriter` let the error of a print pass that is over the host's store document limits or nests too deep,
     /// so the host could not have loaded the document again (specs/HostRuntime.md#store-document-limits).
     case documentLimit = 22
+    /// A verb of the block, or an operation of the change request, would write a failure (specs/Language.md#failures-in-a-transaction).
+    /// The transaction has one issue with the place and the failure's tag, and its field `failure` holds the failure.
+    case failedValue = 23
 
     /// Whether an owner answers a change request with the reason; the others answer only a compensation.
-    @_spi(Network) public var answersChange: Bool { rawValue <= GesTransactionReason.missingRoot.rawValue || self == .leased || self == .documentLimit }
+    @_spi(Network) public var answersChange: Bool { rawValue <= GesTransactionReason.missingRoot.rawValue || self == .leased || self == .documentLimit || self == .failedValue }
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

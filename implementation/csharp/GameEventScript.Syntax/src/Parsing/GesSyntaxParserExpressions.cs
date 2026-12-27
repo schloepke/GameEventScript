@@ -386,7 +386,7 @@ internal sealed partial class GesSyntaxParser
             return Merged(subject.Depth, subject, Leaf(PreviousIndex));
         }
 
-        if (Match(Numeric) || MatchWord("integer") || MatchWord("fractional") || Match(Nothing)) return Merged(subject.Depth, subject);
+        if (Match(Numeric) || MatchWord("integer") || MatchWord("fractional") || MatchWord("failure") || Match(Nothing)) return Merged(subject.Depth, subject);
         if (Is(TypeName) || Is(HandleTypeName))
         {
             ParseTypeName(allowHandle: true);
@@ -611,6 +611,22 @@ internal sealed partial class GesSyntaxParser
             return FinishNode(Node(operand.Depth, startToken));
         }
 
+        if (Current.IsWord("failure") && (IsNextSignificantToken(Of) || IsNextSignificantWord("details") && _reader.PeekSignificant(2).Kind == Of))
+        {
+            // `failure of x` and `failure details of x`: the words are keywords only before `of`.
+            _tree.StartNode(GesSyntaxNodeKind.UnaryExpression);
+            var startToken = CurrentIndex;
+            AdvanceKeyword();
+            SkipNewLines();
+            if (MatchWord("details")) SkipNewLines();
+            Advance();
+            SkipNewLines();
+            var operand = ParseUnaryExpression();
+            return FinishNode(Node(operand.Depth, startToken));
+        }
+
+        if (IsFailStart()) return ParseFailExpression();
+
         if ((Is(Min) || Is(Max)) && IsNextSignificantToken(Of))
         {
             _tree.StartNode(GesSyntaxNodeKind.VariadicExpression);
@@ -620,6 +636,31 @@ internal sealed partial class GesSyntaxParser
 
         var start = _tree.Mark();
         return ParsePostfixSuffixes(ParsePrimaryExpression(), start);
+    }
+
+    // In an expression, the tag and the details of `fail` are single operands, so that a choice, a `default` or an operator
+    // around it keeps its meaning; only a choice that starts with `when` belongs to `fail`.
+    private Expression ParseFailExpression()
+    {
+        _tree.StartNode(GesSyntaxNodeKind.FailExpression);
+        var startToken = CurrentIndex;
+        AdvanceKeyword();
+        var depth = (Is(When) ? ParseNestedChoice() : ParseUnaryExpression()).Depth;
+        if (Match(With))
+        {
+            SkipNewLines();
+            depth = Deepest(depth, ParseUnaryExpression().Depth);
+        }
+
+        return FinishNode(Node(depth, startToken));
+    }
+
+    private Expression ParseNestedChoice()
+    {
+        if (_expressionNesting >= MaximumExpressionDepth) ThrowNestingLimitAtCurrent();
+        _expressionNesting++;
+        try { return ParseGuardedChoiceExpression(); }
+        finally { _expressionNesting--; }
     }
 
     private bool ParseKeywordUnaryOperator()

@@ -14,7 +14,7 @@ internal partial class GesVirtualMachine
     {
         if (handler.Kind is not Handler || handler.ObjectValue is not GesMessageSignature signature)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in handler);
             return;
         }
 
@@ -27,7 +27,7 @@ internal partial class GesVirtualMachine
             }
             else
             {
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in handler);
             }
 
             return;
@@ -45,7 +45,7 @@ internal partial class GesVirtualMachine
         }
         else
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in handler);
         }
     }
 }

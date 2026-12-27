@@ -6,8 +6,9 @@ extension GesVirtualMachine {
         let destination = destinationRegister
         let x = frameStart + sourceRegister
         let y = frameStart + otherRegister
-        if registers[x].unit != registers[y].unit { return setNothing(destination) }
+        if registers[x].unit != registers[y].unit { return registers.setNothing(frameStart + destination, x, y) }
 
-        return registers[x].asNumber.isFinite && registers[y].asNumber.isFinite ? setFloat(destination, context.random.nextFloat(registers[x].asNumber, registers[y].asNumber), unit: registers[x].unit) : setNothing(destination)
+        return registers[x].asNumber.isFinite && registers[y].asNumber.isFinite
+            ? setFloat(destination, context.random.nextFloat(registers[x].asNumber, registers[y].asNumber), unit: registers[x].unit) : registers.setNothing(frameStart + destination, x, y)
     }
 }

@@ -156,7 +156,11 @@ final class MacroDiagnosticsTests: XCTestCase {
                         guard call.arguments.count == 2, case .success(let a0) = Result(catching: { try GesBridgeValueConversion.decode(call.arguments[0], as: (Int).self, unit: .none)
                                     }), case .success(let a1) = Result(catching: { try GesBridgeValueConversion.decode(call.arguments[1], as: (Double).self, unit: .none)
                                     }) else {
-                            call.setNothing()
+                            call.setValue((0 ..< call.arguments.count).lazy.map {
+                                            call.arguments[$0]
+                                        } .first {
+                                            $0.isFailure
+                                        } ?? .nothing)
                             return
                         }
                         let result = Self.`spawnSpots`(count: a0, random: call.random, spacing: a1)

@@ -13,20 +13,20 @@ internal partial class GesVirtualMachine
     {
         if (x.Kind is Nothing || y.Kind is Nothing || z.Kind is Nothing)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x, in y, in z);
             return;
         }
 
         if (ReadSameUnit3(in x, in y, in z) is not { } read)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x, in y, in z);
             return;
         }
 
         var length = Math.Sqrt(read.A * read.A + read.B * read.B + read.C * read.C);
         if (length == 0d || double.IsNaN(length))
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in x, in y, in z);
             return;
         }
 

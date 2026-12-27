@@ -1,0 +1,1924 @@
+---
+formatVersion: 1
+suiteId: runtime.failures
+title: Failures: a nothing with a reason
+categories: [conformance]
+tags: [functions, failures]
+---
+
+# Failures: a nothing with a reason
+
+> [!CAUTION]
+> **Executable Conformance Test Markdown**
+>
+> - This file controls executable conformance tests; it is not free-form documentation.
+> - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
+> - Validate every edit with a conforming parser and runner.
+
+> **Since: Unreleased**
+
+These cases verify [failures](../../../specs/Language.md#failures): how a function [fails](../../../specs/Language.md#fail), how a script
+[asks](../../../specs/Language.md#asking-for-a-failure) for the reason and [tries](../../../specs/Language.md#try) an expression, and how every operation
+[passes a failure on](../../../specs/Language.md#passing-failures-on). The tables of the last part write each operation once with its text, a failure
+`f` with the tag `#f`, a second one `g` with `#g` and a plain nothing `n`; `#none` stands for a plain `nothing` and `#value` for any other value.
+
+---
+
+## Test: a function fails
+
+`fail` ends the function with a failure, as a statement or inside an expression, with or without details. A failure is a `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fail-forms
+kind: scriptApi
+level: scenario
+sources:
+  - name: fail-forms.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Search as { name: :Text }
+function find(items, name) {
+  for item in items { if item.name = name return item }
+  fail #notFound with :Search(name: name)
+}
+function ratio(a, b) be a / b when b <> 0 otherwise fail #noParts
+function price(order) be order.price default fail #missing with [field: "price"]
+on Start {
+  let missing be find(items: [], name: "axe")
+  emit Statement(tag: failure of missing, details: failure details of missing, failed: missing is failure, nothing: missing is nothing)
+  emit Found(value: find(items: [[name: "axe", hp: 3]], name: "axe").hp)
+  emit Choice(tag: failure of ratio(a: 1, b: 0), details: failure details of ratio(a: 1, b: 0), value: ratio(a: 1, b: 2))
+  emit Default(tag: failure of price(order: [a: 1]), details: failure details of price(order: [a: 1]), value: price(order: [price: 3]))
+  emit Never(failed: 3 is failure, plain: nothing is failure, tag: failure of nothing, details: failure details of [a: 1])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Statement", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "notFound"}}, {"name": "details", "value": {"type": ":Search", "entries": [{"key": "name", "value": {"type": ":Text", "value": "axe"}}]}}, {"name": "failed", "value": {"type": ":Boolean", "value": "true"}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Found", "args": [{"name": "value", "value": {"type": ":Number.int64", "value": "3"}}]}
+      - {"name": "Choice", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "noParts"}}, {"name": "details", "value": {"type": ":Nothing"}}, {"name": "value", "value": {"type": ":Number.binary64", "value": "0.5"}}]}
+      - {"name": "Default", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "missing"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "field", "value": {"type": ":Text", "value": "price"}}]}}, {"name": "value", "value": {"type": ":Number.int64", "value": "3"}}]}
+      - {"name": "Never", "args": [{"name": "failed", "value": {"type": ":Boolean", "value": "false"}}, {"name": "plain", "value": {"type": ":Boolean", "value": "false"}}, {"name": "tag", "value": {"type": ":Nothing"}}, {"name": "details", "value": {"type": ":Nothing"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: the tag of fail
+
+The tag may be any expression. A failure in its place is passed on as it is and `with` is ignored; every other value gives `#invalidFailure`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fail-tag
+kind: scriptApi
+level: scenario
+sources:
+  - name: fail-tag.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+constant $reason be #constant
+function failWith(tag, details) {
+  fail tag with details
+}
+function constantTag() be fail $reason
+on Start {
+  let first be failWith(tag: #first, details: [a: 1])
+  let second be failWith(tag: first, details: [b: 2])
+  emit PassedOn(tag: failure of second, details: failure details of second)
+  let wrong be failWith(tag: "text", details: [c: 3])
+  emit Invalid(tag: failure of wrong, details: failure details of wrong, nothing: failure of failWith(tag: nothing, details: nothing), number: failure of failWith(tag: 3, details: nothing))
+  emit LeftOut(text: failure details of failWith(tag: #x, details: "text"), list: failure details of failWith(tag: #x, details: [1]), nothing: failure details of failWith(tag: #x, details: nothing), tag: failure of failWith(tag: #x, details: 5))
+  emit Long(tag: failure of failWith(tag: #averylongtagname, details: nothing), fixed: failure of constantTag())
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "PassedOn", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "first"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "1"}}]}}]}
+      - {"name": "Invalid", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "invalidFailure"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "c", "value": {"type": ":Number.int64", "value": "3"}}]}}, {"name": "nothing", "value": {"type": ":Tag", "value": "invalidFailure"}}, {"name": "number", "value": {"type": ":Tag", "value": "invalidFailure"}}]}
+      - {"name": "LeftOut", "args": [{"name": "text", "value": {"type": ":Nothing"}}, {"name": "list", "value": {"type": ":Nothing"}}, {"name": "nothing", "value": {"type": ":Nothing"}}, {"name": "tag", "value": {"type": ":Tag", "value": "x"}}]}
+      - {"name": "Long", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "averylongtagname"}}, {"name": "fixed", "value": {"type": ":Tag", "value": "constant"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: fail and a choice
+
+As a statement, the tag of `fail` is a whole expression, so a choice chooses the tag. In an expression, `fail` takes one operand, and only a choice that starts with `when` belongs to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fail-choice
+kind: scriptApi
+level: scenario
+sources:
+  - name: fail-choice.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function statement(c) { fail #a when c otherwise #b }
+function prefix(c) be fail when c then #a otherwise #b
+function expression(c) be fail #a when c otherwise "value"
+function parentheses(c) be fail (#a when c otherwise #b) with [c: c]
+on Start {
+  emit Statement(yes: failure of statement(c: true), no: failure of statement(c: false))
+  emit Prefix(yes: failure of prefix(c: true), no: failure of prefix(c: false))
+  emit Expression(yes: failure of expression(c: true), no: expression(c: false))
+  emit Parentheses(yes: failure of parentheses(c: true), no: failure of parentheses(c: false))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Statement", "args": [{"name": "yes", "value": {"type": ":Tag", "value": "a"}}, {"name": "no", "value": {"type": ":Tag", "value": "b"}}]}
+      - {"name": "Prefix", "args": [{"name": "yes", "value": {"type": ":Tag", "value": "a"}}, {"name": "no", "value": {"type": ":Tag", "value": "b"}}]}
+      - {"name": "Expression", "args": [{"name": "yes", "value": {"type": ":Tag", "value": "a"}}, {"name": "no", "value": {"type": ":Text", "value": "value"}}]}
+      - {"name": "Parentheses", "args": [{"name": "yes", "value": {"type": ":Tag", "value": "a"}}, {"name": "no", "value": {"type": ":Tag", "value": "b"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: fail ends the function everywhere
+
+A `fail` inside a loop, a selector, a nested call or a `random with` ends the function at once, and the random stream of the caller goes on as if nothing had been open.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fail-ends
+kind: scriptApi
+level: scenario
+sources:
+  - name: fail-ends.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function drawn(limit) {
+  random with 3 {
+    for i from 1 to 5 {
+      let value be random with 3 (random 1 to 9) + (nothing default fail #drawn when i > limit otherwise 0)
+    }
+  }
+  return "none"
+}
+function doubled(xs) be xs[:select x => x * 2 when x > 0 otherwise fail #negative with [x: x]]
+function loop(xs) {
+  for x in xs and y in x { if y = 3 { fail #three } }
+}
+function built(x) be [1, [2, x default 3], [a: 4, b: 5 when x is nothing otherwise fail #built]]
+predicate positive(x) be x > 0 default fail #unknown
+on Start {
+  random with 7 {
+    let before be random 1 to 1000
+    let tag be failure of drawn(limit: 1)
+    let after be random 1 to 1000
+    random with 7 { emit Random(tag: tag, same: random 1 to 1000 = before, next: random 1 to 1000 = after) }
+  }
+  emit Selector(tag: failure of doubled(xs: [1, 2, -3, 4]), details: failure details of doubled(xs: [1, 2, -3, 4]), value: doubled(xs: [1, 2]))
+  emit Loop(tag: failure of loop(xs: [[1], [2, 3]]))
+  emit Built(list: failure of built(x: 1), after: built(x: nothing))
+  emit Predicate(tag: failure of (nothing is positive), value: 3 is positive, choice: "no" when nothing is positive otherwise "else")
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Random", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "drawn"}}, {"name": "same", "value": {"type": ":Boolean", "value": "true"}}, {"name": "next", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Selector", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "negative"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "-3"}}]}}, {"name": "value", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "2"}, {"type": ":Number.int64", "value": "4"}]}}]}
+      - {"name": "Loop", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "three"}}]}
+      - {"name": "Built", "args": [{"name": "list", "value": {"type": ":Tag", "value": "built"}}, {"name": "after", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":List", "items": [{"type": ":Number.int64", "value": "2"}, {"type": ":Number.int64", "value": "3"}]}, {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "4"}}, {"key": "b", "value": {"type": ":Number.int64", "value": "5"}}]}]}}]}
+      - {"name": "Predicate", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "unknown"}}, {"name": "value", "value": {"type": ":Boolean", "value": "true"}}, {"name": "choice", "value": {"type": ":Text", "value": "else"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: try binds and handles a failure
+
+The block runs only for a failure. The name is visible in it and afterwards; the reason and the details exist only in the block. A plain `nothing` is no failure.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: try-let
+kind: scriptApi
+level: scenario
+sources:
+  - name: try-let.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function make(kind) {
+  if kind = #bad { fail #broken with [kind: kind] }
+  if kind = #good { return "value" }
+}
+on Start {
+  try let a be make(kind: #bad) on failure as reason, details {
+    emit Failed(name: "a", reason: reason, details: details, nothing: a is nothing)
+  }
+  emit After(tag: failure of a)
+  try let b be make(kind: #bad)
+  on failure as reason {
+    let details be "own"
+    emit Failed(name: "b", reason: reason, details: details, nothing: b is nothing)
+  }
+  try let c be make(kind: #good) on failure { emit Wrong() }
+  emit After(tag: c)
+  try let d be make(kind: #absent) on failure { emit Wrong() }
+  emit After(tag: d is nothing)
+  try make(kind: #bad) on failure { emit Failed(name: "expression", reason: nothing, details: nothing, nothing: true) }
+  try make(kind: #good) on failure as reason { emit Wrong() }
+  if true try make(kind: #bad) on failure as reason { emit Failed(name: "body", reason: reason, details: nothing, nothing: true) }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Failed", "args": [{"name": "name", "value": {"type": ":Text", "value": "a"}}, {"name": "reason", "value": {"type": ":Tag", "value": "broken"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "bad"}}]}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "After", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "broken"}}]}
+      - {"name": "Failed", "args": [{"name": "name", "value": {"type": ":Text", "value": "b"}}, {"name": "reason", "value": {"type": ":Tag", "value": "broken"}}, {"name": "details", "value": {"type": ":Text", "value": "own"}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "After", "args": [{"name": "tag", "value": {"type": ":Text", "value": "value"}}]}
+      - {"name": "After", "args": [{"name": "tag", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Failed", "args": [{"name": "name", "value": {"type": ":Text", "value": "expression"}}, {"name": "reason", "value": {"type": ":Nothing"}}, {"name": "details", "value": {"type": ":Nothing"}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Failed", "args": [{"name": "name", "value": {"type": ":Text", "value": "body"}}, {"name": "reason", "value": {"type": ":Tag", "value": "broken"}}, {"name": "details", "value": {"type": ":Nothing"}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: try in a function
+
+The block may return or fail with a reason of its own, and a `try` may stand in the block of another one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: try-function
+kind: scriptApi
+level: scenario
+sources:
+  - name: try-function.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function inner(x) be x when x = 3 otherwise fail when x = 1 then #one otherwise #two
+function outer(x) {
+  try let value be inner(x: x) on failure as reason {
+    if reason = #one { return "one" }
+    try inner(x: 1) on failure as second { fail #outer with [first: reason, second: second] }
+  }
+  return value + 1
+}
+on Start {
+  emit Results(a: outer(x: 1), b: failure of outer(x: 2), c: outer(x: 3), d: failure details of outer(x: 2))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Results", "args": [{"name": "a", "value": {"type": ":Text", "value": "one"}}, {"name": "b", "value": {"type": ":Tag", "value": "outer"}}, {"name": "c", "value": {"type": ":Number.int64", "value": "4"}}, {"name": "d", "value": {"type": ":Map", "entries": [{"key": "first", "value": {"type": ":Tag", "value": "two"}}, {"key": "second", "value": {"type": ":Tag", "value": "one"}}]}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: the value form
+
+`:Failure(#tag)` and `:Failure(#tag, details)` build a failure without ending anything; `parse` reads the same form, and as Text a failure is `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-constructor
+kind: scriptApi
+level: scenario
+sources:
+  - name: failure-constructor.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start {
+  let a be :Failure(#own)
+  let b be :Failure(details: [n: 1], tag: #late)
+  emit Built(a: failure of a, b: failure of b, details: failure details of b, again: failure of :Failure(b, [n: 2]), wrong: failure of :Failure(5))
+  let p be parse ":Failure(#p, [n: 1, m: [1, 2]])"
+  emit Parsed(tag: failure of p, details: failure details of p, plain: failure of (parse ":Failure(#q)"), labels: failure of (parse ":Failure(tag: #r, details: [a: 1])"), nested: failure of (parse "[1, :Failure(#s)]")[2])
+  emit Rejected(text: parse ":Failure(5)", strict: parse strict ":Failure(5)", none: parse strict ":Failure()", details: parse strict ":Failure(#a, 3)", many: parse strict ":Failure(#a, [b: 1], 2)")
+  emit Strict(tag: failure of (parse strict ":Failure(#p)"))
+  emit AsText(plain: b as :Text, list: [a, 1] as :Text, joined: "x" + (a default "none"))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Built", "args": [{"name": "a", "value": {"type": ":Tag", "value": "own"}}, {"name": "b", "value": {"type": ":Tag", "value": "late"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "n", "value": {"type": ":Number.int64", "value": "1"}}]}}, {"name": "again", "value": {"type": ":Tag", "value": "late"}}, {"name": "wrong", "value": {"type": ":Tag", "value": "invalidFailure"}}]}
+      - {"name": "Parsed", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "p"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "m", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}]}}, {"key": "n", "value": {"type": ":Number.int64", "value": "1"}}]}}, {"name": "plain", "value": {"type": ":Tag", "value": "q"}}, {"name": "labels", "value": {"type": ":Tag", "value": "r"}}, {"name": "nested", "value": {"type": ":Tag", "value": "s"}}]}
+      - {"name": "Rejected", "args": [{"name": "text", "value": {"type": ":Nothing"}}, {"name": "strict", "value": {"type": ":Nothing"}}, {"name": "none", "value": {"type": ":Nothing"}}, {"name": "details", "value": {"type": ":Nothing"}}, {"name": "many", "value": {"type": ":Nothing"}}]}
+      - {"name": "Strict", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "p"}}]}
+      - {"name": "AsText", "args": [{"name": "plain", "value": {"type": ":Text", "value": "nothing"}}, {"name": "list", "value": {"type": ":Text", "value": "[nothing, 1]"}}, {"name": "joined", "value": {"type": ":Text", "value": "xnone"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: containers keep a failure
+
+Lists, Maps, Records, messages and constants of a script keep a failure inside them, so a handler still finds the reason. A typed Text, Boolean, List or Map field takes the value its cast gives.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: kept-inside
+kind: scriptApi
+level: scenario
+sources:
+  - name: kept-inside.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { n: :Number, any: :Tag, text: :Text, flag: :Boolean }
+on Sent(value, list, number as :Number) {
+  emit Received(value: failure of value, details: failure details of value, list: failure of list[1], number: failure of number)
+}
+on Start {
+  let f be :Failure(#f, [n: 1])
+  let list be [1, f, [f]]
+  emit List(size: list[:count], tag: failure of list[2], nested: failure of list[3][1])
+  let map be [a: f, b: [c: f]]
+  emit Map(tag: failure of map.a, nested: failure of map.b.c, keys: map[:keys])
+  let data be :Data(n: f, any: f, text: f, flag: f)
+  emit Record(n: failure of data.n, any: failure of data.any, text: data.text, flag: data.flag)
+  emit Sent(value: f, list: [f], number: f)
+  emit Joined(tag: failure of ([1] | [f])[2], zipped: failure of ([1] zip [f])[1].right, sorted: failure of [f, 1][:sort ascending], reversed: failure of [f, 1][:reverse][2])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "List", "args": [{"name": "size", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "nested", "value": {"type": ":Tag", "value": "f"}}]}
+      - {"name": "Map", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "nested", "value": {"type": ":Tag", "value": "f"}}, {"name": "keys", "value": {"type": ":List", "items": [{"type": ":Text", "value": "a"}, {"type": ":Text", "value": "b"}]}}]}
+      - {"name": "Record", "args": [{"name": "n", "value": {"type": ":Tag", "value": "f"}}, {"name": "any", "value": {"type": ":Tag", "value": "f"}}, {"name": "text", "value": {"type": ":Text", "value": "nothing"}}, {"name": "flag", "value": {"type": ":Boolean", "value": "false"}}]}
+      - {"name": "Sent", "args": [{"name": "value", "value": {"type": ":Nothing"}}, {"name": "list", "value": {"type": ":List", "items": [{"type": ":Nothing"}]}}, {"name": "number", "value": {"type": ":Nothing"}}]}
+      - {"name": "Joined", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "zipped", "value": {"type": ":Tag", "value": "f"}}, {"name": "sorted", "value": {"type": ":Tag", "value": "f"}}, {"name": "reversed", "value": {"type": ":Tag", "value": "f"}}]}
+      - {"name": "Received", "args": [{"name": "value", "value": {"type": ":Tag", "value": "f"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "n", "value": {"type": ":Number.int64", "value": "1"}}]}}, {"name": "list", "value": {"type": ":Tag", "value": "f"}}, {"name": "number", "value": {"type": ":Tag", "value": "f"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: the reason never counts
+
+A failure equals a plain `nothing` and every other failure inside a List, Map or Record, for `:distinct`, groups, set operators and the sort rank. Two failures are compared by their tags.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: equality
+kind: scriptApi
+level: scenario
+sources:
+  - name: equality.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { n: :Number }
+on Start {
+  let f be :Failure(#f, [n: 1])
+  let g be :Failure(#g)
+  emit Direct(equal: f = g, unequal: f <> g, nothing: f = nothing, tags: failure of f = failure of g, same: failure of f = failure of :Failure(#f))
+  emit Inside(lists: [f] = [g], nothing: [f] = [nothing], value: [f] = [0], maps: [a: f] = [a: nothing], records: :Data(n: f) = :Data(n: g), messages: Hit(a: f) = Hit(a: g))
+  emit Distinct(size: [f, nothing, g][:distinct][:count], first: failure of [g, f][:distinct][1], by: failure of [f, g][:distinct by x => x][1])
+  emit Groups(size: [[k: f], [k: g], [k: nothing]][:group by x => x.k][:count])
+  emit Sets(union: ([f] | [g])[:count], intersect: ([f] & [nothing])[:count], contains: [nothing][:contains f], member: g in [f])
+  emit Order(rank: [f, 1, g, nothing][:take highest 2] = [nothing, 1][:take highest 2], lowest: failure of [1, g, f][:take lowest 1][1])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Direct", "args": [{"name": "equal", "value": {"type": ":Nothing"}}, {"name": "unequal", "value": {"type": ":Nothing"}}, {"name": "nothing", "value": {"type": ":Nothing"}}, {"name": "tags", "value": {"type": ":Boolean", "value": "false"}}, {"name": "same", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Inside", "args": [{"name": "lists", "value": {"type": ":Boolean", "value": "true"}}, {"name": "nothing", "value": {"type": ":Boolean", "value": "true"}}, {"name": "value", "value": {"type": ":Boolean", "value": "false"}}, {"name": "maps", "value": {"type": ":Boolean", "value": "true"}}, {"name": "records", "value": {"type": ":Boolean", "value": "true"}}, {"name": "messages", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Distinct", "args": [{"name": "size", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "first", "value": {"type": ":Tag", "value": "g"}}, {"name": "by", "value": {"type": ":Tag", "value": "f"}}]}
+      - {"name": "Groups", "args": [{"name": "size", "value": {"type": ":Number.int64", "value": "1"}}]}
+      - {"name": "Sets", "args": [{"name": "union", "value": {"type": ":Number.int64", "value": "2"}}, {"name": "intersect", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "contains", "value": {"type": ":Boolean", "value": "true"}}, {"name": "member", "value": {"type": ":Boolean", "value": "true"}}]}
+      - {"name": "Order", "args": [{"name": "rank", "value": {"type": ":Boolean", "value": "true"}}, {"name": "lowest", "value": {"type": ":Tag", "value": "g"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: a handler reads the reason
+
+A failure travels through calculations of a handler, a plain `nothing` in between does not hide it, and `default nothing` drops it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handler-try
+kind: scriptApi
+level: scenario
+sources:
+  - name: handler-try.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function stats(id) be fail #unknown with [id: id]
+on Start {
+  let hp be stats(id: "x").hp
+  let total be (nothing + hp * 2) as :Number
+  emit Total(tag: failure of total, dropped: (total default nothing) is failure, value: total default 5)
+  if let value be hp { emit Wrong() } else { emit Else(tag: failure of hp) }
+  if hp > 3 { emit Wrong() }
+  for item in hp { emit Wrong() }
+  emit Tail(unknown: failure of (hp > 3 and true), known: hp > 3 and false)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Total", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "unknown"}}, {"name": "dropped", "value": {"type": ":Boolean", "value": "false"}}, {"name": "value", "value": {"type": ":Number.int64", "value": "5"}}]}
+      - {"name": "Else", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "unknown"}}]}
+      - {"name": "Tail", "args": [{"name": "unknown", "value": {"type": ":Tag", "value": "unknown"}}, {"name": "known", "value": {"type": ":Boolean", "value": "false"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: an extension gives a failure
+
+A native function sets a failure as its result; its arguments may be failures, which the call does not test.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: extension
+kind: scriptApi
+level: scenario
+sources:
+  - name: extension.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start {
+  let a be :test.failing('noPath', [x: 1, y: 2])
+  let b be :test.failing('aNameOfMoreThanTen', nothing)
+  emit Result(a: failure of a, details: failure details of a, b: failure of b, none: failure details of b, echo: failure of :test.echo(a), sum: failure of (a + 1))
+  try :test.failing('noPath', nothing) on failure as reason { emit Tried(reason: reason) }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Result", "args": [{"name": "a", "value": {"type": ":Tag", "value": "noPath"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "1"}}, {"key": "y", "value": {"type": ":Number.int64", "value": "2"}}]}}, {"name": "b", "value": {"type": ":Tag", "value": "aNameOfMoreThanTen"}}, {"name": "none", "value": {"type": ":Nothing"}}, {"name": "echo", "value": {"type": ":Tag", "value": "noPath"}}, {"name": "sum", "value": {"type": ":Tag", "value": "noPath"}}]}
+      - {"name": "Tried", "args": [{"name": "reason", "value": {"type": ":Tag", "value": "noPath"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: the value format of a failure
+
+The value JSON keeps the tag and the details, and leaves out details that are not there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: json
+kind: scriptApi
+level: scenario
+sources:
+  - name: json.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { n: :Number }
+on Start {
+  emit Written(tag: :test.toJson(:Failure(#noPath)), details: :test.toJson([1, :Failure(#noPath, [n: 1])]), data: :test.toJson(:Failure(#noPath, :Data(n: :Failure(#inner)))))
+  let a be :test.fromJson('{"value":{"type":"Failure","tag":"noPath"},"version":1}')
+  let b be :test.fromJson('{"version":1,"value":{"type":"List","items":[{"details":{"type":"Map","entries":[{"key":"n","value":{"type":"Boolean","value":true}}]},"tag":"aNameOfMoreThanTen","type":"Failure"}]}}')
+  emit Read(a: failure of a, none: failure details of a, b: failure of b[1], details: failure details of b[1])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Written", "args": [{"name": "tag", "value": {"type": ":Text", "value": "{\"value\":{\"tag\":\"noPath\",\"type\":\"Failure\"},\"version\":1}"}}, {"name": "details", "value": {"type": ":Text", "value": "{\"value\":{\"items\":[{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},{\"details\":{\"entries\":[{\"key\":\"n\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}}],\"type\":\"Map\"},\"tag\":\"noPath\",\"type\":\"Failure\"}],\"type\":\"List\"},\"version\":1}"}}, {"name": "data", "value": {"type": ":Text", "value": "{\"value\":{\"details\":{\"entries\":[{\"key\":\"n\",\"value\":{\"tag\":\"inner\",\"type\":\"Failure\"}}],\"name\":\"Data\",\"type\":\"Record\"},\"tag\":\"noPath\",\"type\":\"Failure\"},\"version\":1}"}}]}
+      - {"name": "Read", "args": [{"name": "a", "value": {"type": ":Tag", "value": "noPath"}}, {"name": "none", "value": {"type": ":Nothing"}}, {"name": "b", "value": {"type": ":Tag", "value": "aNameOfMoreThanTen"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "n", "value": {"type": ":Boolean", "value": "true"}}]}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: arithmetic
+
+Arithmetic gives the first failing operand from the left, also behind a plain `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-arithmetic
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-arithmetic.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f + 1', f + 1, #f],
+    ['1 + f', 1 + f, #f],
+    ['f + g', f + g, #f],
+    ['g + f', g + f, #g],
+    ['n + f', n + f, #f],
+    ['f + n', f + n, #f],
+    ['n + n', n + n, #none],
+    ['f - 1', f - 1, #f],
+    ['1 - f', 1 - f, #f],
+    ['f - g', f - g, #f],
+    ['g - f', g - f, #g],
+    ['n - f', n - f, #f],
+    ['f - n', f - n, #f],
+    ['n - n', n - n, #none],
+    ['f * 1', f * 1, #f],
+    ['1 * f', 1 * f, #f],
+    ['f * g', f * g, #f],
+    ['g * f', g * f, #g],
+    ['n * f', n * f, #f],
+    ['f * n', f * n, #f],
+    ['n * n', n * n, #none],
+    ['f / 1', f / 1, #f],
+    ['1 / f', 1 / f, #f],
+    ['f / g', f / g, #f],
+    ['g / f', g / f, #g],
+    ['n / f', n / f, #f],
+    ['f / n', f / n, #f],
+    ['n / n', n / n, #none],
+    ['f div 1', f div 1, #f],
+    ['1 div f', 1 div f, #f],
+    ['f div g', f div g, #f],
+    ['g div f', g div f, #g],
+    ['n div f', n div f, #f],
+    ['f div n', f div n, #f],
+    ['n div n', n div n, #none],
+    ['f mod 1', f mod 1, #f],
+    ['1 mod f', 1 mod f, #f],
+    ['f mod g', f mod g, #f],
+    ['g mod f', g mod f, #g],
+    ['n mod f', n mod f, #f],
+    ['f mod n', f mod n, #f],
+    ['n mod n', n mod n, #none],
+    ['f rem 1', f rem 1, #f],
+    ['1 rem f', 1 rem f, #f],
+    ['f rem g', f rem g, #f],
+    ['g rem f', g rem f, #g],
+    ['n rem f', n rem f, #f],
+    ['f rem n', f rem n, #f],
+    ['n rem n', n rem n, #none],
+    ['f ^ 1', f ^ 1, #f],
+    ['1 ^ f', 1 ^ f, #f],
+    ['f ^ g', f ^ g, #f],
+    ['g ^ f', g ^ f, #g],
+    ['n ^ f', n ^ f, #f],
+    ['f ^ n', f ^ n, #f],
+    ['n ^ n', n ^ n, #none],
+    ['-f', -f, #f],
+    ['f²', f², #f],
+    ['f³', f³, #f],
+    ['2 * (3 + f) - g', 2 * (3 + f) - g, #f],
+    ['g - 2 * (3 + f)', g - 2 * (3 + f), #g],
+    ['0 / 0', 0 / 0, #none],
+    ['1m + 2s', 1m + 2s, #none],
+    ['f + "x"', f + "x", #f],
+    ['3m * f', 3m * f, #f],
+    ['f / 0', f / 0, #f],
+    ['0 mod 0 + f', 0 mod 0 + f, #f]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "67"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: comparisons and equality
+
+A comparison whose result is unknown because of a failure gives that failure.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-comparisons
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-comparisons.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f < 1', f < 1, #f],
+    ['1 < f', 1 < f, #f],
+    ['f < g', f < g, #f],
+    ['g < f', g < f, #g],
+    ['n < f', n < f, #f],
+    ['f < n', f < n, #f],
+    ['n < n', n < n, #none],
+    ['f > 1', f > 1, #f],
+    ['1 > f', 1 > f, #f],
+    ['f > g', f > g, #f],
+    ['g > f', g > f, #g],
+    ['n > f', n > f, #f],
+    ['f > n', f > n, #f],
+    ['n > n', n > n, #none],
+    ['f <= 1', f <= 1, #f],
+    ['1 <= f', 1 <= f, #f],
+    ['f <= g', f <= g, #f],
+    ['g <= f', g <= f, #g],
+    ['n <= f', n <= f, #f],
+    ['f <= n', f <= n, #f],
+    ['n <= n', n <= n, #none],
+    ['f >= 1', f >= 1, #f],
+    ['1 >= f', 1 >= f, #f],
+    ['f >= g', f >= g, #f],
+    ['g >= f', g >= f, #g],
+    ['n >= f', n >= f, #f],
+    ['f >= n', f >= n, #f],
+    ['n >= n', n >= n, #none],
+    ['f = 1', f = 1, #f],
+    ['1 = f', 1 = f, #f],
+    ['f = g', f = g, #f],
+    ['g = f', g = f, #g],
+    ['n = f', n = f, #f],
+    ['f = n', f = n, #f],
+    ['n = n', n = n, #none],
+    ['f <> 1', f <> 1, #f],
+    ['1 <> f', 1 <> f, #f],
+    ['f <> g', f <> g, #f],
+    ['g <> f', g <> f, #g],
+    ['n <> f', n <> f, #f],
+    ['f <> n', f <> n, #f],
+    ['n <> n', n <> n, #none],
+    ['f is less than 3', f is less than 3, #f],
+    ['f is at least g', f is at least g, #f],
+    ['f is 5', f is 5, #f],
+    ['f is not 5', f is not 5, #f],
+    ['5 is (f)', 5 is (f), #f],
+    ['f is between 1 and 3', f is between 1 and 3, #f],
+    ['2 is between f and 3', 2 is between f and 3, #f],
+    ['2 is between 1 and f', 2 is between 1 and f, #f],
+    ['2 is between f and g', 2 is between f and g, #f],
+    ['0 is between 1 and f', 0 is between 1 and f, #value],
+    ['2 is not between f and 3', 2 is not between f and 3, #f],
+    ['"a" < f', "a" < f, #f],
+    ['1m < f', 1m < f, #f]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "55"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: Boolean logic
+
+The unknown result of a connective is its first failing operand. Where the other operand decides the result alone, the reason is lost.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-logic
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-logic.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f and true', f and true, #f],
+    ['true and f', true and f, #f],
+    ['f and false', f and false, #value],
+    ['false and f', false and f, #value],
+    ['f and g', f and g, #f],
+    ['n and f', n and f, #f],
+    ['f and n', f and n, #f],
+    ['f or false', f or false, #f],
+    ['false or f', false or f, #f],
+    ['f or true', f or true, #value],
+    ['true or f', true or f, #value],
+    ['f or g', f or g, #f],
+    ['n or f', n or f, #f],
+    ['f or n', f or n, #f],
+    ['f xor true', f xor true, #f],
+    ['true xor f', true xor f, #f],
+    ['f xor g', f xor g, #f],
+    ['g xor f', g xor f, #g],
+    ['n xor f', n xor f, #f],
+    ['f -> true', f -> true, #value],
+    ['f -> false', f -> false, #f],
+    ['true -> f', true -> f, #f],
+    ['false -> f', false -> f, #value],
+    ['f -> g', f -> g, #f],
+    ['g -> f', g -> f, #g],
+    ['n -> f', n -> f, #f],
+    ['not f', not f, #f],
+    ['not not f', not not f, #f],
+    ['not n', not n, #none],
+    ['f and 1', f and 1, #f]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "30"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: member and index reads
+
+A read through a failure gives the failure; a missing member or element stays a plain `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-reads
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-reads.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f.x', f.x, #f],
+    ['f.x.y', f.x.y, #f],
+    ['f[1]', f[1], #f],
+    ['f["x"]', f["x"], #f],
+    ['f[#x]', f[#x], #f],
+    ['[1, 2][f]', [1, 2][f], #f],
+    ['[a: 1][f]', [a: 1][f], #f],
+    ['f[g]', f[g], #f],
+    ['[1, 2][9]', [1, 2][9], #none],
+    ['[a: 1].b', [a: 1].b, #none],
+    ['n.x', n.x, #none],
+    ['n[1]', n[1], #none],
+    ['[f, 1][1]', [f, 1][1], #f],
+    ['[a: f].a', [a: f].a, #f],
+    ['[a: f]["a"]', [a: f]["a"], #f],
+    ['"abc"[f]', "abc"[f], #f],
+    [':Data(x: 1)[f]', :Data(x: 1)[f], #f],
+    ['Order(a: 1)[f]', Order(a: 1)[f], #f],
+    [':Vector(1, 2)[f]', :Vector(1, 2)[f], #f],
+    ['[a: [f]].a[1]', [a: [f]].a[1], #f]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "20"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: casts
+
+A cast hands the failure on, except the casts that promise a value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-casts
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-casts.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f as :Number', f as :Number, #f],
+    ['f as :Percentage', f as :Percentage, #f],
+    ['f as :Quantity(m)', f as :Quantity(m), #f],
+    ['f as :Vector', f as :Vector, #f],
+    ['f as :Point', f as :Point, #f],
+    ['f as :Tag', f as :Tag, #f],
+    ['f as :Range', f as :Range, #f],
+    ['f as :Series', f as :Series, #f],
+    ['f as :Message', f as :Message, #f],
+    ['f as :Handler', f as :Handler, #f],
+    ['f as :HandlerSet', f as :HandlerSet, #f],
+    ['f as :Bytes', f as :Bytes, #f],
+    ['f as :Nothing', f as :Nothing, #f],
+    ['f as :Instant', f as :Instant, #f],
+    ['f as :DateTime', f as :DateTime, #f],
+    ['f as :Date', f as :Date, #f],
+    ['f as :Time', f as :Time, #f],
+    ['f as :YearWeek', f as :YearWeek, #f],
+    ['f as :YearMonth', f as :YearMonth, #f],
+    ['f as :Duration', f as :Duration, #f],
+    ['f as :Data', f as :Data, #f],
+    ['f as :Boolean', f as :Boolean, #value],
+    ['f as :Text', f as :Text, #value],
+    ['f as :List', f as :List, #value],
+    ['f as :Map', f as :Map, #value],
+    ['f as :Dice', f as :Dice, #value],
+    [':Number(f)', :Number(f), #f],
+    [':Tag(f)', :Tag(f), #f],
+    [':Percentage(f)', :Percentage(f), #f],
+    [':Vector(f)', :Vector(f), #f],
+    [':Duration(f)', :Duration(f), #f],
+    [':Data(x: f).x', :Data(x: f).x, #f],
+    [':Number(f, "m")', :Number(f, "m"), #f],
+    [':Number(3, f)', :Number(3, f), #f],
+    [':Number(f, g)', :Number(f, g), #f],
+    [':Range(1, f)', :Range(1, f), #f],
+    [':Range(f, g)', :Range(f, g), #f],
+    [':Date(f, 1, 1)', :Date(f, 1, 1), #f],
+    [':Date(2025, f, g)', :Date(2025, f, g), #f],
+    [':Vector(1, f)', :Vector(1, f), #f],
+    [':Vector(f, g)', :Vector(f, g), #f],
+    [':Point(1, f, 3)', :Point(1, f, 3), #f],
+    [':Dice(f)', :Dice(f), #value],
+    [':Series("fibonacci", f)', :Series("fibonacci", f), #f],
+    ['"x" as :Number', "x" as :Number, #none],
+    ['n as :Number', n as :Number, #none]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "46"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: checks
+
+A check of a failure answers as for `nothing`, so its answer is a value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-checks
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-checks.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f is nothing', f is nothing, #value],
+    ['f is :Number', f is :Number, #value],
+    ['f is :Nothing', f is :Nothing, #value],
+    ['f is not :Text', f is not :Text, #value],
+    ['f is empty', f is empty, #value],
+    ['empty f', empty f, #value],
+    ['f has value', f has value, #value],
+    ['f is numeric', f is numeric, #value],
+    ['f is integer', f is integer, #value],
+    ['f is fractional', f is fractional, #value],
+    ['f is :Quantity(m)', f is :Quantity(m), #value],
+    ['f is Hit', f is Hit, #value],
+    ['f is :Data', f is :Data, #value],
+    ['f is failure', f is failure, #value],
+    ['f is not failure', f is not failure, #value],
+    ['type of f', type of f, #f],
+    ['failure of 3', failure of 3, #none],
+    ['failure details of f', failure details of f, #none]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "18"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: intrinsics
+
+Every numeric and spatial intrinsic hands its first failing argument on.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-intrinsics
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-intrinsics.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['abs f', abs f, #f],
+    ['ln f', ln f, #f],
+    ['exp f', exp f, #f],
+    ['sqrt f', sqrt f, #f],
+    ['cbrt f', cbrt f, #f],
+    ['floor f', floor f, #f],
+    ['ceil f', ceil f, #f],
+    ['truncate f', truncate f, #f],
+    ['round half even f', round half even f, #f],
+    ['round half up f', round half up f, #f],
+    ['round half down f', round half down f, #f],
+    ['rad f', rad f, #f],
+    ['deg f', deg f, #f],
+    ['sin f', sin f, #f],
+    ['cos f', cos f, #f],
+    ['tan f', tan f, #f],
+    ['asin f', asin f, #f],
+    ['acos f', acos f, #f],
+    ['atan f', atan f, #f],
+    ['wrap degree f', wrap degree f, #f],
+    ['chance f', chance f, #f],
+    ['atan2(f, 1)', atan2(f, 1), #f],
+    ['atan2(1, f)', atan2(1, f), #f],
+    ['atan2(f, g)', atan2(f, g), #f],
+    ['hypot(3, f)', hypot(3, f), #f],
+    ['hypot(1, f, g)', hypot(1, f, g), #f],
+    ['distance(f, :Point(1, 2))', distance(f, :Point(1, 2)), #f],
+    ['distance(:Point(1, 2), f)', distance(:Point(1, 2), f), #f],
+    ['distance(1, f, g, 2)', distance(1, f, g, 2), #f],
+    ['distance(1, 2, 3, f, 5, 6)', distance(1, 2, 3, f, 5, 6), #f],
+    ['distance squared(f, g)', distance squared(f, g), #f],
+    ['distance squared(1, 2, f, 4)', distance squared(1, 2, f, 4), #f],
+    ['distance squared(1, 2, 3, 4, f, 6)', distance squared(1, 2, 3, 4, f, 6), #f],
+    ['length squared(f)', length squared(f), #f],
+    ['length squared(1, f)', length squared(1, f), #f],
+    ['length squared(1, f, g)', length squared(1, f, g), #f],
+    ['normalize(f)', normalize(f), #f],
+    ['normalize(1, f)', normalize(1, f), #f],
+    ['normalize(1, 2, f)', normalize(1, 2, f), #f],
+    ['dot(f, g)', dot(f, g), #f],
+    ['dot(:Vector(1, 2), f)', dot(:Vector(1, 2), f), #f],
+    ['dot(1, 2, f, 4)', dot(1, 2, f, 4), #f],
+    ['dot(1, 2, 3, 4, 5, f)', dot(1, 2, 3, 4, 5, f), #f],
+    ['cross(f, g)', cross(f, g), #f],
+    ['cross(:Vector(1, 2, 3), f)', cross(:Vector(1, 2, 3), f), #f],
+    ['cross(1, f, 3, 4)', cross(1, f, 3, 4), #f],
+    ['cross(1, 2, 3, 4, f, 6)', cross(1, 2, 3, 4, f, 6), #f],
+    ['angle between(f, g)', angle between(f, g), #f],
+    ['angle between(:Vector(1, 2), f)', angle between(:Vector(1, 2), f), #f],
+    ['angle between(1, 2, 3, f)', angle between(1, 2, 3, f), #f],
+    ['angle between(1, 2, 3, 4, 5, f)', angle between(1, 2, 3, 4, 5, f), #f],
+    ['clamp f between 1 and 3', clamp f between 1 and 3, #f],
+    ['clamp 2 between f and 3', clamp 2 between f and 3, #f],
+    ['clamp 2 between 1 and f', clamp 2 between 1 and f, #f],
+    ['clamp f between g and 3', clamp f between g and 3, #f],
+    ['min of f and 3', min of f and 3, #f],
+    ['max of 3 and f', max of 3 and f, #f],
+    ['min of f and g', min of f and g, #f],
+    ['max of n and f', max of n and f, #f],
+    ['sqrt (0 - 1)', sqrt (0 - 1), #none]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "60"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: choices, defaults and random
+
+`default` and conditions ask for the reason or drop it; the value that a choice selects comes as it is.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-choices
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-choices.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f default 3', f default 3, #value],
+    ['f default nothing', f default nothing, #none],
+    ['f default g', f default g, #g],
+    ['n default f', n default f, #f],
+    ['3 default f', 3 default f, #value],
+    ['1 when f otherwise 2', 1 when f otherwise 2, #value],
+    ['f when true otherwise 2', f when true otherwise 2, #f],
+    ['1 when false otherwise f', 1 when false otherwise f, #f],
+    ['when f then 1 otherwise g', when f then 1 otherwise g, #g],
+    ['random 1 to f', random 1 to f, #f],
+    ['random f to g', random f to g, #f],
+    ['random from f to 3', random from f to 3, #f],
+    ['random 1.0 to f', random 1.0 to f, #f],
+    ['random with 3 f', random with 3 f, #f],
+    ['from 1 to f', from 1 to f, #f],
+    ['from f to g', from f to g, #f],
+    ['from 1 to 9 step f', from 1 to 9 step f, #f],
+    ['from f to 9 step g', from f to 9 step g, #f]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "18"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: membership and collection operators
+
+Operators over collections hand on a failing collection. A failure as the sought value is absent, and so is the answer.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-membership
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-membership.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['1 in f', 1 in f, #f],
+    ['f in [1]', f in [1], #value],
+    ['f in g', f in g, #f],
+    ['1 ∉ f', 1 ∉ f, #f],
+    ['f in values of [a: 1]', f in values of [a: 1], #value],
+    ['1 in values of f', 1 in values of f, #f],
+    ['"ab" starts with f', "ab" starts with f, #value],
+    ['f starts with "a"', f starts with "a", #f],
+    ['[1] ends with f', [1] ends with f, #value],
+    ['f ends with g', f ends with g, #f],
+    ['f | [1]', f | [1], #f],
+    ['[1] | f', [1] | f, #f],
+    ['f | g', f | g, #f],
+    ['f & [1]', f & [1], #f],
+    ['[1] & f', [1] & f, #f],
+    ['f zip [1]', f zip [1], #f],
+    ['[1] zip f', [1] zip f, #f],
+    ['g zip f', g zip f, #g],
+    ['f[:contains 1]', f[:contains 1], #f],
+    ['[1][:contains f]', [1][:contains f], #value],
+    ['f[:contains any [1]]', f[:contains any [1]], #f],
+    ['[1][:contains any f]', [1][:contains any f], #value],
+    ['f[:contains all [1]]', f[:contains all [1]], #f],
+    ['[1][:contains all f]', [1][:contains all f], #value],
+    ['n | [1]', n | [1], #none],
+    ['n in [1]', n in [1], #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "26"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: selectors
+
+A selector that gives `nothing` over a failing source gives the failure; a List or a Map keeps the failures inside it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-selectors
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-selectors.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['f[:sum]', f[:sum], #f],
+    ['f[:average]', f[:average], #f],
+    ['f[:first]', f[:first], #f],
+    ['f[:last]', f[:last], #f],
+    ['f[:single]', f[:single], #f],
+    ['f[:reverse]', f[:reverse], #f],
+    ['f[:shuffle]', f[:shuffle], #f],
+    ['f[:distinct]', f[:distinct], #f],
+    ['f[:sort ascending]', f[:sort ascending], #f],
+    ['f[:sort descending]', f[:sort descending], #f],
+    ['f[:order by x => x ascending]', f[:order by x => x ascending], #f],
+    ['f[:order by x => x descending]', f[:order by x => x descending], #f],
+    ['f[:select x => x]', f[:select x => x], #f],
+    ['f[:filter x where true]', f[:filter x where true], #f],
+    ['f[:take first 2]', f[:take first 2], #f],
+    ['f[:take last 2]', f[:take last 2], #f],
+    ['f[:take highest 2]', f[:take highest 2], #f],
+    ['f[:take lowest 1]', f[:take lowest 1], #f],
+    ['f[:drop first 1]', f[:drop first 1], #f],
+    ['f[:drop last 1]', f[:drop last 1], #f],
+    ['f[:drop highest 1]', f[:drop highest 1], #f],
+    ['f[:drop lowest 1]', f[:drop lowest 1], #f],
+    ['f[:draw 1]', f[:draw 1], #f],
+    ['f[:choose 1]', f[:choose 1], #f],
+    ['f[:choose 1 at random]', f[:choose 1 at random], #f],
+    ['f[:min x => x]', f[:min x => x], #f],
+    ['f[:max x => x]', f[:max x => x], #f],
+    ['f[:highest x => x]', f[:highest x => x], #f],
+    ['f[:lowest x => x]', f[:lowest x => x], #f],
+    ['f[:argmax]', f[:argmax], #f],
+    ['f[:argmin]', f[:argmin], #f],
+    ['f[:argmax x => x]', f[:argmax x => x], #f],
+    ['f[:keys]', f[:keys], #f],
+    ['f[:values]', f[:values], #f],
+    ['f[:entries]', f[:entries], #f],
+    ['f[:group by x => x]', f[:group by x => x], #f],
+    ['f[:map x by x]', f[:map x by x], #f],
+    ['f[:fold acc be 0, x => acc + x]', f[:fold acc be 0, x => acc + x], #f],
+    ['f[:foreach x => x]', f[:foreach x => x], #f],
+    ['f[:reduce acc, x => acc + x]', f[:reduce acc, x => acc + x], #f],
+    ['f[:term 2]', f[:term 2], #f],
+    ['f[:split on whitespace]', f[:split on whitespace], #f],
+    ['f[:split on ","]', f[:split on ","], #f],
+    ['f[:first x where true]', f[:first x where true], #f],
+    ['f[:last x where true]', f[:last x where true], #f],
+    ['f[:single x where true]', f[:single x where true], #f],
+    ['f[:distinct by x => x]', f[:distinct by x => x], #f],
+    ['f[:select x => x][:sum]', f[:select x => x][:sum], #f],
+    ['f[:filter x where true][:first]', f[:filter x where true][:first], #f],
+    ['f[:has [a: 1]]', f[:has [a: 1]], #f],
+    ['f[:take pair]', f[:take pair], #f],
+    ['f[:count]', f[:count], #value],
+    ['f[:count x where true]', f[:count x where true], #value],
+    ['f[:any x where true]', f[:any x where true], #f],
+    ['f[:all x where true]', f[:all x where true], #f],
+    ['f[:has pair]', f[:has pair], #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "56"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: failures inside a List
+
+`:sum` and `:average` give the first failure in order, and plain `nothing` for an element that is merely no number. Selectors that return an element give it as it is.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-selector-arguments
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-selector-arguments.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['[1, f, g][:sum]', [1, f, g][:sum], #f],
+    ['[1, g, f][:sum]', [1, g, f][:sum], #g],
+    ['[1, "x"][:sum]', [1, "x"][:sum], #none],
+    ['["x", f][:sum]', ["x", f][:sum], #f],
+    ['[1, f][:average]', [1, f][:average], #f],
+    ['["x", g][:average]', ["x", g][:average], #g],
+    ['[1, "x"][:average]', [1, "x"][:average], #none],
+    ['[1, 2][:sum x => f]', [1, 2][:sum x => f], #f],
+    ['[1, 2][:average x => g]', [1, 2][:average x => g], #g],
+    ['[f, 1][:first]', [f, 1][:first], #f],
+    ['[1, f][:last]', [1, f][:last], #f],
+    ['[f][:single]', [f][:single], #f],
+    ['[f, 1][:first x where x is failure]', [f, 1][:first x where x is failure], #f],
+    ['[f][:min x => 1]', [f][:min x => 1], #f],
+    ['[f, 1][:reverse][:last]', [f, 1][:reverse][:last], #f],
+    ['[f, g][:distinct][:first]', [f, g][:distinct][:first], #f],
+    ['[f, g][:distinct][:count]', [f, g][:distinct][:count], #value],
+    ['[[f]][:first][1]', [[f]][:first][1], #f],
+    ['[1, 2][:select x => f][2]', [1, 2][:select x => f][2], #f],
+    ['[1, 2][:fold acc be 0, x => f]', [1, 2][:fold acc be 0, x => f], #f],
+    ['[1, 2, 3][:fold acc be f, x => acc + x]', [1, 2, 3][:fold acc be f, x => acc + x], #f],
+    ['[1, f][:reduce acc, x => acc + x]', [1, f][:reduce acc, x => acc + x], #f],
+    ['[a: f, b: 1][:values][1]', [a: f, b: 1][:values][1], #f],
+    ['[a: f][:entries][1].value', [a: f][:entries][1].value, #f],
+    ['[a: f, b: 1][:sum]', [a: f, b: 1][:sum], #f],
+    ['[1, f, g][:sort ascending]', [1, f, g][:sort ascending], #f],
+    ['[g, f][:sort descending]', [g, f][:sort descending], #g],
+    ['[1, 2m][:sort ascending]', [1, 2m][:sort ascending], #none],
+    ['[1, f][:order by x => x ascending]', [1, f][:order by x => x ascending], #f],
+    ['[1, 2][:order by x => g descending]', [1, 2][:order by x => g descending], #g],
+    ['[1, n][:order by x => x ascending]', [1, n][:order by x => x ascending], #none],
+    ['[1, f][:select x => x][:sort ascending]', [1, f][:select x => x][:sort ascending], #f],
+    ['[1][:sum]', [1][:sum], #value],
+    ['[][:sum]', [][:sum], #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "34"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: combined sources and iteration
+
+A combined source over a failure gives the failure; iterating one makes no pass.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-sources
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-sources.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['[:union f, [1]]', [:union f, [1]], #f],
+    ['[:union [1], f]', [:union [1], f], #f],
+    ['[:intersect f, [1]]', [:intersect f, [1]], #f],
+    ['[:difference f, [1]]', [:difference f, [1]], #f],
+    ['[:zip f, [1]]', [:zip f, [1]], #f],
+    ['[:zip [1], f]', [:zip [1], f], #f],
+    ['[:lockstep f, [1]]', [:lockstep f, [1]], #f],
+    ['[:lockstep [1], g]', [:lockstep [1], g], #g],
+    ['[:cartesian f, [1]]', [:cartesian f, [1]], #f],
+    ['[:cartesian [1], f]', [:cartesian [1], f], #f],
+    ['[:cartesian f, g]', [:cartesian f, g], #f],
+    [':List[:select x in f => x]', :List[:select x in f => x], #value],
+    [':List[:select x from 1 to f => x]', :List[:select x from 1 to f => x], #value],
+    ['[:union [1], [2], f]', [:union [1], [2], f], #f],
+    ['[:union [1], g, f]', [:union [1], g, f], #g],
+    ['[:intersect [1], f]', [:intersect [1], f], #f],
+    ['[:intersect [1], [1], f]', [:intersect [1], [1], f], #f],
+    ['[:difference [1], f]', [:difference [1], f], #value],
+    ['[:difference [1], [1], f]', [:difference [1], [1], f], #value],
+    ['[:zip [1], [2], f]', [:zip [1], [2], f], #f],
+    ['[:lockstep [1], [2], f]', [:lockstep [1], [2], f], #f],
+    ['[:cartesian [1], [2], f]', [:cartesian [1], [2], f], #f],
+    ['[:union n, f]', [:union n, f], #none],
+    ['[:union [1], f][:count]', [:union [1], f][:count], #f],
+    ['[:union [1], f][:sum]', [:union [1], f][:sum], #f],
+    ['[:zip [1], f][:first]', [:zip [1], f][:first], #f],
+    ['passes(f)', passes(f), #value]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "27"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: calls and constructors
+
+Functions, predicates, messages and Records take a failing argument like any other; a predicate gives it as its result, and a typed parameter keeps it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: table-calls
+kind: scriptApi
+level: scenario
+sources:
+  - name: table-calls.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Data as { x: :Number }
+function fails(_ tag) be fail tag
+function same(_ x) be x
+function typed(_ x as :Number) be x
+function passes(_ x) {
+  for item in x { return nothing }
+  return "none"
+}
+predicate positive(_ x) be x > 0
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+on Start {
+  let f be fails(#f)
+  let g be fails(#g)
+  let n be nothing
+  let rows be [
+    ['same(f)', same(f), #f],
+    ['typed(f)', typed(f), #f],
+    ['positive(f)', positive(f), #f],
+    ['f is positive', f is positive, #f],
+    ['f is not positive', f is not positive, #f],
+    ['fails(f)', fails(f), #f],
+    ['[f, g][:first]', [f, g][:first], #f],
+    [':Data(x: f).x', :Data(x: f).x, #f],
+    [':Data(x: g).x', :Data(x: g).x, #g],
+    ['parse f', parse f, #f],
+    ['parse strict f', parse strict f, #f],
+    ['parse f default 3', parse f default 3, #value],
+    ['parse ":Failure(#g)"', parse ":Failure(#g)", #g],
+    ['parse "nothing"', parse "nothing", #none],
+    ['parse strict "%%"', parse strict "%%", #none]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[3]][:select r => [r[1], outcome(r[2])]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "15"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```

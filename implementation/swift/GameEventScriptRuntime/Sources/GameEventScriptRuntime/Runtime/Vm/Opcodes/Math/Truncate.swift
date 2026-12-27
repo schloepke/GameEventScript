@@ -3,7 +3,7 @@
 
 extension GesVirtualMachine {
     func executeTruncate(_ target: Int, _ x: Int) {
-        guard registers[x].isNumeric else { return registers[target].setNothing() }
+        guard registers[x].isNumeric else { return registers.setNothing(target, x) }
         let n = registers[x].asNumber
         // Rounding keeps the quantity unit; percentages and Booleans have none.
         let unit = registers[x].unit

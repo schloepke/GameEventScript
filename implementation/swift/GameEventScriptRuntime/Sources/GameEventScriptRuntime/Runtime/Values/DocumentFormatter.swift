@@ -77,6 +77,7 @@ enum GesDocumentFormatter {
             return (0..<message.arguments.count).allSatisfy { isPrintable(message.arguments[$0], handles: handles, geometry: geometry) }
         case .handler: return !GesNames.systemEndpoint(value.signatureValue!.name)
         case .handle: return handles
+        case .nothing: return !value.isFailure || isPrintable(value.failureDetails, handles: handles, geometry: geometry)
         case .external: return geometry && Self.geometry(value) != nil
         default: return true
         }
@@ -391,6 +392,15 @@ enum GesDocumentFormatter {
                 if !inline(&output, item, format, names, elements(types), element(node, index, items.count), children) { return false }
             }
             output.literal("]")
+        // No schema type takes a failure, so where a schema directs printing a failure is a plain nothing.
+        case .nothing where names == nil && value.isFailure:
+            output.literal(":Failure(#")
+            output += value.failureTag!
+            if !value.failureDetails.isNothing {
+                output.literal(", ")
+                if !inline(&output, value.failureDetails, format, nil, nil, nil, .none) { return false }
+            }
+            output.literal(")")
         case .map:
             let record = mapOf(value, names, types)
             if !inlineMap(&output, value.asMap!, format, names, record, types, record == nil ? node : recordNode(node, record), children) { return false }

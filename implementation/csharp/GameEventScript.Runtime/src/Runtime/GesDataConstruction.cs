@@ -36,8 +36,20 @@ internal static class GesDataConstruction
         return positions is null ? default : Create(type, positions, arguments, state, context);
     }
 
-    // Positions come from Positions(type, labels), resolved once per constant type and label list.
+    // Positions come from Positions(type, labels), resolved once per constant type and label list. A construction without a
+    // result gives the first failure among its arguments (specs/Language.md#passing-failures-on).
     internal static GesValue Create(string type, int[] positions, GesValue[] arguments, GesVirtualMachine? state, GesContext? context)
+    {
+        var value = Construct(type, positions, arguments, state, context);
+        if (value.Kind != Nothing || type == "failure")
+            return value;
+        for (var i = 0; i < arguments.Length; i++)
+            if (arguments[i].IsFailure)
+                return arguments[i];
+        return value;
+    }
+
+    private static GesValue Construct(string type, int[] positions, GesValue[] arguments, GesVirtualMachine? state, GesContext? context)
     {
         if (arguments.Length != positions.Length)
             return default;
@@ -73,6 +85,10 @@ internal static class GesDataConstruction
         var first = values[0];
         if (type == "nothing")
             return default;
+        // The data form takes only a tag, and only a Map or a Record as details; `:Failure(...)` in a script is an instruction
+        // that also takes other values.
+        if (type == "failure")
+            return first.Kind == Tag && (arguments.Length == 1 || values[1].IsFailureDetails) ? GesValue.MakeFailure(in first, in values[1]) : default;
         if (type == "number")
         {
             var number = GesNumber.Cast(first);

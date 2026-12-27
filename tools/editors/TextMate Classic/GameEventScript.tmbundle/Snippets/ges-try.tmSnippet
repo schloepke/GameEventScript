@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Try with a reason</string>
+	<key>uuid</key>
+	<string>250DFBA9-CC95-5489-BC88-BA6DC9165FEB</string>
+	<key>scope</key>
+	<string>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</string>
+	<key>tabTrigger</key>
+	<string>ges-try</string>
+	<key>content</key>
+	<string>try let ${1:value} be ${2:expression} on failure as ${3:reason} {
+	$0
+}</string>
+</dict>
+</plist>

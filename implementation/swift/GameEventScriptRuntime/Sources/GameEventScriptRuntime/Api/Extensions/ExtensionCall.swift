@@ -27,6 +27,15 @@ public final class GesExtensionCall {
     /// Sets the callback result to Nothing.
     public func setNothing() { result = .nothing }
 
+    /// Sets the callback result to a failure: a Nothing that carries a reason (specs/Language.md#failures).
+    ///
+    /// - Parameters:
+    ///   - tag: The reason's tag name without the leading `#`.
+    ///   - details: A Map or a Record with details, or Nothing for none.
+    /// - Throws: `GesValueError.invalidTag` when `tag` is no tag name, or `GesApiError.invalidArgument` when `details` is
+    ///   neither a Map, a Record nor Nothing.
+    public func setFailure(_ tag: String, details: GesValue = .nothing) throws { result = try .failure(tag, details: details) }
+
     /// Sets a Boolean result.
     public func setBoolean(_ value: Bool) { result = .boolean(value) }
 

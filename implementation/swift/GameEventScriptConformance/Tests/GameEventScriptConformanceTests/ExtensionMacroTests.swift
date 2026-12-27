@@ -100,6 +100,17 @@ final class ExtensionMacroTests: XCTestCase {
         return (seen, result)
     }
 
+    func testAnArgumentThatIsAFailureIsNilOrTheResult() throws {
+        let registry = try GesBridgeExtensionRegistry(try StrictExtensions.gesExtensions() + NavigationExtensions.gesExtensions())
+        let (seen, _) = try run("let f be :Failure(#noPath, [a: 1])\nemit Seen(a: :strict.maybe(f), b: :strict.whole(f), c: :strict.whole('x'), d: f is :navigation.isFar)", registry)
+        let arguments = try XCTUnwrap(seen).arguments
+        XCTAssertEqual(arguments[0], .text("none"))
+        XCTAssertEqual(arguments[1].failureTag, "noPath")
+        XCTAssertEqual(arguments[1].failureDetails, .map([(key: "a", value: .integer(1))]))
+        XCTAssertTrue(arguments[2].isNothing && !arguments[2].isFailure)
+        XCTAssertEqual(arguments[3].failureTag, "noPath")
+    }
+
     func testSignaturesConversionsAndUnits() throws {
         let registry = try GesBridgeExtensionRegistry(try NavigationExtensions.gesExtensions())
         let (seen, result) = try run(

@@ -142,6 +142,7 @@ internal static class GesText
         "Handler" => "handler",
         "Type" => "type",
         "HandlerSet" => "handlerSet",
+        "Failure" => "failure",
         "Tag" => "tag",
         "Text" => "text",
         "List" => "list",

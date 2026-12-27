@@ -351,7 +351,25 @@ final class GesStorage {
         self.reason = reason
         detail = nil
         runningIssues.removeAll(keepingCapacity: true)
+        if failure != nil { failure = nil }
     }
+
+    // The failure that rejected the running block with #failedValue and the place a verb would have written it to; nil without.
+    @exclusivity(unchecked) private var failure: GesRejectedFailure?
+
+    // Rejects the running block because a verb would write a failure (specs/Language.md#failures-in-a-transaction): the first in
+    // canonical order the value holds, below the path of the verb, whose entry is nil where it is not known. False when the
+    // value holds none.
+    func rejectFailure(_ value: GesValue, _ entry: GesHandle?, _ path: String) -> Bool {
+        if !value.holdsFailure { return false }
+        if rejected { return true }
+        reason = .failedValue
+        failure = GesRejectedFailure(in: value, entry, path)
+        return true
+    }
+
+    // The tag of the failure that rejected the running block.
+    var failureTag: String? { failure?.value.failureTag }
 
     // Adds an issue of the running change request's rejection; the caller adds them in ascending operation order.
     func addIssue(_ operations: [GesChangeOperation], _ issue: GesChangeIssue) {
@@ -361,13 +379,14 @@ final class GesStorage {
 
     // Lets go of the request's operations too, whose bases hold states.
     private func clearIssues() {
+        if failure != nil { failure = nil }
         if issueOperations.isEmpty { return }
         runningIssues.removeAll(keepingCapacity: true)
         issueOperations = []
     }
 
     // The issues of the running block's rejection with the operations they name; nil without issues.
-    var issues: GesLoggedIssues? { runningIssues.isEmpty ? nil : GesLoggedIssues(runningIssues, issueOperations) }
+    var issues: GesLoggedIssues? { runningIssues.isEmpty ? failure.map(GesLoggedIssues.init) : GesLoggedIssues(runningIssues, issueOperations, failure) }
 
     // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
     // root (#missingRoot), then the first in handle order.
@@ -470,6 +489,8 @@ final class GesStorage {
         target.touch()
         target.fields[field] = value
     }
+
+    func keyOf(_ row: Int) -> GesHandle { rows[row].key! }
 
     func fields(_ row: Int) -> ArraySlice<GesValue> { rows[row].fields[0..<rows[row].store!.fieldCount] }
 
@@ -577,8 +598,10 @@ final class GesStorage {
         clearShadows()
         if reason != .none {
             clearOperations()
-            let rejected = log.add(reason, detail)
-            recordKey(rejected, reason, detail, 0, pending: false)
+            let logged = issues
+            let rejected = log.add(reason, detail, issues: logged)
+            recordKey(rejected, reason, detail, 0, pending: false, logged)
+            clearIssues()
             observer?.transactionRejected(id: rejected, reason: reason)
             return rejected
         }
@@ -1167,7 +1190,7 @@ final class GesStorage {
 // A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
 final class GesTransactionLog: GesHandleResolver {
     static let defaultCapacity = 64
-    private static let fieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"]
+    private static let fieldNames = ["compensated", "conflicts", "detail", "failure", "issues", "orphanType", "reason", "status"]
 
     // The rings of the latest results, by id. They are created with the first transaction, because many hosts run none; until then
     // no id is in them. Plain values the host reads and writes at once, so they check no exclusivity at run time, as those of the
@@ -1310,6 +1333,7 @@ final class GesTransactionLog: GesHandleResolver {
             .boolean(!waiting && isCompensated(id.asInteger)),
             .integer(reason == .conflict ? Int64(settled!.conflicts) : 0),
             detail.map(Self.tag) ?? .nothing,
+            reason == .failedValue ? settled!.issues?.failure ?? .nothing : .nothing,
             reason != .none ? settled!.issues?.value() ?? .list([]) : .list([]),
             orphanType.map { GesValue.text($0) } ?? .nothing,
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
@@ -1354,6 +1378,7 @@ final class GesTransactionLog: GesHandleResolver {
         case .notCompensable: "notCompensable"
         case .leased: "leased"
         case .documentLimit: "documentLimit"
+        case .failedValue: "failedValue"
         default: "notOwned"
         }
     }
@@ -1385,10 +1410,26 @@ final class GesLoggedIssues {
 
     let issues: [GesChangeIssue]
     private let places: [(entry: GesHandle?, path: GesChangePath)]
+    private let rejected: GesRejectedFailure?
 
-    init(_ issues: [GesChangeIssue], _ operations: [GesChangeOperation]) {
+    init(_ issues: [GesChangeIssue], _ operations: [GesChangeOperation], _ rejected: GesRejectedFailure? = nil) {
         self.issues = issues
         places = issues.map { (operations[$0.operation].entry, operations[$0.operation].target) }
+        self.rejected = rejected
+    }
+
+    // The one issue of a block that a failure rejected, whose place may lie deeper than a change path reaches.
+    init(_ rejected: GesRejectedFailure) {
+        issues = [GesChangeIssue(operation: 0, checkedDetail: rejected.value.failureTag)]
+        places = [(rejected.entry, .entry)]
+        self.rejected = rejected
+    }
+
+    // The failure of a rejection with #failedValue: the one that rejected the block, or what the owner's answer to a change
+    // request tells of it, whose issue names its tag.
+    var failure: GesValue {
+        if let rejected { return rejected.value }
+        return issues.first?.detail.flatMap { try? GesValue.failure($0) } ?? .nothing
     }
 
     // The issues of a request that name one of its operations; nil without any.
@@ -1402,14 +1443,67 @@ final class GesLoggedIssues {
     // whole store, its path or the empty Text for the whole entry, and the detail tag or Nothing.
     func value() -> GesValue {
         .list(
-            zip(issues, places).map { issue, place in
+            zip(issues, places).enumerated().map { index, item in
+                let (issue, place) = item
+                let path = index == issues.count - 1 ? rejected?.path : nil
                 let values: [GesValue] = [
                     issue.detail.map { try! GesValue.tag($0) } ?? .nothing,
                     place.entry.map { .handle($0) } ?? .nothing,
-                    .text(place.path.text ?? ""),
+                    .text(path ?? place.path.text ?? ""),
                 ]
                 return .record(typeName: "ChangeIssue", fields: GesValueMap(canonicalKeys: Self.fieldNames, values: values))
             }
         )
+    }
+}
+
+// A failure a verb would have written (specs/Language.md#failures-in-a-transaction), with the entry, nil where it is not known, and
+// the path of its place in the entry's state as far as it is known.
+final class GesRejectedFailure {
+    let value: GesValue
+    let entry: GesHandle?
+    let path: String
+
+    // The first failure in canonical order of a value that holds one: List elements in their order, Map entries and Record fields
+    // in the order of their keys, the arguments of a Message in theirs.
+    init(in value: GesValue, _ entry: GesHandle?, _ path: String) {
+        var place = path
+        var found = value
+        while !found.isFailure { found = Self.next(found, &place) }
+        self.value = found
+        self.entry = entry
+        self.path = place
+    }
+
+    private static func next(_ value: GesValue, _ place: inout String) -> GesValue {
+        switch value.kind {
+        case .list:
+            let items = value.listValue!
+            let index = items.firstIndex(where: \.holdsFailure)!
+            place += "[\(index + 1)]"
+            return items[index]
+        case .message:
+            let arguments = value.messageValue!.arguments
+            let index = arguments.values.firstIndex(where: \.holdsFailure)!
+            if arguments.nameAt(index) == "_" { place += "[\(index + 1)]" } else { appendKey(&place, arguments.nameAt(index)) }
+            return arguments.values[index]
+        default:
+            let map = value.asMap!
+            let index = map.valueStorage.firstIndex(where: \.holdsFailure)!
+            appendKey(&place, map.key(at: index))
+            return map.value(at: index)
+        }
+    }
+
+    // A key that is no field name stands quoted in brackets, as a script reads it.
+    private static func appendKey(_ place: inout String, _ key: String) {
+        if GesNames.plain(key) {
+            if !place.isEmpty { place += "." }
+            place += key
+            return
+        }
+        place += "[\""
+        for scalar in key.unicodeScalars { if scalar == "\"" { place += "\"\"" } else { place.unicodeScalars.append(scalar) } }
+        place += "\"]"
     }
 }

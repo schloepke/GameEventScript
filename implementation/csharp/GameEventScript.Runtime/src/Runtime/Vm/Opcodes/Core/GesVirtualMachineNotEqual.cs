@@ -10,7 +10,7 @@ internal partial class GesVirtualMachine
 {
     private void ExecuteNotEqual(ushort destinationRegister, in GesValue a, in GesValue b)
     {
-        if (a.Kind is Nothing || b.Kind is Nothing) SetNothing(destinationRegister);
+        if (a.Kind is Nothing || b.Kind is Nothing) SetNothing(destinationRegister, in a, in b);
         else SetBoolean(destinationRegister, !ValuesEqual(in a, in b));
     }
 }

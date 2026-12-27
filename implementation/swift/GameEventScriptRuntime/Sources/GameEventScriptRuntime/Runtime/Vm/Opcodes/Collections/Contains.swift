@@ -3,7 +3,7 @@
 
 extension GesVirtualMachine {
     func executeContains(_ target: Int, _ x: Int, _ y: Int) {
-        if registers[y].isRegisterData, registers[y].isNothing { return registers[target].setNothing() }
+        if registers[y].isRegisterData, registers[y].isNothing { return registers.setNothing(target, x, y) }
         return registers[target].setBoolean(GesCollectionOperators.contains(registers[x].registerValue, registers[y]))
     }
 }

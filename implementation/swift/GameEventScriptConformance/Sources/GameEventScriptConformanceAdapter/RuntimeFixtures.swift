@@ -25,6 +25,7 @@ struct RuntimeFixtures: GesExtensionRegistry, GesExternalTypeRegistry {
         let allowed: Bool
         switch name {
         case "math.floor", "test.vectorSum", "test.echo", "test.notify", "test.toJson", "test.fromJson": allowed = labels.count == 1 && unlabeled
+        case "test.failing": allowed = labels.count == 2 && unlabeled
         case "math.max": allowed = !labels.isEmpty && unlabeled
         case "nav.shortestTurn": allowed = labels == ["from", "to"]
         case "nav.isNorth": allowed = labels.count == 1
@@ -128,6 +129,7 @@ private struct FixtureFunction: GesExtensionFunction {
         case "nav.isNorth":
             let angle = (args[0].asNumber.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
             call.setBoolean(angle <= 45 || angle >= 315)
+        case "test.failing": try call.setFailure(args[0].description, details: args[1])
         case "test.vectorSum": if args[0].valueKind == .vector { call.setFloat(args[0].x + args[0].y + args[0].z, unit: args[0].unit) }
         case "test.toJson":
             do { call.setText(try args[0].json()) } catch let error as GesMessageFormatError { throw try GesExtensionFaultError(code: error.code, message: error.code) }

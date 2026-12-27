@@ -22,7 +22,7 @@ extension GesVirtualMachine {
             }
             let value = try GesCallbacks.convert(staged(index), to: parameter.typeName, c)
             if value.isNothing {
-                setNothing(destination)
+                registers.setNothing(frameStart + destination, frameStart + frameLength + index)
                 return
             }
             arguments.append(GesExternalTypeNames.coerce(value, kind: parameter.kind, unit: parameter.unit))

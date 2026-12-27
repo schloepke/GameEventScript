@@ -171,7 +171,7 @@ struct GesAstOptimizer {
         case .binary, .random, .seeded: return optimizedPair(kind)
         case .call, .extensionCall, .constructor, .message: return optimizedArguments(kind)
         case .between, .list, .combined, .intrinsic, .map: return optimizedItems(kind)
-        case .send, .watch, .cancel, .subscribe, .range, .choice, .generated: return optimizedClauses(kind)
+        case .send, .watch, .cancel, .subscribe, .fail, .range, .choice, .generated: return optimizedClauses(kind)
         case .selector: return optimizedSelector(kind)
         }
     }
@@ -247,6 +247,10 @@ struct GesAstOptimizer {
             return .watch(watch)
         case .cancel(let mode, let name): return name.flatMap(changed).map { .cancel(mode, $0) }
         case .subscribe(let unsubscribe, let target): return changed(target).map { .subscribe(unsubscribe, $0) }
+        case .fail(let tag, let details):
+            let a = changed(tag)
+            let b = details.flatMap(changed)
+            return a == nil && b == nil ? nil : .fail(a ?? tag, b ?? details)
         case .range(let from, let to, let step):
             let a = changed(from)
             let b = changed(to)

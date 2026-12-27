@@ -144,7 +144,7 @@ final class GesSyntaxBinder {
 
     static let builtinTypeNames: Set<String> = [
         "Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record", "Instant", "DateTime", "Date", "Time", "YearWeek",
-        "YearMonth", "Duration",
+        "YearMonth", "Duration", "Failure",
     ]
 
     static let mathConstants: [GesTokenKind: Double] = [.mathConstantPi: Double.pi, .mathConstantE: 2.718281828459045, .mathConstantTau: Double.pi * 2, .mathConstantInfinity: Double.infinity]
@@ -624,7 +624,7 @@ final class GesSyntaxBinder {
         var result: [GesStatement] = []
         while let statement = c.node {
             _ = try c.takeNode()
-            result.append(try self.statement(statement))
+            if statement.kind == .tryStatement { result += try tryStatement(statement) } else { result.append(try self.statement(statement)) }
             try c.separators()
         }
         try c.expect(.rightBrace)
@@ -634,7 +634,68 @@ final class GesSyntaxBinder {
     func body(_ c: inout Cursor) throws -> [GesStatement] {
         try c.newlines()
         if c.isNode(.block) { return try block(c.takeNode()) }
-        return [try statement(c.takeNode())]
+        let node = try c.takeNode()
+        return node.kind == .tryStatement ? try tryStatement(node) : [try statement(node)]
+    }
+
+    // Starts the name of a value that the source does not name, which is no debug symbol.
+    static let hiddenPrefix = " try "
+
+    // `try let x be E on failure as reason, details { … }` is `let x be E` and an `if x is failure` whose body first binds the
+    // names it is given. `try E` binds its value to a name no source can write.
+    func tryStatement(_ node: GesSyntaxNode) throws -> [GesStatement] {
+        var c = cursor(node)
+        let start = c.currentIndex
+        try c.advance()
+        let tested = try triedValue(&c, node)
+        try c.newlines()
+        let on = try c.expect(.on)
+        try c.newlines()
+        try c.expectWord("failure")
+        let last = c.previous
+        try c.newlines()
+        let tried = self.node(.name(tested.name), on, last)
+        var statements: [GesStatement] = []
+        if try c.match(.as) {
+            try c.newlines()
+            statements.append(try failureBinding(&c, .failureOf, tried))
+            if try c.match(.comma) {
+                try c.newlines()
+                statements.append(try failureBinding(&c, .failureDetailsOf, tried))
+            }
+            try c.newlines()
+        }
+        statements += try block(c.takeNode(.block))
+        let condition = self.node(.unary(.isFailure, tried), on, last)
+        return [tested.statement, .init(kind: .condition([(nil, condition, condition.location)], statements, []), location: location(from: start, to: c.previousToken))]
+    }
+
+    private func failureBinding(_ c: inout Cursor, _ asked: GesUnaryOperator, _ tried: GesExpression) throws -> GesStatement {
+        let name = try c.expect(.identifier)
+        return .init(kind: .letBinding(name.text, node(.unary(asked, tried), name, name)), location: location(name))
+    }
+
+    // The Syntax validator has rejected a transaction or a send in place of the expression; its block still binds, for the
+    // diagnostics in it.
+    private func triedValue(_ c: inout Cursor, _ node: GesSyntaxNode) throws -> (name: String, statement: GesStatement) {
+        let first = c.current
+        if c.isNode(.letStatement) {
+            let statement = try self.statement(c.takeNode())
+            switch statement.kind {
+            case .letBinding(let name, _): return (name, statement)
+            case .transaction(_, _, _, let name?): return (name, .init(kind: .letBinding(name, self.node(.literal(.nothing), first, first)), location: statement.location))
+            default: throw Mismatch(token: node.firstToken)
+            }
+        }
+        let value: GesExpression
+        if c.isNode(.transactionBlock) || c.isNode(.emitStatement) || c.isNode(.publishStatement) {
+            _ = try c.takeNode()
+            value = self.node(.literal(.nothing), first, c.previous)
+        } else {
+            value = try expression(&c)
+        }
+        let name = Self.hiddenPrefix + String(node.firstToken)
+        return (name, .init(kind: .letBinding(name, value), location: location(first, c.previous)))
     }
 
     // Statements nest through blocks, so each form binds in its own function to keep the frames of this path small.
@@ -642,6 +703,10 @@ final class GesSyntaxBinder {
         var c = cursor(node)
         let start = c.currentIndex
         if isDelayedSend(node) { return try delayedSend(&c, start) }
+        if node.kind == .failStatement {
+            let fail = try failure(node)
+            return .init(kind: .expression(fail), location: fail.location)
+        }
         let kind = try statementKind(&c, node, start)
         return .init(kind: kind, location: location(from: start, to: c.previousToken))
     }

@@ -10,6 +10,6 @@ internal partial class GesVirtualMachine
     private void CreateIterator(ushort destinationRegister, in GesValue x)
     {
         if (x.CreateIterator() is { } iterator) SetIterator(destinationRegister, iterator);
-        else SetNothing(destinationRegister);
+        else SetNothing(destinationRegister, in x);
     }
 }

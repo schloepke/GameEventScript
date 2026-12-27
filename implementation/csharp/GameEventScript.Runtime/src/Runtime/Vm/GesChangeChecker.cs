@@ -61,6 +61,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
             // The operation that breaks a rule of its field, its type or its list.
             if (storage.Reason is GesTransactionReason.FieldRule or GesTransactionReason.TypeMismatch or GesTransactionReason.IndexOutOfBounds)
                 storage.AddIssue(operations, new GesChangeIssue(index, storage.Reason));
+            else if (storage.Reason == GesTransactionReason.FailedValue) storage.AddIssue(operations, new GesChangeIssue(index, storage.FailureTag));
             break;
         }
 
@@ -218,6 +219,8 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     private void Replay(int operationIndex, GesChangeOperation operation)
     {
         var store = storage.Store(operation.TypeName)!;
+        // The writer's host refuses a failure in its block, which a client the owner does not trust may have skipped.
+        if (storage.RejectFailure(operation.Operand, operation.Entry, operation.Target.Text ?? string.Empty)) return;
         if (operation.Entry is { } named && !store.Type.TakesId(named))
         {
             storage.Reject(GesTransactionReason.TypeMismatch);

@@ -747,6 +747,9 @@ internal partial class GesVirtualMachine
                     for (var index = 0; index < map.Length; index++)
                         if (map.ValueAt(index).MayHoldHandle) pending.Push(map.ValueAt(index));
                     break;
+                case GesBytecodeTypeKind.Nothing when value.ObjectValue is GesFailure failure:
+                    pending.Push(failure.Details);
+                    break;
             }
         }
     }

@@ -1260,6 +1260,7 @@ public enum GesSchemaValues {
 
     private static func jsonBase(_ type: GesHandleType, _ state: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
         guard let stateSchema = type.resolved.state else { return nil }
+        let state = state.withoutFailures
         var value: GesValue
         if !path.isEntry {
             // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
@@ -1596,7 +1597,7 @@ public enum GesSchemaValues {
         derive: Bool = false,
         raw: GesSchemaSet.Names? = nil
     ) throws -> GesValue {
-        try normalizeState(schema, value, "", "", declarations, chosen, derive, raw)
+        try normalizeState(schema, value.withoutFailures, "", "", declarations, chosen, derive, raw)
     }
 
     private static func normalizeState(

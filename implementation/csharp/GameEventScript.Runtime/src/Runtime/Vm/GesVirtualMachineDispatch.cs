@@ -71,7 +71,7 @@ internal partial class GesVirtualMachine
                         if (IsRegisterNotTrue(instruction.ConditionRegister)) JumpAddress(instruction.TargetAddress);
                         break;
                     case JumpIfNothing:
-                        if (IsRegisterNothing(instruction.ConditionRegister)) JumpAddress(instruction.TargetAddress);
+                        if (IsRegisterNothing(instruction.ConditionRegister)) JumpOfNothing(instruction.ConditionRegister, instruction.TargetAddress);
                         break;
 
                     case Call:
@@ -402,11 +402,8 @@ internal partial class GesVirtualMachine
                 break;
             }
             case SplitText:
-            {
-                var split = GesDataConstruction.Split(Register(instruction.XRegister), Register(instruction.YRegister), instruction.AU == 1);
-                SetValue(instruction.DestinationRegister, split);
+                ExecuteSplitText(in instruction);
                 break;
-            }
             case ParseLiteral:
             {
                 var parsed = GesLiteralParser.Parse(in Register(instruction.XRegister), (instruction.Modifiers & 0x40) != 0, context, this);
@@ -446,6 +443,9 @@ internal partial class GesVirtualMachine
             case GesBytecodeOpCode.MakeHandle:
                 ExecuteMakeHandle(in instruction);
                 break;
+            case Failure:
+                ExecuteFailure(in instruction);
+                break;
             case StoreBytes:
                 ExecuteStoreBytes(in instruction);
                 break;
@@ -481,6 +481,7 @@ internal partial class GesVirtualMachine
                 break;
             case CheckCustomType:
                 ExecuteCheckCustomType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.SecondaryStringIndex);
+                if (Register(instruction.XRegister).IsFailure) CheckCustomTypeOfFailure(in instruction);
                 break;
             case CheckUnit:
                 ExecuteCheckUnit(instruction.DestinationRegister, Register(instruction.XRegister), instruction.Unit);
@@ -806,7 +807,7 @@ internal partial class GesVirtualMachine
                 break;
             case IteratorCreateOrJump:
                 ExecuteIteratorCreate(instruction, context.RuntimeBudget);
-                if (IsRegisterNothing(instruction.DestinationRegister)) JumpAddress(instruction.TargetAddress);
+                if (IsRegisterNothing(instruction.DestinationRegister)) JumpWithoutIterator(in instruction);
                 break;
             case HasAny:
                 ExecuteHasAny(instruction.DestinationRegister, Register(instruction.XRegister));

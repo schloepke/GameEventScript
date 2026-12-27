@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
             items.Length == 0 ||
             weights.Length < items.Length)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in itemsValue, in weightsValue);
             return;
         }
 
@@ -26,7 +26,7 @@ internal partial class GesVirtualMachine
             var weight = weights[i].AsNumeric;
             if (!double.IsFinite(weight) || weight <= 0d)
             {
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in weights[i]);
                 return;
             }
 
@@ -35,7 +35,7 @@ internal partial class GesVirtualMachine
 
         if (totalWeight <= 0d)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in itemsValue, in weightsValue);
             return;
         }
 

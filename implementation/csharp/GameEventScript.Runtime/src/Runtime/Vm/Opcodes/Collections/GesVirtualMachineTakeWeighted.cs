@@ -16,7 +16,7 @@ internal partial class GesVirtualMachine
             weightsValue is not { Kind: List, ObjectValue: GesValue[] weights } ||
             weights.Length < items.Length)
         {
-            SetNothing(destinationRegister);
+            SetNothing(destinationRegister, in itemsValue, in weightsValue);
             return;
         }
 

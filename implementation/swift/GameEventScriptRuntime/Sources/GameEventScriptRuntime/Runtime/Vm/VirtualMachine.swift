@@ -308,7 +308,7 @@ final class GesVirtualMachine {
         let src = frameStart + source
         let dst = frameStart + destination
         if !registers[src].isNumeric {
-            registers[dst].setNothing()
+            handOn(destination, source)
         } else if registers[src].kind == .boolean {
             registers[dst].setInteger(registers[src].truth == true ? 1 : 0)
         } else if registers[src].kind == .dice {
@@ -408,7 +408,7 @@ final class GesVirtualMachine {
         ip = frame.ip
         frameStart = frame.start
         frameLength = frame.length
-        setValue(frame.destination, frame.predicate && value.kind != .boolean ? .nothing : value)
+        setValue(frame.destination, frame.predicate && value.kind != .boolean && !value.isNothing ? .nothing : value)
         try frame.literal?.resume(value)
     }
 

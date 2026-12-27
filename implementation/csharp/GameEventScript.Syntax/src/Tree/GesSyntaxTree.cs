@@ -83,6 +83,9 @@ internal enum GesSyntaxNodeKind : byte
     DecisionStatement,
     RefusalStatement,
     ReturnStatement,
+    FailStatement,
+    FailExpression,
+    TryStatement,
     Error
 }
 
@@ -162,6 +165,8 @@ internal enum GesSyntaxRole : byte
     GeneratedBinding,
     // The entry a deferred send binds with `as`, which only its message's arguments see.
     WatchBinding,
+    // The reason and the details a `try` statement binds for its block.
+    FailureBinding,
     AssemblyDeclaration,
     Parameter,
     UnlabeledParameter,

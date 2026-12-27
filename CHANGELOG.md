@@ -60,6 +60,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   about 6 to 10 percent less time. Results and diagnostics are unchanged.
 
 ### Added
+- Failures: a `nothing` that says why (specs/Language.md#failures). `fail #noPath with [cell: cell]` ends a function or predicate with one, as
+  a statement or inside an expression, `:Failure(#noPath, details)` builds one, and an extension gives one with `SetFailure`. An operation that gives
+  `nothing` because an operand is `nothing` hands that operand on, so the reason survives arithmetic, member reads, casts and calls.
+  `x is failure`, `failure of x` and `failure details of x` ask for it, and
+  `try let path be route(...) on failure as reason, details { ... }` runs a block for it. Everything else treats a failure as `nothing`: text,
+  `default`, `if let`, conditions, equality, order and hashes. Message and value JSON write `{"tag":"noPath","type":"Failure"}`, `parse` and
+  documents read `:Failure(...)`. Hosts use `GesValue.Failure(tag, details)`, `IsFailure`, `FailureTag` and `FailureDetails` (Swift
+  `failure(_:details:)`, `isFailure`, `failureTag`, `failureDetails`). New opcode `Failure` (0xF4) in Bytecode V1; new errors
+  `validate.failOutsideFunction` and `validate.invalidTry`. States, schemas and the TypeScript client do not hold failures; that client
+  rejects such JSON with `message.invalidValue`.
 - Functions and predicates may have a block of statements as body: `function rank(points) { … return "gold" }`, with `let`, `if`,
   `for`, `random with`, expression statements and `asm` (specs/Language.md#functions-and-predicates). `return expression` ends the function with a
   result from any depth of loops and `random with`, whose random state it restores; `return` alone and the end of the body give
@@ -125,6 +135,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `transaction` in them are `validate.functionEffect`, also in inline assembly, where a send was `compile.invalidAssembly`. Return the value
   and send or store it in the handler. Random draws and extension calls stay allowed. The Program validator of both runtimes checks the same, so a `.gesb`
   compiled from such a source no longer loads and fails with `InvalidProgram`.
+- Breaking: `fail`, `try` and `failure` are words in the places of [failures](specs/Language.md#failures): `fail` before a Tag, name or constant
+  on its line, `try` at the start of a statement, `failure` before `of`, `details of` and behind `is`. Backticks keep them names there. A
+  predicate cannot be named `failure`, and a record cannot be named `Failure`.
+- Breaking for hosts that switch over `GesTransactionReason`: a `transaction` whose verb would write a failure, or whose target, index or key is one,
+  is rejected with the new reason `#failedValue` (23), and `@Transaction` has it as `failure` with one issue. A plain `nothing` is written as before; drop the
+  reason with `default nothing`. Sides of a network of an earlier version close at the new reason, so update them together.
 - `return` at the start of a statement is a word now; a binding, parameter or field of that name stays valid everywhere else.
 - `:Box`, `:Poly` and `:Disc` values never change, so they compare by content: `=` of two equal ones is `true` in scripts and hosts,
   where it was always `false` (specs/Semantics/Determinism.md#equality). They are free data as well: `GesDataMap`, `GesDataList` and `GesDataValue`

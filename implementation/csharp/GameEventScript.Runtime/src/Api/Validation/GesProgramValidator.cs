@@ -366,6 +366,10 @@ internal static class GesProgramValidator
         if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral && (instruction.YRegister != 0 || instruction.Payload != 0))
             InvalidOperand("ParseLiteral reserves the Y word and payload.", instructionIndex);
 
+        if (instruction.OpCode == GesBytecodeOpCode.Failure && (instruction.AU > (ushort)GesFailureMode.Details || instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0
+                || instruction.AU != (ushort)GesFailureMode.CreateWithDetails && instruction.YRegister != 0))
+            InvalidOperand("Failure needs a mode from 0 to 4, a details register only in mode 1 and zero reserved operands.", instructionIndex);
+
         var operands = GesOpcodePrinter.PrintInstruction(instruction);
         for (var operandIndex = 0; operandIndex < operands.Length; operandIndex++)
         {

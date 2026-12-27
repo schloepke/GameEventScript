@@ -21,7 +21,7 @@ internal partial class GesVirtualMachine
             if (fields is GesLazyRecord lazy)
             {
                 var index = ActiveProgram!.MemberIndex(keyPointer, lazy.Shape);
-                if (index < 0) SetNothing(destinationRegister);
+                if (index < 0) SetNothing(destinationRegister, in obj);
                 else
                 {
                     var field = lazy.ReadField(index);
@@ -35,7 +35,7 @@ internal partial class GesVirtualMachine
         if (fields is GesValueMap map)
         {
             var index = map.IndexOfConstantKey(FetchStringByPointer(keyPointer), in ActiveProgram!.TagConstants[keyPointer], ref ActiveProgram.KeyPlace(InstructionPointer - 1));
-            if (index < 0) SetNothing(destinationRegister);
+            if (index < 0) SetNothing(destinationRegister, in obj);
             else SetValue(destinationRegister, in map.ValueList[index]);
             return;
         }
@@ -60,7 +60,7 @@ internal partial class GesVirtualMachine
                 return;
             // The meta members `@...` belong to handles only; no other value has them.
             case not GesBytecodeTypeKind.Handle when key.Length > 0 && key[0] == '@':
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in obj);
                 return;
             case Custom when obj.ObjectValue is GesExternalStorage externalValue && externalValue.ReadField(key) is { } value:
                 SetValue(destinationRegister, in value);
@@ -98,7 +98,7 @@ internal partial class GesVirtualMachine
                         SetText(destinationRegister, message.SignatureId);
                         return;
                     default:
-                        SetNothing(destinationRegister);
+                        SetNothing(destinationRegister, in obj);
                         return;
                 }
             case Handler when obj.ObjectValue is GesMessageSignature signature:
@@ -116,11 +116,11 @@ internal partial class GesVirtualMachine
                         SetText(destinationRegister, signature.SignatureId);
                         return;
                     default:
-                        SetNothing(destinationRegister);
+                        SetNothing(destinationRegister, in obj);
                         return;
                 }
             default:
-                SetNothing(destinationRegister);
+                SetNothing(destinationRegister, in obj);
                 return;
         }
     }

@@ -122,7 +122,7 @@ public static class GesDiagnosticCodes
     /// </summary>
     public const string ValidateInvalidRefusal = "validate.invalidRefusal";
     /// <summary>
-    /// No path reaches a statement: an error for one after <c>return</c> in the same block of a function or predicate, a warning for
+    /// No path reaches a statement: an error for one after <c>return</c> or <c>fail</c> in the same block of a function or predicate, a warning for
     /// one after <c>accept</c> or <c>reject</c> in the same block of a change request handler.
     /// </summary>
     public const string ValidateUnreachableStatement = "validate.unreachableStatement";
@@ -133,6 +133,10 @@ public static class GesDiagnosticCodes
     public const string ValidateFunctionEffect = "validate.functionEffect";
     /// <summary>A <c>return</c> stands in a handler instead of a function or predicate.</summary>
     public const string ValidateReturnOutsideFunction = "validate.returnOutsideFunction";
+    /// <summary>A <c>fail</c> stands outside a function or predicate.</summary>
+    public const string ValidateFailOutsideFunction = "validate.failOutsideFunction";
+    /// <summary>A <c>try</c> stands before something that yields no value it could test, such as a send or a <c>transaction</c>.</summary>
+    public const string ValidateInvalidTry = "validate.invalidTry";
     /// <summary>The <c>as</c> name of a deferred send is not used exactly once, as the whole value of one message argument.</summary>
     public const string ValidateBoundEntryArgument = "validate.boundEntryArgument";
     /// <summary>A deferred send watches an operand whose known type does not fit its condition.</summary>

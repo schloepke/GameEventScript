@@ -1565,7 +1565,7 @@ public final class GesStore: GesHandleResolver {
             // Only the host reads internal types, and it always passes its builder.
             switch states!.build(pending.owner.type, written) {
             case .success(let state):
-                pending.entry = GesStoreEntry(id: pending.id, handle: pending.identity!, value: state, origin: pending.keyFile.at(pending.item.keyOffset))
+                pending.entry = GesStoreEntry(id: pending.id, handle: pending.identity!, value: state.withoutFailures, origin: pending.keyFile.at(pending.item.keyOffset))
                 return true
             case .failure(let failure):
                 var offset = pending.valueStart

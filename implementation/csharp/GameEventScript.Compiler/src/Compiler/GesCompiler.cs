@@ -360,6 +360,9 @@ internal static partial class GesCompiler
             _builder.ListBuilderAdd(refusals.Builder, issue);
         }
 
+        // The `random with` bodies around the current statement, each of which a `return` ends.
+        private int _randomScopes;
+
         private void EmitCallables(GesCallableDefinition[] orderedCallables)
         {
             for (var callableIndex = 0; callableIndex < orderedCallables.Length; callableIndex++)
@@ -375,8 +378,10 @@ internal static partial class GesCompiler
                     if (!string.IsNullOrEmpty(callable.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], callable.ParameterList[index].DeclaredType, context);
                 }
 
-                var result = EmitExpressionForRead(callable.Expression, context, new ExpressionState(context.RegisterCount));
-                _builder.ReturnValue(result);
+                _randomScopes = 0;
+                EmitStatements(callable.Statements, context);
+                // A body that reaches its end gives nothing.
+                if (callable.Statements.Count == 0 || callable.Statements[^1] is not GesReturnStatementNode) _builder.ReturnVoid();
             }
         }
 
@@ -425,6 +430,16 @@ internal static partial class GesCompiler
 
                     case GesRefusalStatementNode refusal: EmitRefusal(refusal, context); break;
 
+                    case GesReturnStatementNode returned:
+                    {
+                        // The result is computed inside the `random with` bodies around the statement, which end before the frame does.
+                        var result = returned.Expression is { } value ? EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)) : (GesRegisterRef?)null;
+                        for (var scope = 0; scope < _randomScopes; scope++) _builder.RandomPop();
+                        if (result is { } register) _builder.ReturnValue(register);
+                        else _builder.ReturnVoid();
+                        break;
+                    }
+
                     case GesDecisionStatementNode decision:
                     {
                         // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
@@ -451,7 +466,9 @@ internal static partial class GesCompiler
                     case GesSeededRandomStatementNode seededRandom:
                     {
                         EmitRandomPush(seededRandom.SeedExpression, context, new ExpressionState(context.RegisterCount));
+                        _randomScopes++;
                         EmitStatements(seededRandom.Body.Statements, context.CreateChild());
+                        _randomScopes--;
                         _builder.RandomPop();
                         break;
                     }

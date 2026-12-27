@@ -23,8 +23,9 @@ public class GesOptimizerTests
 
         var predicate = module.Callables["high(value)"];
         Assert.AreEqual(GesCallableKind.PredicateCall, predicate.Kind);
-        Assert.IsInstanceOfType<GesBinaryExpressionNode>(predicate.Expression);
-        Assert.IsNotNull(predicate.Expression.SourceRange);
+        var returned = (GesReturnStatementNode)predicate.Statements.Single();
+        Assert.IsInstanceOfType<GesBinaryExpressionNode>(returned.Expression);
+        Assert.IsNotNull(returned.Expression!.SourceRange);
     }
 
     [TestMethod]

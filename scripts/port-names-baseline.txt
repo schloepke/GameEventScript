@@ -156,6 +156,7 @@ only	csharp	Compiler	GesRangeExpressionNode
 only	csharp	Compiler	GesRangeIterationSourceNode
 only	csharp	Compiler	GesRefusalStatementNode
 only	csharp	Compiler	GesRegisterRef
+only	csharp	Compiler	GesReturnStatementNode
 only	csharp	Compiler	GesReverseSelectorNode
 only	csharp	Compiler	GesScriptNode
 only	csharp	Compiler	GesSeededRandomExpressionNode

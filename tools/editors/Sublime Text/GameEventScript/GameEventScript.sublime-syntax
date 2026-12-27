@@ -134,6 +134,14 @@
       "match": "\\bnamed\\b(?=\\s+(?:['\"#$(]|[A-Za-z_]))"
       "scope": "keyword.control.emit.gameeventscript"
     -
+      "match": "(?:^|(?<=[{;]))[ \\t]*\\b(return)\\b(?![ \\t]*:)"
+      "captures":
+        1: "keyword.control.gameeventscript"
+    -
+      "match": "(?<=[A-Za-z0-9_)\\]}\"'%])[ \\t]+(return)\\b(?=[ \\t]+[@A-Za-z0-9_\"'#:$`(\\[])"
+      "captures":
+        1: "keyword.control.gameeventscript"
+    -
       "match": "(?:^|(?<=\\{))[ \\t]*\\b(accept|reject)\\b(?=[ \\t]*(?:$|//|\\}|#[a-z]))"
       "captures":
         1: "keyword.control.gameeventscript"

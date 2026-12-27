@@ -758,6 +758,15 @@
         _ = try identifier()
         role(.callable)
         try parameters()
+        if peekKind(0) == .leftBrace {
+            newlines()
+            startNode(.block)
+            advance()
+            try statements()
+            try expect(.rightBrace)
+            finishNode()
+            return
+        }
         try expect(.be)
         newlines()
         _ = try assemblyOrExpression()
@@ -808,6 +817,19 @@
 
     // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
     // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    // `return` is a word at the start of a statement and a name everywhere else; the validator restricts it to functions and
+    // predicates (specs/Language.md#return).
+    func isReturnStatementStart() -> Bool { current.isIdentifier("return") }
+
+    // The result starts on the line of its `return`; without one, the result is nothing.
+    func returnStatement() throws {
+        advanceKeyword()
+        switch currentKind {
+        case .newLine, .semicolon, .rightBrace, .endOfFile, .else: break
+        default: _ = try expression()
+        }
+    }
+
     func isRefusalStatementStart() -> Bool { isRefusal(at: index) }
 
     func isRefusal(at position: Int) -> Bool {
@@ -926,6 +948,8 @@
             startNode(.decisionStatement)
         } else if isRefusalStatementStart() {
             startNode(.refusalStatement)
+        } else if isReturnStatementStart() {
+            startNode(.returnStatement)
         } else if currentKind == .keywordRandom && peekKind() == .with {
             startNode(.seededRandomStatement)
         } else if isVerbStatementStart() {
@@ -953,6 +977,8 @@
             decisionStatement()
         } else if isRefusalStatementStart() {
             try refusalStatement()
+        } else if isReturnStatementStart() {
+            try returnStatement()
         } else if currentKind == .emit || currentKind == .publish {
             if peek().isIdentifier("after") || peek().isIdentifier("every") || peek().kind == .on {
                 advance()
@@ -1038,6 +1064,7 @@
         case .keywordRandom: return peekKind(1) == .with
         default:
             if isVerb(at: position) || isDecision(at: position) || isRefusal(at: position) { return true }
+            if first.isIdentifier("return") && peekKind(1) != .colon { return true }
             if first.isIdentifier("asm") && peekKind(1) == .leftBrace || first.isIdentifier("handle") && peekKind(1) == .handleTypeName { return true }
             return isRecordFieldAhead(first)
         }

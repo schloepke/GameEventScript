@@ -100,6 +100,8 @@ gesBlock: expect
 error:
   phase: validate
   code: validate.forbiddenInChangeRequest
+  line: 3
+  column: 3
 ```
 
 ---

@@ -402,10 +402,18 @@ final class GesSyntaxBinder {
         let name = try c.identifier()
         var list = cursor(try c.takeNode(.parameterList))
         let parameters = try self.parameters(&list)
+        let body = try routineBody(&c, name, begin, predicate: kind == "predicate")
+        return .init(kind: kind, name: name, parameters: parameters, statements: body, required: [], excluded: [], location: location(begin, c.previous))
+    }
+
+    // A block, or `be expression` as the one statement `return expression` with the location of the definition.
+    func routineBody(_ c: inout Cursor, _ name: String, _ begin: GesToken, predicate: Bool) throws -> [GesStatement] {
+        try c.newlines()
+        if c.isNode(.block) { return try block(c.takeNode()) }
         try c.expect(.be)
         try c.newlines()
-        let body = try assemblyOrExpression(&c, name, predicate: kind == "predicate")
-        return .init(kind: kind, name: name, parameters: parameters, expression: body, statements: [], required: [], excluded: [], location: location(begin, c.previous))
+        let value = try assemblyOrExpression(&c, name, predicate: predicate)
+        return [.init(kind: .result(value), location: location(begin, c.previous))]
     }
 
     // Parameters in parentheses; a handler literal's parameters have no list node of their own.
@@ -491,7 +499,6 @@ final class GesSyntaxBinder {
             kind: kind,
             name: name,
             parameters: parameters,
-            expression: nil,
             statements: body,
             required: required,
             excluded: excluded,
@@ -515,7 +522,7 @@ final class GesSyntaxBinder {
         let name = try c.expect(.handleTypeName).text
         try c.newlines()
         let body = try block(c.takeNode(.block))
-        return .init(kind: "changeRequestHandler", name: name, parameters: parameters, expression: nil, statements: body, required: [], excluded: [], location: location(begin, c.previous))
+        return .init(kind: "changeRequestHandler", name: name, parameters: parameters, statements: body, required: [], excluded: [], location: location(begin, c.previous))
     }
 
     // Drops every group that a required tag or a smaller or earlier equal group already satisfies, so duplicates and
@@ -655,8 +662,14 @@ final class GesSyntaxBinder {
             let detail = !accept && c.is(.tag) ? String(try c.advance().text.dropFirst()) : nil
             return .decision(accept, detail)
         case .refusalStatement: return try refusalStatement(&c)
+        case .returnStatement: return try returnStatement(&c)
         default: throw Mismatch(token: node.firstToken)
         }
+    }
+
+    func returnStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        try c.advance()
+        return .result(c.atEnd ? nil : try expression(&c))
     }
 
     func refusalStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
@@ -767,7 +780,7 @@ final class GesSyntaxBinder {
 
     func assemblyStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
         try c.expectWord("asm")
-        return .assembly(try assemblyBlock(&c, nil, allowSend: true))
+        return .assembly(try assemblyBlock(&c, nil))
     }
 
     func letStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
@@ -779,7 +792,7 @@ final class GesSyntaxBinder {
             var t = cursor(try c.takeNode())
             return try transactionStatement(&t, name)
         }
-        return .letBinding(name, try assemblyOrExpression(&c, name, allowSend: true))
+        return .letBinding(name, try assemblyOrExpression(&c, name))
     }
 
     func ifStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
@@ -887,14 +900,14 @@ final class GesSyntaxBinder {
         return result
     }
 
-    func assemblyOrExpression(_ c: inout Cursor, _ output: String, predicate: Bool = false, allowSend: Bool = false) throws -> GesExpression {
+    func assemblyOrExpression(_ c: inout Cursor, _ output: String, predicate: Bool = false) throws -> GesExpression {
         guard c.isNode(.assemblyBlock) else { return try expression(&c) }
         var a = cursor(try c.takeNode())
         let start = try a.advance()
-        return node(.assembly(try assemblyBlock(&a, output, predicate: predicate, allowSend: allowSend)), start, a.previous)
+        return node(.assembly(try assemblyBlock(&a, output, predicate: predicate)), start, a.previous)
     }
 
-    func assemblyBlock(_ c: inout Cursor, _ output: String?, predicate: Bool = false, allowSend: Bool = false) throws -> GesAssembly {
+    func assemblyBlock(_ c: inout Cursor, _ output: String?, predicate: Bool = false) throws -> GesAssembly {
         let start = c.previous
         try c.newlines()
         try c.expect(.leftBrace)
@@ -944,7 +957,7 @@ final class GesSyntaxBinder {
         let normalizedLines = lines.map { line in
             GesAssemblyLine(name: line.name, label: line.label, operands: line.operands.map(Self.normalizeAssemblyOperand), location: line.location)
         }
-        return .init(output: output, declarations: declarations, lines: normalizedLines, predicate: predicate, allowSend: allowSend, location: location(start, c.previous))
+        return .init(output: output, declarations: declarations, lines: normalizedLines, predicate: predicate, location: location(start, c.previous))
     }
 
     // Negated numeric literals become literals, and nested call arguments and collection items are normalized alike.

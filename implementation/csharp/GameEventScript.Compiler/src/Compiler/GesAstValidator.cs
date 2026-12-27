@@ -35,11 +35,12 @@ internal static class GesAstValidator
             _variables = new HashSet<string>(StringComparer.Ordinal);
             _declaredTypes = new Dictionary<string, string>(parent._declaredTypes, StringComparer.Ordinal);
             _constants = parent._constants;
+            Predicate = parent.Predicate;
         }
 
-        public static ValidationScope Create(IReadOnlyList<GesParameterNode> parameters, IReadOnlyDictionary<string, GesExpressionNode> constants)
+        public static ValidationScope Create(IReadOnlyList<GesParameterNode> parameters, IReadOnlyDictionary<string, GesExpressionNode> constants, string? predicate = null)
         {
-            var scope = new ValidationScope(constants);
+            var scope = new ValidationScope(constants) { Predicate = predicate };
             for (var index = 0; index < parameters.Count; index++)
             {
                 var parameter = parameters[index];
@@ -51,6 +52,9 @@ internal static class GesAstValidator
         }
 
         public static ValidationScope CreateChild(ValidationScope parent) => new(parent);
+
+        // The predicate around the statements, whose returned values must be Boolean or nothing; null elsewhere.
+        public string? Predicate { get; init; }
 
         public IReadOnlyDictionary<string, string> DeclaredTypes => _declaredTypes;
         public IReadOnlyDictionary<string, GesExpressionNode> Constants => _constants;
@@ -76,7 +80,7 @@ internal static class GesAstValidator
         IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
         bool hostLibrary, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, GesValidationErrors errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, schemaTypeNames, recordDefinitions);
+        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, schemaTypeNames, recordDefinitions, constants);
         var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < modules.Count; index++)
         {
@@ -180,15 +184,16 @@ internal static class GesAstValidator
         {
             var predicateDefinition = parsedScript.PredicateDefinitions[predicateIndex];
             ValidateParameterTypeHints(parsedScript, "Predicate", predicateDefinition.Name, predicateDefinition.ParameterList, typeDefinitions, callables.HandleTypes, errors);
-            ValidateExpressionReferences(parsedScript, predicateDefinition.Expression, callables, typeDefinitions, errors, BuildDeclaredTypeMap(predicateDefinition.ParameterList, constants));
-            ValidatePredicateResultExpression(parsedScript, predicateDefinition, callables, typeDefinitions, errors, constants);
+            var predicateScope = ValidationScope.Create(predicateDefinition.ParameterList, constants, predicateDefinition.Name);
+            foreach (var statement in predicateDefinition.Statements) ValidateStatementReferences(parsedScript, statement, callables, typeDefinitions, errors, predicateScope);
         }
 
         for (var functionIndex = 0; functionIndex < parsedScript.FunctionDefinitions.Count; functionIndex++)
         {
             var functionDefinition = parsedScript.FunctionDefinitions[functionIndex];
             ValidateParameterTypeHints(parsedScript, "Function", functionDefinition.Name, functionDefinition.ParameterList, typeDefinitions, callables.HandleTypes, errors);
-            ValidateExpressionReferences(parsedScript, functionDefinition.Expression, callables, typeDefinitions, errors, BuildDeclaredTypeMap(functionDefinition.ParameterList, constants));
+            var functionScope = ValidationScope.Create(functionDefinition.ParameterList, constants);
+            foreach (var statement in functionDefinition.Statements) ValidateStatementReferences(parsedScript, statement, callables, typeDefinitions, errors, functionScope);
         }
 
         for (var handlerIndex = 0; handlerIndex < parsedScript.Handlers.Count; handlerIndex++)
@@ -239,7 +244,7 @@ internal static class GesAstValidator
                 // A repeated binding, which the Syntax validator reports, keeps the type of the first.
                 if (scope.ContainsInCurrentScope(let.Identifier)) return;
                 // A binding has the statically established type of its value, as a constant has that of its literal.
-                scope.Declare(let.Identifier, InferImmutableBindingType(let.Expression, scope.Constants) ?? StaticTypeName(ClassifyExpression(let.Expression, callables, typeDefinitions, scope.DeclaredTypes, new CallableResults())));
+                scope.Declare(let.Identifier, BindingTypeName(let.Expression, callables, typeDefinitions, scope, new CallableResults()));
                 return;
 
             case GesIfStatementNode ifStatement:
@@ -279,6 +284,11 @@ internal static class GesAstValidator
                 return;
 
             case GesExpressionStatementNode expressionStatement: ValidateExpressionReferences(parsedScriptContext, expressionStatement.Expression, callables, typeDefinitions, errors, scope.DeclaredTypes); return;
+
+            case GesReturnStatementNode { Expression: { } result }:
+                ValidateExpressionReferences(parsedScriptContext, result, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                if (scope.Predicate is { } predicate) ValidatePredicateResultExpression(parsedScriptContext, predicate, result, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                return;
 
             case GesTransactionStatementNode transaction:
             {
@@ -493,8 +503,10 @@ internal static class GesAstValidator
     private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
         HashSet<string>? enumerableHandleTypes = null,
         IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, HashSet<string>? schemaTypeNames = null,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null, IReadOnlyDictionary<string, GesExpressionNode>? constants = null)
     {
+        public IReadOnlyDictionary<string, GesExpressionNode> Constants { get; } = constants ?? NoConstants;
+
         // The records the sources define, which a path goes through in an internal store because a constructor keeps their rules.
         public IReadOnlyDictionary<string, GesTypeDefinitionNode> RecordDefinitions { get; } = recordDefinitions ?? NoRecordDefinitions;
 
@@ -571,24 +583,24 @@ internal static class GesAstValidator
 
     private static void ValidatePredicateResultExpression(
         GesParsedScript parsedScriptContext,
-        GesPredicateDefinitionNode predicateDefinition,
+        string name,
+        GesExpressionNode expression,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
         GesValidationErrors errors,
-        IReadOnlyDictionary<string, GesExpressionNode> constants)
+        IReadOnlyDictionary<string, string> declaredTypes)
     {
-        var parameterTypes = BuildDeclaredTypeMap(predicateDefinition.ParameterList, constants);
-        var result = ClassifyExpression(predicateDefinition.Expression, callables, typeDefinitions, parameterTypes, new CallableResults());
+        var result = ClassifyExpression(expression, callables, typeDefinitions, declaredTypes, new CallableResults());
 
         if (result.IsPredicateCompatible) return;
 
         errors.Add(
             parsedScriptContext,
-            $"Predicate '{predicateDefinition.Name}' must return :Boolean or nothing; use 'as :Boolean' for explicit boolean coercion.",
-            predicateDefinition.Name,
+            $"Predicate '{name}' must return :Boolean or nothing; use 'as :Boolean' for explicit boolean coercion.",
+            name,
             GesDiagnosticSymbolKind.Predicate,
             GesDiagnosticCodes.ValidateInvalidPredicate,
-            predicateDefinition.Expression);
+            expression);
     }
 
     // Constants are recorded with the type of their literal, as callable bodies have no validation scope.
@@ -762,6 +774,7 @@ internal static class GesAstValidator
     };
 
     private static readonly Dictionary<string, GesCallableDefinition> NoCallables = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, GesExpressionNode> NoConstants = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, GesTypeDefinitionNode> NoTypes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> NoDeclaredTypes = new(StringComparer.Ordinal);
 
@@ -904,7 +917,7 @@ internal static class GesAstValidator
             var (current, currentKey) = callableResults.Pending[^1];
             callableResults.Missing = null;
             // A callee sees only its own parameters and the constants, so its result holds for every caller.
-            var result = ClassifyExpression(current.Expression, callables, typeDefinitions, CalleeTypes(current.ParameterList, declaredTypes), callableResults);
+            var result = ClassifyBody(current, callables, typeDefinitions, declaredTypes, callableResults);
             if (callableResults.Missing is { } missing)
             {
                 callableResults.Missing = null;
@@ -920,6 +933,78 @@ internal static class GesAstValidator
             foreach (var entry in callableResults.Results) callables.Results[entry.Key] = entry.Value;
         return callableResults.Results[callableKey];
     }
+
+    // The result type of a function: that of its one returned value, or what all of its returned values agree on, with nothing
+    // for a `return` without a value and for a body whose end is reached (specs/Language.md#return).
+    private static StaticExpressionInfo ClassifyBody(
+        GesCallableDefinition callable,
+        ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
+        IReadOnlyDictionary<string, string> callerTypes,
+        CallableResults callableResults)
+    {
+        if (callable.Statements.Count == 1 && callable.Statements[0] is GesReturnStatementNode { Expression: { } only })
+            return ClassifyExpression(only, callables, typeDefinitions, CalleeTypes(callable.ParameterList, callerTypes), callableResults);
+        StaticExpressionInfo? result = ReachesEnd(callable.Statements) ? StaticExpressionInfo.Nothing : null;
+        ClassifyReturns(callable.Statements, callables, typeDefinitions, ValidationScope.Create(callable.ParameterList, callables.Constants), callableResults, ref result);
+        return result ?? StaticExpressionInfo.Nothing;
+    }
+
+    private static void ClassifyReturns(
+        IReadOnlyList<GesStatementNode> statements,
+        ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
+        ValidationScope scope,
+        CallableResults callableResults,
+        ref StaticExpressionInfo? result)
+    {
+        foreach (var statement in statements)
+        {
+            switch (statement)
+            {
+                case GesReturnStatementNode returned:
+                    var info = returned.Expression is { } value ? ClassifyExpression(value, callables, typeDefinitions, scope.DeclaredTypes, callableResults) : StaticExpressionInfo.Nothing;
+                    result = result is { } earlier ? MergeReturnedResults(earlier, info) : info;
+                    break;
+                case GesLetStatementNode let:
+                    if (!scope.ContainsInCurrentScope(let.Identifier)) scope.Declare(let.Identifier, BindingTypeName(let.Expression, callables, typeDefinitions, scope, callableResults));
+                    break;
+                case GesIfStatementNode ifStatement:
+                    var conditionScope = ValidationScope.CreateChild(scope);
+                    foreach (var condition in ifStatement.Conditions)
+                        if (condition.Binding is { } binding && !conditionScope.ContainsInCurrentScope(binding))
+                            conditionScope.Declare(binding, BindingTypeName(condition.Expression, callables, typeDefinitions, conditionScope, callableResults));
+                    ClassifyReturns(ifStatement.ThenBody.Statements, callables, typeDefinitions, conditionScope, callableResults, ref result);
+                    if (ifStatement.ElseBody is { } elseBody) ClassifyReturns(elseBody.Statements, callables, typeDefinitions, ValidationScope.CreateChild(scope), callableResults, ref result);
+                    break;
+                case GesForStatementNode forStatement:
+                    ClassifyReturns(forStatement.Body.Statements, callables, typeDefinitions, ValidationScope.CreateChild(scope), callableResults, ref result);
+                    break;
+                case GesSeededRandomStatementNode seeded:
+                    ClassifyReturns(seeded.Body.Statements, callables, typeDefinitions, ValidationScope.CreateChild(scope), callableResults, ref result);
+                    break;
+            }
+        }
+    }
+
+    // Whether control may reach the end of the statements: not behind a `return`, nor behind an `if` whose branches all return.
+    private static bool ReachesEnd(IReadOnlyList<GesStatementNode> statements)
+        => statements.Count == 0 || statements[^1] switch
+        {
+            GesReturnStatementNode => false,
+            GesIfStatementNode ifStatement => ifStatement.ElseBody is null || ReachesEnd(ifStatement.ThenBody.Statements) || ReachesEnd(ifStatement.ElseBody.Statements),
+            GesSeededRandomStatementNode seeded => ReachesEnd(seeded.Body.Statements),
+            _ => true
+        };
+
+    private static StaticExpressionInfo MergeReturnedResults(StaticExpressionInfo left, StaticExpressionInfo right)
+    {
+        if (left.IsPredicateCompatible && right.IsPredicateCompatible) return MergePredicateCompatibleResults(left, right);
+        return left.TypeName is { } name && name == right.TypeName ? left : StaticExpressionInfo.Unknown;
+    }
+
+    private static string? BindingTypeName(GesExpressionNode expression, ValidationCallables callables, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, ValidationScope scope, CallableResults callableResults)
+        => InferImmutableBindingType(expression, scope.Constants) ?? StaticTypeName(ClassifyExpression(expression, callables, typeDefinitions, scope.DeclaredTypes, callableResults));
 
     private static StaticExpressionInfo ClassifyUnary(
         GesUnaryExpressionNode unary,

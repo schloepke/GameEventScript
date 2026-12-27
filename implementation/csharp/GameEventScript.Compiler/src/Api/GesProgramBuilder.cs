@@ -606,12 +606,12 @@ public sealed class GesProgramBuilder
 
         foreach (var pair in predicateDefinitions)
         {
-            map[pair.Key] = new GesCallableDefinition(pair.Value.Name, pair.Value.ParameterList, pair.Value.Expression, PredicateCall, pair.Value.SourceRange);
+            map[pair.Key] = new GesCallableDefinition(pair.Value.Name, pair.Value.ParameterList, pair.Value.Statements, PredicateCall, pair.Value.SourceRange);
         }
 
         foreach (var pair in functionDefinitions)
         {
-            map.TryAdd(pair.Key, new GesCallableDefinition(pair.Value.Name, pair.Value.ParameterList, pair.Value.Expression, FunctionCall, pair.Value.SourceRange));
+            map.TryAdd(pair.Key, new GesCallableDefinition(pair.Value.Name, pair.Value.ParameterList, pair.Value.Statements, FunctionCall, pair.Value.SourceRange));
         }
 
         return map;

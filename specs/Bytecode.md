@@ -425,7 +425,7 @@ names, bind tables, and optional debug layouts.
 
 An instruction that produces a `nothing` value writes it to `DestinationRegister`. Returning
 without a value uses `ReturnVoid`; returning a register value uses
-`ReturnValue XRegister`. There is no implicit push. There are no operand-stack `Pop` or
+`ReturnValue XRegister`. A routine may contain any number of returns. There is no implicit push. There are no operand-stack `Pop` or
 `Duplicate` instructions in the portable target model.
 
 ### Modifiers
@@ -657,6 +657,11 @@ from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xE
 or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`), a subscription (`0xF0`, `0xF1`) or a random draw
 (`0x36`, `0x68`, `0x6A..0x6E`, `0xA8..0xAB`, `0xC6`); such a Program fails validation with
 `InvalidProgram`.
+
+**Since: Unreleased:** no routine reachable through local calls from the entry of a `Function`, `Predicate` or `Record` may
+contain one of these store writes, sends, cancels or subscriptions, because [they have no
+effects](Language.md#functions-and-predicates); random draws stay allowed. Such a Program fails validation with
+`InvalidProgram` too, so a Program compiled by an earlier version from a source with such an effect no longer loads.
 
 Type definitions may reference code addresses for computed fields and clamps:
 
@@ -1258,6 +1263,9 @@ it only when the register contains a unitless exact signed-64 integer; otherwise
 it leaves the copied state active without raising a diagnostic. `RandomPop`
 always restores the saved state. Thus even an invalid dynamic seed has a real,
 balanced scope and cannot consume its parent stream.
+
+A return does not restore random scopes. A [`return`](Language.md#return) inside `random with` therefore computes its result,
+emits one `RandomPop` for each scope its routine has open there, and then returns (**Since: Unreleased**).
 
 Required portable value families:
 

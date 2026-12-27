@@ -125,7 +125,7 @@ source maps and mandatory callable/field boundaries remain compiler work.
 Effect analysis includes extensions, host member getters, random operations,
 sends, constructors, custom casts and ParseLiteral's possible constructor calls.
 Permitted effects follow the enclosing GES context; ASM adds no permission to
-send messages from ordinary expression-only contexts.
+send messages from functions, predicates and record fields.
 
 A Program does not retain the AST or compiler analysis state. No ASM marker is a
 security boundary. All untrusted Programs must be safe at Reader, Writer,
@@ -491,8 +491,9 @@ ordinary GES for those. An unknown condition tag, or `EmitOnEvery` with an outco
 
 Each `Emit…` form also has a corresponding `Publish…` form. An unknown
 `CancelTimers` mode tag is `compile.invalidAssembly`. Expression blocks
-in handlers may send messages; function, predicate and computed-field blocks may
-not. The explicit `emit`/`publish` spellings retain their normal message syntax.
+in handlers may send messages; blocks in functions, predicates and record fields may
+not send, cancel, subscribe or unsubscribe, which is `validate.functionEffect` at the instruction
+(**Since: Unreleased**; before, only sends were rejected, with `compile.invalidAssembly`). The explicit `emit`/`publish` spellings retain their normal message syntax.
 Arguments inside symbolic forms must be scalar literals or register names;
 compute more involved values with preceding instructions or ordinary GES.
 Negative numeric, quantity and percentage literals are also accepted inside

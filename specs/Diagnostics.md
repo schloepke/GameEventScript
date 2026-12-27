@@ -99,6 +99,11 @@ Validation uses the following semantic codes:
 - `validate.invalidRefusal` (the place of a [`refuse`](Language.md#change-requests) names a field the
   state's record lacks or a computed field, goes on through anything but a record or one List element,
   has more than 16 parts, or lies in a type without a state); **Since: 0.7.0** — change requests.
+- `validate.functionEffect` (a [function, a predicate](Language.md#functions-and-predicates) or a record's computed
+  field, default or bound that sends, cancels a send, subscribes, unsubscribes or writes stores, located at that statement,
+  expression or assembly instruction), `validate.returnOutsideFunction` (a [`return`](Language.md#return) in a handler) and
+  `validate.unreachableStatement` (the first statement behind a `return` in the same block; behind `accept` or `reject` it is
+  a warning, see below); **Since: Unreleased** — functions.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an

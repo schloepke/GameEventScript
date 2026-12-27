@@ -11,15 +11,12 @@ struct GesAstOptimizer {
 
     // Every rewrite returns nil for an unchanged node, so unchanged definitions, statements and lists keep their storage.
     func definition(_ d: GesDefinition) -> GesDefinition? {
-        let value = d.expression.flatMap(changed)
-        let body = statements(d.statements)
-        guard value != nil || body != nil else { return nil }
+        guard let body = statements(d.statements) else { return nil }
         return .init(
             kind: d.kind,
             name: d.name,
             parameters: d.parameters,
-            expression: value ?? d.expression,
-            statements: body ?? d.statements,
+            statements: body,
             required: d.required,
             excluded: d.excluded,
             alternatives: d.alternatives,
@@ -103,6 +100,9 @@ struct GesAstOptimizer {
             guard optimizedPath != nil || optimizedValue != nil else { return nil }
             kind = .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
         case .decision: return nil
+        case .result(let e):
+            guard let value = e.flatMap(changed) else { return nil }
+            kind = .result(value)
         case .refusal(let entry, let place, let detail):
             let optimizedEntry = changed(entry)
             let optimizedPlace = place.flatMap { steps in Self.changedMap(steps) { step in step.index.flatMap(changed).map { GesRefusalStep(name: step.name, index: $0) } } }

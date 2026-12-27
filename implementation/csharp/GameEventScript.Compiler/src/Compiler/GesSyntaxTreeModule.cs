@@ -56,7 +56,7 @@ internal sealed class GesSyntaxTreeModule
 
 internal sealed record GesSourceDocument(uint SourceId, string SourceName, string Text);
 
-internal sealed class GesCallableDefinition(string name, IReadOnlyList<GesParameterNode> parameterList, GesExpressionNode expression, GesCallableKind kind, GesSourceLocation? sourceRange = null)
+internal sealed class GesCallableDefinition(string name, IReadOnlyList<GesParameterNode> parameterList, IReadOnlyList<GesStatementNode> statements, GesCallableKind kind, GesSourceLocation? sourceRange = null)
 {
     public string Name { get; } = name ?? throw new ArgumentNullException(nameof(name));
 
@@ -68,7 +68,7 @@ internal sealed class GesCallableDefinition(string name, IReadOnlyList<GesParame
 
     public string SignatureId { get; } = GesCallableSignatures.Create(name, parameterList);
 
-    public GesExpressionNode Expression { get; } = expression ?? throw new ArgumentNullException(nameof(expression));
+    public IReadOnlyList<GesStatementNode> Statements { get; } = statements ?? throw new ArgumentNullException(nameof(statements));
 
     public GesCallableKind Kind { get; } = kind;
 

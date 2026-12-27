@@ -486,7 +486,7 @@ internal sealed partial class GesSyntaxBinder
         }
 
         c.Expect(RightBrace);
-        return Set(new GesAssemblyBlockNode(output, declarations, lines, AllowSend: output is null), start, c.Previous);
+        return Set(new GesAssemblyBlockNode(output, declarations, lines), start, c.Previous);
     }
 
     private GesExpressionNode BindAssemblyOperand(ref Cursor c)

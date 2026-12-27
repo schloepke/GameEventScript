@@ -27,11 +27,14 @@ extension GesCompiler {
             case .loop(let names, let sequence, let range, let body): try loopStatement(names, sequence, range, body, statement.location, r, scope)
             case .seeded(let seed, let body):
                 try randomPush(seed, r, scope)
+                randomScopes += 1
                 try statements(body, r, GesScope(scope))
+                randomScopes -= 1
                 r.location = statement.location
                 r.emit(.randomPop)
             case .transaction(let overwrite, let key, let body, let binding): try transactionStatement(overwrite, key, body, binding, statement.location, r, scope)
             case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
+            case .result(let value): try returnStatement(value, r, scope)
             case .refusal(let entry, let place, let detail): try refusalStatement(entry, place, detail, r, scope)
             case .decision(let accept, let detail):
                 // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
@@ -51,6 +54,13 @@ extension GesCompiler {
             }
             if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }
         }
+    }
+
+    // The result is computed inside the `random with` bodies around the statement, which end before the frame does.
+    func returnStatement(_ value: GesExpression?, _ r: GesRoutine, _ scope: GesScope) throws {
+        let result = try value.map { try expression($0, r, scope) }
+        for _ in 0..<randomScopes { r.emit(.randomPop) }
+        if let result { r.emit(.returnValue, 0, result) } else { r.emit(.returnVoid) }
     }
 
     // `refuse`: one issue, a List of the entry, the place's template with `[]` for each index (Nothing for the whole entry), the

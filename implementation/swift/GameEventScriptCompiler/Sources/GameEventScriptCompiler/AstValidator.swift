@@ -285,10 +285,9 @@ final class GesAstValidator {
 
     private func callable(_ d: GesDefinition, symbolKind: GesDiagnosticSymbolKind) {
         parameterTypeHints(d)
-        guard let value = d.expression else { return }
-        let types = parameterTypes(d)
-        expression(value, types)
-        if d.kind == "predicate", !["boolean", "nothing"].contains(infer(value, types)) { report("validate.invalidPredicate", value.location, symbol: d.name, kind: .predicate) }
+        var scope = parameterScope(d)
+        if d.kind == "predicate" { scope.predicate = d.name }
+        statements(d.statements, scope)
     }
 
     // A Program has at most one change request handler per type, for an external type this host may receive change requests
@@ -354,8 +353,7 @@ final class GesAstValidator {
 
     private func handler(_ d: GesDefinition) {
         if d.kind != "changeRequestHandler" { parameterTypeHints(d) }
-        let scope = Scope(names: Set(d.parameters.map(\.name)), types: parameterTypes(d))
-        statements(d.statements, scope)
+        statements(d.statements, parameterScope(d))
     }
 
     private func parameterTypeHints(_ d: GesDefinition) {
@@ -377,6 +375,8 @@ final class GesAstValidator {
 
     // A repeated parameter name, already reported, keeps its last declared type, as in C#.
     private func parameterTypes(_ d: GesDefinition) -> [String: String] { Dictionary(d.parameters.compactMap { p in p.type.map { (p.name, $0) } }, uniquingKeysWith: { _, last in last }) }
+
+    func parameterScope(_ d: GesDefinition) -> Scope { Scope(names: Set(d.parameters.map(\.name)), types: parameterTypes(d)) }
 
     func tagLiteral(_ tag: GesExpression) {
         var value = tag.kind
@@ -417,8 +417,10 @@ final class GesAstValidator {
     struct Scope {
         var names: Set<String> = []
         var types: [String: String] = [:]
+        // The predicate around the statements, whose returned values must be Boolean or nothing; nil elsewhere.
+        var predicate: String?
 
-        func child() -> Scope { Scope(names: [], types: types) }
+        func child() -> Scope { Scope(names: [], types: types, predicate: predicate) }
     }
 
     private func statements(_ list: [GesStatement], _ scope: Scope) {
@@ -471,6 +473,10 @@ final class GesAstValidator {
             }
         case .verb(let verb, let path, let value): self.verb(verb, path, value, s.location, scope.types)
         case .decision: break
+        case .result(let value):
+            guard let value else { return }
+            expression(value, scope.types)
+            if let predicate = scope.predicate, !["boolean", "nothing"].contains(infer(value, scope.types)) { report("validate.invalidPredicate", value.location, symbol: predicate, kind: .predicate) }
         case .refusal(let entry, let place, _):
             expression(entry, scope.types)
             for step in place ?? [] { if let index = step.index { expression(index, scope.types) } }

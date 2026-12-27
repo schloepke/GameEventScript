@@ -23,6 +23,13 @@ final class CompilerStackDepthTests: XCTestCase {
         ("lists", 30, { n in "on Start() { emit Out(" + repeated("[", n) + "1" + repeated("]", n) + ") }" }),
         ("predicate", 10, { n in "function f(_ x) be x\npredicate blocked(_ x) be " + repeated("f(x + (", n) + "x" + repeated("))", n) + " > 1\non Start(a) { emit Out(blocked(a)) }" }),
         ("blocks", 32, { n in "on Start(a) {\n" + repeated("if a > 1 {\n", n) + "emit Out(a)\n" + repeated("}\n", n) + "}" }),
+        (
+            "returns in function blocks", 31,
+            { n in
+                "function f(_ x) be x\nfunction g(a) {\n" + repeated("if a > 1 {\n", n + 1) + "return " + repeated("f(", 28) + "a" + repeated(")", 28) + "\n" + repeated("}\n", n + 1)
+                    + "}\non Start(a) { random with g(a: a) as :Number { emit Out(a) } }"
+            }
+        ),
         // Iterative chains inside arguments and items count too: a call or list is one level deeper than its deepest
         // argument or item, so nesting them cannot grow without bound.
         ("chain in a call", 31, { n in "function f(_ x) be x\non Start(a) {\nlet x be f(" + Array(repeating: "a", count: n).joined(separator: " + ") + ")\nemit Out(x)\n}" }),

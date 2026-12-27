@@ -2545,6 +2545,7 @@ symbol {"access":"public","declaration":"static let validateDuplicateType: Strin
 symbol {"access":"public","declaration":"static let validateDuplicateVariable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateDuplicateVariable"}
 symbol {"access":"public","declaration":"static let validateForbiddenInChangeRequest: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateForbiddenInChangeRequest"}
 symbol {"access":"public","declaration":"static let validateForbiddenInTransaction: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateForbiddenInTransaction"}
+symbol {"access":"public","declaration":"static let validateFunctionEffect: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateFunctionEffect"}
 symbol {"access":"public","declaration":"static let validateHandleWidening: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateHandleWidening"}
 symbol {"access":"public","declaration":"static let validateInternalHandleOutbound: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInternalHandleOutbound"}
 symbol {"access":"public","declaration":"static let validateInvalidChangeRequestHandler: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInvalidChangeRequestHandler"}
@@ -2564,6 +2565,7 @@ symbol {"access":"public","declaration":"static let validateInvalidVerb: String"
 symbol {"access":"public","declaration":"static let validateInvalidWatch: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInvalidWatch"}
 symbol {"access":"public","declaration":"static let validateMissingCallable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateMissingCallable"}
 symbol {"access":"public","declaration":"static let validatePredicateFunctionConflict: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validatePredicateFunctionConflict"}
+symbol {"access":"public","declaration":"static let validateReturnOutsideFunction: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateReturnOutsideFunction"}
 symbol {"access":"public","declaration":"static let validateShadowedVariable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateShadowedVariable"}
 symbol {"access":"public","declaration":"static let validateUndecidedChangeRequest: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUndecidedChangeRequest"}
 symbol {"access":"public","declaration":"static let validateUnknownHandleType: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUnknownHandleType"}

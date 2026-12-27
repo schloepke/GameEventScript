@@ -3577,41 +3577,6 @@ error:
 
 ---
 
-## Test: tag-constant-nothing-function
-
-A constant with the value `nothing` is no tag in a function body either.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: tag-constant-nothing-function
-kind: compileError
-level: atomic
-sources:
-  - name: "tag-constant-nothing-function.ges"
-    program: main
-```
-
-### Source code under test
-
-```ges
-constant $none be nothing
-
-function sendDone() be emit Done with $none
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-error:
-  phase: "validate"
-  code: "validate.invalidTag"
-```
-
----
-
 ## Test: tag alternatives inside without
 
 `without` already rejects any listed tag, so `|` inside it is an invalid tag filter.

@@ -180,6 +180,8 @@ final class GesCompiler {
     // The list builder of the issues the running change request handler's `refuse` statements collect and the flag that is true
     // once it holds one; nil in a handler without `refuse`.
     var refusals: (builder: Int, refused: Int)?
+    // The `random with` bodies around the current statement, each of which a `return` ends.
+    var randomScopes = 0
 
     // Lowers the modules and declarations of a completed validation.
     init(_ validated: GesAstValidator, sources: [GesSource], options: GesCompileOptions) {
@@ -242,9 +244,13 @@ final class GesCompiler {
                 try cast(i, i, type, r)
             }
         }
-        if let value = definition.expression {
-            let result = try expression(value, r, scope)
-            r.emit(.returnValue, 0, result)
+        if definition.kind == "function" || definition.kind == "predicate" {
+            randomScopes = 0
+            try statements(definition.statements, r, scope)
+            // A body that reaches its end gives nothing.
+            if case .result? = definition.statements.last?.kind { return r }
+            r.location = definition.location
+            r.emit(.returnVoid)
         } else {
             // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag that says
             // whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or finished, so the flag
@@ -278,7 +284,7 @@ final class GesCompiler {
 
     func recordRoutine(_ record: GesRecord) throws -> GesRoutine {
         let params = record.fields.compactMap { f in f.label.map { GesParameter(label: $0, name: f.name, type: f.type, location: f.location) } }
-        let d = GesDefinition(kind: "record", name: record.name, parameters: params, expression: nil, statements: [], required: [], excluded: [], location: record.location)
+        let d = GesDefinition(kind: "record", name: record.name, parameters: params, statements: [], required: [], excluded: [], location: record.location)
         let r = GesRoutine(d)
         let scope = GesScope()
         r.emit(.registerLocals)

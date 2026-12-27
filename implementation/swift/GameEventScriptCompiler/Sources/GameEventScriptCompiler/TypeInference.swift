@@ -87,7 +87,7 @@ extension GesAstValidator {
     // The inferred result type of a function; see CallableResults.
     private func callResult(_ key: String, _ callables: CallableResults) -> String {
         if let known = callables.results[key] ?? callResults[key] { return known }
-        if definitions[key]?.expression == nil { return "unknown" }
+        if definitions[key] == nil { return "unknown" }
         if callables.pendingKeys.contains(key) {
             callables.cyclic = true
             return "unknown"
@@ -100,9 +100,8 @@ extension GesAstValidator {
         callables.pendingKeys.insert(key)
         while let current = callables.pending.last {
             let d = definitions[current]!
-            let declared = Dictionary(d.parameters.compactMap { p in p.type.map { (p.name, $0) } }, uniquingKeysWith: { _, last in last })
             callables.missing = nil
-            let result = infer(d.expression!, declared, callables)
+            let result = bodyResult(d, callables)
             if let missing = callables.missing {
                 callables.missing = nil
                 callables.pending.append(missing)
@@ -115,6 +114,55 @@ extension GesAstValidator {
         }
         if !callables.cyclic { callResults.merge(callables.results) { _, new in new } }
         return callables.results[key] ?? "unknown"
+    }
+
+    // The result type of a function: that of its one returned value, or what all of its returned values agree on, with nothing
+    // for a `return` without a value and for a body whose end is reached (specs/Language.md#return).
+    private func bodyResult(_ d: GesDefinition, _ callables: CallableResults) -> String {
+        if d.statements.count == 1, case .result(let value?) = d.statements[0].kind { return infer(value, parameterScope(d).types, callables) }
+        var result = Self.reachesEnd(d.statements) ? "nothing" : nil
+        returnedTypes(d.statements, parameterScope(d), callables, &result)
+        return result ?? "nothing"
+    }
+
+    private func returnedTypes(_ list: [GesStatement], _ scope: Scope, _ callables: CallableResults, _ result: inout String?) {
+        var scope = scope
+
+        func bind(_ name: String, _ value: GesExpression, _ scope: inout Scope) {
+            if scope.names.insert(name).inserted { scope.types[name] = infer(value, scope.types, callables) }
+        }
+
+        for statement in list {
+            switch statement.kind {
+            case .result(let value):
+                let type = value.map { infer($0, scope.types, callables) } ?? "nothing"
+                result = result.map { Self.merged($0, type) } ?? type
+            case .letBinding(let name, let value): bind(name, value, &scope)
+            case .condition(let conditions, let then, let otherwise):
+                var conditionScope = scope.child()
+                for (binding, value, _) in conditions { if let binding { bind(binding, value, &conditionScope) } }
+                returnedTypes(then, conditionScope, callables, &result)
+                returnedTypes(otherwise, scope.child(), callables, &result)
+            case .loop(_, _, _, let body), .seeded(_, let body): returnedTypes(body, scope.child(), callables, &result)
+            default: break
+            }
+        }
+    }
+
+    // Whether control may reach the end of the statements: not behind a `return`, nor behind an `if` whose branches all return.
+    private static func reachesEnd(_ list: [GesStatement]) -> Bool {
+        switch list.last?.kind {
+        case .result: return false
+        case .condition(_, let then, let otherwise): return reachesEnd(then) || reachesEnd(otherwise)
+        case .seeded(_, let body): return reachesEnd(body)
+        default: return true
+        }
+    }
+
+    private static func merged(_ left: String, _ right: String) -> String {
+        let predicate = ["boolean", "nothing"]
+        if predicate.contains(left) && predicate.contains(right) { return left == "boolean" ? left : right }
+        return left == right && left != "other" ? left : "unknown"
     }
 
     // `:Number(value, unit)` has the quantity type of a literal unit text; an unknown unit name or a literal value with

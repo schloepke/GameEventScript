@@ -289,6 +289,32 @@
 				</dict>
 				<dict>
 					<key>comment</key>
+					<string>return ends a function or predicate; it is a statement only at the start of one, or behind a condition, a loop or else with its result on its line.</string>
+					<key>match</key>
+					<string>(?:^|(?&lt;=[{;]))[ \t]*\b(return)\b(?![ \t]*:)</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(?&lt;=[A-Za-z0-9_)\]}"'%])[ \t]+(return)\b(?=[ \t]+[@A-Za-z0-9_"'#:$`(\[])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
 					<string>accept and reject decide a change request handler; they are statements only at the start of one.</string>
 					<key>match</key>
 					<string>(?:^|(?&lt;=\{))[ \t]*\b(accept|reject)\b(?=[ \t]*(?:$|//|\}|#[a-z]))</string>

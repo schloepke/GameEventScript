@@ -98,6 +98,7 @@ internal static partial class GesCompiler
                     return MayMention(branch.ThenBody.Statements, name) || branch.ElseBody is { } otherwise && MayMention(otherwise.Statements, name);
                 case GesForStatementNode loop: return MayMention(loop.Source, name) || MayMention(loop.Body.Statements, name);
                 case GesSeededRandomStatementNode seeded: return MayMention(seeded.SeedExpression, name) || MayMention(seeded.Body.Statements, name);
+                case GesReturnStatementNode returned: return MayMention(returned.Expression, name);
                 case GesDecisionStatementNode: return false;
                 case GesTransactionStatementNode transaction: return MayMention(transaction.Key, name) || MayMention(transaction.Statements, name);
                 case GesVerbStatementNode verb: return MayMention(verb.Path, name) || MayMention(verb.Value, name);

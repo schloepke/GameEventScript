@@ -61,23 +61,31 @@ enum GesProgramCallGraphValidator {
                 path.append(target)
             }
         }
-        // A change request handler and everything it calls must not write stores, send or draw random values.
-        var visited = [Bool](repeating: false, count: entries.count)
-        for binding in executable where binding.kind == .changeRequestHandler {
-            guard let start = indexes[Int(binding.entryAddress)], !visited[start] else { continue }
-            visited[start] = true
-            var pending = [start]
-            while let routine = pending.popLast() {
-                let end = routine + 1 < entries.count ? entries[routine + 1] : p.code.count
-                for index in entries[routine]..<end where p.code[index].opcode.isForbiddenInChangeRequest {
-                    throw GesProgramValidator.failure(.invalidProgram, 4)
-                }
-                for target in calls[routine] where !visited[target] {
-                    visited[target] = true
-                    pending.append(target)
+
+        // The kinds and everything they call must not execute a forbidden opcode.
+        func reject(_ forbidden: (GesBytecodeOpCode) -> Bool, in kinds: (GesBinaryBindKind) -> Bool) throws {
+            var visited = [Bool](repeating: false, count: entries.count)
+            for binding in executable where kinds(binding.kind) {
+                guard let start = indexes[Int(binding.entryAddress)], !visited[start] else { continue }
+                visited[start] = true
+                var pending = [start]
+                while let routine = pending.popLast() {
+                    let end = routine + 1 < entries.count ? entries[routine + 1] : p.code.count
+                    for index in entries[routine]..<end where forbidden(p.code[index].opcode) {
+                        throw GesProgramValidator.failure(.invalidProgram, 4)
+                    }
+                    for target in calls[routine] where !visited[target] {
+                        visited[target] = true
+                        pending.append(target)
+                    }
                 }
             }
         }
+
+        // A change request handler must not write stores, send or draw random values (specs/Language.md#change-requests); a
+        // function, a predicate and a record have no effects (specs/Language.md#functions-and-predicates), but may draw.
+        try reject(\.isForbiddenInChangeRequest, in: { $0 == .changeRequestHandler })
+        try reject(\.hasEffect, in: { $0 == .function || $0 == .predicate || $0 == .record })
         try GesProgramResourceValidator.validate(p, executable: executable, entries: entries, indexes: indexes, completed: completed, callee: callee)
     }
 }

@@ -1214,7 +1214,7 @@ function result() be asm { LoadInteger result, 42; emit Done(value: result) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.invalidAssembly }
+error: { phase: validate, code: validate.functionEffect }
 ```
 
 ---

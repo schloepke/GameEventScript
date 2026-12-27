@@ -91,6 +91,35 @@ on Main(args) {
 positional because `_ value` declares an unlabeled argument. Keep named argument
 order consistent: labels and their order participate in signature matching.
 
+> **Since: Unreleased** — function blocks
+
+A function or predicate that needs more than one expression takes a block and ends with `return`:
+
+```ges
+function rank(points, bonus) {
+    let total be points + bonus
+    if total > 90 { return "gold" }
+    if total > 50 { return "silver" }
+    return "bronze"
+}
+
+function firstOver(items, limit) {
+    for item in items {
+        if item > limit return item
+    }
+}
+
+on Main(args) {
+    emit ConsoleOut(rank(points: 80, bonus: 15), " ", firstOver(items: [3, 8, 9], limit: 5))
+}
+```
+
+This prints `gold 8`. A `return` leaves every loop at once; `return` alone, or a body that reaches its end, gives `nothing`,
+as `firstOver` does when no item is over the limit. Functions, predicates and the fields of a record only compute: `emit`,
+`publish`, `cancel`, `subscribe` and `transaction` in them are errors (`validate.functionEffect`). Let the function return
+what it found and send or store it in the handler. The [specification](../../specs/Language.md#functions-and-predicates) has
+all rules.
+
 > **Since: 0.5.0** — names in backticks
 
 A name that is also a GES keyword can be written in backticks. `` `length` ``

@@ -8,7 +8,6 @@ struct GesAssembly {
     let declarations: [(name: String, export: Bool)]
     let lines: [GesAssemblyLine]
     let predicate: Bool
-    let allowSend: Bool
     let location: GesSourceLocation
 }
 

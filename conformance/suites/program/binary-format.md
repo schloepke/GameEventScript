@@ -5964,3 +5964,189 @@ binary:
   sectionType: 4
   entryIndex: 2
 ```
+
+---
+
+## Test: A function cannot send
+
+A Program whose functions, predicates or records send, change timers or subscriptions or write stores is invalid, whatever produced it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-function-effect
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-function-effect
+  resourceId: gesb-v1.invalid-function-effect
+  relativePath: GesbV1/invalid-function-effect.gesb
+  sha256: 864683BDB469B431E4153E6A87AD32A8C68512B523E5484E5692245511416DA4
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  derivation: "compile with ProgramVersion 42 and replace the LoadInteger of act with the EmitMessage of Start (instruction 5)"
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+
+on Start {
+  emit Done(value: act())
+}
+
+function act() be 1
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+```
+
+---
+
+## Test: A predicate cannot send
+
+A Program whose functions, predicates or records send, change timers or subscriptions or write stores is invalid, whatever produced it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-predicate-effect
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-predicate-effect
+  resourceId: gesb-v1.invalid-predicate-effect
+  relativePath: GesbV1/invalid-predicate-effect.gesb
+  sha256: 0D656A5BF0ECC325A73F49D8442424A9A77A30620B048FDF1892B0E8F4E2D2A8
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  derivation: "compile with ProgramVersion 42 and replace the LoadTrue of act with the EmitMessage of Start (instruction 5)"
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+
+on Start {
+  emit Done(value: act())
+}
+
+predicate act() be true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+```
+
+---
+
+## Test: A record cannot send
+
+A Program whose functions, predicates or records send, change timers or subscriptions or write stores is invalid, whatever produced it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-record-effect
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-record-effect
+  resourceId: gesb-v1.invalid-record-effect
+  relativePath: GesbV1/invalid-record-effect.gesb
+  sha256: 3BF75A5E244955816531BD98E3761AC58852F0C15DB56781EAC34D6B8D77915D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  derivation: "compile with ProgramVersion 42 and replace the LoadInteger of the constructor of Probe with the EmitMessage of Start (instruction 5)"
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+
+record :Probe as { level: :Number computed by 1 }
+
+on Start {
+  emit Done(value: :Probe())
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+```
+
+---
+
+## Test: A function cannot reach a send
+
+A Program whose functions, predicates or records send, change timers or subscriptions or write stores is invalid, whatever produced it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-function-reaches-effect
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-function-reaches-effect
+  resourceId: gesb-v1.invalid-function-reaches-effect
+  relativePath: GesbV1/invalid-function-reaches-effect.gesb
+  sha256: 47EF15BE7FB76E106BC91715BEF56F8B34B60F04BF07764031F9CAC07B203F84
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  derivation: "compile with ProgramVersion 42 and let the Call of relay target the entry of Start (instruction 8)"
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+
+function relay() be act()
+
+on Start {
+  emit Done(value: 1)
+}
+
+function act() be 1
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+```

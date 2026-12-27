@@ -32,6 +32,9 @@ internal static class GesSyntaxValidator
     internal const string ForbiddenInChangeRequest = "validate.forbiddenInChangeRequest";
     internal const string UndecidedChangeRequest = "validate.undecidedChangeRequest";
     internal const string InvalidChangeRequestHandler = "validate.invalidChangeRequestHandler";
+    internal const string FunctionEffect = "validate.functionEffect";
+    internal const string ReturnOutsideFunction = "validate.returnOutsideFunction";
+    internal const string UnreachableStatement = "validate.unreachableStatement";
 
     // The tree must come from a source without syntax errors.
     internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
@@ -73,6 +76,8 @@ internal static class GesSyntaxValidator
         private int _transactionDepth;
         // Whether the current statement is in a change request handler, whose forbidden statements report only that.
         private bool _changeRequest;
+        // Whether the walk is in a function, a predicate or a record, where effects report only that.
+        private bool _effectFree;
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
@@ -149,6 +154,9 @@ internal static class GesSyntaxValidator
         // The diagnostic range of an expression node.
         private static (int, int) Range(GesSyntaxNode node) => (node.RangeStart, node.RangeEnd);
 
+        // The diagnostic range of an expression node, or every token of a statement, which has none.
+        private static (int, int) Anchor(GesSyntaxNode node) => node.RangeStart < 0 ? Span(node) : Range(node);
+
         private int OwnToken(GesSyntaxNode node, GesSyntaxRole role)
         {
             var child = 0;
@@ -196,6 +204,8 @@ internal static class GesSyntaxValidator
             RemovedType(typeName, Span(node));
             // A built-in type, such as `:Tag`, already defines its name.
             if (typeName != written) Report(DuplicateType, $"Type ':{written}' is a built-in type", written, GesSyntaxSymbolKind.Type, Span(node));
+            Effects(node, "A record's computed fields, defaults and bounds");
+            _effectFree = true;
             var fields = new List<(GesSyntaxNode Node, string Name)>();
             var scope = new Scope();
             foreach (var field in node.Children)
@@ -220,6 +230,8 @@ internal static class GesSyntaxValidator
 
                 Elements(field, scope, validate: true, shadow: true);
             }
+
+            _effectFree = false;
         }
 
         private List<(GesSyntaxNode Node, int Name, bool Labeled, bool MessageName)> Parameters(GesSyntaxNode? list)
@@ -267,8 +279,57 @@ internal static class GesSyntaxValidator
             CheckParameters(parameters, kind, name, symbolKind, DuplicateDefinitionParameter);
             var scope = new Scope();
             foreach (var parameter in parameters) scope.Declare(Text(parameter.Name));
-            Elements(node, scope, validate: true, shadow: true);
+            Effects(node, kind == "Function" ? "A function" : "A predicate");
+            _effectFree = true;
+            if (Child(node, NodeKind.Block) is { } block)
+            {
+                var shadow = new Scope();
+                foreach (var parameter in parameters) shadow.Declare(Text(parameter.Name));
+                Statements(block, scope, shadow);
+            }
+            else Elements(node, scope, validate: true, shadow: true);
+            _effectFree = false;
         }
+
+        // Reports the outermost statements and expressions that send, change timers or subscriptions or write stores, which only a
+        // handler does (specs/Language.md#functions-and-predicates).
+        private void Effects(GesSyntaxNode node, string owner)
+        {
+            foreach (var child in node.Children)
+            {
+                var effect = child.Kind switch
+                {
+                    NodeKind.TransactionBlock or NodeKind.VerbStatement => "write stores",
+                    NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.SendExpression => "send messages",
+                    NodeKind.CancelExpression => "cancel sends",
+                    NodeKind.SubscribeExpression => "subscribe",
+                    _ => null,
+                };
+                if (effect is not null) Effect(owner, effect, Anchor(child));
+                else if (child.Kind == NodeKind.AssemblyBlock) AssemblyEffects(child, owner);
+                else Effects(child, owner);
+            }
+        }
+
+        // The instructions of an assembly block with an effect, each at its name.
+        private void AssemblyEffects(GesSyntaxNode node, string owner)
+        {
+            var child = 0;
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+            {
+                while (child < node.Children.Count && node.Children[child].EndToken <= token) child++;
+                if (child < node.Children.Count && node.Children[child].FirstToken <= token) continue;
+                if (_roles[token] != GesSyntaxRole.Opcode && _tokens[token].Kind is not (Emit or Publish)) continue;
+                var name = Text(token);
+                if (name == "CancelTimers") Effect(owner, "cancel sends", (token, token));
+                else if (name is "Subscribe" or "Unsubscribe") Effect(owner, "subscribe", (token, token));
+                else if (_tokens[token].Kind is Emit or Publish || name.StartsWith("Emit", StringComparison.Ordinal) || name.StartsWith("Publish", StringComparison.Ordinal))
+                    Effect(owner, "send messages", (token, token));
+            }
+        }
+
+        private void Effect(string owner, string effect, (int, int) anchor)
+            => Report(FunctionEffect, $"{owner} cannot {effect}; only a handler has effects", null, GesSyntaxSymbolKind.Variable, anchor);
 
         private void Handler(GesSyntaxNode node)
         {
@@ -352,7 +413,7 @@ internal static class GesSyntaxValidator
                     _ => null,
                 };
                 if (message is null) ForbiddenInRequest(child);
-                else Report(ForbiddenInChangeRequest, message, null, GesSyntaxSymbolKind.Variable, IsExpression(child) ? Range(child) : Span(child));
+                else Report(ForbiddenInChangeRequest, message, null, GesSyntaxSymbolKind.Variable, Anchor(child));
             }
         }
 
@@ -427,7 +488,20 @@ internal static class GesSyntaxValidator
 
         private void Statements(GesSyntaxNode block, Scope validation, Scope shadow)
         {
-            foreach (var statement in block.Children) Statement(statement, validation, shadow);
+            var returned = false;
+            var reported = false;
+            foreach (var statement in block.Children)
+            {
+                // Only the first statement no path reaches reports; those behind it follow from it.
+                if (returned && !reported)
+                {
+                    Report(UnreachableStatement, "No path reaches this statement after 'return'", "return", GesSyntaxSymbolKind.Variable, Span(statement));
+                    reported = true;
+                }
+
+                Statement(statement, validation, shadow);
+                returned |= _effectFree && statement.Kind == NodeKind.ReturnStatement;
+            }
         }
 
         // A body, braced or a single statement, opens a scope of its own.
@@ -450,12 +524,16 @@ internal static class GesSyntaxValidator
                     return;
                 case NodeKind.DecisionStatement:
                     return;
+                case NodeKind.ReturnStatement:
+                    if (!_effectFree) Report(ReturnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", null, GesSyntaxSymbolKind.Variable, Span(node));
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
                 case NodeKind.RefusalStatement:
                     // The entry and the indexes are expressions; the place's names are fields of the state.
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
                 case NodeKind.VerbStatement:
-                    if (_transactionDepth == 0 && !_changeRequest)
+                    if (_transactionDepth == 0 && !_changeRequest && !_effectFree)
                         Report(VerbOutsideTransaction, "A store verb is written only inside a transaction block", null, GesSyntaxSymbolKind.Variable, Span(node));
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
@@ -494,10 +572,10 @@ internal static class GesSyntaxValidator
             _transactionDepth--;
         }
 
-        // In a change request handler, the block itself is already forbidden.
+        // In a change request handler or a function, the block itself is already forbidden.
         private void Forbidden(GesSyntaxNode node, string message)
         {
-            if (!_changeRequest) Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
+            if (!_changeRequest && !_effectFree) Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
         }
 
         // The seed of a seeded random statement: every element before its body.

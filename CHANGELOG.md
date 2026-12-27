@@ -60,6 +60,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   about 6 to 10 percent less time. Results and diagnostics are unchanged.
 
 ### Added
+- Functions and predicates may have a block of statements as body: `function rank(points) { … return "gold" }`, with `let`, `if`,
+  `for`, `random with`, expression statements and `asm` (specs/Language.md#functions-and-predicates). `return expression` ends the function with a
+  result from any depth of loops and `random with`, whose random state it restores; `return` alone and the end of the body give
+  `nothing` (specs/Language.md#return). `be expression` means `{ return expression }` with the same instructions, and
+  existing Programs keep their bytes. New errors: `validate.returnOutsideFunction` for a `return` in a handler, and
+  `validate.unreachableStatement` for a statement behind a `return`. Highlighters, editor bundles and both compilers know it.
 - Extension namespaces may have several segments: `:navigation.core.distance(a, b)`, `unit is :sensor.radar.visible`, also in inline
   assembly (specs/Language.md#extensions). `[GesExtension("navigation.core")]`, Swift `@GesExtension("navigation.core")`,
   `GesBridgeExtension` and `GesExtensionReference` take such a namespace. The longest dotted path is the name, so
@@ -114,6 +120,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- Breaking: functions, predicates and the computed fields, defaults and bounds of records have no effects
+  (specs/Language.md#functions-and-predicates). `emit` and `publish` in every form, `cancel`, `subscribe`, `unsubscribe` and
+  `transaction` in them are `validate.functionEffect`, also in inline assembly, where a send was `compile.invalidAssembly`. Return the value
+  and send or store it in the handler. Random draws and extension calls stay allowed. The Program validator of both runtimes checks the same, so a `.gesb`
+  compiled from such a source no longer loads and fails with `InvalidProgram`.
+- `return` at the start of a statement is a word now; a binding, parameter or field of that name stays valid everywhere else.
 - `:Box`, `:Poly` and `:Disc` values never change, so they compare by content: `=` of two equal ones is `true` in scripts and hosts,
   where it was always `false` (specs/Semantics/Determinism.md#equality). They are free data as well: `GesDataMap`, `GesDataList` and `GesDataValue`
   take them, and Swift's `Codable` restores them (specs/PublicApi.md#free-data).
@@ -148,6 +160,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   during the measured runs. `--warmup 20` gives the former measurement.
 
 ### Fixed
+- `validate.forbiddenInChangeRequest` of a send, `transaction` block or verb statement points at that statement in both compilers instead of
+  the start of the source.
+- C#: a `.gesb` whose change request handler reaches a forbidden instruction fails with `InvalidProgram`, as specified and as in
+  Swift, instead of `InvalidCallAddress`.
 - A `transaction` block whose handler never reaches its end is closed at once in both runtimes: after a runtime error or a runtime limit
   inside the block, or a `Reset(keepStorage: true)` while its handler was paused there, `PrintStores` and `LoadStores` threw as if a
   handler were still paused, until another block ran. The block writes nothing, and the committed entries stay

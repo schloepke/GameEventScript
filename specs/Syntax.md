@@ -110,6 +110,12 @@ statement there, followed on the same line by a token that can begin an operand,
 `Member`) each with an optional bracketed index expression, joined by `.`, and an optional `with`
 tag; otherwise `refuse` keeps its meaning as a name.
 
+> **Since: Unreleased** — function blocks
+
+The body of a `FunctionDefinition` or `PredicateDefinition` is an expression, or an `AssemblyBlock`, behind `be`, or a `Block` node.
+`return` at the start of a statement, in every body, is a `ReturnStatement` node with an optional expression that starts on the
+same line; elsewhere the word keeps its meaning as a name.
+
 ## Roles
 
 The parser records a role for each token whose meaning depends on its
@@ -147,7 +153,10 @@ the whole value of exactly one direct message argument (`validate.boundEntryArgu
 **Since: 0.7.0**), and the form of a change request handler: its single untyped
 parameter (`validate.invalidChangeRequestHandler`), the statements and expressions it may not
 contain (`validate.forbiddenInChangeRequest`) and a decision on every path
-(`validate.undecidedChangeRequest`; **Since: 0.7.0**). It runs only on a
+(`validate.undecidedChangeRequest`; **Since: 0.7.0**), and the effects of functions, predicates and
+records (`validate.functionEffect`), `return` in a handler (`validate.returnOutsideFunction`) and statements
+behind a `return` (`validate.unreachableStatement`; **Since: Unreleased**). A send, `cancel`, verb or block in a function,
+predicate or record reports only `validate.functionEffect`, once for the outermost. It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and
 reports both groups in the order

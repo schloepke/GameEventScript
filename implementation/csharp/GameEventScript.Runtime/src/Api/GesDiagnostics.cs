@@ -121,8 +121,18 @@ public static class GesDiagnosticCodes
     /// computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.
     /// </summary>
     public const string ValidateInvalidRefusal = "validate.invalidRefusal";
-    /// <summary>A warning, not an error: no path reaches a statement, such as one after <c>accept</c> or <c>reject</c> in the same block.</summary>
+    /// <summary>
+    /// No path reaches a statement: an error for one after <c>return</c> in the same block of a function or predicate, a warning for
+    /// one after <c>accept</c> or <c>reject</c> in the same block of a change request handler.
+    /// </summary>
     public const string ValidateUnreachableStatement = "validate.unreachableStatement";
+    /// <summary>
+    /// A function, a predicate or a record's computed field, default or bound sends, cancels a send, subscribes, unsubscribes or
+    /// contains a <c>transaction</c> block; only a handler has effects.
+    /// </summary>
+    public const string ValidateFunctionEffect = "validate.functionEffect";
+    /// <summary>A <c>return</c> stands in a handler instead of a function or predicate.</summary>
+    public const string ValidateReturnOutsideFunction = "validate.returnOutsideFunction";
     /// <summary>The <c>as</c> name of a deferred send is not used exactly once, as the whole value of one message argument.</summary>
     public const string ValidateBoundEntryArgument = "validate.boundEntryArgument";
     /// <summary>A deferred send watches an operand whose known type does not fit its condition.</summary>

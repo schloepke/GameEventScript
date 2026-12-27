@@ -113,8 +113,16 @@ public enum GesDiagnosticCodes {
     /// computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.
     public static let validateInvalidRefusal = "validate.invalidRefusal"
 
-    /// A warning, not an error: no path reaches a statement, such as one after `accept` or `reject` in the same block.
+    /// No path reaches a statement: an error for one after `return` in the same block of a function or predicate, a warning for
+    /// one after `accept` or `reject` in the same block of a change request handler.
     public static let validateUnreachableStatement = "validate.unreachableStatement"
+
+    /// A function, a predicate or a record's computed field, default or bound sends, cancels a send, subscribes, unsubscribes or
+    /// contains a `transaction` block; only a handler has effects.
+    public static let validateFunctionEffect = "validate.functionEffect"
+
+    /// A `return` stands in a handler instead of a function or predicate.
+    public static let validateReturnOutsideFunction = "validate.returnOutsideFunction"
 
     /// The `as` name of a deferred send is not used exactly once, as the whole value of one message argument.
     public static let validateBoundEntryArgument = "validate.boundEntryArgument"

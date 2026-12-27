@@ -1,0 +1,11 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<snippet>
+<content>function ${1:name}(${2:value}) {
+	$0
+	return ${3:value}
+}</content>
+<tabTrigger>ges-function</tabTrigger>
+<scope>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</scope>
+<description>Function with a block</description>
+</snippet>

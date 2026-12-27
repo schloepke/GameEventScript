@@ -98,8 +98,6 @@ internal static partial class GesCompiler
             {
                 var line = block.Lines[index];
                 using var lineRange = _builder.SourceRange(line.SourceRange);
-                if (!block.AllowSend && (line.Name is "emit" or "publish" || line.Name.StartsWith("Emit", StringComparison.Ordinal) || line.Name.StartsWith("Publish", StringComparison.Ordinal)))
-                    throw AssemblyFailure("Expression assembly cannot send messages.", line.Name);
                 var signature = line.IsLabel ? "" : AssemblyIteratorSignature(line) ?? AssemblySymbolicSignature(line) ?? AssemblySpecialSignature(line) ?? AssemblySignature(line.Name);
                 signatures[index] = signature;
                 if (signature.Length != line.Operands.Count) throw AssemblyFailure("Invalid assembly operand count.", line.Name);

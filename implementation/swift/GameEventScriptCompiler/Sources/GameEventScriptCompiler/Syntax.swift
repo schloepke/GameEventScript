@@ -276,6 +276,8 @@ struct GesStatement {
         // `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#refusing-at-places), which
         // collects one issue; the place is nil for the whole entry.
         case refusal(GesExpression, [GesRefusalStep]?, String?)
+        // `return [expression]` in a function or predicate, which ends it (specs/Language.md#return).
+        case result(GesExpression?)
     }
 
     let kind: Kind
@@ -286,7 +288,7 @@ struct GesDefinition {
     let kind: String
     let name: String
     let parameters: [GesParameter]
-    let expression: GesExpression?
+    // The body; `be expression` is the one statement `return expression` with the location of the definition.
     let statements: [GesStatement]
     let required: [String]
     let excluded: [String]

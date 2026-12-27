@@ -46,7 +46,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
 
     private GesCallableDefinition OptimizeCallableDefinition(GesCallableDefinition definition, ISet<string> knownTypeNames)
     {
-        var optimized = OptimizeExpression(definition.Expression, knownTypeNames);
+        var optimized = OptimizeStatements(definition.Statements, knownTypeNames);
         return new GesCallableDefinition(definition.Name, definition.ParameterList, optimized, definition.Kind, definition.SourceRange);
     }
 
@@ -96,6 +96,10 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             GesExpressionStatementNode expressionStatement => expressionStatement with
             {
                 Expression = OptimizeExpression(expressionStatement.Expression, knownTypeNames)
+            },
+            GesReturnStatementNode { Expression: { } result } returned => returned with
+            {
+                Expression = OptimizeExpression(result, knownTypeNames)
             },
             GesTransactionStatementNode transaction => transaction with
             {

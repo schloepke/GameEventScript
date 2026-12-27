@@ -60,9 +60,6 @@ extension GesCompiler {
         }
         var signatures: [[Character]] = []
         for line in block.lines {
-            if !block.allowSend && (line.name == "emit" || line.name == "publish" || line.name.hasPrefix("Emit") || line.name.hasPrefix("Publish")) {
-                throw assemblyFailure(line.location, "Expression assembly cannot send messages.", line.name)
-            }
             let signature = Array(try line.label ? "" : assemblySignature(line))
             signatures.append(signature)
             if signature.count != line.operands.count { throw assemblyFailure(line.location, "Invalid assembly operand count.", line.name) }

@@ -298,6 +298,13 @@ class EditorTests(unittest.TestCase):
         for word in ('open', 'extend', 'with', 'optional'):
             self.assertEqual(1, tokens.count((word, 'keyword.other')), word)
 
+    def test_return_is_a_keyword_only_at_the_start_of_a_statement(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScript.tmbundle/Syntaxes/GameEventScript.tmLanguage.json').read_text())
+        for text, count in {'function f(x) {\n  if x > 1 return x\n  if x { return "a"; return }\n  return [x]\n}\n': 4,
+                            'on A(return) {\n  emit B(\n    return: return, c: a.return + return * 2)\n}\n': 0}.items():
+            tokens = [token for token, scope in tokenize(grammar, text) if scope == 'keyword.control.gameeventscript']
+            self.assertEqual(count, tokens.count('return'), text)
+
     @unittest.skipUnless(shutil.which('bat') or shutil.which('batcat'), 'bat not installed; adapter checks still run')
     def test_bat_loads_all_grammars_and_highlights_embedded_source(self):
         bat = shutil.which('bat') or shutil.which('batcat')

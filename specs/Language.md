@@ -119,8 +119,8 @@ Top-level declarations are:
 - `record :Name as { ... }`
 - `handle @Name of :Record with id ...` and `handle @Name of :Record keyed by @Root ...`
   ([internal stores](#internal-stores))
-- `predicate name(...) be expression`
-- `function name(...) be expression`
+- `predicate name(...) be expression` or `predicate name(...) { ... }`
+- `function name(...) be expression` or `function name(...) { ... }`
 - `on Message(...) { ... }`
 - `on Message as localName { ... }`
 - `on initialization { ... }`
@@ -150,12 +150,39 @@ facilities outside this language.
 
 ### Functions and predicates
 
-Functions and predicates are immutable, globally named expression callables:
+Functions and predicates are immutable, globally named callables that compute one value. Their body is `be expression` or a
+block of statements:
 
 ```ges
 function damage(base, bonus as :Number) be base + bonus
 predicate alive(_ unit) be unit.hp > 0
+
+function nearest(units, position) {
+  if units is empty { return }
+  let sorted be units[:order by unit => distance(unit.position, position) ascending]
+  return sorted[1]
+}
 ```
+
+> **Since: Unreleased** — blocks
+
+A block has the scopes and limits of a handler's body and may hold `let`, [`if`](#if), [`for`](#for), `random with`,
+expression statements and `asm` blocks. Its parameters are its outermost scope. [`return`](#return) ends it with its result;
+`be expression` means the same as `{ return expression }` and compiles to the same instructions. The brace may stand on the
+next line.
+
+> **Since: Unreleased** — effects
+
+Functions and predicates have no effects. They cannot
+
+- send: `emit` and `publish` in every form, or `cancel` a send;
+- `subscribe` or `unsubscribe`;
+- write stores: a `transaction` block or a [verb](#transactions).
+
+Each of these is `validate.functionEffect`, also inside inline assembly. The same holds for the computed fields, defaults and
+bounds of a [record](#records), which any cast or `parse` may evaluate. Sends and transactions belong into handlers, which use
+what a function returns. Reading stores, random draws and extension calls stay allowed; an extension may have effects of its
+own, for which the embedding answers.
 
 Callable identity is the callable name plus its ordered external argument
 labels. Functions may therefore overload a name when at least one label or the
@@ -204,6 +231,41 @@ an explicit ordinary call selects a predicate by its full signature. Every call
 receives a fresh frame. The synchronous call graph must be acyclic: direct and
 indirect recursion are not part of the
 language.
+### `return`
+
+> **Since: Unreleased**
+
+`return expression` ends a function or predicate with the value of the expression, `return` alone with `nothing`. Without a
+`return` on its path, a body ends with `nothing` too:
+
+```ges
+function firstOver(xs, limit) {
+  for x in xs {
+    if x > limit return x
+  }
+}
+```
+
+The expression starts on the line of its `return`; a line break, `;`, `}` or `else` behind the word ends the statement. A
+`return` may stand in loops, which it leaves, and in `random with`, whose random state it restores like the end of that
+body, for every nested one. The expression is evaluated before that, so it draws from the innermost stream.
+
+- A statement behind a `return` in the same block is `validate.unreachableStatement`, one error for each block.
+- Every `return` of a predicate must statically give `:Boolean` or `nothing`, as its `be expression` must
+  (`validate.invalidPredicate`).
+- A handler has no result: `return` in it is `validate.returnOutsideFunction`. A [change request handler](#change-requests)
+  ends with `accept` or `reject`.
+
+`return` is a word only at the start of a statement. Elsewhere it is an ordinary name, for example of a label, a binding or
+a field; a statement cannot start with a binding of that name.
+
+Where the static type of a call counts, for example as a random seed, a function has the type of its only `return
+expression`. With several results, a `return` alone and an end that can be reached count as `nothing`, and the function has a
+type only when all results have the same, or when each is `:Boolean` or `nothing`, which makes it `:Boolean`. The end cannot be
+reached behind a `return`, an `if` with an `else` whose branches cannot reach theirs, or a `random with` whose body cannot.
+
+### Call graphs
+
 Call-graph validation, static result typing through calls and resource analysis
 must support acyclic chains within the portable Program limits without depending
 on the embedding's native stack size. Runtime call-depth limits apply when loading and executing a Program,
@@ -937,8 +999,8 @@ Any expression may be used as a statement. It is evaluated for its observable
 effects, such as an extension invocation, and its resulting value is discarded.
 Unused computations may be removed when they have no program effects. Emit,
 Publish, and calls into host code are program effects; these must be preserved,
-including when reached indirectly through functions, record field casts,
-clamps, or computed fields. Host and extension calls without an explicit purity
+including calls into host code reached indirectly through functions, record field casts,
+clamps, or computed fields, which have no other [effects](#functions-and-predicates). Host and extension calls without an explicit purity
 contract must be treated conservatively as potentially effectful.
 
 Random consumption, allocations, instruction counts, and runtime-budget checks
@@ -3090,7 +3152,7 @@ example by an extension function (`designer(request.author)`) or by a store look
   `#refused` (the owner's check refused the request), and its field `detail` holds the tag, or `nothing`. The issues
   collected before go with the rejection.
 
-Both end the handler like a `return`. A statement that no path can reach draws the warning
+Both end the handler. A statement that no path can reach draws the warning
 `validate.unreachableStatement`; here that is a statement after `accept` or `reject` in the same block. Every path through the body must end in `accept` or `reject`, otherwise the handler is
 `validate.undecidedChangeRequest`.
 
@@ -3924,6 +3986,7 @@ Their stable language-neutral codes and locations are defined by
 - callable arity
 - direct and indirect cyclic calls (recursion is not part of the language)
 - predicate return type (`:Boolean` or `nothing`)
+- effects in functions, predicates and records, `return` outside of functions and predicates, and statements behind a `return`
 - handler message-name shape
 - record field definitions
 - unknown or invalid type forms
@@ -3949,8 +4012,8 @@ and choice-branch separators add no level. Sibling expressions use the maximum,
 not the sum. Parentheses belonging to call syntax add no separate grouping level.
 
 Statement-body depth counts enclosing `if`/`else`, `for`, and `random with`
-bodies, whether braced or single-statement. The top-level handler body does not
-count. Conditions and expressions inside statements retain their independent
+bodies, whether braced or single-statement. The top-level body of a handler,
+function or predicate does not count. Conditions and expressions inside statements retain their independent
 expression limit. Depth resets between sibling bodies and source documents.
 Whitespace, comments, and delimiters inside text literals do not add depth.
 
@@ -4043,8 +4106,9 @@ record_field_separator ::= ',' separators | separators
 record_field ::= ['_'] field_name ':' (list_field_type | (type_reference | handle_union) ['clamped' 'between' expression 'and' expression]) ['default' expression | 'computed' 'by' expression]
 list_field_type ::= ':List' '(' type_reference ')' [('max' | 'exactly') LIST_BOUND]
 
-predicate_definition ::= 'predicate' LOWER_NAME definition_parameters 'be' expression
-function_definition ::= 'function' LOWER_NAME definition_parameters 'be' expression
+predicate_definition ::= 'predicate' LOWER_NAME definition_parameters callable_body
+function_definition ::= 'function' LOWER_NAME definition_parameters callable_body
+callable_body ::= 'be' expression | NL* '{' separators [statement (statement_separator statement)*] separators '}'
 definition_parameters ::= '(' [parameter (',' parameter)*] ')'
 parameter ::= LOWER_NAME ['as' (type_reference | handle_union)] | '_' VARIABLE_NAME ['as' (type_reference | handle_union)]
 
@@ -4056,7 +4120,7 @@ handler_tag_filter ::= 'matching' tag_alternatives (',' tag_alternatives)*
 tag_alternatives ::= TAG_LITERAL ('|' NL* TAG_LITERAL)*
 statement_separator ::= NL | ';'
 
-statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | transaction_block | verb_statement | expression_statement
+statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | transaction_block | verb_statement | return_statement | expression_statement
 emit_statement ::= 'emit' (message_expression [tag_clause] | delayed_send)
 publish_statement ::= 'publish' (message_expression [tag_clause] | delayed_send)
 message_expression ::= MESSAGE_NAME [parenthesized_arguments] | expression
@@ -4080,6 +4144,7 @@ binding_names ::= VARIABLE_NAME (',' VARIABLE_NAME)*
 for_statement ::= 'for' for_clause ('and' for_clause)* statement_body
 for_clause ::= binding_names ('in' expression | range_source)
 seeded_random_statement ::= 'random' 'with' expression statement_body
+return_statement ::= 'return' [expression]
 expression_statement ::= expression
 statement_body ::= statement | '{' separators [statement (statement_separator statement)*] separators '}'
 

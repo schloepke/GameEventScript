@@ -17,6 +17,16 @@
     ],
     "description": "Conditional binding"
   },
+  "Function with a block": {
+    "prefix": "ges-function",
+    "body": [
+      "function ${1:name}(${2:value}) {",
+      "\t$0",
+      "\treturn ${3:value}",
+      "}"
+    ],
+    "description": "Function with a block"
+  },
   "Fold collection": {
     "prefix": "ges-fold",
     "body": [

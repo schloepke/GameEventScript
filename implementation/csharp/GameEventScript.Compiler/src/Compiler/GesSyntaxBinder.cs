@@ -431,10 +431,19 @@ internal sealed partial class GesSyntaxBinder
         var start = c.Expect(Predicate);
         var name = c.Expect(Identifier).Text;
         var parameters = BindParameterList(c.TakeNode(NodeKind.ParameterList));
+        var statements = BindCallableBody(ref c, name, start, predicate: true);
+        return Set(new GesPredicateDefinitionNode(name, parameters, statements), start, c.Previous);
+    }
+
+    // A block, or `be expression` as the one statement `return expression` with the range of the definition.
+    private IReadOnlyList<GesStatementNode> BindCallableBody(ref Cursor c, string name, GesToken start, bool predicate)
+    {
+        c.SkipNewLines();
+        if (c.IsNode(NodeKind.Block)) return BindBlock(c.TakeNode());
         c.Expect(Be);
         c.SkipNewLines();
-        var expression = AssemblyOrExpression(ref c, name, predicate: true);
-        return Set(new GesPredicateDefinitionNode(name, parameters, expression), start, c.Previous);
+        var expression = AssemblyOrExpression(ref c, name, predicate);
+        return [Set(new GesReturnStatementNode(expression), start, c.Previous)];
     }
 
     private GesFunctionDefinitionNode BindFunction(GesSyntaxNode node)
@@ -443,10 +452,8 @@ internal sealed partial class GesSyntaxBinder
         var start = c.Expect(Function);
         var name = c.Expect(Identifier).Text;
         var parameters = BindParameterList(c.TakeNode(NodeKind.ParameterList));
-        c.Expect(Be);
-        c.SkipNewLines();
-        var expression = AssemblyOrExpression(ref c, name);
-        return Set(new GesFunctionDefinitionNode(name, parameters, expression), start, c.Previous);
+        var statements = BindCallableBody(ref c, name, start, predicate: false);
+        return Set(new GesFunctionDefinitionNode(name, parameters, statements), start, c.Previous);
     }
 
     private List<GesParameterNode> BindParameterList(GesSyntaxNode node)
@@ -813,6 +820,12 @@ internal sealed partial class GesSyntaxBinder
                 var detail = !accept && c.Is(Tag) ? GameEventScriptMessage.NormalizeTagName(c.Advance().Text[1..]) : null;
                 return Set(new GesDecisionStatementNode(accept, detail), start, c.Previous);
             }
+            case NodeKind.ReturnStatement:
+            {
+                var start = c.Advance();
+                var result = c.AtEnd ? null : Expression(ref c);
+                return Set(new GesReturnStatementNode(result), start, c.Previous);
+            }
             case NodeKind.RefusalStatement:
             {
                 var start = c.Advance();
@@ -860,7 +873,7 @@ internal sealed partial class GesSyntaxBinder
                     return Set(transaction, start, c.Previous);
                 }
 
-                var expression = AssemblyOrExpression(ref c, identifier, allowSend: true);
+                var expression = AssemblyOrExpression(ref c, identifier);
                 return Set(new GesLetStatementNode(identifier, expression), start, c.Previous);
             }
             case NodeKind.IfStatement: return BindIf(node);
@@ -1078,12 +1091,12 @@ internal sealed partial class GesSyntaxBinder
         return (identifier, names);
     }
 
-    private GesExpressionNode AssemblyOrExpression(ref Cursor c, string output, bool predicate = false, bool allowSend = false)
+    private GesExpressionNode AssemblyOrExpression(ref Cursor c, string output, bool predicate = false)
     {
         if (!c.IsNode(NodeKind.AssemblyBlock)) return Expression(ref c);
         var a = new Cursor(this, c.TakeNode());
         a.ExpectWord("asm");
-        var block = BindAssemblyBlock(ref a, output) with { Predicate = predicate, AllowSend = allowSend };
+        var block = BindAssemblyBlock(ref a, output) with { Predicate = predicate };
         return Merge(new GesAssemblyExpressionNode(block), block);
     }
 }

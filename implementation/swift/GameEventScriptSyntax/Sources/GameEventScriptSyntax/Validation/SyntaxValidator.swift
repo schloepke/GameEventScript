@@ -24,6 +24,9 @@
     static let forbiddenInChangeRequest = "validate.forbiddenInChangeRequest"
     static let undecidedChangeRequest = "validate.undecidedChangeRequest"
     static let invalidChangeRequestHandler = "validate.invalidChangeRequestHandler"
+    static let functionEffect = "validate.functionEffect"
+    static let returnOutsideFunction = "validate.returnOutsideFunction"
+    static let unreachableStatement = "validate.unreachableStatement"
 
     /// The validation diagnostics of a source without syntax errors, in source order.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
@@ -65,6 +68,8 @@
         var transactionDepth = 0
         // Whether the current statement is in a change request handler, whose forbidden statements report only that.
         var changeRequest = false
+        // Whether the walk is in a function, a predicate or a record, where effects report only that.
+        var effectFree = false
 
         init(_ tree: GesSyntaxTree) {
             self.tree = tree
@@ -165,6 +170,9 @@
         // The diagnostic range of an expression node.
         func range(_ node: GesSyntaxNode) -> Anchor { (node.rangeStart, node.rangeEnd) }
 
+        // The diagnostic range of an expression node, or every token of a statement, which has none.
+        func anchor(_ node: GesSyntaxNode) -> Anchor { node.rangeStart < 0 ? span(node) : range(node) }
+
         func ownTokens(_ node: GesSyntaxNode, _ role: GesSyntaxRole) -> [Int] {
             var result: [Int] = []
             var child = 0
@@ -213,6 +221,9 @@
             removedType(typeName, span(node))
             // A built-in type, such as `:Tag`, already defines its name.
             if typeName != written { report(duplicateType, "Type ':\(written)' is a built-in type", written, .type, span(node)) }
+            effects(node, "A record's computed fields, defaults and bounds")
+            effectFree = true
+            defer { effectFree = false }
             var fields: [(node: GesSyntaxNode, name: String)] = []
             let scope = Scope()
             for field in node.children where field.kind == .recordField {
@@ -261,7 +272,58 @@
             checkParameters(parameters, kind, name, symbolKind, duplicateDefinitionParameter)
             let scope = Scope()
             for parameter in parameters { scope.declare(text(parameter.name)) }
-            elements(node, scope, validate: true, shadow: true)
+            effects(node, kind == "Function" ? "A function" : "A predicate")
+            effectFree = true
+            defer { effectFree = false }
+            guard let block = child(node, .block) else { return elements(node, scope, validate: true, shadow: true) }
+            let shadow = Scope()
+            for parameter in parameters { shadow.declare(text(parameter.name)) }
+            statements(block, scope, shadow)
+        }
+
+        // Reports the outermost statements and expressions that send, change timers or subscriptions or write stores, which only
+        // a handler does (specs/Language.md#functions-and-predicates).
+        func effects(_ node: GesSyntaxNode, _ owner: String) {
+            for child in node.children {
+                let effect: String?
+                switch child.kind {
+                case .transactionBlock, .verbStatement: effect = "write stores"
+                case .emitStatement, .publishStatement, .sendExpression: effect = "send messages"
+                case .cancelExpression: effect = "cancel sends"
+                case .subscribeExpression: effect = "subscribe"
+                default: effect = nil
+                }
+                if let effect {
+                    self.effect(owner, effect, anchor(child))
+                } else if child.kind == .assemblyBlock {
+                    assemblyEffects(child, owner)
+                } else {
+                    effects(child, owner)
+                }
+            }
+        }
+
+        // The instructions of an assembly block with an effect, each at its name.
+        func assemblyEffects(_ node: GesSyntaxNode, _ owner: String) {
+            var child = 0
+            for token in node.firstToken..<node.endToken {
+                while child < node.children.count && node.children[child].endToken <= token { child += 1 }
+                if child < node.children.count && node.children[child].firstToken <= token { continue }
+                let sends = tokens[token].kind == .emit || tokens[token].kind == .publish
+                guard sends || roles[token] == .opcode else { continue }
+                let name = text(token)
+                if name == "CancelTimers" {
+                    effect(owner, "cancel sends", (token, token))
+                } else if name == "Subscribe" || name == "Unsubscribe" {
+                    effect(owner, "subscribe", (token, token))
+                } else if sends || name.hasPrefix("Emit") || name.hasPrefix("Publish") {
+                    effect(owner, "send messages", (token, token))
+                }
+            }
+        }
+
+        func effect(_ owner: String, _ effect: String, _ anchor: Anchor) {
+            report(functionEffect, "\(owner) cannot \(effect); only a handler has effects", nil, .variable, anchor)
         }
 
         func handler(_ node: GesSyntaxNode) {
@@ -331,7 +393,7 @@
                 default: message = nil
                 }
                 if let message {
-                    report(forbiddenInChangeRequest, message, nil, .variable, isExpression(child) ? range(child) : span(child))
+                    report(forbiddenInChangeRequest, message, nil, .variable, anchor(child))
                 } else {
                     forbiddenInRequest(child)
                 }
@@ -391,7 +453,17 @@
         // MARK: Statements
 
         func statements(_ block: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
-            for statement in block.children { self.statement(statement, validation, shadow) }
+            var returned = false
+            var reported = false
+            for statement in block.children {
+                // Only the first statement no path reaches reports; those behind it follow from it.
+                if returned && !reported {
+                    report(unreachableStatement, "No path reaches this statement after 'return'", "return", .variable, span(statement))
+                    reported = true
+                }
+                self.statement(statement, validation, shadow)
+                if effectFree && statement.kind == .returnStatement { returned = true }
+            }
         }
 
         // A body, braced or a single statement, opens a scope of its own.
@@ -410,11 +482,14 @@
                 elements(node, shadow, validate: true, shadow: true)
             case .expressionStatement: elements(node, shadow, validate: true, shadow: true)
             case .decisionStatement: break
+            case .returnStatement:
+                if !effectFree { report(returnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", nil, .variable, span(node)) }
+                elements(node, shadow, validate: true, shadow: true)
             case .refusalStatement:
                 // The entry and the indexes are expressions; the place's names are fields of the state.
                 elements(node, shadow, validate: true, shadow: true)
             case .verbStatement:
-                if transactionDepth == 0 && !changeRequest { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
+                if transactionDepth == 0 && !changeRequest && !effectFree { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
                 elements(node, shadow, validate: true, shadow: true)
             case .transactionBlock: transaction(node, validation, shadow)
             case .assemblyBlock: assembly(node, validation, shadow)
@@ -450,9 +525,9 @@
             transactionDepth -= 1
         }
 
-        // In a change request handler, the block itself is already forbidden.
+        // In a change request handler or a function, the block itself is already forbidden.
         func forbidden(_ node: GesSyntaxNode, _ message: String) {
-            if !changeRequest { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
+            if !changeRequest && !effectFree { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
         }
 
         // A let binding: its name, a repetition within its scope and the shadowing of an enclosing binding.

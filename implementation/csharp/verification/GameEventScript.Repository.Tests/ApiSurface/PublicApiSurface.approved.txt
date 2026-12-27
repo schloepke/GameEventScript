@@ -815,6 +815,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateDuplicateVariable
   field static System.String ValidateForbiddenInChangeRequest
   field static System.String ValidateForbiddenInTransaction
+  field static System.String ValidateFunctionEffect
   field static System.String ValidateHandleTypeNotEnumerable
   field static System.String ValidateHandleWidening
   field static System.String ValidateInternalHandleOutbound
@@ -835,6 +836,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateInvalidWatch
   field static System.String ValidateMissingCallable
   field static System.String ValidatePredicateFunctionConflict
+  field static System.String ValidateReturnOutsideFunction
   field static System.String ValidateShadowedVariable
   field static System.String ValidateUndecidedChangeRequest
   field static System.String ValidateUnknownHandleType

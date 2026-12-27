@@ -74,6 +74,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"function blocks and return","language":"ges","source":"predicate find(xs, return)\n{\n  for x in xs { if x.return > return return true }\n  return\n}\n","expect":[{"text":"find","kind":"function"},{"text":"return","occurrence":0,"kind":"identifier"},{"text":"return","occurrence":1,"kind":"identifier"},{"text":"return","occurrence":2,"kind":"identifier"},{"text":"return","occurrence":3,"kind":"keyword"},{"text":"true","kind":"keyword"},{"text":"return","occurrence":4,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"zero-width end and embedded block","language":"gesa","source":".segment source \"bot.ges\"\nlet x be 42\n.region-end \"source\"\n.segment code\nLoadInteger r1, #42\n","expect":[{"text":".segment","kind":"keyword"},{"text":"let","kind":"keyword"},{"text":"42","kind":"number"},{"text":"LoadInteger","kind":"keyword"},{"text":"r1","kind":"register"},{"text":"#42","kind":"number"}]}
 ```
 

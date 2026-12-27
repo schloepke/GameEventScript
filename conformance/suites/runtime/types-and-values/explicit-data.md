@@ -1153,7 +1153,7 @@ compile:
 ### Source code under test
 
 ```ges
-record :Probe as { _ number: :Number, sent: :Boolean computed by emit Observed(value: number) }
+record :Probe as { _ number: :Number, sent: :Boolean computed by :test.notify(number) }
 on Start { parse ":Probe(7)"; emit Done(ok: true) }
 ```
 
@@ -1173,7 +1173,7 @@ steps:
       args: []
     local:
       -
-        name: "Observed"
+        name: "Effect"
         args:
           -
             name: "value"
@@ -1212,7 +1212,7 @@ compile:
 ### Source code under test
 
 ```ges
-record :Probe as { _ number: :Number, sent: :Boolean computed by emit Observed(value: number) }
+record :Probe as { _ number: :Number, sent: :Boolean computed by :test.notify(number) }
 on Start { parse ":Probe(7) trailing"; parse "[:Probe(8), broken]"; emit Done(ok: true) }
 ```
 
@@ -1263,7 +1263,7 @@ compile:
 ### Source code under test
 
 ```ges
-record :Probe as { _ number: :Number, sent: :Boolean computed by emit Observed(value: number) }
+record :Probe as { _ number: :Number, sent: :Boolean computed by :test.notify(number) }
 on Start {
  let data be parse "[z: :Probe(1), a: :Probe(2), z: :Probe(3)]"
  emit Done(ok: data.z.number = 3 and data.a.number = 2)
@@ -1286,7 +1286,7 @@ steps:
       args: []
     local:
       -
-        name: "Observed"
+        name: "Effect"
         args:
           -
             name: "value"
@@ -1294,7 +1294,7 @@ steps:
               type: ":Number.int64"
               value: "1"
       -
-        name: "Observed"
+        name: "Effect"
         args:
           -
             name: "value"
@@ -1302,7 +1302,7 @@ steps:
               type: ":Number.int64"
               value: "2"
       -
-        name: "Observed"
+        name: "Effect"
         args:
           -
             name: "value"
@@ -1341,7 +1341,7 @@ compile:
 ### Source code under test
 
 ```ges
-record :Probe as { _ number: :Number, sent: :Boolean computed by emit Observed(value: number) }
+record :Probe as { _ number: :Number, sent: :Boolean computed by :test.notify(number) }
 on Start { let data be parse ':Record("Probe", [number: 9, sent: false])'; emit Done(ok: data.number = 9 and data.sent = false) }
 ```
 
@@ -1392,7 +1392,7 @@ compile:
 ### Source code under test
 
 ```ges
-record :Probe as { _ number: :Number, sent: :Boolean computed by emit Observed(value: number) }
+record :Probe as { _ number: :Number, sent: :Boolean computed by :test.notify(number) }
 on Start { let data be parse "[:Probe(1), :Probe(2)]"; emit Done(ok: data[1].number = 1 and data[2].number = 2) }
 ```
 
@@ -1422,7 +1422,7 @@ steps:
       args: []
     local:
       -
-        name: "Observed"
+        name: "Effect"
         args:
           -
             name: "value"
@@ -1430,7 +1430,7 @@ steps:
               type: ":Number.int64"
               value: "1"
       -
-        name: "Observed"
+        name: "Effect"
         args:
           -
             name: "value"
@@ -1628,7 +1628,7 @@ record :Wide as {
     _ f17: :Number, _ f18: :Number, _ f19: :Number, _ f20: :Number, _ f21: :Number, _ f22: :Number, _ f23: :Number, _ f24: :Number,
     _ f25: :Number, _ f26: :Number, _ f27: :Number, _ f28: :Number, _ f29: :Number, _ f30: :Number, _ f31: :Number, _ f32: :Number,
     _ f33: :Number, _ f34: :Number, _ f35: :Number, _ f36: :Number, _ f37: :Number, _ f38: :Number, _ f39: :Number, _ f40: :Number,
-    sent: :Boolean computed by emit Observed(value: f40)
+    sent: :Boolean computed by :test.notify(f40)
 }
 record :Outer as {
     _ f1: :Number, _ f2: :Number, _ f3: :Number, _ f4: :Number, _ f5: :Number, _ f6: :Number, _ f7: :Number, _ f8: :Number,
@@ -1659,7 +1659,7 @@ gesBlock: expect
 steps:
   run:
     local:
-      - name: Observed
+      - name: Effect
         args:
           - name: value
             value:
@@ -1702,7 +1702,7 @@ record :Wide as {
     _ f17: :Number, _ f18: :Number, _ f19: :Number, _ f20: :Number, _ f21: :Number, _ f22: :Number, _ f23: :Number, _ f24: :Number,
     _ f25: :Number, _ f26: :Number, _ f27: :Number, _ f28: :Number, _ f29: :Number, _ f30: :Number, _ f31: :Number, _ f32: :Number,
     _ f33: :Number, _ f34: :Number, _ f35: :Number, _ f36: :Number, _ f37: :Number, _ f38: :Number, _ f39: :Number, _ f40: :Number,
-    sent: :Boolean computed by emit Observed(value: f40)
+    sent: :Boolean computed by :test.notify(f40)
 }
 record :Outer as {
     _ f1: :Number, _ f2: :Number, _ f3: :Number, _ f4: :Number, _ f5: :Number, _ f6: :Number, _ f7: :Number, _ f8: :Number,
@@ -1733,7 +1733,7 @@ gesBlock: expect
 steps:
   run:
     local:
-      - name: Observed
+      - name: Effect
         args:
           - name: value
             value:
@@ -1778,7 +1778,7 @@ record :Wide as {
     _ f17: :Number, _ f18: :Number, _ f19: :Number, _ f20: :Number, _ f21: :Number, _ f22: :Number, _ f23: :Number, _ f24: :Number,
     _ f25: :Number, _ f26: :Number, _ f27: :Number, _ f28: :Number, _ f29: :Number, _ f30: :Number, _ f31: :Number, _ f32: :Number,
     _ f33: :Number, _ f34: :Number, _ f35: :Number, _ f36: :Number, _ f37: :Number, _ f38: :Number, _ f39: :Number, _ f40: :Number,
-    sent: :Boolean computed by emit Observed(value: f40)
+    sent: :Boolean computed by :test.notify(f40)
 }
 record :Outer as {
     _ f1: :Number, _ f2: :Number, _ f3: :Number, _ f4: :Number, _ f5: :Number, _ f6: :Number, _ f7: :Number, _ f8: :Number,

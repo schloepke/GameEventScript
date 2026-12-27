@@ -181,6 +181,23 @@
           "name": "keyword.control.emit.gameeventscript"
         },
         {
+          "comment": "return ends a function or predicate; it is a statement only at the start of one, or behind a condition, a loop or else with its result on its line.",
+          "match": "(?:^|(?<=[{;]))[ \\t]*\\b(return)\\b(?![ \\t]*:)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_)\\]}\"'%])[ \\t]+(return)\\b(?=[ \\t]+[@A-Za-z0-9_\"'#:$`(\\[])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
           "comment": "accept and reject decide a change request handler; they are statements only at the start of one.",
           "match": "(?:^|(?<=\\{))[ \\t]*\\b(accept|reject)\\b(?=[ \\t]*(?:$|//|\\}|#[a-z]))",
           "captures": {

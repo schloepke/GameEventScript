@@ -160,12 +160,13 @@ internal sealed record GesHandleDefinitionNode(string Name, string RecordTypeNam
 // A handle key: `:Text max n` or `:Number integer between a and b`.
 internal sealed record GesHandleKeyNode(bool IsText, long Minimum, long Maximum, long MaximumLength) : GesScriptNode;
 
-internal sealed record GesPredicateDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, GesExpressionNode Expression) : GesScriptNode
+// The body of a predicate or function; `be expression` is the one statement `return expression`.
+internal sealed record GesPredicateDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, IReadOnlyList<GesStatementNode> Statements) : GesScriptNode
 {
     public IReadOnlyList<string> Parameters { get; } = GesSyntaxTreeNodeLists.ToParameterNames(ParameterList);
 }
 
-internal sealed record GesFunctionDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, GesExpressionNode Expression) : GesScriptNode
+internal sealed record GesFunctionDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, IReadOnlyList<GesStatementNode> Statements) : GesScriptNode
 {
     public IReadOnlyList<string> Parameters { get; } = GesSyntaxTreeNodeLists.ToParameterNames(ParameterList);
 }
@@ -196,6 +197,9 @@ internal sealed record GesForStatementNode(string Identifier, GesIterationSource
 }
 internal sealed record GesSeededRandomStatementNode(GesExpressionNode SeedExpression, GesStatementBodyNode Body) : GesStatementNode;
 internal sealed record GesExpressionStatementNode(GesExpressionNode Expression) : GesStatementNode;
+
+// `return expression`, or `return` for nothing, which ends a function or predicate with its result (specs/Language.md#return).
+internal sealed record GesReturnStatementNode(GesExpressionNode? Expression) : GesStatementNode;
 
 // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
 internal sealed record GesDecisionStatementNode(bool Accept, string? Detail) : GesStatementNode;

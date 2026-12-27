@@ -19,6 +19,7 @@ internal static class GesProgramCallGraphValidator
         var recordEntriesById = new Dictionary<ushort, ushort>();
         var recordEntriesByName = new Dictionary<string, ushort>(StringComparer.Ordinal);
         List<ushort>? changeRequestEntries = null;
+        List<ushort>? effectFreeEntries = null;
         foreach (var bind in program.Bindings.Entries)
         {
             if (!IsExecutableBind(bind.Kind)) continue;
@@ -32,6 +33,7 @@ internal static class GesProgramCallGraphValidator
             var name = program.StringConstants.Resolve(bind.Name);
             entryNames[bind.EntryAddress] = name;
             if (bind.Kind == ChangeRequestHandler) (changeRequestEntries ??= []).Add(bind.EntryAddress);
+            if (bind.Kind is Function or Predicate or Record) (effectFreeEntries ??= []).Add(bind.EntryAddress);
             if (bind.Kind == Record)
             {
                 recordEntriesById[bind.Id] = bind.EntryAddress;
@@ -109,7 +111,8 @@ internal static class GesProgramCallGraphValidator
             RejectCycle(routineIndex, calls, states, path, nextCalls, entries, entryNames, completed, ref completedCount);
         }
 
-        if (changeRequestEntries is not null) RejectForbiddenInChangeRequest(program, changeRequestEntries, entries, entryIndexes, calls, entryNames);
+        if (changeRequestEntries is not null) RejectForbidden(program, changeRequestEntries, changeRequest: true, entries, entryIndexes, calls, entryNames);
+        if (effectFreeEntries is not null) RejectForbidden(program, effectFreeEntries, changeRequest: false, entries, entryIndexes, calls, entryNames);
         new GesProgramResourceValidator(program, entries, entryIndexes, recordEntriesById, recordEntriesByName).Validate(completed);
     }
 
@@ -117,10 +120,12 @@ internal static class GesProgramCallGraphValidator
         => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record;
 
     // A change request handler only decides (specs/Language.md#change-requests): no routine it reaches may write stores,
-    // send, cancel a send or draw from the host's random generator.
-    private static void RejectForbiddenInChangeRequest(
+    // send, cancel a send or draw from the host's random generator. A function, a predicate and a record have no effects
+    // (specs/Language.md#functions-and-predicates), but may draw random values.
+    private static void RejectForbidden(
         GameEventScriptProgram program,
-        List<ushort> handlerEntries,
+        List<ushort> owners,
+        bool changeRequest,
         ushort[] entries,
         IReadOnlyDictionary<ushort, int> entryIndexes,
         List<int>[] calls,
@@ -129,12 +134,12 @@ internal static class GesProgramCallGraphValidator
     {
         var visited = new bool[entries.Length];
         var pending = new Stack<int>();
-        foreach (var handlerEntry in handlerEntries)
+        foreach (var owner in owners)
         {
-            var handlerIndex = entryIndexes[handlerEntry];
-            if (visited[handlerIndex]) continue;
-            visited[handlerIndex] = true;
-            pending.Push(handlerIndex);
+            var ownerIndex = entryIndexes[owner];
+            if (visited[ownerIndex]) continue;
+            visited[ownerIndex] = true;
+            pending.Push(ownerIndex);
             while (pending.Count > 0)
             {
                 var routineIndex = pending.Pop();
@@ -142,11 +147,13 @@ internal static class GesProgramCallGraphValidator
                 for (var instructionIndex = (int)entries[routineIndex]; instructionIndex < end; instructionIndex++)
                 {
                     var opCode = program.Code[instructionIndex].OpCode;
-                    if (IsForbiddenInChangeRequest(opCode))
+                    if (changeRequest ? IsForbiddenInChangeRequest(opCode) : HasEffect(opCode))
                     {
-                        throw LinkError(GesDiagnosticCodes.LinkInvalidProgram,
-                            $"The change request handler for '@{entryNames[handlerEntry]}' reaches '{opCode}' at address {instructionIndex}, which a change request handler must not execute.",
-                            instructionIndex.ToString());
+                        throw new GesProgramFormatException(GesProgramFormatErrorCode.InvalidProgram,
+                            changeRequest
+                                ? $"The change request handler for '@{entryNames[owner]}' reaches '{opCode}' at address {instructionIndex}, which a change request handler must not execute."
+                                : $"'{entryNames[owner]}' reaches '{opCode}' at address {instructionIndex}, which a function, predicate or record must not execute.",
+                            sectionType: (ushort)GesSectionType.Bindings);
                     }
                 }
 
@@ -160,15 +167,18 @@ internal static class GesProgramCallGraphValidator
         }
     }
 
-    // The opcodes that write stores, send, cancel sends, subscribe or draw from the host's random generator.
-    internal static bool IsForbiddenInChangeRequest(GesBytecodeOpCode opCode)
+    // The opcodes that write stores, send, cancel sends or subscribe.
+    private static bool HasEffect(GesBytecodeOpCode opCode)
         => opCode is >= GesBytecodeOpCode.EmitMessage and <= GesBytecodeOpCode.PublishMessageValueWithTags
             or >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter
             or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.CancelTimers
             or >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit
             or GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.TransactionPath or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn
-            or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe
-            or GesBytecodeOpCode.Chance or GesBytecodeOpCode.RandomTake or GesBytecodeOpCode.RandomTakeFloat
+            or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe;
+
+    // The opcodes with an effect or a draw from the host's random generator.
+    internal static bool IsForbiddenInChangeRequest(GesBytecodeOpCode opCode)
+        => HasEffect(opCode) || opCode is GesBytecodeOpCode.Chance or GesBytecodeOpCode.RandomTake or GesBytecodeOpCode.RandomTakeFloat
             or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or GesBytecodeOpCode.RandomPop
             or GesBytecodeOpCode.CreateDice or GesBytecodeOpCode.OneRandom or GesBytecodeOpCode.TakeRandom
             or GesBytecodeOpCode.OneWeighted or GesBytecodeOpCode.TakeWeighted or GesBytecodeOpCode.Shuffle;

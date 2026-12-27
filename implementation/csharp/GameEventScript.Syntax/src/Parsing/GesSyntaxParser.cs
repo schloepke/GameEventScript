@@ -553,6 +553,17 @@ internal sealed partial class GesSyntaxParser
         ExpectIdentifier();
         Role(GesSyntaxRole.Callable);
         ParseDefinitionParameters();
+        if (_reader.PeekSignificant(0).Kind == LeftBrace)
+        {
+            SkipNewLines();
+            _tree.StartNode(GesSyntaxNodeKind.Block);
+            Advance();
+            ParseStatementsUntil(RightBrace);
+            Expect(RightBrace);
+            _tree.FinishNode();
+            return;
+        }
+
         Expect(Be);
         SkipNewLines();
         ParseAssemblyOrExpression();
@@ -713,6 +724,17 @@ internal sealed partial class GesSyntaxParser
         Expect(Tag);
     }
 
+    // `return` is a word at the start of a statement and a name everywhere else; the validator restricts it to functions and
+    // predicates (specs/Language.md#return).
+    private bool IsReturnStatementStart() => IsWord("return");
+
+    // The result starts on the line of its `return`; without one, the result is nothing.
+    private void ParseReturnStatement()
+    {
+        AdvanceKeyword();
+        if (Current.Kind is not (NewLine or Semicolon or RightBrace or EndOfFile or Else)) ParseExpression();
+    }
+
     private void ParseEventHandlerMessageName()
     {
         ThrowIfIllegalToken();
@@ -792,6 +814,7 @@ internal sealed partial class GesSyntaxParser
     {
         _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsDecisionStatementStart() ? GesSyntaxNodeKind.DecisionStatement :
             IsRefusalStatementStart() ? GesSyntaxNodeKind.RefusalStatement :
+            IsReturnStatementStart() ? GesSyntaxNodeKind.ReturnStatement :
             IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
             IsVerbStatementStart() ? GesSyntaxNodeKind.VerbStatement : Current.Kind switch
             {
@@ -812,6 +835,7 @@ internal sealed partial class GesSyntaxParser
         if (MatchWord("asm")) ParseAssemblyBlock(standalone: true);
         else if (IsDecisionStatementStart()) ParseDecisionStatement();
         else if (IsRefusalStatementStart()) ParseRefusalStatement();
+        else if (IsReturnStatementStart()) ParseReturnStatement();
         else if (IsSeededRandomStatementStart()) ParseSeededRandomStatement();
         else if (Match(Emit) || Match(Publish)) ParsePublishStatement();
         else if (Match(Let)) ParseLetStatement();
@@ -874,6 +898,7 @@ internal sealed partial class GesSyntaxParser
             Transaction => significant != Colon,
             KeywordRandom => significant == With,
             _ => IsVerb(first, next) || IsDecision(first, next) || IsRefusal(first, next) || first.IsWord("asm") && significant == LeftBrace ||
+                 first.IsWord("return") && significant != Colon ||
                  first.IsWord("handle") && significant == HandleTypeName || IsRecordFieldAhead(first, significant)
         };
     }

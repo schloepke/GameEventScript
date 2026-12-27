@@ -97,8 +97,8 @@ internal sealed class GesValidationErrors
             var parameter = FindParameter(rule.ParameterList, symbol);
             if (parameter is not null) return parameter;
 
-            var expressionNode = FindNodeInExpression(rule.Expression, symbol);
-            if (expressionNode is not null) return expressionNode;
+            var bodyNode = FindNodeInStatements(rule.Statements, symbol);
+            if (bodyNode is not null) return bodyNode;
         }
 
         foreach (var select in parsedScript.FunctionDefinitions)
@@ -106,8 +106,8 @@ internal sealed class GesValidationErrors
             var parameter = FindParameter(select.ParameterList, symbol);
             if (parameter is not null) return parameter;
 
-            var expressionNode = FindNodeInExpression(select.Expression, symbol);
-            if (expressionNode is not null) return expressionNode;
+            var bodyNode = FindNodeInStatements(select.Statements, symbol);
+            if (bodyNode is not null) return bodyNode;
         }
 
         foreach (var handler in parsedScript.Handlers)
@@ -132,14 +132,14 @@ internal sealed class GesValidationErrors
 
         foreach (var rule in parsedScript.PredicateDefinitions)
         {
-            var expressionNode = FindNodeInExpression(rule.Expression, symbol);
-            if (expressionNode is not null) return expressionNode;
+            var bodyNode = FindNodeInStatements(rule.Statements, symbol);
+            if (bodyNode is not null) return bodyNode;
         }
 
         foreach (var select in parsedScript.FunctionDefinitions)
         {
-            var expressionNode = FindNodeInExpression(select.Expression, symbol);
-            if (expressionNode is not null) return expressionNode;
+            var bodyNode = FindNodeInStatements(select.Statements, symbol);
+            if (bodyNode is not null) return bodyNode;
         }
 
         return null;
@@ -163,6 +163,7 @@ internal sealed class GesValidationErrors
                                                (ifStatement.ElseBody is null ? null : FindNodeInStatements(ifStatement.ElseBody.Statements, symbol)),
                 GesPublishStatementNode publish => FindNodeInExpression(publish.MessageExpression, symbol),
                 GesExpressionStatementNode expressionStatement => FindNodeInExpression(expressionStatement.Expression, symbol),
+                GesReturnStatementNode { Expression: { } result } => FindNodeInExpression(result, symbol),
                 GesSeededRandomStatementNode seededRandom => FindNodeInExpression(seededRandom.SeedExpression, symbol) ??
                                                           FindNodeInStatements(seededRandom.Body.Statements, symbol),
                 GesTransactionStatementNode transaction => string.Equals(transaction.Binding, symbol, StringComparison.Ordinal)

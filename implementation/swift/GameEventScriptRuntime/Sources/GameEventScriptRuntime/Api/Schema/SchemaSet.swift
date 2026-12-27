@@ -46,14 +46,32 @@ public final class GesSchemaSet: @unchecked Sendable {
     @_spi(Generator) public let sources: [GesSchemaSource]
 
     /// Whether the sources are GES's own schemas, which alone may declare names that begin with `Ges` and an uppercase
-    /// letter (specs/Schemas.md#reserved-names); generated code of such a set parses its embedded sources alike.
+    /// letter (specs/Schemas.md#reserved-names), or extend such a set; generated code of such a set parses its embedded
+    /// sources alike.
     @_spi(Generator) public let isBuiltin: Bool
+
+    // How many of the first sources may declare reserved names; what extends a built-in set may not.
+    private let builtinCount: Int
 
     /// Reads and validates one or several sources. References resolve across all of them.
     /// - Throws: `GesSchemaError` for the first rule a source breaks.
     public init(sources: [GesSchemaSource]) throws {
         self.sources = sources
         isBuiltin = false
+        builtinCount = 0
+        try load()
+    }
+
+    /// Reads and validates further sources together with those of a set: the result is what `init(sources:)` gives for the
+    /// sources of `base` followed by `sources`, so the new declarations may refer to those of `base`.
+    ///
+    /// `base` stays as it is and is not kept, and the result can be extended again. Every call reads all sources, so pass all
+    /// further sources at once. Without any, the result declares what `base` does.
+    /// - Throws: `GesSchemaError` for the first rule a further source breaks, alone or together with `base`.
+    public init(extending base: GesSchemaSet, sources: [GesSchemaSource]) throws {
+        self.sources = base.sources + sources
+        isBuiltin = base.isBuiltin
+        builtinCount = base.builtinCount
         try load()
     }
 
@@ -63,6 +81,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     @_spi(Builtin) public init(builtinSources sources: [GesSchemaSource]) throws {
         self.sources = sources
         isBuiltin = true
+        builtinCount = sources.count
         try load()
     }
 
@@ -89,8 +108,8 @@ public final class GesSchemaSet: @unchecked Sendable {
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
         let unions = GesNamedUnions()
         var extensions = GesExtensionNames()
-        for file in files {
-            if !isBuiltin { try file.checkReservedNames() }
+        for (index, file) in files.enumerated() {
+            if index >= builtinCount { try file.checkReservedNames() }
             try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
         }

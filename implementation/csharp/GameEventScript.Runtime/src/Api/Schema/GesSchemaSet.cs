@@ -56,17 +56,22 @@ public sealed partial class GesSchemaSet
     // The named types of all sources, resolved once the set is read.
     private GesNamedUnions _namedTypes = new();
 
-    private GesSchemaSet(List<GesSchemaSource> sources, bool builtin)
+    // How many of the first sources may declare reserved names; what extends a built-in set may not.
+    private readonly int _builtinCount;
+
+    private GesSchemaSet(List<GesSchemaSource> sources, bool builtin, int builtinCount)
     {
         _sources = sources;
         Builtin = builtin;
+        _builtinCount = builtinCount;
     }
 
     // The sources as given, which generated code embeds to convert to and from GES values.
     internal IReadOnlyList<GesSchemaSource> Sources => _sources;
 
     // Whether the sources are GES's own schemas, which alone may declare names that begin with `Ges` and an uppercase
-    // letter (specs/Schemas.md#reserved-names); generated code of such a set parses its embedded sources alike.
+    // letter (specs/Schemas.md#reserved-names), or extend such a set; generated code of such a set parses its embedded
+    // sources alike.
     internal bool Builtin { get; }
 
     /// <summary>Reads and validates one or several sources. References resolve across all of them.</summary>
@@ -77,7 +82,30 @@ public sealed partial class GesSchemaSet
     public static GesSchemaSet Parse(params GesSchemaSource[] sources)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var set = new GesSchemaSet(new List<GesSchemaSource>(sources), builtin: false);
+        var set = new GesSchemaSet(new List<GesSchemaSource>(sources), builtin: false, builtinCount: 0);
+        set.Load();
+        return set;
+    }
+
+    /// <summary>
+    /// Reads and validates further sources together with those of a set: the result is what <see cref="Parse(GesSchemaSource[])"/> gives
+    /// for the sources of <paramref name="baseSet"/> followed by <paramref name="sources"/>, so the new declarations may refer to those of
+    /// the set. The set itself stays as it is, and the result can be extended again. Every call reads all sources, so pass all further
+    /// sources at once.
+    /// </summary>
+    /// <param name="baseSet">The set to build on.</param>
+    /// <param name="sources">The further sources; without any, the result declares what <paramref name="baseSet"/> does.</param>
+    /// <returns>The new, validated set.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="baseSet"/> or <paramref name="sources"/> is <see langword="null"/>.</exception>
+    /// <exception cref="GesSchemaException">A further source breaks a rule, alone or together with the set; the first error is reported.</exception>
+    public static GesSchemaSet Extend(GesSchemaSet baseSet, params GesSchemaSource[] sources)
+    {
+        if (baseSet is null) throw new ArgumentNullException(nameof(baseSet));
+        if (sources is null) throw new ArgumentNullException(nameof(sources));
+        var all = new List<GesSchemaSource>(baseSet._sources.Count + sources.Length);
+        all.AddRange(baseSet._sources);
+        all.AddRange(sources);
+        var set = new GesSchemaSet(all, baseSet.Builtin, baseSet._builtinCount);
         set.Load();
         return set;
     }
@@ -87,7 +115,7 @@ public sealed partial class GesSchemaSet
     internal static GesSchemaSet ParseBuiltin(params GesSchemaSource[] sources)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var set = new GesSchemaSet(new List<GesSchemaSource>(sources), builtin: true);
+        var set = new GesSchemaSet(new List<GesSchemaSource>(sources), builtin: true, builtinCount: sources.Length);
         set.Load();
         return set;
     }
@@ -319,9 +347,10 @@ public sealed partial class GesSchemaSet
         var networkNames = new HashSet<string>(StringComparer.Ordinal);
         var shared = new Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)>(StringComparer.Ordinal);
         var unions = new GesNamedUnions();
-        foreach (var file in files)
+        for (var index = 0; index < files.Count; index++)
         {
-            if (!Builtin) file.CheckReservedNames();
+            var file = files[index];
+            if (index >= _builtinCount) file.CheckReservedNames();
             file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
         }

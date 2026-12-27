@@ -74,6 +74,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   for a test of the game: it lists missing functions, and undeclared ones where the registry lists its members with the new
   `IGesExtensionRegistry.References` (Swift `references`). The Bridge registries do; others compile unchanged
   (specs/PublicApi.md#registry-check).
+- `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
+  sources of another set, such as the generated one of a game, and further sources whose schemas may refer to it
+  (specs/Schemas.md#building-on-a-set). The other set stays as it is.
 - An extension namespace may be spelled like a selector word everywhere: `items[:count.words(text)]` and `[:zip.f(1)]` were
   `parse.syntax` in brackets.
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

@@ -1030,6 +1030,7 @@ GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, 
 | --- | --- | --- |
 | source | `readonly struct GesSchemaSource(string name, string text)` | `struct GesSchemaSource` with `init(name:text:)` |
 | schema set | `sealed class GesSchemaSet` with `static Parse(params GesSchemaSource[])`, `static Parse(string)` | `final class GesSchemaSet` with `init(sources:) throws`, `init(parsing:) throws` |
+| further sources *(Since: Unreleased)* | `static Extend(GesSchemaSet baseSet, params GesSchemaSource[])`, a new set over the sources of `baseSet` and the given ones ([building on a set](Schemas.md#building-on-a-set)) | `init(extending:sources:) throws` |
 | declarations | `Schemas`, `Schema(name)` (a name written `Name`, `:Name` or `Name()`, [roots](Schemas.md#declarations)) | `schemas`, `schema(_:)` |
 | extensions *(Since: Unreleased)* | `Extensions`, a list of `sealed class GesExtensionDeclaration` with `Namespace`, `Name`, `IsPredicate`, `Arguments` (`GesSchemaFieldInfo`), `Result` (`GesSchemaType`), `IsResultOptional`, `Reference` (`GesExtensionReference`), what the [`extension` blocks](Schemas.md#extensions) declare | `extensions`, an array of `final class GesExtensionDeclaration` with `namespace`, `name`, `isPredicate`, `arguments`, `result`, `isResultOptional`, `reference` |
 | registry check *(Since: Unreleased)* | `CheckExtensions(registry, params namespaces)`, `GesExtensionIssue`, `GesExtensionIssueKind` ([registry check](#registry-check)) | `checkExtensions(_:namespaces:)`, `GesExtensionIssue`, `GesExtensionIssueKind` |

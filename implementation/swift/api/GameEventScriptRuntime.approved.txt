@@ -1633,6 +1633,7 @@ symbol {"access":"public","declaration":"init(dayNumber: Int) throws(GesApiError
 symbol {"access":"public","declaration":"init(elapsedMicroseconds: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesVirtualClock.init(elapsedMicroseconds:)"}
 symbol {"access":"public","declaration":"init(entry: GesHandle, path: String? = nil, detail: String? = nil) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesChangePlaceIssue.init(entry:path:detail:)"}
 symbol {"access":"public","declaration":"init(epochMilliseconds: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesInstant.init(epochMilliseconds:)"}
+symbol {"access":"public","declaration":"init(extending base: GesSchemaSet, sources: [GesSchemaSource]) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesSchemaSet.init(extending:sources:)"}
 symbol {"access":"public","declaration":"init(extensionName: String, functionName: String, argumentLabels: [String] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExtensionReference.init(extensionName:functionName:argumentLabels:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesBox.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDataList.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}

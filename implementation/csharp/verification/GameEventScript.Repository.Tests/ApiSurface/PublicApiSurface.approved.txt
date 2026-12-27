@@ -1835,6 +1835,7 @@ sealed class GameEventScript.Api.GesSchemaSet
   method GameEventScript.Api.GesSchema Schema(System.String name)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionIssue> CheckExtensions(GameEventScript.Api.IGesExtensionRegistry registry, System.String[] namespaces)
   method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
+  method static GameEventScript.Api.GesSchemaSet Extend(GameEventScript.Api.GesSchemaSet baseSet, GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExtensionDeclaration> Extensions { get }

@@ -3359,6 +3359,30 @@ calls them with constant widths and operands, so they are part of the contract:
 
 Success allocates nothing.
 
+### Building on a set
+
+> **Since: Unreleased**
+
+`GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, gives a new set over the
+sources of `baseSet` followed by `sources`, for example for content whose schemas refer to those of the generated
+[schema set](#schema-sets) of a game. No member gives the texts of a set's sources; this is the way to build on them.
+
+- The result is exactly the set that reading all these sources in this order gives. Its lists start with the declarations
+  of `baseSet`, and it can be extended again.
+- `baseSet` stays as it is and shares nothing with the result: a description or handle type of one set is not an object of the other.
+- Every hash and canonical form of `baseSet` stays the same, with one exception: a further [projection](#projections) of the
+  state of a handle type changes the [link hash](#canonical-form) of that type, as everywhere. A Program compiled with
+  such a projection therefore does not load in a host whose handle type comes from `baseSet`.
+- The names of `baseSet` are taken. The first error is reported as when all sources are read at once: it stands in a further
+  source, except where a further `shared constant` has the name of a file constant of `baseSet`, which is reported at that
+  file constant and names the shared one as the other declaration.
+- Names of sources need not differ, as when sources are read at once. Those of one name count as one source for a document
+  header that names a file, so a further source with a name of `baseSet` can leave such a header without a single root schema.
+- The further sources never declare [reserved names](#reserved-names), not even beside GES's own schemas.
+- Without further sources the result declares what `baseSet` does.
+
+Every call reads all sources again, so an embedding passes all further sources at once.
+
 ### Description
 
 `GesSchemaSet.Schemas` lists every declaration in source order and `Schema(name)` finds one, written `Name`, `:Name`

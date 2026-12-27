@@ -135,6 +135,9 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids", "--values"], "IdsModel", "IdsModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids", "--values", "--schemas", "IdsSchemas"], "IdsWire", "IdsWire", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsSplitWire", "IdsSplitWire", "file"),
+        # Free data, type values and dependent fields in models without --values, whose types need their namespace.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["freedata.gess"], ["--model", "freedata"], "PlainFreeData", "PlainFreeData", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["views.gess"], ["--model", "views"], "PlainViews", "PlainViews", None),
         # Open schemas, whose models keep added fields: with stores and bindings, embedded blocks, wire records, shared sets and shared models.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open", "--stores", "--bindings"], "OpenModel", "OpenModel", "schema"),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "opencontent.gess"], ["--model", "open", "--stores"], "OpenContent", "OpenContent", None),

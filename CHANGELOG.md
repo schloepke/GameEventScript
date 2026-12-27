@@ -160,6 +160,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   during the measured runs. `--warmup 20` gives the former measurement.
 
 ### Fixed
+- Generated C# models with a `:Map`, a `:List` without an element type, a `:HandlerSet` or a dependent field did not compile when generated without
+  `--values` or `--bindings`: the file lacked `using GameEventScript.Runtime.Values;`.
 - `validate.forbiddenInChangeRequest` of a send, `transaction` block or verb statement points at that statement in both compilers instead of
   the start of the source.
 - C#: a `.gesb` whose change request handler reaches a forbidden instruction fails with `InvalidProgram`, as specified and as in

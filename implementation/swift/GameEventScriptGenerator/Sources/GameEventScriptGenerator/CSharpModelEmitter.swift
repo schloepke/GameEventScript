@@ -37,7 +37,8 @@ enum GesCSharpModelEmitter {
         let messages = layout.types.contains { $0.kind != .schema }
         // Projections convert from their sources through it too.
         let valued = options.values || messages || layout.types.contains { !$0.conversions.isEmpty }
-        if options.bindings || valued || layout.types.contains(where: \.open) { prologue.line("using GameEventScript.Runtime.Values;") }
+        // Free data, handler sets and values whose type another field decides are types of that namespace.
+        if options.bindings || valued || layout.types.contains(where: \.open) || GesModelPlanner.usesData(layout) || GesModelPlanner.usesTypeValues(layout) { prologue.line("using GameEventScript.Runtime.Values;") }
         prologue.blank()
         let header = GesModelPlanner.header(layout)
         let suffix = GesSchemaPlanner.suffix(header, options)

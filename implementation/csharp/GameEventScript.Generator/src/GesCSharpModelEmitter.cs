@@ -43,7 +43,8 @@ internal static partial class GesCSharpModelEmitter
         var messages = layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema);
         // Projections convert from their sources through it too.
         var valued = options.Values || messages || layout.Types.Exists(type => type.Conversions.Count > 0);
-        if (options.Bindings || valued || layout.Types.Exists(type => type.Open)) prologue.Line("using GameEventScript.Runtime.Values;");
+        // Free data, handler sets and values whose type another field decides are types of that namespace.
+        if (options.Bindings || valued || layout.Types.Exists(type => type.Open) || GesModelPlanner.UsesData(layout) || GesModelPlanner.UsesTypeValues(layout)) prologue.Line("using GameEventScript.Runtime.Values;");
         prologue.Blank();
         var header = GesModelPlanner.Header(layout);
         var suffix = GesSchemaPlanner.Suffix(header, options);

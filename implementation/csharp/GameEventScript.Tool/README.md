@@ -962,6 +962,9 @@ text by its `:Schema(:Name)` header, checked against the embedded schemas, with 
 `--stores` (Since: 0.7.0) includes `--documents` and adds a typed store `<Name>Store` per handle type whose state
 is a model root, whose id is Text and that has no root: it reads store documents, offers entries by id, module and
 handle and resolves the handle type for a host. See [Model stores](../../../specs/Schemas.md#model-stores).
+Models of `open` schemas (Since: Unreleased) keep the fields that other sources add in `AddedFields` (Swift `addedFields`), and their documents
+and stores take the schema set to read and write with. See
+[Models of open schemas](../../../specs/Schemas.md#models-of-open-schemas).
 `--schemas <Name>` generates one public schema set type `Name` that embeds the sources once and holds their hash, the
 parameters, `Bind`, `BindNetwork`, `ReadDocument` and, per network, `Bound`; conversions and documents of the generation
 use it. `--use-schemas <A.Name>` uses the set of another generation instead, such as models beside wire code, and

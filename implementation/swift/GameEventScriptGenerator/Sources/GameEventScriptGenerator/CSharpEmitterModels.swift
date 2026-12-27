@@ -54,10 +54,14 @@ extension GesCSharpEmitter {
         code.line("/// <summary>Fills this record from a model, field by field without GES values; the values are checked when the record is written.</summary>")
         code.line("/// <param name=\"model\">The model.</param>")
         code.line("/// <exception cref=\"global::System.InvalidOperationException\">The model type was generated from another state of the schema.</exception>")
+        if model.open { code.line("/// <exception cref=\"GesWireException\">The model holds added fields, which have no encoding (<c>wire.typeMismatch</c>).</exception>") }
         code.line("public void CopyFrom(\(name) model)")
         code.open("{")
         code.line("if (model is null) throw new global::System.ArgumentNullException(nameof(model));")
         code.line("if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type \(model.name) was generated from another state of the schema than this wire record.\");")
+        if model.open {
+            code.line("if (model.AddedFields.Length > 0) throw new GesWireException(GesWireException.TypeMismatch, model.AddedFields.KeyAt(0), \"an added field has no encoding\");")
+        }
         conversion.reset()
         for field in type.fields {
             let match = fields.first { $0.field.name == field.layout.name }!

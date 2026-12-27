@@ -75,7 +75,22 @@ public sealed class GesSchemaDocument
         if (GesSchemaDocumentCheck.Failing(syntax.Lines, syntax.Root!, declaration, null, out var chosen) is { } failure) throw failure;
         // Bare names have their values once the check gave them.
         if (syntax.HasNames) value = GesDocumentReading.Read(syntax, out _);
-        return new GesSchemaDocument(named, GesSchemaValues.DocumentShapes(declaration, value, chosen), syntax.Root!, text);
+        var shaped = GesSchemaValues.DocumentShapes(declaration, value, chosen);
+        // An added field is a Record of its schema with every default, since no model fills it in; the whole value is then as a store
+        // keeps it (specs/Schemas.md#added-fields).
+        if (declaration.ReachesOpen)
+        {
+            try
+            {
+                shaped = GesSchemaValues.NormalizeState(declaration, shaped, schemas.TypeDeclarations, chosen);
+            }
+            catch (GesWireException)
+            {
+                throw new GesDocumentException(SchemaMismatch, 1, 1, message: $"The document does not fit :{named}.");
+            }
+        }
+
+        return new GesSchemaDocument(named, shaped, syntax.Root!, text);
     }
 
     /// <summary>
@@ -93,7 +108,7 @@ public sealed class GesSchemaDocument
     /// <returns>LF-terminated document text with the schema header first.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="schemas"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="record"/> is no Record of a concrete schema of the set, holds a key
-    /// its schema declares neither a stored nor a computed field for, or holds a value without readable literal text, such as another External value.</exception>
+    /// its schema, or an open one in it, has neither a stored nor a computed field for, or holds a value without readable literal text, such as another External value.</exception>
     public static string Print(GesSchemaSet schemas, GesValue record, GesDocumentFormat? format = null)
     {
         if (schemas is null) throw new ArgumentNullException(nameof(schemas));
@@ -119,6 +134,9 @@ public sealed class GesSchemaDocument
             if (Array.Find(declaration.Fields, field => field.Name == key) is null && !GesDocumentFormatter.IsComputed(declaration, key))
                 throw new ArgumentException($":{custom.TypeName} declares no field '{key}'.", nameof(record));
         }
+        // The same at any depth for the open schemas, so that no field another set added prints as one nobody can read.
+        if (GesSchemaValues.HoldsAdded(declaration, in record, unknown: true))
+            throw new ArgumentException($"The :{custom.TypeName} holds a field that an open schema of the set does not have.", nameof(record));
         if (!GesDocumentFormatter.IsPrintable(in record, handles: true, geometry: true))
             throw new ArgumentException("A document cannot contain External values other than geometry, Dice rolls below 1, Records without a type name or Handlers of a system endpoint.", nameof(record));
         return GesDocumentFormatter.PrintChecked(true, custom.TypeName, record, declaration, null, format ?? new GesDocumentFormat());

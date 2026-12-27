@@ -12,9 +12,30 @@ final class GesExternalStorage: GesValue.Payload, Hashable {
         definition = value.definition
     }
 
-    static func == (lhs: GesExternalStorage, rhs: GesExternalStorage) -> Bool { lhs === rhs }
+    // GES's own geometry values never change, so they compare and hash by content; every other external value is itself only.
+    static func == (lhs: GesExternalStorage, rhs: GesExternalStorage) -> Bool {
+        if lhs === rhs { return true }
+        switch (lhs.value, rhs.value) {
+        case (let left as GesGeometryLibrary.BoxValue, let right as GesGeometryLibrary.BoxValue): return left.unit == right.unit && left.box == right.box
+        case (let left as GesGeometryLibrary.PolyValue, let right as GesGeometryLibrary.PolyValue): return left.unit == right.unit && left.poly == right.poly
+        case (let left as GesGeometryLibrary.DiscValue, let right as GesGeometryLibrary.DiscValue): return left.unit == right.unit && left.disc == right.disc
+        default: return false
+        }
+    }
 
-    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+    func hash(into hasher: inout Hasher) {
+        switch value {
+        case let box as GesGeometryLibrary.BoxValue: hasher.combine(box.box)
+        case let poly as GesGeometryLibrary.PolyValue: hasher.combine(poly.poly)
+        case let disc as GesGeometryLibrary.DiscValue: hasher.combine(disc.disc)
+        default: hasher.combine(ObjectIdentifier(self))
+        }
+    }
+
+    // Whether the value is one of GES's own geometry values, which are data: immutable and complete in themselves.
+    static func isGeometry(_ value: any GesExternalValue) -> Bool {
+        value is GesGeometryLibrary.BoxValue || value is GesGeometryLibrary.PolyValue || value is GesGeometryLibrary.DiscValue
+    }
 
     func field(_ name: String) throws -> GesValue? {
         guard let field = definition.fields.first(where: { GesText.scalarEqual($0.name, name) }) else { return nil }

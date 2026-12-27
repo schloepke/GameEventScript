@@ -248,6 +248,8 @@ The script operators `=` and `<>` use script equality:
   text, handler sets the same signatures in the same order (*Since: 0.7.0*).
 - Date and time values require the same kind and count, Durations the same months, days and
   milliseconds (*Since: 0.7.0*; [Time](Time.md#comparison)).
+- A `:Box`, `:Poly` or `:Disc` equals one of the same kind and unit with exactly the same corners, points, or centre and radius
+  (*Since: Unreleased*). Any other external value equals none.
 - Lists, maps, records, and message arguments use structural value equality for
   their nested values. Structural equality requires the same value kind and
   unit; it does not apply top-level numeric coercion or the two-ULP tolerance.
@@ -259,7 +261,7 @@ Structural value equality is also used by membership, distinct, grouping keys,
 set-like collection operators, public value equality, and message argument
 equality. Finite Binary64 values compare exactly there; positive and negative
 zero are equal, equal-signed infinities are equal, and internal NaN values are
-never exposed as ordinary script values.
+never exposed as ordinary script values. An external value other than a shape is structurally equal only to itself.
 
 ## Ordering and stable sorting
 

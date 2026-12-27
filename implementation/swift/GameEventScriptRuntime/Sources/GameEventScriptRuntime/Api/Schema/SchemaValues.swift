@@ -77,6 +77,7 @@ public enum GesSchemaValues {
             } else {
                 if let name = value.customTypeName, name != schema.name { throw GesWireError(code: GesWireError.typeMismatch) }
                 guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch) }
+                try refuseAdded(schema, schema.name, "", fields)
                 try encodeFields(&writer, schema, 0, schema.nodes.count, fields, strict: false)
             }
             return Array(UnsafeRawBufferPointer(rebasing: bytes[0..<(try writer.finish())]))
@@ -617,8 +618,54 @@ public enum GesSchemaValues {
         if let name = value.customTypeName, name != schema.infos[index].schemaName { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
         guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
         if strict && value.customTypeName == nil && !hasEveryKey(schema, index, fields) { throw GesWireError(code: GesWireError.typeMismatch, path: schema.infos[index].path) }
+        if !schema.open.isEmpty { try refuseAdded(schema, schema.infos[index].schemaName, schema.infos[index].path, fields) }
         try writer.beginNested(field)
         try encodeFields(&writer, schema, index + 1, node.next, fields, strict: strict)
+    }
+
+    // A value of an open schema with a field it does not declare has no encoding, so that no added field is lost without notice
+    // (specs/Schemas.md#added-fields).
+    private static func refuseAdded(_ schema: GesBoundSchema, _ name: String, _ path: String, _ fields: GesValueMap) throws {
+        guard !schema.open.isEmpty, let names = schema.open[name] else { return }
+        for index in 0..<fields.length {
+            let key = fields.key(at: index)
+            if !names.contains(key) && fields.value(at: index).kind != .nothing {
+                throw GesWireError(code: GesWireError.typeMismatch, path: path.isEmpty ? key : path + "." + key, detail: "an added field has no encoding")
+            }
+        }
+    }
+
+    // Whether a Record of the schema, as a model gives it, holds a field that its open schemas do not declare; with `unknown`, only one
+    // that no block of the set adds either. Only the fields that lead to an open schema are read, so a lazy Record stays as it is.
+    static func holdsAdded(_ schema: GesResolvedDeclaration, _ value: GesValue, unknown: Bool = false) -> Bool {
+        guard schema.reachesOpen, value.kind == .record else { return false }
+        let lazy = value.lazyRecord
+        let map = lazy == nil ? value.asMap : nil
+        if let map, let names = schema.openNames {
+            for index in 0..<map.length {
+                let key = map.key(at: index)
+                if !names.contains(key) && !(unknown && schema.added.contains { GesText.scalarEqual($0.name, key) }) { return true }
+            }
+        }
+        for field in unknown ? schema.fields : schema.declared where field.alternatives.contains(where: \.reachesOpen) {
+            if let held = lazy.map({ $0.field(named: field.name) }) ?? map?.get(field.name), holdsAdded(field.alternatives, held, unknown) { return true }
+        }
+        return false
+    }
+
+    private static func holdsAdded(_ alternatives: [GesResolvedType], _ value: GesValue, _ unknown: Bool) -> Bool {
+        for type in alternatives where type.reachesOpen {
+            if let reference = type.reference {
+                if let name = value.customTypeName, GesText.scalarEqual(name, reference.name), holdsAdded(reference, value, unknown: unknown) { return true }
+            } else if let element = type.element {
+                if let items = value.listValue {
+                    if items.contains(where: { holdsAdded(element, $0, unknown) }) { return true }
+                } else if value.kind == .map, let entries = value.asMap {
+                    if entries.valueStorage.contains(where: { holdsAdded(element, $0, unknown) }) { return true }
+                }
+            }
+        }
+        return false
     }
 
     // A Duration sends the parts its form holds; a part it does not hold is zero, and an exact Duration's milliseconds lie in
@@ -1194,6 +1241,7 @@ public enum GesSchemaValues {
                         var writer = GesSchemaWriter(schema, into: buffer)
                         if let name = value.customTypeName, name != schema.name { throw GesWireError(code: GesWireError.typeMismatch) }
                         guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch) }
+                        try refuseAdded(schema, schema.name, "", fields)
                         try encodeFields(&writer, schema, 0, schema.nodes.count, fields, strict: false)
                         length = try writer.finish()
                     } else {

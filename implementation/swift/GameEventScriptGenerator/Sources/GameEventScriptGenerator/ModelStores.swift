@@ -17,6 +17,9 @@ struct GesModelStore {
 
     // Whether the state is a packed model, a value type that is never null.
     var packed = false
+
+    // Whether the state is or holds an open schema, so that reading and creating take another schema set.
+    var open = false
 }
 
 extension GesModelPlanner {
@@ -44,16 +47,26 @@ extension GesModelPlanner {
             reach(layout, layout.type(handle.state), &visited, &reached)
             reached.remove(handle.name)
             let dependencies = reached.intersection(typed).sorted(by: GesText.scalarLess)
+            let open = reachesOpen(layout, handle.state)
             for dependency in dependencies {
                 let parameter = GesSchemaPlanner.camel(dependency)
-                if ["roots", "files", "source", "resolver", "dependencies"].contains(parameter) {
+                if ["roots", "files", "source", "resolver", "dependencies"].contains(parameter) || (open && parameter == "schemas") {
                     throw GesGeneratorError(
                         GesGeneratorError.nameCollision,
                         "The store type '\(name)' takes the store of @\(dependency) as the parameter '\(parameter)', which its reading already names."
                     )
                 }
             }
-            stores.append(GesModelStore(name: name, handle: handle, dependencies: dependencies, projections: handle.projections.map { ($0, layout.type($0).lookup) }, packed: layout.type(handle.state).packed != nil))
+            stores.append(
+                GesModelStore(
+                    name: name,
+                    handle: handle,
+                    dependencies: dependencies,
+                    projections: handle.projections.map { ($0, layout.type($0).lookup) },
+                    packed: layout.type(handle.state).packed != nil,
+                    open: open
+                )
+            )
         }
         return stores
     }

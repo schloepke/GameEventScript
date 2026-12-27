@@ -235,19 +235,22 @@ extension GesSwiftModelEmitter {
         guard holdsLazy(value, lazy) else { return encode(value, owner, expression, helper, support, nullable: nullable, plain: true, stored: "false") }
         if nullable && value.nullable { return "\(support).present(\(expression), { \(lazyEncode(value, owner, "$0", helper, support, lazy, layout, scope, nullable: false)) })" }
         if value.kind == .list { return ".list(\(expression).map { \(lazyEncode(value.element!, owner, "$0", helper, support, lazy, layout, scope)) })" }
-        return GesModelPlanner.checksLazy(layout.type(value.model.schema)) ? "\(scope)lazyValue(\(expression))" : "try! .record(\(scope)\(value.model.schema)__Source(\(expression)))"
+        let schema = layout.type(value.model.schema)
+        return schema.open || GesModelPlanner.checksLazy(schema) ? "\(scope)lazyValue(\(expression))" : "try! .record(\(scope)\(value.model.schema)__Source(\(expression)))"
     }
 
     // The value that a record's toGesValue gives: a lazy Record over a copy of the record, or, when a computed field gives
-    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold; also the eager
+    // Record with the added fields of an open schema, which the shape of a lazy Record does not have.
     static func lazyValue(_ code: inout Code, _ type: GesModelType, _ reference: String, _ source: String) {
         code.open("static func lazyValue(_ record: \(reference)) -> GesValue {")
+        if type.open { code.line("if record.addedFields.length > 0 { return value(record, stored: false) }") }
         if GesModelPlanner.checksLazy(type) {
             code.line("let source = \(source)(record)")
             code.line("guard source.complete else { return value(record, stored: false) }")
             code.line("return try! .record(source)")
         } else {
-            code.line("try! .record(\(source)(record))")
+            code.line("\(type.open ? "return " : "")try! .record(\(source)(record))")
         }
         code.close()
         code.blank()

@@ -10,8 +10,8 @@ namespace GameEventScript.Runtime.Values;
 
 /// <summary>
 /// An immutable plain Map that holds only data: no external value anywhere inside, whose fields could change between
-/// handlers. Keys are unique and sorted by Unicode scalar values; equality and hashing follow GES Map semantics. The
-/// default value is the empty map.
+/// handlers, apart from <c>:Box</c>, <c>:Poly</c> and <c>:Disc</c>, which never change. Keys are unique and
+/// sorted by Unicode scalar values; equality and hashing follow GES Map semantics. The default value is the empty map.
 /// </summary>
 public readonly struct GesDataMap : IEquatable<GesDataMap>, IEnumerable<KeyValuePair<string, GesValue>>
 {
@@ -23,7 +23,7 @@ public readonly struct GesDataMap : IEquatable<GesDataMap>, IEnumerable<KeyValue
     /// </summary>
     /// <param name="map">The entries.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="map"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when an entry holds an external value anywhere inside.</exception>
+    /// <exception cref="ArgumentException">Thrown when an entry holds another external value anywhere inside.</exception>
     public GesDataMap(GesValueMap map)
     {
         if (map is null) throw new ArgumentNullException(nameof(map));
@@ -155,11 +155,11 @@ public readonly struct GesDataMap : IEquatable<GesDataMap>, IEnumerable<KeyValue
     public static bool operator !=(GesDataMap left, GesDataMap right) => !left.Equals(right);
 
     // Data holds no external value, whose fields may change between handlers, anywhere inside: not in List items, Map
-    // entries, Record fields or Message arguments. The walk keeps its own stack, so that no nesting depth exhausts the thread's;
+    // entries, Record fields or Message arguments. GES's own geometry values, which never change, are data. The walk keeps its own stack, so that no nesting depth exhausts the thread's;
     // it checks scalar children in place and creates the stack only for the first nested List, Map or Message.
     internal static bool IsData(in GesValue value)
     {
-        if (value.ExternalValue is not null) return false;
+        if (value.ExternalValue is { } external) return GesExternalStorage.IsGeometry(external);
         Stack<GesValue>? pending = null;
         var next = value;
         while (true)
@@ -189,7 +189,7 @@ public readonly struct GesDataMap : IEquatable<GesDataMap>, IEnumerable<KeyValue
     // Rejects an external child and defers a nested one to the walk.
     private static bool Visit(in GesValue child, ref Stack<GesValue>? pending)
     {
-        if (child.ExternalValue is not null) return false;
+        if (child.ExternalValue is { } external) return GesExternalStorage.IsGeometry(external);
         if (child.ValueKind == GesBytecodeTypeKind.List || child.Message is not null || child.AsMap() is not null) (pending ??= new Stack<GesValue>()).Push(child);
         return true;
     }

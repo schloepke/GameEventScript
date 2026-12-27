@@ -739,3 +739,82 @@ steps:
             value:
               type: ":Nothing"
 ```
+
+---
+
+## Test: equal shapes are equal values
+
+The geometry values never change, so they compare by their corners, points, centre, radius and unit, also inside other
+values, unlike an external value of an embedding.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: geometry-equality
+kind: scriptApi
+level: scenario
+sources:
+  - name: "geometry-equality.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start() {
+  let box be :Box(lower: :Point(0m, 0m), upper: :Point(2m, 1m))
+  let disc be :Disc(center: :Point(1, 1), radius: 2)
+  let poly be :Poly(points: [:Point(0, 0), :Point(1, 0), :Point(0, 1)])
+  emit Done(box: box = :Box(lower: :Point(2m, 1m), upper: :Point(0m, 0m)), other: box = :Box(lower: :Point(0m, 0m), upper: :Point(2m, 2m)), unit: box = :Box(lower: :Point(0, 0), upper: :Point(2, 1)), disc: disc = :Disc(center: :Point(1, 1), radius: 2), poly: poly = :Poly(points: [:Point(0, 0), :Point(1, 0), :Point(0, 1)]), kind: disc = poly, inside: [zone: [box]] = [zone: [:Box(lower: :Point(0m, 0m), upper: :Point(2m, 1m))]], distinct: [box, :Box(lower: :Point(0m, 0m), upper: :Point(2m, 1m)), disc][:distinct][:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| step-0001 | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+steps:
+  step-0001:
+    local:
+      - name: "Done"
+        args:
+          - name: "box"
+            value:
+              type: ":Boolean"
+              value: true
+          - name: "other"
+            value:
+              type: ":Boolean"
+              value: false
+          - name: "unit"
+            value:
+              type: ":Boolean"
+              value: false
+          - name: "disc"
+            value:
+              type: ":Boolean"
+              value: true
+          - name: "poly"
+            value:
+              type: ":Boolean"
+              value: true
+          - name: "kind"
+            value:
+              type: ":Boolean"
+              value: false
+          - name: "inside"
+            value:
+              type: ":Boolean"
+              value: true
+          - name: "distinct"
+            value:
+              type: ":Number.int64"
+              value: "2"
+```

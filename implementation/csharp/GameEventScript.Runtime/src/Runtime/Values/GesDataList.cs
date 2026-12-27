@@ -10,7 +10,8 @@ namespace GameEventScript.Runtime.Values;
 
 /// <summary>
 /// An immutable List that holds only data: no external value anywhere inside, whose fields could change between
-/// handlers. Equality and hashing follow GES List semantics. The default value is the empty list.
+/// handlers, apart from <c>:Box</c>, <c>:Poly</c> and <c>:Disc</c>, which never change. Equality and hashing
+/// follow GES List semantics. The default value is the empty list.
 /// </summary>
 public readonly struct GesDataList : IEquatable<GesDataList>, IReadOnlyList<GesValue>
 {
@@ -21,7 +22,7 @@ public readonly struct GesDataList : IEquatable<GesDataList>, IReadOnlyList<GesV
     /// </summary>
     /// <param name="items">The elements in order.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="items"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when an element holds an external value anywhere inside.</exception>
+    /// <exception cref="ArgumentException">Thrown when an element holds another external value anywhere inside.</exception>
     public GesDataList(GesValue[] items)
     {
         if (items is null) throw new ArgumentNullException(nameof(items));

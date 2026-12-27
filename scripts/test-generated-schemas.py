@@ -134,7 +134,15 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         # Ids of several values convert through the embedded sources, the schema set of a wire generation or split output's shared file.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids", "--values"], "IdsModel", "IdsModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids", "--values", "--schemas", "IdsSchemas"], "IdsWire", "IdsWire", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsSplitWire", "IdsSplitWire", "file"))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsSplitWire", "IdsSplitWire", "file"),
+        # Open schemas, whose models keep added fields: with stores and bindings, embedded blocks, wire records, shared sets and shared models.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open", "--stores", "--bindings"], "OpenModel", "OpenModel", "schema"),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "opencontent.gess"], ["--model", "open", "--stores"], "OpenContent", "OpenContent", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "openwire.gess"], ["--model", "openwire", "--values"], "OpenFull", "OpenFull", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "openwire.gess"], ["--wire", "open", "--values", "--models", "OpenFull"], "OpenWire", "OpenWire", "file"),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open", "--values", "--schemas", "OpenSchemas"], "OpenSets", "OpenSets", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open", "--documents", "--use-schemas", "OpenSets.OpenSchemas"], "OpenUse", "OpenUse", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "openwire.gess"], ["--model", "openwire", "--values", "--use-models", "open=OpenSets"], "OpenOver", "OpenOver", "schema"))
 # The message set fixtures as TypeScript models and wire code: (directory, files, selection, file name).
 TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkviews.gess"], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--root", "Personal"], "NetworkViews"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets"], "SetsModel"),
@@ -146,7 +154,9 @@ TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkvie
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names"], "NamesModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names"], "NamesWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids"], "IdsModel"),
-                   (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsWire"))
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsWire"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open"], "OpenModel"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "openwire.gess"], ["--wire", "open"], "OpenWire"))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.
@@ -455,7 +465,7 @@ def csharp_program(entries):
     return "\n".join(lines) + "\n"
 
 
-def swift_program(entries):
+def swift_program(entries, throwing):
     lines = ["import GameEventScriptRuntime", "",
              "func hex(_ bytes: [UInt8]) -> String { bytes.map { ($0 < 16 ? \"0\" : \"\") + String($0, radix: 16) }.joined() }", "",
              "func bytes(_ text: Substring) -> [UInt8] {", "    if text == \".\" { return [] }", "    var result: [UInt8] = []", "    var index = text.startIndex",
@@ -507,7 +517,7 @@ def swift_program(entries):
                   f"            if try copy.to{conversion}() != value, try copy.to{conversion}().json() != value.json() {{ return \"value mismatch\" }}",
                   "        } catch {", "            return \"value error \\(error)\"", "        }"]
         if model:
-            lines += [f"        {binding} round = Case{index}.{root}()", "        round.read(model: record.toModel())",
+            lines += [f"        {binding} round = Case{index}.{root}()", f"        {'try ' if index in throwing else ''}round.read(model: record.toModel())",
                       "        if try round.encoded() != record.encoded() { return \"model mismatch\" }"]
         lines += ["        return \"ok \\(count) \" + hex(try record.encoded())"]
     lines += ["    default:", "        return \"none\"", "    }", "}", "",
@@ -719,6 +729,7 @@ def main():
     entries, requests, skipped = [], [], {}
     # TypeScript generates no GES value conversions in wire code, so its records come without --values.
     typescript_entries, typescript_skipped = [], {}
+    throwing = set()
     for index, ((sources, root, parameters), operations) in enumerate(schemas.items()):
         directory = WORK / "schemas" / str(index)
         directory.mkdir(parents=True)
@@ -758,6 +769,9 @@ def main():
         # A Text key, or a Tag key without a set, reads as a string; every other key as a number.
         key = "text" if declares(code, root, " string ReadKey(") else declares(code, root, " ReadKey(")
         entries.append((index, root, key, f"final class {root} {{" in swift_code, delta, conversion, computed_names(sources, root), model))
+        # A record that reaches an open schema refuses a model with added fields, so taking one throws.
+        if model and re.search(rf"func read\(model: \S*\.{re.escape(root)}\) throws", swift_code):
+            throwing.add(index)
         for case_id, operation, data, second, limit, expected in operations:
             if operation.startswith("delta") and not delta:
                 skipped["no delta methods"] = skipped.get("no delta methods", 0) + 1
@@ -871,7 +885,7 @@ def main():
   </ItemGroup>
 </Project>
 """, encoding="utf-8")
-    (swift / "main.swift").write_text(swift_program(entries), encoding="utf-8")
+    (swift / "main.swift").write_text(swift_program(entries, throwing), encoding="utf-8")
     (WORK / "swift/Package.swift").write_text(f"""// swift-tools-version: 6.1
 import PackageDescription
 

@@ -1754,12 +1754,15 @@ every other state keeps its version. Two sides that exchange [change bases](Host
 **No encoding.** Since the schema hash does not cover them, the other side of a connection could not tell that it lacks added fields. So a schema
 that reaches a schema with added fields has no [encoding](#wire-format): binding it is `schema.notEncodable` at the block, with the
 extended schema as the other place, and so is reading a set with a [wire root](#roles) or a [network](Network.md) whose stores
-reach one. A handle to such a state is encoded as ever, and a network may share a projection of it.
+reach one. A handle to such a state is encoded as ever, and a network may share a projection of it. An open schema without added
+fields has its encoding as ever, but a value may still hold a field that it does not declare, read with another set. Such a value has no
+encoding either: `wire.typeMismatch` at the field's path, such as `components.repairKit`, instead of a silent loss. An entry that holds
+`nothing` counts as absent.
 
-**Generated code.** The [generators](#tools) skip the blocks and ignore `open`: models and layouts are those of the contract, and wire code for a root
-that reaches added fields is refused like its binding. A generated model hence has no member for an added field. Reading a document
-with one is `document.unknownField`, and a model made of a Record leaves it out. Sources embedded in generated code keep their
-blocks, as with [extensions](#extensions).
+**Generated code.** The [generators](#tools) skip the blocks: types and fields are those of the contract, and wire code for a root
+that reaches added fields is refused like its binding. C# and Swift models of an open schema keep what they do not know in
+one member, [`addedFields`](#models-of-open-schemas). Sources embedded in generated code keep their blocks, as with
+[extensions](#extensions).
 
 ### Schema types in scripts
 
@@ -3166,7 +3169,8 @@ The convenient path converts between `GesValue` and the wire.
   `wire.missingField` at that field, and `nothing` for an optional one.
 - Record fields without a schema entry are not transmitted. This covers the computed
   fields of a script record and of the schema. The same holds for the keys of a Map, except when it selects a union
-  alternative.
+  alternative. In an [`open` schema](#added-fields) such a field, unless it is computed or `nothing`, is `wire.typeMismatch` at its
+  path. *Since: Unreleased — open schemas.*
 - Decoding builds `:Record("Bot", fields)` without a constructor, as in
   [product JSON](MessageFormat.md), and adds the schema's [computed fields](#computed-fields) with the values a script
   record derives. A host with a Program may still pass the fields to a record's constructor.
@@ -4323,7 +4327,8 @@ as for `GesHandle`; a handle read from them has the full view. A type without pr
 
 A `:Map` and a `:List` without an element type hold free data as the Runtime's GES values, so a model carries data whose
 shape its schema leaves open. *Since: 0.7.0.* Reading a value or document takes a Map, or a List, whose entries
-are data: nested Maps and Lists, scalars, Points, Vectors and Records, but no external value, which belongs to its host;
+are data: nested Maps and Lists, scalars, Points, Vectors, Records and, *Since: Unreleased*, the geometry library's Box, Poly
+and Disc values, but no other external value, which belongs to its host;
 any other value is `wire.typeMismatch` at the field's path. Equality and hashing compare the values as GES equality does.
 `GesDataMap` and `GesDataList` are immutable Runtime types that reject an external value when they are created
 ([PublicApi](PublicApi.md#free-data)), so a Swift model or union that holds free data is `Sendable` like every other
@@ -4559,6 +4564,58 @@ A library can read, build and dispatch the models of any generation without nami
 
 TypeScript models adopt nothing: a client dispatches a set by its `member`.
 
+### Models of open schemas
+
+> **Since: Unreleased**
+
+A C# or Swift model of an [`open` schema](#added-fields) has one more member after its fields, C# `GesDataMap AddedFields { get; set; }`,
+Swift `var addedFields: GesDataMap`, with what the value holds beyond the schema. It is empty by default, so constructing a model needs
+no further argument; the constructor takes it last. It is part of equality, hashing and `Codable`, which writes it only when it is not empty. A
+schema that is not `open` has no such member, and its code does not change. A field that takes the member's name, such as
+`addedFields`, is `generate.nameCollision` in an open schema.
+
+- **Reading** a value keeps every field that the schema does not declare, from a Map and from a Record, wherever the record stands: in a
+  List, a union, a handle Map, a projection or a message. A computed field is known and never kept, and one that holds `nothing` counts as
+  absent. The values are [free data](PublicApi.md#free-data); any other is `wire.typeMismatch` at its path. A Map without a type name in
+  a union is read as the first alternative that knows all its fields, and only without one as the open alternative.
+- **Writing** (`ToGesValue`, `ToStoredValue`, `ToMessage`, `ToExternalValue` and their Swift forms) puts the added fields after the
+  declared ones. A name that the schema declares, also as a computed field, is a mistake of the program: C#
+  `InvalidOperationException`, in Swift a precondition failure; Swift's `Codable` throws a `DecodingError`. Reading never gives one. A
+  record with added fields gives an ordinary Record, one without them its [lazy](#lazy-model-values) one as ever.
+- **Wire records** take a model without added fields as ever. With one, C# `CopyFrom(model)` and Swift `read(model:)` fail with
+  `wire.typeMismatch` at its path, since it has [no encoding](#added-fields). Swift's `read(model:)` is therefore `throws(GesWireError)` where
+  the model reaches an open schema, and only there.
+
+**Another set.** The embedded sources know the contract only. So where a model root or a store's state reaches an open schema,
+these members take an optional schema set last, which replaces the embedded sources; other roots and stores have no such parameter:
+
+| | C# | Swift |
+| --- | --- | --- |
+| read a document | `FromDocument(string text, GesSchemaSet? schemas = null)`, also of the `Document` type | `init(document:schemas:) throws(GesDocumentError)` |
+| write a document | `ToDocument(GesDocumentFormat? format = null, GesSchemaSet? schemas = null)` | `document(format:schemas:) throws` |
+| read a store | `Read(roots, files, ..., GesSchemaSet? schemas = null)` | `read(roots:files:...schemas:)` |
+| create a store | `Create(entries, GesSchemaSet? schemas = null)` | `init(entries:schemas:)` |
+
+```swift
+let schemas = try GesSchemaSet(extending: contract, sources: contentSchemas)
+let store = try CompositionStore.read(roots: roots, files: files, schemas: schemas)
+let kit = store["tug"]?.value.components.addedFields.get("repairKit")   // :Record("RepairKit", [charges: 3])
+builder.withHandleResolver(store, for: store.store.type)
+```
+
+- The set is usually [built on](#building-on-a-set) one of the same contract. It must declare the root with the same schema hash, and a store's
+  handle type with the same [link hash](#canonical-form); a set that lacks or changes it is a usage error that names the type, C# `ArgumentException`,
+  Swift `GesApiError.invalidArgument` and, where a document is read, `GesDocumentError` with `document.schemaMismatch`.
+- What the set adds is checked and kept as a store keeps it: a nested value becomes a Record of its schema with defaults and computed fields,
+  a Box, Poly or Disc the geometry library's value. A script may receive such a value as it is.
+- A field that the set, or without one the embedded sources, does not know is `document.unknownField` in a document or store, and
+  writing or creating with one fails (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), at any depth. So no direction loses a
+  field silently. When the embedded sources hold `extend schema` blocks, their fields need no given set.
+- A generated store's untyped store has the set's handle type, and so has to be the type the store or another resolver is registered for: a host with the
+  contract's own handle type refuses a state with added fields ([model answers](HostRuntime.md#model-answers)).
+
+A [TypeScript](#typescript) model has no such member and no such parameter. It leaves out what it does not know, as in every schema.
+
 ### Lazy model values
 
 > **Since: 0.7.0**
@@ -4586,7 +4643,8 @@ stay eager.
   Dice, open Tags, Points and Vectors convert once with the snapshot and are read as held (`Plain`); handles are `Handle`
   and every other value, including nested records, Lists, Maps, unions and geometry, converts once with the snapshot as
   `Nested`, a nested record of a lazy schema into its lazy Record, which takes a snapshot of its own at the same time.
-  Generated sources use no `Cached` field, so reading a field allocates nothing.
+  Generated sources use no `Cached` field, so reading a field allocates nothing. A record with
+  [added fields](#models-of-open-schemas) gives the eager Record instead (*Since: Unreleased*).
 - **Computed fields** are evaluated once with the snapshot and held after the stored fields, a Box, Poly or Disc as
   `Nested` and every other result as `Plain`. A lazy Record cannot hold a Nothing entry, so a record of which a computed
   field, or a field that its value keeps as `nothing` (a union's `:Nothing` alternative of a required field), gives
@@ -4624,7 +4682,7 @@ model code and does no file I/O: text goes in and a model comes out, or a model 
   an internal store's state holds them, and rejects a Record that holds a key its schema declares neither a stored nor
   a computed field for (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), since reading would reject the
   text; Swift throws `GesSchemaError` only when the embedded
-  schema sources no longer parse. A field named `document` (Swift) or `ToDocument` (C#) is `generate.nameCollision`.
+  schema sources no longer parse. Roots that reach an open schema take [another set](#models-of-open-schemas). A field named `document` (Swift) or `ToDocument` (C#) is `generate.nameCollision`.
 - **Per generation:** one type `Document` inside the namespace, which already qualifies it (Swift `Units.Document`, C#
   `Game.Units.Document`), and `ModelDocument` without a namespace, where `Document` would collide too easily: a Swift enum with one case per model root, holding its model, and a C# abstract class with one sealed subclass per
   root, named after it and holding `Value`. Its `init(document:)` (C# `FromDocument`) accepts the header of any root and
@@ -4697,6 +4755,8 @@ let text = try GesStore.text([hulls.store, saved.store])   // one document of bo
   errors are those of `GesStore` (C# `GesStoreException`, `GesHandleException`, `ArgumentException`; Swift
   `GesStoreError`, `GesHandleError`, `GesApiError`), and Swift adds `GesSchemaError` when the embedded schema sources
   no longer parse. Entries, modules and handles follow the untyped store's order.
+- **Another set.** *Since: Unreleased.* Where the state reaches an `open` schema, reading and creating take a schema set in place of the
+  embedded sources ([models of open schemas](#models-of-open-schemas)).
 - **Resolving.** A generated store is the resolver of its handle type, as the untyped one is: register it with the
   host for `units.store.type`, and scripts read the states of its entries.
 - **Creating.** A store is also [created](Documents.md#creating-and-printing-stores) from typed
@@ -4822,7 +4882,8 @@ absent one is not. A required List without a default starts empty when the const
 
 `layout --model` prints the language-neutral model layout in the JSON form of the [generation layout](#generation-layout):
 `model` (the format version, 1), `roots` and `types`, ordered by name, and when types take schemas unchanged with `with`,
-`protocols`, ordered by name. A type has `name`, `hash` and `fields`, a schema with lets `constants` and one with computed
+`protocols`, ordered by name. A type has `name`, `hash`, `open` (`true`) only for an [open schema](#added-fields) whose fields other sources may add to (*Since:
+Unreleased*), and `fields`, a schema with lets `constants` and one with computed
 fields `computed` as in the generation layout, and `takes`, the schemas it takes unchanged, when it has any. A protocol has `name`, `abstract`, `takes` (the
 protocols it refines) and `fields` (the shared fields it requires besides those). A field has
 `name`, `path`, `optional`, `key`, `default` as in the generation layout when it has one, and `type`. A type has `kind`,
@@ -4890,7 +4951,8 @@ exact decimals. Hashes are 16 lowercase hexadecimal digits, and a binary64 value
 - A parameter has `name`, `type` (`Number`, `Quantity` or `Percentage`), `unit` (the portable
   unit name, or `none`) and `value`, the exact decimal of its value in base units as the binding
   hash spells it. Parameters are reached by any root and ordered by name.
-- Types are ordered by name in [scalar order](Semantics/Determinism.md#text-order). A type has `name`, `kind` (`schema`,
+- Types are ordered by name in [scalar order](Semantics/Determinism.md#text-order). An [open schema](#added-fields) has `open`
+  (`true`) before `fields`, so that a client's encoder refuses a value with a field it does not declare. *Since: Unreleased.* A type has `name`, `kind` (`schema`,
   `message` or `messages`), `hash`, `bindingHash`, `bindingHashDepends` (the parameters the type
   reaches), `maxByteCount` and `maxByteCountDepends` (the parameters named in the bounds of its
   fields and of the types it reaches). A message set adds `fields`, its [parameters](#set-parameters), only when it has

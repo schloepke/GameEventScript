@@ -874,20 +874,21 @@ final class GenerateTests: XCTestCase {
         XCTAssertEqual(code { try GesSchemaGenerator.generate(set, roots: ["Unit"], parameters: GesSchemaParameters(), options: stores(.swift)) }, "generate.usage")
     }
 
-    // Generated code follows the contract alone: `open` and the fields of `extend schema` blocks leave it as it is. Wire code for a
-    // root that reaches such fields has nothing to write them with and is refused, as binding the root is.
+    // Generated code follows the contract alone: the fields of `extend schema` blocks give no member, though the sources a C# or Swift
+    // model embeds hold the blocks, and `open` changes neither TypeScript models nor wire code. Wire code for a root that reaches
+    // added fields has nothing to write them with and is refused, as binding the root is.
     func testAddedFieldsStayOutOfGeneratedCode() throws {
         let contract = "schema :Heat as { limit: :Number integer between 0 and 100 }\nschema :Unit as { name: :Text max 16, heat: :Heat }\nschema :Trip as { unit: @Unit }\nhandle @Unit of :Unit with id :Text max 16\n"
         let added = "schema :Kit as { charges: :Number }\nextend schema :Heat with { kit: :Kit optional }\n"
         let plain = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: contract)])
+        let open = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: "open " + contract)])
         let extended = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: "open " + contract), GesSchemaSource(name: "kit.gess", text: added)])
         let none = GesSchemaParameters()
         for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
             let options = GesSchemaGenerateOptions(language: language)
-            XCTAssertEqual(
-                try GesSchemaGenerator.generateModels(plain, roots: ["Unit"], options: options),
-                try GesSchemaGenerator.generateModels(extended, roots: ["Unit"], options: options)
-            )
+            let model = try GesSchemaGenerator.generateModels(open, roots: ["Unit"], options: options)
+            XCTAssertEqual(model, try GesSchemaGenerator.generateModels(extended, roots: ["Unit"], options: options))
+            XCTAssertEqual(try model == GesSchemaGenerator.generateModels(plain, roots: ["Unit"], options: options), language == .typescript)
             XCTAssertEqual(
                 try GesSchemaGenerator.generate(plain, roots: ["Trip"], parameters: none, options: options),
                 try GesSchemaGenerator.generate(extended, roots: ["Trip"], parameters: none, options: options)
@@ -898,8 +899,25 @@ final class GenerateTests: XCTestCase {
             }
         }
 
-        XCTAssertEqual(try GesSchemaGenerator.modelLayout(plain, roots: ["Unit"]), try GesSchemaGenerator.modelLayout(extended, roots: ["Unit"]))
+        XCTAssertEqual(try GesSchemaGenerator.modelLayout(open, roots: ["Unit"]), try GesSchemaGenerator.modelLayout(extended, roots: ["Unit"]))
+        XCTAssertNotEqual(try GesSchemaGenerator.modelLayout(plain, roots: ["Unit"]), try GesSchemaGenerator.modelLayout(open, roots: ["Unit"]))
+        // The wire layout marks the open schema, so that an encoder over it refuses a field without an encoding.
+        XCTAssertEqual(try GesSchemaGenerator.layout(open, roots: ["Unit"], parameters: none).components(separatedBy: "\"open\": true").count, 2)
         XCTAssertEqual(try GesSchemaGenerator.layout(plain, roots: ["Trip"], parameters: none), try GesSchemaGenerator.layout(extended, roots: ["Trip"], parameters: none))
         XCTAssertThrowsError(try GesSchemaGenerator.layout(extended, roots: ["Unit"], parameters: none)) { XCTAssertEqual(($0 as? GesSchemaError)?.code, "schema.notEncodable") }
+    }
+
+    // The member that keeps added fields takes its name in models of open schemas, and nowhere else.
+    func testAFieldNamedAsTheMemberCollides() throws {
+        func result(_ word: String, _ language: GesSchemaLanguage) throws -> String {
+            let set = try GesSchemaSet(parsing: "model(a) \(word)schema :A as { addedFields: :Boolean }")
+            return code { try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "a"), options: GesSchemaGenerateOptions(language: language)) }
+        }
+
+        XCTAssertEqual(try result("open ", .csharp), "generate.nameCollision")
+        XCTAssertEqual(try result("open ", .swift), "generate.nameCollision")
+        XCTAssertEqual(try result("open ", .typescript), "")
+        XCTAssertEqual(try result("", .csharp), "")
+        XCTAssertEqual(try result("", .swift), "")
     }
 }

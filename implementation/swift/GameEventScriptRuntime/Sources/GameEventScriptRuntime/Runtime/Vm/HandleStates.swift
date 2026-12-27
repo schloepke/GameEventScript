@@ -359,14 +359,17 @@ public enum GesHandleStates {
 
     // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the
     // host knows. Its value already holds the defaults and computed fields and leaves out absent optional fields, so the host
-    // keeps it as it is; with model checks the host checks its stored value like a Record answer instead.
+    // keeps it as it is; with model checks, or with added fields, the host checks its stored value like a Record answer instead.
     private static func modelState(_ type: GesHandleType, _ projection: GesSchema?, _ model: any GesModel, _ symbol: Symbol, checks: Bool) throws -> (GesResolvedDeclaration, GesValue) {
         let named = Swift.type(of: model)
         guard let declaration = answerDeclaration(type, projection, named.schemaName), declaration.schemaHash == named.schemaHash else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The model answering \(symbol) is no \(expected(type, projection)) model of this schema set.", symbol)
         }
         if checks { return try checkedRecord(type, projection, model.toStoredValue(), symbol, derive: true) }
-        return (declaration, model.toGesValue())
+        let state = model.toGesValue()
+        // Nothing has checked what a model holds in its added fields, and a set without them refuses it.
+        if declaration.reachesOpen && GesSchemaValues.holdsAdded(declaration, state) { return try checkedRecord(type, projection, model.toStoredValue(), symbol, derive: true) }
+        return (declaration, state)
     }
 
     // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it

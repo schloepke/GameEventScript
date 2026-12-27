@@ -20,6 +20,31 @@ internal sealed class GesExternalStorage
 
     internal string CustomTypeName => Definition.Name;
 
+    // GES's own geometry values never change, so they compare and hash by content; every other external value is itself only.
+    internal bool EqualsStorage(GesExternalStorage other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        return Value switch
+        {
+            GameEventScript.Api.GesGeometryLibrary.BoxValue box => other.Value is GameEventScript.Api.GesGeometryLibrary.BoxValue same && box.Unit == same.Unit && box.Box.Equals(same.Box),
+            GameEventScript.Api.GesGeometryLibrary.PolyValue poly => other.Value is GameEventScript.Api.GesGeometryLibrary.PolyValue same && poly.Unit == same.Unit && poly.Poly.Equals(same.Poly),
+            GameEventScript.Api.GesGeometryLibrary.DiscValue disc => other.Value is GameEventScript.Api.GesGeometryLibrary.DiscValue same && disc.Unit == same.Unit && disc.Disc.Equals(same.Disc),
+            _ => false,
+        };
+    }
+
+    internal int ContentHash => Value switch
+    {
+        GameEventScript.Api.GesGeometryLibrary.BoxValue box => box.Box.GetHashCode(),
+        GameEventScript.Api.GesGeometryLibrary.PolyValue poly => poly.Poly.GetHashCode(),
+        GameEventScript.Api.GesGeometryLibrary.DiscValue disc => disc.Disc.GetHashCode(),
+        _ => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this),
+    };
+
+    // Whether the value is one of GES's own geometry values, which are data: immutable and complete in themselves.
+    internal static bool IsGeometry(IGesExternalValue value)
+        => value is GameEventScript.Api.GesGeometryLibrary.BoxValue or GameEventScript.Api.GesGeometryLibrary.PolyValue or GameEventScript.Api.GesGeometryLibrary.DiscValue;
+
     // Runs one getter; the undeclared name and a getter's absence are both absent. Nothing is kept, so a value can
     // change between handlers.
     internal GesValue? ReadField(string name)

@@ -83,6 +83,35 @@ public sealed partial class GesSchemaSet
         }
     }
 
+    // The names of every type the set declares, for normalizing a value of one of them.
+    internal IReadOnlyDictionary<string, GesResolvedDeclaration> TypeDeclarations => _declarations;
+
+    // Which schemas are open or hold an open one at any depth, so that only values of these can hold a field their schema does not
+    // declare (specs/Schemas.md#added-fields).
+    private void MarkOpen()
+    {
+        foreach (var declaration in _ordered)
+        {
+            if (!declaration.Syntax.Open) continue;
+            declaration.ReachesOpen = true;
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var field in declaration.Declared) known.Add(field.Name);
+            foreach (var computed in declaration.Computed) known.Add(computed.Name);
+            declaration.OpenNames = known;
+        }
+
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var declaration in _ordered)
+            {
+                if (declaration.ReachesOpen || !Array.Exists(declaration.Fields, field => Array.Exists(field.Alternatives, type => type.ReachesOpen))) continue;
+                declaration.ReachesOpen = true;
+                changed = true;
+            }
+        }
+    }
+
     // The set wire code for the roots is generated from; a root that reaches added fields fails as it does when it binds, which the
     // generated code would otherwise only do when it runs.
     internal GesSchemaSet ForWireCode(IReadOnlyList<string> roots)
@@ -411,6 +440,7 @@ public sealed partial class GesSchemaSet
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
         // Only now, so that neither `with`, a projection nor an id takes an added field.
         foreach (var addition in additions) addition.Scope.AddFields(addition);
+        if (_ordered.Exists(declaration => declaration.Syntax.Open)) MarkOpen();
         foreach (var declaration in _ordered)
             foreach (var field in declaration.Fields)
                 field.Scope.CheckBlockUnion(field.Alternatives);
@@ -662,6 +692,9 @@ internal sealed class GesResolvedType
 
     internal GesResolvedDeclaration? Reference { get; set; }
 
+    // Whether a value of the type can hold a Record of an open schema.
+    internal bool ReachesOpen => Reference?.ReachesOpen == true || (Element is not null && Array.Exists(Element, type => type.ReachesOpen));
+
     // The handle type of a handle, or the key type of a handle Map.
     internal GesResolvedHandle? Handle { get; init; }
 
@@ -886,6 +919,12 @@ internal sealed class GesResolvedDeclaration
     }
 
     private GesResolvedField[] _fields = [];
+
+    // The names an open schema declares, its computed fields included; null for any other. Every other field of its values is an added one.
+    internal HashSet<string>? OpenNames { get; set; }
+
+    // Whether the schema is open or holds an open one at any depth.
+    internal bool ReachesOpen { get; set; }
 
     // The fields the schema itself declares or takes, without the added ones. A name written in a schema source means one of these,
     // and the canonical form and hash cover only them, so an added field changes neither (specs/Schemas.md#added-fields).

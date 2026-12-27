@@ -159,6 +159,22 @@ public sealed class GesFreeDataGeneratedCodeTests
         Assert.AreEqual("[1]", list.ToString());
     }
 
+    // A :Box, :Poly or :Disc never changes, so it is data and compares by content like every other value.
+    [TestMethod]
+    public void SpatialValuesAreData()
+    {
+        static GesValue Zone(double x) => new GesBox(new GesPoint(0, 0), new GesPoint(x, 1)).ToValue(GesQuantityUnit.UnitMeter);
+        static GesValue Round(double radius) => new GesDisc(new GesPoint(1, 2), radius).ToValue(GesQuantityUnit.UnitMeter);
+        var map = Map(("zone", Zone(2)), ("round", GesValue.GesList([Round(3)])));
+        Assert.AreEqual(map, Map(("zone", Zone(2)), ("round", GesValue.GesList([Round(3)]))));
+        Assert.AreEqual(map.GetHashCode(), Map(("zone", Zone(2)), ("round", GesValue.GesList([Round(3)]))).GetHashCode());
+        Assert.AreNotEqual(map, Map(("zone", Zone(3)), ("round", GesValue.GesList([Round(3)]))));
+        Assert.AreNotEqual(Zone(2), Round(2));
+        Assert.AreNotEqual(Zone(2), new GesBox(new GesPoint(0, 0), new GesPoint(2, 1)).ToValue(GesQuantityUnit.UnitSecond));
+        Assert.IsNotNull(GesDataValue.FromValue(Zone(1)));
+        Assert.AreEqual(1, new GesDataList([Zone(1)]).Length);
+    }
+
     [TestMethod]
     public void DeeplyNestedDataIsCheckedWithoutRecursion()
     {

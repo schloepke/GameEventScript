@@ -252,6 +252,8 @@ internal static class GesSchemaLayoutJson
             json.Number("packedBits", type.PackedBits);
         }
 
+        if (type.Open) json.Boolean("open", true);
+
         if (type.Kind == GesSchemaKind.Messages)
         {
             // A set's parameters, only when it has any, so that the layout of a set without stays that of 0.6.0.

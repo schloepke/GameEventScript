@@ -28,7 +28,8 @@ enum GesComparison {
         if a.kind == .dice && b.kind == .dice || a.kind == .dice && b.kind == .integer || b.kind == .dice && a.kind == .integer { return !a.hasUnit && !b.hasUnit && a.asInteger == b.asInteger }
         if a.kind == .dice && b.isNumeric || b.kind == .dice && a.isNumeric { return !a.hasUnit && !b.hasUnit && near(a.asNumber, b.asNumber) }
         if let av = a.floatRangeValue, let bv = b.floatRangeValue { return near(av.from, bv.from) && near(av.to, bv.to) && near(av.step, bv.step) }
-        if a.kind == .external || b.kind == .external { return false }
+        // Shapes of the geometry library are data; another external value equals none (specs/Semantics/Determinism.md#equality).
+        if a.kind == .external || b.kind == .external { return a == b && a.externalValue.map(GesExternalStorage.isGeometry) == true }
         if a.isNumeric && b.isNumeric && a.kind != b.kind { return near(a.asNumber, b.asNumber) }
         return a == b
     }

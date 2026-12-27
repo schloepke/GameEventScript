@@ -293,6 +293,8 @@ struct GesLayoutType {
     // A packed schema's word: its width of 8, 16, 32 or 64 bits and the bits its fields take; 0 for other types.
     var packedWidth = 0
     var packedBits = 0
+    // Whether `extend schema` blocks may add fields, which have no encoding, so an encoder refuses a value that holds one.
+    var open = false
 }
 
 struct GesLayoutField {
@@ -679,6 +681,7 @@ enum GesSchemaLayoutBuilder {
         type.maxByteCount = bound.maxByteCount
         type.packedWidth = schema.packedWidth
         type.packedBits = schema.packedBits
+        type.open = schema.isOpen
         type.bindingHashDepends = schema.parameters.map(\.name)
         var depends = Set<String>()
         if schema.kind == .messages {

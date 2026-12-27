@@ -169,6 +169,23 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
         }
     }
 
+    /// A :Box, :Poly or :Disc never changes, so it is data, compares by content and passes Codable like every other value.
+    func testSpatialValuesAreData() throws {
+        func map(_ x: Double) throws -> GesDataMap {
+            let zone = GesBox(GesPoint(x: 0, y: 0), GesPoint(x: x, y: 1)).value(unit: .meter)
+            let round = GesDisc(center: GesPoint(x: 1, y: 2), radius: 3).value(unit: .meter)
+            return try XCTUnwrap(GesDataMap(value: .map([("zone", zone), ("round", .list([round]))])))
+        }
+
+        let two = try map(2)
+        XCTAssertEqual(two, try map(2))
+        XCTAssertEqual(Set([two, try map(2), try map(3)]).count, 2)
+        XCTAssertNotEqual(two.get("zone"), GesBox(GesPoint(x: 0, y: 0), GesPoint(x: 2, y: 1)).value(unit: .second))
+        let decoded = try JSONDecoder().decode(GesDataMap.self, from: JSONEncoder().encode(two))
+        XCTAssertEqual(decoded, two)
+        XCTAssertNotNil(decoded.get("zone").flatMap { GesBox($0, unit: .meter) })
+    }
+
     /// Codable goes over the value-object JSON form of the free data.
     func testCodableRoundTripsFreeData() throws {
         let program = FreeDataModel.Program(script: "run", extra: data(), pick: .map(data()), data: data(), args: try GesDataList(items), steps: [1, 2])

@@ -200,6 +200,7 @@ enum GesSchemaLayoutJson {
             json.number("packedWidth", Int64(type.packedWidth))
             json.number("packedBits", Int64(type.packedBits))
         }
+        if type.open { json.boolean("open", true) }
         if type.kind == .messages {
             // A set's parameters, only when it has any, so that the layout of a set without stays that of 0.6.0.
             if !type.fields.isEmpty {

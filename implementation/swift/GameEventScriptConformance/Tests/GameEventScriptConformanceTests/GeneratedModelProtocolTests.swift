@@ -70,6 +70,14 @@ final class GeneratedModelProtocolTests: XCTestCase {
         try check(due, "Due")
         try check(TemporalModel.Due(at: GesInstant()), "Due")
         try check(TemporalModel.Deadlines(week: GesYearWeek("2026-W51")!, .due(due)), "Deadlines")
+        // Models of an open schema, whose added fields a message carries, in each generation of the fixture.
+        let tow = GesDataMap(value: .map([("tow", .integer(2))]))!
+        try check(OpenModel.Equip(components: OpenModel.Components(slots: 3, addedFields: tow), count: 1), "Equip")
+        try check(OpenModel.Clear(), "Clear")
+        try check(OpenFull.Equip(components: OpenFull.Components(slots: 3, addedFields: tow), count: 1), "Equip")
+        try check(OpenFull.Clear(), "Clear")
+        try check(OpenContent.Equip(components: OpenContent.Components(slots: 3, addedFields: tow), count: 1), "Equip")
+        try check(OpenContent.Clear(), "Clear")
         // A set without parameters is the message it carries and names none itself.
         XCTAssertFalse(ShieldModel.ShieldCommands.self is any GesMessageModel.Type)
     }

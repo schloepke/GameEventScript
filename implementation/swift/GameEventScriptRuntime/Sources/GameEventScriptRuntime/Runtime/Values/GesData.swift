@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Data holds no external value, whose fields may change between handlers, anywhere inside: not in List items, Map
-// entries, Record fields or Message arguments. The walk keeps its own stack, so that no nesting depth exhausts the thread's;
+// entries, Record fields or Message arguments. GES's own geometry values, which never change, are data. The walk keeps its own stack, so that no nesting depth exhausts the thread's;
 // it checks scalar children in place and fills the stack only with nested Lists, Maps and Messages.
 func gesIsData(_ value: GesValue) -> Bool {
-    if value.externalValue != nil { return false }
+    if let external = value.externalValue { return GesExternalStorage.isGeometry(external) }
     var pending: [GesValue] = []
     var next = value
     while true {
@@ -23,13 +23,49 @@ func gesIsData(_ value: GesValue) -> Bool {
 
 // Rejects an external child and defers a nested one to the walk.
 private func gesVisitData(_ child: GesValue, _ pending: inout [GesValue]) -> Bool {
-    if child.externalValue != nil { return false }
+    if let external = child.externalValue { return GesExternalStorage.isGeometry(external) }
     if child.listValue != nil || child.asMap != nil || child.messageValue != nil { pending.append(child) }
     return true
 }
 
+// The value JSON writes a geometry value as the Record of its fields; data takes it back as the value it was, so that coding keeps
+// data equal. A Record of another shape stays a Record.
+private func gesRestoringGeometry(_ value: GesValue) -> GesValue {
+    if let items = value.listValue { return .list(items.map(gesRestoringGeometry)) }
+    guard value.externalValue == nil, let fields = value.asMap else { return value }
+    let name = value.customTypeName
+    if let shape = name.flatMap({ gesGeometry($0, fields) }) { return shape }
+    let keys = (0..<fields.length).map { fields.key(at: $0) }
+    if keys.isEmpty || !fields.valueStorage.contains(where: { $0.listValue != nil || $0.asMap != nil }) { return value }
+    let values = fields.valueStorage.map(gesRestoringGeometry)
+    return name.map { .record(typeName: $0, keys: keys, values: values) } ?? .map(GesValueMap(canonicalKeys: keys, values: values))
+}
+
+private func gesGeometry(_ name: String, _ fields: GesValueMap) -> GesValue? {
+    let shape: GesValue
+    switch name {
+    case "Box":
+        guard let lower = fields.get("lower"), let upper = fields.get("upper"), lower.unit == upper.unit, let min = GesPoint(lower, unit: lower.unit), let max = GesPoint(upper, unit: lower.unit) else { return nil }
+        shape = GesBox(min, max).value(unit: lower.unit)
+    case "Poly":
+        guard let items = fields.get("points")?.listValue else { return nil }
+        let unit = items.first?.unit ?? .none
+        let points = items.compactMap { GesPoint($0, unit: unit) }
+        guard points.count == items.count else { return nil }
+        shape = GesPoly(points).value(unit: unit)
+    case "Disc":
+        guard let center = fields.get("center"), let radius = fields.get("radius"), radius.unit == center.unit, let point = GesPoint(center, unit: center.unit), radius.valueKind == .integer || radius.valueKind == .float else { return nil }
+        shape = GesDisc(center: point, radius: radius.asNumber).value(unit: center.unit)
+    default: return nil
+    }
+    // Only the snapshot itself is the value: other fields, or fields that the shape does not give, stay a Record.
+    guard let snapshot = try? shape.externalMap(), snapshot == fields else { return nil }
+    return shape
+}
+
 /// An immutable plain Map that holds only data: no external value anywhere inside, whose fields could change between
-/// handlers. Keys are unique in ascending Unicode scalar order; equality and hashing follow GES Map semantics.
+/// handlers, apart from `:Box`, `:Poly` and `:Disc`, which never change. Keys are unique in ascending Unicode scalar
+/// order; equality and hashing follow GES Map semantics.
 ///
 /// A data map is `Sendable`: its values are immutable and the only mutable references a value may hold, external host
 /// objects, are rejected when the map is created.
@@ -42,7 +78,7 @@ public struct GesDataMap: Hashable, @unchecked Sendable, Sequence, CustomStringC
 
     /// Creates a data map that shares the entries of `map`; the stored fields of a Record become plain entries.
     ///
-    /// - Throws: `GesApiError.invalidArgument` when an entry holds an external value anywhere inside.
+    /// - Throws: `GesApiError.invalidArgument` when an entry holds another external value anywhere inside.
     public init(_ map: GesValueMap) throws(GesApiError) {
         guard map.valueStorage.allSatisfy(gesIsData) else { throw GesApiError.invalidArgument("A data map holds no external value") }
         asMap = map
@@ -87,7 +123,7 @@ public struct GesDataMap: Hashable, @unchecked Sendable, Sequence, CustomStringC
 }
 
 /// An immutable List that holds only data: no external value anywhere inside, whose fields could change between
-/// handlers. Equality and hashing follow GES List semantics.
+/// handlers, apart from `:Box`, `:Poly` and `:Disc`, which never change. Equality and hashing follow GES List semantics.
 ///
 /// A data list is `Sendable`: its values are immutable and the only mutable references a value may hold, external host
 /// objects, are rejected when the list is created.
@@ -100,7 +136,7 @@ public struct GesDataList: Hashable, @unchecked Sendable, RandomAccessCollection
 
     /// Creates a data list from elements in order.
     ///
-    /// - Throws: `GesApiError.invalidArgument` when an element holds an external value anywhere inside.
+    /// - Throws: `GesApiError.invalidArgument` when an element holds another external value anywhere inside.
     public init(_ items: [GesValue]) throws(GesApiError) {
         guard items.allSatisfy(gesIsData) else { throw GesApiError.invalidArgument("A data list holds no external value") }
         asList = items
@@ -142,7 +178,7 @@ extension GesDataMap: Codable {
 
     /// Reads a Map value object; any other value is `DecodingError.typeMismatch`.
     public init(from decoder: any Decoder) throws {
-        guard let map = GesDataMap(value: try GesValue(from: decoder)) else {
+        guard let map = GesDataMap(value: gesRestoringGeometry(try GesValue(from: decoder))) else {
             throw DecodingError.typeMismatch(GesDataMap.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value is no Map."))
         }
         self = map
@@ -156,7 +192,7 @@ extension GesDataList: Codable {
 
     /// Reads a List value object; any other value is `DecodingError.typeMismatch`.
     public init(from decoder: any Decoder) throws {
-        guard let list = GesDataList(value: try GesValue(from: decoder)) else {
+        guard let list = GesDataList(value: gesRestoringGeometry(try GesValue(from: decoder))) else {
             throw DecodingError.typeMismatch(GesDataList.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value is no List."))
         }
         self = list
@@ -164,7 +200,7 @@ extension GesDataList: Codable {
 }
 
 /// An immutable value of any kind that holds only data: no external value anywhere inside, whose fields could change
-/// between handlers. Generated models hold the values whose type another field decides in it. Equality, hashing and text
+/// between handlers, apart from `:Box`, `:Poly` and `:Disc`, which never change. Generated models hold the values whose type another field decides in it. Equality, hashing and text
 /// follow the value.
 ///
 /// A data value is `Sendable`: its value is immutable and the only mutable references a value may hold, external host
@@ -177,7 +213,7 @@ public struct GesDataValue: Hashable, @unchecked Sendable, CustomStringConvertib
 
     /// Creates a data value.
     ///
-    /// - Throws: `GesApiError.invalidArgument` when `value` holds an external value anywhere inside.
+    /// - Throws: `GesApiError.invalidArgument` when `value` holds another external value anywhere inside.
     public init(_ value: GesValue) throws(GesApiError) {
         guard gesIsData(value) else { throw GesApiError.invalidArgument("A data value holds no external value") }
         self.value = value
@@ -206,7 +242,7 @@ extension GesDataValue: Codable {
 
     /// Reads a value object; decoding never creates an external value.
     public init(from decoder: any Decoder) throws {
-        guard let data = GesDataValue(value: try GesValue(from: decoder)) else {
+        guard let data = GesDataValue(value: gesRestoringGeometry(try GesValue(from: decoder))) else {
             throw DecodingError.typeMismatch(GesDataValue.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value holds an external value."))
         }
         self = data

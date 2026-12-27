@@ -77,6 +77,9 @@ internal partial class GesVirtualMachine
                 return EqualMaps(am, bm);
             case Custom when b.Kind is Custom && a.ObjectValue is GesCustomObject ac && b.ObjectValue is GesCustomObject bc:
                 return string.Equals(ac.TypeName, bc.TypeName, StringComparison.Ordinal) && EqualMaps(ac.Map, bc.Map);
+            // Shapes of the geometry library are data; another external value equals none (specs/Semantics/Determinism.md#equality).
+            case Custom when b.Kind is Custom && a.ObjectValue is GesExternalStorage aext && b.ObjectValue is GesExternalStorage bext:
+                return GesExternalStorage.IsGeometry(aext.Value) && aext.EqualsStorage(bext);
             default:
                 if (a.IsNumeric && b.IsNumeric) return GesNumber.EqualsWithinUlps(a.AsNumeric, b.AsNumeric, GesNumber.RuntimeEqualityUlps);
                 return false;

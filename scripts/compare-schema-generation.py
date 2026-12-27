@@ -239,6 +239,10 @@ RADAR_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/radar.gess"
 TEMPORAL_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/temporal.gess"
 # Tag enums around the widths of an ordinal, whose Swift code alone has members beyond the cases.
 TAGSETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/tagsets.gess"
+# Open schemas, whose models keep added fields: the contract, the wire roots over it, which stand apart because a set with added
+# fields has none, and a content source that extends it.
+OPEN = ROOT / "conformance/fixtures/SchemaGeneration"
+OPEN_SPACE = "GameEventScript.Tests.Generator.Open."
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 GOLDENS = (
     (GOLDEN_FIXTURE.parent, [GOLDEN_FIXTURE.name], ["--root", "Fleet", "--param", "worldSize=2km"], "csharp", "GameEventScript.Tests.Generator.Generated", CSHARP_GENERATED / "Fleet.g.cs"),
@@ -338,6 +342,14 @@ GOLDENS = (
     (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal", "--values", "--models", "GameEventScript.Tests.Generator.Temporal.Model"], "csharp",
      "GameEventScript.Tests.Generator.Temporal.Wire", CSHARP_GENERATED / "TemporalWire.g.cs"),
     (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal", "--values", "--models", "TemporalModel"], "swift", "TemporalWire", SWIFT_GENERATED / "TemporalWire.swift"),
+    (OPEN, ["open.gess"], ["--model", "open", "--bindings", "--stores"], "csharp", OPEN_SPACE + "Model", CSHARP_GENERATED / "OpenModel.g.cs"),
+    (OPEN, ["open.gess"], ["--model", "open", "--bindings", "--stores"], "swift", "OpenModel", SWIFT_GENERATED / "OpenModel.swift"),
+    (OPEN, ["open.gess", "openwire.gess"], ["--model", "openwire", "--values"], "csharp", OPEN_SPACE + "Full", CSHARP_GENERATED / "OpenFull.g.cs"),
+    (OPEN, ["open.gess", "openwire.gess"], ["--model", "openwire", "--values"], "swift", "OpenFull", SWIFT_GENERATED / "OpenFull.swift"),
+    (OPEN, ["open.gess", "openwire.gess"], ["--wire", "open", "--values", "--models", OPEN_SPACE + "Full"], "csharp", OPEN_SPACE + "Wire", CSHARP_GENERATED / "OpenWire.g.cs"),
+    (OPEN, ["open.gess", "openwire.gess"], ["--wire", "open", "--values", "--models", "OpenFull"], "swift", "OpenWire", SWIFT_GENERATED / "OpenWire.swift"),
+    (OPEN, ["open.gess", "opencontent.gess"], ["--model", "open", "--stores"], "csharp", OPEN_SPACE + "Content", CSHARP_GENERATED / "OpenContent.g.cs"),
+    (OPEN, ["open.gess", "opencontent.gess"], ["--model", "open", "--stores"], "swift", "OpenContent", SWIFT_GENERATED / "OpenContent.swift"),
 )
 TYPESCRIPT_GENERATED = ROOT / "implementation/typescript/Generated"
 # The checked-in TypeScript code, which both CLIs must find current: (directory, files, selection, file).
@@ -468,7 +480,12 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
                         # Three model generations that build on each other through repeated --use-models.
                         (SHARED_FIXTURE.parent, ["sharedchain.gess"], ["--model", "data", "--values", "--use-models", "view=ChainView"], "ChainData"),
                         (SHARED_FIXTURE.parent, ["sharedchain.gess"], ["--model", "events", "--documents", "--use-models", "view=ChainView", "--use-models", "data=ChainData"],
-                         "ChainEvents"))
+                         "ChainEvents"),
+                        # Open schemas behind an embedded set of their own, behind one of another generation, and with models of another generation.
+                        (OPEN, ["open.gess"], ["--model", "open", "--values", "--schemas", "OpenSchemas"], "OpenSets"),
+                        (OPEN, ["open.gess"], ["--model", "open", "--documents", "--use-schemas", "OpenSets.OpenSchemas"], "OpenUse"),
+                        (OPEN, ["open.gess"], ["--model", "open"], "OpenPlain"),
+                        (OPEN, ["open.gess", "openwire.gess"], ["--model", "openwire", "--values", "--use-models", "open=OpenSets"], "OpenOver"))
                     for language in ("csharp", "swift")) \
     + ((NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--root", "Game", "--param", "worldSize=64m", "--values", "--schemas", "GameSchemas", "--import", "Foundation", "--import", "Shared"], "swift", "SetImports"),) \
     + tuple((MESSAGES_FIXTURE.parent, [MESSAGES_FIXTURE.name], ["--root", ":Game", "--values", "--message-suffix", "Message"], language, "Suffixed") for language in ("csharp", "swift")) \
@@ -487,7 +504,9 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
         (STORE_FIXTURE.parent, [STORE_FIXTURE.name], ["--model", "store"]),
         (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views"]),
         (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata"]),
-        (ARGUMENTS_FIXTURE.parent, [ARGUMENTS_FIXTURE.name], ["--wire", "arguments"]))) \
+        (ARGUMENTS_FIXTURE.parent, [ARGUMENTS_FIXTURE.name], ["--wire", "arguments"]),
+        (OPEN, ["open.gess"], ["--model", "open"]),
+        (OPEN, ["open.gess", "openwire.gess"], ["--wire", "open"]))) \
     + tuple((SHIELD_FIXTURE.parent, [SHIELD_FIXTURE.name], [*selection, "--values", "--schemas", "Schemas", "--models", "Commands"], language, "Wire")
             for selection in (["--wire", "default"], ["--wire", "default", "--message-suffix", "Message"]) for language in ("csharp", "swift")) \
     + tuple((COMPONENTS_FIXTURE.parent, [COMPONENTS_FIXTURE.name], [*selection, "--message-suffix", "Message"], language, space)

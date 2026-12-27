@@ -229,15 +229,17 @@ internal static partial class GesSwiftModelEmitter
         if (!HoldsLazy(value, lazy)) return Encode(value, owner, expression, helper, support, nullable, plain: true, stored: "false");
         if (nullable && value.Nullable) return $"{support}.present({expression}, {{ {LazyEncode(value, owner, "$0", helper, support, lazy, layout, scope, false)} }})";
         if (value.Kind == GesModelKind.List) return $".list({expression}.map {{ {LazyEncode(value.Element!, owner, "$0", helper, support, lazy, layout, scope)} }})";
-        return GesModelPlanner.ChecksLazy(layout.Type(value.Model.Schema)) ? $"{scope}lazyValue({expression})" : $"try! .record({scope}{value.Model.Schema}__Source({expression}))";
+        return layout.Type(value.Model.Schema) is var schema && (schema.Open || GesModelPlanner.ChecksLazy(schema)) ? $"{scope}lazyValue({expression})" : $"try! .record({scope}{value.Model.Schema}__Source({expression}))";
     }
 
     // The value that a record's toGesValue gives: a lazy Record over a copy of the record, or, when a computed field gives
-    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold; also the eager
+    // Record with the added fields of an open schema, which the shape of a lazy Record does not have.
     private static void Lazy(GesSchemaPlanner.Code code, GesModelType type, string reference, string source)
     {
         code.Open($"static func lazyValue(_ record: {reference}) -> GesValue {{");
-        if (!GesModelPlanner.ChecksLazy(type)) code.Line($"try! .record({source}(record))");
+        if (type.Open) code.Line("if record.addedFields.length > 0 { return value(record, stored: false) }");
+        if (!GesModelPlanner.ChecksLazy(type)) code.Line($"{(type.Open ? "return " : "")}try! .record({source}(record))");
         else
         {
             code.Line($"let source = {source}(record)");

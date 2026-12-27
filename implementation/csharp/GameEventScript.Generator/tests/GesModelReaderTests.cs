@@ -6,6 +6,9 @@ using GameEventScript.Runtime.Values;
 using ComputedModel = GameEventScript.Tests.Generator.Computed.Model;
 using ContactModel = GameEventScript.Tests.Generator.Contacts.Model;
 using IntegersModel = GameEventScript.Tests.Generator.Integers.Model;
+using OpenContent = GameEventScript.Tests.Generator.Open.Content;
+using OpenFull = GameEventScript.Tests.Generator.Open.Full;
+using OpenModel = GameEventScript.Tests.Generator.Open.Model;
 using PackedModel = GameEventScript.Tests.Generator.Packed.Model;
 using SensedModel = GameEventScript.Tests.Generator.Sensed.Model;
 using SetsModel = GameEventScript.Tests.Generator.Sets.Model;
@@ -77,6 +80,14 @@ public sealed class GesModelReaderTests
         Check(TemporalModel.Due.ModelReader, "Due", due);
         Check(TemporalModel.Due.ModelReader, "Due", new TemporalModel.Due(default));
         Check(TemporalModel.Deadlines.ModelReader, "Deadlines", new TemporalModel.Deadlines(new TemporalModel.Deadlines.Case.Due(due), GesYearWeek.Parse("2026-W51")!.Value));
+        // Models of an open schema, whose added fields a message carries, in each generation of the fixture.
+        var tow = GesDataMap.FromValue(GesValue.GesMap(["tow"], [GesValue.GesInteger(2)]))!.Value;
+        Check(OpenModel.Equip.ModelReader, "Equip", new OpenModel.Equip(new OpenModel.Components(null, 3, null, tow), 1));
+        Check(OpenModel.Clear.ModelReader, "Clear", new OpenModel.Clear());
+        Check(OpenFull.Equip.ModelReader, "Equip", new OpenFull.Equip(new OpenFull.Components(null, 3, null, tow), 1));
+        Check(OpenFull.Clear.ModelReader, "Clear", new OpenFull.Clear());
+        Check(OpenContent.Equip.ModelReader, "Equip", new OpenContent.Equip(new OpenContent.Components(null, 3, null, tow), 1));
+        Check(OpenContent.Clear.ModelReader, "Clear", new OpenContent.Clear());
 
         var missing = typeof(GesModelReaderTests).Assembly.GetTypes().Where(type => typeof(IGesMessageModel).IsAssignableFrom(type) && !covered.Contains(type)).Select(type => type.FullName);
         Assert.AreEqual("", string.Join(", ", missing));

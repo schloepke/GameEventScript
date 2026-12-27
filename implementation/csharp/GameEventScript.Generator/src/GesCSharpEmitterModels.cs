@@ -61,10 +61,12 @@ internal static partial class GesCSharpEmitter
         code.Line($"/// <summary>Fills this record from a model, field by field without GES values; the values are checked when the record is written.</summary>");
         code.Line("/// <param name=\"model\">The model.</param>");
         code.Line("/// <exception cref=\"global::System.InvalidOperationException\">The model type was generated from another state of the schema.</exception>");
+        if (model.Open) code.Line("/// <exception cref=\"GesWireException\">The model holds added fields, which have no encoding (<c>wire.typeMismatch</c>).</exception>");
         code.Line($"public void CopyFrom({name} model)");
         code.Open("{");
         code.Line("if (model is null) throw new global::System.ArgumentNullException(nameof(model));");
         code.Line($"if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type {model.Name} was generated from another state of the schema than this wire record.\");");
+        if (model.Open) code.Line("if (model.AddedFields.Length > 0) throw new GesWireException(GesWireException.TypeMismatch, model.AddedFields.KeyAt(0), \"an added field has no encoding\");");
         conversion.Reset();
         foreach (var field in type.Fields)
         {

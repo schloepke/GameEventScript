@@ -74,6 +74,9 @@ struct GesModelType {
     /// The computed fields and rule tests together, which the helper library serves.
     var derived: [GesSchemaComputedFieldInfo] { matches.isEmpty ? computed : computed + matches }
 
+    // Whether the schema is `open`, so that its model keeps the fields that other sources add (specs/Schemas.md#added-fields).
+    var open = false
+
     // The wire layout of a packed schema, whose fields' encodings place them in its word; nil for other types.
     var packed: GesSchemaLayout?
 
@@ -275,6 +278,9 @@ final class GesModelValue {
     // Whether the schema is packed, so that its type is a value type over one word.
     var packed = false
 
+    // Whether a schema value's schema is `open`.
+    var open = false
+
     // The handle type of a handle or a handle Map's key, and whether a handle carries its version.
     var handle = ""
     var versioned = false
@@ -325,6 +331,7 @@ enum GesModelLayoutBuilder {
                 lookup: set.rootName(of: schema),
                 constants: GesLayoutConstant.of(schema)
             )
+            type.open = schema.isOpen
             type.computed = schema.computedFields
             type.matches = set.schemas.compactMap { $0.source === schema ? $0.match : nil }
             if schema.packedWidth > 0 { type.packed = try GesSchemaLayoutBuilder.build(set, roots: [set.rootName(of: schema)], parameters: GesSchemaParameters()) }
@@ -830,6 +837,7 @@ enum GesModelLayoutBuilder {
             value.kind = .schema
             value.schema = type.schema!.name
             value.packed = type.schema!.packedWidth > 0
+            value.open = type.schema!.isOpen
         case .nothing:
             value.kind = .nothing
         case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
@@ -924,6 +932,8 @@ enum GesModelLayoutJson {
             json.number("packedWidth", Int64(packed.packedWidth))
             json.number("packedBits", Int64(packed.packedBits))
         }
+        // Only an open schema says so, so that other layouts stay unchanged.
+        if type.open { json.boolean("open", true) }
         if type.kind != .messages || !type.fields.isEmpty {
             json.beginArray("fields")
             for field in type.fields { self.field(&json, field, member: true) }

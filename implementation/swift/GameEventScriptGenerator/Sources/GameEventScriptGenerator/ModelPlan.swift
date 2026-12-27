@@ -57,6 +57,10 @@ final class GesModelPlanValue {
 }
 
 enum GesModelPlanner {
+    // What the emitted code calls for documents: the callee that reads one, the schema set that prints one, and the helper that
+    // checks a schema set given to the readers of models that reach an open schema.
+    typealias Documents = (read: String, set: String, given: String)
+
     // Whether an integer may lie beyond Int32: a bound is missing, names a parameter or lies outside Int32. Generated Swift
     // holds such an integer in an Int64 and every other one in an Int (specs/Schemas.md#integer-types).
     static func wideInteger(_ value: GesModelPlanValue) -> Bool {
@@ -222,6 +226,48 @@ enum GesModelPlanner {
             fields.append(GesModelPlanField(field: field, base: GesSchemaPlanner.pascal(tag), value: value, tag: true))
         }
         return fields
+    }
+
+    // The member of an open schema's model that keeps the fields other sources add, in the form of a free Map that is empty by
+    // default (specs/Schemas.md#added-fields); the last of the model's members and initializer parameters.
+    static let addedName = "addedFields"
+
+    private static func added() -> GesModelPlanField {
+        let model = GesModelValue()
+        model.kind = .map
+        let field = GesModelField()
+        field.name = addedName
+        field.path = addedName
+        field.defaultValue = GesLayoutDefault(kind: .empty)
+        field.value = model
+        let value = GesModelPlanValue()
+        value.kind = .map
+        value.model = model
+        return GesModelPlanField(field: field, base: "AddedFields", value: value)
+    }
+
+    // The members that hold a model's data: its fields and, of an open schema, the added ones.
+    static func members(_ type: GesModelType, _ fields: [GesModelPlanField]) -> [GesModelPlanField] { type.open ? fields + [added()] : fields }
+
+    // Whether a type is an open schema or holds one at any depth, so that a schema set given to its readers can matter.
+    static func reachesOpen(_ layout: GesModelLayout, _ name: String) -> Bool {
+        var seen: Set<String> = []
+        return reachesOpen(layout, layout.type(name), &seen)
+    }
+
+    private static func reachesOpen(_ layout: GesModelLayout, _ type: GesModelType, _ seen: inout Set<String>) -> Bool {
+        if type.open { return true }
+        if !seen.insert(type.name).inserted { return false }
+        for field in type.fields where reachesOpen(layout, field.value, &seen) { return true }
+        for member in type.members where reachesOpen(layout, layout.type(layout.memberType(member)), &seen) { return true }
+        return false
+    }
+
+    private static func reachesOpen(_ layout: GesModelLayout, _ value: GesModelValue, _ seen: inout Set<String>) -> Bool {
+        if value.kind == .schema && !value.schema.isEmpty && reachesOpen(layout, layout.type(value.schema), &seen) { return true }
+        if let element = value.element, reachesOpen(layout, element.value, &seen) { return true }
+        for alternative in value.alternatives where reachesOpen(layout, alternative.value, &seen) { return true }
+        return false
     }
 
     // The indexes of a schema's optional fields, which its GES value leaves out while they are absent, as the host keeps a

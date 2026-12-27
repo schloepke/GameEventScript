@@ -25,6 +25,12 @@ internal static partial class GesSwiftEmitter
         // The model of a wire type, found by its schema: a wire message's name may carry the message suffix, a model's never.
         internal GesModelType? Type(GesPlanType wire) => layout.Types.Find(type => type.Lookup == wire.Layout.Lookup);
 
+        // Whether filling a record from a model of the type can fail: a model that is or holds an open schema may hold added
+        // fields, which have no encoding.
+        internal bool Fails(string model) => GesModelPlanner.ReachesOpen(layout, model);
+
+        internal bool MemberFails(string member) => Fails(layout.MemberType(member));
+
         private int _local;
 
         internal string Local(string name) => name + (_local++).ToString(CultureInfo.InvariantCulture);
@@ -94,10 +100,13 @@ internal static partial class GesSwiftEmitter
 
         code.Close();
         code.Blank();
+        var fails = conversion.Fails(model.Name);
         code.Line("/// Fills this record from a model, field by field without GES values; the values are checked when the record is written.");
         code.Line("/// - Precondition: The model type was generated from the same state of the schema.");
-        code.Open($"{access}{(type.IsClass ? "" : "mutating ")}func read(model: {name}) {{");
+        if (fails) code.Line("/// - Throws: `GesWireError` with `wire.typeMismatch` when the model holds added fields, which have no encoding.");
+        code.Open($"{access}{(type.IsClass ? "" : "mutating ")}func read(model: {name}) {(fails ? "throws(GesWireError) " : "")}{{");
         code.Line(check);
+        if (model.Open) code.Line("if model.addedFields.length > 0 { throw GesWireError(code: GesWireError.typeMismatch, path: model.addedFields.key(at: 0), detail: \"an added field has no encoding\") }");
         conversion.Reset();
         foreach (var field in type.Fields)
         {
@@ -154,14 +163,16 @@ internal static partial class GesSwiftEmitter
         code.Blank();
         code.Line("/// Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.");
         code.Line("/// - Precondition: The model type was generated from the same state of the schema.");
-        code.Open($"{access}{(type.MembersAreClasses ? "" : "mutating ")}func read(model: {name}) {{");
+        var fails = conversion.Fails(model.Name);
+        if (fails) code.Line("/// - Throws: `GesWireError` with `wire.typeMismatch` when the model holds added fields, which have no encoding.");
+        code.Open($"{access}{(type.MembersAreClasses ? "" : "mutating ")}func read(model: {name}) {(fails ? "throws(GesWireError) " : "")}{{");
         code.Line(check);
         code.Line("switch model.message {");
         foreach (var member in type.MemberNames)
         {
             code.Line($"case .{Member(member)}(let value):");
             code.Line($"    selected = .{Member(member)}");
-            code.Line($"    self.{Member(member)}.read(model: value)");
+            code.Line($"    {(conversion.MemberFails(member) ? "try " : "")}self.{Member(member)}.read(model: value)");
         }
 
         code.Line("}");
@@ -218,6 +229,8 @@ internal static partial class GesSwiftEmitter
 
     private static string ModelNested(GesModelPlanValue value, string owner, ModelConversion conversion)
         => conversion.Qualifier + (value.TagSet.Length > 0 ? value.TagSet : value.InUnion ? value.Holder + value.Nested : owner + "." + value.Nested);
+
+    private static string Try(GesModelPlanValue model, ModelConversion conversion) => conversion.Fails(model.Model.Schema) ? "try " : "";
 
     private static string WireMember(string owner, GesPlanValue value) => $"{owner}.{Member(value.Base)}";
 
@@ -437,7 +450,7 @@ internal static partial class GesSwiftEmitter
                 FromModelList(code, value, model, modelOwner, owner, wired, source, pooled, conversion);
                 return;
             case GesLayoutKind.Schema when value.Packed is null:
-                code.Line($"{member}.read(model: {source})");
+                code.Line($"{Try(model, conversion)}{member}.read(model: {source})");
                 return;
             default:
                 code.Line($"{member} = {Converted(value, model, modelOwner, source, toModel: false, wired, conversion)}");
@@ -482,7 +495,7 @@ internal static partial class GesSwiftEmitter
             code.Open($"for {index} in 0..<{source}.count {{");
             code.Line($"{(value.Element!.IsClass ? "let" : "var")} {target} = {wireType}()");
             if (holder is not null) FromModel(code, holder.Fields[0].Value, element, modelOwner, target, wired + holder.Name + ".", from, GesCSharpEmitter.IsPooledList(holder.Fields[0]), conversion);
-            else code.Line($"{target}.read(model: {from})");
+            else code.Line($"{Try(element, conversion)}{target}.read(model: {from})");
             code.Line($"{list}.append({target})");
             code.Close();
             code.Line($"{member} = {list}");
@@ -490,7 +503,7 @@ internal static partial class GesSwiftEmitter
         }
 
         if (holder is not null) FromModel(code, holder.Fields[0].Value, element, modelOwner, target, wired + holder.Name + ".", from, GesCSharpEmitter.IsPooledList(holder.Fields[0]), conversion);
-        else code.Line($"{target}.read(model: {from})");
+        else code.Line($"{Try(element, conversion)}{target}.read(model: {from})");
         if (!value.Element!.IsClass) code.Line($"{member}[{index}] = {target}");
         code.Close();
     }

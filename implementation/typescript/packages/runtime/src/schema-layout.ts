@@ -72,6 +72,8 @@ export interface SchemaNode {
     // The value kind of a date and time field, 0x40 to 0x46: an Integer node of its count or the Group of a Duration's
     // parts; 0 for every other field.
     temporal: number;
+    // The names an open schema's group declares, computed fields included, which a value to encode may hold; undefined for others.
+    open: ReadonlySet<string> | undefined;
 }
 
 /** @internal The value form of a node beyond its kind, as C# GesSchemaTypeKind for the forms the value decoding tells apart. */
@@ -115,6 +117,8 @@ export class GesBoundSchema {
     labels: readonly string[] = [];
     /** @internal The members of a message set in declared order. */
     members: readonly GesBoundSchema[] = [];
+    /** @internal The names an open schema declares, computed fields included; undefined for any other type. */
+    open: ReadonlySet<string> | undefined;
     /** @internal The bits of a message set's member index. */
     memberWidth = 0;
     /**
@@ -471,6 +475,7 @@ export class GesSchemaLayout {
         const nodes = new Builder(this).bind(name, fields, type["tags"] === undefined ? [] : array(type["tags"], "tags"));
         const schema = GesBoundSchema.create(name, kind, integer(type["maxByteCount"], "maxByteCount"), hex(type["hash"]), hex(type["bindingHash"]), nodes, packed);
         this.bound.set(name, schema);
+        schema.open = this.openNames(type);
         if (this.hasComputed) schema.computed = (type) => this.computedOf(type);
         schema.labels = fields.map((field) => (object(field, "field")["unlabeled"] === true ? "_" : text(object(field, "field")["name"], "name")));
         if (kind === "messages") {
@@ -478,6 +483,12 @@ export class GesSchemaLayout {
             schema.memberWidth = integer(type["memberWidth"], "memberWidth");
         }
         return schema;
+    }
+
+    /** @internal The names an open type declares, computed fields included; undefined for any other. */
+    openNames(type: LayoutObject): ReadonlySet<string> | undefined {
+        if (type["open"] !== true) return undefined;
+        return new Set([...array(type["fields"], "fields"), ...array(type["computed"] ?? [], "computed")].map((field) => text(object(field, "field")["name"], "name")));
     }
 
     // A model layout has no encodings to bind.
@@ -576,6 +587,7 @@ class Builder {
             fallback: undefined,
             depthLimit: 0,
             temporal: 0,
+            open: undefined,
         };
     }
 
@@ -708,6 +720,7 @@ class Builder {
                 node.kind = NodeKind.Group;
                 node.schemaName = name;
                 node.packed = type["packedWidth"] !== undefined && integer(type["packedWidth"], "packedWidth") > 0;
+                node.open = this.layout.openNames(type);
                 const level = this.levels.get(name) ?? 0;
                 this.levels.set(name, level + 1);
                 for (const field of array(type["fields"], "fields")) this.field(object(field, "field"), path, false);

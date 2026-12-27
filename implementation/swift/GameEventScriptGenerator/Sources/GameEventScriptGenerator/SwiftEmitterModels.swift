@@ -24,6 +24,12 @@ extension GesSwiftEmitter {
         // The model of a wire type, found by its schema: a wire message's name may carry the message suffix, a model's never.
         func type(_ wire: GesPlanType) -> GesModelType? { layout.types.first { $0.lookup == wire.layout.lookup } }
 
+        // Whether filling a record from a model of the type can fail: a model that is or holds an open schema may hold added
+        // fields, which have no encoding.
+        func fails(_ model: String) -> Bool { GesModelPlanner.reachesOpen(layout, model) }
+
+        func memberFails(_ member: String) -> Bool { fails(layout.memberType(member)) }
+
         func local(_ name: String) -> String {
             defer { counter += 1 }
             return name + String(counter)
@@ -88,8 +94,13 @@ extension GesSwiftEmitter {
         code.blank()
         code.line("/// Fills this record from a model, field by field without GES values; the values are checked when the record is written.")
         code.line("/// - Precondition: The model type was generated from the same state of the schema.")
-        code.open("\(access)\(type.isClass ? "" : "mutating ")func read(model: \(name)) {")
+        let fails = conversion.fails(model.name)
+        if fails { code.line("/// - Throws: `GesWireError` with `wire.typeMismatch` when the model holds added fields, which have no encoding.") }
+        code.open("\(access)\(type.isClass ? "" : "mutating ")func read(model: \(name)) \(fails ? "throws(GesWireError) " : ""){")
         code.line(check)
+        if model.open {
+            code.line("if model.addedFields.length > 0 { throw GesWireError(code: GesWireError.typeMismatch, path: model.addedFields.key(at: 0), detail: \"an added field has no encoding\") }")
+        }
         conversion.reset()
         for field in type.fields {
             guard let match = fields.first(where: { $0.field.name == field.layout.name }) else {
@@ -147,13 +158,15 @@ extension GesSwiftEmitter {
         code.blank()
         code.line("/// Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.")
         code.line("/// - Precondition: The model type was generated from the same state of the schema.")
-        code.open("\(access)\(type.membersAreClasses ? "" : "mutating ")func read(model: \(name)) {")
+        let fails = conversion.fails(model.name)
+        if fails { code.line("/// - Throws: `GesWireError` with `wire.typeMismatch` when the model holds added fields, which have no encoding.") }
+        code.open("\(access)\(type.membersAreClasses ? "" : "mutating ")func read(model: \(name)) \(fails ? "throws(GesWireError) " : ""){")
         code.line(check)
         code.line("switch model.message {")
         for member in type.memberNames {
             code.line("case .\(Self.member(member))(let value):")
             code.line("    selected = .\(Self.member(member))")
-            code.line("    self.\(Self.member(member)).read(model: value)")
+            code.line("    \(conversion.memberFails(member) ? "try " : "")self.\(Self.member(member)).read(model: value)")
         }
         code.line("}")
         conversion.reset()
@@ -206,6 +219,8 @@ extension GesSwiftEmitter {
     private static func modelNested(_ value: GesModelPlanValue, _ owner: String, _ conversion: ModelConversion) -> String {
         conversion.qualifier + (!value.tagSet.isEmpty ? value.tagSet : value.inUnion ? value.holder + value.nested : owner + "." + value.nested)
     }
+
+    private static func attempt(_ model: GesModelPlanValue, _ conversion: ModelConversion) -> String { conversion.fails(model.model.schema) ? "try " : "" }
 
     private static func wireMember(_ owner: String, _ value: GesPlanValue) -> String { "\(owner).\(member(value.base))" }
 
@@ -481,7 +496,7 @@ extension GesSwiftEmitter {
         case .list:
             fromModelList(&code, value, model, modelOwner, owner, wired, source, pooled, conversion)
         case .schema where value.packed == nil:
-            code.line("\(member).read(model: \(source))")
+            code.line("\(attempt(model, conversion))\(member).read(model: \(source))")
         default:
             code.line("\(member) = \(converted(value, model, modelOwner, source, toModel: false, wired, conversion))")
         }
@@ -528,7 +543,7 @@ extension GesSwiftEmitter {
             if let holder {
                 fromModel(&code, holder.fields[0].value, element, modelOwner, target, wired + holder.name + ".", from, GesCSharpEmitter.isPooledList(holder.fields[0]), conversion)
             } else {
-                code.line("\(target).read(model: \(from))")
+                code.line("\(attempt(element, conversion))\(target).read(model: \(from))")
             }
             code.line("\(list).append(\(target))")
             code.close()
@@ -538,7 +553,7 @@ extension GesSwiftEmitter {
         if let holder {
             fromModel(&code, holder.fields[0].value, element, modelOwner, target, wired + holder.name + ".", from, GesCSharpEmitter.isPooledList(holder.fields[0]), conversion)
         } else {
-            code.line("\(target).read(model: \(from))")
+            code.line("\(attempt(element, conversion))\(target).read(model: \(from))")
         }
         if !value.element!.isClass { code.line("\(member)[\(index)] = \(target)") }
         code.close()

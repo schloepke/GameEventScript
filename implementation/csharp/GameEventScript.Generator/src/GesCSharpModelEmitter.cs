@@ -43,7 +43,7 @@ internal static partial class GesCSharpModelEmitter
         var messages = layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema);
         // Projections convert from their sources through it too.
         var valued = options.Values || messages || layout.Types.Exists(type => type.Conversions.Count > 0);
-        if (options.Bindings || valued) prologue.Line("using GameEventScript.Runtime.Values;");
+        if (options.Bindings || valued || layout.Types.Exists(type => type.Open)) prologue.Line("using GameEventScript.Runtime.Values;");
         prologue.Blank();
         var header = GesModelPlanner.Header(layout);
         var suffix = GesSchemaPlanner.Suffix(header, options);
@@ -56,9 +56,11 @@ internal static partial class GesCSharpModelEmitter
         var computed = GesModelPlanner.Computed(layout, GesComputedEmitter.Helper(options.Namespace, suffix), swift: false);
         // The callee that reads a document and the schema set that prints one: the schema set's, or those of the helper holding
         // the sources of this file.
-        (string Read, string Set)? documents = !options.Documents ? null
-            : schemaSet is not null ? (schemaSet.Qualified + ".ReadDocument", schemaSet.Qualified + ".Set")
-            : ("__GesModelDocuments" + suffix + ".Read", "__GesModelDocuments" + suffix + ".Set");
+        // The helper that checks a schema set given to the readers of models that reach an open schema.
+        var given = "__GesModelSets" + suffix;
+        (string Read, string Set, string Given)? documents = !options.Documents ? null
+            : schemaSet is not null ? (schemaSet.Qualified + ".ReadDocument", schemaSet.Qualified + ".Set", given)
+            : ("__GesModelDocuments" + suffix + ".Read", "__GesModelDocuments" + suffix + ".Set", given);
         var documentType = options.Documents ? GesModelPlanner.DocumentType(layout, space) : "";
         // The document type holds a class per root with a property Value beside its static FromDocument, which a C# class of
         // either name cannot hold.
@@ -99,15 +101,19 @@ internal static partial class GesCSharpModelEmitter
             }));
         var stores = options.Stores ? GesModelPlanner.Stores(layout, topLevel) : [];
         var storeSet = schemaSet is not null ? schemaSet.Qualified + ".Set" : "__GesModelDocuments" + suffix + ".Set";
-        foreach (var store in stores) document.Units.Add(new GesCodeUnit(store.Name, code => Store(code, store, access, qualifier, storeSet), handle: store.Handle.Name));
+        foreach (var store in stores) document.Units.Add(new GesCodeUnit(store.Name, code => Store(code, store, access, qualifier, storeSet, given), handle: store.Handle.Name));
         if (options.Bindings) document.Units.Add(new GesCodeUnit("", code => Bindings(code, plain, access, qualifier, support, computed)));
         if (valued) document.Units.Add(new GesCodeUnit("", code => Values(code, layout, values, qualifier, support, computed)));
         if (messages) document.Units.Add(new GesCodeUnit("", code => SchemasHolder(code, layout, schemas, schemaSet)));
         if (documents is not null && plain.Roots.Count > 0)
         {
-            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents.Value.Read, access, qualifier)));
+            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents.Value, access, qualifier)));
             if (schemaSet is null) document.Units.Add(new GesCodeUnit("", code => DocumentsHolder(code, layout, "__GesModelDocuments" + suffix)));
         }
+
+        // A store's state is a model root, so the stores add no reason of their own.
+        if (documents is not null && plain.Roots.Exists(root => GesModelPlanner.ReachesOpen(layout, root)))
+            document.Units.Add(new GesCodeUnit("", code => GivenSets(code, given, stores.Exists(store => store.Open))));
 
         if (schemaSet?.Declared is { } setName)
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, layout.Builtin, [], networks: false)));
@@ -115,7 +121,7 @@ internal static partial class GesCSharpModelEmitter
         var data = GesModelPlanner.UsesData(layout);
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         var typeValues = GesModelPlanner.UsesTypeValues(layout);
-        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, handleMaps, typeValues, GesModelPlanner.ClosedTags(layout), qualifier)));
+        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, layout.Types.Exists(type => type.Open), handleMaps, typeValues, GesModelPlanner.ClosedTags(layout), qualifier)));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
@@ -130,8 +136,9 @@ internal static partial class GesCSharpModelEmitter
     }
 
     // Reads a document of any root by its header, so that a host reading files of several kinds needs no switch on names.
-    private static void DocumentType(GesSchemaPlanner.Code code, GesModelLayout layout, string name, string documents, string access, string qualifier)
+    private static void DocumentType(GesSchemaPlanner.Code code, GesModelLayout layout, string name, (string Read, string Set, string Given) documents, string access, string qualifier)
     {
+        var open = layout.Roots.Exists(root => GesModelPlanner.ReachesOpen(layout, root));
         code.Line($"/// <summary>A GES document of one of the model roots of this file, chosen by its header <c>:Schema(:Name)</c>.</summary>");
         code.Line($"{access} abstract class {name}");
         code.Open("{");
@@ -159,12 +166,24 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line("/// <summary>Reads GES document text whose header names a model root of this file, as that root's <c>FromDocument</c> does.</summary>");
         code.Line("/// <param name=\"text\">The document text.</param>");
+        if (open) code.Line(SchemasParameter);
         code.Line("/// <returns>The document of the root its header names.</returns>");
         code.Line("/// <exception cref=\"GesDocumentException\">The text is no document, names no root of this file (<c>document.schemaMismatch</c>), or");
         code.Line("/// breaks its schema, with the <c>document.*</c> or <c>wire.*</c> code, the line, the column and the field path.</exception>");
-        code.Line($"public static {name} FromDocument(string text)");
+        if (open) code.Line("/// <exception cref=\"ArgumentException\"><paramref name=\"schemas\"/> declares a root of this file differently than this file.</exception>");
+        code.Line($"public static {name} FromDocument(string text{(open ? ", GesSchemaSet? schemas = null" : "")})");
         code.Open("{");
-        code.Line($"var document = {documents}(text{string.Concat(layout.Roots.ConvertAll(root => ", " + GesSchemaPlanner.Literal(root, false)))});");
+        var expected = string.Concat(layout.Roots.ConvertAll(root => ", " + GesSchemaPlanner.Literal(root, false)));
+        if (open)
+        {
+            code.Line("if (schemas is not null)");
+            code.Open("{");
+            foreach (var root in layout.Roots) code.Line($"{documents.Given}.Check(schemas, {GesSchemaPlanner.Literal(layout.Type(root).Lookup, false)}, {qualifier}{root}.SchemaHash);");
+            code.Close();
+            code.Blank();
+            code.Line($"var document = schemas is null ? {documents.Read}(text{expected}) : GesSchemaDocument.Read(schemas, text{expected});");
+        }
+        else code.Line($"var document = {documents.Read}(text{expected});");
         code.Line("try");
         code.Open("{");
         code.Line("switch (document.Schema)");
@@ -183,6 +202,51 @@ internal static partial class GesCSharpModelEmitter
         code.Line("throw document.Locate(error);");
         code.Close();
         code.Close();
+        code.Close();
+    }
+
+    // The documentation of the parameter that takes another schema set than the embedded one.
+    private const string SchemasParameter = "/// <param name=\"schemas\">The schema set to check against, such as one that <see cref=\"GesSchemaSet.Extend\"/> builds to add fields; the schema sources of this file when null.</param>";
+
+    // The checks of a schema set that a caller gives to a reader or writer: it must declare the model's schema, or the store's
+    // handle type, as this file does, apart from the fields it adds, which no hash holds.
+    private static void GivenSets(GesSchemaPlanner.Code code, string name, bool stores)
+    {
+        code.Line("/// <summary>Checks a schema set given in place of the schema sources of this file: only the fields it adds to open schemas may differ.</summary>");
+        code.Line($"internal static class {name}");
+        code.Open("{");
+        code.Line("internal static GesSchemaSet Check(GesSchemaSet schemas, string name, ulong hash)");
+        code.Open("{");
+        code.Line("try");
+        code.Open("{");
+        code.Line("if (schemas.Schema(name).Hash == hash) return schemas;");
+        code.Close();
+        code.Line("catch (GesSchemaException)");
+        code.Open("{");
+        code.Line("// The set declares no schema of that name.");
+        code.Close();
+        code.Blank();
+        code.Line("throw new global::System.ArgumentException(\"The schema set does not declare :\" + name + \" as this generated code does; build it on the set of the generated code.\", nameof(schemas));");
+        code.Close();
+        if (stores)
+        {
+            code.Blank();
+            code.Line("internal static GesHandleType HandleType(GesSchemaSet schemas, string name, GesHandleType own)");
+            code.Open("{");
+            code.Line("try");
+            code.Open("{");
+            code.Line("var type = schemas.HandleType(name);");
+            code.Line("if (type.LinkHash == own.LinkHash) return type;");
+            code.Close();
+            code.Line("catch (GesSchemaException)");
+            code.Open("{");
+            code.Line("// The set declares no handle type of that name.");
+            code.Close();
+            code.Blank();
+            code.Line("throw new global::System.ArgumentException(\"The schema set does not declare @\" + name + \" as this generated code does; build it on the set of the generated code.\", nameof(schemas));");
+            code.Close();
+        }
+
         code.Close();
     }
 
@@ -247,7 +311,7 @@ internal static partial class GesCSharpModelEmitter
         bool bindings,
         string? values,
         GesComputedEmitter computed,
-        (string Read, string Set)? documents,
+        (string Read, string Set, string Given)? documents,
         string? messageValues = null,
         string? schemas = null)
     {
@@ -283,6 +347,7 @@ internal static partial class GesCSharpModelEmitter
             Nested(field.Value, names, field.Field.Name);
         }
 
+        if (type.Open) names.Add(("AddedFields", "the generated member AddedFields"));
         foreach (var constant in type.Constants) names.Add((GesSchemaPlanner.Pascal(constant.Name), "the let " + constant.Name));
         GesComputedEmitter.Names(type.Derived, type.Name, swift: false, names);
         GesSchemaPlanner.Unique(type.Name, names, GesModelPlanner.TopLevel(layout, swift: false));
@@ -300,19 +365,22 @@ internal static partial class GesCSharpModelEmitter
         else if (values is not null) ModelIdentity(code, type.Name);
         GesCSharpEmitter.Lets(code, type.Constants);
         code.Blank();
-        var order = GesModelPlanner.ReadOrder(fields);
+        // An open schema's added fields are one more member, a free Map after the declared fields.
+        var members = GesModelPlanner.Members(type, fields);
+        var order = GesModelPlanner.ReadOrder(members);
         code.Line("/// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>");
         code.Line($"public {type.Name}()");
         code.Open("{");
         foreach (var index in order)
-            if (GesModelPlanner.Sibling(fields, fields[index]) is { } named) code.Line($"{fields[index].Base} = {fields[named].Base};");
-            else if (Allocating(layout, fields[index]) is { } created) code.Line($"{fields[index].Base} = {created};");
+            if (GesModelPlanner.Sibling(members, members[index]) is { } named) code.Line($"{members[index].Base} = {members[named].Base};");
+            else if (Allocating(layout, members[index]) is { } created) code.Line($"{members[index].Base} = {created};");
         code.Close();
-        if (fields.Count > 0)
+        if (members.Count > 0)
         {
             code.Blank();
             code.Line("/// <summary>Creates a record from its fields.</summary>");
-            var (documentation, parameters, assignments) = Constructor(layout, fields, order, type.Kind != GesSchemaKind.Schema);
+            var (documentation, parameters, assignments) = Constructor(layout, members, order, type.Kind != GesSchemaKind.Schema);
+            if (type.Open) documentation[^1] = "/// <param name=\"addedFields\">The fields that the schema of this file does not declare; none by default.</param>";
             foreach (var line in documentation) code.Line(line);
             code.Line($"public {type.Name}({string.Join(", ", parameters)})");
             code.Open("{");
@@ -332,6 +400,14 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"public {Type(field.Value)} {field.Base} {{ get; set; }}{(initial.Length > 0 ? " = " + initial + ";" : "")}");
         }
 
+        if (type.Open)
+        {
+            code.Blank();
+            code.Line("/// <summary>Gets or sets the fields that the schema of this file does not declare, by name: those that <c>extend schema</c> adds in the schema set a");
+            code.Line("/// value was read with. A record is a normalized Record of its schema. Writing puts them back; the name of a declared field throws there.</summary>");
+            code.Line("public GesDataMap AddedFields { get; set; }");
+        }
+
         computed.Members(code, type.Name, type.Derived, "public");
 
         code.Blank();
@@ -342,11 +418,11 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         code.Line("if (other is null) return false;");
         code.Line("if (ReferenceEquals(this, other)) return true;");
-        if (fields.Count == 0) code.Line("return true;");
-        for (var index = 0; index < fields.Count; index++)
+        if (members.Count == 0) code.Line("return true;");
+        for (var index = 0; index < members.Count; index++)
         {
-            var test = Equal(fields[index].Value, fields[index].Base, "other." + fields[index].Base, support);
-            var end = index == fields.Count - 1 ? ";" : "";
+            var test = Equal(members[index].Value, members[index].Base, "other." + members[index].Base, support);
+            var end = index == members.Count - 1 ? ";" : "";
             code.Line(index == 0 ? "return " + test + end : "    && " + test + end);
         }
         code.Close();
@@ -360,7 +436,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line("unchecked");
         code.Open("{");
         code.Line("var hash = 17;");
-        foreach (var field in fields) code.Line($"hash = (hash * 31) + {Hash(field.Value, field.Base, support)};");
+        foreach (var field in members) code.Line($"hash = (hash * 31) + {Hash(field.Value, field.Base, support)};");
         code.Line("return hash;");
         code.Close();
         code.Close();
@@ -413,12 +489,18 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"/// <summary>Reads a record from GES document text with the header <c>:Schema(:{type.Name})</c>: the document is checked against");
             code.Line("/// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>");
             code.Line("/// <param name=\"text\">The document text.</param>");
+            var open = GesModelPlanner.ReachesOpen(layout, type.Name);
+            var root = GesSchemaPlanner.Literal(type.Declared, false);
+            if (open) code.Line(SchemasParameter);
             code.Line("/// <returns>The record.</returns>");
             code.Line("/// <exception cref=\"GesDocumentException\">The text is no document, names another schema (<c>document.schemaMismatch</c>), or breaks");
             code.Line("/// the schema, with the <c>document.*</c> or <c>wire.*</c> code, the line, the column and the field path.</exception>");
-            code.Line($"public static {type.Name} FromDocument(string text)");
+            if (open) code.Line($"/// <exception cref=\"ArgumentException\"><paramref name=\"schemas\"/> declares <c>:{type.Name}</c> differently than this file.</exception>");
+            code.Line($"public static {type.Name} FromDocument(string text{(open ? ", GesSchemaSet? schemas = null" : "")})");
             code.Open("{");
-            code.Line($"var document = {documents.Value.Read}(text, {GesSchemaPlanner.Literal(type.Declared, false)});");
+            code.Line(open
+                ? $"var document = schemas is null ? {documents.Value.Read}(text, {root}) : GesSchemaDocument.Read({Given(type, documents.Value.Given)}, text, {root});"
+                : $"var document = {documents.Value.Read}(text, {root});");
             code.Line("try");
             code.Open("{");
             code.Line("return FromGesValue(document.Value);");
@@ -428,7 +510,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("throw document.Locate(error);");
             code.Close();
             code.Close();
-            ToDocument(code, type, documents.Value.Set);
+            ToDocument(code, type, open ? $"schemas is null ? {documents.Value.Set} : {Given(type, documents.Value.Given)}" : documents.Value.Set, open);
         }
 
         if (messageValues is not null) MessageConversions(code, type, messageValues, schemas!);
@@ -455,7 +537,7 @@ internal static partial class GesCSharpModelEmitter
         bool bindings,
         string? values,
         GesComputedEmitter computed,
-        (string Read, string Set)? documents,
+        (string Read, string Set, string Given)? documents,
         Action<GesSchemaPlanner.Code>? members = null)
     {
         var fields = GesModelPlanner.Fields(type);
@@ -1001,7 +1083,7 @@ internal static partial class GesCSharpModelEmitter
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
     // the conversions that the script bindings and the plain values share.
-    private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool handleMaps, bool typeValues,
+    private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool open, bool handleMaps, bool typeValues,
         List<(string Owner, GesModelPlanValue Value)> closedTags, string qualifier)
     {
         code.Line($"/// <summary>Value equality of lists and numbers{(conversions ? " and GES value conversions" : "")} for the models of this file.</summary>");
@@ -1057,6 +1139,56 @@ internal static partial class GesCSharpModelEmitter
             code.Line("internal static bool Map(in GesValue value, out GesDataMap result) => Read(GesDataMap.FromValue(value), out result);");
             code.Blank();
             code.Line("internal static bool Values(in GesValue value, out GesDataList result) => Read(GesDataList.FromValue(value), out result);");
+        }
+
+        if (conversions && open)
+        {
+            code.Blank();
+            code.Line("/// <summary>Takes the fields that an open schema does not declare, without those that hold nothing, and gives the name of the first");
+            code.Line("/// that holds no data, or null.</summary>");
+            code.Line("internal static string? Added(GesValueMap fields, string[] declared, out GesDataMap added)");
+            code.Open("{");
+            code.Line("added = default;");
+            code.Line("List<string>? keys = null;");
+            code.Line("var values = new List<GesValue>();");
+            code.Line("for (var index = 0; index < fields.Length; index++)");
+            code.Open("{");
+            code.Line("var key = fields.KeyAt(index);");
+            code.Line("if (global::System.Array.IndexOf(declared, key) >= 0) continue;");
+            code.Line("var value = fields.ValueAt(index);");
+            code.Line("if (value.IsNothing) continue;");
+            code.Line("if (GesDataValue.FromValue(value) is null) return key;");
+            code.Line("(keys ??= new List<string>()).Add(key);");
+            code.Line("values.Add(value);");
+            code.Close();
+            code.Blank();
+            code.Line("if (keys is not null) added = GesDataMap.FromValue(GesValue.GesMap(keys.ToArray(), values.ToArray())).GetValueOrDefault();");
+            code.Line("return null;");
+            code.Close();
+            code.Blank();
+            code.Line("/// <summary>A Record or Map with the fields that the schema of this file does not declare.</summary>");
+            code.Line("internal static GesValue WithAdded(in GesValue value, string[] declared, GesDataMap added)");
+            code.Open("{");
+            code.Line("if (added.Length == 0) return value;");
+            code.Line("var fields = value.AsMap()!;");
+            code.Line("var keys = new string[fields.Length + added.Length];");
+            code.Line("var values = new GesValue[keys.Length];");
+            code.Line("for (var index = 0; index < fields.Length; index++)");
+            code.Open("{");
+            code.Line("keys[index] = fields.KeyAt(index);");
+            code.Line("values[index] = fields.ValueAt(index);");
+            code.Close();
+            code.Blank();
+            code.Line("for (var index = 0; index < added.Length; index++)");
+            code.Open("{");
+            code.Line("var key = added.KeyAt(index);");
+            code.Line("if (global::System.Array.IndexOf(declared, key) >= 0) throw new global::System.InvalidOperationException(\"The added field '\" + key + \"' takes the name of a field that the schema declares.\");");
+            code.Line("keys[fields.Length + index] = key;");
+            code.Line("values[fields.Length + index] = added.ValueAt(index);");
+            code.Close();
+            code.Blank();
+            code.Line("return value.CustomTypeName is { } name ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);");
+            code.Close();
         }
 
         if (conversions && typeValues)
@@ -1276,8 +1408,9 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"private static readonly string[] {names} = {{ {string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false)))} }};");
             code.Blank();
             // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
+            // An open schema also tells its declared names from the added ones by them, its computed names included.
             var keys = names;
-            if (type.Computed.Length > 0 && !type.Shared)
+            if (type.Computed.Length > 0 && (!type.Shared || type.Open))
             {
                 keys = type.Name + "Keys";
                 var keyNames = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
@@ -1341,9 +1474,10 @@ internal static partial class GesCSharpModelEmitter
                     }
                 }
 
-                string Record(string keyList, string absent) => absentable.Count == 0
+                string Declared(string keyList, string absent) => absentable.Count == 0
                     ? $"GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values)"
                     : $"Present({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values, {absent})";
+                string Record(string keyList, string absent) => type.Open ? $"{support}.WithAdded({Declared(keyList, absent)}, {keys}, record.AddedFields)" : Declared(keyList, absent);
 
                 code.Line($"internal static GesValue Value({record} record, bool stored)");
                 code.Open("{");
@@ -1380,7 +1514,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"internal static {record} Read{type.Name}(in GesValue value, string path{(carried.Length > 0 ? $", {record}.Case message" : "")})");
             code.Open("{");
             if (source is not null) code.Line($"if (value.RecordSource is {source} source && Decode{type.Name}(source, out var held)) return held;");
-            code.Line($"var fields = RecordFields(value, {GesSchemaPlanner.Literal(type.Declared, false)}, {names}) ?? throw Failure(value, path);");
+            code.Line($"var fields = {RecordFields(type, names)} ?? throw Failure(value, path);");
             var fits = PackedFits(type, fields);
             foreach (var index in GesModelPlanner.ReadOrder(fields))
             {
@@ -1395,12 +1529,19 @@ internal static partial class GesCSharpModelEmitter
                 if (fits[index] is { } check) code.Line($"if (!({check("field" + Depth(index))})) throw new GesWireException(GesWireException.OutOfRange, Path(path, {literal}));");
             }
 
+            var arguments = fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field)));
+            if (type.Open)
+            {
+                code.Line($"if ({support}.Added(fields, {keys}, out var added) is {{ }} refused) throw new GesWireException(GesWireException.TypeMismatch, Path(path, refused));");
+                arguments.Add("added");
+            }
+
             var kept = GesModelPlanner.Kept(fields);
-            if (kept.Count == 0) code.Line($"return new {record}({carried}{string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))});");
+            if (kept.Count == 0) code.Line($"return new {record}({carried}{string.Join(", ", arguments)});");
             else
             {
                 // An optional field read as absent stays absent, though the constructor would take its sibling for null.
-                code.Line($"var record = new {record}({carried}{string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))});");
+                code.Line($"var record = new {record}({carried}{string.Join(", ", arguments)});");
                 foreach (var index in kept) code.Line($"record.{fields[index].Base} = field{Depth(index)};");
                 code.Line("return record;");
             }
@@ -1414,7 +1555,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Open("{");
                 if (source is not null) code.Line($"if (value.RecordSource is {source} source && Decode{type.Name}(source, out result)) return true;");
                 code.Line(type.Packed is null ? "result = null!;" : "result = default;");
-                code.Line($"var fields = RecordFields(value, {GesSchemaPlanner.Literal(type.Declared, false)}, {names});");
+                code.Line($"var fields = {RecordFields(type, names)};");
                 var conditions = new List<string> { "fields is null" };
                 for (var index = 0; index < fields.Count; index++)
                 {
@@ -1422,9 +1563,10 @@ internal static partial class GesCSharpModelEmitter
                     if (fits[index] is { } check) conditions.Add($"!({check("field" + Depth(index))})");
                 }
 
+                if (type.Open) conditions.Add($"{support}.Added(fields, {keys}, out var added) is not null");
                 for (var index = 0; index < conditions.Count; index++)
                     code.Line((index == 0 ? "if (" : "    || ") + conditions[index] + (index == conditions.Count - 1 ? ") return false;" : ""));
-                code.Line($"result = new {record}({string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))});");
+                code.Line($"result = new {record}({string.Join(", ", arguments)});");
                 foreach (var index in GesModelPlanner.Kept(fields)) code.Line($"result.{fields[index].Base} = field{Depth(index)};");
                 code.Line("return true;");
                 code.Close();
@@ -1496,6 +1638,16 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"return {support}.Known(fields, names) ? fields : null;");
         code.Close();
         code.Blank();
+        if (layout.Types.Exists(type => type.Open))
+        {
+            code.Line("// The fields of a Record of an open schema, or of any Map: a field that the schema does not declare is an added one.");
+            code.Line("private static GesValueMap? OpenFields(in GesValue value, string name) => value.CustomTypeName is { } type && type != name ? null : value.AsMap();");
+            code.Blank();
+            code.Line("// Whether a value names its schema or is a Map whose keys are all declared, which a union tries before added fields.");
+            code.Line($"private static bool Declares(in GesValue value, string[] names) => value.CustomTypeName is not null || value.AsMap() is {{ }} fields && {support}.Known(fields, names);");
+            code.Blank();
+        }
+
         code.Line("private static string Path(string path, string field) => path.Length == 0 ? field : path + \".\" + field;");
         code.Blank();
         code.Line("// A value that does not convert: nothing where a value is required, or a value of another type.");
@@ -1522,6 +1674,10 @@ internal static partial class GesCSharpModelEmitter
             code.Line("private static T? ReadOptionalValue<T>(in GesValue value, string path, Reader<T> read) where T : struct => value.IsNothing ? null : read(value, path);");
         code.Close();
     }
+
+    // The call that gives the fields of a Record of the schema or of a Map of its fields, for an open schema of any fields.
+    private static string RecordFields(GesModelType type, string names)
+        => type.Open ? $"OpenFields(value, {GesSchemaPlanner.Literal(type.Declared, false)})" : $"RecordFields(value, {GesSchemaPlanner.Literal(type.Declared, false)}, {names})";
 
     // The catalog and constructor registry of the models, with an external value and a constructor per type.
     private static void Bindings(GesSchemaPlanner.Code code, GesModelLayout layout, string access, string qualifier, string support, GesComputedEmitter computed)
@@ -1601,6 +1757,13 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"    new[] {{ new GesExternalTypeConstructorDefinition({GesSchemaPlanner.Literal(type.Declared, false)}, new[] {{ new GesExternalTypeParameterDefinition(\"fields\", GesBytecodeTypeKind.Map) }}) }});");
             code.Blank();
             code.Line($"internal static readonly string[] Names = {{ {string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false)))} }};");
+            if (type.Open)
+            {
+                var declared = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
+                foreach (var field in type.Computed) declared.Add(GesSchemaPlanner.Literal(field.Name, false));
+                code.Line($"internal static readonly string[] Declared = {{ {string.Join(", ", declared)} }};");
+            }
+
             code.Blank();
             code.Line($"internal {type.Name}__Value({name} record) => Record = record;");
             code.Blank();
@@ -1616,7 +1779,7 @@ internal static partial class GesCSharpModelEmitter
             foreach (var field in type.Computed)
                 code.Line($"{GesSchemaPlanner.Literal(field.Name, false)} => {computed.HelperName}.ToGesValue({computed.ValueOf("Record", type.Name, field)}, "
                     + $"{UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
-            code.Line($"\"fields\" => {support}.Fields(Names, this),");
+            code.Line(type.Open ? $"\"fields\" => {support}.WithAdded({support}.Fields(Names, this), Declared, Record.AddedFields)," : $"\"fields\" => {support}.Fields(Names, this),");
             code.Line("_ => null");
             code.Close("};");
             code.Close();
@@ -1632,7 +1795,8 @@ internal static partial class GesCSharpModelEmitter
             code.Line("public void Invoke(GesExternalTypeConstructorCall call)");
             code.Open("{");
             code.Line("var fields = call.Arguments[0].AsMap();");
-            var conditions = new List<string> { "fields is null", $"!{support}.Known(fields, {type.Name}__Value.Names)" };
+            // An open schema takes fields that it does not declare as added ones.
+            var conditions = new List<string> { "fields is null", type.Open ? $"{support}.Added(fields, {type.Name}__Value.Declared, out var added) is not null" : $"!{support}.Known(fields, {type.Name}__Value.Names)" };
             for (var index = 0; index < fields.Count; index++)
                 conditions.Add("!" + Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, qualifier, support, type.Name + "Defaults"), "out var field" + Depth(index), qualifier, support));
             for (var index = 0; index < conditions.Count; index++)
@@ -1643,7 +1807,7 @@ internal static partial class GesCSharpModelEmitter
             code.Close();
             code.Blank();
 
-            var created = $"new {name}({string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))})";
+            var created = $"new {name}({string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))}{(!type.Open ? "" : fields.Count > 0 ? ", added" : "added")})";
             var kept = GesModelPlanner.Kept(fields);
             if (kept.Count == 0) code.Line($"call.SetExternalValue(new {type.Name}__Value({created}));");
             else
@@ -1732,15 +1896,21 @@ internal static partial class GesCSharpModelEmitter
 
     // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
     // Prints a model root as the document that its FromDocument reads back (specs/Schemas.md#model-documents).
-    private static void ToDocument(GesSchemaPlanner.Code code, GesModelType type, string set)
+    private static void ToDocument(GesSchemaPlanner.Code code, GesModelType type, string set, bool open = false)
     {
         code.Blank();
         code.Line($"/// <summary>Prints the record as GES document text with the header <c>:Schema(:{type.Declared})</c>, which <see cref=\"FromDocument\"/> reads back to an");
         code.Line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>");
         code.Line("/// <param name=\"format\">The layout options; the defaults when null.</param>");
+        if (open) code.Line(SchemasParameter);
         code.Line("/// <returns>LF-terminated document text with the schema header first.</returns>");
-        code.Line($"public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print({set}, ToStoredValue(), format);");
+        if (open) code.Line("/// <exception cref=\"ArgumentException\"><paramref name=\"schemas\"/> declares the schema differently than this file, or the set it prints with does not");
+        if (open) code.Line("/// declare a field of <c>AddedFields</c>.</exception>");
+        code.Line($"public string ToDocument(GesDocumentFormat? format = null{(open ? ", GesSchemaSet? schemas = null" : "")}) => GesSchemaDocument.Print({set}, ToStoredValue(), format);");
     }
+
+    // The call that checks a schema set given to a reader or writer of a root.
+    private static string Given(GesModelType type, string given) => $"{given}.Check(schemas, {GesSchemaPlanner.Literal(type.Lookup, false)}, SchemaHash)";
 
     private static void StoredValue(GesSchemaPlanner.Code code, string values)
     {
@@ -1797,16 +1967,23 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line($"private static bool {decoder}(in GesValue value, out {name} result)");
         code.Open("{");
-        for (var index = 0; index < value.Alternatives.Count; index++)
-        {
-            var alternative = value.Alternatives[index];
-            code.Line($"if ({Decode(alternative, owner, "value", "out var alternative" + Depth(index), qualifier, support)})");
-            code.Open("{");
-            code.Line($"result = new {name}.{alternative.Label}(alternative{Depth(index)});");
-            code.Line("return true;");
-            code.Close();
-            code.Blank();
-        }
+        // A Map that names no schema fits an open one with any fields, so another alternative that holds exactly its fields comes
+        // before an open one that would take some of them as added fields.
+        var opens = plain ? value.Alternatives.FindAll(alternative => alternative.Kind == GesModelKind.Schema && alternative.Model.Open) : [];
+        for (var pass = 0; pass < (opens.Count > 0 && value.Alternatives.Count > 1 ? 2 : 1); pass++)
+            for (var index = 0; index < value.Alternatives.Count; index++)
+            {
+                var alternative = value.Alternatives[index];
+                var guarded = opens.Contains(alternative) && value.Alternatives.Count > 1;
+                if (pass > 0 && !guarded) continue;
+                var target = (pass > 0 ? "open" : "alternative") + Depth(index);
+                code.Line($"if ({(guarded && pass == 0 ? $"Declares(value, {alternative.Model.Schema}Fields) && " : "")}{Decode(alternative, owner, "value", "out var " + target, qualifier, support)})");
+                code.Open("{");
+                code.Line($"result = new {name}.{alternative.Label}({target});");
+                code.Line("return true;");
+                code.Close();
+                code.Blank();
+            }
 
         code.Line("result = null!;");
         code.Line("return false;");

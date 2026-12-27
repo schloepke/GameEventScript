@@ -1436,6 +1436,8 @@ public partial struct GesValue : IEquatable<GesValue>
                 return string.Equals(left.SignatureId, right.SignatureId, StringComparison.Ordinal) && left.Offset == right.Offset;
             case >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration:
                 return TemporalEquals(in other);
+            case Custom when ObjectValue is GesExternalStorage left && other.ObjectValue is GesExternalStorage right:
+                return left.EqualsStorage(right);
             default:
                 return ReferenceEquals(ObjectValue, other.ObjectValue);
         }
@@ -1532,6 +1534,9 @@ public partial struct GesValue : IEquatable<GesValue>
                 hash.Add(IntegerValue);
                 hash.Add(DurationMonths);
                 hash.Add(DurationDays);
+                break;
+            case Custom when ObjectValue is GesExternalStorage external:
+                hash.Add(external.ContentHash);
                 break;
             default:
                 hash.Add(ObjectValue);

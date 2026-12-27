@@ -1,0 +1,16 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Content for open.gess: a component with a default, a computed field and a nested open schema, which its schemas add to
+// the open ones, and spatial and plain values as added fields.
+schema :RepairKit as {
+  charges: :Number integer between 0 and 9 default 3
+  used: :Number computed by 9 - charges
+  extras: :Extras optional
+}
+
+extend schema :Components with {
+  repairKit: :RepairKit optional
+  zone: :Box(m) optional
+  mode: :Tag(#slow, #fast) optional
+}
+extend schema :Extras with { note: :Text max 16 optional }

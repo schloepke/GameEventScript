@@ -7,13 +7,18 @@
 // GesStore, whose values are not Sendable, it is not Sendable.
 extension GesSwiftModelEmitter {
     // `set` is the throwing expression of the schema set that declares the handle type.
-    static func store(_ code: inout Code, _ store: GesModelStore, _ access: String, _ set: String) {
+    static func store(_ code: inout Code, _ store: GesModelStore, _ access: String, _ set: String, _ given: String) {
         let handle = store.handle
         let name = store.name
         let state = handle.state
         let handleType = (handle.space ?? "") + GesModelPlanner.handleName(handle.name)
         let dependencies = store.dependencies.map { (name: $0, label: label($0), use: member($0), type: $0 + "Store") }
-        let parameters = dependencies.map { ", \($0.label): \($0.type)? = nil" }.joined()
+        // The stores of a state that reaches an open schema read with a set that a caller gives, whose handle type they take.
+        let schemas = store.open ? ", schemas: GesSchemaSet? = nil" : ""
+        let declared = "\(set).handleType(\(GesSchemaPlanner.literal(handle.name, swift: true)))"
+        let type = store.open ? "__handleType(schemas)" : declared
+        let used = store.open ? ", schemas" : ""
+        let parameters = dependencies.map { ", \($0.label): \($0.type)? = nil" }.joined() + schemas
         let passed = dependencies.isEmpty ? "" : ", dependencies: dependencies(" + dependencies.map { "\($0.label): \($0.use)" }.joined(separator: ", ") + ")"
         let literal = GesSchemaPlanner.literal(handle.name, swift: true)
         code.line("/// The store of `@\(handle.name)`: the entries of `:\(state)` read from GES store documents, sorted by id in Unicode")
@@ -42,7 +47,7 @@ extension GesSwiftModelEmitter {
         code.line("/// The roots a store read from handles was read from, each with the version it was read at; empty for named roots.")
         code.line("\(access)var sources: [GesHandle] { store.sources }")
         code.blank()
-        code.open("private init(_ store: GesStore) throws {")
+        code.open("private init(_ store: GesStore\(store.open ? ", _ schemas: GesSchemaSet?" : "")) throws {")
         code.line("var entries: [Entry] = []")
         code.line("entries.reserveCapacity(store.entries.count)")
         code.open("for entry in store.entries {")
@@ -56,7 +61,7 @@ extension GesSwiftModelEmitter {
         for projection in store.projections {
             let field = GesSchemaPlanner.camel(projection.name) + "Index"
             code.line("var \(field): [\(handleType)] = []")
-            code.open("for handle in try store.index(\(set).schema(\(GesSchemaPlanner.literal(projection.lookup, swift: true)))) {")
+            code.open("for handle in try store.index(\(store.open ? "(schemas ?? \(set))" : set).schema(\(GesSchemaPlanner.literal(projection.lookup, swift: true)))) {")
             code.line("guard let typed = \(handleType)(matching: handle) else { throw GesApiError.invalidArgument(\"The handle \\(handle) is no @\(handle.name) handle.\") }")
             code.line("\(field).append(typed)")
             code.close()
@@ -103,14 +108,14 @@ extension GesSwiftModelEmitter {
             code.close()
         }
         code.blank()
-        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.label) }, files: true)
+        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.label) }, files: true, store.open)
         code.open("\(access)static func read(roots: [GesStoreRoot], files: some GesStoreFiles\(parameters)) throws -> \(name) {")
-        code.line("try \(name)(GesStore.read(try \(set).handleType(\(literal)), roots: roots, files: files\(passed)))")
+        code.line("try \(name)(GesStore.read(try \(type), roots: roots, files: files\(passed))\(used))")
         code.close()
         code.blank()
-        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.label) }, files: false)
+        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.label) }, files: false, store.open)
         code.open("\(access)static func read(roots: [GesStoreSourceRoot], source: some GesStoreSource\(parameters)) throws -> \(name) {")
-        code.line("try \(name)(GesStore.read(try \(set).handleType(\(literal)), roots: roots, source: source\(passed)))")
+        code.line("try \(name)(GesStore.read(try \(type), roots: roots, source: source\(passed))\(used))")
         code.close()
         code.blank()
         code.line("/// Creates the store from typed entries, as `GesStore(_:entries:)` does: each entry's handle and the stored value of its state,")
@@ -118,13 +123,30 @@ extension GesSwiftModelEmitter {
         code.line("/// ``text(format:)``: sorted by id, their handles without version or with the content hash of the state for a type that declares")
         code.line("/// one, and an origin without root, path or position.")
         code.line("///")
-        code.line("/// - Parameter entries: The entries in any order: each handle without projection, whose version is not kept, and its state.")
+        if store.open {
+            code.line("/// - Parameters:")
+            code.line("///   - entries: The entries in any order: each handle without projection, whose version is not kept, and its state.")
+            for line in schemasParameter { code.line(line) }
+        } else {
+            code.line("/// - Parameter entries: The entries in any order: each handle without projection, whose version is not kept, and its state.")
+        }
         code.line("/// - Throws: `GesApiError.invalidArgument` when a handle carries a projection, two handles have the same id, or a state does not")
-        code.line("///   fit the state schema; `GesSchemaError` when the embedded schema sources no longer parse.")
-        code.open("\(access)convenience init(entries: [(handle: \(handleType), state: \(state))]) throws {")
-        code.line("let type = try \(set).handleType(\(literal))")
-        code.line("try self.init(GesStore(type, entries: entries.map { (handle: $0.handle.toHandle(), state: $0.state.toStoredValue()) }))")
+        code.line(
+            store.open
+                ? "///   fit the state schema, or `schemas` declares the handle type differently than this file; `GesSchemaError` when the embedded schema sources no longer parse."
+                : "///   fit the state schema; `GesSchemaError` when the embedded schema sources no longer parse."
+        )
+        code.open("\(access)convenience init(entries: [(handle: \(handleType), state: \(state))]\(schemas)) throws {")
+        code.line("let type = try \(store.open ? "Self." : "")\(type)")
+        code.line("try self.init(GesStore(type, entries: entries.map { (handle: $0.handle.toHandle(), state: $0.state.toStoredValue()) })\(used))")
         code.close()
+        if store.open {
+            code.blank()
+            code.open("private static func __handleType(_ schemas: GesSchemaSet?) throws -> GesHandleType {")
+            code.line("let own = try \(declared)")
+            code.line("return try schemas.map { try \(given).handleType($0, \(literal), own) } ?? own")
+            code.close()
+        }
         code.blank()
         code.line("/// Prints the store as a store document of its type, as `GesStore.text(format:)` does: entries in key order, without fields")
         code.line("/// equal to their default or computed fields, which `read` reads back to the same entries. Stores of several types print as one")
@@ -194,7 +216,13 @@ extension GesSwiftModelEmitter {
         code.close()
     }
 
-    private static func storeReadDocumentation(_ code: inout Code, _ dependencies: [(name: String, label: String)], files: Bool) {
+    // The documentation of the parameter that takes another schema set than the embedded one.
+    private static let schemasParameter = [
+        "///   - schemas: The schema set to check against, such as one that `GesSchemaSet(extending:sources:)` builds to add fields; the schema",
+        "///     sources of this file when nil.",
+    ]
+
+    private static func storeReadDocumentation(_ code: inout Code, _ dependencies: [(name: String, label: String)], files: Bool, _ open: Bool) {
         code.line(files ? "/// Reads the store from named roots, whose files a source supplies." : "/// Reads the store from versioned sources: root handles and the paths of their root files, whose files a source answers.")
         code.line("///")
         code.line("/// - Parameters:")
@@ -204,11 +232,13 @@ extension GesSwiftModelEmitter {
             let label = dependency.label.filter { $0 != "`" }
             code.line("///   - \(label): The store of `@\(dependency.name)`, whose entries this store's entries may name or pin; none when nil.")
         }
+        if open { for line in schemasParameter { code.line(line) } }
         code.line("/// - Returns: The store.")
+        let differs = open ? " or `schemas` declares the handle type differently than this file" : ""
         code.line(
             files
-                ? "/// - Throws: `GesApiError.invalidArgument` when two roots share a name; `GesStoreError`"
-                : "/// - Throws: `GesApiError.invalidArgument` when a root handle carries a part or two roots have equal handles; `GesStoreError`"
+                ? "/// - Throws: `GesApiError.invalidArgument` when two roots share a name\(differs); `GesStoreError`"
+                : "/// - Throws: `GesApiError.invalidArgument` when a root handle carries a part\(open ? "," : " or") two roots have equal handles\(differs); `GesStoreError`"
         )
         if files {
             code.line("///   listing every error when the store has errors; `GesSchemaError` when the embedded schema sources no longer parse.")

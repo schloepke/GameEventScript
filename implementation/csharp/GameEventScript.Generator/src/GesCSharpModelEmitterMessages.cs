@@ -363,22 +363,26 @@ internal static partial class GesCSharpModelEmitter
             return $"{expression} is {{ }} {pattern}{at} ? {LazyEncode(value, owner, pattern + at, qualifier, support, pattern, lazy, layout, depth + 1, false)} : GesValue.GesNothing()";
         if (value.Kind == GesModelKind.List)
             return $"{support}.List({expression}, x{at} => {LazyEncode(value.Element!, owner, "x" + at, qualifier, support, pattern, lazy, layout, depth + 1)})";
-        return GesModelPlanner.ChecksLazy(layout.Type(value.Model.Schema)) ? $"LazyValue({expression})" : $"GesValue.GesRecord(new {value.Model.Schema}__Source({expression}))";
+        return layout.Type(value.Model.Schema) is var schema && (schema.Open || GesModelPlanner.ChecksLazy(schema)) ? $"LazyValue({expression})" : $"GesValue.GesRecord(new {value.Model.Schema}__Source({expression}))";
     }
 
     // The value that a record's ToGesValue gives: a lazy Record over a snapshot of the record, or, when a computed field gives
-    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold; also the eager
+    // Record with the added fields of an open schema, which the shape of a lazy Record does not have.
     private static void Lazy(GesSchemaPlanner.Code code, GesModelType type, string record, string source)
     {
         if (!GesModelPlanner.ChecksLazy(type))
         {
-            code.Line($"internal static GesValue LazyValue({record} record) => GesValue.GesRecord(new {source}(record));");
+            code.Line(type.Open
+                ? $"internal static GesValue LazyValue({record} record) => record.AddedFields.Length == 0 ? GesValue.GesRecord(new {source}(record)) : Value(record, false);"
+                : $"internal static GesValue LazyValue({record} record) => GesValue.GesRecord(new {source}(record));");
             code.Blank();
             return;
         }
 
         code.Line($"internal static GesValue LazyValue({record} record)");
         code.Open("{");
+        if (type.Open) code.Line("if (record.AddedFields.Length > 0) return Value(record, false);");
         code.Line($"var source = new {source}(record);");
         code.Line("return source.Complete ? GesValue.GesRecord(source) : Value(record, false);");
         code.Close();

@@ -1,0 +1,36 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in code of open schemas: components that other sources extend, held directly, in a List, in a
+// union, by a projection and by a message, beside a packed and a closed neighbour. openwire.gess makes wire roots of the plain
+// contract, whose records convert to the models, and opencontent.gess adds fields to it.
+schema :Heat as { limit: :Number integer between 0 and 100 }
+
+packed schema :Tint as {
+  red: :Number integer between 0 and 15
+  blue: :Number integer between 0 and 15
+}
+
+model(open) open schema :Components as {
+  heat: :Heat optional
+  slots: :Number integer between 0 and 8 default 2
+  tint: :Tint optional
+  room: :Number computed by 8 - slots
+}
+
+// An open schema without a field of its own.
+open schema :Extras as { }
+
+model(open) schema :Composition as {
+  name: :Text max 32
+  components: :Components
+  spares: :List(:Components) max 4
+  part: :Heat | :Components | :Nothing
+  extras: :Extras optional
+}
+handle @Composition of :Composition with id :Text max 64 versioned by hash(#ges)
+
+model(open) projection :CompositionView of :Composition as { name, components }
+
+message Equip(components: :Components, count: :Number integer between 0 and 9)
+message Clear()
+model(open) messages Orders as (Equip, Clear)

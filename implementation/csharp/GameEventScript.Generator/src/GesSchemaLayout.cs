@@ -385,6 +385,9 @@ internal sealed class GesLayoutType
     // A packed schema's word: its width of 8, 16, 32 or 64 bits and the bits its fields take; 0 for other types.
     internal int PackedWidth;
     internal int PackedBits;
+
+    // Whether `extend schema` blocks may add fields, which have no encoding, so an encoder refuses a value that holds one.
+    internal bool Open;
 }
 
 internal sealed class GesLayoutField
@@ -772,7 +775,8 @@ internal static class GesSchemaLayoutBuilder
             BindingHash = bound.BindingHash,
             MaxByteCount = bound.MaxByteCount,
             PackedWidth = schema.PackedWidth,
-            PackedBits = schema.PackedBits
+            PackedBits = schema.PackedBits,
+            Open = schema.IsOpen
         };
         foreach (var parameter in schema.Parameters) type.BindingHashDepends.Add(parameter.Name);
         var depends = new SortedSet<string>(GesText.ScalarComparer);

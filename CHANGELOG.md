@@ -81,7 +81,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `extend schema :Components with { repairKit: :RepairKit optional }` adds them, always `optional` (specs/Schemas.md#added-fields). Documents, scripts,
   transactions and stores use them like declared fields. No schema, handle or link hash changes, so a Program and a host load each other's
   types when only one of them knows the fields; `GesSchema.ExtensionHash` and `GesHandleType.ExtensionHash` tell the sets apart, `IsOpen` and `AddedBy` describe
-  them. A schema with added fields has no encoding (`schema.notEncodable`), and generated code follows the contract alone.
+  them. A schema with added fields has no encoding (`schema.notEncodable`), and a value of an open schema with a field it does not declare
+  is `wire.typeMismatch` instead of losing it. Generated C# and Swift models of an open schema keep such fields in `AddedFields` (Swift `addedFields`),
+  at any depth, and write them back (specs/Schemas.md#models-of-open-schemas). Where a model root or store reaches one, `FromDocument`,
+  `ToDocument`, the stores' `Read` and `Create` (Swift `init(document:schemas:)`, `document(format:schemas:)`, `read(...schemas:)` and
+  `init(entries:schemas:)`) take a schema set in place of the embedded sources, so a server reads content that extends its contract
+  and an editor writes such documents back. TypeScript models have no such member.
 - An extension namespace may be spelled like a selector word everywhere: `items[:count.words(text)]` and `[:zip.f(1)]` were
   `parse.syntax` in brackets.
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):
@@ -109,7 +114,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
-- `LoadStores` takes documents of up to 16,777,216 characters and 1,048,576 items in both runtimes instead of 1,048,576 and 65,536.
+
+- `:Box`, `:Poly` and `:Disc` values never change, so they compare by content: `=` of two equal ones is `true` in scripts and hosts,
+  where it was always `false` (specs/Semantics/Determinism.md#equality). They are free data as well: `GesDataMap`, `GesDataList` and `GesDataValue`
+  take them, and Swift's `Codable` restores them (specs/PublicApi.md#free-data).
+ `LoadStores` takes documents of up to 16,777,216 characters and 1,048,576 items in both runtimes instead of 1,048,576 and 65,536.
   The largest ones take gigabytes of memory, so an application that loads texts it did not write should set the host's
   `StoreDocumentLimits` to `GesDocumentLimits.Default`, the limits of all other documents, which stay as they are.
 - `ges document check`, `store export` and the `documents` and `export` steps of `build` read store files, the files they import and

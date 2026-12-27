@@ -471,7 +471,9 @@ public sealed class GesSchemaGenerateTests
         // Every model message and every set with parameters conforms under its declared name, whatever suffix its type takes; a
         // set without parameters does not.
         var fixtures = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration");
-        var inputs = Directory.GetFiles(fixtures, "*.gess").Select(path => new[] { path }).Concat(Directory.GetDirectories(fixtures).Select(folder => Directory.GetFiles(folder, "*.gess"))).ToList();
+        var inputs = Directory.GetFiles(fixtures, "*.gess")
+            // These two build on the schemas of open.gess.
+            .Select(path => Path.GetFileName(path) is "opencontent.gess" or "openwire.gess" ? new[] { Path.Combine(fixtures, "open.gess"), path } : [path]).Concat(Directory.GetDirectories(fixtures).Select(folder => Directory.GetFiles(folder, "*.gess"))).ToList();
         var csharp = new System.Text.RegularExpressions.Regex("The model of the message (set )?<c>(\\w+)</c>: (its parameters)?(?:(?!sealed class)[\\s\\S])*sealed class \\w+ : ([^\\n]*)\\n(?:(?!\\n    }\\n)[\\s\\S])*");
         var swift = new System.Text.RegularExpressions.Regex("The model of the message (set )?`(\\w+)`: (its parameters)?[^\\n]*\\n(?:[^\\n]*\\n)??public struct \\w+: ([^\\n]*) \\{\\n(?:(?!\\n}\\n)[\\s\\S])*");
         var named = 0;
@@ -767,24 +769,31 @@ public sealed class GesSchemaGenerateTests
         StringAssert.Contains(documents[^1].Text, "\"values\": true");
     }
 
-    // Generated code follows the contract alone: `open` and the fields of `extend schema` blocks leave it as it is. Wire code for a
-    // root that reaches such fields has nothing to write them with and is refused, as binding the root is.
+    // Generated code follows the contract alone: the fields of `extend schema` blocks give no member, though the sources a C# or Swift
+    // model embeds hold the blocks, and `open` changes neither TypeScript models nor wire code. Wire code for a root that reaches
+    // added fields has nothing to write them with and is refused, as binding the root is.
     [TestMethod]
     public void AddedFieldsStayOutOfGeneratedCode()
     {
         const string contract = "schema :Heat as { limit: :Number integer between 0 and 100 }\nschema :Unit as { name: :Text max 16, heat: :Heat }\nschema :Trip as { unit: @Unit }\nhandle @Unit of :Unit with id :Text max 16\n";
         const string added = "schema :Kit as { charges: :Number }\nextend schema :Heat with { kit: :Kit optional }\n";
         var plain = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", contract));
+        var open = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", "open " + contract));
         var extended = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", "open " + contract), new GesSchemaSource("kit.gess", added));
         foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
         {
-            Assert.AreEqual(GesSchemaGenerator.GenerateModels(plain, ["Unit"], new() { Language = language }), GesSchemaGenerator.GenerateModels(extended, ["Unit"], new() { Language = language }));
+            var model = GesSchemaGenerator.GenerateModels(open, ["Unit"], new() { Language = language });
+            Assert.AreEqual(model, GesSchemaGenerator.GenerateModels(extended, ["Unit"], new() { Language = language }));
+            Assert.AreEqual(language == GesSchemaLanguage.TypeScript, model == GesSchemaGenerator.GenerateModels(plain, ["Unit"], new() { Language = language }));
             Assert.AreEqual(GesSchemaGenerator.Generate(plain, ["Trip"], new(), new() { Language = language }), GesSchemaGenerator.Generate(extended, ["Trip"], new(), new() { Language = language }));
             var refused = Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaGenerator.Generate(extended, ["Unit"], new(), new() { Language = language }));
             Assert.AreEqual("kit.gess(2,1) schema.notEncodable", $"{refused.SourceName}({refused.Line},{refused.Column}) {refused.Code}");
         }
 
-        Assert.AreEqual(GesSchemaGenerator.ModelLayout(plain, ["Unit"]), GesSchemaGenerator.ModelLayout(extended, ["Unit"]));
+        Assert.AreEqual(GesSchemaGenerator.ModelLayout(open, ["Unit"]), GesSchemaGenerator.ModelLayout(extended, ["Unit"]));
+        Assert.AreNotEqual(GesSchemaGenerator.ModelLayout(plain, ["Unit"]), GesSchemaGenerator.ModelLayout(open, ["Unit"]));
+        // The wire layout marks the open schema, so that an encoder over it refuses a field without an encoding.
+        Assert.AreEqual(1, GesSchemaGenerator.Layout(open, ["Unit"], new()).Split("\"open\": true").Length - 1);
         Assert.AreEqual(GesSchemaGenerator.Layout(plain, ["Trip"], new()), GesSchemaGenerator.Layout(extended, ["Trip"], new()));
         Assert.AreEqual("schema.notEncodable", Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaGenerator.Layout(extended, ["Unit"], new())).Code);
     }

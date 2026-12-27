@@ -84,6 +84,9 @@ internal sealed class GesModelType
     internal List<GesModelField> Fields = [];
     internal List<GesLayoutConstant> Constants = [];
 
+    // Whether the schema is `open`, so that its model keeps the fields that other sources add (specs/Schemas.md#added-fields).
+    internal bool Open;
+
     // The schemas it takes unchanged with `with`, whose protocols or interfaces it adopts, in declared order.
     internal List<string> Takes = [];
 
@@ -316,6 +319,9 @@ internal sealed class GesModelValue
     internal List<string> Tags = [];
     internal string TagSet = "";
 
+    // Whether a schema value's schema is `open`.
+    internal bool Open;
+
     // The named union a union is, written by name; empty for one written in place.
     internal string Union = "";
 
@@ -389,6 +395,7 @@ internal static class GesModelLayoutBuilder
                 Hash = schema.Hash,
                 Kind = schema.Kind,
                 Lookup = set.RootName(schema),
+                Open = schema.IsOpen,
                 Constants = GesLayoutConstant.Of(schema),
                 Computed = schema.Declaration.Computed,
                 Matches = Matches(set, schema.Declaration),
@@ -1003,6 +1010,7 @@ internal static class GesModelLayoutBuilder
                 value.Kind = GesModelKind.Schema;
                 value.Schema = type.Schema!.Name;
                 value.Packed = type.Schema.PackedWidth > 0;
+                value.Open = type.Schema.IsOpen;
                 break;
             case GesSchemaTypeKind.Nothing:
                 value.Kind = GesModelKind.Nothing;
@@ -1103,6 +1111,8 @@ internal static class GesModelLayoutJson
             json.Number("packedBits", packed.PackedBits);
         }
 
+        // Only an open schema says so, so that other layouts stay unchanged.
+        if (type.Open) json.Boolean("open", true);
         if (type.Kind != GesSchemaKind.Messages || type.Fields.Count > 0)
         {
             json.BeginArray("fields");

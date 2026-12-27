@@ -1,0 +1,5 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Wire roots over open.gess: a set with a wire root that reaches an open schema takes no added fields, so they stand apart.
+wire(open) model(openwire) schema :Snapshot as { composition: :Composition }
+wire(open) model(openwire) messages Commands as (Equip, Clear)

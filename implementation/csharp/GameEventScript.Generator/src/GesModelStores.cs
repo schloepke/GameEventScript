@@ -20,6 +20,9 @@ internal sealed class GesModelStore
     // Whether the state is a packed model, a value type that is never null.
     internal bool Packed;
 
+    // Whether the state is or holds an open schema, so that reading and creating take another schema set.
+    internal bool Open;
+
     // The projections of the state that the generation declares, by name, each with the name its schema set looks it up by.
     internal List<(string Name, string Lookup)> Projections = [];
 }
@@ -48,10 +51,11 @@ internal static partial class GesModelPlanner
             Reach(layout, layout.Type(handle.State), new HashSet<string>(StringComparer.Ordinal), reached);
             reached.Remove(handle.Name);
             reached.IntersectWith(typed);
+            var open = ReachesOpen(layout, handle.State);
             foreach (var dependency in reached)
-                if (GesSchemaPlanner.Camel(dependency) is "roots" or "files" or "source" or "resolver" or "dependencies")
+                if (GesSchemaPlanner.Camel(dependency) is "roots" or "files" or "source" or "resolver" or "dependencies" || (open && GesSchemaPlanner.Camel(dependency) == "schemas"))
                     throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The store type '{name}' takes the store of @{dependency} as the parameter '{GesSchemaPlanner.Camel(dependency)}', which its reading already names.");
-            stores.Add(new GesModelStore { Name = name, Handle = handle, Dependencies = [.. reached], Projections = handle.Projections.ConvertAll(projection => (projection, layout.Type(projection).Lookup)), Packed = layout.Type(handle.State).Packed is not null });
+            stores.Add(new GesModelStore { Name = name, Handle = handle, Dependencies = [.. reached], Projections = handle.Projections.ConvertAll(projection => (projection, layout.Type(projection).Lookup)), Packed = layout.Type(handle.State).Packed is not null, Open = open });
         }
 
         return stores;

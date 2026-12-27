@@ -7,7 +7,7 @@ namespace GameEventScript.Runtime.Values;
 
 /// <summary>
 /// An immutable value of any kind that holds only data: no external value anywhere inside, whose fields could change
-/// between handlers. Generated models hold the values whose type another field decides in it. Equality, hashing and text
+/// between handlers, apart from <c>:Box</c>, <c>:Poly</c> and <c>:Disc</c>, which never change. Generated models hold the values whose type another field decides in it. Equality, hashing and text
 /// follow the value. The default value is <c>nothing</c>.
 /// </summary>
 public readonly struct GesDataValue : IEquatable<GesDataValue>
@@ -18,7 +18,7 @@ public readonly struct GesDataValue : IEquatable<GesDataValue>
     /// Creates a data value.
     /// </summary>
     /// <param name="value">The value.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="value"/> holds an external value anywhere inside.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="value"/> holds another external value anywhere inside.</exception>
     public GesDataValue(in GesValue value)
     {
         if (!GesDataMap.IsData(value)) throw new ArgumentException("A data value holds no external value.", nameof(value));

@@ -386,19 +386,26 @@ extension GesCSharpModelEmitter {
         if value.kind == .list {
             return "\(support).List(\(expression), x\(depth) => \(lazyEncode(value.element!, owner, "x\(depth)", qualifier, support, pattern, lazy, layout, depth + 1)))"
         }
-        return GesModelPlanner.checksLazy(layout.type(value.model.schema)) ? "LazyValue(\(expression))" : "GesValue.GesRecord(new \(value.model.schema)__Source(\(expression)))"
+        let schema = layout.type(value.model.schema)
+        return schema.open || GesModelPlanner.checksLazy(schema) ? "LazyValue(\(expression))" : "GesValue.GesRecord(new \(value.model.schema)__Source(\(expression)))"
     }
 
     // The value that a record's ToGesValue gives: a lazy Record over a snapshot of the record, or, when a computed field gives
-    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold; also the eager
+    // Record with the added fields of an open schema, which the shape of a lazy Record does not have.
     static func lazyValue(_ code: inout Code, _ type: GesModelType, _ record: String, _ source: String) {
         guard GesModelPlanner.checksLazy(type) else {
-            code.line("internal static GesValue LazyValue(\(record) record) => GesValue.GesRecord(new \(source)(record));")
+            code.line(
+                type.open
+                    ? "internal static GesValue LazyValue(\(record) record) => record.AddedFields.Length == 0 ? GesValue.GesRecord(new \(source)(record)) : Value(record, false);"
+                    : "internal static GesValue LazyValue(\(record) record) => GesValue.GesRecord(new \(source)(record));"
+            )
             code.blank()
             return
         }
         code.line("internal static GesValue LazyValue(\(record) record)")
         code.open("{")
+        if type.open { code.line("if (record.AddedFields.Length > 0) return Value(record, false);") }
         code.line("var source = new \(source)(record);")
         code.line("return source.Complete ? GesValue.GesRecord(source) : Value(record, false);")
         code.close()

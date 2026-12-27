@@ -104,6 +104,7 @@ public static class GesSchemaValues
         {
             if (value.CustomTypeName is { } name && name != schema.Name) throw new GesWireException(GesWireException.TypeMismatch, "");
             var fields = value.MaterializedMap() ?? throw new GesWireException(GesWireException.TypeMismatch, "");
+            RefuseAdded(schema, schema.Name, "", fields);
             EncodeFields(ref writer, schema, 0, schema.Nodes.Length, fields, false);
         }
 
@@ -699,8 +700,79 @@ public static class GesSchemaValues
         if (value.CustomTypeName is { } name2 && name2 != node.SchemaName) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         var fields = value.MaterializedMap() ?? throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         if (strict && value.CustomTypeName is null && !HasEveryKey(schema, index, fields)) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
+        if (node.ValueKind == GesSchemaTypeKind.Reference) RefuseAdded(schema, node.SchemaName, node.Path, fields);
         writer.BeginNested(field);
         EncodeFields(ref writer, schema, index + 1, node.Next, fields, strict);
+    }
+
+    // A value of an open schema with a field it does not declare has no encoding, so that no added field is lost without notice
+    // (specs/Schemas.md#added-fields).
+    private static void RefuseAdded(GesBoundSchema schema, string name, string path, GesValueMap fields)
+    {
+        if (schema.Open is null || !schema.Open.TryGetValue(name, out var names)) return;
+        for (var index = 0; index < fields.Length; index++)
+        {
+            var key = fields.KeyAt(index);
+            if (!names.Contains(key) && !fields.ValueAt(index).IsNothing)
+                throw new GesWireException(GesWireException.TypeMismatch, path.Length == 0 ? key : path + "." + key, "an added field has no encoding");
+        }
+    }
+
+    // Whether a Record of the schema, as a model gives it, holds a field that its open schemas do not declare; with `unknown`, only one
+    // that no block of the set adds either. Only the fields that lead to an open schema are read, so a lazy Record stays as it is.
+    internal static bool HoldsAdded(GesResolvedDeclaration schema, in GesValue value, bool unknown = false)
+    {
+        if (!schema.ReachesOpen || value.ObjectValue is not GesCustomObject custom) return false;
+        var lazy = custom.Lazy;
+        if (lazy is null && schema.OpenNames is { } names)
+        {
+            var map = custom.Map;
+            for (var index = 0; index < map.Length; index++)
+            {
+                var key = map.KeyAt(index);
+                if (!names.Contains(key) && !(unknown && Array.Exists(schema.Fields, field => field.Name == key))) return true;
+            }
+        }
+
+        foreach (var field in unknown ? schema.Fields : schema.Declared)
+        {
+            if (!Array.Exists(field.Alternatives, type => type.ReachesOpen)) continue;
+            if (lazy is null)
+            {
+                if (custom.Map.Get(field.Name) is { } held && HoldsAdded(field.Alternatives, held, unknown)) return true;
+            }
+            else if (lazy.Shape.IndexOf(field.Name) is var index and >= 0 && HoldsAdded(field.Alternatives, lazy.ReadField(index), unknown)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool HoldsAdded(GesResolvedType[] alternatives, in GesValue value, bool unknown)
+    {
+        foreach (var type in alternatives)
+        {
+            if (!type.ReachesOpen) continue;
+            if (type.Reference is { } reference)
+            {
+                if (value.CustomTypeName == reference.Name && HoldsAdded(reference, in value, unknown)) return true;
+            }
+            else if (type.Element is { } element)
+            {
+                if (value.ValueKind == GesBytecodeTypeKind.List)
+                {
+                    var items = value.AsList();
+                    for (var index = 0; index < items.Length; index++)
+                        if (HoldsAdded(element, items[index], unknown)) return true;
+                }
+                else if (value.CustomTypeName is null && value.AsMap() is { } entries)
+                {
+                    for (var index = 0; index < entries.Length; index++)
+                        if (HoldsAdded(element, entries.ValueAt(index), unknown)) return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // A Duration sends the parts its form holds; a part it does not hold is zero, and an exact Duration's milliseconds lie in

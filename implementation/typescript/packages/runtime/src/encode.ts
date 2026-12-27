@@ -39,7 +39,8 @@ const whiteSpace = /[\t-\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u
  * parameters and the carried Message as the argument `message`.
  *
  * Record and Map fields are matched by name; a field the value leaves out takes its default, and keys without a field,
- * such as computed fields, are not transmitted. A Message gives every argument in signature order under its label and
+ * such as computed fields, are not transmitted, except that a field an open schema does not declare is refused with
+ * `wire.typeMismatch`, since added fields have no encoding. A Message gives every argument in signature order under its label and
  * may carry only the message's declared tags. Units do not convert, and a value selects a union alternative by its kind
  * with unit, or a Record by its type name. Box, Disc and Poly fields have no value in the TypeScript client and reject
  * every value with `wire.typeMismatch`.
@@ -102,7 +103,9 @@ const GesSchemaEncoder = {
         } else if (schema.kind === "message") encodeMessage(writer, schema, value);
         else {
             if (value.customTypeName !== undefined && value.customTypeName !== schema.name) mismatch("");
-            encodeFields(writer, nodes, 0, nodes.length, value.asMap ?? mismatch(""), false);
+            const fields = value.asMap ?? mismatch("");
+            refuseAdded(schema.open, "", fields);
+            encodeFields(writer, nodes, 0, nodes.length, fields, false);
         }
         return writer.finish();
     },
@@ -462,7 +465,14 @@ function encodeGroup(writer: GesBitWriter, nodes: readonly SchemaNode[], index: 
             if (child >= node.next) mismatch(path);
         }
     }
+    refuseAdded(node.open, path, fields);
     encodeFields(writer, nodes, index + 1, node.next, fields, strict);
+}
+
+// An added field of an open schema has no encoding, so it is refused rather than lost (specs/Schemas.md#added-fields).
+function refuseAdded(names: ReadonlySet<string> | undefined, path: string, fields: GesValueMap): void {
+    if (names === undefined) return;
+    for (const [key, value] of fields) if (!names.has(key) && !value.isNothing) mismatch(path.length === 0 ? key : path + "." + key);
 }
 
 function writeInteger(writer: GesBitWriter, node: SchemaNode, value: bigint): void {

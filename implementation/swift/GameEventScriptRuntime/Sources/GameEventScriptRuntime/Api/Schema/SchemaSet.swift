@@ -181,6 +181,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         self.handleTypes = handleTypes
         // Only now, so that neither `with`, a projection nor an id takes an added field.
         for addition in additions { try addition.scope.addFields(addition) }
+        if ordered.contains(where: \.syntax.isOpen) { Self.markOpen(ordered) }
         for declaration in ordered {
             for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
         }
@@ -804,6 +805,9 @@ final class GesResolvedType {
 
     // Whether a Text was written `untrimmed` (specs/Schemas.md#untrimmed-text).
     var untrimmed = false
+
+    // Whether a value of the type can hold a Record of an open schema.
+    var reachesOpen: Bool { reference?.reachesOpen == true || element?.contains(where: \.reachesOpen) == true }
     // The kind of type a `:Type` holds, and the handle type, schema or named type of `:Type of @Name` or `:Type of :Name`.
     var bound = GesSchemaTypeBound.any
     unowned var boundHandle: GesResolvedHandle?
@@ -937,6 +941,10 @@ final class GesResolvedDeclaration {
     var declared: [GesResolvedField] { ownFields ?? fields }
     /// The added fields, in source order.
     var added: ArraySlice<GesResolvedField> { fields[(ownFields?.count ?? fields.count)...] }
+    /// The names an open schema declares, its computed fields included; nil for any other. Every other field of its values is an added one.
+    var openNames: Set<String>?
+    /// Whether the schema is open or holds an open one at any depth.
+    var reachesOpen = false
     // The declared fields once a block added others; nil while there are none.
     private var ownFields: [GesResolvedField]?
     /// The names of the declared fields in canonical order, whose positions the field operands of transaction verbs are.
@@ -3010,12 +3018,29 @@ enum GesSchemaCanonical {
 }
 
 extension GesSchemaSet {
+    // Marks which schemas are open or hold an open one at any depth, so that only values of these can hold a field their schema
+    // does not declare (specs/Schemas.md#added-fields).
+    static func markOpen(_ ordered: [GesResolvedDeclaration]) {
+        for declaration in ordered where declaration.syntax.isOpen {
+            declaration.reachesOpen = true
+            declaration.openNames = Set(declaration.declared.map(\.name) + declaration.computed.map(\.name))
+        }
+        var changed = true
+        while changed {
+            changed = false
+            for declaration in ordered where !declaration.reachesOpen && declaration.fields.contains(where: { $0.alternatives.contains(where: \.reachesOpen) }) {
+                declaration.reachesOpen = true
+                changed = true
+            }
+        }
+    }
+
     /// The names a schema set declares, which document checking looks up: schemas and projections, messages and message sets,
     /// and handle types. It also owns every declaration and handle of the set, which types name unowned (`GesResolvedType`): the
     /// set, its public schemas, handle types and networks, computed field descriptions and state plans hold it, so each of them
     /// works after the set is gone, on any thread. No declaration, handle or type holds it, so it is in no circle.
     final class Names: @unchecked Sendable {
-        private let schemas: [String: GesResolvedDeclaration]
+        let schemas: [String: GesResolvedDeclaration]
         private let messages: [String: GesResolvedDeclaration]
         private let handles: [String: GesResolvedHandle]
         private let unionNames: Set<String>

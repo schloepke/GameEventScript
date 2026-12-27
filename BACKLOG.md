@@ -101,6 +101,9 @@ here.
   - benchmarks with 64 subscribers, a World of about 33 KB and deltas of about 100 bytes.
   - models for network routes whose root is a message or message set: `--models` generates typed ends over wire
     types only; a model end would convert each event's wire value into the model.
+  - send [added fields](specs/Schemas.md#added-fields) of open schemas: the schema hash leaves them out, so the handshake
+    would compare the `ExtensionHash` of both sets, and records, deltas, change bases and store entries would carry the fields after the
+    declared ones. Today a schema with them is `schema.notEncodable` and a value or model with one `wire.typeMismatch`;
   - trusted proxies beyond `X-Forwarded-For` (specs/Network.md#trusted-proxies): the WebSocket listener reads only
     that header; the `Forwarded` header and the PROXY protocol for TCP listeners are deferred until a deployment needs
     them.

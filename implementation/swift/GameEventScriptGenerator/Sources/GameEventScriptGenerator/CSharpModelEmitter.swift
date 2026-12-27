@@ -37,7 +37,7 @@ enum GesCSharpModelEmitter {
         let messages = layout.types.contains { $0.kind != .schema }
         // Projections convert from their sources through it too.
         let valued = options.values || messages || layout.types.contains { !$0.conversions.isEmpty }
-        if options.bindings || valued { prologue.line("using GameEventScript.Runtime.Values;") }
+        if options.bindings || valued || layout.types.contains(where: \.open) { prologue.line("using GameEventScript.Runtime.Values;") }
         prologue.blank()
         let header = GesModelPlanner.header(layout)
         let suffix = GesSchemaPlanner.suffix(header, options)
@@ -51,13 +51,15 @@ enum GesCSharpModelEmitter {
         // The callee that reads a document and the schema set that prints one: the schema set's, or those of the helper holding
         // the sources of this file.
         let holder = "__GesModelDocuments" + suffix
-        let documents: (read: String, set: String)?
+        // The helper that checks a schema set given to the readers of models that reach an open schema.
+        let given = "__GesModelSets" + suffix
+        let documents: GesModelPlanner.Documents?
         if !options.documents {
             documents = nil
         } else if let schemaSet {
-            documents = (schemaSet.qualified + ".ReadDocument", schemaSet.qualified + ".Set")
+            documents = (schemaSet.qualified + ".ReadDocument", schemaSet.qualified + ".Set", given)
         } else {
-            documents = (holder + ".Read", holder + ".Set")
+            documents = (holder + ".Read", holder + ".Set", given)
         }
         let documentType = options.documents ? try GesModelPlanner.documentType(layout, space) : ""
         // The document type holds a class per root with a property Value beside its static FromDocument, which a C# class of
@@ -134,13 +136,17 @@ enum GesCSharpModelEmitter {
         }
         let stores = options.stores ? try GesModelPlanner.stores(layout, topLevel) : []
         let storeSet = schemaSet.map { $0.qualified + ".Set" } ?? "__GesModelDocuments" + suffix + ".Set"
-        for store in stores { document.units.append(GesCodeUnit(owner: store.name, write: { code in self.store(&code, store, access, qualifier, storeSet) }, handle: store.handle.name)) }
+        for store in stores { document.units.append(GesCodeUnit(owner: store.name, write: { code in self.store(&code, store, access, qualifier, storeSet, given) }, handle: store.handle.name)) }
         if options.bindings { document.units.append(GesCodeUnit(owner: "") { code in bindings(&code, plain, access, qualifier, support, computed) }) }
         if valued { document.units.append(GesCodeUnit(owner: "") { code in valueConversions(&code, layout, values, qualifier, support, computed) }) }
         if messages { document.units.append(GesCodeUnit(owner: "") { code in schemasHolder(&code, layout, schemas, schemaSet) }) }
         if let documents, !plain.roots.isEmpty {
-            document.units.append(GesCodeUnit(owner: "") { code in documentTypeDeclaration(&code, plain, documentType, documents.read, access, qualifier) })
+            document.units.append(GesCodeUnit(owner: "") { code in documentTypeDeclaration(&code, plain, documentType, documents, access, qualifier) })
             if schemaSet == nil { document.units.append(GesCodeUnit(owner: "") { code in documentsHolder(&code, layout, "__GesModelDocuments" + suffix) }) }
+        }
+        // A store's state is a model root, so the stores add no reason of their own.
+        if documents != nil && plain.roots.contains(where: { GesModelPlanner.reachesOpen(layout, $0) }) {
+            document.units.append(GesCodeUnit(owner: "") { code in givenSets(&code, given, stores: stores.contains(where: \.open)) })
         }
         if let setName = schemaSet?.declared {
             document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, builtin: layout.isBuiltin, [], networks: false) })
@@ -152,7 +158,9 @@ enum GesCSharpModelEmitter {
         let typeValues = GesModelPlanner.usesTypeValues(layout)
         document.units.append(
             GesCodeUnit(owner: "") { code in
-                supportType(&code, support, conversions: conversions, geometry: geometry, data: data, handleMaps: handleMaps, typeValues: typeValues, closedTags: GesModelPlanner.closedTags(layout), qualifier: qualifier)
+                let open = layout.types.contains(where: \.open)
+                let closedTags = GesModelPlanner.closedTags(layout)
+                supportType(&code, support, conversions: conversions, geometry: geometry, data: data, open: open, handleMaps: handleMaps, typeValues: typeValues, closedTags: closedTags, qualifier: qualifier)
             }
         )
         if layout.types.contains(where: { !$0.derived.isEmpty }) {
@@ -167,7 +175,8 @@ enum GesCSharpModelEmitter {
     }
 
     // Reads a document of any root by its header, so that a host reading files of several kinds needs no switch on names.
-    private static func documentTypeDeclaration(_ code: inout Code, _ layout: GesModelLayout, _ name: String, _ documents: String, _ access: String, _ qualifier: String) {
+    private static func documentTypeDeclaration(_ code: inout Code, _ layout: GesModelLayout, _ name: String, _ documents: GesModelPlanner.Documents, _ access: String, _ qualifier: String) {
+        let open = layout.roots.contains { GesModelPlanner.reachesOpen(layout, $0) }
         code.line("/// <summary>A GES document of one of the model roots of this file, chosen by its header <c>:Schema(:Name)</c>.</summary>")
         code.line("\(access) abstract class \(name)")
         code.open("{")
@@ -193,12 +202,24 @@ enum GesCSharpModelEmitter {
         code.blank()
         code.line("/// <summary>Reads GES document text whose header names a model root of this file, as that root's <c>FromDocument</c> does.</summary>")
         code.line("/// <param name=\"text\">The document text.</param>")
+        if open { code.line(schemasParameter) }
         code.line("/// <returns>The document of the root its header names.</returns>")
         code.line("/// <exception cref=\"GesDocumentException\">The text is no document, names no root of this file (<c>document.schemaMismatch</c>), or")
         code.line("/// breaks its schema, with the <c>document.*</c> or <c>wire.*</c> code, the line, the column and the field path.</exception>")
-        code.line("public static \(name) FromDocument(string text)")
+        if open { code.line("/// <exception cref=\"ArgumentException\"><paramref name=\"schemas\"/> declares a root of this file differently than this file.</exception>") }
+        code.line("public static \(name) FromDocument(string text\(open ? ", GesSchemaSet? schemas = null" : ""))")
         code.open("{")
-        code.line("var document = \(documents)(text\(layout.roots.map { ", " + GesSchemaPlanner.literal($0, swift: false) }.joined()));")
+        let expected = layout.roots.map { ", " + GesSchemaPlanner.literal($0, swift: false) }.joined()
+        if open {
+            code.line("if (schemas is not null)")
+            code.open("{")
+            for root in layout.roots { code.line("\(documents.given).Check(schemas, \(GesSchemaPlanner.literal(layout.type(root).lookup, swift: false)), \(qualifier)\(root).SchemaHash);") }
+            code.close()
+            code.blank()
+            code.line("var document = schemas is null ? \(documents.read)(text\(expected)) : GesSchemaDocument.Read(schemas, text\(expected));")
+        } else {
+            code.line("var document = \(documents.read)(text\(expected));")
+        }
         code.line("try")
         code.open("{")
         code.line("switch (document.Schema)")
@@ -214,6 +235,49 @@ enum GesCSharpModelEmitter {
         code.line("throw document.Locate(error);")
         code.close()
         code.close()
+        code.close()
+    }
+
+    // The documentation of the parameter that takes another schema set than the embedded one.
+    static let schemasParameter =
+        "/// <param name=\"schemas\">The schema set to check against, such as one that <see cref=\"GesSchemaSet.Extend\"/> builds to add fields; the schema sources of this file when null.</param>"
+
+    // The checks of a schema set that a caller gives to a reader or writer: it must declare the model's schema, or the store's
+    // handle type, as this file does, apart from the fields it adds, which no hash holds.
+    private static func givenSets(_ code: inout Code, _ name: String, stores: Bool) {
+        code.line("/// <summary>Checks a schema set given in place of the schema sources of this file: only the fields it adds to open schemas may differ.</summary>")
+        code.line("internal static class \(name)")
+        code.open("{")
+        code.line("internal static GesSchemaSet Check(GesSchemaSet schemas, string name, ulong hash)")
+        code.open("{")
+        code.line("try")
+        code.open("{")
+        code.line("if (schemas.Schema(name).Hash == hash) return schemas;")
+        code.close()
+        code.line("catch (GesSchemaException)")
+        code.open("{")
+        code.line("// The set declares no schema of that name.")
+        code.close()
+        code.blank()
+        code.line("throw new global::System.ArgumentException(\"The schema set does not declare :\" + name + \" as this generated code does; build it on the set of the generated code.\", nameof(schemas));")
+        code.close()
+        if stores {
+            code.blank()
+            code.line("internal static GesHandleType HandleType(GesSchemaSet schemas, string name, GesHandleType own)")
+            code.open("{")
+            code.line("try")
+            code.open("{")
+            code.line("var type = schemas.HandleType(name);")
+            code.line("if (type.LinkHash == own.LinkHash) return type;")
+            code.close()
+            code.line("catch (GesSchemaException)")
+            code.open("{")
+            code.line("// The set declares no handle type of that name.")
+            code.close()
+            code.blank()
+            code.line("throw new global::System.ArgumentException(\"The schema set does not declare @\" + name + \" as this generated code does; build it on the set of the generated code.\", nameof(schemas));")
+            code.close()
+        }
         code.close()
     }
 
@@ -268,7 +332,7 @@ enum GesCSharpModelEmitter {
         bindings: Bool,
         values: String?,
         computed: GesComputedEmitter,
-        documents: (read: String, set: String)?,
+        documents: GesModelPlanner.Documents?,
         messageValues: String? = nil,
         schemas: String? = nil
     ) throws(GesGeneratorError) {
@@ -296,6 +360,7 @@ enum GesCSharpModelEmitter {
             names.append((field.base, "the field " + field.field.name))
             nested(field.value, &names, field.field.name)
         }
+        if type.open { names.append(("AddedFields", "the generated member AddedFields")) }
         for constant in type.constants { names.append((GesSchemaPlanner.pascal(constant.name), "the let " + constant.name)) }
         GesComputedEmitter.names(type.derived, type.name, swift: false, &names)
         try GesSchemaPlanner.unique(type.name, names, GesModelPlanner.topLevel(layout, swift: false))
@@ -316,22 +381,25 @@ enum GesCSharpModelEmitter {
         if type.kind == .message { messageIdentity(&code, type) } else if values != nil { modelIdentity(&code, type.name) }
         GesCSharpEmitter.lets(&code, type.constants)
         code.blank()
-        let order = GesModelPlanner.readOrder(fields)
+        // An open schema's added fields are one more member, a free Map after the declared fields.
+        let members = GesModelPlanner.members(type, fields)
+        let order = GesModelPlanner.readOrder(members)
         code.line("/// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>")
         code.line("public \(type.name)()")
         code.open("{")
         for index in order {
-            if let named = GesModelPlanner.sibling(fields, fields[index]) {
-                code.line("\(fields[index].base) = \(fields[named].base);")
-            } else if let created = allocating(layout, fields[index]) {
-                code.line("\(fields[index].base) = \(created);")
+            if let named = GesModelPlanner.sibling(members, members[index]) {
+                code.line("\(members[index].base) = \(members[named].base);")
+            } else if let created = allocating(layout, members[index]) {
+                code.line("\(members[index].base) = \(created);")
             }
         }
         code.close()
-        if !fields.isEmpty {
+        if !members.isEmpty {
             code.blank()
             code.line("/// <summary>Creates a record from its fields.</summary>")
-            let (documentation, parameters, assignments) = constructor(layout, fields, order, absent: type.kind != .schema)
+            var (documentation, parameters, assignments) = constructor(layout, members, order, absent: type.kind != .schema)
+            if type.open { documentation[documentation.count - 1] = "/// <param name=\"addedFields\">The fields that the schema of this file does not declare; none by default.</param>" }
             for line in documentation { code.line(line) }
             code.line("public \(type.name)(\(parameters.joined(separator: ", ")))")
             code.open("{")
@@ -353,6 +421,12 @@ enum GesCSharpModelEmitter {
             }
             code.line("public \(self.type(field.value)) \(field.base) { get; set; }\(initial.isEmpty ? "" : " = " + initial + ";")")
         }
+        if type.open {
+            code.blank()
+            code.line("/// <summary>Gets or sets the fields that the schema of this file does not declare, by name: those that <c>extend schema</c> adds in the schema set a")
+            code.line("/// value was read with. A record is a normalized Record of its schema. Writing puts them back; the name of a declared field throws there.</summary>")
+            code.line("public GesDataMap AddedFields { get; set; }")
+        }
         computed.members(&code, type.name, type.derived, "public")
         code.blank()
         code.line("/// <summary>Compares every field by value.</summary>")
@@ -362,10 +436,10 @@ enum GesCSharpModelEmitter {
         code.open("{")
         code.line("if (other is null) return false;")
         code.line("if (ReferenceEquals(this, other)) return true;")
-        if fields.isEmpty { code.line("return true;") }
-        for (index, field) in fields.enumerated() {
+        if members.isEmpty { code.line("return true;") }
+        for (index, field) in members.enumerated() {
             let test = equal(field.value, field.base, "other." + field.base, support)
-            let end = index == fields.count - 1 ? ";" : ""
+            let end = index == members.count - 1 ? ";" : ""
             code.line(index == 0 ? "return " + test + end : "    && " + test + end)
         }
         code.close()
@@ -379,7 +453,7 @@ enum GesCSharpModelEmitter {
         code.line("unchecked")
         code.open("{")
         code.line("var hash = 17;")
-        for field in fields { code.line("hash = (hash * 31) + \(hash(field.value, field.base, support));") }
+        for field in members { code.line("hash = (hash * 31) + \(hash(field.value, field.base, support));") }
         code.line("return hash;")
         code.close()
         code.close()
@@ -427,12 +501,20 @@ enum GesCSharpModelEmitter {
             code.line("/// <summary>Reads a record from GES document text with the header <c>:Schema(:\(type.name))</c>: the document is checked against")
             code.line("/// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>")
             code.line("/// <param name=\"text\">The document text.</param>")
+            let open = GesModelPlanner.reachesOpen(layout, type.name)
+            let root = GesSchemaPlanner.literal(type.declared, swift: false)
+            if open { code.line(schemasParameter) }
             code.line("/// <returns>The record.</returns>")
             code.line("/// <exception cref=\"GesDocumentException\">The text is no document, names another schema (<c>document.schemaMismatch</c>), or breaks")
             code.line("/// the schema, with the <c>document.*</c> or <c>wire.*</c> code, the line, the column and the field path.</exception>")
-            code.line("public static \(type.name) FromDocument(string text)")
+            if open { code.line("/// <exception cref=\"ArgumentException\"><paramref name=\"schemas\"/> declares <c>:\(type.name)</c> differently than this file.</exception>") }
+            code.line("public static \(type.name) FromDocument(string text\(open ? ", GesSchemaSet? schemas = null" : ""))")
             code.open("{")
-            code.line("var document = \(documents.read)(text, \(GesSchemaPlanner.literal(type.declared, swift: false)));")
+            code.line(
+                open
+                    ? "var document = schemas is null ? \(documents.read)(text, \(root)) : GesSchemaDocument.Read(\(givenCheck(type, documents.given)), text, \(root));"
+                    : "var document = \(documents.read)(text, \(root));"
+            )
             code.line("try")
             code.open("{")
             code.line("return FromGesValue(document.Value);")
@@ -442,7 +524,7 @@ enum GesCSharpModelEmitter {
             code.line("throw document.Locate(error);")
             code.close()
             code.close()
-            toDocument(&code, type, documents.set)
+            toDocument(&code, type, open ? "schemas is null ? \(documents.set) : \(givenCheck(type, documents.given))" : documents.set, open: open)
         }
         if let messageValues { messageConversions(&code, type, messageValues, schemas!) }
         for field in fields { try declarations(&code, field.value, support, qualifier) }
@@ -467,7 +549,7 @@ enum GesCSharpModelEmitter {
         bindings: Bool,
         values: String?,
         computed: GesComputedEmitter,
-        documents: (read: String, set: String)?,
+        documents: GesModelPlanner.Documents?,
         members: ((inout Code) -> Void)? = nil
     ) throws(GesGeneratorError) {
         let fields = GesModelPlanner.fields(type)
@@ -1011,6 +1093,7 @@ enum GesCSharpModelEmitter {
         conversions: Bool,
         geometry: Bool,
         data: Bool,
+        open: Bool,
         handleMaps: Bool,
         typeValues: Bool,
         closedTags: [(owner: String, value: GesModelPlanValue)],
@@ -1068,6 +1151,54 @@ enum GesCSharpModelEmitter {
             code.line("internal static bool Map(in GesValue value, out GesDataMap result) => Read(GesDataMap.FromValue(value), out result);")
             code.blank()
             code.line("internal static bool Values(in GesValue value, out GesDataList result) => Read(GesDataList.FromValue(value), out result);")
+        }
+        if conversions && open {
+            code.blank()
+            code.line("/// <summary>Takes the fields that an open schema does not declare, without those that hold nothing, and gives the name of the first")
+            code.line("/// that holds no data, or null.</summary>")
+            code.line("internal static string? Added(GesValueMap fields, string[] declared, out GesDataMap added)")
+            code.open("{")
+            code.line("added = default;")
+            code.line("List<string>? keys = null;")
+            code.line("var values = new List<GesValue>();")
+            code.line("for (var index = 0; index < fields.Length; index++)")
+            code.open("{")
+            code.line("var key = fields.KeyAt(index);")
+            code.line("if (global::System.Array.IndexOf(declared, key) >= 0) continue;")
+            code.line("var value = fields.ValueAt(index);")
+            code.line("if (value.IsNothing) continue;")
+            code.line("if (GesDataValue.FromValue(value) is null) return key;")
+            code.line("(keys ??= new List<string>()).Add(key);")
+            code.line("values.Add(value);")
+            code.close()
+            code.blank()
+            code.line("if (keys is not null) added = GesDataMap.FromValue(GesValue.GesMap(keys.ToArray(), values.ToArray())).GetValueOrDefault();")
+            code.line("return null;")
+            code.close()
+            code.blank()
+            code.line("/// <summary>A Record or Map with the fields that the schema of this file does not declare.</summary>")
+            code.line("internal static GesValue WithAdded(in GesValue value, string[] declared, GesDataMap added)")
+            code.open("{")
+            code.line("if (added.Length == 0) return value;")
+            code.line("var fields = value.AsMap()!;")
+            code.line("var keys = new string[fields.Length + added.Length];")
+            code.line("var values = new GesValue[keys.Length];")
+            code.line("for (var index = 0; index < fields.Length; index++)")
+            code.open("{")
+            code.line("keys[index] = fields.KeyAt(index);")
+            code.line("values[index] = fields.ValueAt(index);")
+            code.close()
+            code.blank()
+            code.line("for (var index = 0; index < added.Length; index++)")
+            code.open("{")
+            code.line("var key = added.KeyAt(index);")
+            code.line("if (global::System.Array.IndexOf(declared, key) >= 0) throw new global::System.InvalidOperationException(\"The added field '\" + key + \"' takes the name of a field that the schema declares.\");")
+            code.line("keys[fields.Length + index] = key;")
+            code.line("values[fields.Length + index] = added.ValueAt(index);")
+            code.close()
+            code.blank()
+            code.line("return value.CustomTypeName is { } name ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);")
+            code.close()
         }
         if conversions && typeValues {
             code.blank()
@@ -1308,8 +1439,9 @@ enum GesCSharpModelEmitter {
             code.line("private static readonly string[] \(names) = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
             code.blank()
             // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
+            // An open schema also tells its declared names from the added ones by them, its computed names included.
             var keys = names
-            if !type.computed.isEmpty && !type.shared {
+            if !type.computed.isEmpty && (!type.shared || type.open) {
                 keys = type.name + "Keys"
                 let keyNames = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
                 code.line("private static readonly string[] \(keys) = { \(keyNames.joined(separator: ", ")) };")
@@ -1361,8 +1493,11 @@ enum GesCSharpModelEmitter {
                     }
                 }
 
+                let allKeys = keys
+
                 func recordValue(_ keys: String, _ absent: String) -> String {
-                    absentable.isEmpty ? "GesValue.GesRecord(\(typeLiteral), \(keys), values)" : "Present(\(typeLiteral), \(keys), values, \(absent))"
+                    let declared = absentable.isEmpty ? "GesValue.GesRecord(\(typeLiteral), \(keys), values)" : "Present(\(typeLiteral), \(keys), values, \(absent))"
+                    return type.open ? "\(support).WithAdded(\(declared), \(allKeys), record.AddedFields)" : declared
                 }
 
                 code.line("internal static GesValue Value(\(record) record, bool stored)")
@@ -1391,7 +1526,7 @@ enum GesCSharpModelEmitter {
             code.line("internal static \(record) Read\(type.name)(in GesValue value, string path\(carried.isEmpty ? "" : ", \(record).Case message"))")
             code.open("{")
             if let source { code.line("if (value.RecordSource is \(source) source && Decode\(type.name)(source, out var held)) return held;") }
-            code.line("var fields = RecordFields(value, \(typeLiteral), \(names)) ?? throw Failure(value, path);")
+            code.line("var fields = \(recordFields(type, names)) ?? throw Failure(value, path);")
             let fits = packedFits(type, fields)
             for index in GesModelPlanner.readOrder(fields) {
                 let field = fields[index]
@@ -1409,12 +1544,17 @@ enum GesCSharpModelEmitter {
                     code.line("if (!(\(check("field\(index)")))) throw new GesWireException(GesWireException.OutOfRange, Path(path, \(fieldLiteral)));")
                 }
             }
+            var arguments = fields.indices.map { "field\($0)" }
+            if type.open {
+                code.line("if (\(support).Added(fields, \(keys), out var added) is { } refused) throw new GesWireException(GesWireException.TypeMismatch, Path(path, refused));")
+                arguments.append("added")
+            }
             let kept = GesModelPlanner.kept(fields)
             if kept.isEmpty {
-                code.line("return new \(record)(\(carried)\(fields.indices.map { "field\($0)" }.joined(separator: ", ")));")
+                code.line("return new \(record)(\(carried)\(arguments.joined(separator: ", ")));")
             } else {
                 // An optional field read as absent stays absent, though the constructor would take its sibling for null.
-                code.line("var record = new \(record)(\(carried)\(fields.indices.map { "field\($0)" }.joined(separator: ", ")));")
+                code.line("var record = new \(record)(\(carried)\(arguments.joined(separator: ", ")));")
                 for index in kept { code.line("record.\(fields[index].base) = field\(index);") }
                 code.line("return record;")
             }
@@ -1427,16 +1567,17 @@ enum GesCSharpModelEmitter {
                 code.open("{")
                 if let source { code.line("if (value.RecordSource is \(source) source && Decode\(type.name)(source, out result)) return true;") }
                 code.line(type.packed == nil ? "result = null!;" : "result = default;")
-                code.line("var fields = RecordFields(value, \(typeLiteral), \(names));")
+                code.line("var fields = \(recordFields(type, names));")
                 var conditions = ["fields is null"]
                 for (index, field) in fields.enumerated() {
                     conditions.append("!" + decode(field.value, type.name, inline(layout, fields, index, type.name, qualifier, support, type.name + "Defaults"), "out var field\(index)", qualifier, support))
                     if let check = fits[index] { conditions.append("!(\(check("field\(index)")))") }
                 }
+                if type.open { conditions.append("\(support).Added(fields, \(keys), out var added) is not null") }
                 for (index, condition) in conditions.enumerated() {
                     code.line((index == 0 ? "if (" : "    || ") + condition + (index == conditions.count - 1 ? ") return false;" : ""))
                 }
-                code.line("result = new \(record)(\(fields.indices.map { "field\($0)" }.joined(separator: ", ")));")
+                code.line("result = new \(record)(\(arguments.joined(separator: ", ")));")
                 for index in GesModelPlanner.kept(fields) { code.line("result.\(fields[index].base) = field\(index);") }
                 code.line("return true;")
                 code.close()
@@ -1501,6 +1642,14 @@ enum GesCSharpModelEmitter {
         code.line("return \(support).Known(fields, names) ? fields : null;")
         code.close()
         code.blank()
+        if layout.types.contains(where: \.open) {
+            code.line("// The fields of a Record of an open schema, or of any Map: a field that the schema does not declare is an added one.")
+            code.line("private static GesValueMap? OpenFields(in GesValue value, string name) => value.CustomTypeName is { } type && type != name ? null : value.AsMap();")
+            code.blank()
+            code.line("// Whether a value names its schema or is a Map whose keys are all declared, which a union tries before added fields.")
+            code.line("private static bool Declares(in GesValue value, string[] names) => value.CustomTypeName is not null || value.AsMap() is { } fields && \(support).Known(fields, names);")
+            code.blank()
+        }
         code.line("private static string Path(string path, string field) => path.Length == 0 ? field : path + \".\" + field;")
         code.blank()
         code.line("// A value that does not convert: nothing where a value is required, or a value of another type.")
@@ -1533,6 +1682,11 @@ enum GesCSharpModelEmitter {
             code.line("private static T? ReadOptionalValue<T>(in GesValue value, string path, Reader<T> read) where T : struct => value.IsNothing ? null : read(value, path);")
         }
         code.close()
+    }
+
+    // The call that gives the fields of a Record of the schema or of a Map of its fields, for an open schema of any fields.
+    private static func recordFields(_ type: GesModelType, _ names: String) -> String {
+        type.open ? "OpenFields(value, \(literal(type.declared)))" : "RecordFields(value, \(literal(type.declared)), \(names))"
     }
 
     // The catalog and constructor registry of the models, with an external value and a constructor per type.
@@ -1611,6 +1765,10 @@ enum GesCSharpModelEmitter {
             code.line("    new[] { new GesExternalTypeConstructorDefinition(\(literal(type.declared)), new[] { new GesExternalTypeParameterDefinition(\"fields\", GesBytecodeTypeKind.Map) }) });")
             code.blank()
             code.line("internal static readonly string[] Names = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
+            if type.open {
+                let declared = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
+                code.line("internal static readonly string[] Declared = { \(declared.joined(separator: ", ")) };")
+            }
             code.blank()
             code.line("internal \(type.name)__Value(\(name) record) => Record = record;")
             code.blank()
@@ -1627,7 +1785,7 @@ enum GesCSharpModelEmitter {
                 let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
                 code.line("\(literal(field.name)) => \(computed.helper).ToGesValue(\(computed.valueOf("Record", type.name, field)), \(unit)),")
             }
-            code.line("\"fields\" => \(support).Fields(Names, this),")
+            code.line(type.open ? "\"fields\" => \(support).WithAdded(\(support).Fields(Names, this), Declared, Record.AddedFields)," : "\"fields\" => \(support).Fields(Names, this),")
             code.line("_ => null")
             code.close("};")
             code.close()
@@ -1643,7 +1801,10 @@ enum GesCSharpModelEmitter {
             code.line("public void Invoke(GesExternalTypeConstructorCall call)")
             code.open("{")
             code.line("var fields = call.Arguments[0].AsMap();")
-            var conditions = ["fields is null", "!\(support).Known(fields, \(type.name)__Value.Names)"]
+            // An open schema takes fields that it does not declare as added ones.
+            var conditions = [
+                "fields is null", type.open ? "\(support).Added(fields, \(type.name)__Value.Declared, out var added) is not null" : "!\(support).Known(fields, \(type.name)__Value.Names)",
+            ]
             for (index, field) in fields.enumerated() {
                 conditions.append("!" + decode(field.value, type.name, inline(layout, fields, index, type.name, qualifier, support, type.name + "Defaults"), "out var field\(index)", qualifier, support))
             }
@@ -1653,7 +1814,7 @@ enum GesCSharpModelEmitter {
             code.line("return;")
             code.close()
             code.blank()
-            let created = "new \(name)(\(fields.indices.map { "field\($0)" }.joined(separator: ", ")))"
+            let created = "new \(name)(\((fields.indices.map { "field\($0)" } + (type.open ? ["added"] : [])).joined(separator: ", ")))"
             let kept = GesModelPlanner.kept(fields)
             if kept.isEmpty {
                 code.line("call.SetExternalValue(new \(type.name)__Value(\(created)));")
@@ -1731,14 +1892,22 @@ enum GesCSharpModelEmitter {
     }
 
     // Prints a model root as the document that its FromDocument reads back (specs/Schemas.md#model-documents).
-    private static func toDocument(_ code: inout Code, _ type: GesModelType, _ set: String) {
+    private static func toDocument(_ code: inout Code, _ type: GesModelType, _ set: String, open: Bool = false) {
         code.blank()
         code.line("/// <summary>Prints the record as GES document text with the header <c>:Schema(:\(type.declared))</c>, which <see cref=\"FromDocument\"/> reads back to an")
         code.line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>")
         code.line("/// <param name=\"format\">The layout options; the defaults when null.</param>")
+        if open { code.line(schemasParameter) }
         code.line("/// <returns>LF-terminated document text with the schema header first.</returns>")
-        code.line("public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(\(set), ToStoredValue(), format);")
+        if open {
+            code.line("/// <exception cref=\"ArgumentException\"><paramref name=\"schemas\"/> declares the schema differently than this file, or the set it prints with does not")
+            code.line("/// declare a field of <c>AddedFields</c>.</exception>")
+        }
+        code.line("public string ToDocument(GesDocumentFormat? format = null\(open ? ", GesSchemaSet? schemas = null" : "")) => GesSchemaDocument.Print(\(set), ToStoredValue(), format);")
     }
+
+    // The call that checks a schema set given to a reader or writer of a root.
+    private static func givenCheck(_ type: GesModelType, _ given: String) -> String { "\(given).Check(schemas, \(GesSchemaPlanner.literal(type.lookup, swift: false)), SchemaHash)" }
 
     // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
     private static func storedValue(_ code: inout Code, _ values: String) {
@@ -1791,13 +1960,23 @@ enum GesCSharpModelEmitter {
         code.blank()
         code.line("private static bool \(decoder)(in GesValue value, out \(name) result)")
         code.open("{")
-        for (index, alternative) in value.alternatives.enumerated() {
-            code.line("if (\(decode(alternative, owner, "value", "out var alternative\(index)", qualifier, support)))")
-            code.open("{")
-            code.line("result = new \(name).\(alternative.label)(alternative\(index));")
-            code.line("return true;")
-            code.close()
-            code.blank()
+        // A Map that names no schema fits an open one with any fields, so another alternative that holds exactly its fields comes
+        // before an open one that would take some of them as added fields.
+        let several = plain && value.alternatives.count > 1
+
+        func opens(_ alternative: GesModelPlanValue) -> Bool { several && alternative.kind == .schema && alternative.model.open }
+
+        for pass in 0..<(value.alternatives.contains(where: opens) ? 2 : 1) {
+            for (index, alternative) in value.alternatives.enumerated() where pass == 0 || opens(alternative) {
+                let target = (pass > 0 ? "open" : "alternative") + "\(index)"
+                let guarded = pass == 0 && opens(alternative) ? "Declares(value, \(alternative.model.schema)Fields) && " : ""
+                code.line("if (\(guarded)\(decode(alternative, owner, "value", "out var \(target)", qualifier, support)))")
+                code.open("{")
+                code.line("result = new \(name).\(alternative.label)(\(target));")
+                code.line("return true;")
+                code.close()
+                code.blank()
+            }
         }
         code.line("result = null!;")
         code.line("return false;")

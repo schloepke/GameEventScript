@@ -6,13 +6,17 @@
 // entries by id in scalar order like GesStore does. It is the resolver of its type by delegating to the untyped store.
 extension GesCSharpModelEmitter {
     // `set` is the expression of the schema set that declares the handle type; `qualifier` qualifies model types.
-    static func store(_ code: inout Code, _ store: GesModelStore, _ access: String, _ qualifier: String, _ set: String) {
+    static func store(_ code: inout Code, _ store: GesModelStore, _ access: String, _ qualifier: String, _ set: String, _ given: String) {
         let handle = store.handle
         let name = store.name
         let state = qualifier + handle.state
         let handleType = (handle.space ?? qualifier) + GesModelPlanner.handleName(handle.name)
         let dependencies = store.dependencies.map { (name: $0, parameter: parameter($0), type: qualifier + $0 + "Store") }
-        let parameters = dependencies.map { ", \($0.type)? \($0.parameter) = null" }.joined()
+        // The stores of a state that reaches an open schema read with a set that a caller gives, whose handle type they take.
+        let schemas = store.open ? ", GesSchemaSet? schemas = null" : ""
+        let type = store.open ? "__HandleType(schemas)" : "__HandleType"
+        let used = store.open ? ", schemas" : ""
+        let parameters = dependencies.map { ", \($0.type)? \($0.parameter) = null" }.joined() + schemas
         let passed = dependencies.isEmpty ? "null" : "__Dependencies(" + dependencies.map(\.parameter).joined(separator: ", ") + ")"
         code.line("/// <summary>The store of <c>@\(handle.name)</c>: the entries of <c>:\(handle.state)</c> read from GES store documents, sorted by id in")
         code.line("/// Unicode scalar order. It is the handle resolver of its type: register it with a host for the type of <see cref=\"Store\"/>.</summary>")
@@ -22,7 +26,7 @@ extension GesCSharpModelEmitter {
         code.line("private readonly \(handleType)[] _index;")
         for projection in store.projections { code.line("private readonly \(handleType)[] _\(GesSchemaPlanner.camel(projection.name))Index;") }
         code.blank()
-        code.line("private \(name)(GesStore store)")
+        code.line("private \(name)(GesStore store\(store.open ? ", GesSchemaSet? schemas" : ""))")
         code.open("{")
         code.line("Store = store;")
         code.line("var entries = store.Entries;")
@@ -39,7 +43,7 @@ extension GesCSharpModelEmitter {
             let field = "_" + GesSchemaPlanner.camel(projection.name) + "Index"
             let local = GesSchemaPlanner.camel(projection.name) + "Index"
             code.blank()
-            code.line("var \(local) = store.Index(\(set).Schema(\(GesSchemaPlanner.literal(projection.lookup, swift: false))));")
+            code.line("var \(local) = store.Index(\(store.open ? "(schemas ?? \(set))" : set).Schema(\(GesSchemaPlanner.literal(projection.lookup, swift: false))));")
             code.line("\(field) = new \(handleType)[\(local).Count];")
             code.line("for (var index = 0; index < \(field).Length; index++) \(field)[index] = \(handleType).FromHandle(\(local)[index]);")
         }
@@ -110,19 +114,20 @@ extension GesCSharpModelEmitter {
             code.close()
             code.blank()
         }
-        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.parameter) }, files: true)
+        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.parameter) }, files: true, store.open)
         code.line("public static \(name) Read(IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files\(parameters))")
-        code.line("    => new \(name)(GesStore.Read(__HandleType, roots, files, \(passed)));")
+        code.line("    => new \(name)(GesStore.Read(\(type), roots, files, \(passed))\(used));")
         code.blank()
-        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.parameter) }, files: false)
+        storeReadDocumentation(&code, dependencies.map { ($0.name, $0.parameter) }, files: false, store.open)
         code.line("public static \(name) Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source\(parameters))")
-        code.line("    => new \(name)(GesStore.Read(__HandleType, roots, source, \(passed)));")
+        code.line("    => new \(name)(GesStore.Read(\(type), roots, source, \(passed))\(used));")
         code.blank()
         code.line("/// <summary>Creates the store from typed entries, as <see cref=\"GesStore.Create\"/> does: each entry's handle and the stored value of its")
         code.line("/// state, checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them")
         code.line("/// with <see cref=\"Print\"/>: sorted by id, their handles without version or with the content hash of the state for a type")
         code.line("/// that declares one, and an origin without root, path or position.</summary>")
         code.line("/// <param name=\"entries\">The entries in any order: each handle without projection, whose version is not kept, and its state.</param>")
+        if store.open { code.line(schemasParameter) }
         code.line("/// <returns>The store.</returns>")
         code.line(
             store.packed
@@ -130,8 +135,8 @@ extension GesCSharpModelEmitter {
                 : "/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"entries\"/> or a state is null.</exception>"
         )
         code.line("/// <exception cref=\"ArgumentException\">Thrown when a handle carries a projection, two handles have the same id, or a state does not fit")
-        code.line("/// the state schema.</exception>")
-        code.line("public static \(name) Create(IEnumerable<(\(handleType) Handle, \(state) State)> entries)")
+        code.line(store.open ? "/// the state schema, or <paramref name=\"schemas\"/> declares <c>@\(handle.name)</c> differently than this file.</exception>" : "/// the state schema.</exception>")
+        code.line("public static \(name) Create(IEnumerable<(\(handleType) Handle, \(state) State)> entries\(schemas))")
         code.open("{")
         code.line("if (entries is null) throw new global::System.ArgumentNullException(nameof(entries));")
         code.line("var untyped = new List<(GesHandle, GesValue)>();")
@@ -144,7 +149,7 @@ extension GesCSharpModelEmitter {
             code.line("untyped.Add((handle.ToHandle(), state.ToStoredValue()));")
             code.close()
         }
-        code.line("return new \(name)(GesStore.Create(__HandleType, untyped));")
+        code.line("return new \(name)(GesStore.Create(\(type), untyped)\(used));")
         code.close()
         code.blank()
         code.line("/// <summary>Prints the store as a store document of its type, as <see cref=\"GesStore.Print(GesDocumentFormat)\"/> does: entries in key order,")
@@ -194,7 +199,12 @@ extension GesCSharpModelEmitter {
         code.line("/// <param name=\"host\">The host whose watches changed.</param>")
         code.line("public void WatchesChanged(GameEventScriptHost host) => ((IGesHandleResolver)Store).WatchesChanged(host);")
         code.blank()
-        code.line("private static GesHandleType __HandleType => \(set).HandleType(\(GesSchemaPlanner.literal(handle.name, swift: false)));")
+        let declared = "\(set).HandleType(\(GesSchemaPlanner.literal(handle.name, swift: false)))"
+        code.line(
+            store.open
+                ? "private static GesHandleType __HandleType(GesSchemaSet? schemas) => schemas is null ? \(declared) : \(given).HandleType(schemas, \(GesSchemaPlanner.literal(handle.name, swift: false)), \(declared));"
+                : "private static GesHandleType __HandleType => \(declared);"
+        )
         if !dependencies.isEmpty {
             code.blank()
             code.line("private static IReadOnlyList<GesStore> __Dependencies(\(dependencies.map { "\($0.type)? \($0.parameter)" }.joined(separator: ", ")))")
@@ -244,7 +254,7 @@ extension GesCSharpModelEmitter {
         code.close()
     }
 
-    private static func storeReadDocumentation(_ code: inout Code, _ dependencies: [(name: String, parameter: String)], files: Bool) {
+    private static func storeReadDocumentation(_ code: inout Code, _ dependencies: [(name: String, parameter: String)], files: Bool, _ open: Bool) {
         code.line(
             files
                 ? "/// <summary>Reads the store from named roots, whose files a source supplies.</summary>"
@@ -256,9 +266,11 @@ extension GesCSharpModelEmitter {
             let parameter = dependency.parameter.hasPrefix("@") ? String(dependency.parameter.dropFirst()) : dependency.parameter
             code.line("/// <param name=\"\(parameter)\">The store of <c>@\(dependency.name)</c>, whose entries this store's entries may name or pin; none when null.</param>")
         }
+        if open { code.line(schemasParameter) }
         code.line("/// <returns>The store.</returns>")
         code.line("/// <exception cref=\"ArgumentNullException\">Thrown when the roots, a root or the " + (files ? "files" : "source") + " are null.</exception>")
         code.line(files ? "/// <exception cref=\"ArgumentException\">Thrown when two roots share a name.</exception>" : "/// <exception cref=\"ArgumentException\">Thrown when a root handle carries a part or two roots have equal handles.</exception>")
+        if open { code.line("/// <exception cref=\"ArgumentException\">Thrown when <paramref name=\"schemas\"/> declares the handle type differently than this file.</exception>") }
         code.line("/// <exception cref=\"GesStoreException\">Thrown when the store has errors; the exception lists every one.</exception>")
         if !files { code.line("/// <exception cref=\"GesHandleException\">Thrown when the source answers an invalid or another version of a root.</exception>") }
     }

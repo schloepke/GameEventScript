@@ -21,11 +21,15 @@ public sealed class GesSchemaValueCheckTests
 {
     private const int ValuesPerSchema = 400;
 
+    // The sources of a fixture; opencontent.gess and openwire.gess build on the schemas of open.gess.
+    private static string[] Sources(string file)
+        => Path.GetFileName(file) is "opencontent.gess" or "openwire.gess" ? [Path.Combine(Path.GetDirectoryName(file)!, "open.gess"), file] : [file];
+
     [TestMethod]
     public void TheDirectCheckAgreesWithTheDocumentRoundTrip()
     {
         var root = Path.Combine(TestRepositoryPaths.Root, "conformance", "fixtures", "SchemaGeneration");
-        var groups = Directory.GetFiles(root, "*.gess").Select(file => new[] { file })
+        var groups = Directory.GetFiles(root, "*.gess").Select(Sources)
             .Concat(Directory.GetDirectories(root).Select(directory => Directory.GetFiles(directory, "*.gess", SearchOption.AllDirectories)))
             .Where(group => group.Length > 0);
         var random = new Random(1601);
@@ -153,23 +157,24 @@ public sealed class GesSchemaValueCheckTests
     public void ThePlanAgreesWithTheFullCheck()
     {
         var root = Path.Combine(TestRepositoryPaths.Root, "conformance", "fixtures", "SchemaGeneration");
-        var groups = Directory.GetFiles(root, "*.gess").Order(StringComparer.Ordinal).Select(file => new GesSchemaSource(Path.GetFileName(file), File.ReadAllText(file))).ToList();
+        var groups = Directory.GetFiles(root, "*.gess").Order(StringComparer.Ordinal).Select(file => Array.ConvertAll(Sources(file), path => new GesSchemaSource(Path.GetFileName(path), File.ReadAllText(path)))).ToList();
         // The names of the state types repeat, so the first schema of the own set is Plan0.
-        groups.Add(new GesSchemaSource("plan.gess", PlanSchemas));
+        groups.Add([new GesSchemaSource("plan.gess", PlanSchemas)]);
         var random = new Random(2212);
         var outcomes = new int[4];
         var failures = new List<string>();
-        foreach (var source in groups)
+        foreach (var sources in groups)
         {
+            var source = sources[^1];
             var own = source.Name == "plan.gess";
             string[] names = own
                 ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds", "Grown", "Holder"]
-                : [.. GesSchemaSet.Parse(source).Schemas.Select(schema => schema.Declaration).Where(declaration => declaration is { Kind: GesSchemaKind.Schema, Abstract: false, IsProjection: false }).Select(declaration => declaration.Name)];
+                : [.. GesSchemaSet.Parse(sources).Schemas.Select(schema => schema.Declaration).Where(declaration => declaration is { Kind: GesSchemaKind.Schema, Abstract: false, IsProjection: false }).Select(declaration => declaration.Name)];
             var handles = string.Join("\n", names.Select((name, index) => $"handle @Plan{index} of :{name} with id :Number integer between 0 and 9"));
             GesSchemaSet set;
             try
             {
-                set = GesSchemaSet.Parse(source, new GesSchemaSource("plans.gess", handles));
+                set = GesSchemaSet.Parse([.. sources, new GesSchemaSource("plans.gess", handles)]);
             }
             catch (GesSchemaException) when (!own)
             {
@@ -457,7 +462,7 @@ public sealed class GesSchemaValueCheckTests
         }
     }
 
-    // Geometry values are external values, equal only to themselves, so states compare as the documents they print.
+    // States compare as the documents they print, which tells what a difference is.
     private static bool Agrees(GesHandleType type, GesValue? expected, GesValue? actual)
         => expected is null ? actual is null : actual is not null && Printed(type, expected.Value) == Printed(type, actual.Value);
 
@@ -666,6 +671,16 @@ public sealed class GesSchemaValueCheckTests
         return value.CustomTypeName is { } name ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);
     }
 
+    private static bool Knows(GesResolvedDeclaration schema, GesValueMap map)
+    {
+        for (var index = 0; index < map.Length; index++)
+        {
+            if (map.KeyValueAt(index).ValueKind != GesBytecodeTypeKind.Text || !Array.Exists(schema.Fields, field => field.Name == map.KeyAt(index))) return false;
+        }
+
+        return true;
+    }
+
     private static GesValue ShapeDocument(GesResolvedType[] alternatives, GesValue value, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
         if (value.ExternalValue is { } external)
@@ -695,6 +710,9 @@ public sealed class GesSchemaValueCheckTests
                 case GesSchemaTypeKind.Reference when type.Reference is { } reference && value.AsMap() is not null:
                 {
                     var declaration = reference;
+                    // A Map names no schema, so its shapes are those of the first alternative that knows all its fields.
+                    if (value.CustomTypeName is null)
+                        declaration = Array.Find(alternatives, other => other.Reference is { } schema && Knows(schema, value.AsMap()!))?.Reference ?? reference;
                     if (value.CustomTypeName is { } name && name != reference.Name && declarations.TryGetValue(name, out var named)) declaration = named;
                     return ShapeDocuments(declaration, value, declarations);
                 }

@@ -348,6 +348,32 @@ internal static partial class GesModelPlanner
         return fields;
     }
 
+    // The member of an open schema's model that keeps the fields other sources add, in the form of a free Map that is empty by
+    // default (specs/Schemas.md#added-fields); the last of the model's members and constructor parameters.
+    internal const string AddedName = "addedFields";
+
+    private static GesModelPlanField Added()
+    {
+        var model = new GesModelValue { Kind = GesModelKind.Map };
+        var field = new GesModelField { Name = AddedName, Path = AddedName, Default = new GesLayoutDefault { Kind = GesSchemaDefaultKind.Empty }, Value = model };
+        return new GesModelPlanField { Field = field, Base = "AddedFields", Value = new GesModelPlanValue { Kind = GesModelKind.Map, Model = model } };
+    }
+
+    // The members that hold a model's data: its fields and, of an open schema, the added ones.
+    internal static List<GesModelPlanField> Members(GesModelType type, List<GesModelPlanField> fields) => type.Open ? [.. fields, Added()] : fields;
+
+    // Whether a type is an open schema or holds one at any depth, so that a schema set given to its readers can matter.
+    internal static bool ReachesOpen(GesModelLayout layout, string name) => ReachesOpen(layout, layout.Type(name), new HashSet<string>(System.StringComparer.Ordinal));
+
+    private static bool ReachesOpen(GesModelLayout layout, GesModelType type, HashSet<string> seen)
+        => type.Open || (seen.Add(type.Name)
+            && (type.Fields.Exists(field => ReachesOpen(layout, field.Value, seen)) || type.Members.Exists(member => ReachesOpen(layout, layout.Type(layout.MemberType(member)), seen))));
+
+    private static bool ReachesOpen(GesModelLayout layout, GesModelValue value, HashSet<string> seen)
+        => (value.Kind == GesModelKind.Schema && value.Schema.Length > 0 && ReachesOpen(layout, layout.Type(value.Schema), seen))
+        || (value.Element is { } element && ReachesOpen(layout, element.Value, seen))
+        || value.Alternatives.Exists(alternative => ReachesOpen(layout, alternative.Value, seen));
+
     // The indexes of a schema's optional fields, which its GES value leaves out while they are absent, as the host keeps a
     // state; empty for sets and messages, whose arguments stay in place.
     internal static List<int> Absentable(GesModelType type, List<GesModelPlanField> fields)

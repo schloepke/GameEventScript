@@ -162,6 +162,8 @@ public final class GesBoundSchema: Sendable {
     private let fields: [String: Int]
     /// The computed fields of every reached schema that has any, by schema name, which decoding derives.
     let computed: [String: [GesSchemaComputedFieldInfo]]
+    /// The declared names of every reached open schema, by schema name; empty without one. A value with another field has no encoding.
+    let open: [String: Set<String>]
 
     init(
         schema: GesSchema,
@@ -201,6 +203,9 @@ public final class GesBoundSchema: Sendable {
         var computed: [String: [GesSchemaComputedFieldInfo]] = [:]
         for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map { GesSchemaComputedFieldInfo($0, schema.names) } }
         self.computed = computed
+        var open: [String: Set<String>] = [:]
+        for declaration in declarations where declaration.openNames != nil { open[declaration.name] = declaration.openNames }
+        self.open = open
     }
 
     // Whether a record, a set's parameters and members included, can hold a Text that such a network trims.

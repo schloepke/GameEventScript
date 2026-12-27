@@ -11,14 +11,18 @@ namespace GameEventScript.Generator;
 internal static partial class GesCSharpModelEmitter
 {
     // `set` is the expression of the schema set that declares the handle type; `qualifier` qualifies model types.
-    internal static void Store(GesSchemaPlanner.Code code, GesModelStore store, string access, string qualifier, string set)
+    internal static void Store(GesSchemaPlanner.Code code, GesModelStore store, string access, string qualifier, string set, string given)
     {
         var handle = store.Handle;
         var name = store.Name;
         var state = qualifier + handle.State;
         var handleType = (handle.Space ?? qualifier) + GesModelPlanner.HandleName(handle.Name);
         var dependencies = store.Dependencies.ConvertAll(dependency => (Name: dependency, Parameter: Parameter(dependency), Type: qualifier + dependency + "Store"));
-        var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Type}? {dependency.Parameter} = null"));
+        // The stores of a state that reaches an open schema read with a set that a caller gives, whose handle type they take.
+        var schemas = store.Open ? ", GesSchemaSet? schemas = null" : "";
+        var type = store.Open ? "__HandleType(schemas)" : "__HandleType";
+        var used = store.Open ? ", schemas" : "";
+        var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Type}? {dependency.Parameter} = null")) + schemas;
         var passed = dependencies.Count == 0 ? "null" : "__Dependencies(" + string.Join(", ", dependencies.ConvertAll(dependency => dependency.Parameter)) + ")";
         code.Line($"/// <summary>The store of <c>@{handle.Name}</c>: the entries of <c>:{handle.State}</c> read from GES store documents, sorted by id in");
         code.Line("/// Unicode scalar order. It is the handle resolver of its type: register it with a host for the type of <see cref=\"Store\"/>.</summary>");
@@ -28,7 +32,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"private readonly {handleType}[] _index;");
         foreach (var projection in store.Projections) code.Line($"private readonly {handleType}[] _{GesSchemaPlanner.Camel(projection.Name)}Index;");
         code.Blank();
-        code.Line($"private {name}(GesStore store)");
+        code.Line($"private {name}(GesStore store{(store.Open ? ", GesSchemaSet? schemas" : "")})");
         code.Open("{");
         code.Line("Store = store;");
         code.Line("var entries = store.Entries;");
@@ -46,7 +50,7 @@ internal static partial class GesCSharpModelEmitter
             var field = "_" + GesSchemaPlanner.Camel(projection.Name) + "Index";
             var local = GesSchemaPlanner.Camel(projection.Name) + "Index";
             code.Blank();
-            code.Line($"var {local} = store.Index({set}.Schema({GesSchemaPlanner.Literal(projection.Lookup, false)}));");
+            code.Line($"var {local} = store.Index({(store.Open ? $"(schemas ?? {set})" : set)}.Schema({GesSchemaPlanner.Literal(projection.Lookup, false)}));");
             code.Line($"{field} = new {handleType}[{local}.Count];");
             code.Line($"for (var index = 0; index < {field}.Length; index++) {field}[index] = {handleType}.FromHandle({local}[index]);");
         }
@@ -120,26 +124,27 @@ internal static partial class GesCSharpModelEmitter
             code.Blank();
         }
 
-        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Parameter)), files: true);
+        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Parameter)), files: true, store.Open);
         code.Line($"public static {name} Read(IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files{parameters})");
-        code.Line($"    => new {name}(GesStore.Read(__HandleType, roots, files, {passed}));");
+        code.Line($"    => new {name}(GesStore.Read({type}, roots, files, {passed}){used});");
         code.Blank();
-        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Parameter)), files: false);
+        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Parameter)), files: false, store.Open);
         code.Line($"public static {name} Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source{parameters})");
-        code.Line($"    => new {name}(GesStore.Read(__HandleType, roots, source, {passed}));");
+        code.Line($"    => new {name}(GesStore.Read({type}, roots, source, {passed}){used});");
         code.Blank();
         code.Line($"/// <summary>Creates the store from typed entries, as <see cref=\"GesStore.Create\"/> does: each entry's handle and the stored value of its");
         code.Line("/// state, checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them");
         code.Line("/// with <see cref=\"Print\"/>: sorted by id, their handles without version or with the content hash of the state for a type");
         code.Line("/// that declares one, and an origin without root, path or position.</summary>");
         code.Line("/// <param name=\"entries\">The entries in any order: each handle without projection, whose version is not kept, and its state.</param>");
+        if (store.Open) code.Line(SchemasParameter);
         code.Line("/// <returns>The store.</returns>");
         code.Line(store.Packed
             ? "/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"entries\"/> is null.</exception>"
             : "/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"entries\"/> or a state is null.</exception>");
         code.Line("/// <exception cref=\"ArgumentException\">Thrown when a handle carries a projection, two handles have the same id, or a state does not fit");
-        code.Line("/// the state schema.</exception>");
-        code.Line($"public static {name} Create(IEnumerable<({handleType} Handle, {state} State)> entries)");
+        code.Line(store.Open ? $"/// the state schema, or <paramref name=\"schemas\"/> declares <c>@{handle.Name}</c> differently than this file.</exception>" : "/// the state schema.</exception>");
+        code.Line($"public static {name} Create(IEnumerable<({handleType} Handle, {state} State)> entries{schemas})");
         code.Open("{");
         code.Line("if (entries is null) throw new global::System.ArgumentNullException(nameof(entries));");
         code.Line("var untyped = new List<(GesHandle, GesValue)>();");
@@ -153,7 +158,7 @@ internal static partial class GesCSharpModelEmitter
             code.Close();
         }
 
-        code.Line($"return new {name}(GesStore.Create(__HandleType, untyped));");
+        code.Line($"return new {name}(GesStore.Create({type}, untyped){used});");
         code.Close();
         code.Blank();
         code.Line("/// <summary>Prints the store as a store document of its type, as <see cref=\"GesStore.Print(GesDocumentFormat)\"/> does: entries in key order,");
@@ -203,7 +208,10 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <param name=\"host\">The host whose watches changed.</param>");
         code.Line("public void WatchesChanged(GameEventScriptHost host) => ((IGesHandleResolver)Store).WatchesChanged(host);");
         code.Blank();
-        code.Line($"private static GesHandleType __HandleType => {set}.HandleType({GesSchemaPlanner.Literal(handle.Name, false)});");
+        var declared = $"{set}.HandleType({GesSchemaPlanner.Literal(handle.Name, false)})";
+        code.Line(store.Open
+            ? $"private static GesHandleType __HandleType(GesSchemaSet? schemas) => schemas is null ? {declared} : {given}.HandleType(schemas, {GesSchemaPlanner.Literal(handle.Name, false)}, {declared});"
+            : $"private static GesHandleType __HandleType => {declared};");
         if (dependencies.Count > 0)
         {
             code.Blank();
@@ -255,7 +263,7 @@ internal static partial class GesCSharpModelEmitter
         code.Close();
     }
 
-    private static void ReadDocumentation(GesSchemaPlanner.Code code, List<(string Name, string Parameter)> dependencies, bool files)
+    private static void ReadDocumentation(GesSchemaPlanner.Code code, List<(string Name, string Parameter)> dependencies, bool files, bool open)
     {
         code.Line(files
             ? "/// <summary>Reads the store from named roots, whose files a source supplies.</summary>"
@@ -264,11 +272,13 @@ internal static partial class GesCSharpModelEmitter
         code.Line(files ? "/// <param name=\"files\">The source of every file's text.</param>" : "/// <param name=\"source\">The source that answers every file by root handle and path.</param>");
         foreach (var dependency in dependencies)
             code.Line($"/// <param name=\"{dependency.Parameter.TrimStart('@')}\">The store of <c>@{dependency.Name}</c>, whose entries this store's entries may name or pin; none when null.</param>");
+        if (open) code.Line(SchemasParameter);
         code.Line("/// <returns>The store.</returns>");
         code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when the roots, a root or the " + (files ? "files" : "source") + " are null.</exception>");
         code.Line(files
             ? "/// <exception cref=\"ArgumentException\">Thrown when two roots share a name.</exception>"
             : "/// <exception cref=\"ArgumentException\">Thrown when a root handle carries a part or two roots have equal handles.</exception>");
+        if (open) code.Line("/// <exception cref=\"ArgumentException\">Thrown when <paramref name=\"schemas\"/> declares the handle type differently than this file.</exception>");
         code.Line("/// <exception cref=\"GesStoreException\">Thrown when the store has errors; the exception lists every one.</exception>");
         if (!files) code.Line("/// <exception cref=\"GesHandleException\">Thrown when the source answers an invalid or another version of a root.</exception>");
     }

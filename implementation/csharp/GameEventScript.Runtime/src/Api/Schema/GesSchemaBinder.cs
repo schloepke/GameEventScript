@@ -193,11 +193,17 @@ public sealed class GesBoundSchema
         var declarations = new List<GesResolvedDeclaration>();
         GesSchemaCanonical.Reach(schema.Declaration, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
         foreach (var declaration in declarations)
+        {
             if (declaration.Computed.Length > 0) Computed[declaration.Name] = declaration.Computed;
+            if (declaration.OpenNames is { } names) (Open ??= new Dictionary<string, HashSet<string>>(StringComparer.Ordinal))[declaration.Name] = names;
+        }
     }
 
     // The computed fields of every reached schema that has any, by schema name, which decoding derives.
     internal Dictionary<string, GesResolvedComputed[]> Computed { get; } = new(StringComparer.Ordinal);
+
+    // The declared names of every reached open schema, by schema name; null without one. A value with another field has no encoding.
+    internal Dictionary<string, HashSet<string>>? Open { get; private set; }
 
     /// <summary>Gets the description this binding comes from.</summary>
     public GesSchema Schema { get; }

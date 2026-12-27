@@ -27,10 +27,15 @@ final class SchemaValueCheckTests: XCTestCase {
         }
     }
 
+    // The sources of a fixture; opencontent.gess and openwire.gess build on the schemas of open.gess.
+    private static func sources(_ file: URL) -> [URL] {
+        ["opencontent.gess", "openwire.gess"].contains(file.lastPathComponent) ? [file.deletingLastPathComponent().appendingPathComponent("open.gess"), file] : [file]
+    }
+
     func testTheDirectCheckAgreesWithTheDocumentRoundTrip() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../conformance/fixtures/SchemaGeneration").standardized
         let manager = FileManager.default
-        var groups: [[URL]] = try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).filter { $0.pathExtension == "gess" }.sorted { $0.path < $1.path }.map { [$0] }
+        var groups: [[URL]] = try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).filter { $0.pathExtension == "gess" }.sorted { $0.path < $1.path }.map(Self.sources)
         for directory in try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]).sorted(by: { $0.path < $1.path }) where directory.hasDirectoryPath {
             let files = (manager.enumerator(at: directory, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "gess" }.sorted { $0.path < $1.path }
             if !files.isEmpty { groups.append(files) }
@@ -138,7 +143,7 @@ final class SchemaValueCheckTests: XCTestCase {
     func testThePlanAgreesWithTheFullCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../conformance/fixtures/SchemaGeneration").standardized
         let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).filter { $0.pathExtension == "gess" }.sorted { $0.path < $1.path }
-        var groups = try files.map { [GesSchemaSource(name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))] }
+        var groups = try files.map { try Self.sources($0).map { GesSchemaSource(name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8)) } }
         // The names of the state types repeat, so the first schema of the own set is Plan0.
         groups.append([GesSchemaSource(name: "plan.gess", text: Self.planSchemas)])
         var random = Seeded(state: 2212)
@@ -407,7 +412,7 @@ final class SchemaValueCheckTests: XCTestCase {
         }
     }
 
-    // Geometry values are external values, equal only to themselves, so states compare as the documents they print.
+    // States compare as the documents they print, which tells what a difference is.
     private static func agrees(_ type: GesHandleType, _ expected: GesValue?, _ actual: GesValue?) -> Bool {
         guard let expected else { return actual == nil }
         guard let actual else { return false }
@@ -591,6 +596,10 @@ final class SchemaValueCheckTests: XCTestCase {
         return .map(keys: keys, values: values)
     }
 
+    private static func knows(_ schema: GesResolvedDeclaration, _ map: GesValueMap) -> Bool {
+        (0..<map.length).allSatisfy { index in map.keyValue(at: index).valueKind == .text && schema.fields.contains { GesText.scalarEqual($0.name, map.key(at: index)) } }
+    }
+
     private static func shapeDocument(_ alternatives: [GesResolvedType], _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
         if let external = value.externalValue {
             for type in alternatives {
@@ -607,8 +616,10 @@ final class SchemaValueCheckTests: XCTestCase {
         for type in alternatives {
             switch type.kind {
             case .reference:
-                guard let reference = type.reference, value.asMap != nil else { continue }
+                guard let reference = type.reference, let fields = value.asMap else { continue }
                 var declaration = reference
+                // A Map names no schema, so its shapes are those of the first alternative that knows all its fields.
+                if value.customTypeName == nil { declaration = alternatives.compactMap(\.reference).first { knows($0, fields) } ?? reference }
                 if let name = value.customTypeName, name != reference.name, let named = declarations[name] { declaration = named }
                 return shapeDocuments(declaration, value, declarations)
             case .list:

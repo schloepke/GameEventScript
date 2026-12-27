@@ -708,7 +708,10 @@ returns an eager Record.
 > **Since: 0.7.0**
 
 `GesDataMap` and `GesDataList` hold free data: an immutable plain Map or List whose values contain no external value
-anywhere inside, not in nested Lists, Maps, Records or Message arguments. Generated
+anywhere inside, not in nested Lists, Maps, Records or Message arguments. The values of the
+[geometry library](#geometry-library), `:Box`, `:Poly` and `:Disc`, never change and are data as well (*Since: Unreleased*); Swift's
+`Codable` restores them from their Records. Models of open schemas hold their
+[added fields](Schemas.md#models-of-open-schemas) in a `GesDataMap`. Generated
 [models](Schemas.md#model-types) hold `:Map` and untyped `:List` fields in them. `GesDataValue` holds one such value of
 any kind, `nothing` by default (`Nothing`, Swift `.nothing`); models hold the values of `type at` and `value of` fields in
 it. `GesHandlerSet` holds the distinct signatures of a `:HandlerSet` in their order, empty by default; models hold
@@ -722,7 +725,7 @@ the value JSON rejects the set. It offers `Length` (Swift `count`), `signatures`
 | Operation | C# | Swift |
 | --- | --- | --- |
 | create, rejecting an external value | `new GesDataMap(GesValueMap)`, `new GesDataList(GesValue[])`, `new GesDataValue(in GesValue)`, `ArgumentException` | `init(_:) throws(GesApiError)`, `.invalidArgument` |
-| read a value; a Record, another kind or an external value inside gives none | `FromValue(in GesValue)`, nullable | `init?(value:)` |
+| read a value; a Record, another kind or another external value inside gives none | `FromValue(in GesValue)`, nullable | `init?(value:)` |
 | empty | `Empty`, equal to `default` | `.empty`, `init()` |
 | the value, without copying | `ToValue()` | `toValue()` |
 | the stored entries or elements, without copying | `AsMap()`, `AsList()` | `asMap`, `asList` |
@@ -1060,6 +1063,9 @@ names no concrete `schema` of the set, such as an abstract schema or a message; 
 against that schema, whose error carries its `document.*` code, position and field path. `Value` is the Record of the
 document's entries, with a Box, Poly or Disc written as their corners, points or centre and radius turned into the geometry
 library's values.
+*Since: Unreleased.* When the schema reaches an [open one](Schemas.md#added-fields), `Value` is the Record a
+[store](#stores) would keep: nested values are Records of their schemas with defaults and computed fields, so what a model keeps of
+[added fields](Schemas.md#models-of-open-schemas) is complete.
 `Locate` places a `GesWireException` of converting it into a model at the deepest entry its path names, a List for an
 element, and keeps its code and path.
 

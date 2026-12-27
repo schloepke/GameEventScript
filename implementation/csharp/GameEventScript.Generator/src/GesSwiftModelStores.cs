@@ -12,14 +12,19 @@ namespace GameEventScript.Generator;
 internal static partial class GesSwiftModelEmitter
 {
     // `set` is the throwing expression of the schema set that declares the handle type.
-    internal static void Store(GesSchemaPlanner.Code code, GesModelStore store, string access, string set)
+    internal static void Store(GesSchemaPlanner.Code code, GesModelStore store, string access, string set, string given)
     {
         var handle = store.Handle;
         var name = store.Name;
         var state = handle.State;
         var handleType = handle.Space + GesModelPlanner.HandleName(handle.Name);
         var dependencies = store.Dependencies.ConvertAll(dependency => (Name: dependency, Label: Label(dependency), Use: Member(dependency), Type: dependency + "Store"));
-        var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Label}: {dependency.Type}? = nil"));
+        // The stores of a state that reaches an open schema read with a set that a caller gives, whose handle type they take.
+        var schemas = store.Open ? ", schemas: GesSchemaSet? = nil" : "";
+        var declared = $"{set}.handleType({GesSchemaPlanner.Literal(handle.Name, true)})";
+        var type = store.Open ? "__handleType(schemas)" : declared;
+        var used = store.Open ? ", schemas" : "";
+        var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Label}: {dependency.Type}? = nil")) + schemas;
         var passed = dependencies.Count == 0 ? "" : ", dependencies: dependencies(" + string.Join(", ", dependencies.ConvertAll(dependency => $"{dependency.Label}: {dependency.Use}")) + ")";
         code.Line($"/// The store of `@{handle.Name}`: the entries of `:{state}` read from GES store documents, sorted by id in Unicode");
         code.Line("/// scalar order. It is the handle resolver of its type: register it with a host for `store.type`.");
@@ -47,7 +52,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// The roots a store read from handles was read from, each with the version it was read at; empty for named roots.");
         code.Line($"{access}var sources: [GesHandle] {{ store.sources }}");
         code.Blank();
-        code.Open("private init(_ store: GesStore) throws {");
+        code.Open($"private init(_ store: GesStore{(store.Open ? ", _ schemas: GesSchemaSet?" : "")}) throws {{");
         code.Line("var entries: [Entry] = []");
         code.Line("entries.reserveCapacity(store.entries.count)");
         code.Open("for entry in store.entries {");
@@ -62,7 +67,7 @@ internal static partial class GesSwiftModelEmitter
         {
             var field = GesSchemaPlanner.Camel(projection.Name) + "Index";
             code.Line($"var {field}: [{handleType}] = []");
-            code.Open($"for handle in try store.index({set}.schema({GesSchemaPlanner.Literal(projection.Lookup, true)})) {{");
+            code.Open($"for handle in try store.index({(store.Open ? $"(schemas ?? {set})" : set)}.schema({GesSchemaPlanner.Literal(projection.Lookup, true)})) {{");
             code.Line($"guard let typed = {handleType}(matching: handle) else {{ throw GesApiError.invalidArgument(\"The handle \\(handle) is no @{handle.Name} handle.\") }}");
             code.Line($"{field}.append(typed)");
             code.Close();
@@ -111,14 +116,14 @@ internal static partial class GesSwiftModelEmitter
             code.Close();
         }
         code.Blank();
-        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Label)), files: true);
+        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Label)), files: true, store.Open);
         code.Open($"{access}static func read(roots: [GesStoreRoot], files: some GesStoreFiles{parameters}) throws -> {name} {{");
-        code.Line($"try {name}(GesStore.read(try {set}.handleType({GesSchemaPlanner.Literal(handle.Name, true)}), roots: roots, files: files{passed}))");
+        code.Line($"try {name}(GesStore.read(try {type}, roots: roots, files: files{passed}){used})");
         code.Close();
         code.Blank();
-        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Label)), files: false);
+        ReadDocumentation(code, dependencies.ConvertAll(dependency => (dependency.Name, dependency.Label)), files: false, store.Open);
         code.Open($"{access}static func read(roots: [GesStoreSourceRoot], source: some GesStoreSource{parameters}) throws -> {name} {{");
-        code.Line($"try {name}(GesStore.read(try {set}.handleType({GesSchemaPlanner.Literal(handle.Name, true)}), roots: roots, source: source{passed}))");
+        code.Line($"try {name}(GesStore.read(try {type}, roots: roots, source: source{passed}){used})");
         code.Close();
         code.Blank();
         code.Line("/// Creates the store from typed entries, as `GesStore(_:entries:)` does: each entry's handle and the stored value of its state,");
@@ -126,13 +131,31 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// ``text(format:)``: sorted by id, their handles without version or with the content hash of the state for a type that declares");
         code.Line("/// one, and an origin without root, path or position.");
         code.Line("///");
-        code.Line("/// - Parameter entries: The entries in any order: each handle without projection, whose version is not kept, and its state.");
+        if (!store.Open) code.Line("/// - Parameter entries: The entries in any order: each handle without projection, whose version is not kept, and its state.");
+        else
+        {
+            code.Line("/// - Parameters:");
+            code.Line("///   - entries: The entries in any order: each handle without projection, whose version is not kept, and its state.");
+            foreach (var line in SchemasParameter) code.Line(line);
+        }
+
         code.Line("/// - Throws: `GesApiError.invalidArgument` when a handle carries a projection, two handles have the same id, or a state does not");
-        code.Line("///   fit the state schema; `GesSchemaError` when the embedded schema sources no longer parse.");
-        code.Open($"{access}convenience init(entries: [(handle: {handleType}, state: {state})]) throws {{");
-        code.Line($"let type = try {set}.handleType({GesSchemaPlanner.Literal(handle.Name, true)})");
-        code.Line("try self.init(GesStore(type, entries: entries.map { (handle: $0.handle.toHandle(), state: $0.state.toStoredValue()) }))");
+        code.Line(store.Open
+            ? "///   fit the state schema, or `schemas` declares the handle type differently than this file; `GesSchemaError` when the embedded schema sources no longer parse."
+            : "///   fit the state schema; `GesSchemaError` when the embedded schema sources no longer parse.");
+        code.Open($"{access}convenience init(entries: [(handle: {handleType}, state: {state})]{schemas}) throws {{");
+        code.Line($"let type = try {(store.Open ? "Self." : "")}{type}");
+        code.Line($"try self.init(GesStore(type, entries: entries.map {{ (handle: $0.handle.toHandle(), state: $0.state.toStoredValue()) }}){used})");
         code.Close();
+        if (store.Open)
+        {
+            code.Blank();
+            code.Open("private static func __handleType(_ schemas: GesSchemaSet?) throws -> GesHandleType {");
+            code.Line($"let own = try {declared}");
+            code.Line($"return try schemas.map {{ try {given}.handleType($0, {GesSchemaPlanner.Literal(handle.Name, true)}, own) }} ?? own");
+            code.Close();
+        }
+
         code.Blank();
         code.Line("/// Prints the store as a store document of its type, as `GesStore.text(format:)` does: entries in key order, without fields");
         code.Line("/// equal to their default or computed fields, which `read` reads back to the same entries. Stores of several types print as one");
@@ -204,7 +227,14 @@ internal static partial class GesSwiftModelEmitter
         code.Close();
     }
 
-    private static void ReadDocumentation(GesSchemaPlanner.Code code, List<(string Name, string Label)> dependencies, bool files)
+    // The documentation of the parameter that takes another schema set than the embedded one.
+    private static readonly string[] SchemasParameter =
+    [
+        "///   - schemas: The schema set to check against, such as one that `GesSchemaSet(extending:sources:)` builds to add fields; the schema",
+        "///     sources of this file when nil.",
+    ];
+
+    private static void ReadDocumentation(GesSchemaPlanner.Code code, List<(string Name, string Label)> dependencies, bool files, bool open)
     {
         code.Line(files ? "/// Reads the store from named roots, whose files a source supplies." : "/// Reads the store from versioned sources: root handles and the paths of their root files, whose files a source answers.");
         code.Line("///");
@@ -213,8 +243,13 @@ internal static partial class GesSwiftModelEmitter
         code.Line(files ? "///   - files: The source of every file's text." : "///   - source: The source that answers every file by root handle and path.");
         foreach (var dependency in dependencies)
             code.Line($"///   - {dependency.Label.Trim('`')}: The store of `@{dependency.Name}`, whose entries this store's entries may name or pin; none when nil.");
+        if (open)
+            foreach (var line in SchemasParameter) code.Line(line);
         code.Line("/// - Returns: The store.");
-        code.Line(files ? "/// - Throws: `GesApiError.invalidArgument` when two roots share a name; `GesStoreError`" : "/// - Throws: `GesApiError.invalidArgument` when a root handle carries a part or two roots have equal handles; `GesStoreError`");
+        var differs = open ? " or `schemas` declares the handle type differently than this file" : "";
+        code.Line(files
+            ? $"/// - Throws: `GesApiError.invalidArgument` when two roots share a name{differs}; `GesStoreError`"
+            : $"/// - Throws: `GesApiError.invalidArgument` when a root handle carries a part{(open ? "," : " or")} two roots have equal handles{differs}; `GesStoreError`");
         if (files)
         {
             code.Line("///   listing every error when the store has errors; `GesSchemaError` when the embedded schema sources no longer parse.");

@@ -1754,3 +1754,87 @@ schemaApi: {"sources": ["schema :Heat as { limit: :Number integer between 0 and 
 gesBlock: expect
 schema: {"handle": {"canonical": "gess1\nhandle Composition\nid Text max 64\nversion hash(#ges)\n", "hash": "3892d371ba8f60d5", "extensionHash": "8349443bb39d7141"}}
 ```
+
+---
+
+## Test: an open schema encodes as any other
+
+A computed field is left out as ever, and so is another one that holds nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: added-encode-plain
+schemaApi: {"sources": ["open schema :Components as {\n  heat: :Number integer between 0 and 3\n  room: :Number integer computed by 3 - heat\n}\nschema :Composition as { parts: :List(:Components) max 3, main: :Components }\n"], "root": "Composition", "encode": {"type": ":Composition", "entries": [{"key": "parts", "value": {"type": ":List", "items": [{"type": ":Components", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "2"}}, {"key": "room", "value": {"type": ":Number.int64", "value": "1"}}]}]}}, {"key": "main", "value": {"type": ":Components", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "1"}}, {"key": "tow", "value": {"type": ":Nothing"}}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "19"}}
+```
+
+---
+
+## Test: a value with an added field has no encoding
+
+The plain set does not know the field, but it may not lose it either; the error names it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: added-encode-refused
+schemaApi: {"sources": ["open schema :Components as {\n  heat: :Number integer between 0 and 3\n  room: :Number integer computed by 3 - heat\n}\nschema :Composition as { parts: :List(:Components) max 3, main: :Components }\n"], "root": "Composition", "encode": {"type": ":Composition", "entries": [{"key": "parts", "value": {"type": ":List", "items": [{"type": ":Components", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "2"}}]}, {"type": ":Components", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "2"}}, {"key": "tow", "value": {"type": ":Number.int64", "value": "1"}}]}]}}, {"key": "main", "value": {"type": ":Components", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "1"}}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.typeMismatch", "path": "parts[].tow"}}}
+```
+
+---
+
+## Test: a root with an added field has no encoding
+
+The same at the root.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: added-encode-refused-root
+schemaApi: {"sources": ["open schema :Components as {\n  heat: :Number integer between 0 and 3\n  room: :Number integer computed by 3 - heat\n}\nschema :Composition as { parts: :List(:Components) max 3, main: :Components }\n"], "root": "Components", "encode": {"type": ":Components", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "2"}}, {"key": "tow", "value": {"type": ":Number.int64", "value": "1"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.typeMismatch", "path": "tow"}}}
+```
+
+---
+
+## Test: a Map with an added field has no encoding
+
+A Map that names no schema is a value of the field's schema too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: added-encode-refused-map
+schemaApi: {"sources": ["open schema :Components as {\n  heat: :Number integer between 0 and 3\n  room: :Number integer computed by 3 - heat\n}\nschema :Composition as { parts: :List(:Components) max 3, main: :Components }\n"], "root": "Composition", "encode": {"type": ":Composition", "entries": [{"key": "parts", "value": {"type": ":List", "items": []}}, {"key": "main", "value": {"type": ":Map", "entries": [{"key": "heat", "value": {"type": ":Number.int64", "value": "1"}}, {"key": "tow", "value": {"type": ":Number.int64", "value": "1"}}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.typeMismatch", "path": "main.tow"}}}
+```

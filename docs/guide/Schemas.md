@@ -1059,7 +1059,7 @@ model(units) schema :Vehicle as {
   `schema.invalidDefault`.
 - A `:Map`, or a `:List` without an element type, holds free data whose shape the schema leaves open. It has no wire
   encoding, so it belongs to a model, which holds it as the Runtime's immutable `GesDataMap` and `GesDataList`. Reading
-  accepts nested Maps, Lists, scalars, Points, Vectors and Records, and rejects external values with
+  accepts nested Maps, Lists, scalars, Points, Vectors, Records and spatial values, and rejects other external values with
   `wire.typeMismatch`. Swift models that hold free data stay `Hashable`, `Sendable` and `Codable`.
 
 The generated Swift model takes the defaults as arguments, so `Model.Vehicle(name: "Rover")` has four wheels at `1`, an
@@ -1296,11 +1296,37 @@ Documents and scripts now use `components.repairKit` like any other field. Added
 before stays valid. No hash of the contract changes: a script compiled with the repair kit loads in a host that knows
 only the contract, where the field reads as `nothing`, and an entry without a repair kit keeps its version.
 
-Two things stay with the contract. A schema with added fields has no bytes on the wire, so send a handle or a projection of
-declared fields, not the state itself. And generated models show the fields of the contract only. A tool that wants to know whether two
-sets add the same compares `ExtensionHash` (Swift `extensionHash`).
+One thing stays with the contract: a schema with added fields has no bytes on the wire, so send a handle or a projection of
+declared fields, not the state itself. A tool that wants to know whether two sets add the same compares `ExtensionHash` (Swift
+`extensionHash`).
 
-See [Added fields](../../specs/Schemas.md#added-fields).
+Models generated from the contract keep what they do not know. The model of an open schema has a member `AddedFields` (Swift
+`addedFields`), and documents and stores that reach one take the set to read with. A server reads its content with the extended set
+and finds each new component where it stands:
+
+```swift
+let store = try CompositionStore.read(roots: roots, files: files, schemas: content)
+for entry in store.entries {
+    if let kit = entry.value.components.addedFields.get("repairKit") { register(kit, for: entry.handle) }
+}
+// The host needs the handle type of that set, too: the contract's own refuses a state with added fields.
+builder.withHandleResolver(store, for: store.store.type)
+```
+
+`kit` is a Record of `:RepairKit`, checked and with its defaults, which a script can take as it is. A loadout editor gets the document and
+the content's schemas as text, changes the model and writes a document that the server accepts:
+
+```csharp
+var content = GesSchemaSet.Extend(contract, schemaSources);
+var composition = Composition.FromDocument(text, content);
+composition.Components.Heat = new Heat(60);
+var changed = composition.ToDocument(schemas: content);
+```
+
+Without the set, reading and writing such a document fail; no field is lost silently. The same holds for wire records, which refuse a model with
+added fields.
+
+See [Added fields](../../specs/Schemas.md#added-fields) and [Models of open schemas](../../specs/Schemas.md#models-of-open-schemas).
 
 ## What schemas leave to you
 

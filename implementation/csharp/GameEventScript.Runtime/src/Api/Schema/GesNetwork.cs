@@ -396,6 +396,16 @@ public sealed class GesNetworkStore
         return stores.ToArray();
     }
 
+    // The schemas the stores of a network encode their entries with, as Collect binds them.
+    internal static List<GesResolvedDeclaration> Views(GesNetwork network)
+    {
+        var views = new List<GesResolvedDeclaration>();
+        foreach (var owner in network.Owners)
+            if (owner.View is { } view) views.Add(view);
+        foreach (var handle in Attached(network)) views.Add(handle.State!);
+        return views;
+    }
+
     // The attached types with a store, by name, which follow the views of the owned types: those of `attached` lines and those
     // with state attached to a root owned without a block that a route root, a store view or a subscribes route reaches; with
     // `blocks` also those a block leaves without a store.
@@ -780,6 +790,7 @@ internal sealed partial class GesFileScope
                     if (route is { Owns: true, Block: false } && route.Root == handle.Root!.Name && route.Lines[0] is { } line && (line.Visibility ?? line.ChangeRule) is not null)
                         throw Error(Code.InvalidRoute, line.Visibility is null ? line.ChangeRuleOffset : line.VisibilityOffset,
                             $"'@{handle.Name}' is attached to '@{route.Root}' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @{route.Root} {{ as @{route.Root} ... attached @{handle.Name} ... }}'.");
+            foreach (var view in GesNetworkStore.Views(network)) GesSchemaBinder.RefuseAddedFields(view);
             networks.Add(network);
         }
     }

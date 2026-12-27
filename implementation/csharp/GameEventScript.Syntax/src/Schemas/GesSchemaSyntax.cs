@@ -35,7 +35,8 @@ internal enum GesSchemaDeclarationKind : byte
     Handle,
     Projection,
     Union,
-    Extension
+    Extension,
+    Extend
 }
 
 internal enum GesSchemaRouteClass : byte
@@ -611,6 +612,12 @@ internal sealed class GesSchemaDeclarationSyntax
     // An abstract schema only lends its fields with `with`.
     internal bool Abstract { get; set; }
 
+    // An open schema can be extended by `extend schema` blocks.
+    internal bool Open { get; set; }
+
+    // Where the schema an `extend schema :Name` block extends, its name, is written.
+    internal int TargetOffset { get; init; }
+
     // A shared constant is visible in every source of its schema set.
     internal bool Shared { get; set; }
 
@@ -749,6 +756,7 @@ internal sealed class GesSchemaDiagnostic
     internal const string InvalidBlock = "schema.invalidBlock";
     internal const string ReservedName = "schema.reservedName";
     internal const string InvalidExtension = "schema.invalidExtension";
+    internal const string InvalidExtend = "schema.invalidExtend";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)
     {

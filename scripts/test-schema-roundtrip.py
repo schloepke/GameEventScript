@@ -19,6 +19,8 @@ ports, and a seeded changed text is an id exactly when the oracle writes its val
 
 Extension blocks (specs/Schemas.md#extensions): seeded broken variants of the corpus sources give the same error code and
 position, or the same description and formatted text, in both ports.
+
+Added fields (specs/Schemas.md#added-fields): broken variants of their sources do so too, with the hashes of what they add.
 """
 import argparse
 import datetime
@@ -885,8 +887,8 @@ def suite(cases):
         # The runner requires a result for every id; the oracle compares the answers instead.
         ids = api.get('ids', {})
         wanted = block({'ids': {name: [None] * len(items) for name, items in ids.items()}}, 2) if ids else '\n  canonical: ""\n'
-        if 'extensions' in api:
-            wanted = block({'extensions': [], 'formatted': [''] * len(api['sources'])}, 2)
+        if 'format' in api:
+            wanted = block({**({'extensions': []} if 'extensions' in api else {}), 'formatted': [''] * len(api['sources'])}, 2)
         body += f'\n---\n\n## Test: {identifier}\n\nExchange.\n\n### Case description\n\n```yaml\ngesBlock: case\nid: {identifier}\nschemaApi:{block(api, 2)}```\n\n### Expectation\n\n```yaml\ngesBlock: expect\nschema:{wanted}```\n'
     return head + body
 
@@ -1094,11 +1096,12 @@ def id_failures(observed, expected):
 
 # The corpus sources whose broken variants both ports must refuse or describe alike.
 EXTENSIONS = ROOT / 'conformance/suites/api/schema-extensions.md'
+ADDED_FIELDS = ROOT / 'conformance/suites/api/schema-added-fields.md'
 
 
-def extension_cases(rng, count):
-    """Seeded variants of the extension sources of the corpus: one to three words or marks deleted, repeated, swapped or replaced."""
-    originals = [json.loads(line[len('schemaApi: '):])['sources'] for line in EXTENSIONS.read_text(encoding='utf-8').splitlines() if line.startswith('schemaApi: ')]
+def variant_cases(rng, count, suite, name, observed):
+    """Seeded variants of the sources of a corpus suite: one to three words or marks deleted, repeated, swapped or replaced."""
+    originals = [json.loads(line[len('schemaApi: '):])['sources'] for line in suite.read_text(encoding='utf-8').splitlines() if line.startswith('schemaApi: ')]
     pool = sorted({token for sources in originals for source in sources for token in re.findall(r'\w+|[^\w\s]', source)})
     cases = []
     for index in range(count):
@@ -1117,8 +1120,14 @@ def extension_cases(rng, count):
             else:
                 tokens[at] = rng.choice(pool)
         sources[position] = ''.join(tokens)
-        cases.append((f'extension-{index}', {'sources': sources, 'extensions': True, 'format': True}))
+        cases.append((f'{name}-{index}', {'sources': sources, 'format': True, **observed(''.join(sources))}))
     return cases
+
+
+def described_target(text):
+    """Describe the first schema a block extends, whose hashes cover what the blocks add."""
+    target = re.search(r'extend schema :(\w+)', text)
+    return {'root': target[1], 'bind': False, 'describe': True} if target else {}
 
 
 def main():
@@ -1233,7 +1242,8 @@ def main():
         keyed_cases.append((f'keyed-fuzz-{index}', {'sources': [KEYED_SCHEMA], 'root': 'Fleet', 'baseline': fleet_value(base), 'decode': bytes(mutated).hex()}))
         generated.append((('Fleet', 'delta', bytes(mutated).hex(), fleet_full(base), None), None))
     identity_cases, identities = id_cases(rng, options.count)
-    extension_requests = extension_cases(rng, options.count)
+    extension_requests = variant_cases(rng, options.count, EXTENSIONS, 'extension', lambda _: {'extensions': True})
+    added_requests = variant_cases(rng, options.count, ADDED_FIELDS, 'added', described_target)
     respelled = ('schema :Force as { force: :Quantity(N) between 0kN and 50kN step 0.01kN }\n', '// other\n\nschema :Force as {\n  force: :Quantity(N) between 0N and 50000N step 10N // comment\n}\n')
     for index, source in enumerate(respelled):
         cases.append((f'respelled-{index}', {'sources': [source], 'root': 'Force', 'bind': False}))
@@ -1252,8 +1262,10 @@ def main():
         temporal_corpus.write_text(suite(temporal_cases))
         extension_corpus = temporary / 'extensions.md'
         extension_corpus.write_text(suite(extension_requests))
+        added_corpus = temporary / 'added.md'
+        added_corpus.write_text(suite(added_requests))
         observations = {}
-        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (temporal_corpus, 'temporal'), (extension_corpus, 'extensions'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
+        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (temporal_corpus, 'temporal'), (extension_corpus, 'extensions'), (added_corpus, 'added'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
             requests = temporary / f'{name}-requests.json'
             subprocess.run([sys.executable, 'conformance/runner/main.py', 'requests', '--corpus', str(source), '--output', str(requests)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
             for port, adapter in adapters.items():
@@ -1271,7 +1283,7 @@ def main():
         if 'TypeScript' in lines and lines['TypeScript'][position] != lines['C#'][position]:
             failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, TypeScript {lines["TypeScript"][position]}')
     generated_accepted = sum(line.startswith('ok') for (_, wanted), line in zip(generated, lines['C#']) if wanted is None)
-    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'temporal', 'extensions', 'corpus'):
+    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'temporal', 'extensions', 'added', 'corpus'):
         different = compare(observations[('csharp', name)], observations[('swift', name)])
         if different:
             failures.append(f'{name}: {len(different)} observations differ, first {different[0]}: ' + difference(normalized(observations[("csharp", name)][different[0]]), normalized(observations[("swift", name)][different[0]])))
@@ -1338,6 +1350,11 @@ def main():
     described = sum('extensions' in answer for answer in answers)
     if not described or len(refused_codes) < 5:
         failures.append(f'The variants of extension blocks give only {described} descriptions and the codes {sorted(refused_codes)}.')
+    added_answers = [value['schema'] for value in observations[('csharp', 'added')].values()]
+    added_codes = {answer['error']['code'] for answer in added_answers if 'error' in answer}
+    extended = sum('extensionHash' in answer.get('description', {}) for answer in added_answers)
+    if not extended or not {'schema.invalidExtend', 'schema.duplicateName', 'schema.syntax'} <= added_codes:
+        failures.append(f'The variants of added fields give only {extended} extension hashes and the codes {sorted(added_codes)}.')
     if failures:
         print('\n'.join(failures[:20]), file=sys.stderr)
         return 1
@@ -1348,6 +1365,7 @@ def main():
     refused = sum(item is None for ids, _, _ in identities.values() for item in ids)
     print(f'Ids of several values verified: {sum(len(ids) for ids, _, _ in identities.values())} values in both ports ({refused} refused), {len(id_texts)} texts ({sum(id_texts)} accepted).')
     print(f'Extension blocks verified: {len(answers)} broken variants with equal results ({described} accepted, {len(refused_codes)} codes).')
+    print(f'Added fields verified: {len(added_answers)} broken variants with equal results ({extended} with an extension hash, {len(added_codes)} codes).')
     print(f'Generated code verified: {len(generated)} requests in {", ".join(lines)}, {sum(wanted is None for _, wanted in generated)} of them untrusted ({generated_accepted} accepted).')
     return 0
 

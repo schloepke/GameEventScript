@@ -286,7 +286,7 @@ def prepare(case):
     if 'handle' in expected:
         if request['handle'] is None:
             raise InvalidDocument('A handle expectation requires a handle type')
-        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes', 'onRemove', 'lease'} != {'canonical', 'hash'}:
+        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes', 'onRemove', 'lease', 'extensionHash'} != {'canonical', 'hash'}:
             raise InvalidDocument('A handle result has a canonical form, a hash and optionally the owner\'s change and removal policies and the times of a lease type')
         if expected['handle'].get('onRemove', 'cascade') not in ('cascade', 'restrict'):
             raise InvalidDocument('A removal policy is cascade or restrict; keep is not written')
@@ -733,10 +733,11 @@ def ids_case(case):
 
 def change_base_case(case):
     """Whether a layout-bound client answers a schemaApi case with its change base function (capability change-bases): the
-    case computes a base, which is all that is compared, from the layout of its network and state roots."""
+    case computes a base, which is all that is compared, from the layout of its network and state roots. A state with added
+    fields has no layout (specs/Schemas.md#added-fields)."""
     raw = case.metadata.get('schemaApi')
     expected = case.expected.get('schema')
-    return isinstance(raw, dict) and isinstance(expected, dict) and 'changeBase' in raw and 'changeBase' in expected
+    return isinstance(raw, dict) and isinstance(expected, dict) and 'changeBase' in raw and 'changeBase' in expected and not any('extend schema :' in source for source in raw['sources'])
 
 
 def client_missing(case, capabilities):

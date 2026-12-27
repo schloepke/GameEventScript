@@ -1521,7 +1521,7 @@ public enum GesSchemaValues {
     /// `unless b` lets it be left out, and whether they are Tags; none for an absent List
     /// (specs/Schemas.md#names-in-another-entry).
     static func declaredNames(_ state: GesValue, _ type: GesResolvedHandle, _ clause: GesSchemaEntryListSyntax) -> (names: [(name: String, optional: Bool)], tags: Bool) {
-        let list = type.state!.fields.first { $0.name == clause.list }!
+        let list = type.state!.declared.first { $0.name == clause.list }!
         let key = list.alternatives[0].element![0].reference!.fields.first { $0.marker == .key }!
         let tags = key.alternatives[0].kind == .tag
         guard let entries = state.asMap?.get(clause.list), entries.valueKind == .list else { return ([], tags) }

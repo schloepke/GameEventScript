@@ -557,6 +557,7 @@ internal static class GesSchemaBinder
     internal static GesBoundSchema Bind(GesResolvedDeclaration root, GesSchemaParameters parameters, bool asRoot = true)
     {
         if (root.Abstract) throw root.Scope.Error(Code.InvalidAbstract, root.Offset, $"'{root.Name}' is abstract; it is never encoded.");
+        RefuseAddedFields(root);
         if (asRoot) GesSchemaAnchors.CheckRoot(root);
         var declarations = new List<GesResolvedDeclaration>();
         var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
@@ -1051,11 +1052,28 @@ internal static class GesSchemaBinder
             throw scope.Error(Code.NotEncodable, offset, $"'@{handle.Name}' inside the state of its root '@{root.Name}' points into its own root's value; each element would repeat the root's identity, so it has no encoding.");
     }
 
+    // Added fields have no encoding, since the other side of a connection cannot tell that it lacks them: the schema hashes leave them out
+    // (specs/Schemas.md#added-fields). This is the one place that says so; everything behind it binds and encodes them like any field.
+    internal static void RefuseAddedFields(GesResolvedDeclaration root)
+    {
+        var reached = new List<GesResolvedDeclaration>();
+        GesSchemaCanonical.Reach(root, reached, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
+        foreach (var declaration in reached)
+        {
+            if (declaration.Added.IsEmpty) continue;
+            var block = declaration.Added[0].AddedBy!;
+            var declared = declaration.Scope.Location(declaration.Offset);
+            throw new GesSchemaException(Code.NotEncodable, block.SourceName, block.Line!.Value, block.Column!.Value,
+                $"'{root.Name}' cannot be encoded: this block adds fields to ':{declaration.Name}', {(declaration == root ? "and" : "which it reaches, and")} added fields have no encoding.", declared);
+        }
+    }
+
     // The encodability of a wire root as far as it is known without parameter values: the same conditions as binding, in
     // the same depth-first order, so that `check` reports what binding would. Bounds that a parameter decides stay binding
     // errors.
     internal static void CheckEncodable(GesResolvedDeclaration root)
     {
+        RefuseAddedFields(root);
         var known = new HashSet<(GesResolvedDeclaration, int, int)>();
         var levels = new Dictionary<GesResolvedDeclaration, int>();
         if (root.Kind == GesSchemaKind.Messages)

@@ -60,6 +60,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // stored fields leave out; null when none has any.
     private Dictionary<string, GesResolvedComputed[]>? _computed;
 
+    // The indexes of the declared fields of an external state in canonical order; null without added fields, where every field is one.
+    private readonly int[]? _declared;
+
     // What the store knows of the places its Programs' verbs write inside a field, by the path's text; null before the first.
     private Dictionary<string, GesStoredPlace>? _places;
 
@@ -110,6 +113,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         _listBounds = bounds;
         _keepsNothing = Array.ConvertAll(names, name => GesSchemaRules.KeepsNothing(Array.Find(schema.Fields, field => field.Name == name)!));
         _computed = ReachedComputed(schema);
+        if (schema.Added.Length > 0) _declared = Array.ConvertAll(schema.DeclaredNames(), FieldIndex);
         _columns = new GesValue[names.Length][];
         for (var field = 0; field < _columns.Length; field++) _columns[field] = [];
         HasDefaults = true;
@@ -184,6 +188,15 @@ internal sealed class GesInternalStore : IGesHandleResolver
     internal int FieldCount => _fieldNames.Length;
 
     internal string FieldName(int field) => _fieldNames[field];
+
+    // The field a verb's field operand names, or -1: its position among the declared fields of the state in canonical order, so that
+    // it says the same for a Program and a host of which only one knows fields an `extend schema` block adds
+    // (specs/Bytecode.md#transactions). Those a verb names by a path.
+    internal int OperandField(int operand)
+    {
+        if (_declared is null) return operand < _fieldNames.Length ? operand : -1;
+        return operand < _declared.Length ? _declared[operand] : -1;
+    }
 
     // The field's index in canonical order, or -1.
     internal int FieldIndex(string name)

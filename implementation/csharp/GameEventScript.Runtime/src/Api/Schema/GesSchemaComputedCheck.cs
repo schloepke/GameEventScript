@@ -390,7 +390,7 @@ internal sealed partial class GesFileScope
                 if (GesComputedTemporal.IsTemporal(target.Node.Type)) return TemporalPart(syntax, target.Node);
                 if (target.Node.Op is not (GesComputedOp.Field or GesComputedOp.Item) || target.Record is null)
                     throw Error(Code.InvalidExpression, syntax.Offset, $"'.{syntax.Name}' reads a field of a schema, which this is not.");
-                var field = Array.Find(target.Record.Fields, candidate => candidate.Name == syntax.Name);
+                var field = Array.Find(target.Record.Declared, candidate => candidate.Name == syntax.Name);
                 var computed = Array.Find(target.Record.Computed, candidate => candidate.Name == syntax.Name);
                 if (field is null && computed is null) throw Error(Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no field of '{target.Record.Name}'.");
                 if (field is null) context.Reads.Add((computed!, syntax.Offset));
@@ -570,7 +570,7 @@ internal sealed partial class GesFileScope
     }
 
     private static bool IsTaken(ComputedContext context, string name)
-        => Array.Exists(context.Declaration.Fields, field => field.Name == name) || context.Earlier.Exists(field => field.Name == name)
+        => Array.Exists(context.Declaration.Declared, field => field.Name == name) || context.Earlier.Exists(field => field.Name == name)
             || context.Current.Name == name || Array.Exists(context.Current.Lets, let => let.Name == name);
 
     // An element of a list as the projection variable: a record of a schema or a number.
@@ -584,7 +584,7 @@ internal sealed partial class GesFileScope
     {
         var name = syntax.Name;
         if (context.Variable.Length > 0 && name == context.Variable) return context.Element!.Value;
-        if (Array.Find(context.Declaration.Fields, field => field.Name == name) is { } stored) return Reach(stored, GesComputedOp.Field, [name], syntax.Offset);
+        if (Array.Find(context.Declaration.Declared, field => field.Name == name) is { } stored) return Reach(stored, GesComputedOp.Field, [name], syntax.Offset);
         if (context.Earlier.Find(field => field.Name == name) is { } earlier)
         {
             context.Reads.Add((earlier, syntax.Offset));

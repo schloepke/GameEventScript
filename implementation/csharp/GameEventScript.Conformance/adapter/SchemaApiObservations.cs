@@ -143,6 +143,8 @@ internal static class SchemaApiObservations
                     };
                 // As does what happens to a keyed type's entries when their root is removed, unless they stay.
                 if (handle.IsKeyed && handle.OnRemove != GesRemovePolicy.Keep) observed["onRemove"] = handle.OnRemove == GesRemovePolicy.Cascade ? "cascade" : "restrict";
+                // The hash of what `extend schema` blocks add to its state.
+                if (handle.ExtensionHash != 0) observed["extensionHash"] = handle.ExtensionHash.ToString("x16");
                 // And the times of a lease type in microseconds.
                 if (handle.IsLease) observed["lease"] = new Dictionary<string, object> { ["idle"] = handle.IdleMicroseconds, ["grace"] = handle.GraceMicroseconds };
                 result["handle"] = observed;
@@ -227,6 +229,8 @@ internal static class SchemaApiObservations
         if (schema.WireGroup is { } wire) result["wireGroup"] = wire;
         if (schema.ModelGroup is { } model) result["modelGroup"] = model;
         if (schema.IsAbstract) result["abstract"] = true;
+        if (schema.IsOpen) result["open"] = true;
+        if (schema.ExtensionHash != 0) result["extensionHash"] = schema.ExtensionHash.ToString("x16");
         if (schema.PackedWidth > 0)
         {
             result["packedWidth"] = schema.PackedWidth;
@@ -308,6 +312,7 @@ internal static class SchemaApiObservations
         if (field.IsKey) entry["key"] = true;
         if (field.Block != GesSchemaBlockPart.None) entry["block"] = field.Block.ToString();
         if (field.Default is { } fallback) entry["default"] = DescribeDefault(fallback);
+        if (field.AddedBy is { } block) entry["addedBy"] = new { source = block.SourceName, line = block.Line, column = block.Column };
         return entry;
     }
 

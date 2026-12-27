@@ -46,6 +46,8 @@ final class GesInternalStore: GesHandleResolver {
     @exclusivity(unchecked) private var textLevel = -1
     @exclusivity(unchecked) private var textFormat = GesDocumentFormat()
     @exclusivity(unchecked) private var fieldNames: [String] = []
+    // The indexes of the declared fields of an external state in canonical order; nil without added fields, where every field is one.
+    private var declared: [Int]?
     @exclusivity(unchecked) private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
     private var listBounds: [Int64] = []
@@ -147,6 +149,7 @@ final class GesInternalStore: GesHandleResolver {
         computed = Self.reachedComputed(type, schema)
         columns = [[GesValue]](repeating: [], count: names.count)
         hasDefaults = true
+        if !schema.added.isEmpty { declared = schema.declaredNames.map(fieldIndex) }
     }
 
     // Whether the store holds an external type, whose entries the commit checks against the state schema.
@@ -158,6 +161,14 @@ final class GesInternalStore: GesHandleResolver {
     var fieldCount: Int { fieldNames.count }
 
     func fieldName(_ field: Int) -> String { fieldNames[field] }
+
+    // The field a verb's field operand names, or -1: its position among the declared fields of the state in canonical order, so that
+    // it says the same for a Program and a host of which only one knows fields an `extend schema` block adds
+    // (specs/Bytecode.md#transactions). Those a verb names by a path.
+    func operandField(_ operand: Int) -> Int {
+        guard let declared else { return operand < fieldNames.count ? operand : -1 }
+        return operand < declared.count ? declared[operand] : -1
+    }
 
     // The field's index in canonical order, or -1.
     func fieldIndex(_ name: String) -> Int { fieldNames.firstIndex { GesText.scalarEqual($0, name) } ?? -1 }

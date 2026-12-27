@@ -30,6 +30,7 @@ public static class GesSchemaGenerator
         if (set is null) throw new ArgumentNullException(nameof(set));
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+        set = set.ForWireCode(roots);
         return GesSchemaLayoutJson.Write(GesSchemaLayoutBuilder.Build(set, roots, parameters));
     }
 
@@ -53,6 +54,7 @@ public static class GesSchemaGenerator
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (parameters is null) throw new ArgumentNullException(nameof(parameters));
         if (options is null) throw new ArgumentNullException(nameof(options));
+        set = set.ForWireCode(roots);
         if (options.Split != GesSchemaSplit.None) throw new GesGeneratorException(GesGeneratorException.Usage, "Split code consists of several files; GenerateFiles returns them.");
         return GesCodeFiles.Single(Wire(set, roots, parameters, options, out _));
     }
@@ -78,6 +80,7 @@ public static class GesSchemaGenerator
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (parameters is null) throw new ArgumentNullException(nameof(parameters));
         if (options is null) throw new ArgumentNullException(nameof(options));
+        set = set.ForWireCode(roots);
         var document = Wire(set, roots, parameters, options, out var layout);
         var types = layout.Types;
         var keys = layout.Roots;
@@ -110,6 +113,7 @@ public static class GesSchemaGenerator
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (parameters is null) throw new ArgumentNullException(nameof(parameters));
         if (options is null) throw new ArgumentNullException(nameof(options));
+        set = set.ForWireCode(roots);
         var warnings = new List<GesGeneratorWarning>();
         if (options.Language != GesSchemaLanguage.TypeScript) return warnings;
         foreach (var network in GesSchemaLayoutBuilder.Build(set, roots, parameters, options.MessageSuffix).Networks)
@@ -252,6 +256,7 @@ public static class GesSchemaGenerator
     {
         if (set is null) throw new ArgumentNullException(nameof(set));
         if (roots is null) throw new ArgumentNullException(nameof(roots));
+        set = set.WithoutAddedFields;
         return GesModelLayoutJson.Write(GesModelLayoutBuilder.Build(set, roots, checkNames: false));
     }
 
@@ -273,6 +278,7 @@ public static class GesSchemaGenerator
         if (set is null) throw new ArgumentNullException(nameof(set));
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (options is null) throw new ArgumentNullException(nameof(options));
+        set = set.WithoutAddedFields;
         if (options.Split != GesSchemaSplit.None) throw new GesGeneratorException(GesGeneratorException.Usage, "Split code consists of several files; GenerateModelFiles returns them.");
         return GesCodeFiles.Single(Models(set, roots, options, out _));
     }
@@ -296,6 +302,7 @@ public static class GesSchemaGenerator
         if (set is null) throw new ArgumentNullException(nameof(set));
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (options is null) throw new ArgumentNullException(nameof(options));
+        set = set.WithoutAddedFields;
         var document = Models(set, roots, options, out var layout);
         // A message type may carry the message suffix, so its source is found by its declared name.
         string Source(string owner) => layout.Types.Find(type => type.Name == owner) is { } type

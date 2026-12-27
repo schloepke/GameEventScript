@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Added fields</string>
+	<key>uuid</key>
+	<string>9269AD97-B705-543A-BC26-EB827315F49A</string>
+	<key>scope</key>
+	<string>source.gameeventscript.schema - comment - string</string>
+	<key>tabTrigger</key>
+	<string>gess-extend</string>
+	<key>content</key>
+	<string>extend schema :${1:Name} with {
+  ${2:field}: :${3:Number} optional
+}$0</string>
+</dict>
+</plist>

@@ -873,4 +873,33 @@ final class GenerateTests: XCTestCase {
         let set = try GesSchemaSet(parsing: "model(store) schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n")
         XCTAssertEqual(code { try GesSchemaGenerator.generate(set, roots: ["Unit"], parameters: GesSchemaParameters(), options: stores(.swift)) }, "generate.usage")
     }
+
+    // Generated code follows the contract alone: `open` and the fields of `extend schema` blocks leave it as it is. Wire code for a
+    // root that reaches such fields has nothing to write them with and is refused, as binding the root is.
+    func testAddedFieldsStayOutOfGeneratedCode() throws {
+        let contract = "schema :Heat as { limit: :Number integer between 0 and 100 }\nschema :Unit as { name: :Text max 16, heat: :Heat }\nschema :Trip as { unit: @Unit }\nhandle @Unit of :Unit with id :Text max 16\n"
+        let added = "schema :Kit as { charges: :Number }\nextend schema :Heat with { kit: :Kit optional }\n"
+        let plain = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: contract)])
+        let extended = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: "open " + contract), GesSchemaSource(name: "kit.gess", text: added)])
+        let none = GesSchemaParameters()
+        for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+            let options = GesSchemaGenerateOptions(language: language)
+            XCTAssertEqual(
+                try GesSchemaGenerator.generateModels(plain, roots: ["Unit"], options: options),
+                try GesSchemaGenerator.generateModels(extended, roots: ["Unit"], options: options)
+            )
+            XCTAssertEqual(
+                try GesSchemaGenerator.generate(plain, roots: ["Trip"], parameters: none, options: options),
+                try GesSchemaGenerator.generate(extended, roots: ["Trip"], parameters: none, options: options)
+            )
+            XCTAssertThrowsError(try GesSchemaGenerator.generate(extended, roots: ["Unit"], parameters: none, options: options)) { error in
+                let refused = error as? GesSchemaError
+                XCTAssertEqual(refused.map { "\($0.sourceName)(\($0.line),\($0.column)) \($0.code)" }, "kit.gess(2,1) schema.notEncodable")
+            }
+        }
+
+        XCTAssertEqual(try GesSchemaGenerator.modelLayout(plain, roots: ["Unit"]), try GesSchemaGenerator.modelLayout(extended, roots: ["Unit"]))
+        XCTAssertEqual(try GesSchemaGenerator.layout(plain, roots: ["Trip"], parameters: none), try GesSchemaGenerator.layout(extended, roots: ["Trip"], parameters: none))
+        XCTAssertThrowsError(try GesSchemaGenerator.layout(extended, roots: ["Unit"], parameters: none)) { XCTAssertEqual(($0 as? GesSchemaError)?.code, "schema.notEncodable") }
+    }
 }

@@ -137,4 +137,69 @@ public sealed class GesSchemaExtendTests
         foreach (var set in new[] { builtin, extended, GesSchemaSet.Extend(builtin), Base() })
             Assert.AreEqual("other.gess(1,1) schema.reservedName", Place(Failure(set, reserved)));
     }
+
+    private const string Open = """
+        open schema :Heat as { limit: :Number integer between 0 and 100 }
+        schema :Unit as { name: :Text max 16, heat: :Heat }
+        projection :Card of :Unit as { name }
+        handle @Unit of :Unit with id :Text max 16 versioned by hash(#ges)
+        """;
+
+    private const string Added = "schema :Kit as { charges: :Number integer between 0 and 9 }\nextend schema :Heat with { kit: :Kit optional }";
+
+    [TestMethod]
+    public void AFurtherSourceAddsFieldsWithoutChangingAHash()
+    {
+        var set = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", Open));
+        var extended = GesSchemaSet.Extend(set, new GesSchemaSource("kit.gess", Added));
+        foreach (var schema in set.Schemas)
+        {
+            Assert.AreEqual(schema.Hash, extended.Schema(schema.Name).Hash, schema.Name);
+            Assert.AreEqual(schema.CanonicalForm, extended.Schema(schema.Name).CanonicalForm, schema.Name);
+            Assert.AreEqual(0ul, schema.ExtensionHash);
+        }
+
+        var (plain, grown) = (set.HandleType("Unit"), extended.HandleType("Unit"));
+        Assert.AreEqual(plain.Hash, grown.Hash);
+        Assert.AreEqual(plain.LinkHash, grown.LinkHash);
+        Assert.AreEqual(0ul, plain.ExtensionHash);
+        Assert.AreNotEqual(0ul, grown.ExtensionHash);
+        Assert.AreEqual(extended.Schema("Unit").ExtensionHash, grown.ExtensionHash);
+        Assert.AreEqual(0ul, extended.Schema("Card").ExtensionHash);
+        CollectionAssert.AreEqual(new[] { "limit" }, set.Schema("Heat").Fields.Select(field => field.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "limit", "kit" }, extended.Schema("Heat").Fields.Select(field => field.Name).ToArray());
+        Assert.IsTrue(set.Schema("Heat").IsOpen);
+        Assert.IsFalse(extended.Schema("Unit").IsOpen);
+        Assert.IsNull(extended.Schema("Heat").Fields[0].AddedBy);
+        var block = extended.Schema("Heat").Fields[1].AddedBy!;
+        Assert.AreEqual("kit.gess(2,1)", $"{block.SourceName}({block.Line},{block.Column})");
+
+        // The same block in the same set, or a second one with the same field, is an error at the field.
+        Assert.AreEqual("again.gess(1,28) schema.duplicateName", Place(Failure(extended, new GesSchemaSource("again.gess", "extend schema :Heat with { kit: :Boolean optional }"))));
+    }
+
+    [TestMethod]
+    public void OnlyAnOpenBuiltinSchemaTakesFields()
+    {
+        var builtin = GesSchemaSet.ParseBuiltin(new GesSchemaSource("GesThing.gess", "open schema :GesThing as { active: :Boolean }\nschema :GesOther as { active: :Boolean }"));
+        var extended = GesSchemaSet.Extend(builtin, new GesSchemaSource("own.gess", "extend schema :GesThing with { off: :Boolean optional }"));
+        Assert.AreEqual(2, extended.Schema("GesThing").Fields.Count);
+        Assert.AreEqual("own.gess(1,15) schema.invalidExtend", Place(Failure(builtin, new GesSchemaSource("own.gess", "extend schema :GesOther with { off: :Boolean optional }"))));
+    }
+
+    // Without added fields in a state both sides hash it alike, so a version one gives the other knows; a base of an entry is made of
+    // the wire bytes only where the state has an encoding, so two sides that send bases need the same set (specs/HostRuntime.md#change-bases).
+    [TestMethod]
+    public void AStateHasTheVersionOfTheFieldsItHolds()
+    {
+        var set = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", Open));
+        var (plain, grown) = (set.HandleType("Unit"), GesSchemaSet.Extend(set, new GesSchemaSource("kit.gess", Added)).HandleType("Unit"));
+        var state = GesStore.ReadState(plain, ":Schema(:Unit)\nname: 'a'\nheat: [limit: 5]");
+        var more = GesStore.ReadState(grown, ":Schema(:Unit)\nname: 'a'\nheat: [limit: 5, kit: [charges: 1]]");
+        Assert.AreEqual(GesSchemaValues.ContentHash(plain, state), GesSchemaValues.ContentHash(grown, state));
+        Assert.AreNotEqual(GesSchemaValues.ContentHash(grown, state), GesSchemaValues.ContentHash(grown, more));
+        Assert.AreEqual(GesChangeBaseKind.Bytes, GesChangeBase.Of(plain, state)!.Kind);
+        Assert.AreEqual(GesChangeBaseKind.Hash, GesChangeBase.Of(grown, state)!.Kind);
+        Assert.AreNotEqual(GesChangeBase.Of(grown, state), GesChangeBase.Of(grown, more));
+    }
 }

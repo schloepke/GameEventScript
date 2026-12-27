@@ -140,6 +140,11 @@ public sealed class GesSchemaValueCheckTests
           any: :Map optional
           to: @Plan0 optional
         }
+        open schema :Grown as { m: :Number integer between -5 and 5 default 3, leaf: :Leaf optional }
+        extend schema :Grown with { a: :Leaf | :Twin optional, many: :List(:Grown2 | :Number) max 2 optional, word: :Text max 4 optional }
+        open schema :Grown2 as { c: :Boolean default true }
+        extend schema :Grown2 with { b: :Number between 0 and 1 optional }
+        schema :Holder as { one: :Grown, two: :Grown2 default [c: false], many: :List(:Grown2 | :Leaf) max 3 default [] }
         """;
 
     // The walk that checks and normalizes a state at once (GesStatePlan) gives exactly what the full check and normalization
@@ -158,7 +163,7 @@ public sealed class GesSchemaValueCheckTests
         {
             var own = source.Name == "plan.gess";
             string[] names = own
-                ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds"]
+                ? ["Leaf", "Twin", "Other", "Shape", "Tree", "Branch", "Defaults", "Unions", "Kinds", "Grown", "Holder"]
                 : [.. GesSchemaSet.Parse(source).Schemas.Select(schema => schema.Declaration).Where(declaration => declaration is { Kind: GesSchemaKind.Schema, Abstract: false, IsProjection: false }).Select(declaration => declaration.Name)];
             var handles = string.Join("\n", names.Select((name, index) => $"handle @Plan{index} of :{name} with id :Number integer between 0 and 9"));
             GesSchemaSet set;

@@ -137,4 +137,64 @@ final class SchemaExtendTests: XCTestCase {
             XCTAssertEqual(place(try failure(try extend(set, ["other.gess": "schema :GesOther as { active: :Boolean }"]))), "other.gess(1,1) schema.reservedName")
         }
     }
+
+    private static let open = """
+        open schema :Heat as { limit: :Number integer between 0 and 100 }
+        schema :Unit as { name: :Text max 16, heat: :Heat }
+        projection :Card of :Unit as { name }
+        handle @Unit of :Unit with id :Text max 16 versioned by hash(#ges)
+        """
+
+    private static let added = "schema :Kit as { charges: :Number integer between 0 and 9 }\nextend schema :Heat with { kit: :Kit optional }"
+
+    func testAFurtherSourceAddsFieldsWithoutChangingAHash() throws {
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: Self.open)])
+        let extended = try extend(set, ["kit.gess": Self.added])
+        for schema in set.schemas {
+            XCTAssertEqual(try extended.schema(schema.name).hash, schema.hash, schema.name)
+            XCTAssertEqual(try extended.schema(schema.name).canonicalForm, schema.canonicalForm, schema.name)
+            XCTAssertEqual(schema.extensionHash, 0)
+        }
+
+        let (plain, grown) = (try set.handleType("Unit"), try extended.handleType("Unit"))
+        XCTAssertEqual(plain.hash, grown.hash)
+        XCTAssertEqual(plain.linkHash, grown.linkHash)
+        XCTAssertEqual(plain.extensionHash, 0)
+        XCTAssertNotEqual(grown.extensionHash, 0)
+        XCTAssertEqual(try extended.schema("Unit").extensionHash, grown.extensionHash)
+        XCTAssertEqual(try extended.schema("Card").extensionHash, 0)
+        XCTAssertEqual(try set.schema("Heat").fields.map(\.name), ["limit"])
+        XCTAssertEqual(try extended.schema("Heat").fields.map(\.name), ["limit", "kit"])
+        XCTAssertTrue(try set.schema("Heat").isOpen)
+        XCTAssertFalse(try extended.schema("Unit").isOpen)
+        XCTAssertNil(try extended.schema("Heat").fields[0].addedBy)
+        let block = try XCTUnwrap(try extended.schema("Heat").fields[1].addedBy)
+        XCTAssertEqual("\(block.sourceName)(\(block.line ?? 0),\(block.column ?? 0))", "kit.gess(2,1)")
+
+        // The same block in the same set, or a second one with the same field, is an error at the field.
+        XCTAssertEqual(place(try failure(try extend(extended, ["again.gess": "extend schema :Heat with { kit: :Boolean optional }"]))), "again.gess(1,28) schema.duplicateName")
+    }
+
+    func testOnlyAnOpenBuiltinSchemaTakesFields() throws {
+        let builtin = try GesSchemaSet(builtinSources: [
+            GesSchemaSource(name: "GesThing.gess", text: "open schema :GesThing as { active: :Boolean }\nschema :GesOther as { active: :Boolean }")
+        ])
+        let extended = try extend(builtin, ["own.gess": "extend schema :GesThing with { off: :Boolean optional }"])
+        XCTAssertEqual(try extended.schema("GesThing").fields.count, 2)
+        XCTAssertEqual(place(try failure(try extend(builtin, ["own.gess": "extend schema :GesOther with { off: :Boolean optional }"]))), "own.gess(1,15) schema.invalidExtend")
+    }
+
+    // Without added fields in a state both sides hash it alike, so a version one gives the other knows; a base of an entry is made of
+    // the wire bytes only where the state has an encoding, so two sides that send bases need the same set (specs/HostRuntime.md#change-bases).
+    func testAStateHasTheVersionOfTheFieldsItHolds() throws {
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "contract.gess", text: Self.open)])
+        let (plain, grown) = (try set.handleType("Unit"), try extend(set, ["kit.gess": Self.added]).handleType("Unit"))
+        let state = try GesStore.readState(plain, text: ":Schema(:Unit)\nname: 'a'\nheat: [limit: 5]")
+        let more = try GesStore.readState(grown, text: ":Schema(:Unit)\nname: 'a'\nheat: [limit: 5, kit: [charges: 1]]")
+        XCTAssertEqual(try GesSchemaValues.contentHash(plain, state: state), try GesSchemaValues.contentHash(grown, state: state))
+        XCTAssertNotEqual(try GesSchemaValues.contentHash(grown, state: state), try GesSchemaValues.contentHash(grown, state: more))
+        XCTAssertEqual(try GesChangeBase(of: plain, state: state)?.kind, .bytes)
+        XCTAssertEqual(try GesChangeBase(of: grown, state: state)?.kind, .hash)
+        XCTAssertNotEqual(try GesChangeBase(of: grown, state: state), try GesChangeBase(of: grown, state: more))
+    }
 }

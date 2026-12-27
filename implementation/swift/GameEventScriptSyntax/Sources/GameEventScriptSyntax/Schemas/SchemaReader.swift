@@ -80,6 +80,20 @@
             written = word()
             if written != "constant" { throw Failure(offset: wordOffset, message: "Expected 'constant' after 'shared'.") }
         }
+        // `open` lets `extend schema` blocks add fields to a schema (specs/Schemas.md#added-fields).
+        var isOpen = false
+        if written == "open" && position < bytes.count && (bytes[position] == 32 || bytes[position] == 9) {
+            isOpen = true
+            let openOffset = wordOffset
+            skipSpaces()
+            wordOffset = position
+            written = word()
+            if written == "abstract" || written == "packed" || written == "projection" {
+                let message = written == "projection" ? "A projection is not open; its source can be." : "No schema is open and \(written)."
+                throw Failure(offset: openOffset, message: message, code: Code.invalidExtend)
+            }
+            if written != "schema" { throw Failure(offset: wordOffset, message: "Expected 'schema' after 'open'.") }
+        }
         var isAbstract = false
         if written == "abstract" && position < bytes.count && (bytes[position] == 32 || bytes[position] == 9) {
             if wire != nil || model != nil {
@@ -89,6 +103,7 @@
             skipSpaces()
             wordOffset = position
             written = word()
+            if written == "open" { throw Failure(offset: wordOffset, message: "No schema is open and abstract.", code: Code.invalidExtend) }
             if written != "schema" { throw Failure(offset: wordOffset, message: "Expected 'schema' after 'abstract'.") }
         }
         // `packed` or `packed(width)` makes a schema one machine word of 8, 16, 32 or 64 bits.
@@ -115,23 +130,25 @@
             skipSpaces()
             wordOffset = position
             written = word()
+            if written == "open" { throw Failure(offset: wordOffset, message: "No schema is open and packed.", code: Code.invalidExtend) }
             if written != "schema" { throw Failure(offset: wordOffset, message: "Expected 'schema' after 'packed'.") }
         }
         if wire != nil || model != nil {
             if written == "handle" {
                 throw Failure(offset: offset, message: "A handle type takes no role; the schemas that name it reach it.", code: Code.invalidHandle)
             }
-            if written == "constant" || written == "parameter" || written == "tags" || written == "type" || written == "network" || written == "extension" {
+            if ["constant", "parameter", "tags", "type", "network", "extension", "extend"].contains(written) {
                 throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
             }
             if model != nil && written == "message" {
                 throw Failure(offset: offset, message: "A model root is a schema or message set.", code: Code.invalidRole)
             }
-        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension"].contains(written) && atRoleEnd() {
+        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension", "extend"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
         result.isAbstract = isAbstract
+        result.isOpen = isOpen
         result.isShared = isShared
         result.isPacked = isPacked
         result.packedWidth = packedWidth
@@ -146,7 +163,7 @@
         if position < bytes.count && bytes[position] == 40 { return true }
         let start = position
         skipSpaces()
-        let role = position > start && (atWord("schema") || atWord("message") || atWord("messages") || atWord("abstract") || atWord("packed") || atWord("shared") || atWord("projection"))
+        let role = position > start && (atWord("schema") || atWord("message") || atWord("messages") || atWord("abstract") || atWord("open") || atWord("packed") || atWord("shared") || atWord("projection"))
         position = start
         return role
     }
@@ -314,8 +331,49 @@
             return try projection(offset)
         case "extension":
             return try extensionBlock(offset)
+        case "extend":
+            return try extendBlock(offset)
         default:
-            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection or extension.")
+            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension or extend.")
+        }
+        return result
+    }
+
+    /// `extend schema :Name with { field ... }` with at least one field. An added field says that it may be absent and nothing else
+    /// about its record: whatever a value or document without it would have to hold is refused (specs/Schemas.md#added-fields).
+    private mutating func extendBlock(_ offset: Int) throws -> GesSchemaDeclarationSyntax {
+        skipSpaces()
+        try expectWord("schema")
+        skipSpaces()
+        var result = GesSchemaDeclarationSyntax()
+        result.kind = .extend
+        result.offset = offset
+        result.targetOffset = position
+        result.name = try typeName()
+        skipSpaces()
+        try expectWord("with")
+        skipTrivia()
+        try expect(123)
+        skipSeparators()
+        if position < bytes.count && bytes[position] == 125 { throw failure("An extend block adds at least one field.") }
+        while !consume(125) {
+            let start = position
+            if try letDeclaration() != nil {
+                throw Failure(offset: start, message: "An extend block holds no let; a constant of the file names a value.", code: Code.invalidExtend)
+            }
+            if try withEntry(0) != nil {
+                throw Failure(offset: start, message: "An extend block takes no fields with 'with'; it writes the fields it adds.", code: Code.invalidExtend)
+            }
+            let added = try field(message: false)
+            let refused =
+                added.computed != nil ? "is computed" : added.defaultValue != nil ? "has a default" : added.block != .none ? "fills a part of a block" : added.marker == .key ? "is a key" : nil
+            if let refused { throw Failure(offset: start, message: "An added field is only optional, so none \(refused).", code: Code.invalidExtend) }
+            if added.marker != .optional {
+                throw Failure(offset: start, message: "An added field is optional, since values and documents without it stay valid.", code: Code.invalidExtend)
+            }
+            result.fields.append(added)
+            try endEntry(125)
+            skipSeparators()
         }
         return result
     }

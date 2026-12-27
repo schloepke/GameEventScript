@@ -437,6 +437,7 @@ public sealed class GesSchemaFieldInfo
         Block = field.Block;
         Alternatives = GesSchema.Types(field.Alternatives);
         Default = field.Default is { } fallback ? new GesSchemaDefaultInfo(fallback) : null;
+        AddedBy = field.AddedBy;
     }
 
     /// <summary>Gets the field name, or the argument label of a message argument.</summary>
@@ -461,6 +462,10 @@ public sealed class GesSchemaFieldInfo
 
     /// <summary>Gets the value the field takes when a value or document leaves it out, or null when it has none.</summary>
     public GesSchemaDefaultInfo? Default { get; }
+
+    /// <summary>Gets the source, line and column of the <c>extend schema</c> block that adds the field, or null for a field its schema
+    /// declares or takes with <c>with</c> (specs/Schemas.md#added-fields).</summary>
+    public GesSourceLocation? AddedBy { get; }
 }
 
 /// <summary>
@@ -568,6 +573,7 @@ public sealed class GesSchema
         WireGroup = declaration.Syntax.WireGroup;
         ModelGroup = declaration.Syntax.ModelGroup;
         IsAbstract = declaration.Abstract;
+        IsOpen = declaration.Syntax.Open;
         PackedWidth = declaration.Packed ? declaration.PackedWidth : 0;
         PackedBits = declaration.PackedBits;
     }
@@ -593,6 +599,10 @@ public sealed class GesSchema
     /// against a document or generated as a type.</summary>
     public bool IsAbstract { get; }
 
+    /// <summary>Gets whether the schema is written <c>open schema</c>, so <c>extend schema</c> blocks may add fields to it. The word is
+    /// not part of the canonical form or any hash.</summary>
+    public bool IsOpen { get; }
+
     /// <summary>Gets the width of a packed schema's word, 8, 16, 32 or 64 bits, or 0 for a schema that is not packed.</summary>
     public int PackedWidth { get; }
 
@@ -608,17 +618,24 @@ public sealed class GesSchema
     /// <see cref="Fields"/>, as if written in place.</summary>
     public GesReadOnlyArray<GesSchemaTakeInfo> Takes { get; private set; }
 
-    /// <summary>Gets the schema hash: FNV-1a 64 over the canonical form.</summary>
+    /// <summary>Gets the schema hash: FNV-1a 64 over the canonical form. Added fields leave it as it is;
+    /// <see cref="ExtensionHash"/> covers them.</summary>
     public ulong Hash { get; private set; }
 
-    /// <summary>Gets the canonical form, which the hash runs over. It is computed on each call.</summary>
+    /// <summary>Gets the hash of the fields that <c>extend schema</c> blocks add to this declaration and to everything it reaches, or 0
+    /// when there are none. It does not depend on the order of sources, blocks or added fields; together with <see cref="Hash"/> it tells
+    /// whether two sets describe the same values (specs/Schemas.md#extension-hash).</summary>
+    public ulong ExtensionHash { get; private set; }
+
+    /// <summary>Gets the canonical form, which the hash runs over, without added fields. It is computed on each call.</summary>
     public string CanonicalForm => GesSchemaCanonical.Form(_declaration);
 
     /// <summary>Gets the parameters it reaches, in ascending name order.</summary>
     public GesReadOnlyArray<GesSchemaParameterInfo> Parameters { get; private set; }
 
     /// <summary>Gets the fields of a schema, the arguments of a message or the parameters of a message set, in declared
-    /// order.</summary>
+    /// order. The fields that <c>extend schema</c> blocks add follow in source order; <see cref="GesSchemaFieldInfo.AddedBy"/> tells them
+    /// apart.</summary>
     public GesReadOnlyArray<GesSchemaFieldInfo> Fields { get; private set; }
 
     /// <summary>Gets the fields of a schema written <c>computed by</c>, own and taken, in the order their expressions may read
@@ -669,11 +686,13 @@ public sealed class GesSchema
     internal void Complete()
     {
         var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
-        GesSchemaCanonical.Reach(_declaration, [], parameters);
+        var reached = new List<GesResolvedDeclaration>();
+        GesSchemaCanonical.Reach(_declaration, reached, parameters);
         var infos = new List<GesSchemaParameterInfo>();
         foreach (var parameter in parameters) infos.Add(new GesSchemaParameterInfo(parameter.Key, parameter.Value.Kind, parameter.Value.Unit));
         Parameters = new GesReadOnlyArray<GesSchemaParameterInfo>(infos);
         Hash = GesSchemaCanonical.Hash(CanonicalForm);
+        ExtensionHash = GesSchemaCanonical.ExtensionHash(_declaration, reached);
         var fields = new List<GesSchemaFieldInfo>();
         foreach (var field in _declaration.Fields) fields.Add(new GesSchemaFieldInfo(field));
         Fields = new GesReadOnlyArray<GesSchemaFieldInfo>(fields);

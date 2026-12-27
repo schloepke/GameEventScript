@@ -221,7 +221,7 @@ internal static class GesSchemaAnchors
                 needs.Add(Need(GesAnchorNeedKind.Covering, type.AnchorName, type.AnchorOffset));
                 foreach (var element in type.Element ?? [])
                 {
-                    if (element.Reference is not { } record || !Array.Exists(record.Fields, candidate => Array.Exists(candidate.Alternatives,
+                    if (element.Reference is not { } record || !Array.Exists(record.Declared, candidate => Array.Exists(candidate.Alternatives,
                             alternative => alternative.Anchor == GesSchemaAnchorKind.Argument && alternative.AnchorName == type.AnchorName)))
                         throw field.Scope.Error(Code.InvalidAnchor, type.AnchorOffset, $"Each element of a List covering '{type.AnchorName}' is a schema with an 'argument of {type.AnchorName}' field.");
                 }
@@ -420,7 +420,7 @@ internal static class GesSchemaAnchors
             var keys = 0;
             var types = 0;
             GesResolvedField? key = null;
-            foreach (var candidate in entry.Fields)
+            foreach (var candidate in entry.Declared)
             {
                 if (candidate.Alternatives is not [{ } only]) continue;
                 if (candidate.Marker == GesSchemaFieldMarker.Key && only.Kind is GesSchemaTypeKind.Text or GesSchemaTypeKind.Tag && only.Anchor == GesSchemaAnchorKind.None)
@@ -451,8 +451,9 @@ internal static class GesSchemaAnchors
     private static GesResolvedType? PathOf(GesResolvedField field)
         => Array.Find(field.Alternatives, type => type.Anchor == GesSchemaAnchorKind.Path);
 
+    // The field a clause names; an added field is none, or another source would change what a clause means.
     private static GesResolvedField? Find(GesResolvedDeclaration declaration, string name)
-        => Array.Find(declaration.Fields, field => field.Name == name);
+        => Array.Find(declaration.Declared, field => field.Name == name);
 
     // The declarations a declaration's fields reach directly, in field order, each once.
     private static List<GesResolvedDeclaration> Children(GesResolvedDeclaration declaration)

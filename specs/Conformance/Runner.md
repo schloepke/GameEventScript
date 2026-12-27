@@ -143,7 +143,8 @@ the TypeScript port's fixtures do. An environment with `schema-api` answers ever
 An environment that advertises `change-bases` without `schema-api` likewise answers the `schemaApi` cases that expect a
 `changeBase`, and only `changeBase` is compared; without that capability such a case is `skipped` with
 `missing: ["change-bases"]`. Such a case names its handle type, a network that reaches it and the state schema as `root`,
-whose generation layout the adapter binds.
+whose generation layout the adapter binds. A case whose sources give the state [added fields](../Schemas.md#added-fields) has no layout and
+needs `schema-api`. *Since: Unreleased — added fields.*
 
 Kinds add their required capabilities as specified by
 [Markdown format](MarkdownFormat.md). If a required core capability is absent, the case is

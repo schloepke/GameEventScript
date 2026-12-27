@@ -540,3 +540,19 @@ and ANSI text preservation.
 ```highlight
 {"name":"resolved parameters and handle meta members","language":"ges","source":"on Hit(self as @Drone resolved, target as @Target) {\n  if self.@missing { emit Lost(id: target.@id) }\n  emit Seen(version: self.@version, level: self.level)\n}","expect":[{"text":"resolved","kind":"keyword"},{"text":"@missing","kind":"builtin"},{"text":"@id","kind":"builtin"},{"text":"@version","kind":"builtin"},{"text":"level","occurrence":1,"kind":"identifier"},{"text":"@Drone","kind":"type"}],"diagnostics":[]}
 ```
+
+```highlight
+{"name":"schema added fields","language":"gess","source":"model(data) open schema :Boat as { open: :Boolean, extend: :Text max 8 }\nextend schema :Boat with { to: :Number optional, extend: :Tag(#a) optional }\nschema :Pier as { open: :Boat }\n","expect":[{"text":"open","occurrence":0,"kind":"keyword"},{"text":"schema","occurrence":0,"kind":"keyword"},{"text":"open","occurrence":1,"kind":"identifier"},{"text":"extend","occurrence":0,"kind":"identifier"},{"text":"extend","occurrence":1,"kind":"keyword"},{"text":"schema","occurrence":1,"kind":"keyword"},{"text":":Boat","occurrence":1,"kind":"type"},{"text":"with","occurrence":0,"kind":"keyword"},{"text":"optional","occurrence":0,"kind":"keyword"},{"text":"extend","occurrence":2,"kind":"identifier"},{"text":"open","occurrence":2,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema extend block without fields","language":"gess","source":"extend schema :Boat with { }\n","expect":[{"text":"extend","occurrence":0,"kind":"keyword"},{"text":"with","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"}"}]}
+```
+
+```highlight
+{"name":"schema added field without optional","language":"gess","source":"extend schema :Boat with {\n  x: :Number\n}\n","expect":[{"text":"extend","occurrence":0,"kind":"keyword"},{"text":":Number","occurrence":0,"kind":"type"}],"diagnostics":[{"code":"schema.invalidExtend","text":"x","occurrence":1}]}
+```
+
+```highlight
+{"name":"schema open declaration of another kind","language":"gess","source":"open message Go()\n","expect":[{"text":"open","occurrence":0,"kind":"identifier"},{"text":"message","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"m"}]}
+```

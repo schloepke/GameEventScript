@@ -53,12 +53,40 @@ public final class GesSchemaSet: @unchecked Sendable {
     // How many of the first sources may declare reserved names; what extends a built-in set may not.
     private let builtinCount: Int
 
+    // Whether `extend schema` blocks add nothing here, as in the set the generators read.
+    private let isPlain: Bool
+
+    /// The same sources without the fields that `extend schema` blocks add, which generated code follows; this set when none adds
+    /// any. Each call reads the sources again.
+    @_spi(Generator) public func withoutAddedFields() throws -> GesSchemaSet {
+        if isPlain || ordered.allSatisfy({ $0.added.isEmpty }) { return self }
+        return try GesSchemaSet(plain: self)
+    }
+
+    /// The set wire code for the roots is generated from; a root that reaches added fields fails as it does when it binds, which the
+    /// generated code would otherwise only do when it runs.
+    @_spi(Generator) public func forWireCode(_ roots: [String]) throws -> GesSchemaSet {
+        for root in roots {
+            if let declaration = ordered.first(where: { $0.name == root }) { try GesSchemaBinder.refuseAddedFields(declaration) }
+        }
+        return try withoutAddedFields()
+    }
+
+    private init(plain set: GesSchemaSet) throws {
+        sources = set.sources
+        isBuiltin = set.isBuiltin
+        builtinCount = set.builtinCount
+        isPlain = true
+        try load()
+    }
+
     /// Reads and validates one or several sources. References resolve across all of them.
     /// - Throws: `GesSchemaError` for the first rule a source breaks.
     public init(sources: [GesSchemaSource]) throws {
         self.sources = sources
         isBuiltin = false
         builtinCount = 0
+        isPlain = false
         try load()
     }
 
@@ -72,6 +100,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         self.sources = base.sources + sources
         isBuiltin = base.isBuiltin
         builtinCount = base.builtinCount
+        isPlain = false
         try load()
     }
 
@@ -82,6 +111,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         self.sources = sources
         isBuiltin = true
         builtinCount = sources.count
+        isPlain = false
         try load()
     }
 
@@ -128,6 +158,10 @@ public final class GesSchemaSet: @unchecked Sendable {
         self.names = names
         try unions.resolveAll(declarations)
         for file in files { try file.resolve(declarations, messages) }
+        var additions: [GesFieldAddition] = []
+        if !isPlain {
+            for file in files { try file.resolveExtends(declarations, &additions) }
+        }
         for file in files { try file.resolveExtensions(declarations) }
         var composed: Set<ObjectIdentifier> = []
         for declaration in ordered where declaration.kind == .schema {
@@ -145,6 +179,8 @@ public final class GesSchemaSet: @unchecked Sendable {
             type.root = type.resolved.root?.publicType
         }
         self.handleTypes = handleTypes
+        // Only now, so that neither `with`, a projection nor an id takes an added field.
+        for addition in additions { try addition.scope.addFields(addition) }
         for declaration in ordered {
             for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
         }
@@ -155,7 +191,8 @@ public final class GesSchemaSet: @unchecked Sendable {
         var visited: [ObjectIdentifier: Int] = [:]
         for declaration in ordered {
             var path: [GesResolvedDeclaration] = []
-            try Self.checkNesting(declaration, &path, &visited)
+            var added: [GesResolvedField?] = []
+            try Self.checkNesting(declaration, &path, &added, &visited)
         }
         try checkComputed()
         for declaration in ordered where declaration.isProjection && declaration.syntax.filter != nil {
@@ -484,11 +521,12 @@ public final class GesSchemaSet: @unchecked Sendable {
         try GesSchemaDocumentCheck.check(syntax, schema, parameters, names)
     }
 
-    // The one schema of a source that no other schema of it refers to; a recursive schema's reference to itself does not count.
+    // The one schema of a source that no other schema of it refers to; a recursive schema's reference to itself does not count, nor
+    // does an added field, which would make the root depend on other sources.
     private func rootSchema(_ source: String) throws -> GesResolvedDeclaration {
         var referenced: Set<ObjectIdentifier> = []
         for declaration in ordered where declaration.scope.sourceName == source && declaration.kind == .schema {
-            for field in declaration.fields {
+            for field in declaration.declared {
                 for type in field.alternatives { Self.collectReferences(type, declaration, &referenced) }
             }
         }
@@ -615,26 +653,51 @@ public final class GesSchemaSet: @unchecked Sendable {
     }
 
     // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so
-    // the check stays polynomial however often schemas refer to each other.
-    private static func checkNesting(_ declaration: GesResolvedDeclaration, _ path: inout [GesResolvedDeclaration], _ visited: inout [ObjectIdentifier: Int]) throws {
+    // the check stays polynomial however often schemas refer to each other. `added` holds, for each schema of the path, the added
+    // field the path leaves it through, or nil; an error such a field takes part in stands there, not in the schema.
+    private static func checkNesting(
+        _ declaration: GesResolvedDeclaration,
+        _ path: inout [GesResolvedDeclaration],
+        _ added: inout [GesResolvedField?],
+        _ visited: inout [ObjectIdentifier: Int]
+    ) throws {
         if declaration.kind != .schema { return }
-        if path.contains(where: { $0 === declaration }) { throw declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' refers to itself.") }
-        if path.count >= maximumNesting { throw declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' is nested more than \(maximumNesting) levels deep.") }
+        if let start = path.firstIndex(where: { $0 === declaration }) {
+            if let back = firstAdded(added[start...]) { throw back.scope.error(Code.cycle, back.offset, "The added field '\(back.name)' leads back to ':\(back.addedTo)'.") }
+            throw declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' refers to itself.")
+        }
+        if path.count >= maximumNesting {
+            if let deep = firstAdded(added[...]) {
+                throw deep.scope.error(Code.cycle, deep.offset, "With the added field '\(deep.name)', ':\(path[0].name)' nests schemas more than \(maximumNesting) levels deep.")
+            }
+            throw declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' is nested more than \(maximumNesting) levels deep.")
+        }
         if let depth = visited[ObjectIdentifier(declaration)], depth >= path.count { return }
         visited[ObjectIdentifier(declaration)] = path.count
         path.append(declaration)
+        added.append(nil)
         for field in declaration.fields {
-            for type in field.alternatives { try checkNesting(type, declaration, &path, &visited) }
+            added[path.count - 1] = field.addedBy == nil ? nil : field
+            for type in field.alternatives { try checkNesting(type, declaration, &path, &added, &visited) }
         }
         path.removeLast()
+        added.removeLast()
     }
 
-    private static func checkNesting(_ type: GesResolvedType, _ holder: GesResolvedDeclaration, _ path: inout [GesResolvedDeclaration], _ visited: inout [ObjectIdentifier: Int]) throws {
-        if let reference = type.reference { try checkNesting(reference, &path, &visited) }
+    private static func firstAdded(_ added: ArraySlice<GesResolvedField?>) -> GesResolvedField? { added.lazy.compactMap { $0 }.first }
+
+    private static func checkNesting(
+        _ type: GesResolvedType,
+        _ holder: GesResolvedDeclaration,
+        _ path: inout [GesResolvedDeclaration],
+        _ added: inout [GesResolvedField?],
+        _ visited: inout [ObjectIdentifier: Int]
+    ) throws {
+        if let reference = type.reference { try checkNesting(reference, &path, &added, &visited) }
         // A List with depth in the schema it holds is a limited recursion; where `with` copies it into another schema, it is
         // an ordinary List of the declaring schema.
         if let recursion = type.recursion, recursion === holder { return }
-        for alternative in type.element ?? [] { try checkNesting(alternative, holder, &path, &visited) }
+        for alternative in type.element ?? [] { try checkNesting(alternative, holder, &path, &added, &visited) }
     }
 }
 
@@ -822,6 +885,18 @@ struct GesResolvedField {
     /// The part of a block the field fills and where its marker stands (specs/Schemas.md#block-forms); a projection takes none.
     var block = GesSchemaBlockPart.none
     var blockOffset = 0
+    /// The place of the `extend schema` block that adds the field, and the name of the schema it adds it to; nil and empty for a
+    /// field its schema declares or takes (specs/Schemas.md#added-fields).
+    var addedBy: GesSourceLocation?
+    var addedTo = ""
+}
+
+/// The fields of one `extend schema :Name with { ... }` block, resolved in its file, and the schema they are added to once every
+/// schema has its own fields.
+struct GesFieldAddition {
+    let target: GesResolvedDeclaration
+    let fields: [GesResolvedField]
+    let scope: GesFileScope
 }
 
 /// The default of a field: an exact number in base units, a Boolean, a tag, the name of a sibling field, or a record literal.
@@ -851,11 +926,21 @@ final class GesResolvedDeclaration {
     let scope: GesFileScope
     let syntax: GesSchemaDeclarationSyntax
     let tags: [String]
+    /// The fields a value or document may hold: the declared ones, then those that `extend schema` blocks add, in source order.
     var fields: [GesResolvedField] = [] {
         didSet { canonicalFieldOrder = fields.indices.sorted { GesText.scalarLess(fields[$0].name, fields[$1].name) } }
     }
     /// The indexes of the fields in the canonical order of a Record's keys, by Unicode scalars; the content hash writes them so.
     private(set) var canonicalFieldOrder: [Int] = []
+    /// The fields the schema itself declares or takes, without the added ones. A name written in a schema source means one of these,
+    /// and the canonical form and hash cover only them, so an added field changes neither (specs/Schemas.md#added-fields).
+    var declared: [GesResolvedField] { ownFields ?? fields }
+    /// The added fields, in source order.
+    var added: ArraySlice<GesResolvedField> { fields[(ownFields?.count ?? fields.count)...] }
+    // The declared fields once a block added others; nil while there are none.
+    private var ownFields: [GesResolvedField]?
+    /// The names of the declared fields in canonical order, whose positions the field operands of transaction verbs are.
+    var declaredNames: [String] { declared.map(\.name).sorted(by: GesText.scalarLess) }
     var lets: [GesResolvedLet] = []
     /// The schemas it takes with `with`, in declared order, each with its `with`.
     var takes: [(schema: GesResolvedDeclaration, with: GesSchemaWithSyntax)] = []
@@ -887,6 +972,7 @@ final class GesResolvedDeclaration {
     // The schema hash of the public description, kept here because the description lives only as long as its set or a
     // schema that refers to it: a host checks model answers by it after the caller dropped the set.
     var schemaHash: UInt64 = 0
+    var extensionHash: UInt64 = 0
 
     init(kind: GesSchemaKind, name: String, offset: Int, scope: GesFileScope, syntax: GesSchemaDeclarationSyntax, tags: [String]) {
         self.kind = kind
@@ -895,6 +981,11 @@ final class GesResolvedDeclaration {
         self.scope = scope
         self.syntax = syntax
         self.tags = tags
+    }
+
+    func add(_ additions: [GesResolvedField]) {
+        ownFields = declared
+        fields += additions
     }
 
     /// Lets go of the declarations it takes or selects from, once its set failed to load: only there they can form a circle.
@@ -1039,7 +1130,7 @@ final class GesFileScope {
                 if GesHostLibrary.owns(declaration.name) { throw error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") }
                 continue
             }
-            if declaration.kind == .constant || declaration.kind == .parameter || !Self.isReservedName(declaration.name) { continue }
+            if declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .extend || !Self.isReservedName(declaration.name) { continue }
             let written = declaration.kind == .handle ? "@" + declaration.name : declaration.kind == .message || declaration.kind == .messages ? declaration.name : ":" + declaration.name
             throw error(Code.reservedName, declaration.offset, "'\(written)' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.")
         }
@@ -1101,6 +1192,8 @@ final class GesFileScope {
                 orderedHandles.append(handle)
                 ownHandles.append(handle)
             case .extension: try declareExtension(declaration, &extensions)
+            // Declares no name; its fields join their schema once all of them are known.
+            case .extend: break
             case .constant:
                 if let first = ownConstants[declaration.name] {
                     let firstLocation = location(first.offset)
@@ -1259,6 +1352,9 @@ final class GesFileScope {
     func resolveIdForm(_ handle: GesResolvedHandle) throws {
         let type = handle.id!
         if !Self.holdsValues(type) { return }
+        if let record = type.reference, record.syntax.isOpen {
+            throw error(Code.invalidExtend, type.offset, "The id of '@\(handle.name)' cannot be ':\(record.name)', which is open; an added field would change the text of every id.")
+        }
         if let reason = GesIdForm.refusal(type) { throw error(Code.invalidHandle, type.offset, "The id of '@\(handle.name)' cannot be this type: \(reason).") }
         let (nodes, infos) = try GesSchemaBinder.bindId(self, type)
         let form = GesIdForm(type.reference?.name ?? "", nodes, infos, GesSchemaCanonical.idForm(type))
@@ -1356,6 +1452,7 @@ final class GesFileScope {
                 declaration.fields.append(resolved)
                 try checkDepth(field.alternatives, resolved.alternatives, declaration, top: true)
                 if resolved.alternatives[0].depth == 0 { continue }
+                if syntax.isOpen { throw error(Code.invalidExtend, field.alternatives[0].depthOffset, "A schema with a List with depth is not open.") }
                 if recursive { throw error(Code.invalidConstraint, field.alternatives[0].depthOffset, "A schema holds at most one List with depth.") }
                 recursive = true
             }
@@ -1365,8 +1462,54 @@ final class GesFileScope {
         // still name tag sets and named types, so a file that declares some keeps the names until its networks are
         // resolved, and its extensions, which are resolved next, need them too.
         own = []
-        if !resolvesParties && ownExtensions.isEmpty { releaseNames() }
+        if !resolvesParties && ownExtensions.isEmpty && !extendsSchemas { releaseNames() }
         lets = [:]
+    }
+
+    // Whether an `extend schema` block of the file adds fields, whose types still name tag sets and named types.
+    private var extendsSchemas: Bool { syntax.declarations.contains { $0.kind == .extend } }
+
+    /// Resolves the fields of the `extend schema` blocks in their own file, whose constants they use, and finds the schemas they
+    /// extend.
+    func resolveExtends(_ all: [String: GesResolvedDeclaration], _ additions: inout [GesFieldAddition]) throws {
+        for syntax in syntax.declarations where syntax.kind == .extend {
+            guard let target = all[syntax.name] else { throw error(Code.unknownName, syntax.targetOffset, "Schema '\(syntax.name)' is not declared.") }
+            if !target.syntax.isOpen {
+                let declared = target.scope.location(target.offset)
+                let message =
+                    target.isProjection
+                    ? "':\(syntax.name)' is a projection, which is never extended; extend its source."
+                    : "':\(syntax.name)' is not open; only an 'open schema' takes added fields, and it is declared at \(Self.place(declared))."
+                throw error(Code.invalidExtend, syntax.targetOffset, message, other: declared)
+            }
+            let location = location(syntax.offset)
+            var fields: [GesResolvedField] = []
+            for (index, written) in syntax.fields.enumerated() {
+                var field = try resolveField(written, index, .schema, all)
+                try checkDepth(written.alternatives, field.alternatives, target, top: true)
+                if field.alternatives[0].depth > 0 { throw error(Code.invalidExtend, written.alternatives[0].depthOffset, "An added field makes no schema recursive.") }
+                field.addedBy = location
+                field.addedTo = target.name
+                fields.append(field)
+            }
+            additions.append(GesFieldAddition(target: target, fields: fields, scope: self))
+        }
+        if extendsSchemas && !resolvesParties && ownExtensions.isEmpty { releaseNames() }
+    }
+
+    /// Adds the fields of a block to its complete schema: each name is new there, and the later of two blocks is wrong.
+    func addFields(_ addition: GesFieldAddition) throws {
+        let target = addition.target
+        for (index, field) in addition.fields.enumerated() {
+            let first = target.fields.first { $0.name == field.name } ?? addition.fields[..<index].first { $0.name == field.name }
+            var other = first.map { $0.scope.location($0.offset) }
+            if other == nil { other = target.computed.first { $0.name == field.name }.map { $0.scope.location($0.offset) } }
+            if other == nil { other = target.lets.first { $0.name == field.name }.map { target.scope.location($0.offset) } }
+            guard let other else { continue }
+            let kind = first?.addedBy == nil ? "declared" : "added"
+            throw error(Code.duplicateName, field.offset, "':\(target.name)' already has '\(field.name)', \(kind) at \(Self.place(other)).", other: other)
+        }
+        target.add(addition.fields)
     }
 
     // Whether a network of the file declares party values, which still name tag sets and named types.
@@ -1716,13 +1859,13 @@ final class GesFileScope {
     /// The fields a record literal names, in the field order of its schema. Each name is a stored field, at most once, whose
     /// value is checked as its own default would be; a required field it leaves out has a default or accepts nothing.
     private func resolveRecord(_ schema: GesResolvedDeclaration, _ written: GesSchemaDefaultSyntax) throws -> [GesResolvedRecordEntry] {
-        var resolved = [GesResolvedDefault?](repeating: nil, count: schema.fields.count)
+        var resolved = [GesResolvedDefault?](repeating: nil, count: schema.declared.count)
         for entry in written.record! {
-            guard let index = schema.fields.firstIndex(where: { $0.name == entry.name }) else {
+            guard let index = schema.declared.firstIndex(where: { $0.name == entry.name }) else {
                 throw error(Code.invalidDefault, entry.offset, "'\(entry.name)' is no stored field of '\(schema.name)'.")
             }
             if resolved[index] != nil { throw error(Code.invalidDefault, entry.offset, "The record literal names '\(entry.name)' twice.") }
-            let field = schema.fields[index]
+            let field = schema.declared[index]
             let value = entry.value
             if let name = value.value?.name, !name.isEmpty { throw error(Code.invalidDefault, entry.offset, "A record literal names no let, parameter or field.") }
             if field.alternatives.count != 1 { throw error(Code.invalidDefault, entry.offset, "'\(entry.name)' is a union, which a record literal leaves out.") }
@@ -1750,7 +1893,7 @@ final class GesFileScope {
             resolved[index] = try resolveDefault(type, scalar)
         }
         var result: [GesResolvedRecordEntry] = []
-        for (index, field) in schema.fields.enumerated() {
+        for (index, field) in schema.declared.enumerated() {
             if let value = resolved[index] {
                 result.append(GesResolvedRecordEntry(field: field, value: value))
             } else if field.defaultValue == nil && field.marker != .optional && !field.alternatives.contains(where: { $0.kind == .nothing }) {
@@ -2419,7 +2562,7 @@ enum GesSchemaCanonical {
         try reach(root, &reached)
         var output = "gess1\n"
         let parameters = reached.parameters
-        for name in parameters.keys.sorted(by: GesText.scalarLess) { output += "parameter \(name) \(parameterKind(parameters[name]!))\n" }
+        for name in parameters.keys.sorted(by: GesText.scalarLess) { writeParameter(name, parameters[name]!, &output) }
         for declaration in reached.order! {
             switch declaration {
             case .schema(let schema): write(schema, &output)
@@ -2427,6 +2570,37 @@ enum GesSchemaCanonical {
             }
         }
         return output
+    }
+
+    private static func writeParameter(_ name: String, _ type: GesSchemaTypeSyntax, _ output: inout String) { output += "parameter \(name) \(parameterKind(type))\n" }
+
+    // The hash of what added fields bring to a declaration and everything it reaches, 0 without any. Its form is the header, then
+    // each part in name order: the parameters, the added fields of each schema, and the schemas and handle types that only added
+    // fields reach (specs/Schemas.md#extension-hash). `declarations` holds the schemas the declaration reaches with them.
+    static func extensionHash(_ root: GesResolvedDeclaration, _ declarations: [GesResolvedDeclaration]) throws -> UInt64 {
+        let extended = declarations.filter { !$0.added.isEmpty }
+        if extended.isEmpty { return 0 }
+        var plain = Reached(order: [])
+        try reach(root, &plain)
+        var full = Reached(order: [], added: true)
+        try reach(root, &full)
+        var output = "gess1 extend\n"
+        for name in full.parameters.keys.sorted(by: GesText.scalarLess) where plain.parameters[name] == nil { writeParameter(name, full.parameters[name]!, &output) }
+        for declaration in extended.sorted(by: { GesText.scalarLess($0.name, $1.name) }) {
+            output += "extend \(declaration.name)\n"
+            for field in declaration.added.sorted(by: { GesText.scalarLess($0.name, $1.name) }) { writeLine("field ", field, &output) }
+        }
+        var schemas: [GesResolvedDeclaration] = []
+        var handles: [GesResolvedHandle] = []
+        for declaration in full.order! {
+            switch declaration {
+            case .schema(let schema): if !plain.seen.contains(ObjectIdentifier(schema)) { schemas.append(schema) }
+            case .handle(let handle): if !plain.seen.contains(ObjectIdentifier(handle)) { handles.append(handle) }
+            }
+        }
+        for schema in schemas.sorted(by: { GesText.scalarLess($0.name, $1.name) }) { write(schema, &output) }
+        for handle in handles.sorted(by: { GesText.scalarLess($0.name, $1.name) }) { handle.writeCanonical(&output) }
+        return hash(output)
     }
 
     // The form a handle hash runs over: the handle type's declaration and, for a type with a root, its root's. A handle type has
@@ -2460,7 +2634,7 @@ enum GesSchemaCanonical {
     static func writePartyType(_ type: GesResolvedType, _ output: inout String) { writeType(type, &output) }
 
     static func reach(_ declaration: GesResolvedDeclaration, _ declarations: inout [GesResolvedDeclaration], _ parameters: inout [String: GesSchemaTypeSyntax]) throws {
-        var reached = Reached(declarations: declarations, parameters: parameters, order: nil)
+        var reached = Reached(declarations: declarations, parameters: parameters, order: nil, added: true)
         try reach(declaration, &reached)
         declarations = reached.declarations
         parameters = reached.parameters
@@ -2472,19 +2646,21 @@ enum GesSchemaCanonical {
         case handle(GesResolvedHandle)
     }
 
-    // The schemas, parameters and, for a canonical form, the declarations of schemas and handle types in reach order.
+    // The schemas, parameters and, for a canonical form, the declarations of schemas and handle types in reach order. A canonical
+    // form reaches nothing through added fields; what a value may hold needs them.
     private struct Reached {
         var seen: Set<ObjectIdentifier> = []
         var declarations: [GesResolvedDeclaration] = []
         var parameters: [String: GesSchemaTypeSyntax] = [:]
         var order: [Reachable]?
+        var added = false
     }
 
     private static func reach(_ declaration: GesResolvedDeclaration, _ reached: inout Reached) throws {
         if !reached.seen.insert(ObjectIdentifier(declaration)).inserted { return }
         reached.declarations.append(declaration)
         reached.order?.append(.schema(declaration))
-        for field in declaration.fields {
+        for field in reached.added ? declaration.fields : declaration.declared {
             for type in field.alternatives { try reach(type, field.scope, &reached) }
         }
         for member in declaration.members { try reach(member, &reached) }
@@ -2538,7 +2714,7 @@ enum GesSchemaCanonical {
             if declaration.isPacked { output += " packed \(declaration.packedWidth)" }
             output += "\n"
             for declared in declaration.lets { output += "let \(declared.name) \(letKind(declared)) \(declared.value.canonical)\n" }
-            for field in declaration.fields { writeLine("field ", field, &output) }
+            for field in declaration.declared { writeLine("field ", field, &output) }
             for computed in declaration.computed { writeComputed(computed, &output) }
             writeFilters(declaration, &output)
         case .message:
@@ -2564,7 +2740,7 @@ enum GesSchemaCanonical {
         output += "\n"
         var read: Set<String> = []
         collectReads(filter.expression, source, &read)
-        for field in source.fields where read.contains(field.name) { writeLine("reads field ", field, &output) }
+        for field in source.declared where read.contains(field.name) { writeLine("reads field ", field, &output) }
         for computed in source.computed where read.contains(computed.name) {
             output += "reads "
             writeComputed(computed, &output)

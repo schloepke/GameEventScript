@@ -19,6 +19,7 @@
                 type(declaration.type!, &output, "")
                 output += "\n"
             case .schema:
+                if declaration.isOpen { output += "open " }
                 if declaration.isAbstract { output += "abstract " }
                 if declaration.isPacked { output += declaration.packedWidth > 0 ? "packed(\(declaration.packedWidth)) " : "packed " }
                 output += "schema :\(declaration.name) as {\n"
@@ -67,6 +68,14 @@
             case .extension:
                 output += "extension :\(declaration.name) {\n"
                 for member in declaration.extensionMembers { extensionMember(member, &output) }
+                output += "}\n"
+            case .extend:
+                output += "extend schema :\(declaration.name) with {\n"
+                for added in declaration.fields {
+                    output += "  "
+                    field(added, &output, "  ")
+                    output += "\n"
+                }
                 output += "}\n"
             case .messages:
                 output += "messages \(declaration.name)"

@@ -1263,6 +1263,45 @@ shows undeclared functions only if it implements `References` (Swift `references
 
 See [Extensions](../../specs/Schemas.md#extensions) and the [registry check](../../specs/PublicApi.md#registry-check).
 
+## 22. Let content add fields
+
+> **Since: Unreleased**
+
+A game's contract names the components it knows. Content that brings a new one, such as a repair kit, would have to change the
+contract. If the contract writes `open`, another source can add the field instead:
+
+```gess
+// contract.gess
+schema :Heat as { limit: :Number integer between 0 and 100 }
+open schema :Components as { heat: :Heat optional }
+schema :Composition as { name: :Text max 32, components: :Components }
+handle @Composition of :Composition with id :Text max 64 versioned by hash(#ges)
+
+// repair.gess, a second file
+schema :RepairKit as { charges: :Number integer between 0 and 9 }
+extend schema :Components with { repairKit: :RepairKit optional }
+```
+
+Read both sources as one set, or put the second on top of the set the game already has:
+
+```csharp
+var content = GesSchemaSet.Extend(contract, new GesSchemaSource("repair.gess", text));
+```
+
+```swift
+let content = try GesSchemaSet(extending: contract, sources: [GesSchemaSource(name: "repair.gess", text: text)])
+```
+
+Documents and scripts now use `components.repairKit` like any other field. Added fields are always `optional`, so everything written
+before stays valid. No hash of the contract changes: a script compiled with the repair kit loads in a host that knows
+only the contract, where the field reads as `nothing`, and an entry without a repair kit keeps its version.
+
+Two things stay with the contract. A schema with added fields has no bytes on the wire, so send a handle or a projection of
+declared fields, not the state itself. And generated models show the fields of the contract only. A tool that wants to know whether two
+sets add the same compares `ExtensionHash` (Swift `extensionHash`).
+
+See [Added fields](../../specs/Schemas.md#added-fields).
+
 ## What schemas leave to you
 
 Deciding which objects a client receives belongs to your game. Transport, channels and splitting

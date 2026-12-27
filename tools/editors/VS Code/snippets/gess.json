@@ -27,6 +27,15 @@
     ],
     "description": "Trim the client's Texts"
   },
+  "Added fields": {
+    "prefix": "gess-extend",
+    "body": [
+      "extend schema :${1:Name} with {",
+      "  ${2:field}: :${3:Number} optional",
+      "}$0"
+    ],
+    "description": "Added fields"
+  },
   "Extension block": {
     "prefix": "gess-extension",
     "body": [

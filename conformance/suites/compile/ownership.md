@@ -218,6 +218,101 @@ warnings: []
 
 ---
 
+## Test: a verb names an added field by its path
+
+> **Since: Unreleased**
+
+A field an `extend schema` block adds has no position both sides know, so every verb names it, as it names a place inside a field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: added-field-verb
+kind: bytecode
+sources:
+  - name: added-field-verb.ges
+    program: main
+handles:
+  schemas:
+    - "open schema :Heat as { name: :Text max 16, tags: :List(:Text max 8) max 4 }\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"
+    - "extend schema :Heat with { armor: :Number optional, marks: :List(:Number) max 4 optional }\n"
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Change(reactor as @Reactor) {
+  transaction {
+    set reactor.armor to 1
+    add 1 to reactor.armor
+    append 2 to reactor.marks
+    set reactor.marks[1] to 3
+    remove first from reactor.marks
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+opcodes:
+  contains: ["TransactionPath"]
+  excludes: ["TransactionStore", "TransactionArithmetic", "TransactionVerb"]
+warnings: []
+```
+
+---
+
+## Test: a declared field keeps its position beside added fields
+
+> **Since: Unreleased**
+
+The position of a declared field counts only declared fields, so the Program runs the same on a host without the block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: added-field-declared-verb
+kind: bytecode
+sources:
+  - name: added-field-declared-verb.ges
+    program: main
+handles:
+  schemas:
+    - "open schema :Heat as { name: :Text max 16, tags: :List(:Text max 8) max 4 }\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"
+    - "extend schema :Heat with { armor: :Number optional, marks: :List(:Number) max 4 optional }\n"
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Change(reactor as @Reactor) {
+  transaction {
+    set reactor.name to 'a'
+    append 'b' to reactor.tags
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+opcodes:
+  contains: ["TransactionStore", "TransactionVerb"]
+  excludes: ["TransactionPath"]
+warnings: []
+```
+
+---
+
 ## Test: a verb does not reach the rest of a Record a projection takes a field from
 
 `:Iconic` shows only `look.icon`, so the record `look` itself is no place of the view: `validate.invalidVerb`.

@@ -97,6 +97,19 @@ internal sealed partial class GesSchemaSourceReader
             if (word != "constant") throw new SyntaxFailure(wordOffset, "Expected 'constant' after 'shared'.");
         }
 
+        // `open` lets `extend schema` blocks add fields to a schema (specs/Schemas.md#added-fields).
+        var open = false;
+        if (word == "open" && _position < _text.Length && _text[_position] is ' ' or '\t')
+        {
+            open = true;
+            var openOffset = wordOffset;
+            SkipSpaces();
+            wordOffset = _position;
+            word = ReadWord();
+            if (word is "abstract" or "packed" or "projection") throw new SyntaxFailure(openOffset, word == "projection" ? "A projection is not open; its source can be." : $"No schema is open and {word}.", Code.InvalidExtend);
+            if (word != "schema") throw new SyntaxFailure(wordOffset, "Expected 'schema' after 'open'.");
+        }
+
         var isAbstract = false;
         if (word == "abstract" && _position < _text.Length && _text[_position] is ' ' or '\t')
         {
@@ -105,6 +118,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             wordOffset = _position;
             word = ReadWord();
+            if (word == "open") throw new SyntaxFailure(wordOffset, "No schema is open and abstract.", Code.InvalidExtend);
             if (word != "schema") throw new SyntaxFailure(wordOffset, "Expected 'schema' after 'abstract'.");
         }
 
@@ -130,20 +144,22 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             wordOffset = _position;
             word = ReadWord();
+            if (word == "open") throw new SyntaxFailure(wordOffset, "No schema is open and packed.", Code.InvalidExtend);
             if (word != "schema") throw new SyntaxFailure(wordOffset, "Expected 'schema' after 'packed'.");
         }
 
         if (wire is not null || model is not null)
         {
             if (word == "handle") throw new SyntaxFailure(offset, "A handle type takes no role; the schemas that name it reach it.", Code.InvalidHandle);
-            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension" or "extend") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
             if (model is not null && word is "message") throw new SyntaxFailure(offset, "A model root is a schema or message set.", Code.InvalidRole);
         }
-        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection" or "extension") && AtRoleEnd())
+        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection" or "extension" or "extend") && AtRoleEnd())
             throw new SyntaxFailure(offset, $"'{word}' is no role; a root is marked wire or model.", Code.InvalidRole);
 
         var declaration = ReadDeclaration(offset, wordOffset, word);
         declaration.Abstract = isAbstract;
+        declaration.Open = open;
         declaration.Shared = shared;
         declaration.Packed = packed;
         declaration.PackedWidth = packedWidth;
@@ -159,7 +175,7 @@ internal sealed partial class GesSchemaSourceReader
         if (_position < _text.Length && _text[_position] == '(') return true;
         var start = _position;
         SkipSpaces();
-        var role = _position > start && (AtWord("schema") || AtWord("message") || AtWord("messages") || AtWord("abstract") || AtWord("packed") || AtWord("shared") || AtWord("projection"));
+        var role = _position > start && (AtWord("schema") || AtWord("message") || AtWord("messages") || AtWord("abstract") || AtWord("open") || AtWord("packed") || AtWord("shared") || AtWord("projection"));
         _position = start;
         return role;
     }
@@ -374,9 +390,45 @@ internal sealed partial class GesSchemaSourceReader
                 return ReadProjection(offset);
             case "extension":
                 return ReadExtension(offset);
+            case "extend":
+                return ReadExtend(offset);
             default:
-                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection or extension.");
+                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension or extend.");
         }
+    }
+
+    // `extend schema :Name with { field ... }` with at least one field. An added field says that it may be absent and nothing else
+    // about its record: whatever a value or document without it would have to hold is refused (specs/Schemas.md#added-fields).
+    private GesSchemaDeclarationSyntax ReadExtend(int offset)
+    {
+        SkipSpaces();
+        ExpectWord("schema");
+        SkipSpaces();
+        var target = _position;
+        var name = ReadTypeName();
+        SkipSpaces();
+        ExpectWord("with");
+        SkipTrivia();
+        Expect('{');
+        var fields = new List<GesSchemaFieldSyntax>();
+        SkipSeparators();
+        if (_position < _text.Length && _text[_position] == '}') throw Failure("An extend block adds at least one field.");
+        while (!Consume('}'))
+        {
+            var start = _position;
+            if (ReadLet() is not null) throw new SyntaxFailure(start, "An extend block holds no let; a constant of the file names a value.", Code.InvalidExtend);
+            if (ReadWith(0, 0) is not null) throw new SyntaxFailure(start, "An extend block takes no fields with 'with'; it writes the fields it adds.", Code.InvalidExtend);
+            var field = ReadField(message: false);
+            var refused = field.Computed is not null ? "is computed" : field.Default is not null ? "has a default"
+                : field.Block != GesSchemaBlockPart.None ? "fills a part of a block" : field.Marker == GesSchemaFieldMarker.Key ? "is a key" : null;
+            if (refused is not null) throw new SyntaxFailure(start, $"An added field is only optional, so none {refused}.", Code.InvalidExtend);
+            if (field.Marker != GesSchemaFieldMarker.Optional) throw new SyntaxFailure(start, "An added field is optional, since values and documents without it stay valid.", Code.InvalidExtend);
+            fields.Add(field);
+            EndEntry('}');
+            SkipSeparators();
+        }
+
+        return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Extend, Name = name, Offset = offset, TargetOffset = target, Fields = fields.ToArray() };
     }
 
     // `extension :namespace { function name(...) -> result [optional], predicate name(...) }` with at least one member. The

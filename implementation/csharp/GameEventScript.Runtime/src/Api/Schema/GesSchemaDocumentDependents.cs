@@ -135,7 +135,7 @@ internal sealed partial class GesSchemaDocumentCheck
         var names = new List<string>();
         foreach (var alternative in field.Alternatives) Anchors(alternative, names, null);
         foreach (var name in names)
-            if (name != field.Name && Array.Find(schema.Fields, candidate => candidate.Name == name) is { } anchor)
+            if (name != field.Name && Array.Find(schema.Declared, candidate => candidate.Name == name) is { } anchor)
                 rank = Math.Max(rank, Rank(schema, anchor, ranks) + 1);
         return ranks[field.Name] = rank;
     }
@@ -163,7 +163,7 @@ internal sealed partial class GesSchemaDocumentCheck
         }
 
         foreach (var name in inner)
-            if (Array.Find(reference.Fields, field => field.Name == name) is null)
+            if (Array.Find(reference.Declared, field => field.Name == name) is null)
                 names.Add(name);
     }
 
@@ -185,7 +185,7 @@ internal sealed partial class GesSchemaDocumentCheck
         from ??= _frame;
         for (var frame = from; frame is not null; frame = frame.Outer)
         {
-            if (Array.Find(frame.Schema.Fields, candidate => candidate.Name == name) is not { } field) continue;
+            if (Array.Find(frame.Schema.Declared, candidate => candidate.Name == name) is not { } field) continue;
             if (!frame.Values.TryGetValue(name, out var value))
             {
                 if (!checking || !field.IsRootList || frame == from || frame.Current != name || frame.CurrentValue is null) return (null, frame, field);
@@ -323,6 +323,8 @@ internal sealed partial class GesSchemaDocumentCheck
             GesSchemaAnchorKind.Name => Declared(type, value, text),
             _ => Argument(type, value, text)
         };
+        // No clause names an added field, so none continues what one selects.
+        if (Array.Exists(_frame!.Schema.Added.ToArray(), field => field.Name == _frame.Current)) return;
         (_frame!.Selected ??= new(StringComparer.Ordinal))[_frame.Current] = selection;
     }
 
@@ -370,7 +372,7 @@ internal sealed partial class GesSchemaDocumentCheck
             var keyIndex = Array.IndexOf(fields.Labels, key);
             if (keyIndex < 0) continue;
             // A keyed List that declares only names has no `:Type` field.
-            var typedField = schema is null ? null : Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }]);
+            var typedField = schema is null ? null : Array.Find(schema.Declared, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }]);
             var typeIndex = typedField is null ? -1 : Array.IndexOf(fields.Labels, typedField.Name);
             var name = Given(fields.Children[keyIndex]);
             var type = typeIndex < 0 ? null : Given(fields.Children[typeIndex]);
@@ -627,7 +629,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
             // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
             // starts; a required one that is absent is a missing anchor, and a value that is no path gives none to continue.
-            var field = Array.Find(_frame.Schema.Fields, candidate => candidate.Name == type.RelativeTo)!;
+            var field = Array.Find(_frame.Schema.Declared, candidate => candidate.Name == type.RelativeTo)!;
             var held = _frame.Values.TryGetValue(type.RelativeTo, out var written) ? Given(written) : null;
             if (held is not null && held.Kind != GesDocumentNodeKind.Nothing)
                 throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' holds no path that the path could continue in");
@@ -660,7 +662,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // The record a listed tag starts a path in when the record of a frame holds it in the Tag of `or t (...)`.
     private GesResolvedDeclaration? TagStart(GesResolvedType type, Frame frame)
     {
-        if (!frame.Values.TryGetValue(type.EnclosingTag, out var written) || Given(written) is not { Kind: GesDocumentNodeKind.Tag } held) return null;
+        if (!Array.Exists(frame.Schema.Declared, field => field.Name == type.EnclosingTag) || !frame.Values.TryGetValue(type.EnclosingTag, out var written) || Given(written) is not { Kind: GesDocumentNodeKind.Tag } held) return null;
         foreach (var start in type.TagStarts)
             if (start.Tag == held.Name) return start.Start;
         return null;

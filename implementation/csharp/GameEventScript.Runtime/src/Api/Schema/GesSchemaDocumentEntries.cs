@@ -161,7 +161,7 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         for (; frame is not null; frame = frame.Outer)
         {
-            if (Array.Find(frame.Schema.Fields, candidate => candidate.Name == name) is not { } field) continue;
+            if (Array.Find(frame.Schema.Declared, candidate => candidate.Name == name) is not { } field) continue;
             var (value, _) = Held(frame.Map, frame.Schema, name);
             if (value is null) return (null, false, null);
             return (value.Kind == GesDocumentNodeKind.Handle ? value : null, true, Array.Find(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Handle)!.Handle);

@@ -1890,7 +1890,7 @@ public static class GesSchemaValues
     internal static (List<(string Name, bool Optional)> Names, bool Tags) DeclaredNames(GesValue state, GesResolvedHandle type, GesSchemaEntryListSyntax clause)
     {
         var names = new List<(string, bool)>();
-        var list = Array.Find(type.State!.Fields, field => field.Name == clause.List)!;
+        var list = Array.Find(type.State!.Declared, field => field.Name == clause.List)!;
         var key = Array.Find(list.Alternatives[0].Element![0].Reference!.Fields, field => field.Marker == GesSchemaFieldMarker.Key)!;
         var tags = key.Alternatives[0].Kind == GesSchemaTypeKind.Tag;
         if (state.AsMap()?.Get(clause.List) is not { ValueKind: GesBytecodeTypeKind.List } entries) return (names, tags);

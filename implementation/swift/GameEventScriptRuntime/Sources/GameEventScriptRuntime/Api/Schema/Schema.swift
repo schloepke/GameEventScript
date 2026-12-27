@@ -314,6 +314,9 @@ public struct GesSchemaFieldInfo: Sendable {
     public let alternatives: [GesSchemaType]
     /// The value the field takes when a value or document leaves it out, or nil when it has none.
     public let defaultValue: GesSchemaDefaultInfo?
+    /// The source, line and column of the `extend schema` block that adds the field, or nil for a field its schema declares or takes
+    /// with `with` (specs/Schemas.md#added-fields).
+    public let addedBy: GesSourceLocation?
 
     init(_ field: GesResolvedField, _ cycles: Set<ObjectIdentifier>) {
         name = field.name
@@ -323,6 +326,7 @@ public struct GesSchemaFieldInfo: Sendable {
         block = field.block
         alternatives = field.alternatives.map { GesSchemaType($0, cycles) }
         defaultValue = field.defaultValue.map(GesSchemaDefaultInfo.init)
+        addedBy = field.addedBy
     }
 }
 
@@ -504,6 +508,9 @@ public final class GesSchema: @unchecked Sendable {
     /// Whether the schema is abstract: it only lends its fields with `with` and is never bound, checked against a document
     /// or generated as a type.
     public let isAbstract: Bool
+    /// Whether the schema is written `open schema`, so `extend schema` blocks may add fields to it. The word is not part of the
+    /// canonical form or any hash.
+    public let isOpen: Bool
     /// The width of a packed schema's word, 8, 16, 32 or 64 bits, or 0 for a schema that is not packed.
     public let packedWidth: Int
     /// How many bits of its word a packed schema's fields take, those of its record on the wire; 0 for a schema that is not
@@ -515,11 +522,16 @@ public final class GesSchema: @unchecked Sendable {
     /// The schemas whose fields this schema takes with `with`, in declared order. Their fields are part of ``fields``, as if
     /// written in place.
     public private(set) var takes: [GesSchemaTakeInfo] = []
-    /// The schema hash: FNV-1a 64 over the canonical form.
+    /// The schema hash: FNV-1a 64 over the canonical form. Added fields leave it as it is; ``extensionHash`` covers them.
     public private(set) var hash: UInt64 = 0
+    /// The hash of the fields that `extend schema` blocks add to this declaration and to everything it reaches, or 0 when there are
+    /// none. It does not depend on the order of sources, blocks or added fields; together with ``hash`` it tells whether two sets
+    /// describe the same values (specs/Schemas.md#extension-hash).
+    public private(set) var extensionHash: UInt64 = 0
     /// The parameters it reaches, in ascending name order.
     public private(set) var parameters: [GesSchemaParameterInfo] = []
-    /// The fields of a schema or the arguments of a message, in declared order.
+    /// The fields of a schema or the arguments of a message, in declared order. The fields that `extend schema` blocks add follow in
+    /// source order; ``GesSchemaFieldInfo/addedBy`` tells them apart.
     public private(set) var fields: [GesSchemaFieldInfo] = []
     /// The fields of a schema written `computed by`, own and taken, in the order their expressions may read each other.
     public private(set) var computedFields: [GesSchemaComputedFieldInfo] = []
@@ -567,11 +579,12 @@ public final class GesSchema: @unchecked Sendable {
         wireGroup = declaration.syntax.wireGroup
         modelGroup = declaration.syntax.modelGroup
         isAbstract = declaration.isAbstract
+        isOpen = declaration.syntax.isOpen
         packedWidth = declaration.isPacked ? declaration.packedWidth : 0
         packedBits = declaration.packedBits
     }
 
-    /// The canonical form, which the hash runs over. It is computed on each call.
+    /// The canonical form, which the hash runs over, without added fields. It is computed on each call.
     public var canonicalForm: String {
         // Reading the set has already computed it once without an error.
         (try? GesSchemaCanonical.form(declaration)) ?? ""
@@ -619,6 +632,8 @@ public final class GesSchema: @unchecked Sendable {
         parameters = reached.keys.sorted(by: GesText.scalarLess).map { GesSchemaParameterInfo(name: $0, kind: reached[$0]!.kind, unit: reached[$0]!.unit) }
         hash = GesSchemaCanonical.hash(try GesSchemaCanonical.form(declaration))
         declaration.schemaHash = hash
+        extensionHash = try GesSchemaCanonical.extensionHash(declaration, declarations)
+        declaration.extensionHash = extensionHash
         fields = declaration.fields.map { GesSchemaFieldInfo($0, cycles) }
         computedFields = declaration.computed.map { GesSchemaComputedFieldInfo($0, names) }
         constants = declaration.lets.map(GesSchemaConstantInfo.init)

@@ -229,6 +229,13 @@ public sealed partial class GesHandleType
     /// </summary>
     public ulong LinkHash { get; private set; }
 
+    /// <summary>
+    /// Gets the <see cref="GesSchema.ExtensionHash"/> of the state schema, or 0 for a type without state: the hash of the fields that
+    /// <c>extend schema</c> blocks add to the state and everything it reaches. <see cref="Hash"/> and <see cref="LinkHash"/> leave them
+    /// out, so a Program and a host link whether or not both know them (specs/Schemas.md#extension-hash).
+    /// </summary>
+    public ulong ExtensionHash => IsInternal ? 0 : _handle.State?.Public.ExtensionHash ?? 0;
+
     internal GesResolvedHandle Resolved => _handle;
 
     // Whether a handle of the type names an entry there can be: the id of several values is spelled canonically. Nothing else

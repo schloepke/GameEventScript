@@ -59,6 +59,8 @@ enum SchemaApiObservations {
                 }
                 // As does what happens to a keyed type's entries when their root is removed, unless they stay.
                 if handle.isKeyed && handle.onRemove != .keep { observed["onRemove"] = handle.onRemove == .cascade ? "cascade" : "restrict" }
+                // The hash of what `extend schema` blocks add to its state.
+                if handle.extensionHash != 0 { observed["extensionHash"] = hex(handle.extensionHash) }
                 // And the times of a lease type in microseconds.
                 if handle.isLease { observed["lease"] = ["idle": handle.idleMicroseconds, "grace": handle.graceMicroseconds] }
                 result["handle"] = observed
@@ -145,6 +147,8 @@ enum SchemaApiObservations {
             }
         }
         if schema.isAbstract { result["abstract"] = true }
+        if schema.isOpen { result["open"] = true }
+        if schema.extensionHash != 0 { result["extensionHash"] = hex(schema.extensionHash) }
         if schema.packedWidth > 0 {
             result["packedWidth"] = schema.packedWidth
             result["packedBits"] = schema.packedBits
@@ -189,6 +193,7 @@ enum SchemaApiObservations {
         if field.isKey { entry["key"] = true }
         if field.block != .none { entry["block"] = field.block.rawValue }
         if let fallback = field.defaultValue { entry["default"] = describeDefault(fallback) }
+        if let block = field.addedBy { entry["addedBy"] = ["source": block.sourceName, "line": block.line!, "column": block.column!] as [String: Any] }
         return entry
     }
 

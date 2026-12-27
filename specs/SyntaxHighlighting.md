@@ -149,6 +149,8 @@ letters and digits, as in `self.@root`. *Since: 0.7.0 — handles, meta members,
 A `"` or `'` starts a String that ends after the same quote, where a doubled quote stays inside, or else at the end of
 its line, as in `default "17:00"`. *Since: 0.7.0 — text defaults.*
 
+`open` and `extend` are Keyword directly before `schema`. *Since: Unreleased.*
+
 An [extension block](Schemas.md#extensions) has words of its own. `extension` is Keyword before spaces and a `:` that directly starts a
 dotted path of lowercase names, unless another `:` follows that path; the path with its first `:` is Builtin, as in a
 script. From there to the next `}`, `function` and `predicate` are Keyword before spaces, a lowercase name and `(`; that name is

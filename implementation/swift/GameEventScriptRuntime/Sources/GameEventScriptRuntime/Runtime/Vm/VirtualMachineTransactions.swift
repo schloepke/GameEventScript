@@ -48,24 +48,24 @@ extension GesVirtualMachine {
 
         guard let (store, row) = try pendingRow(storage, instruction) else { return }
         let value = self.value(Int(instruction.a))
-        let field = instruction.c
-        if field == Self.wholeRecord {
+        if instruction.c == Self.wholeRecord {
             if !storage.readRecord(row, value) { storage.reject(.typeMismatch) }
             return
         }
 
-        if Int(field) >= store.fieldCount {
+        let field = store.operandField(Int(instruction.c))
+        if field < 0 {
             storage.reject(.typeMismatch)
             return
         }
 
-        let slot = storage.field(row, Int(field))
+        let slot = storage.field(row, field)
         // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
         let written = instruction.modifiers & Self.checkedCastFlag != 0 && self.value(Int(instruction.d)).isNothing
         let element = instruction.modifiers & Self.elementFlag != 0
         // An external store's date and time places cast what the block writes, as the replay of a change request does.
         var cast = value
-        if store.external && !GesStatePlaces.castTemporal(storage, store.stateField(Int(field)), element ? 1 : 0, .set, &cast) { return }
+        if store.external && !GesStatePlaces.castTemporal(storage, store.stateField(field), element ? 1 : 0, .set, &cast) { return }
         if element {
             if value.isNothing || written {
                 storage.reject(.typeMismatch)
@@ -75,7 +75,7 @@ extension GesVirtualMachine {
             guard let index = Self.elementIndex(storage, slot, self.value(Int(instruction.b))) else { return }
             var copy = slot.listValue!
             copy[index] = cast
-            storage.setField(row, Int(field), .list(copy))
+            storage.setField(row, field, .list(copy))
             return
         }
 
@@ -84,12 +84,12 @@ extension GesVirtualMachine {
             if !written && instruction.modifiers & Self.checkedCastFlag != 0 {
                 storage.reject(.typeMismatch)
             } else {
-                storage.setField(row, Int(field), store.defaults[Int(field)])
+                storage.setField(row, field, store.defaults[field])
             }
             return
         }
 
-        storage.setField(row, Int(field), cast)
+        storage.setField(row, field, cast)
     }
 
     func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) throws {
@@ -101,8 +101,8 @@ extension GesVirtualMachine {
         }
 
         guard let (store, row) = try pendingRow(storage, instruction) else { return }
-        let field = Int(instruction.c)
-        if field >= store.fieldCount {
+        let field = store.operandField(Int(instruction.c))
+        if field < 0 {
             storage.reject(.typeMismatch)
             return
         }
@@ -272,8 +272,8 @@ extension GesVirtualMachine {
         }
 
         guard let (_, row) = try pendingRow(storage, instruction) else { return }
-        let field = Int(instruction.c)
-        if field >= store.fieldCount {
+        let field = store.operandField(Int(instruction.c))
+        if field < 0 {
             storage.reject(.typeMismatch)
             return
         }

@@ -286,11 +286,13 @@ enum GesProgramValidator {
                 }
             } else if operand == .changePath {
                 if Int(i.c) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
-                // A path shared by many instructions is read once. A path of one name belongs to the other transaction opcodes.
+                // A path shared by many instructions is read once. One name is a whole field, which a verb of an external type may
+                // name this way, but which holds no records whose defaults a store would learn.
                 if paths[i.c] == nil {
-                    guard let (path, indexes) = GesChangePath.parseTemplate(p.stringConstants[Int(i.c)]), path.isNested else { throw failure(.invalidOperand, 16, index) }
+                    guard let (path, indexes) = GesChangePath.parseTemplate(p.stringConstants[Int(i.c)]) else { throw failure(.invalidOperand, 16, index) }
                     paths[i.c] = (indexes, path.lastStep, path.endsInElement)
                 }
+                if i.d == GesPathVerb.defaults || i.d == GesPathVerb.setDefaults, paths[i.c]!.1 == 0 { throw failure(.invalidOperand, 16, index) }
                 let verb = GesChangeVerb(pathVerb: i.d)
                 if paths[i.c]!.endsInElement && (verb == .append || verb == .removeFirst) { throw failure(.invalidOperand, 16, index) }
             } else if operand == .typeName && i.opcode == .loadType {

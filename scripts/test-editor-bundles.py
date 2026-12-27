@@ -291,6 +291,13 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(1, tokens.count(('extension', 'keyword.other')))
         self.assertEqual(1, tokens.count(('function', 'keyword.other')))
 
+    def test_schema_added_fields_scope_like_the_highlighter(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
+        text = 'open schema :A as { open: :Boolean, extend: :Number }\nextend schema :A with { b: :Number optional }\n'
+        tokens = [(token, scope.removesuffix('.gameeventscript.schema')) for token, scope in tokenize(grammar, text)]
+        for word in ('open', 'extend', 'with', 'optional'):
+            self.assertEqual(1, tokens.count((word, 'keyword.other')), word)
+
     @unittest.skipUnless(shutil.which('bat') or shutil.which('batcat'), 'bat not installed; adapter checks still run')
     def test_bat_loads_all_grammars_and_highlights_embedded_source(self):
         bat = shutil.which('bat') or shutil.which('batcat')

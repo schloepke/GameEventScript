@@ -66,8 +66,7 @@ internal partial class GesVirtualMachine
         if (PendingRow(storage, instruction) is not { } pending) return;
         var (store, row) = pending;
         ref readonly var value = ref Register(instruction.AU);
-        var field = instruction.CU;
-        if (field == WholeRecord)
+        if (instruction.CU == WholeRecord)
         {
             var fields = storage.Fields(row);
             if (!store.ReadRecord(in value, storage.Scratch(fields.Length))) storage.Reject(GesTransactionReason.TypeMismatch);
@@ -75,7 +74,8 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        if (field >= store.FieldCount)
+        var field = store.OperandField(instruction.CU);
+        if (field < 0)
         {
             storage.Reject(GesTransactionReason.TypeMismatch);
             return;
@@ -127,8 +127,8 @@ internal partial class GesVirtualMachine
 
         if (PendingRow(storage, instruction) is not { } pending) return;
         var (store, row) = pending;
-        var field = instruction.CU;
-        if (field >= store.FieldCount)
+        var field = store.OperandField(instruction.CU);
+        if (field < 0)
         {
             storage.Reject(GesTransactionReason.TypeMismatch);
             return;
@@ -334,8 +334,8 @@ internal partial class GesVirtualMachine
         }
 
         if (PendingRow(storage, instruction) is not { } pending) return;
-        var field = instruction.CU;
-        if (field >= store.FieldCount)
+        var field = store.OperandField(instruction.CU);
+        if (field < 0)
         {
             storage.Reject(GesTransactionReason.TypeMismatch);
             return;

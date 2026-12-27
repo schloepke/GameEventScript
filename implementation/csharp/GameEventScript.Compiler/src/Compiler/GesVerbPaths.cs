@@ -189,7 +189,10 @@ internal static class GesVerbPaths
             return null;
         }
 
-        fieldIndex = CanonicalFieldIndex(record, member);
+        // A field an `extend schema` block adds has no position both sides know, so a verb names it.
+        var state = type.IsInternal ? null : type.Resolved.State;
+        fieldIndex = state is null ? CanonicalFieldIndex(record, member) : Array.IndexOf(state.DeclaredNames(), member);
+        if (fieldIndex < 0) return Nested(type, current, steps, projection, out error);
         if (index is not null && !field.IsTypedList)
         {
             error = $"'{member}' is no bounded List, so it has no elements.";

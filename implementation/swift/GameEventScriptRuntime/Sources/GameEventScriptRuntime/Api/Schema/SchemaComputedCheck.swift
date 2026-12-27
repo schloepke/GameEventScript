@@ -394,7 +394,7 @@ extension GesFileScope {
             }
             let path = target.node.path + [syntax.name]
             var reached: Checked
-            if let field = record.fields.first(where: { $0.name == syntax.name }) {
+            if let field = record.declared.first(where: { $0.name == syntax.name }) {
                 reached = try reach(field, target.node.op, path, syntax.offset)
             } else if let computed = record.computed.first(where: { $0.name == syntax.name }) {
                 context.reads.append((field: computed, offset: syntax.offset))
@@ -592,7 +592,7 @@ extension GesFileScope {
     }
 
     private static func isTaken(_ context: Context, _ name: String) -> Bool {
-        context.declaration.fields.contains { $0.name == name } || context.earlier.contains { $0.name == name } || context.current.name == name
+        context.declaration.declared.contains { $0.name == name } || context.earlier.contains { $0.name == name } || context.current.name == name
             || context.current.lets.contains { $0.name == name }
     }
 
@@ -605,7 +605,7 @@ extension GesFileScope {
     private func name(_ syntax: GesSchemaExpressionSyntax, _ context: Context) throws -> Checked {
         let name = syntax.name
         if !context.variable.isEmpty && name == context.variable { return context.element! }
-        if let stored = context.declaration.fields.first(where: { $0.name == name }) { return try reach(stored, .field, [name], syntax.offset) }
+        if let stored = context.declaration.declared.first(where: { $0.name == name }) { return try reach(stored, .field, [name], syntax.offset) }
         if let earlier = context.earlier.first(where: { $0.name == name }) {
             context.reads.append((field: earlier, offset: syntax.offset))
             return Self.reach(earlier, .field, [name])

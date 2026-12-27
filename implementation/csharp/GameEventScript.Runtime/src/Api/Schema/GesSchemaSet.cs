@@ -66,6 +66,32 @@ public sealed partial class GesSchemaSet
         _builtinCount = builtinCount;
     }
 
+    // Whether `extend schema` blocks add nothing here, as in the set the generators read.
+    private bool _plain;
+    private GesSchemaSet? _withoutAdded;
+
+    // The same sources without the fields that `extend schema` blocks add, which generated code follows; this set when none adds any.
+    internal GesSchemaSet WithoutAddedFields
+    {
+        get
+        {
+            if (_plain || !_ordered.Exists(declaration => declaration.Added.Length > 0)) return this;
+            if (_withoutAdded is { } known) return known;
+            var set = new GesSchemaSet(_sources, Builtin, _builtinCount) { _plain = true };
+            set.Load();
+            return _withoutAdded = set;
+        }
+    }
+
+    // The set wire code for the roots is generated from; a root that reaches added fields fails as it does when it binds, which the
+    // generated code would otherwise only do when it runs.
+    internal GesSchemaSet ForWireCode(IReadOnlyList<string> roots)
+    {
+        foreach (var root in roots)
+            if (_ordered.Find(declaration => declaration.Name == root) is { } declaration) GesSchemaBinder.RefuseAddedFields(declaration);
+        return WithoutAddedFields;
+    }
+
     // The sources as given, which generated code embeds to convert to and from GES values.
     internal IReadOnlyList<GesSchemaSource> Sources => _sources;
 
@@ -241,14 +267,15 @@ public sealed partial class GesSchemaSet
         GesSchemaDocumentCheck.Check(syntax.Lines, syntax.Root!, schema, parameters);
     }
 
-    // The one schema of a source that no other schema of it refers to; a recursive schema's reference to itself does not count.
+    // The one schema of a source that no other schema of it refers to; a recursive schema's reference to itself does not count, nor
+    // does an added field, which would make the root depend on other sources.
     private GesResolvedDeclaration RootSchema(string source)
     {
         var referenced = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)
         {
             if (declaration.Scope.SourceName != source || declaration.Kind != GesSchemaKind.Schema) continue;
-            foreach (var field in declaration.Fields)
+            foreach (var field in declaration.Declared)
                 foreach (var type in field.Alternatives) CollectReferences(type, declaration, referenced);
         }
 
@@ -361,6 +388,9 @@ public sealed partial class GesSchemaSet
         unions.ResolveAll(_declarations);
         _namedTypes = unions;
         foreach (var file in files) file.Resolve(_declarations, _messages);
+        var additions = new List<GesFieldAddition>();
+        if (!_plain)
+            foreach (var file in files) file.ResolveExtends(_declarations, additions);
         foreach (var file in files) file.ResolveExtensions(_declarations);
         var composed = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)
@@ -379,6 +409,8 @@ public sealed partial class GesSchemaSet
         }
 
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
+        // Only now, so that neither `with`, a projection nor an id takes an added field.
+        foreach (var addition in additions) addition.Scope.AddFields(addition);
         foreach (var declaration in _ordered)
             foreach (var field in declaration.Fields)
                 field.Scope.CheckBlockUnion(field.Alternatives);
@@ -389,7 +421,7 @@ public sealed partial class GesSchemaSet
         }
 
         var visited = new Dictionary<GesResolvedDeclaration, int>();
-        foreach (var declaration in _ordered) CheckNesting(declaration, [], visited);
+        foreach (var declaration in _ordered) CheckNesting(declaration, [], [], visited);
         CheckComputed();
         foreach (var declaration in _ordered)
             if (declaration.IsProjection && declaration.Syntax.Filter is not null) declaration.Filter = declaration.Scope.ResolveFilter(declaration);
@@ -498,28 +530,42 @@ public sealed partial class GesSchemaSet
     }
 
     // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so
-    // the check stays polynomial however often schemas refer to each other.
-    private static void CheckNesting(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, Dictionary<GesResolvedDeclaration, int> visited)
+    // the check stays polynomial however often schemas refer to each other. `added` holds, for each schema of the path, the added
+    // field the path leaves it through, or null; an error such a field takes part in stands there, not in the schema.
+    private static void CheckNesting(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, List<GesResolvedField?> added, Dictionary<GesResolvedDeclaration, int> visited)
     {
         if (declaration.Kind != GesSchemaKind.Schema) return;
-        if (path.Contains(declaration)) throw declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' refers to itself.");
-        if (path.Count >= MaximumNesting) throw declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' is nested more than {MaximumNesting} levels deep.");
+        if (path.IndexOf(declaration) is var start and >= 0)
+            throw FirstAdded(added, start) is { } back ? back.Scope.Error(Code.Cycle, back.Offset, $"The added field '{back.Name}' leads back to ':{back.AddedTo}'.")
+                : declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' refers to itself.");
+        if (path.Count >= MaximumNesting)
+            throw FirstAdded(added, 0) is { } deep ? deep.Scope.Error(Code.Cycle, deep.Offset, $"With the added field '{deep.Name}', ':{path[0].Name}' nests schemas more than {MaximumNesting} levels deep.")
+                : declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' is nested more than {MaximumNesting} levels deep.");
         if (visited.TryGetValue(declaration, out var depth) && depth >= path.Count) return;
         visited[declaration] = path.Count;
         path.Add(declaration);
+        added.Add(null);
         foreach (var field in declaration.Fields)
-            foreach (var type in field.Alternatives) CheckNesting(type, declaration, path, visited);
+        {
+            added[path.Count - 1] = field.AddedBy is null ? null : field;
+            foreach (var type in field.Alternatives) CheckNesting(type, declaration, path, added, visited);
+        }
+
         path.RemoveAt(path.Count - 1);
+        added.RemoveAt(path.Count);
     }
 
-    private static void CheckNesting(GesResolvedType type, GesResolvedDeclaration holder, List<GesResolvedDeclaration> path, Dictionary<GesResolvedDeclaration, int> visited)
+    private static GesResolvedField? FirstAdded(List<GesResolvedField?> added, int start)
+        => added.FindIndex(start, field => field is not null) is var index and >= 0 ? added[index] : null;
+
+    private static void CheckNesting(GesResolvedType type, GesResolvedDeclaration holder, List<GesResolvedDeclaration> path, List<GesResolvedField?> added, Dictionary<GesResolvedDeclaration, int> visited)
     {
-        if (type.Reference is { } reference) CheckNesting(reference, path, visited);
+        if (type.Reference is { } reference) CheckNesting(reference, path, added, visited);
         // A List with depth in the schema it holds is a limited recursion; where `with` copies it into another schema, it is
         // an ordinary List of the declaring schema.
         if (type.Recursion == holder) return;
         if (type.Element is { } element)
-            foreach (var alternative in element) CheckNesting(alternative, holder, path, visited);
+            foreach (var alternative in element) CheckNesting(alternative, holder, path, added, visited);
     }
 }
 
@@ -756,6 +802,23 @@ internal sealed class GesResolvedField
 
     // The file that declares the field, whose constants, parameters and positions it uses, also where `with` takes it.
     internal GesFileScope Scope { get; init; } = null!;
+
+    // The place of the `extend schema` block that adds the field, and the name of the schema it adds it to; null and empty for a
+    // field its schema declares or takes (specs/Schemas.md#added-fields).
+    internal GesSourceLocation? AddedBy { get; init; }
+
+    internal string AddedTo { get; init; } = "";
+}
+
+// The fields of one `extend schema :Name with { ... }` block, resolved in its file, and the schema they are added to once every schema
+// has its own fields.
+internal sealed class GesFieldAddition
+{
+    internal GesResolvedDeclaration Target { get; init; } = null!;
+
+    internal GesResolvedField[] Fields { get; init; } = [];
+
+    internal GesFileScope Scope { get; init; } = null!;
 }
 
 /// <summary>The default of a field: an exact number in base units, a Boolean, a tag, the name of a sibling field, a record
@@ -802,6 +865,7 @@ internal sealed class GesResolvedDeclaration
 
     internal GesSchemaDeclarationSyntax Syntax { get; init; } = null!;
 
+    // The fields a value or document may hold: the declared ones, then those that `extend schema` blocks add, in source order.
     internal GesResolvedField[] Fields
     {
         get => _fields;
@@ -822,6 +886,30 @@ internal sealed class GesResolvedDeclaration
     }
 
     private GesResolvedField[] _fields = [];
+
+    // The fields the schema itself declares or takes, without the added ones. A name written in a schema source means one of these,
+    // and the canonical form and hash cover only them, so an added field changes neither (specs/Schemas.md#added-fields).
+    internal GesResolvedField[] Declared => _declared ?? _fields;
+
+    // The added fields, in source order.
+    internal ReadOnlySpan<GesResolvedField> Added => _fields.AsSpan(Declared.Length);
+
+    private GesResolvedField[]? _declared;
+
+    // The names of the declared fields in canonical order, whose positions the field operands of transaction verbs are.
+    internal string[] DeclaredNames()
+    {
+        var names = Array.ConvertAll(Declared, field => field.Name);
+        Array.Sort(names, GesText.ScalarComparer);
+        return names;
+    }
+
+    internal void Add(GesResolvedField[] fields)
+    {
+        var declared = Declared;
+        Fields = [.. _fields, .. fields];
+        _declared = declared;
+    }
 
     // The indexes of the fields in the canonical order of a Record's keys, by Unicode scalars; the content hash writes them so.
     internal int[] CanonicalFieldOrder { get; private set; } = [];
@@ -1060,7 +1148,7 @@ internal sealed partial class GesFileScope
         {
             if (declaration.Kind == GesSchemaDeclarationKind.Extension && GesHostLibrary.Owns(declaration.Name))
                 throw Error(Code.ReservedName, declaration.Offset, $"The namespace ':{declaration.Name}' belongs to GES.");
-            if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter || !IsReservedName(declaration.Name)) continue;
+            if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.Extend || !IsReservedName(declaration.Name)) continue;
             var written = declaration.Kind == GesSchemaDeclarationKind.Handle ? "@" + declaration.Name
                 : declaration.Kind is GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages ? declaration.Name
                 : ":" + declaration.Name;
@@ -1127,6 +1215,9 @@ internal sealed partial class GesFileScope
                 }
                 case GesSchemaDeclarationKind.Extension:
                     DeclareExtension(declaration, extensions);
+                    break;
+                case GesSchemaDeclarationKind.Extend:
+                    // Declares no name; its fields join their schema once all of them are known.
                     break;
                 case GesSchemaDeclarationKind.Constant:
                     if (_ownConstants.TryGetValue(declaration.Name, out var first))
@@ -1267,6 +1358,7 @@ internal sealed partial class GesFileScope
     {
         var type = handle.Id;
         if (!HoldsValues(type)) return;
+        if (type.Reference?.Syntax.Open == true) throw Error(Code.InvalidExtend, type.Offset, $"The id of '@{handle.Name}' cannot be ':{type.Reference.Name}', which is open; an added field would change the text of every id.");
         if (GesIdForm.Refusal(type) is { } reason) throw Error(Code.InvalidHandle, type.Offset, $"The id of '@{handle.Name}' cannot be this type: {reason}.");
         var form = new GesIdForm(type.Reference?.Name ?? "", GesSchemaBinder.BindId(this, type), GesSchemaCanonical.IdForm(type));
         if (form.MaxLength > GesIdForm.LargestLength)
@@ -1339,6 +1431,7 @@ internal sealed partial class GesFileScope
                 fields[index] = ResolveField(field, index, declaration.Kind, all);
                 CheckDepth(field.Alternatives, fields[index].Alternatives, declaration, top: true);
                 if (fields[index].Alternatives[0].Depth == 0) continue;
+                if (syntax.Open) throw Error(Code.InvalidExtend, field.Alternatives[0].DepthOffset, "A schema with a List with depth is not open.");
                 if (recursive) throw Error(Code.InvalidConstraint, field.Alternatives[0].DepthOffset, "A schema holds at most one List with depth.");
                 recursive = true;
             }
@@ -1346,6 +1439,54 @@ internal sealed partial class GesFileScope
             declaration.Fields = fields;
             if (declaration.Kind != GesSchemaKind.Schema) ResolveArgumentDefaults(declaration);
         }
+    }
+
+    // Resolves the fields of the `extend schema` blocks in their own file, whose constants they use, and finds the schemas they extend.
+    internal void ResolveExtends(Dictionary<string, GesResolvedDeclaration> all, List<GesFieldAddition> additions)
+    {
+        _lets.Clear();
+        foreach (var syntax in _syntax.Declarations)
+        {
+            if (syntax.Kind != GesSchemaDeclarationKind.Extend) continue;
+            if (!all.TryGetValue(syntax.Name, out var target)) throw Error(Code.UnknownName, syntax.TargetOffset, $"Schema '{syntax.Name}' is not declared.");
+            if (!target.Syntax.Open)
+            {
+                var declared = target.Scope.Location(target.Offset);
+                throw Error(Code.InvalidExtend, syntax.TargetOffset, target.IsProjection ? $"':{syntax.Name}' is a projection, which is never extended; extend its source."
+                    : $"':{syntax.Name}' is not open; only an 'open schema' takes added fields, and it is declared at {Place(declared)}.", declared);
+            }
+
+            var location = Location(syntax.Offset);
+            var fields = new GesResolvedField[syntax.Fields.Length];
+            for (var index = 0; index < fields.Length; index++)
+            {
+                var written = syntax.Fields[index];
+                var field = ResolveField(written, index, GesSchemaKind.Schema, all);
+                CheckDepth(written.Alternatives, field.Alternatives, target, top: true);
+                if (field.Alternatives[0].Depth > 0) throw Error(Code.InvalidExtend, written.Alternatives[0].DepthOffset, "An added field makes no schema recursive.");
+                fields[index] = new GesResolvedField { Name = field.Name, Alternatives = field.Alternatives, Marker = field.Marker, Offset = field.Offset, Scope = this, AddedBy = location, AddedTo = target.Name };
+            }
+
+            additions.Add(new GesFieldAddition { Target = target, Fields = fields, Scope = this });
+        }
+    }
+
+    // Adds the fields of a block to its complete schema: each name is new there, and the later of two blocks is wrong.
+    internal void AddFields(GesFieldAddition addition)
+    {
+        var target = addition.Target;
+        for (var index = 0; index < addition.Fields.Length; index++)
+        {
+            var field = addition.Fields[index];
+            var first = Array.Find(target.Fields, other => other.Name == field.Name) ?? (Array.FindIndex(addition.Fields, 0, index, other => other.Name == field.Name) is var earlier and >= 0 ? addition.Fields[earlier] : null);
+            var other = first is not null ? first.Scope.Location(first.Offset)
+                : Array.Find(target.Computed, computed => computed.Name == field.Name) is { } derived ? derived.Scope.Location(derived.Offset)
+                : Array.Find(target.Lets, let => let.Name == field.Name) is { } constant ? target.Scope.Location(constant.Offset) : null;
+            if (other is null) continue;
+            throw Error(Code.DuplicateName, field.Offset, $"':{target.Name}' already has '{field.Name}', {(first?.AddedBy is null ? "declared" : "added")} at {Place(other)}.", other);
+        }
+
+        target.Add(addition.Fields);
     }
 
     // An argument default is a literal number or constant, a Boolean, a tag of the argument's single type or the empty List
@@ -1669,13 +1810,13 @@ internal sealed partial class GesFileScope
     private GesResolvedRecordEntry[] ResolveRecord(GesResolvedDeclaration schema, GesSchemaDefaultSyntax written)
     {
         var entries = written.Record!;
-        var resolved = new GesResolvedDefault[schema.Fields.Length];
+        var resolved = new GesResolvedDefault[schema.Declared.Length];
         foreach (var entry in entries)
         {
-            var index = Array.FindIndex(schema.Fields, field => field.Name == entry.Name);
+            var index = Array.FindIndex(schema.Declared, field => field.Name == entry.Name);
             if (index < 0) throw Error(Code.InvalidDefault, entry.Offset, $"'{entry.Name}' is no stored field of '{schema.Name}'.");
             if (resolved[index] is not null) throw Error(Code.InvalidDefault, entry.Offset, $"The record literal names '{entry.Name}' twice.");
-            var field = schema.Fields[index];
+            var field = schema.Declared[index];
             var value = entry.Value;
             if (value.Value is { Name.Length: > 0 }) throw Error(Code.InvalidDefault, entry.Offset, "A record literal names no let, parameter or field.");
             if (field.Alternatives.Length != 1) throw Error(Code.InvalidDefault, entry.Offset, $"'{entry.Name}' is a union, which a record literal leaves out.");
@@ -1703,7 +1844,7 @@ internal sealed partial class GesFileScope
         var result = new List<GesResolvedRecordEntry>();
         for (var index = 0; index < resolved.Length; index++)
         {
-            var field = schema.Fields[index];
+            var field = schema.Declared[index];
             if (resolved[index] is { } value) result.Add(new GesResolvedRecordEntry { Field = field, Value = value });
             else if (field.Default is null && field.Marker != GesSchemaFieldMarker.Optional && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
                 throw Error(Code.InvalidDefault, written.Offset, $"The record literal leaves out '{field.Name}' of '{schema.Name}', which has no default.");
@@ -2390,7 +2531,7 @@ internal static class GesSchemaCanonical
         var reach = new Reached([], parameters, []);
         Reach(root, reach);
         var builder = new StringBuilder("gess1\n");
-        foreach (var parameter in parameters) builder.Append("parameter ").Append(parameter.Key).Append(' ').Append(ParameterKind(parameter.Value)).Append('\n');
+        foreach (var parameter in parameters) WriteParameter(parameter, builder);
         foreach (var declaration in reach.Order!)
         {
             if (declaration is GesResolvedHandle handle) handle.WriteCanonical(builder);
@@ -2398,6 +2539,48 @@ internal static class GesSchemaCanonical
         }
 
         return builder.ToString();
+    }
+
+    private static void WriteParameter(KeyValuePair<string, GesSchemaTypeSyntax> parameter, StringBuilder builder)
+        => builder.Append("parameter ").Append(parameter.Key).Append(' ').Append(ParameterKind(parameter.Value)).Append('\n');
+
+    // The hash of what added fields bring to a declaration and everything it reaches, 0 without any. Its form is the header, then each
+    // part in name order: the parameters, the added fields of each schema, and the schemas and handle types that only added fields reach
+    // (specs/Schemas.md#extension-hash). `reached` holds the schemas the declaration reaches with them.
+    internal static ulong ExtensionHash(GesResolvedDeclaration root, List<GesResolvedDeclaration> reached)
+    {
+        var extended = reached.FindAll(declaration => declaration.Added.Length > 0);
+        if (extended.Count == 0) return 0;
+        var plain = new Reached([], new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer), []);
+        Reach(root, plain);
+        var full = new Reached([], new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer), [], added: true);
+        Reach(root, full);
+        var builder = new StringBuilder("gess1 extend\n");
+        foreach (var parameter in full.Parameters)
+            if (!plain.Parameters.ContainsKey(parameter.Key)) WriteParameter(parameter, builder);
+        extended.Sort((left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
+        foreach (var declaration in extended)
+        {
+            builder.Append("extend ").Append(declaration.Name).Append('\n');
+            var added = declaration.Added.ToArray();
+            Array.Sort(added, (left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
+            foreach (var field in added) WriteLine("field ", field, builder);
+        }
+
+        var schemas = new List<GesResolvedDeclaration>();
+        var handles = new List<GesResolvedHandle>();
+        foreach (var declaration in full.Order!)
+        {
+            if (plain.Seen.Contains(declaration)) continue;
+            if (declaration is GesResolvedHandle handle) handles.Add(handle);
+            else schemas.Add((GesResolvedDeclaration)declaration);
+        }
+
+        schemas.Sort((left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
+        handles.Sort((left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
+        foreach (var declaration in schemas) Write(declaration, builder);
+        foreach (var handle in handles) handle.WriteCanonical(builder);
+        return Hash(builder.ToString());
     }
 
     // The form a handle hash runs over: the handle type's declaration and, for a type with a root, its root's. A handle type has
@@ -2438,11 +2621,14 @@ internal static class GesSchemaCanonical
     internal static void WritePartyType(GesResolvedType type, StringBuilder builder) => WriteType(type, builder);
 
     internal static void Reach(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> declarations, SortedDictionary<string, GesSchemaTypeSyntax> parameters)
-        => Reach(declaration, new Reached(declarations, parameters, null));
+        => Reach(declaration, new Reached(declarations, parameters, null, added: true));
 
-    // The schemas, parameters and, for a canonical form, the declarations of schemas and handle types in reach order.
-    private sealed class Reached(List<GesResolvedDeclaration> declarations, SortedDictionary<string, GesSchemaTypeSyntax> parameters, List<object>? order)
+    // The schemas, parameters and, for a canonical form, the declarations of schemas and handle types in reach order. A canonical form
+    // reaches nothing through added fields; what a value may hold needs them.
+    private sealed class Reached(List<GesResolvedDeclaration> declarations, SortedDictionary<string, GesSchemaTypeSyntax> parameters, List<object>? order, bool added = false)
     {
+        internal bool Added { get; } = added;
+
         internal HashSet<object> Seen { get; } = [];
 
         internal List<GesResolvedDeclaration> Declarations { get; } = declarations;
@@ -2457,7 +2643,7 @@ internal static class GesSchemaCanonical
         if (!reach.Seen.Add(declaration)) return;
         reach.Declarations.Add(declaration);
         reach.Order?.Add(declaration);
-        foreach (var field in declaration.Fields)
+        foreach (var field in reach.Added ? declaration.Fields : declaration.Declared)
             foreach (var type in field.Alternatives) Reach(type, field.Scope, reach);
         foreach (var member in declaration.Members) Reach(member, reach);
     }
@@ -2516,7 +2702,7 @@ internal static class GesSchemaCanonical
                 if (declaration.Packed) builder.Append(" packed ").Append(declaration.PackedWidth);
                 builder.Append('\n');
                 foreach (var let in declaration.Lets) builder.Append("let ").Append(let.Name).Append(' ').Append(LetKind(let)).Append(' ').Append(let.Value.Canonical).Append('\n');
-                foreach (var field in declaration.Fields) WriteLine("field ", field, builder);
+                foreach (var field in declaration.Declared) WriteLine("field ", field, builder);
                 foreach (var computed in declaration.Computed) WriteComputed(computed, builder);
                 WriteFilters(declaration, builder);
                 break;
@@ -2551,7 +2737,7 @@ internal static class GesSchemaCanonical
         builder.Append('\n');
         var read = new HashSet<string>(StringComparer.Ordinal);
         CollectReads(filter.Expression, source, read);
-        foreach (var field in source.Fields)
+        foreach (var field in source.Declared)
         {
             if (read.Contains(field.Name)) WriteLine("reads field ", field, builder);
         }

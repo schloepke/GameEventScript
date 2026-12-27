@@ -238,6 +238,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case projection
     case union
     case `extension`
+    case extend
 }
 
 @_spi(Syntax) public enum GesSchemaRouteClass: Sendable, Equatable {
@@ -730,6 +731,10 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var computed: [GesSchemaFieldSyntax] = []
     /// An abstract schema only lends its fields with `with`.
     @_spi(Syntax) public var isAbstract = false
+    /// An open schema can be extended by `extend schema` blocks.
+    @_spi(Syntax) public var isOpen = false
+    /// Where the schema an `extend schema :Name` block extends, its name, is written.
+    @_spi(Syntax) public var targetOffset = 0
     /// A shared constant is visible in every source of its schema set.
     @_spi(Syntax) public var isShared = false
     /// A packed schema is one machine word.
@@ -839,6 +844,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public static let invalidBlock = "schema.invalidBlock"
     @_spi(Syntax) public static let reservedName = "schema.reservedName"
     @_spi(Syntax) public static let invalidExtension = "schema.invalidExtension"
+    @_spi(Syntax) public static let invalidExtend = "schema.invalidExtend"
 
     @_spi(Syntax) public let code: String
     /// The UTF-8 offset of the error.

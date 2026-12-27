@@ -17,7 +17,8 @@ public enum GesSchemaGenerator {
     /// - Throws: `GesGeneratorError` with `generate.usage` when no root is given, and `GesSchemaError` when a root is not
     ///   declared or cannot be bound, for example because a parameter has no value.
     public static func layout(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters) throws -> String {
-        GesSchemaLayoutJson.write(try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters))
+        let set = try set.forWireCode(roots)
+        return GesSchemaLayoutJson.write(try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters))
     }
 
     /// Generates code for the roots and every type they reach: a type per schema that writes and reads its records with the
@@ -32,6 +33,7 @@ public enum GesSchemaGenerator {
     /// - Throws: `GesSchemaError` when a root is not declared or cannot be bound, and `GesGeneratorError` when no root is
     ///   given, the namespace is invalid, two generated names collide, or a reached type cannot be generated yet.
     public static func generate(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters, options: GesSchemaGenerateOptions) throws -> String {
+        let set = try set.forWireCode(roots)
         if options.split != .none { throw GesGeneratorError(GesGeneratorError.usage, "Split code consists of several files; generateFiles returns them.") }
         return try GesCodeFiles.single(try wire(set, roots, parameters, options).document)
     }
@@ -50,6 +52,7 @@ public enum GesSchemaGenerator {
     ///   split is given, the namespace is invalid, two generated names or two file names that differ only in ASCII case
     ///   collide, or a reached type cannot be generated yet.
     public static func generateFiles(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters, options: GesSchemaGenerateOptions) throws -> [GesGeneratedFile] {
+        let set = try set.forWireCode(roots)
         let (document, layout) = try wire(set, roots, parameters, options)
         // A message type carries the message suffix, so the layout knows its source; tag sets and networks keep their names.
         let sourceOf = { (owner: String) in layout.types.first { $0.name == owner }?.source ?? set.sourceName(of: owner) }
@@ -71,6 +74,7 @@ public enum GesSchemaGenerator {
     /// - Throws: `GesGeneratorError` with `generate.usage` when no root is given, and `GesSchemaError` when a root is not
     ///   declared or cannot be bound, for example because a parameter has no value.
     public static func warnings(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters, options: GesSchemaGenerateOptions) throws -> [GesGeneratorWarning] {
+        let set = try set.forWireCode(roots)
         guard options.language == .typescript else { return [] }
         var warnings: [GesGeneratorWarning] = []
         for network in try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix).networks {
@@ -205,7 +209,8 @@ public enum GesSchemaGenerator {
     /// - Throws: `GesSchemaError` when a root is not declared, and `GesGeneratorError` when no root is given, a root is no
     ///   schema, or a reached type has no model type.
     public static func modelLayout(_ set: GesSchemaSet, roots: [String]) throws -> String {
-        GesModelLayoutJson.write(try GesModelLayoutBuilder.build(set, roots: roots, checkNames: false))
+        let set = try set.withoutAddedFields()
+        return GesModelLayoutJson.write(try GesModelLayoutBuilder.build(set, roots: roots, checkNames: false))
     }
 
     /// Generates model types for the roots and every schema they reach: plain values with value equality that are never
@@ -221,6 +226,7 @@ public enum GesSchemaGenerator {
     ///   schema, an option concerns wire code, the namespace is invalid, two generated names collide, or a reached type has
     ///   no model type.
     public static func generateModels(_ set: GesSchemaSet, roots: [String], options: GesSchemaGenerateOptions) throws -> String {
+        let set = try set.withoutAddedFields()
         if options.split != .none { throw GesGeneratorError(GesGeneratorError.usage, "Split code consists of several files; generateModelFiles returns them.") }
         return try GesCodeFiles.single(try models(set, roots, options).document)
     }
@@ -238,6 +244,7 @@ public enum GesSchemaGenerator {
     ///   root is no schema, an option concerns wire code, the namespace is invalid, two generated names or two file names
     ///   that differ only in ASCII case collide, or a reached type has no model type.
     public static func generateModelFiles(_ set: GesSchemaSet, roots: [String], options: GesSchemaGenerateOptions) throws -> [GesGeneratedFile] {
+        let set = try set.withoutAddedFields()
         let (document, layout) = try models(set, roots, options)
 
         // A message type may carry the message suffix, so its source is found by its declared name.

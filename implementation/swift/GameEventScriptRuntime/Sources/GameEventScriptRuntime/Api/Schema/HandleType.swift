@@ -91,6 +91,10 @@ public final class GesHandleType: @unchecked Sendable {
     /// The link hash a Program records for the type: FNV-1a 64 over the canonical form followed by the line `state` and
     /// the state schema's hash, so a changed state schema fails to link as well (specs/Schemas.md#canonical-form).
     public internal(set) var linkHash: UInt64 = 0
+    /// The ``GesSchema/extensionHash`` of the state schema, or 0 for a type without state: the hash of the fields that `extend schema`
+    /// blocks add to the state and everything it reaches. ``hash`` and ``linkHash`` leave them out, so a Program and a host link
+    /// whether or not both know them (specs/Schemas.md#extension-hash).
+    public var extensionHash: UInt64 { isInternal ? 0 : resolved.state?.extensionHash ?? 0 }
     // The form of the id of several values the type or its root has; nil for a Number or Text id.
     let idForm: GesIdForm?
 
@@ -259,6 +263,10 @@ public final class GesHandleType: @unchecked Sendable {
     private static func projections(of state: GesResolvedDeclaration, _ declarations: [String: GesResolvedDeclaration]) -> [GesSchema] {
         declarations.values.filter { $0.narrows(state) }.compactMap(\.schema).sorted { GesText.scalarLess($0.name, $1.name) }
     }
+
+    /// The names of the fields an external type's state declares, in canonical order: the positions the field operands of transaction
+    /// verbs count (specs/Bytecode.md#transactions). Nil for a type without a state.
+    @_spi(Compiler) public var declaredStateFields: [String]? { isInternal ? nil : resolved.state?.declaredNames }
 
     /// The fields of an external type's state in declaration order, as a transaction block writes them: each field's
     /// compiler type name (`number`, `quantity:m`, `list`, `union`, ...), the element type name, bound and exactness of a

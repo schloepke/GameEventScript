@@ -33,6 +33,7 @@ internal static class GesSchemaFormatter
                     builder.Append('\n');
                     break;
                 case GesSchemaDeclarationKind.Schema:
+                    if (declaration.Open) builder.Append("open ");
                     if (declaration.Abstract) builder.Append("abstract ");
                     if (declaration.Packed) builder.Append(declaration.PackedWidth > 0 ? $"packed({declaration.PackedWidth}) " : "packed ");
                     builder.Append("schema :").Append(declaration.Name).Append(" as {\n");
@@ -218,6 +219,17 @@ internal static class GesSchemaFormatter
                 case GesSchemaDeclarationKind.Extension:
                     builder.Append("extension :").Append(declaration.Name).Append(" {\n");
                     foreach (var member in declaration.ExtensionMembers) ExtensionMember(member, builder);
+                    builder.Append("}\n");
+                    break;
+                case GesSchemaDeclarationKind.Extend:
+                    builder.Append("extend schema :").Append(declaration.Name).Append(" with {\n");
+                    foreach (var added in declaration.Fields)
+                    {
+                        builder.Append("  ");
+                        Field(added, builder, "  ");
+                        builder.Append('\n');
+                    }
+
                     builder.Append("}\n");
                     break;
                 case GesSchemaDeclarationKind.Messages:

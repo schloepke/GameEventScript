@@ -398,14 +398,17 @@ internal static class GesProgramValidator
             if (operand == GesOpcodePrinter.OperandPart.ChangePath)
             {
                 if (instruction.CU >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
-                // A path shared by many instructions is read once. A path of one name belongs to the other transaction opcodes.
+                // A path shared by many instructions is read once. One name is a whole field, which a verb of an external type may name
+                // this way, but which holds no records whose defaults a store would learn.
                 if (!paths.TryGetValue(instruction.CU, out var place))
                 {
-                    if (GesChangePath.ParseTemplate(program.StringConstants.Resolve(instruction.CU), out var indexes) is not { IsNested: true } path)
-                        InvalidOperand("TransactionPath needs a change path of at least two names with `[]` for each index.", instructionIndex);
+                    if (GesChangePath.ParseTemplate(program.StringConstants.Resolve(instruction.CU), out var indexes) is not { } path)
+                        InvalidOperand("TransactionPath needs a change path with `[]` for each index.", instructionIndex);
                     else paths.Add(instruction.CU, place = (indexes, path.LastStep, path.EndsInElement));
                 }
 
+                if (instruction.DU is GesPathVerb.Defaults or GesPathVerb.SetDefaults && place.Records == 0)
+                    InvalidOperand("The default records of a path need a path of at least two names.", instructionIndex);
                 if (place.EndsInElement && (GesChangeVerb)instruction.DU is GesChangeVerb.Append or GesChangeVerb.RemoveFirst)
                     InvalidOperand("Append and RemoveFirst change a whole List, not one of its elements.", instructionIndex);
                 continue;

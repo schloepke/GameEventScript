@@ -116,6 +116,7 @@ enum GesSchemaHighlighting {
                 // `named` only after `:Type`, `exact` and `calendar` only after `:Duration`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
+                // `open` and `extend` only before `schema`;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
                 // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
@@ -129,6 +130,7 @@ enum GesSchemaHighlighting {
                 let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
                 let first: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
                 let leases: Bool = word == "leases" && handleFollows(bytes, position) || lease && (word == "idle" || word == "grace")
+                let extends: Bool = (word == "open" || word == "extend") && nextWord(bytes, position) == "schema"
                 let trim: Bool = word == "trim" && nextWord(bytes, position) == "text" || previous == "trim" && word == "text" || previous == "trim text" && word == "from"
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
@@ -149,6 +151,7 @@ enum GesSchemaHighlighting {
                     || removal
                     || first
                     || leases
+                    || extends
                     || trim
                     || (word == "relative" || word == "covering" || word == "untrimmed") && !followedByColon(bytes, position)
                 // `all` is no keyword as the list selector `[:all item where …]`, whose siblings are none either.

@@ -1350,6 +1350,10 @@ in front of it, `host` and `geometry`, the outermost first; without `resolves` t
 those given to the check, by default none. The expectation `extensionIssues` has one entry per check: the list of its issues in
 order, each `missing` or `undeclared` with a space and the signature, or `invalidArgument`.
 
+*Since: Unreleased —* added fields. A `description` has `open: true` for an open schema, `extensionHash` where it is not 0, and
+`addedBy` (`source`, `line` and `column`) on each [added field](../Schemas.md#added-fields); the expectation `handle` has the
+`extensionHash` of the state in the same way.
+
 *Since: 0.7.0 —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
 its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
 `restrict`) and the `lease` times (`idle` and `grace`) in microseconds.

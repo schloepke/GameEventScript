@@ -766,4 +766,26 @@ public sealed class GesSchemaGenerateTests
         for (var index = 0; index < both.Count; index++) Assert.AreEqual(both[index].Text, documents[index].Text, both[index].Path);
         StringAssert.Contains(documents[^1].Text, "\"values\": true");
     }
+
+    // Generated code follows the contract alone: `open` and the fields of `extend schema` blocks leave it as it is. Wire code for a
+    // root that reaches such fields has nothing to write them with and is refused, as binding the root is.
+    [TestMethod]
+    public void AddedFieldsStayOutOfGeneratedCode()
+    {
+        const string contract = "schema :Heat as { limit: :Number integer between 0 and 100 }\nschema :Unit as { name: :Text max 16, heat: :Heat }\nschema :Trip as { unit: @Unit }\nhandle @Unit of :Unit with id :Text max 16\n";
+        const string added = "schema :Kit as { charges: :Number }\nextend schema :Heat with { kit: :Kit optional }\n";
+        var plain = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", contract));
+        var extended = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", "open " + contract), new GesSchemaSource("kit.gess", added));
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+        {
+            Assert.AreEqual(GesSchemaGenerator.GenerateModels(plain, ["Unit"], new() { Language = language }), GesSchemaGenerator.GenerateModels(extended, ["Unit"], new() { Language = language }));
+            Assert.AreEqual(GesSchemaGenerator.Generate(plain, ["Trip"], new(), new() { Language = language }), GesSchemaGenerator.Generate(extended, ["Trip"], new(), new() { Language = language }));
+            var refused = Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaGenerator.Generate(extended, ["Unit"], new(), new() { Language = language }));
+            Assert.AreEqual("kit.gess(2,1) schema.notEncodable", $"{refused.SourceName}({refused.Line},{refused.Column}) {refused.Code}");
+        }
+
+        Assert.AreEqual(GesSchemaGenerator.ModelLayout(plain, ["Unit"]), GesSchemaGenerator.ModelLayout(extended, ["Unit"]));
+        Assert.AreEqual(GesSchemaGenerator.Layout(plain, ["Trip"], new()), GesSchemaGenerator.Layout(extended, ["Trip"], new()));
+        Assert.AreEqual("schema.notEncodable", Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaGenerator.Layout(extended, ["Unit"], new())).Code);
+    }
 }

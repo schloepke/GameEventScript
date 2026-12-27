@@ -770,6 +770,8 @@ extension GesFileScope {
                     )
                 }
             }
+            // The schemas the stores encode their entries with.
+            for view in owners.compactMap(\.view) + attachedStores.compactMap(\.state) { try GesSchemaBinder.refuseAddedFields(view) }
             networks.append(
                 GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores, names: names)
             )

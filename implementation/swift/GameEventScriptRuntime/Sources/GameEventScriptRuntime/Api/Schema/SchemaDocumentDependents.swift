@@ -113,7 +113,7 @@ extension GesSchemaDocumentCheck {
         var names: [String] = []
         for alternative in field.alternatives { anchors(alternative, &names) }
         for name in names where name != field.name {
-            if let anchor = schema.fields.first(where: { $0.name == name }) { rank = max(rank, Self.rank(schema, anchor, &ranks) + 1) }
+            if let anchor = schema.declared.first(where: { $0.name == name }) { rank = max(rank, Self.rank(schema, anchor, &ranks) + 1) }
         }
         ranks[field.name] = rank
         return rank
@@ -142,7 +142,7 @@ extension GesSchemaDocumentCheck {
                 enclosing(alternative, field.name, &names)
             }
         }
-        for name in inner where !reference.fields.contains(where: { $0.name == name }) { names.append(name) }
+        for name in inner where !reference.declared.contains(where: { $0.name == name }) { names.append(name) }
     }
 
     // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name;
@@ -162,7 +162,7 @@ extension GesSchemaDocumentCheck {
         var frame = from
         while let current = frame {
             frame = current.outer
-            guard let field = current.schema.fields.first(where: { $0.name == name }) else { continue }
+            guard let field = current.schema.declared.first(where: { $0.name == name }) else { continue }
             var found = current.values[name]
             if checking, found == nil, current !== from, current.current == name, current.schema.rootLists.contains(name), let checking = current.currentValue {
                 found = (checking, current.currentStart)
@@ -298,6 +298,8 @@ extension GesSchemaDocumentCheck {
         case .name: selection = try declared(type, start, text)
         default: selection = try argument(type, start, text)
         }
+        // No clause names an added field, so none continues what one selects.
+        if frame.schema.added.contains(where: { $0.name == frame.current }) { return }
         frame.selected[frame.current] = selection
     }
 
@@ -338,7 +340,7 @@ extension GesSchemaDocumentCheck {
             let name = given(values[keyIndex], valueOffsets[keyIndex])
             var type = ""
             // A keyed List that declares only names has no `:Type` field.
-            if let typedField = schema?.fields.first(where: { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }), let typeIndex = keys.firstIndex(of: typedField.name) {
+            if let typedField = schema?.declared.first(where: { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }), let typeIndex = keys.firstIndex(of: typedField.name) {
                 type = typeText(given(values[typeIndex], valueOffsets[typeIndex]), typedField.alternatives[0])
             }
             entries.append(RootEntry(name: Self.text(name), type: type, start: valueOffsets[keyIndex]))
@@ -586,7 +588,7 @@ extension GesSchemaDocumentCheck {
             }
             // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
             // starts; a required one that is absent is a missing anchor, and a value that is no path gives none to continue.
-            let field = frame.schema.fields.first { $0.name == type.relativeTo }!
+            let field = frame.schema.declared.first { $0.name == type.relativeTo }!
             let held = frame.values[type.relativeTo].map { given($0.node, $0.start) }
             if let held, held != .nothing {
                 throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' holds no path that the path could continue in")
@@ -618,7 +620,7 @@ extension GesSchemaDocumentCheck {
 
     // The record a listed tag starts a path in when the record of a frame holds it in the Tag of `or t (...)`.
     private func tagStart(_ type: GesResolvedType, _ frame: Frame) -> GesResolvedDeclaration? {
-        guard let written = frame.values[type.enclosingTag], case .tag(let held) = given(written.node, written.start) else { return nil }
+        guard frame.schema.declared.contains(where: { $0.name == type.enclosingTag }), let written = frame.values[type.enclosingTag], case .tag(let held) = given(written.node, written.start) else { return nil }
         return type.tagStarts.first { GesText.scalarEqual($0.tag, held) }?.start
     }
 

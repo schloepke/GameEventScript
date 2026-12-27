@@ -209,7 +209,7 @@ enum GesSchemaAnchors {
         case .covering:
             needs.append(need(.covering, type.anchorName, type.anchorOffset))
             for element in type.element ?? [] {
-                let argument = element.reference?.fields.contains { candidate in
+                let argument = element.reference?.declared.contains { candidate in
                     candidate.alternatives.contains { $0.anchor == .argument && $0.anchorName == type.anchorName }
                 }
                 if argument != true {
@@ -422,7 +422,7 @@ enum GesSchemaAnchors {
             var keys = 0
             var types = 0
             var key: GesResolvedField?
-            for candidate in entry.fields where candidate.alternatives.count == 1 {
+            for candidate in entry.declared where candidate.alternatives.count == 1 {
                 let only = candidate.alternatives[0]
                 if candidate.marker == .key && (only.kind == .text || only.kind == .tag) && only.anchor == .none {
                     keys += 1
@@ -444,7 +444,8 @@ enum GesSchemaAnchors {
 
     private static func pathOf(_ field: GesResolvedField) -> GesResolvedType? { field.alternatives.first { $0.anchor == .path } }
 
-    private static func find(_ declaration: GesResolvedDeclaration, _ name: String) -> GesResolvedField? { declaration.fields.first { $0.name == name } }
+    // The field a clause names; an added field is none, or another source would change what a clause means.
+    private static func find(_ declaration: GesResolvedDeclaration, _ name: String) -> GesResolvedField? { declaration.declared.first { $0.name == name } }
 
     /// The declarations a declaration's fields reach directly, in field order, each once.
     private static func children(_ declaration: GesResolvedDeclaration) -> [GesResolvedDeclaration] {

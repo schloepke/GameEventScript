@@ -308,10 +308,10 @@ def add_mutants(request, template, count):
 
 
 def add_schema_mutants(request, template, texts, count):
-    """Seeded mutants of the schema sources with an `extension` block, which both ports must highlight alike."""
+    """Seeded mutants of the schema sources with an `extension` or `extend schema` block, which both ports must highlight alike."""
     import random
     rng = random.Random(MUTATION_SEED)
-    originals = [text for text in texts if "extension :" in text]
+    originals = [text for text in texts if "extension :" in text or "extend schema :" in text]
     for index in range(count):
         case = copy.deepcopy(template)
         case["id"] = f"syntax.schema-mutant/case-{index:05d}"

@@ -137,7 +137,9 @@ enum GesVerbPaths {
         }
 
         guard let field = record.fields.last(where: { $0.name == member }) else { return .failure(.init("':\(record.name)' has no field '\(member)'.")) }
-        let fieldIndex = canonicalFieldIndex(record, member)
+        // A field an `extend schema` block adds has no position both sides know, so a verb names it.
+        let declared = type.isInternal ? nil : type.declaredStateFields
+        guard let fieldIndex = declared.map({ $0.firstIndex(of: member) }) ?? canonicalFieldIndex(record, member) else { return nested(type, record, current, steps, viewed) }
         if index != nil && !field.isTypedList { return .failure(.init("'\(member)' is no bounded List, so it has no elements.")) }
         return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: current, field: field, fieldIndex: fieldIndex, index: index, projection: viewed))
     }

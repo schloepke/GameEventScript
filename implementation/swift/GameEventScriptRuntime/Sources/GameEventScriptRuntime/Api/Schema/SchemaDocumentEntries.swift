@@ -184,7 +184,7 @@ extension GesSchemaDocumentCheck {
         var next: Frame? = frame
         while let frame = next {
             next = frame.outer
-            guard let field = frame.schema.fields.first(where: { $0.name == name }) else { continue }
+            guard let field = frame.schema.declared.first(where: { $0.name == name }) else { continue }
             guard let (value, start) = held(frame.written, frame.schema, name).value else { return (nil, false, nil) }
             guard case .handle(let text, _, _) = value else { return (nil, true, nil) }
             return ((text, start), true, field.alternatives.first { $0.kind == .handle }!.handle)

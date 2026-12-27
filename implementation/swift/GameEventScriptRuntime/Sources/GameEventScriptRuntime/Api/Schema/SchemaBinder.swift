@@ -475,6 +475,7 @@ enum GesSchemaBinder {
     /// A reached type (`asRoot` false) keeps the anchors that the records enclosing it hold, which its root has checked.
     static func bind(_ root: GesResolvedDeclaration, _ parameters: GesSchemaParameters, asRoot: Bool = true) throws -> GesBoundSchema {
         if root.isAbstract { throw root.scope.error(Code.invalidAbstract, root.offset, "'\(root.name)' is abstract; it is never encoded.") }
+        try refuseAddedFields(root)
         if asRoot { try GesSchemaAnchors.checkRoot(root) }
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
@@ -1011,11 +1012,33 @@ enum GesSchemaBinder {
         }
     }
 
+    // Added fields have no encoding, since the other side of a connection cannot tell that it lacks them: the schema hashes leave them
+    // out (specs/Schemas.md#added-fields). This is the one place that says so; everything behind it binds and encodes them like any
+    // field.
+    static func refuseAddedFields(_ root: GesResolvedDeclaration) throws {
+        var reached: [GesResolvedDeclaration] = []
+        var parameters: [String: GesSchemaTypeSyntax] = [:]
+        try GesSchemaCanonical.reach(root, &reached, &parameters)
+        for declaration in reached {
+            guard let block = declaration.added.first?.addedBy else { continue }
+            let link = declaration === root ? "and" : "which it reaches, and"
+            throw GesSchemaError(
+                code: Code.notEncodable,
+                sourceName: block.sourceName,
+                line: block.line!,
+                column: block.column!,
+                message: "'\(root.name)' cannot be encoded: this block adds fields to ':\(declaration.name)', \(link) added fields have no encoding.",
+                other: declaration.scope.location(declaration.offset)
+            )
+        }
+    }
+
     // References expand into nodes, so a small source can ask for more than any encoding holds.
     // The encodability of a wire root as far as it is known without parameter values: the same conditions as binding, in
     // the same depth-first order, so that `check` reports what binding would. Bounds that a parameter decides stay binding
     // errors.
     static func checkEncodable(_ root: GesResolvedDeclaration) throws {
+        try refuseAddedFields(root)
         var known: Set<EncodableVisit> = []
         var levels: [ObjectIdentifier: Int] = [:]
         if root.kind == .messages {

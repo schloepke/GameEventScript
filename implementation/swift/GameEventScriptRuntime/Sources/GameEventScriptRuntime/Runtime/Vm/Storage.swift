@@ -157,8 +157,7 @@ final class GesStorage {
 
     // Adds the route of a type another host owns; the builder checks that the host owns no source for it.
     func addRoute(_ type: GesHandleType, _ route: any GesChangeRoute) {
-        let names = type.resolved.state!.fields.map(\.name).sorted(by: GesText.scalarLess)
-        routes[type.name] = GesRoutedType(type: type, route: route, fieldNames: names)
+        routes[type.name] = GesRoutedType(type: type, route: route, fieldNames: type.resolved.state!.declaredNames)
     }
 
     // The routed type of a name, or nil when the host has no route for it.
@@ -1360,7 +1359,7 @@ final class GesTransactionLog: GesHandleResolver {
     }
 }
 
-// A handle type another host owns, with its route and its state field names in canonical order.
+// A handle type another host owns, with its route and the names of its state's declared fields in canonical order, which field operands count.
 final class GesRoutedType {
     let type: GesHandleType
     let route: any GesChangeRoute

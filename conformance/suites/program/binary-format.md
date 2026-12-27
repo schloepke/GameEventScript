@@ -4778,11 +4778,11 @@ binary:
 
 ---
 
-## Test: A path of one name is invalid
+## Test: A path that does not name the indexes of its registers is invalid
 
 > **Since: 0.7.0**
 
-Every place has one opcode: a field and an element of a field keep `TransactionStore` and its siblings.
+The path has one `[]` for each index register; this one names a whole field, while the instruction lists two registers.
 
 ### Case description
 
@@ -4812,6 +4812,53 @@ on Go(flow as @Flow, at) {
     remove first from flow.card.tags
     set flow.card.bio to 'y'
   }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The default records of a path need two names
+
+> **Since: Unreleased**
+
+One name is a whole field, which holds no record whose defaults a store would learn.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-defaults-one-name
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-defaults-one-name
+  resourceId: gesb-v1.transaction-path-defaults-one-name
+  relativePath: GesbV1/transaction-path-defaults-one-name.gesb
+  sha256: 21AFEF05FEF47E098CDB0385576DD5AF555F947C3018A04AD9487DE5AFEFB483
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the path (word C) of the first TransactionPath, a Defaults verb, with the index of `item` (2) at file byte offset 406; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module defaults
+record :Item as { label: :Text default 'a' }
+record :Box as { item: :Item default :Item() }
+handle @Box of :Box with id :Number integer between 0 and 9
+on Go(at) {
+  transaction { set @Box(at).item.label to 'x' }
 }
 ```
 

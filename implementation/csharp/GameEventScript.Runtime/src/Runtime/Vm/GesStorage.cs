@@ -108,11 +108,7 @@ internal sealed class GesStorage
     // Adds the route of a type another host owns; the builder checks that the host owns no source for it.
     internal void AddRoute(GesHandleType type, IGesChangeRoute route)
     {
-        var schema = type.Resolved.State!;
-        var names = new string[schema.Fields.Length];
-        for (var index = 0; index < names.Length; index++) names[index] = schema.Fields[index].Name;
-        Array.Sort(names, GesText.ScalarComparer);
-        (_routes ??= new(StringComparer.Ordinal)).Add(type.Name, new GesRoutedType(type, route, names));
+        (_routes ??= new(StringComparer.Ordinal)).Add(type.Name, new GesRoutedType(type, route, type.Resolved.State!.DeclaredNames()));
     }
 
     // The routed type of a name, or null when the host has no route for it.
@@ -1350,7 +1346,7 @@ internal sealed class GesStorage
     }
 }
 
-// A handle type another host owns, with its route and its state field names in canonical order.
+// A handle type another host owns, with its route and the names of its state's declared fields in canonical order, which field operands count.
 internal sealed class GesRoutedType(GesHandleType type, IGesChangeRoute route, string[] fieldNames)
 {
     internal GesHandleType Type { get; } = type;

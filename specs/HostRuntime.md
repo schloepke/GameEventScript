@@ -1720,6 +1720,10 @@ records alike; below an element of a List (`steps[3].badges`) `Append` carries t
 a List whose indices stayed. The same place conflicts unless the owner already holds the proposed value, and a record replaced as a whole
 conflicts with a write below it only when the value there changed. Two writers below one element always conflict, as does one whose element moved.
 
+A state schema that reaches [added fields](Schemas.md#added-fields) has no encoding, so its bases take the `Hash` form where those of the
+plain contract are `Bytes` or the hash of an encoding. A writer and an owner that exchange bases therefore read the same added
+fields; with different sets no base other than `Absent` matches. *Since: Unreleased.*
+
 A base is a `GesChangeBase` of one of three forms:
 
 | Form | Value |
@@ -1731,7 +1735,7 @@ A base is a `GesChangeBase` of one of three forms:
 The canonical encoding of an entry or a place in it is its [wire encoding](Schemas.md#wire-format) through the type's
 state schema bound without parameters, of the state alone or of the place's node on its own, starting at
 bit 0 and padded to whole bytes; field rules normalize it, so −0 and 0 or a Quantity in another unit of the same value
-encode alike. A state schema that needs parameters to bind encodes nothing: its bases always take the `Hash` form, the
+encode alike. A state schema that needs parameters to bind, or reaches added fields, encodes nothing: its bases always take the `Hash` form, the
 hash of the UTF-8 [value JSON](MessageFormat.md), its numbers written by the
 [number writing rule](MessageFormat.md#number-writing), of the state normalized as for comparison (defaults applied, absent
 optional and computed fields left out) or of the place's value. A value that cannot be encoded, a name the schema lacks up to

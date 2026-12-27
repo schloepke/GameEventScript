@@ -77,6 +77,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
   sources of another set, such as the generated one of a game, and further sources whose schemas may refer to it
   (specs/Schemas.md#building-on-a-set). The other set stays as it is.
+- Schemas can take fields from other sources: `open schema :Components as { ... }` allows it and
+  `extend schema :Components with { repairKit: :RepairKit optional }` adds them, always `optional` (specs/Schemas.md#added-fields). Documents, scripts,
+  transactions and stores use them like declared fields. No schema, handle or link hash changes, so a Program and a host load each other's
+  types when only one of them knows the fields; `GesSchema.ExtensionHash` and `GesHandleType.ExtensionHash` tell the sets apart, `IsOpen` and `AddedBy` describe
+  them. A schema with added fields has no encoding (`schema.notEncodable`), and generated code follows the contract alone.
 - An extension namespace may be spelled like a selector word everywhere: `items[:count.words(text)]` and `[:zip.f(1)]` were
   `parse.syntax` in brackets.
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

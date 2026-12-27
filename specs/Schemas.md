@@ -71,7 +71,7 @@ messages Combat as (Hit, Died)
 ### Grammar
 
 ```text
-source      = { constant | parameter | tagsdecl | typedecl | network | handle | extension | "abstract" schema | [ roles ] ( [ packed ] schema | projection | message | messages ) }
+source      = { constant | parameter | tagsdecl | typedecl | network | handle | extension | extend | "abstract" schema | [ roles ] ( [ packed | "open" ] schema | projection | message | messages ) }
 packed      = "packed" [ "(" ( "8" | "16" | "32" | "64" ) ")" ]
 tagsdecl    = "tags" ":" TypeName "as" tagset
 typedecl    = "type" ":" TypeName "as" union
@@ -80,6 +80,8 @@ role        = ( "wire" | "model" ) [ "(" LowerName ")" ]
 constant    = [ "shared" ] "constant" "$" ConstantName "be" literal
 parameter   = "parameter" LowerName ":" ( ":Number" | ":Percentage" | quantity )
 schema      = "schema" ":" TypeName "as" "{" { field | let | with } "}"
+extend      = "extend" "schema" ":" TypeName "with" "{" added { sep added } [ sep ] "}"
+added       = LowerName ":" union "optional"
 with        = "with" ":" TypeName [ "all" "optional" ] [ "without" "(" LowerName { "," LowerName } ")" ]
 projection  = "projection" ":" TypeName "of" ":" TypeName ( "as" "{" [ taken { sep taken } [ sep ] ] "}" [ "where" expression ]
               | "where" expression )
@@ -308,6 +310,9 @@ A source is a sequence of declarations in any order; a reference may come before
   `with` is composition within one schema set; taking a schema from another set, such as a mod building on a game's
   contract, is not part of `with`: it would need a version or hash both sides bind.
 
+- **`open schema :Name as { ... }`** declares a schema that **`extend schema :Name with { ... }`** blocks may give
+  [added fields](#added-fields), also from other sources. *Since: Unreleased.*
+
 - **`message Name(...) tags (...)`** declares one message signature: its name, its arguments in
   order, and a closed set of tags, of which any subset may be present. An argument has the
   label of its name, as in `target: 5`, or with `_` none, so `_ damage` is passed by position
@@ -383,7 +388,8 @@ and fields are not covered. GES's own schemas are read by the tools that ship th
 option of the API or the CLI lifts the rule (the [CLI reads](Build.md#built-in-schemas) a source as GES's own when its
 text is one that it embeds). The error stands at the declaration. *Since: 0.7.0.* An [extension](#extensions) block of the
 namespace `host` or one below it, such as `:host.time`, is `schema.reservedName` as well; `:hosts` is free. *Since:
-Unreleased.*
+Unreleased.* A block that [adds fields](#added-fields) names a schema and declares none, so `extend schema :GesName` is no reserved
+name; it needs an `open` schema like every other. *Since: Unreleased.*
 
 A union alternative may carry a label, as in `units: :List(:Text max 64 | bind: :Loadout_UnitBind)`. Generated code
 names the alternative after its label instead of its type (`.bind`, C# `Bind`); the label changes no bytes, values,
@@ -1692,6 +1698,69 @@ are overloads. It is `schema.duplicateName`, at the later declaration and with t
 An argument name that repeats within a signature is `schema.duplicateName` too, also behind `_`. These names meet no name of
 a schema, message or script. The namespace `host` and every namespace below it are [reserved](#reserved-names).
 
+### Added fields
+
+> **Since: Unreleased**
+
+A schema written `open` takes fields from other places, for example from the content of a game that adds a component to a
+contract it cannot change:
+
+```gess
+// contract.gess
+schema :Heat as { limit: :Number integer between 0 and 100 }
+open schema :Components as { heat: :Heat optional }
+schema :Composition as { name: :Text max 32, components: :Components }
+handle @Composition of :Composition with id :Text max 64 versioned by hash(#ges)
+
+// repair.gess, another source of the same set
+schema :RepairKit as { charges: :Number integer between 0 and 9 }
+extend schema :Components with { repairKit: :RepairKit optional }
+```
+
+A block may stand in any source of the set, before or after the schema, and any number of blocks may extend one schema. A
+set gets the blocks of further sources by [building on it](#building-on-a-set). `open` stands directly before `schema`, after
+[roles](#roles), and like them changes no canonical form and no hash. `open` and `extend` are words only there; everywhere else they
+are names. A block takes no role (`schema.invalidRole`) and holds at least one field (`schema.syntax`).
+
+**What can be open.** Only an `open` schema takes fields; a block for any other schema or for a projection is `schema.invalidExtend` at the
+name, with the place of that declaration as the other place, and one for a name that is no schema `schema.unknownName`. An
+abstract or packed schema and a projection cannot be `open` (`schema.invalidExtend` at `open`), nor can a schema with a List with
+[`depth`](#recursion) (at the `depth`) or the schema of an [id of several values](#ids-of-several-values) (at the id's type), whose
+text an added field would change.
+
+**The fields.** Each is written like a field and must be `optional`; without it, or with a `key`, `default`, `computed by` or a
+[block marker](#block-forms), it is `schema.invalidExtend` at the field, as are a `let` and a `with` at their word. So each value
+and document of the plain schema is one of the extended schema and means the same. Constants, shared constants and parameters are
+those of the block's own source, and types are looked up in the whole set. An added field makes no schema recursive: a List with
+`depth` is `schema.invalidExtend`, and a field through which the schema reaches itself `schema.cycle` at that field.
+A name that the schema already has, also as a computed field, as a let or through `with`, is `schema.duplicateName` at the added field;
+where two blocks add one name, the later one in source order is wrong.
+
+**Who sees them.** Added fields follow the declared ones, in source order. Documents, [values](#record-values), scripts, `transaction`
+blocks, stores and [paths](#dependent-fields) read and write them like declared fields, wherever the schema stands. A name written in a
+schema source, however, always means a declared field, so that no further source changes what another one says: `with` and
+[projections](#projections) take declared fields only, and [computed fields](#computed-fields), rules, record literals of a default and the
+names in anchors do not see added ones, nor does the [single root](#document-checking) of a source count a reference from one. An
+added field may have an anchor itself, which finds declared fields. In a union, a Map without a type name may fit
+an earlier alternative because of an added field.
+
+**Hashes.** Added fields belong to no canonical form and to no hash of a schema, handle type, link or network. A Program compiled with a
+set that has them therefore loads in a host whose handle types come from a set that does not, and the other way round. A Program
+that reads a field its host does not know gets `nothing`; writing one there rejects the block with `#fieldRule`. A state read by a set that
+lacks a field it holds is refused like any unknown field. The [extension hash](#extension-hash) tells whether two sets agree. The
+[content hash](#content-hash), hence the version of a type `versioned by hash(#ges)`, covers an added field where a state holds one, so
+every other state keeps its version. Two sides that exchange [change bases](HostRuntime.md#change-bases) need the same set.
+
+**No encoding.** Since the schema hash does not cover them, the other side of a connection could not tell that it lacks added fields. So a schema
+that reaches a schema with added fields has no [encoding](#wire-format): binding it is `schema.notEncodable` at the block, with the
+extended schema as the other place, and so is reading a set with a [wire root](#roles) or a [network](Network.md) whose stores
+reach one. A handle to such a state is encoded as ever, and a network may share a projection of it.
+
+**Generated code.** The [generators](#tools) skip the blocks and ignore `open`: models and layouts are those of the contract, and wire code for a root
+that reaches added fields is refused like its binding. A generated model hence has no member for an added field. Reading a document
+with one is `document.unknownField`, and a model made of a Record leaves it out. Sources embedded in generated code keep their
+blocks, as with [extensions](#extensions).
+
 ### Schema types in scripts
 
 > **Since: 0.7.0**
@@ -2280,16 +2349,16 @@ the other declaration.*
 | Code | Condition |
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
-| `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace (*Since: Unreleased*) |
+| `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (both *Since: Unreleased*) |
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: 0.7.0*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host` or one below it *Since: Unreleased.* |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
-| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, or a [computed field](#computed-field-order) needs itself through a recursive List |
+| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, a [computed field](#computed-field-order) needs itself through a recursive List, or an [added field](#added-fields) closes a cycle or nests too deep, then at that field (*Since: Unreleased*) |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
 | `schema.invalidRange` | a lower bound is not below its upper bound |
 | `schema.invalidStep` | a step is not positive, not exact, or a bound or delta range is no multiple of it |
 | `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
-| `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
+| `schema.notEncodable` | encoding reaches a document-only type, or a schema with [added fields](#added-fields), then at the block (*Since: Unreleased*), also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag, or a [name in another entry](#names-in-another-entry) whose handle, `by` or `unless` field does not fit *Since: 0.7.0.* |
 | `schema.invalidRoot` | a field that `name in`, or `l` of `h.l`, names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: 0.7.0.* |
@@ -2306,6 +2375,7 @@ the other declaration.*
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints other than `integer`, an [`integer`](#computed-integers) expression that is not whole or may leave Int64 (*Since: 0.7.0*), a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: 0.7.0)* |
 | `schema.invalidExtension` | an [extension](#extensions) gives an argument or result a limit, anchor or field marker, or its namespace begins with `integer` or `degree` *Since: Unreleased.* |
+| `schema.invalidExtend` | an `extend schema` block names a schema that is not `open` or a projection, an [added field](#added-fields) is not `optional`, has a key, default, expression, block marker or List with `depth`, or stands beside a `let` or `with`, or a declaration that cannot be `open` is *Since: Unreleased.* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, an [id of several values](#ids-of-several-values) with a type it cannot hold or a longest text of more than 4096 bytes, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
@@ -2525,6 +2595,36 @@ replaced by their values, and so are lets where a field names them, also as a de
 ```
 
 are both `Quantity(newton) between 0e0 5e4 step 1e1`.
+
+### Extension hash
+
+> **Since: Unreleased**
+
+The canonical form of a schema leaves out [added fields](#added-fields). The extension hash covers them for a declaration and everything it
+reaches, also through added fields, so that tools and an embedding can compare two sets: `GesSchema.ExtensionHash` and, for the state of a handle type,
+`GesHandleType.ExtensionHash`, 0 for a type without state. It is 0 when no schema that the declaration reaches has added fields, and else the FNV-1a 64
+hash of UTF-8 text written like a [canonical form](#canonical-form):
+
+1. the line `gess1 extend`;
+2. the `parameter` lines of the parameters that only added fields reach, in ascending name order;
+3. for each reached schema with added fields, in ascending name order, the line `extend <TypeName>` and the `field` lines of its added
+   fields in ascending name order;
+4. the lines of the schemas that only added fields reach, in ascending name order, each without its own added fields;
+5. then the lines of the handle types that only added fields reach, in the same way.
+
+So the order of sources, blocks and added fields does not count, while every other change of what the blocks add does. For
+`:Composition` [above](#added-fields) it is `8349443bb39d7141`, over
+
+```text
+gess1 extend
+extend Components
+field repairKit RepairKit optional
+schema RepairKit
+field charges Number integer between 0e0 9e0
+```
+
+A projection does not reach the fields its source gets. No GES rule compares the hash; a Program and a host with different ones
+link.
 
 ### Binding hash
 
@@ -3379,6 +3479,8 @@ sources of `baseSet` followed by `sources`, for example for content whose schema
 - Names of sources need not differ, as when sources are read at once. Those of one name count as one source for a document
   header that names a file, so a further source with a name of `baseSet` can leave such a header without a single root schema.
 - The further sources never declare [reserved names](#reserved-names), not even beside GES's own schemas.
+- The further sources may give the `open` schemas of `baseSet` [added fields](#added-fields), which change no hash either; only the
+  [extension hash](#extension-hash) shows them.
 - Without further sources the result declares what `baseSet` does.
 
 Every call reads all sources again, so an embedding passes all further sources at once.
@@ -3391,14 +3493,16 @@ set and a schema or network share `schema.ambiguousName`. A `GesSchema` describe
 independent of parameter values, so it holds no widths or indices, and writer and reader do
 not use it:
 
-- `Name`, `Kind` (`Schema`, `Message` or `Messages`), `Hash` and `CanonicalForm`;
+- `Name`, `Kind` (`Schema`, `Message` or `Messages`), `Hash`, `CanonicalForm` and the [`ExtensionHash`](#extension-hash) *(Since: Unreleased)*;
 - `Parameters`, the reached parameters in ascending name order, each with `Name`, `Kind` and `Unit`;
 - `Fields`, the fields or arguments in declared order, each with `Name`, `IsUnlabeled`,
   `IsOptional`, `IsKey`, `Block` (a `GesSchemaBlockPart`: `None`, `Word`, `Value` or `Body`, as its
   [block marker](#block-forms) names it; Swift `block`) *Since: 0.7.0 — `Block`*, `Alternatives` and `Default`, a `GesSchemaDefaultInfo` with `Kind` (`Number`, `Boolean`, `Tag`,
   `Field` or `Record`), the exact `Number`, the `Boolean`, the `Name` of a tag without `#` or of the sibling, and the
   `Entries` of a record literal in the field order of its schema, each a `GesSchemaDefaultEntryInfo` with `Name` and
-  `Value`, or null;
+  `Value`, or null. The [added fields](#added-fields) follow the declared ones, each with `AddedBy`, the source, line and column of its
+  block, which is null for every other field *(Since: Unreleased)*;
+- `IsOpen`, whether the schema is written `open` *(Since: Unreleased)*;
 - `IsAbstract`, and `Takes`, what a schema takes with `with` in declared order: each a `GesSchemaTakeInfo` with
   `Schema`, `IsAllOptional`, `Without` and `IsUnchanged`; `Fields` already holds the taken fields in place;
 - `Tags` of a message and `Members` of a message set, in declared order; `Fields` of a message set are its

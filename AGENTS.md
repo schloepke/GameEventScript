@@ -418,6 +418,11 @@ folder uses neither `GesValue` nor the VM, which a repository test enforces;
 the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts there without a value, while its conversion of
 values stands outside (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
+`open schema` and `extend schema :Name with { ... }` (specs/Schemas.md#added-fields): a resolved declaration has `Declared`, `Added` and
+`Fields` (both). Names in schema sources, canonical forms and hashes use `Declared`; values, documents and scripts use `Fields`;
+`ExtensionHash` covers the added ones. `GesSchemaBinder.RefuseAddedFields` is the only place that refuses a schema with them, `RefuseAdded` a
+value. `ReachesOpen` keeps all other paths free of the work. Generated models hold added fields in `AddedFields`/`addedFields`; code of
+schemas that are not open must stay unchanged.
 Unity receives it as a precompiled assembly, so it stays within the `netstandard2.1` API: no
 `BitOperations`, `Unsafe`, `UInt128` or runtime code generation, and the hot path has no
 `init` setters, Reflection or `unsafe` in its API. Quantization formulas use no addition next to a

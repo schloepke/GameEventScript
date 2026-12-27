@@ -114,11 +114,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
-
 - `:Box`, `:Poly` and `:Disc` values never change, so they compare by content: `=` of two equal ones is `true` in scripts and hosts,
   where it was always `false` (specs/Semantics/Determinism.md#equality). They are free data as well: `GesDataMap`, `GesDataList` and `GesDataValue`
   take them, and Swift's `Codable` restores them (specs/PublicApi.md#free-data).
- `LoadStores` takes documents of up to 16,777,216 characters and 1,048,576 items in both runtimes instead of 1,048,576 and 65,536.
+- `LoadStores` takes documents of up to 16,777,216 characters and 1,048,576 items in both runtimes instead of 1,048,576 and 65,536.
   The largest ones take gigabytes of memory, so an application that loads texts it did not write should set the host's
   `StoreDocumentLimits` to `GesDocumentLimits.Default`, the limits of all other documents, which stay as they are.
 - `ges document check`, `store export` and the `documents` and `export` steps of `build` read store files, the files they import and

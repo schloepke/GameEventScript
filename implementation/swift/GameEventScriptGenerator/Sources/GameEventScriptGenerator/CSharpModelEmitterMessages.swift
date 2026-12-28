@@ -643,20 +643,20 @@ extension GesCSharpModelEmitter {
         if schemaSet == nil {
             code.line("private static GesSchemaSet? __set;")
             code.blank()
-            code.line("private static GesSchemaSet __schemas => __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
+            code.line("private static GesSchemaSet __schemas => " + GesSchemaPlanner.parseOnce(layout.isBuiltin))
             code.indent()
             for (index, source) in layout.sources.enumerated() {
                 code.line("new GesSchemaSource(\(literal(source.name)), string.Join(\"\\n\", new[]")
                 code.open("{")
                 for line in GesSchemaPlanner.lines(source.text) { code.line(literal(line) + ",") }
-                code.close(index + 1 < layout.sources.count ? "}))," : "})));")
+                code.close(index + 1 < layout.sources.count ? "}))," : GesSchemaPlanner.parseOnceEnd)
             }
             code.dedent()
         }
         let set = schemaSet.map { $0.qualified + ".Set" } ?? "__schemas"
         for type in types {
             code.blank()
-            code.line("internal static GesSchema \(type.name) => __\(type.name) ??= \(set).Schema(\(literal(type.lookup)));")
+            code.line("internal static GesSchema \(type.name) => " + GesSchemaPlanner.once("__" + type.name, "\(set).Schema(\(literal(type.lookup)))") + ";")
         }
         code.close()
     }

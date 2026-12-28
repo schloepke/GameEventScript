@@ -1009,7 +1009,7 @@ namespace GameEventScript.Tests.Generator.Temporal.Model
         private static GesSchema? __Due;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("temporal.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1045,11 +1045,11 @@ namespace GameEventScript.Tests.Generator.Temporal.Model
                 "",
                 "wire(temporal) model(temporal) messages Deadlines(week: :YearWeek) as (Due)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Deadlines => __Deadlines ??= __schemas.Schema("Deadlines");
+        internal static GesSchema Deadlines => global::System.Threading.Volatile.Read(ref __Deadlines) ?? global::System.Threading.Interlocked.CompareExchange(ref __Deadlines, __schemas.Schema("Deadlines"), null) ?? __Deadlines!;
 
-        internal static GesSchema Due => __Due ??= __schemas.Schema("Due");
+        internal static GesSchema Due => global::System.Threading.Volatile.Read(ref __Due) ?? global::System.Threading.Interlocked.CompareExchange(ref __Due, __schemas.Schema("Due"), null) ?? __Due!;
     }
 
     /// <summary>A GES document of one of the model roots of this file, chosen by its header <c>:Schema(:Name)</c>.</summary>
@@ -1103,7 +1103,7 @@ namespace GameEventScript.Tests.Generator.Temporal.Model
 
         internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
 
-        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        internal static GesSchemaSet Set => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("temporal.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1139,7 +1139,7 @@ namespace GameEventScript.Tests.Generator.Temporal.Model
                 "",
                 "wire(temporal) model(temporal) messages Deadlines(week: :YearWeek) as (Due)",
                 "",
-            })));
+            }))), null) ?? __set!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

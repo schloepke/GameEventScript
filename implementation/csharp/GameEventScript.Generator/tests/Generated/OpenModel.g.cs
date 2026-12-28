@@ -2819,7 +2819,7 @@ namespace GameEventScript.Tests.Generator.Open.Model
         private static GesSchema? __Orders;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("open.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -2859,13 +2859,13 @@ namespace GameEventScript.Tests.Generator.Open.Model
                 "message Clear()",
                 "model(open) messages Orders as (Equip, Clear)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Clear => __Clear ??= __schemas.Schema("Clear");
+        internal static GesSchema Clear => global::System.Threading.Volatile.Read(ref __Clear) ?? global::System.Threading.Interlocked.CompareExchange(ref __Clear, __schemas.Schema("Clear"), null) ?? __Clear!;
 
-        internal static GesSchema Equip => __Equip ??= __schemas.Schema("Equip");
+        internal static GesSchema Equip => global::System.Threading.Volatile.Read(ref __Equip) ?? global::System.Threading.Interlocked.CompareExchange(ref __Equip, __schemas.Schema("Equip"), null) ?? __Equip!;
 
-        internal static GesSchema Orders => __Orders ??= __schemas.Schema("Orders");
+        internal static GesSchema Orders => global::System.Threading.Volatile.Read(ref __Orders) ?? global::System.Threading.Interlocked.CompareExchange(ref __Orders, __schemas.Schema("Orders"), null) ?? __Orders!;
     }
 
     /// <summary>A GES document of one of the model roots of this file, chosen by its header <c>:Schema(:Name)</c>.</summary>
@@ -2960,7 +2960,7 @@ namespace GameEventScript.Tests.Generator.Open.Model
 
         internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
 
-        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        internal static GesSchemaSet Set => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("open.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -3000,7 +3000,7 @@ namespace GameEventScript.Tests.Generator.Open.Model
                 "message Clear()",
                 "model(open) messages Orders as (Equip, Clear)",
                 "",
-            })));
+            }))), null) ?? __set!;
     }
 
     /// <summary>Checks a schema set given in place of the schema sources of this file: only the fields it adds to open schemas may differ.</summary>

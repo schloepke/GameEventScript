@@ -1795,7 +1795,7 @@ namespace GameEventScript.Tests.Generator.Open.Full
         private static GesSchema? __Equip;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("open.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1844,13 +1844,13 @@ namespace GameEventScript.Tests.Generator.Open.Full
                 "wire(open) model(openwire) schema :Snapshot as { composition: :Composition }",
                 "wire(open) model(openwire) messages Commands as (Equip, Clear)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Clear => __Clear ??= __schemas.Schema("Clear");
+        internal static GesSchema Clear => global::System.Threading.Volatile.Read(ref __Clear) ?? global::System.Threading.Interlocked.CompareExchange(ref __Clear, __schemas.Schema("Clear"), null) ?? __Clear!;
 
-        internal static GesSchema Commands => __Commands ??= __schemas.Schema("Commands");
+        internal static GesSchema Commands => global::System.Threading.Volatile.Read(ref __Commands) ?? global::System.Threading.Interlocked.CompareExchange(ref __Commands, __schemas.Schema("Commands"), null) ?? __Commands!;
 
-        internal static GesSchema Equip => __Equip ??= __schemas.Schema("Equip");
+        internal static GesSchema Equip => global::System.Threading.Volatile.Read(ref __Equip) ?? global::System.Threading.Interlocked.CompareExchange(ref __Equip, __schemas.Schema("Equip"), null) ?? __Equip!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

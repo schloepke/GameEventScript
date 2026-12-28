@@ -104,14 +104,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a message, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The message.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Clear", BindingHash), ToBytes()).Value.Message!;
+        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Clear", BindingHash), null) ?? __valueSchema!, ToBytes()).Value.Message!;
 
         /// <summary>Reads a message into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="message">The message.</param>
         /// <exception cref="GesWireException">The message does not fit.</exception>
         public void ReadMessage(GameEventScriptMessage message)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Clear", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Clear", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));
         }
@@ -238,14 +238,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a message, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The message.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Commands", BindingHash), ToBytes()).Value.Message!;
+        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Commands", BindingHash), null) ?? __valueSchema!, ToBytes()).Value.Message!;
 
         /// <summary>Reads a message into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="message">The message.</param>
         /// <exception cref="GesWireException">The message does not fit.</exception>
         public void ReadMessage(GameEventScriptMessage message)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Commands", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Commands", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));
         }
@@ -822,14 +822,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Components", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Components", BindingHash), null) ?? __valueSchema!, ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
         public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Components", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Components", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
@@ -1669,14 +1669,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Composition", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Composition", BindingHash), null) ?? __valueSchema!, ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
         public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Composition", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Composition", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
@@ -1915,14 +1915,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a message, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The message.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Equip", BindingHash), ToBytes()).Value.Message!;
+        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Equip", BindingHash), null) ?? __valueSchema!, ToBytes()).Value.Message!;
 
         /// <summary>Reads a message into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="message">The message.</param>
         /// <exception cref="GesWireException">The message does not fit.</exception>
         public void ReadMessage(GameEventScriptMessage message)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Equip", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Equip", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));
         }
@@ -2103,14 +2103,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Extras", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Extras", BindingHash), null) ?? __valueSchema!, ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
         public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Extras", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Extras", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
@@ -2368,14 +2368,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Heat", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Heat", BindingHash), null) ?? __valueSchema!, ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
         public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Heat", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Heat", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
@@ -2677,14 +2677,14 @@ namespace GameEventScript.Tests.Generator.Open.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Snapshot", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Snapshot", BindingHash), null) ?? __valueSchema!, ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
         public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
-            var schema = __valueSchema ??= __GesSchemas40f122c03fa68c14.Bind("Snapshot", BindingHash);
+            var schema = global::System.Threading.Volatile.Read(ref __valueSchema) ?? global::System.Threading.Interlocked.CompareExchange(ref __valueSchema, __GesSchemas40f122c03fa68c14.Bind("Snapshot", BindingHash), null) ?? __valueSchema!;
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
@@ -2721,7 +2721,7 @@ namespace GameEventScript.Tests.Generator.Open.Wire
 
         internal static GesBoundSchema Bind(string root, ulong bindingHash)
         {
-            var set = __set ??= GesSchemaSet.Parse(
+            var set = global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
                 new GesSchemaSource("open.gess", string.Join("\n", new[]
                 {
                     "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -2770,7 +2770,7 @@ namespace GameEventScript.Tests.Generator.Open.Wire
                     "wire(open) model(openwire) schema :Snapshot as { composition: :Composition }",
                     "wire(open) model(openwire) messages Commands as (Equip, Clear)",
                     "",
-                })));
+                }))), null) ?? __set!;
             var bound = set.Schema(root).BindReached(new GesSchemaParameters());
             if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException("The embedded schema sources no longer bind like the generated code.");
             return bound;

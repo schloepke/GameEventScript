@@ -2932,7 +2932,7 @@ namespace GameEventScript.Tool.Build
 
         /// <summary>Gets the embedded schema sources, parsed on first access.</summary>
         /// <exception cref="GesSchemaException">The runtime no longer parses the sources.</exception>
-        public static GesSchemaSet Set => __set ??= GesSchemaSet.ParseBuiltin(
+        public static GesSchemaSet Set => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.ParseBuiltin(
             new GesSchemaSource("GesBuild.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -3192,7 +3192,7 @@ namespace GameEventScript.Tool.Build
                 "  restart: :List(:GesBuild_StepRef) max 32 optional",
                 "}",
                 "",
-            })));
+            }))), null) ?? __set!;
 
         /// <summary>Gets the parameter values of the generation, a new instance on each access.</summary>
         public static GesSchemaParameters Parameters => new GesSchemaParameters();

@@ -96,13 +96,13 @@ struct GesSchemaSetReference {
         code.blank()
         code.line("/// <summary>Gets the embedded schema sources, parsed on first access.</summary>")
         code.line("/// <exception cref=\"GesSchemaException\">The runtime no longer parses the sources.</exception>")
-        code.line("public static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(builtin, swift: false))
+        code.line("public static GesSchemaSet Set => " + GesSchemaPlanner.parseOnce(builtin))
         code.indent()
         for (index, source) in sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
             code.open("{")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: false) + ",") }
-            code.close(index + 1 < sources.count ? "}))," : "})));")
+            code.close(index + 1 < sources.count ? "}))," : GesSchemaPlanner.parseOnceEnd)
         }
         code.dedent()
         code.blank()

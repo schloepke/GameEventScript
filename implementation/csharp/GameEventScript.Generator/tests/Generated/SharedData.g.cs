@@ -947,7 +947,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
 
         internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
 
-        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        internal static GesSchemaSet Set => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("sharedmodels.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1011,7 +1011,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
                 "  course: :Heading",
                 "}",
                 "",
-            })));
+            }))), null) ?? __set!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

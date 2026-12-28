@@ -262,7 +262,7 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line("internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);");
         code.Blank();
-        code.Line($"internal static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
+        code.Line($"internal static GesSchemaSet Set => {GesSchemaPlanner.ParseOnce(layout.Builtin)}");
         code.Indent();
         for (var index = 0; index < layout.Sources.Count; index++)
         {
@@ -270,7 +270,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"new GesSchemaSource({GesSchemaPlanner.Literal(source.Name, false)}, string.Join(\"\\n\", new[]");
             code.Open("{");
             foreach (var line in source.Text.Split('\n')) code.Line(GesSchemaPlanner.Literal(line, false) + ",");
-            code.Close(index + 1 < layout.Sources.Count ? "}))," : "})));");
+            code.Close(index + 1 < layout.Sources.Count ? "}))," : GesSchemaPlanner.ParseOnceEnd);
         }
 
         code.Dedent();

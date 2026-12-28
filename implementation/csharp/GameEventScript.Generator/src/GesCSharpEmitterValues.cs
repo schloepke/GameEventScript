@@ -12,7 +12,7 @@ internal static partial class GesCSharpEmitter
     private static void ValueMembers(GesSchemaPlanner.Code code, GesPlanType type, string holder, bool lenient = false)
     {
         var self = (type.Kind == GesSchemaKind.Messages ? type.MembersAreClasses : type.IsClass) ? "" : "readonly ";
-        var bind = $"__valueSchema ??= {holder}.Bind({GesSchemaPlanner.Literal(type.Layout.Lookup, false)}, BindingHash)";
+        var bind = GesSchemaPlanner.Once("__valueSchema", $"{holder}.Bind({GesSchemaPlanner.Literal(type.Layout.Lookup, false)}, BindingHash)");
         code.Blank();
         code.Line("private static GesBoundSchema? __valueSchema;");
         code.Blank();
@@ -64,7 +64,7 @@ internal static partial class GesCSharpEmitter
         code.Blank();
         code.Line("internal static GesBoundSchema Bind(string root, ulong bindingHash)");
         code.Open("{");
-        code.Line($"var set = __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
+        code.Line($"var set = {GesSchemaPlanner.ParseOnce(layout.Builtin)}");
         code.Indent();
         for (var index = 0; index < layout.Sources.Count; index++)
         {
@@ -72,7 +72,7 @@ internal static partial class GesCSharpEmitter
             code.Line($"new GesSchemaSource({GesSchemaPlanner.Literal(source.Name, false)}, string.Join(\"\\n\", new[]");
             code.Open("{");
             foreach (var line in source.Text.Split('\n')) code.Line(GesSchemaPlanner.Literal(line, false) + ",");
-            code.Close(index + 1 < layout.Sources.Count ? "}))," : "})));");
+            code.Close(index + 1 < layout.Sources.Count ? "}))," : GesSchemaPlanner.ParseOnceEnd);
         }
 
         code.Dedent();

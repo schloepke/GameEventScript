@@ -1472,7 +1472,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         private static GesSchema? __Stop;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("sets.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1490,19 +1490,19 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 "model(sets) messages Landing(meta: :Map default [:]) as (MoveTo, Land)",
                 "wire(sets) model(sets) messages Squads(squad: :Number integer between 0 and 15, size: :Number integer between 1 and 8 default 4, call: :Text max 20, escort: :Boolean optional) as (Stop, Land)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema DroneCommands => __DroneCommands ??= __schemas.Schema("DroneCommands");
+        internal static GesSchema DroneCommands => global::System.Threading.Volatile.Read(ref __DroneCommands) ?? global::System.Threading.Interlocked.CompareExchange(ref __DroneCommands, __schemas.Schema("DroneCommands"), null) ?? __DroneCommands!;
 
-        internal static GesSchema Land => __Land ??= __schemas.Schema("Land");
+        internal static GesSchema Land => global::System.Threading.Volatile.Read(ref __Land) ?? global::System.Threading.Interlocked.CompareExchange(ref __Land, __schemas.Schema("Land"), null) ?? __Land!;
 
-        internal static GesSchema Landing => __Landing ??= __schemas.Schema("Landing");
+        internal static GesSchema Landing => global::System.Threading.Volatile.Read(ref __Landing) ?? global::System.Threading.Interlocked.CompareExchange(ref __Landing, __schemas.Schema("Landing"), null) ?? __Landing!;
 
-        internal static GesSchema MoveTo => __MoveTo ??= __schemas.Schema("MoveTo");
+        internal static GesSchema MoveTo => global::System.Threading.Volatile.Read(ref __MoveTo) ?? global::System.Threading.Interlocked.CompareExchange(ref __MoveTo, __schemas.Schema("MoveTo"), null) ?? __MoveTo!;
 
-        internal static GesSchema Squads => __Squads ??= __schemas.Schema("Squads");
+        internal static GesSchema Squads => global::System.Threading.Volatile.Read(ref __Squads) ?? global::System.Threading.Interlocked.CompareExchange(ref __Squads, __schemas.Schema("Squads"), null) ?? __Squads!;
 
-        internal static GesSchema Stop => __Stop ??= __schemas.Schema("Stop");
+        internal static GesSchema Stop => global::System.Threading.Volatile.Read(ref __Stop) ?? global::System.Threading.Interlocked.CompareExchange(ref __Stop, __schemas.Schema("Stop"), null) ?? __Stop!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

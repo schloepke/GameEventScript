@@ -1044,7 +1044,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         private static GesSchema? __Tally;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("integers.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1078,11 +1078,11 @@ namespace GameEventScript.Tests.Generator.Integers.Model
                 "",
                 "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648) as (Tally)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Tallies => __Tallies ??= __schemas.Schema("Tallies");
+        internal static GesSchema Tallies => global::System.Threading.Volatile.Read(ref __Tallies) ?? global::System.Threading.Interlocked.CompareExchange(ref __Tallies, __schemas.Schema("Tallies"), null) ?? __Tallies!;
 
-        internal static GesSchema Tally => __Tally ??= __schemas.Schema("Tally");
+        internal static GesSchema Tally => global::System.Threading.Volatile.Read(ref __Tally) ?? global::System.Threading.Interlocked.CompareExchange(ref __Tally, __schemas.Schema("Tally"), null) ?? __Tally!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

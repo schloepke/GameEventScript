@@ -4148,6 +4148,9 @@ names, parses them once on first use and holds:
 - `ReadDocument(text, roots)` (Swift `readDocument(_:roots:)`), document reading against the embedded sources as in
   [model documents](#model-documents).
 
+Several threads may use generated code for the first time at once: each gets the same set, and the same bound schemas,
+networks and handle types, also where the generation has helpers of its own instead of a set.
+
 The set replaces the per-generation helpers that `--values` and `--documents` otherwise generate: value conversions
 bind through `Bind`, model documents read through `ReadDocument`, and each [network](#network-constants) type adds
 `Bound` (Swift `bound`), the network bound once through `BindNetwork` with the generated hash, which throws on access

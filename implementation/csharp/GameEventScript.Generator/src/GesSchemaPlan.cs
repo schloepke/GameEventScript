@@ -940,6 +940,20 @@ internal static class GesSchemaPlanner
         => swift ? builtin ? "try GesSchemaSet(builtinSources: [" : "try GesSchemaSet(sources: ["
             : builtin ? "GesSchemaSet.ParseBuiltin(" : "GesSchemaSet.Parse(";
 
+    // The C# expression of a static field that its first reader fills. Threads that read it first at once each make a value,
+    // of which the exchange keeps one for all: schemas of two parsed sets are different schemas. The volatile read makes the
+    // value's content visible with the reference on every memory model.
+    internal static string Once(string field, string value) => OnceStart(field) + value + OnceEnd(field);
+
+    // `Once` around a parse call over several lines, which ends after the last source with `ParseOnceEnd`.
+    internal static string ParseOnce(bool builtin) => OnceStart("__set") + ParseCall(builtin, false);
+
+    internal static readonly string ParseOnceEnd = "})))" + OnceEnd("__set") + ";";
+
+    private static string OnceStart(string field) => $"global::System.Threading.Volatile.Read(ref {field}) ?? global::System.Threading.Interlocked.CompareExchange(ref {field}, ";
+
+    private static string OnceEnd(string field) => $", null) ?? {field}!";
+
     // The Swift import of the runtime, with the SPI that parses GES's own schemas where the generated code embeds them.
     internal static string RuntimeImport(bool builtin) => builtin ? "@_spi(Builtin) import GameEventScriptRuntime" : "import GameEventScriptRuntime";
 

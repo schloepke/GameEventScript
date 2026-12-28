@@ -2047,7 +2047,7 @@ namespace GameEventScript.Tests.Generator.Contacts.Model
         private static GesSchema? __SweepCompleted;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("contacts.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -2118,11 +2118,11 @@ namespace GameEventScript.Tests.Generator.Contacts.Model
                 "",
                 "message SweepCompleted(part: :Text, contacts: :List(:SensorContact) max 16)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema ContactEvents => __ContactEvents ??= __schemas.Schema("ContactEvents");
+        internal static GesSchema ContactEvents => global::System.Threading.Volatile.Read(ref __ContactEvents) ?? global::System.Threading.Interlocked.CompareExchange(ref __ContactEvents, __schemas.Schema("ContactEvents"), null) ?? __ContactEvents!;
 
-        internal static GesSchema SweepCompleted => __SweepCompleted ??= __schemas.Schema("SweepCompleted");
+        internal static GesSchema SweepCompleted => global::System.Threading.Volatile.Read(ref __SweepCompleted) ?? global::System.Threading.Interlocked.CompareExchange(ref __SweepCompleted, __schemas.Schema("SweepCompleted"), null) ?? __SweepCompleted!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

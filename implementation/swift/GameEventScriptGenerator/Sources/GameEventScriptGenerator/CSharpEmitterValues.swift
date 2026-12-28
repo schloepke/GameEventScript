@@ -6,7 +6,7 @@
 extension GesCSharpEmitter {
     static func valueMembers(_ code: inout Code, _ type: GesPlanType, _ holder: String, lenient: Bool = false) {
         let selfModifier = (type.kind == .messages ? type.membersAreClasses : type.isClass) ? "" : "readonly "
-        let bind = "__valueSchema ??= \(holder).Bind(\(GesSchemaPlanner.literal(type.layout.lookup, swift: false)), BindingHash)"
+        let bind = GesSchemaPlanner.once("__valueSchema", "\(holder).Bind(\(GesSchemaPlanner.literal(type.layout.lookup, swift: false)), BindingHash)")
         code.blank()
         code.line("private static GesBoundSchema? __valueSchema;")
         code.blank()
@@ -55,13 +55,13 @@ extension GesCSharpEmitter {
         code.blank()
         code.line("internal static GesBoundSchema Bind(string root, ulong bindingHash)")
         code.open("{")
-        code.line("var set = __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
+        code.line("var set = " + GesSchemaPlanner.parseOnce(layout.isBuiltin))
         code.indent()
         for (index, source) in layout.sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
             code.open("{")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: false) + ",") }
-            code.close(index + 1 < layout.sources.count ? "}))," : "})));")
+            code.close(index + 1 < layout.sources.count ? "}))," : GesSchemaPlanner.parseOnceEnd)
         }
         code.dedent()
         var parameters = "new GesSchemaParameters()"

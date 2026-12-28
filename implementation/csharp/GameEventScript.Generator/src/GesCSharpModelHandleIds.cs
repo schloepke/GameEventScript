@@ -27,7 +27,7 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         code.Line("private static GesSchemaSet? __set;");
         code.Blank();
-        code.Line($"internal static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(builtin, false)}");
+        code.Line($"internal static GesSchemaSet Set => {GesSchemaPlanner.ParseOnce(builtin)}");
         code.Indent();
         for (var index = 0; index < sources.Count; index++)
         {
@@ -35,7 +35,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"new GesSchemaSource({GesSchemaPlanner.Literal(source.Name, false)}, string.Join(\"\\n\", new[]");
             code.Open("{");
             foreach (var line in source.Text.Split('\n')) code.Line(GesSchemaPlanner.Literal(line, false) + ",");
-            code.Close(index + 1 < sources.Count ? "}))," : "})));");
+            code.Close(index + 1 < sources.Count ? "}))," : GesSchemaPlanner.ParseOnceEnd);
         }
 
         code.Dedent();
@@ -147,7 +147,7 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line("private static GesHandleType? __idType;");
         code.Blank();
-        code.Line($"private static GesHandleType IdType => __idType ??= {idTypes}.HandleType({declarer});");
+        code.Line($"private static GesHandleType IdType => {GesSchemaPlanner.Once("__idType", $"{idTypes}.HandleType({declarer})")};");
         code.Blank();
         code.Line($"private static string Canonical({ValueType} value, string parameter)");
         code.Open("{");

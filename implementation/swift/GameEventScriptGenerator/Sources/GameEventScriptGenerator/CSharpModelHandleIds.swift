@@ -21,13 +21,13 @@ extension GesCSharpModelEmitter {
         code.open("{")
         code.line("private static GesSchemaSet? __set;")
         code.blank()
-        code.line("internal static GesSchemaSet Set => __set ??= \(GesSchemaPlanner.parseCall(builtin, swift: false))")
+        code.line("internal static GesSchemaSet Set => \(GesSchemaPlanner.parseOnce(builtin))")
         code.indent()
         for (index, source) in sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
             code.open("{")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: false) + ",") }
-            code.close(index + 1 < sources.count ? "}))," : "})));")
+            code.close(index + 1 < sources.count ? "}))," : GesSchemaPlanner.parseOnceEnd)
         }
         code.dedent()
         code.close()
@@ -139,7 +139,7 @@ extension GesCSharpModelEmitter {
         code.blank()
         code.line("private static GesHandleType? __idType;")
         code.blank()
-        code.line("private static GesHandleType IdType => __idType ??= \(idTypes).HandleType(\(declarer));")
+        code.line("private static GesHandleType IdType => " + GesSchemaPlanner.once("__idType", "\(idTypes).HandleType(\(declarer))") + ";")
         code.blank()
         code.line("private static string Canonical(\(valueType) value, string parameter)")
         code.open("{")

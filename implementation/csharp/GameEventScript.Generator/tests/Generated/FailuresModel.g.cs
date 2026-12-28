@@ -3223,7 +3223,7 @@ namespace GameEventScript.Tests.Generator.Failures.Model
         private static GesSchema? __Desk;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("failures.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -3268,13 +3268,13 @@ namespace GameEventScript.Tests.Generator.Failures.Model
                 "",
                 "wire(failures) model(failures) messages Desk as (Answered, Asked)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Answered => __Answered ??= __schemas.Schema("Answered");
+        internal static GesSchema Answered => global::System.Threading.Volatile.Read(ref __Answered) ?? global::System.Threading.Interlocked.CompareExchange(ref __Answered, __schemas.Schema("Answered"), null) ?? __Answered!;
 
-        internal static GesSchema Asked => __Asked ??= __schemas.Schema("Asked");
+        internal static GesSchema Asked => global::System.Threading.Volatile.Read(ref __Asked) ?? global::System.Threading.Interlocked.CompareExchange(ref __Asked, __schemas.Schema("Asked"), null) ?? __Asked!;
 
-        internal static GesSchema Desk => __Desk ??= __schemas.Schema("Desk");
+        internal static GesSchema Desk => global::System.Threading.Volatile.Read(ref __Desk) ?? global::System.Threading.Interlocked.CompareExchange(ref __Desk, __schemas.Schema("Desk"), null) ?? __Desk!;
     }
 
     /// <summary>A GES document of one of the model roots of this file, chosen by its header <c>:Schema(:Name)</c>.</summary>
@@ -3360,7 +3360,7 @@ namespace GameEventScript.Tests.Generator.Failures.Model
 
         internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
 
-        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        internal static GesSchemaSet Set => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("failures.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -3405,7 +3405,7 @@ namespace GameEventScript.Tests.Generator.Failures.Model
                 "",
                 "wire(failures) model(failures) messages Desk as (Answered, Asked)",
                 "",
-            })));
+            }))), null) ?? __set!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

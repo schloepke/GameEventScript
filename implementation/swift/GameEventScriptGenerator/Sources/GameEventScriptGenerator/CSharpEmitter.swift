@@ -1249,7 +1249,8 @@ enum GesCSharpEmitter {
             code.line("/// <summary>Gets the network bound with the parameters of the schema set, checked against <see cref=\"Hash\"/> on first access.</summary>")
             code.line("/// <exception cref=\"GesSchemaException\">The sources no longer parse or the network no longer binds.</exception>")
             code.line("/// <exception cref=\"global::System.InvalidOperationException\">The bound network hash differs from <see cref=\"Hash\"/>.</exception>")
-            code.line("public static GesBoundNetwork Bound => __bound ??= \(schemaSet).BindNetwork(\(GesSchemaPlanner.literal(network.name, swift: false)), Hash);")
+            let bind = "\(schemaSet).BindNetwork(\(GesSchemaPlanner.literal(network.name, swift: false)), Hash)"
+            code.line("public static GesBoundNetwork Bound => " + GesSchemaPlanner.once("__bound", bind) + ";")
         }
         for route in network.routes {
             code.blank()

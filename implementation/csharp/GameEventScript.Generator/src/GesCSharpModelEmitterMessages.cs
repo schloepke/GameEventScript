@@ -633,7 +633,7 @@ internal static partial class GesCSharpModelEmitter
         {
             code.Line("private static GesSchemaSet? __set;");
             code.Blank();
-            code.Line($"private static GesSchemaSet __schemas => __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
+            code.Line($"private static GesSchemaSet __schemas => {GesSchemaPlanner.ParseOnce(layout.Builtin)}");
             code.Indent();
             for (var index = 0; index < layout.Sources.Count; index++)
             {
@@ -641,7 +641,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Line($"new GesSchemaSource({GesSchemaPlanner.Literal(source.Name, false)}, string.Join(\"\\n\", new[]");
                 code.Open("{");
                 foreach (var line in source.Text.Split('\n')) code.Line(GesSchemaPlanner.Literal(line, false) + ",");
-                code.Close(index + 1 < layout.Sources.Count ? "}))," : "})));");
+                code.Close(index + 1 < layout.Sources.Count ? "}))," : GesSchemaPlanner.ParseOnceEnd);
             }
 
             code.Dedent();
@@ -651,7 +651,7 @@ internal static partial class GesCSharpModelEmitter
         foreach (var type in types)
         {
             code.Blank();
-            code.Line($"internal static GesSchema {type.Name} => __{type.Name} ??= {set}.Schema({GesSchemaPlanner.Literal(type.Lookup, false)});");
+            code.Line($"internal static GesSchema {type.Name} => {GesSchemaPlanner.Once("__" + type.Name, $"{set}.Schema({GesSchemaPlanner.Literal(type.Lookup, false)})")};");
         }
 
         code.Close();

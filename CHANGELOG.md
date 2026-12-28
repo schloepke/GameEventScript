@@ -204,6 +204,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   during the measured runs. `--warmup 20` gives the former measurement.
 
 ### Fixed
+- Generated C# code creates its schema set, bound schemas, networks and handle types once when several threads use it for the first
+  time. Two threads could get two different sets, after which a projection, store or document of one set was refused by the other,
+  such as with "is no projection of". Generate the C# files again; Swift and TypeScript output is unchanged.
 - Generated C# models with a `:Map`, a `:List` without an element type, a `:HandlerSet` or a dependent field did not compile when generated without
   `--values` or `--bindings`: the file lacked `using GameEventScript.Runtime.Values;`.
 - `validate.forbiddenInChangeRequest` of a send, `transaction` block or verb statement points at that statement in both compilers instead of

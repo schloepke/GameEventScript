@@ -304,13 +304,13 @@ enum GesCSharpModelEmitter {
         code.blank()
         code.line("internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);")
         code.blank()
-        code.line("internal static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
+        code.line("internal static GesSchemaSet Set => " + GesSchemaPlanner.parseOnce(layout.isBuiltin))
         code.indent()
         for (index, source) in layout.sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
             code.open("{")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: false) + ",") }
-            code.close(index + 1 < layout.sources.count ? "}))," : "})));")
+            code.close(index + 1 < layout.sources.count ? "}))," : GesSchemaPlanner.parseOnceEnd)
         }
         code.dedent()
         code.close()

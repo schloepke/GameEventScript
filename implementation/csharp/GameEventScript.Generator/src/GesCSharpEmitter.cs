@@ -1299,7 +1299,7 @@ internal static partial class GesCSharpEmitter
             code.Line($"/// <summary>Gets the network bound with the parameters of the schema set, checked against <see cref=\"Hash\"/> on first access.</summary>");
             code.Line("/// <exception cref=\"GesSchemaException\">The sources no longer parse or the network no longer binds.</exception>");
             code.Line("/// <exception cref=\"global::System.InvalidOperationException\">The bound network hash differs from <see cref=\"Hash\"/>.</exception>");
-            code.Line($"public static GesBoundNetwork Bound => __bound ??= {schemaSet}.BindNetwork({GesSchemaPlanner.Literal(network.Name, false)}, Hash);");
+            code.Line($"public static GesBoundNetwork Bound => {GesSchemaPlanner.Once("__bound", $"{schemaSet}.BindNetwork({GesSchemaPlanner.Literal(network.Name, false)}, Hash)")};");
         }
 
         foreach (var route in network.Routes)

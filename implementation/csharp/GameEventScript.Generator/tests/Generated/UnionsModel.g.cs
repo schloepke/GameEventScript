@@ -2181,7 +2181,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         private static GesSchema? __Patrol;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("unions.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -2204,15 +2204,15 @@ namespace GameEventScript.Tests.Generator.Unions.Model
                 "message Cruise(speed: :Speed, reach: :Reach | :Nothing, other: :Speed | :Text max 8)",
                 "message Patrol(legs: :List(:Speed) max 4, reach: :Reach, course: :Course)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Commands => __Commands ??= __schemas.Schema("Commands");
+        internal static GesSchema Commands => global::System.Threading.Volatile.Read(ref __Commands) ?? global::System.Threading.Interlocked.CompareExchange(ref __Commands, __schemas.Schema("Commands"), null) ?? __Commands!;
 
-        internal static GesSchema Cruise => __Cruise ??= __schemas.Schema("Cruise");
+        internal static GesSchema Cruise => global::System.Threading.Volatile.Read(ref __Cruise) ?? global::System.Threading.Interlocked.CompareExchange(ref __Cruise, __schemas.Schema("Cruise"), null) ?? __Cruise!;
 
-        internal static GesSchema Head => __Head ??= __schemas.Schema("Head");
+        internal static GesSchema Head => global::System.Threading.Volatile.Read(ref __Head) ?? global::System.Threading.Interlocked.CompareExchange(ref __Head, __schemas.Schema("Head"), null) ?? __Head!;
 
-        internal static GesSchema Patrol => __Patrol ??= __schemas.Schema("Patrol");
+        internal static GesSchema Patrol => global::System.Threading.Volatile.Read(ref __Patrol) ?? global::System.Threading.Interlocked.CompareExchange(ref __Patrol, __schemas.Schema("Patrol"), null) ?? __Patrol!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

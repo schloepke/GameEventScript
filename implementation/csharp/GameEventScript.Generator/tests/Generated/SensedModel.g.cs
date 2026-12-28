@@ -934,7 +934,7 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         private static GesSchema? __SensedEvents;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => global::System.Threading.Volatile.Read(ref __set) ?? global::System.Threading.Interlocked.CompareExchange(ref __set, GesSchemaSet.Parse(
             new GesSchemaSource("sensed.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -969,11 +969,11 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
                 "",
                 "message Sensed(part: :Text, contact: :SensorContact)",
                 "",
-            })));
+            }))), null) ?? __set!;
 
-        internal static GesSchema Sensed => __Sensed ??= __schemas.Schema("Sensed");
+        internal static GesSchema Sensed => global::System.Threading.Volatile.Read(ref __Sensed) ?? global::System.Threading.Interlocked.CompareExchange(ref __Sensed, __schemas.Schema("Sensed"), null) ?? __Sensed!;
 
-        internal static GesSchema SensedEvents => __SensedEvents ??= __schemas.Schema("SensedEvents");
+        internal static GesSchema SensedEvents => global::System.Threading.Volatile.Read(ref __SensedEvents) ?? global::System.Threading.Interlocked.CompareExchange(ref __SensedEvents, __schemas.Schema("SensedEvents"), null) ?? __SensedEvents!;
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

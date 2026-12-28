@@ -104,7 +104,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         code.Blank();
         code.Line("/// <summary>Gets the embedded schema sources, parsed on first access.</summary>");
         code.Line("/// <exception cref=\"GesSchemaException\">The runtime no longer parses the sources.</exception>");
-        code.Line($"public static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(builtin, false)}");
+        code.Line($"public static GesSchemaSet Set => {GesSchemaPlanner.ParseOnce(builtin)}");
         code.Indent();
         for (var index = 0; index < sources.Count; index++)
         {
@@ -112,7 +112,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
             code.Line($"new GesSchemaSource({GesSchemaPlanner.Literal(source.Name, false)}, string.Join(\"\\n\", new[]");
             code.Open("{");
             foreach (var line in source.Text.Split('\n')) code.Line(GesSchemaPlanner.Literal(line, false) + ",");
-            code.Close(index + 1 < sources.Count ? "}))," : "})));");
+            code.Close(index + 1 < sources.Count ? "}))," : GesSchemaPlanner.ParseOnceEnd);
         }
 
         code.Dedent();

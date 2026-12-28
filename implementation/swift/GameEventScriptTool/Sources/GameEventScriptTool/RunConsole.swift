@@ -98,7 +98,7 @@ extension Tool {
                     continue
                 }
                 let program = try ToolFiles.builder(session.workspace.handleTypes).addScript("on initialization {\n" + line + "\n}\n", sourceName: path).compile()
-                let handlers = program.bindings.filter(isHandler)
+                let handlers = program.bindings.filter { isHandler($0) || $0.kind == .exportedFunction }
                 guard handlers.count == 1, program.stringConstants[Int(handlers[0].name)] == "initialization" else {
                     io.line("error cli.interactiveInput: Enter handler-body statements, not additional handler declarations.", toError: true)
                     success = false

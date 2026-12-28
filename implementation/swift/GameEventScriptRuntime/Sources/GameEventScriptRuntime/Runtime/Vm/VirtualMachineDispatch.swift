@@ -263,7 +263,7 @@ extension GesVirtualMachine {
             // A handle type checks without converting; a handle casts only to its type's state schema.
             if type.utf8.first == UInt8(ascii: "@") {
                 let handleText = linked!.handleTypeText(instruction.word2)
-                if !isHandleType(value, handleText) {
+                if try !isHandleType(value, handleText) {
                     setInvalidCast(d, value)
                 } else if handleText.projected {
                     try castHandleView(d, value, value.handleValue!, handleText)
@@ -302,7 +302,7 @@ extension GesVirtualMachine {
         case .parseLiteral: try GesLiteralParser.evaluate(value(x), strict: instruction.modifiers & 64 != 0, context: context, state: self, destination: d)
         case .checkCustomType:
             let type = text(instruction.word2)
-            setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), linked!.handleTypeText(instruction.word2)) : isCustomType(value(x), type))
+            setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? try isHandleType(value(x), linked!.handleTypeText(instruction.word2)) : isCustomType(value(x), type))
             if registers[frameStart + d].asBoolean == false { checkCustomTypeWithoutMatch(instruction) }
         case .transactionBegin: executeTransactionBegin(instruction)
         case .transactionArithmetic: try executeTransactionArithmetic(instruction)

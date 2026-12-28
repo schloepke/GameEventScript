@@ -6,13 +6,13 @@ using System.Text.Json;
 using GameEventScript.Api;
 
 const int maxBytes = 32 * 1024 * 1024;
-var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing", "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records", "message-derivation", "temporal", "commit-writer", "extension-check" };
+var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing", "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records", "message-derivation", "temporal", "commit-writer", "extension-check", "function-calls" };
 var implementation = new { id = "csharp", version = typeof(GesProgramBuilder).Assembly.GetName().Version!.ToString() };
 try
 {
     if (args.SequenceEqual(new[] { "--describe" }))
     {
-        var supportedKinds = new[] { "bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi" };
+        var supportedKinds = new[] { "bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi" };
         var performanceProfiles = new List<string>();
 #if !DEBUG
         performanceProfiles.Add(AllocationObservations.Profile);
@@ -74,7 +74,7 @@ try
                     ? TimingObservations.Run(test) : AllocationObservations.Run(test);
                 continue;
             }
-            if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi")
+            if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi")
             {
                 observations[id] = ApiObservations.Run(test);
                 continue;
@@ -100,9 +100,9 @@ try
         }
         catch (GesCompileException exception)
         {
-            if (Text(test, "kind") is "programBinary" or "scriptApi" or "loadError")
+            if (Text(test, "kind") is "programBinary" or "scriptApi" or "loadError" or "functionApi")
             {
-                observations[id] = new { status = "error", detail = "Runtime input compilation failed." };
+                observations[id] = new { status = "error", detail = "Runtime input compilation failed. " + exception.Message };
                 continue;
             }
             observations[id] = new
@@ -151,12 +151,12 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     var handles = test.TryGetProperty("handles", out var store);
     if (handles)
     {
-        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot"))
+        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot" or "functionApi"))
             throw new ArgumentException("Unexpected handle setup.");
         AdapterHandles.Validate(store);
     }
     void CaseFields(params string[] names) => Fields(test, handles ? [.. names, "handles"] : names);
-    if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
+    if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
     else if (binary) CaseFields("id", "kind", "sources", "compile", "requires", "binary");
     else if (Text(test, "kind") == "scriptApi")
     {
@@ -166,11 +166,11 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     else CaseFields("id", "kind", "sources", "compile", "requires");
     _ = Text(test, "id");
     if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError"
-        or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi"))
+        or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi"))
         throw new ArgumentException("Unsupported test kind.");
     var sources = test.GetProperty("sources");
     if (sources.ValueKind != JsonValueKind.Array
-        || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") && sources.GetArrayLength() == 0))
+        || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") && sources.GetArrayLength() == 0))
         throw new ArgumentException("Sources required.");
     string? program = null;
     foreach (var source in sources.EnumerateArray())

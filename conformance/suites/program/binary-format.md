@@ -6495,3 +6495,208 @@ binary:
   outcome: validationError
   errorCode: InvalidOperand
 ```
+
+---
+
+## Test: An exported function keeps its bytes
+
+> **Since: Unreleased**
+
+The entry of the function has the kind `0x15` and resource requirements like that of a handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: exported-function
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-exported-function
+  resourceId: gesb-v1.exported-function
+  relativePath: GesbV1/exported-function.gesb
+  sha256: 648EEC854AE58A64FDD0E84B08F42CDA303CA4078808C69F352B45318CF82E0D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module exporting
+export function total(_ values as :List, bonus as :Number) {
+  if values is empty { fail #empty }
+  emit Counted(count: values[:count])
+  return part(values) + bonus
+}
+function part(_ values) be values[:sum value => value]
+on Go(values) {
+  emit Done(value: part(values))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: 648EEC854AE58A64FDD0E84B08F42CDA303CA4078808C69F352B45318CF82E0D
+  moduleName: exporting
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: No code calls an exported function
+
+> **Since: Unreleased**
+
+Only the application enters it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: exported-function-called
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-exported-function-called
+  resourceId: gesb-v1.exported-function-called
+  relativePath: GesbV1/exported-function-called.gesb
+  sha256: 07FBB28D6A855A747CDE8D894668EB2C11D9285396C84E9D3D8209CA378F11EB
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the target of the Call in Go with the entry of total at file byte offset 394; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module exporting
+export function total(_ values as :List, bonus as :Number) {
+  if values is empty { fail #empty }
+  emit Counted(count: values[:count])
+  return part(values) + bonus
+}
+function part(_ values) be values[:sum value => value]
+on Go(values) {
+  emit Done(value: part(values))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 16
+```
+
+---
+
+## Test: An exported function has its own signature
+
+> **Since: Unreleased**
+
+Exported and plain functions share their names and signatures.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: exported-function-duplicate
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-exported-function-duplicate
+  resourceId: gesb-v1.exported-function-duplicate
+  relativePath: GesbV1/exported-function-duplicate.gesb
+  sha256: 0649F4C37C7B1AEFA71F9F3D8889FA96C8891B5F45C6C3AACB992C46A3496E30
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "give the Function part the name and argument list of total at file byte offsets 264 and 266; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module exporting
+export function total(_ values as :List, bonus as :Number) {
+  if values is empty { fail #empty }
+  emit Counted(count: values[:count])
+  return part(values) + bonus
+}
+function part(_ values) be values[:sum value => value]
+on Go(values) {
+  emit Done(value: part(values))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+```
+
+---
+
+## Test: An exported function declares the registers it needs
+
+> **Since: Unreleased**
+
+The host prepares them before it enters the function, as for a handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: exported-function-registers
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-exported-function-registers
+  resourceId: gesb-v1.exported-function-registers
+  relativePath: GesbV1/exported-function-registers.gesb
+  sha256: 7E5E5FCC8A4B4F6AD0A6A3612AE77A5A3A0E730EAB1873620ADD272BA806D3F4
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the RequiredRegisterCount 8 of total and of the Program with 7 at file byte offsets 294 and 30; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module exporting
+export function total(_ values as :List, bonus as :Number) {
+  if values is empty { fail #empty }
+  emit Counted(count: values[:count])
+  return part(values) + bonus
+}
+function part(_ values) be values[:sum value => value]
+on Go(values) {
+  emit Done(value: part(values))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidResourceMetadata
+  sectionType: 4
+```

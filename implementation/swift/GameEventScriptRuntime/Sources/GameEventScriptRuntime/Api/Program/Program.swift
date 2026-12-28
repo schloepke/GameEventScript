@@ -40,6 +40,14 @@ public final class GameEventScriptProgram: Sendable {
     /// Set only by the Reader and the Compiler, which validate the instance before it escapes and discard it on
     /// failure. Program data is immutable, so the result holds for every later Load and encode (specs/ProgramModel.md).
     let isValidated: Bool
+    /// The functions the Program exports to the application, in binding order, each with what it needs. They are derived from
+    /// the validated code when the Program is compiled or read and never stored in the `.gesb` image.
+    public var exportedFunctions: [GesExportedFunction] { derivedFunctions }
+    // Written once by the Reader or the Compiler, before the instance escapes its creator, and never again.
+    nonisolated(unsafe) private var derivedFunctions: [GesExportedFunction] = []
+
+    // Derives the exported functions of a Program that has just passed validation.
+    func deriveExportedFunctions() { derivedFunctions = GesFunctionNeedsAnalysis.analyze(self) }
 
     init(
         formatVersion: UInt16,
@@ -357,8 +365,10 @@ public struct GesBindingSegment: Sendable, RandomAccessCollection {
             self.requiredCallStackDepth = requiredCallStackDepth
         }
 
-        var isExecutable: Bool { [.messageHandler, .messageNameHandler, .changeRequestHandler, .function, .predicate, .record].contains(kind) }
+        var isExecutable: Bool { [.messageHandler, .messageNameHandler, .changeRequestHandler, .exportedFunction, .function, .predicate, .record].contains(kind) }
         var isHandler: Bool { kind == .messageHandler || kind == .messageNameHandler || kind == .changeRequestHandler }
+        /// Whether the host or the application enters here, which needs the entry's own resource requirements.
+        var isEntryPoint: Bool { isHandler || kind == .exportedFunction }
     }
 
     /// All entries in binding-id order.

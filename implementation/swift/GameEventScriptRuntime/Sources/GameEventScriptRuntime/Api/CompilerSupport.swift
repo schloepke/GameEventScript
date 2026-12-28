@@ -94,6 +94,7 @@
             validated: true
         )
         try result.validate()
+        result.deriveExportedFunctions()
         return result
     }
 }

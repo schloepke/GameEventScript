@@ -51,7 +51,7 @@ internal readonly struct GesProgramResourceValidator
     {
         foreach (var bind in _program.Bindings.Entries)
         {
-            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record)) continue;
+            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler or ExportedFunction or Function or Predicate or Record)) continue;
             var routine = _entryIndexes[bind.EntryAddress];
             var count = bind.Kind is MessageNameHandler or ChangeRequestHandler ? 1 : bind.ArgumentNames.Count;
             if (Arguments[routine] >= 0 && Arguments[routine] != count) Invalid("Routine bindings disagree on the initial frame length.", bind.EntryAddress);
@@ -78,12 +78,12 @@ internal readonly struct GesProgramResourceValidator
         for (var index = 0; index < _program.Bindings.Entries.Count; index++)
         {
             var bind = _program.Bindings.Entries[index];
-            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler)) continue;
+            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler or ExportedFunction)) continue;
             var routine = _entryIndexes[bind.EntryAddress];
             if (bind.RequiredRegisterCount < Registers[routine] || bind.RequiredCallStackDepth < Depths[routine])
             {
                 throw new GesProgramFormatException(GesProgramFormatErrorCode.InvalidResourceMetadata,
-                    $"Handler declares {bind.RequiredRegisterCount} registers and call depth {bind.RequiredCallStackDepth}, but its code requires {Registers[routine]} registers and call depth {Depths[routine]}.",
+                    $"Entry point declares {bind.RequiredRegisterCount} registers and call depth {bind.RequiredCallStackDepth}, but its code requires {Registers[routine]} registers and call depth {Depths[routine]}.",
                     sectionType: (ushort)GesSectionType.Bindings, entryIndex: index);
             }
         }

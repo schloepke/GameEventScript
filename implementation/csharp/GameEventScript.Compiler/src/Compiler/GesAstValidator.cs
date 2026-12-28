@@ -1528,8 +1528,14 @@ internal static class GesAstValidator
     // callable exists when every argument is positional. A labeled call to an unknown name is a handler call.
     private static void ValidateCallExpression(GesParsedScript parsedScriptContext, GesCallExpressionNode call, ValidationCallables callables, GesValidationErrors errors)
     {
-        if (GesCallableSignatures.Resolve(callables.Definitions, call) is not null) return;
-        if (GesCallableSignatures.HasName(callables.Definitions, call.Name))
+        var resolved = GesCallableSignatures.Resolve(callables.Definitions, call);
+        if (resolved is { Exported: false }) return;
+        if (resolved is not null || HasOnlyExported(callables, call.Name))
+        {
+            errors.Add(parsedScriptContext, $"'{call.Name}' is exported and only the application calls it; put what both need into a plain function", call.Name, GesDiagnosticSymbolKind.Function,
+                GesDiagnosticCodes.ValidateExportedCall, call);
+        }
+        else if (GesCallableSignatures.HasName(callables.Definitions, call.Name))
         {
             var predicate = FindCallableKind(callables, call.Name) == GesCallableKind.PredicateCall;
             errors.Add(
@@ -1544,6 +1550,19 @@ internal static class GesAstValidator
         {
             errors.Add(parsedScriptContext, $"No predicate or function named '{call.Name}' exists", call.Name, GesDiagnosticSymbolKind.GlobalDefinition, GesDiagnosticCodes.ValidateMissingCallable, call);
         }
+    }
+
+    private static bool HasOnlyExported(ValidationCallables callables, string name)
+    {
+        var found = false;
+        foreach (var callable in callables.Definitions.Values)
+        {
+            if (!string.Equals(callable.Name, name, StringComparison.Ordinal)) continue;
+            if (!callable.Exported) return false;
+            found = true;
+        }
+
+        return found;
     }
 
     private static GesCallableKind FindCallableKind(ValidationCallables callables, string name)

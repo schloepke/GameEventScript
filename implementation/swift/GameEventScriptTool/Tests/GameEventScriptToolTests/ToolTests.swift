@@ -672,6 +672,23 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["unknown"]).code, 2)
     }
 
+    func testExportedFunctionsAreReportedWithWhatTheyNeed() throws {
+        let source = try file(
+            "source.ges",
+            "export function half(_ value) be value / 2\nexport function shout(base) {\n    emit Said(text: base)\n}\nexport function later() {\n    emit after 1s Said(text: 1)\n}\n"
+        )
+        let check = run(["check", source, "--verbose"])
+        XCTAssertEqual(check.code, 0, check.error)
+        XCTAssertTrue(
+            check.output.contains("Exported functions (3):\n  half(_) needs nothing\n  later() needs a host for a delayed send of Said at \(source):6:5\n  shout(base) needs a context for a send of Said at \(source):3:5\n"),
+            check.output
+        )
+        XCTAssertEqual(run(["compile", source]).code, 0)
+        let dump = run(["dump", directory.appendingPathComponent("source.gesb").path])
+        XCTAssertEqual(dump.code, 0, dump.error)
+        XCTAssertTrue(dump.output.contains("delayed send of Said"))
+    }
+
     func testCompileBinaryDebugOptionsAndCheck() throws {
         let source = try file("game.ges", "module cli.test\non Main(args) { emit ConsoleOut(args[:count]) }\n")
         let checked = run(["check", source, "--verbose"])

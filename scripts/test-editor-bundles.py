@@ -298,6 +298,16 @@ class EditorTests(unittest.TestCase):
         for word in ('open', 'extend', 'with', 'optional'):
             self.assertEqual(1, tokens.count((word, 'keyword.other')), word)
 
+    def test_export_is_a_keyword_only_before_function(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScript.tmbundle/Syntaxes/GameEventScript.tmLanguage.json').read_text())
+        for text, expected in {'export function damage(x) be x\n': [('export', True), ('function', True), ('damage', False)],
+                               'on A(export) { emit B(export: export) }\n': [('export', False)]}.items():
+            tokens = tokenize(grammar, text)
+            for word, keyword in expected:
+                scopes = [scope or '' for token, scope in tokens if token == word]
+                self.assertTrue(all(scope.startswith('keyword') == keyword for scope in scopes), (text, word, scopes))
+        self.assertIn(('damage', 'entity.name.function.gameeventscript'), tokenize(grammar, 'export function damage(x) be x\n'))
+
     def test_return_is_a_keyword_only_at_the_start_of_a_statement(self):
         grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScript.tmbundle/Syntaxes/GameEventScript.tmLanguage.json').read_text())
         for text, count in {'function f(x) {\n  if x > 1 return x\n  if x { return "a"; return }\n  return [x]\n}\n': 4,

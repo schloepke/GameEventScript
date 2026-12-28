@@ -390,6 +390,16 @@ test('an unknown binding kind stays visible', () => {
     assert.match(renderBody(program, null), /Other bindings/);
 });
 
+test('an exported function shows its entry and resources', () => {
+    const program = readGesb(fs.readFileSync(path.join(__dirname, '../conformance/fixtures/GesbV1/exported-function.gesb')));
+    assert.deepEqual(program.problems, []);
+    const exported = program.bindings.filter(item => item.kind === 'ExportedFunction');
+    assert.deepEqual(exported.map(item => [item.name, item.arguments, item.entry, item.registers, item.callDepth]), [['total', ['_', 'bonus'], 19, 8, 1]]);
+    const html = renderBody(program, null);
+    assert.match(html, /<h2>Exported functions /);
+    assert.doesNotMatch(html, /Other bindings/);
+});
+
 test('a handle type shows its 64-bit schema hash and no entry point', () => {
     const strings = Buffer.concat([u32(2), text('m'), text('Ship')]);
     // 0xfedcba9876543210, least significant word first; the words are no text indexes.

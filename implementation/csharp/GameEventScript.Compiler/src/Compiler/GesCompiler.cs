@@ -48,7 +48,7 @@ internal static partial class GesCompiler
             for (var index = 0; index < callables.Length; index++)
             {
                 var callable = callables[index];
-                var kind = callable.Kind == GesCallableKind.PredicateCall ? GesBinaryBindKind.Predicate : GesBinaryBindKind.Function;
+                var kind = callable.Kind == GesCallableKind.PredicateCall ? GesBinaryBindKind.Predicate : callable.Exported ? GesBinaryBindKind.ExportedFunction : GesBinaryBindKind.Function;
                 var routine = _builder.DeclareRoutine(kind, callable.Name, callable.SignatureLabels);
                 routine.SourceRange = callable.SourceRange;
                 _callableRoutines.Add(callable.SignatureId, routine);

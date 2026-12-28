@@ -127,12 +127,12 @@ raw 64-bit bits split over `A`/`B`; text, tags, and handler message names point
 into `StringPool`.
 
 After physical register allocation, every message-handler bind stores its static
-resource requirements. `RequiredRegisterCount` is the maximum number of VM values
+resource requirements, and so does every exported function (*Since: Unreleased*). `RequiredRegisterCount` is the maximum number of VM values
 simultaneously retained while that handler runs. It includes the active frame,
 staged values, and all live caller frames on the deepest synchronous call path.
 `RequiredCallStackDepth` counts nested calls below the root handler, so a handler
 that calls nothing has depth `0`. The program-level fields are the maxima across
-all message handlers and allow a host to reject or pre-warm a program at load
+all these entries and allow a host to reject or pre-warm a program at load
 time without executing it.
 
 These declarations are conservative upper bounds, not trusted evidence of the
@@ -595,7 +595,7 @@ HandlerEntry
 
 CallableEntry
   Name
-  Kind: Predicate | Function
+  Kind: Predicate | Function | ExportedFunction
   Parameters: ParameterEntry[]
   SignatureLabels
   SignatureId
@@ -662,6 +662,13 @@ or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`), a subscrip
 contain one of these store writes, sends, cancels or subscriptions, because [they have no
 effects](Language.md#functions-and-predicates); random draws stay allowed. Such a Program fails validation with
 `InvalidProgram` too, so a Program compiled by an earlier version from a source with such an effect no longer loads.
+
+**Since: Unreleased:** an [exported function](Language.md#exported-functions) is an `ExportedFunction` entry (`0x15`), with the fields of a
+`Function` entry and, as the application enters there, with resource requirements like a handler's. It is entered with
+its arguments in registers `0..n-1` and returns its result with `ReturnValue` or `ReturnVoid`. It may reach every effect a handler may, so the rule above
+does not hold for it. No `Call` may name its entry address; such a Program fails validation with `InvalidProgram`. It
+shares its names and signatures with the `Function` and `Predicate` entries: a repeated signature and a predicate of its name
+fail validation like those of two functions.
 
 Type definitions may reference code addresses for computed fields and clamps:
 

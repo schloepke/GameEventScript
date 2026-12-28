@@ -47,6 +47,7 @@ const BINDING_KINDS = new Map([
     [0x12, 'Function'],
     [0x13, 'Predicate'],
     [0x14, 'ChangeRequestHandler'],
+    [0x15, 'ExportedFunction'],
     [0x20, 'ExtensionCall'],
     [0x21, 'OutboundMessage'],
     [0x22, 'HandleType'],

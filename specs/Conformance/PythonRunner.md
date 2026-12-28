@@ -18,6 +18,8 @@ Literal-input `valueApi` cases call the public lenient or strict literal parsing
 API; adapters report the recognized value, absence or the literal limit.
 `schemaApi` cases read and bind schemas and networks, encode, decode and check documents; adapter
 observations hold exact bytes and hashes, and Python compares them.
+`functionApi` cases call exported functions through the public caller; adapters report what the Program exports, the outcome
+of every call and the messages it released as trace lines, and Python compares them.
 `networkApi` cases run scripted steps over a client and a server connection; adapters report
 the exact trace of sends, packets and events and the final connection state, and Python compares them.
 `documentApi` cases read GES documents or build them from values; adapters report

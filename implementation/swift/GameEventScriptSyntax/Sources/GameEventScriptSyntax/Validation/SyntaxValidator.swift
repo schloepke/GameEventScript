@@ -88,7 +88,8 @@
                 switch declaration.kind {
                 case .recordDefinition: record(declaration)
                 case .predicateDefinition: callable(declaration, "Predicate", .predicate)
-                case .functionDefinition: callable(declaration, "Function", .function)
+                // An exported function starts with the word `export`.
+                case .functionDefinition: callable(declaration, "Function", .function, exported: tokens[declaration.firstToken].kind != .function)
                 case .eventHandler: handler(declaration)
                 case .changeRequestHandler: changeRequestHandler(declaration)
                 default: break
@@ -270,7 +271,7 @@
             }
         }
 
-        func callable(_ node: GesSyntaxNode, _ kind: String, _ symbolKind: GesSyntaxSymbolKind) {
+        func callable(_ node: GesSyntaxNode, _ kind: String, _ symbolKind: GesSyntaxSymbolKind, exported: Bool = false) {
             let name = text(ownToken(node, .callable))
             callableCase(name, "\(kind) names must start with a lowercase ASCII letter and contain only ASCII letters or digits", name, symbolKind, span(node))
             // `x is failure` asks for a failure, so no test could call such a predicate.
@@ -279,8 +280,9 @@
             checkParameters(parameters, kind, name, symbolKind, duplicateDefinitionParameter)
             let scope = Scope()
             for parameter in parameters { scope.declare(text(parameter.name)) }
-            effects(node, kind == "Function" ? "A function" : "A predicate")
-            effectFree = true
+            // Only the application calls an exported function, which may do what a handler may.
+            if !exported { effects(node, kind == "Function" ? "A function" : "A predicate") }
+            effectFree = !exported
             callable = true
             defer {
                 effectFree = false
@@ -494,10 +496,14 @@
             case .expressionStatement: elements(node, shadow, validate: true, shadow: true)
             case .decisionStatement: break
             case .returnStatement:
-                if !effectFree { report(returnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", nil, .variable, span(node)) }
+                if callable {
+                    leavesTransaction(node, "return")
+                } else if !effectFree {
+                    report(returnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", nil, .variable, span(node))
+                }
                 elements(node, shadow, validate: true, shadow: true)
             case .failStatement:
-                if !callable { failOutside(node) }
+                if callable { leavesTransaction(node, "fail") } else { failOutside(node) }
                 elements(node, shadow, validate: true, shadow: true)
             case .tryStatement: tryStatement(node, validation, shadow)
             case .refusalStatement:
@@ -584,6 +590,11 @@
         // In a change request handler or a function, the block itself is already forbidden.
         func forbidden(_ node: GesSyntaxNode, _ message: String) {
             if !changeRequest && !effectFree { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
+        }
+
+        // A transaction block commits or is rejected as a whole, so an exported function cannot end inside one.
+        func leavesTransaction(_ node: GesSyntaxNode, _ word: String) {
+            if transactionDepth > 0 { forbidden(node, "'\(word)' cannot leave a transaction block; end the function behind it") }
         }
 
         // A let binding: its name, a repetition within its scope and the shadowing of an enclosing binding.
@@ -750,7 +761,11 @@
             case .handlerLiteralExpression: if validate { handlerLiteral(text(ownToken(node, .messageName)), range(node), parameters(node), ranged: true) }
             case .typeConstructorExpression: typeConstructor(node, scope, validate: validate, shadow: shadow)
             case .failExpression:
-                if validate && !callable { failOutside(node) }
+                if validate && !callable {
+                    failOutside(node)
+                } else if validate {
+                    leavesTransaction(node, "fail")
+                }
                 elements(node, scope, validate: validate, shadow: shadow)
             case .typeOperationExpression: typeOperation(node, scope, validate: validate, shadow: shadow)
             case .memberAccessExpression:

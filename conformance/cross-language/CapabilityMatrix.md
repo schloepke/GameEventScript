@@ -46,6 +46,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `temporal` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `commit-writer` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `extension-check` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `function-calls` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 
 The TypeScript column is the client subset in `implementation/typescript`: a dash
 marks a capability outside it, which its adapter does not advertise, so the runner

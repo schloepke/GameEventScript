@@ -39,6 +39,11 @@ public enum GesBinaryBindKind : byte
     /// </summary>
     ChangeRequestHandler = 0x14,
     /// <summary>
+    /// Script function declared with <c>export</c>, which only the application calls; it may have the effects of a handler and
+    /// carries its own resource requirements.
+    /// </summary>
+    ExportedFunction = 0x15,
+    /// <summary>
     /// Import resolved against the host extension registry.
     /// </summary>
     ExtensionCall = 0x20,

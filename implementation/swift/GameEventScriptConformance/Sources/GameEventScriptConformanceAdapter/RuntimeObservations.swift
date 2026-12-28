@@ -43,7 +43,8 @@ final class HostScenario {
         revision = host.handlerRevision
     }
 
-    static func makeHost(_ test: Input, observer: (any GesRuntimeObserver)?, publishSink: (any GesPublishSink)?, clock: (any GesClock)? = nil, handles: AdapterHandles? = nil, changes: AdapterChanges? = nil) throws -> GameEventScriptHost {
+    // The runtime limits a case sets beside the defaults.
+    static func limits(_ test: Input) -> GesRuntimeLimits {
         var limits = GesRuntimeLimits()
         let setters: [String: WritableKeyPath<GesRuntimeLimits, Int>] = [
             "maxProcessedMessagesPerRun": \.maxProcessedMessagesPerRun, "maxQueuedMessages": \.maxQueuedMessages, "maxExecutionSteps": \.maxExecutionSteps, "maxRegisterValues": \.maxRegisterValues, "maxLoopIterations": \.maxLoopIterations,
@@ -53,6 +54,11 @@ final class HostScenario {
             "maxIdempotencyKeysPerParty": \.maxIdempotencyKeysPerParty, "maxCompensationImages": \.maxCompensationImages,
         ]
         for entry in test["limits"]?.objectValue ?? [] { if let key = setters[entry.key], let number = entry.value.integerValue { limits[keyPath: key] = number } }
+        return limits
+    }
+
+    static func makeHost(_ test: Input, observer: (any GesRuntimeObserver)?, publishSink: (any GesPublishSink)?, clock: (any GesClock)? = nil, handles: AdapterHandles? = nil, changes: AdapterChanges? = nil) throws -> GameEventScriptHost {
+        let limits = Self.limits(test)
         let random = test["random"]
         var seed = random?["seed"].flatMap { Int64($0.numberValue ?? $0.stringValue ?? "") }
         if let entropy = random?["entropy"]?.stringValue {

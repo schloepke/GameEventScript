@@ -121,6 +121,7 @@ Top-level declarations are:
   ([internal stores](#internal-stores))
 - `predicate name(...) be expression` or `predicate name(...) { ... }`
 - `function name(...) be expression` or `function name(...) { ... }`
+- `export function name(...) be expression` or `export function name(...) { ... }` ([exported functions](#exported-functions))
 - `on Message(...) { ... }`
 - `on Message as localName { ... }`
 - `on initialization { ... }`
@@ -253,6 +254,8 @@ body, for every nested one. The expression is evaluated before that, so it draws
 - A statement behind a `return` or a [`fail`](#fail) in the same block is `validate.unreachableStatement`, one error for each block.
 - Every `return` of a predicate must statically give `:Boolean` or `nothing`, as its `be expression` must
   (`validate.invalidPredicate`).
+- In a [transaction block](#transactions) of an exported function `return` and `fail` are `validate.forbiddenInTransaction`,
+  since a block commits or is rejected as a whole; end the function behind it.
 - A handler has no result: `return` in it is `validate.returnOutsideFunction`. A [change request handler](#change-requests)
   ends with `accept` or `reject`.
 
@@ -297,6 +300,40 @@ tag starts with `when` there or stands in parentheses.
 `fail` is a word where a Tag, a name or a constant follows on its line, and inside a function or predicate also before `(` or
 `when`. Everywhere else it is an ordinary name; the contextual words `then`, `between`, `where`, `from`, `at` and `named`
 behind it leave it one. A function that calls or reads something named `fail` in such a place writes it in backticks.
+
+### Exported functions
+
+> **Since: Unreleased**
+
+`export` in front of a function gives it to the application, which calls it like a native function
+([function calls](HostRuntime.md#function-calls)) and gets its result at once, instead of sending a message and waiting for
+another one:
+
+```ges
+export function damage(base as :Number, _ armor as :Number, range as :Number) {
+  if range > 100 { fail #outOfRange }
+  return (base - armor * 0.5) / (1 + range)
+}
+
+export function announce(_ kill) {
+  emit Reward(player: kill.by, points: 100)
+  return kill.level * 10
+}
+```
+
+An exported function begins a script's work as a handler does, so the rule that functions have no effects does not hold for
+it. Its body may hold every statement of a handler, such as sends, `cancel`, `subscribe` and `transaction` blocks, beside
+`return` and `fail`. In everything else, such as labels, parameter types, scopes and its result, it is a function.
+What a call needs, nothing, a context for messages or a host, follows from this code
+([Program model](ProgramModel.md#exported-functions)).
+
+- Scripts never call it, not in its own Program either: `validate.exportedCall`. Put what both need into a plain function and
+  call that from the exported one.
+- It shares the callable namespace. A plain function with its name and labels is a duplicate, one with other labels an
+  overload.
+- Predicates, records and handlers cannot be exported; `export` before anything but `function` is `parse.syntax`.
+
+`export` is a word only at the top level directly before `function`. Everywhere else it is an ordinary name.
 
 ### Call graphs
 
@@ -4335,7 +4372,7 @@ record_field ::= ['_'] field_name ':' (list_field_type | (type_reference | handl
 list_field_type ::= ':List' '(' type_reference ')' [('max' | 'exactly') LIST_BOUND]
 
 predicate_definition ::= 'predicate' LOWER_NAME definition_parameters callable_body
-function_definition ::= 'function' LOWER_NAME definition_parameters callable_body
+function_definition ::= ['export' NL*] 'function' LOWER_NAME definition_parameters callable_body
 callable_body ::= 'be' expression | NL* '{' separators [statement (statement_separator statement)*] separators '}'
 definition_parameters ::= '(' [parameter (',' parameter)*] ')'
 parameter ::= LOWER_NAME ['as' (type_reference | handle_union)] | '_' VARIABLE_NAME ['as' (type_reference | handle_union)]

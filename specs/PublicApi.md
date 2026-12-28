@@ -291,6 +291,12 @@ declares, named without `@`, with a Text key at its maximum length and every Lis
 the value a script reads as `@Name[:entryBytes]`; 0 when it declares no internal type of
 that name. A null name is an invalid argument. *Since: 0.7.0.*
 
+`ExportedFunctions` (Swift `exportedFunctions`) lists what `export function` gives to the application, each as an `ExportedFunction` with `Name`,
+`Labels`, `SignatureId` (Swift `signatureID`), `Needs`, `NeedsReason` and `ExtensionCalls`. `Needs` is a `FunctionNeeds`:
+`Nothing`, `Context` or `Host`. A `FunctionNeedsReason` has `Cause` (`FunctionNeedsCause`), `CodeAddress`, `Symbol` and `SourceLocation`; its
+text describes it for messages. [Program model](ProgramModel.md#exported-functions) owns their meaning. C# derives the list at the first
+access, Swift when the Program is made. [Function calls](#function-calls) run the functions. *Since: Unreleased.*
+
 Segments and sections are read-only: they have no public constructors, because
 only the Compiler and the binary Reader create Programs
 ([Program model](ProgramModel.md)). All segment entry order, duplicate string
@@ -1469,6 +1475,9 @@ overloads construct a message from name and ordered arguments. `Publish(message)
 first attempts the identical local enqueue, then invokes the configured outbound
 sink once unless a random fault gate forbids delivery or initialization defers it. It returns PublishResult.
 
+An extension that an exported function uses without a host gets a Context of that function instead, whose sends wait
+until the function returns ([Function calls](#function-calls)); its `PendingMessageCount` counts them. *Since: Unreleased.*
+
 Context has no independent queue, VM, or scheduler. It must not be used
 concurrently or retained for asynchronous calls after its callback. Emit and
 Publish do not recursively dispatch the new message.
@@ -1592,6 +1601,49 @@ but includes callback/clock overhead, loop transitions, and synchronous work
 performed by an instruction. Call instructions measure the call mechanism; callee
 opcodes receive their own exclusive measurements. These are instrumented wall-time
 observations, not portable timing guarantees or uninstrumented opcode costs.
+
+### Function calls
+
+> **Since: Unreleased**
+
+`FunctionCaller` calls [exported functions](Language.md#exported-functions) without a host, as
+[Host runtime](HostRuntime.md#function-calls) defines:
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| create | `new GesFunctionCaller(program, extensionRegistry, externalTypeRegistry, limits, seed)` | `GesFunctionCaller(program:extensionRegistry:externalTypeRegistry:limits:seed:)` |
+| prepare | `Prepare(name, labels, stepLimit)`; a null or empty label is `_` | `prepare(_:labels:stepLimit:)` |
+| call with 0 to 6 arguments | `Call(a, b, stepLimit, context)`, each argument by `in` | `call(_:_:stepLimit:context:)` |
+| argument buffer | `Arguments[index]`, `Arguments.Clear()`, `CallWithArguments(stepLimit, context)` | `arguments[index]`, `arguments.clear()`, `callWithArguments(stepLimit:context:)` |
+| receiver of messages | `IGesMessageReceiver` with `Emit(message)` and `Publish(message)` | protocol `GesMessageReceiver` with `emit(_:)` and `publish(_:)`, which may throw |
+
+Everything but the Program and the name is optional. `Context` implements `MessageReceiver`. `PreparedFunction.Function` is the `ExportedFunction` it calls.
+
+```csharp
+var caller = new GesFunctionCaller(program);
+var damage = caller.Prepare("damage", ["base", null, "range"]);
+var result = damage.Call(GesValue.GesInteger(20), GesValue.GesInteger(8), GesValue.GesInteger(3));
+if (result.IsCompleted) Apply(result.Value);
+```
+
+```swift
+let caller = try GesFunctionCaller(program: program)
+let damage = try caller.prepare("damage", labels: ["base", "_", "range"])
+let result = try damage.call(.integer(20), .integer(8), .integer(3))
+if result.isCompleted { apply(result.value) }
+```
+
+`FunctionResult` is a value with `Status` (`FunctionStatus`: `Completed`, `Failed`, `Rejected`, `LimitReached`, `Faulted`,
+`Refused`), `IsCompleted`, `Value`, `Failure`, `Diagnostic` and `Steps`. `Value` is Nothing unless the call completed, and `Failure` unless
+it failed.
+
+`Prepare` fails with the dynamic link error. A number of arguments other than that of the labels, and a step limit that is not positive,
+are invalid arguments: `ArgumentException` and `ArgumentOutOfRangeException` in C#, `GesApiError.invalidArgument` in Swift. An
+argument that holds a handle with a ref throws the wire error `wire.unresolvedRef`. A position outside the argument buffer is an index error. Nothing else of a call is thrown but what
+the receiver throws.
+
+After warmup a call allocates nothing itself, in Swift no argument array either; values the function creates and messages it sends may
+allocate.
 
 ### ExecutionResult
 
@@ -2586,6 +2638,8 @@ duplicated as a second source of truth here.
 | Value, ValueSlice, ValueArguments, ValueMap, integer/float range | Message and value API |
 | HostBuilder, RuntimeLimits, Host, StartResult/State, Instance, Subscription | Host construction and lifecycle API |
 | Context, NativeMessageHandler, PublishSink/Result, Observer, ExecutionResult/State | Context, messaging, and execution results |
+| ExportedFunction, FunctionNeeds/Cause/Reason | Program and bytecode data API |
+| FunctionCaller, PreparedFunction, FunctionArguments, FunctionResult/Status, MessageReceiver | Context, messaging, and execution results |
 | RandomGenerator | Random generator API |
 | ExtensionReference, ExtensionRegistry/Function, ExtensionCall | Extension API |
 | External definitions/catalog, constructor reference/registry/call, ExternalValue | External-type API |

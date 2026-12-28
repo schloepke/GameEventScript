@@ -292,6 +292,9 @@ struct GesStatement {
 
 struct GesDefinition {
     let kind: String
+    /// Whether it is a function, which only the application calls when it is exported (specs/Language.md#exported-functions).
+    var isFunction: Bool { kind == "function" || isExported }
+    var isExported: Bool { kind == "exportedFunction" }
     let name: String
     let parameters: [GesParameter]
     // The body; `be expression` is the one statement `return expression` with the location of the definition.

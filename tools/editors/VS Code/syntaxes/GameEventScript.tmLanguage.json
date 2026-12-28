@@ -424,13 +424,16 @@
           }
         },
         {
-          "match": "\\b(function)\\s+([a-z][A-Za-z0-9]*)\\b",
+          "match": "(?:\\b(export)\\s+)?\\b(function)\\s+([a-z][A-Za-z0-9]*)\\b",
           "name": "meta.function.gameeventscript",
           "captures": {
             "1": {
               "name": "keyword.other.definition.gameeventscript"
             },
             "2": {
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            "3": {
               "name": "entity.name.function.gameeventscript"
             }
           }

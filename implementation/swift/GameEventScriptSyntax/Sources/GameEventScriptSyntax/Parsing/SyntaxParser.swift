@@ -483,7 +483,7 @@
         leaveRecoveryPoint()
         separators()
         while currentKind != .endOfFile {
-            if fragment && !Self.declarationKinds.contains(currentKind) && !isHandleDefinitionStart() && currentKind != .illegal {
+            if fragment && !Self.declarationKinds.contains(currentKind) && !isHandleDefinitionStart() && !isExportStart() && currentKind != .illegal {
                 try fragmentStatement()
                 continue
             }
@@ -525,7 +525,7 @@
 
     func synchronizeTopLevel() {
         while currentKind != .endOfFile {
-            if Self.declarationKinds.contains(currentKind) { return }
+            if Self.declarationKinds.contains(currentKind) || isExportStart() { return }
             advance()
         }
     }
@@ -548,6 +548,8 @@
             startNode(.handleDefinition)
         } else if isChangeRequestHandlerStart() {
             startNode(.changeRequestHandler)
+        } else if isExportStart() {
+            startNode(.functionDefinition)
         } else {
             declarationNode()
         }
@@ -562,8 +564,14 @@
             try recordDeclaration()
         } else if isHandleDefinitionStart() {
             try handleDeclaration()
+        } else if isExportStart() {
+            advanceKeyword()
+            newlines()
+            try routineDeclaration()
         } else if currentKind == .function || currentKind == .predicate {
             try routineDeclaration()
+        } else if current.isIdentifier("export") {
+            throw failure("Only a function can be exported: export function name(...)")
         } else if isChangeRequestHandlerStart() {
             try changeRequestHandlerDeclaration()
         } else {
@@ -585,6 +593,9 @@
         default: startNode(.eventHandler)
         }
     }
+
+    // `export` is a word only before `function` at the top level (specs/Language.md#exported-functions).
+    func isExportStart() -> Bool { current.isIdentifier("export") && peekKind(1) == .function }
 
     // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
     // (specs/Language.md#internal-stores).
@@ -1156,6 +1167,7 @@
             if isVerb(at: position) || isDecision(at: position) || isRefusal(at: position) || isFail(at: position) || isTry(at: position) { return true }
             if first.isIdentifier("return") && peekKind(1) != .colon { return true }
             if first.isIdentifier("asm") && peekKind(1) == .leftBrace || first.isIdentifier("handle") && peekKind(1) == .handleTypeName { return true }
+            if first.isIdentifier("export") && peekKind(1) == .function { return true }
             return isRecordFieldAhead(first)
         }
     }

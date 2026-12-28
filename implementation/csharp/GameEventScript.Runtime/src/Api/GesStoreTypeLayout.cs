@@ -96,4 +96,10 @@ internal readonly struct GesStoreTypeLayout
     {
         for (var index = 0; index < count; index++) words[start + index] = (ushort)(value >> (16 * index));
     }
+
+    // The key of the type's id, or of its part.
+    internal GesHandleKey Key(bool part)
+        => part
+            ? GesHandleType.InternalKey((Flags & PartText) != 0, PartMinimum, PartMaximum, PartMaxLength)
+            : GesHandleType.InternalKey((Flags & IdText) != 0, IdMinimum, IdMaximum, IdMaxLength);
 }

@@ -179,7 +179,8 @@ enum GesSourceHighlighting {
     // Whether a fragment holds a statement outside a handler, which a source does not parse alike.
     private static func hasStatements(_ tree: GesSyntaxTree) -> Bool {
         tree.root.children.contains { node in
-            switch tree.tokens[node.firstToken].kind {
+            if node.kind == .functionDefinition { return false }
+            return switch tree.tokens[node.firstToken].kind {
             case .module, .constant, .record, .predicate, .function, .on, .illegal, .endOfFile: false
             default: true
             }

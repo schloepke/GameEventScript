@@ -278,6 +278,7 @@ enum GesProgramReader {
             validated: true
         )
         try program.validate()
+        program.deriveExportedFunctions()
         return program
     }
 }

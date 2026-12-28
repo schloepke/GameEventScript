@@ -8,9 +8,9 @@ import GameEventScriptRuntime
 let capabilities = [
     "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing",
     "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records",
-    "message-derivation", "temporal", "commit-writer", "extension-check",
+    "message-derivation", "temporal", "commit-writer", "extension-check", "function-calls",
 ]
-let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi"]
+let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"]
 let identity = ["id": "swift", "version": "development"]
 let maxBytes = 32 * 1024 * 1024
 
@@ -63,7 +63,7 @@ do {
             do {
                 if let provider {
                     observations[id] = try provider.observation(test)
-                } else if ["loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi"].contains(kind) {
+                } else if ["loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) {
                     observations[id] = try ApiObservations.run(test)
                 } else if kind == "programBinary" {
                     observations[id] = try BinaryObservations.run(test)
@@ -79,8 +79,8 @@ do {
                     observations[id] = CompilerObservations.observe(kind, compiled.program, warnings: compiled.warnings)
                 }
             } catch let error as GesCompileError {
-                if ["scriptApi", "loadError", "programBinary"].contains(kind) {
-                    observations[id] = ["status": "error", "detail": "Runtime input compilation failed."]
+                if ["scriptApi", "loadError", "programBinary", "functionApi"].contains(kind) {
+                    observations[id] = ["status": "error", "detail": "Runtime input compilation failed. " + String(describing: error)]
                 } else {
                     observations[id] = ["status": "compileError", "diagnostics": error.diagnostics.map(CompilerObservations.diagnostic)]
                 }

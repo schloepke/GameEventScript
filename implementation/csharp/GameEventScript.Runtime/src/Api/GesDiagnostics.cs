@@ -131,6 +131,8 @@ public static class GesDiagnosticCodes
     /// contains a <c>transaction</c> block; only a handler has effects.
     /// </summary>
     public const string ValidateFunctionEffect = "validate.functionEffect";
+    /// <summary>A script calls a function declared with <c>export function</c>, which only the application calls.</summary>
+    public const string ValidateExportedCall = "validate.exportedCall";
     /// <summary>A <c>return</c> stands in a handler instead of a function or predicate.</summary>
     public const string ValidateReturnOutsideFunction = "validate.returnOutsideFunction";
     /// <summary>A <c>fail</c> stands outside a function or predicate.</summary>
@@ -205,6 +207,10 @@ public static class GesDiagnosticCodes
     public const string LinkCyclicCallGraph = "link.cyclicCallGraph";
     /// <summary>The Program violates a call-graph or binding invariant that linking requires.</summary>
     public const string LinkInvalidProgram = "link.invalidProgram";
+    /// <summary>A Program exports no function of the prepared name and argument labels.</summary>
+    public const string LinkMissingExportedFunction = "link.missingExportedFunction";
+    /// <summary>An exported function was prepared for calls without a host, but it needs one (<see cref="GesExportedFunction.NeedsReason"/>).</summary>
+    public const string LinkFunctionNeedsHost = "link.functionNeedsHost";
     /// <summary>The virtual machine was asked to start a message while it is not ready.</summary>
     public const string RuntimeVmStateConflict = "runtime.vmStateConflict";
     /// <summary>The virtual machine could not prepare a handler entry, for example because of an invalid entry address.</summary>
@@ -275,6 +281,18 @@ public static class GesDiagnosticCodes
     /// the Int64 range; the handler ends before the block begins.
     /// </summary>
     public const string RuntimeInvalidTransactionKey = "runtime.invalidTransactionKey";
+
+    /// <summary>
+    /// A function called without a host read something only a host has through a handle whose type its code does not name;
+    /// the call ends with <see cref="GesFunctionStatus.Faulted"/>.
+    /// </summary>
+    public const string RuntimeFunctionNeedsHost = "runtime.functionNeedsHost";
+    /// <summary>A function that sends was called without a context; the call is <see cref="GesFunctionStatus.Refused"/>.</summary>
+    public const string RuntimeFunctionWithoutContext = "runtime.functionWithoutContext";
+    /// <summary>A function was called while its caller runs another call; the call is <see cref="GesFunctionStatus.Refused"/>.</summary>
+    public const string RuntimeFunctionBusy = "runtime.functionBusy";
+    /// <summary>A function call exceeded its step limit or another runtime limit, which the symbol names.</summary>
+    public const string RuntimeFunctionLimitReached = "runtime.functionLimitReached";
 
     /// <summary>
     /// The reserved code prefix for internally raised runtime diagnostics. Codes

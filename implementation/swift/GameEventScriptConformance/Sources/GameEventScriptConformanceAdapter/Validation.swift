@@ -41,11 +41,11 @@ enum Validation {
             var fields = ["id", "kind", "sources", "compile", "requires"]
             // A handle setup is optional for compiler, loading and script cases.
             if let store = test["handles"] {
-                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot"].contains(kind))
+                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot", "functionApi"].contains(kind))
                 try AdapterHandles.validate(store)
                 fields.append("handles")
             }
-            if ["loadError", "messageApi", "valueApi", "externalTypeApi", "documentApi", "schemaApi", "networkApi"].contains(kind) { fields.append("api") }
+            if ["loadError", "messageApi", "valueApi", "externalTypeApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) { fields.append("api") }
             if kind == "scriptApi" { fields.append("runtime") }
             if kind == "programBinary" { fields.append("binary") }
             if measuring { fields.append("measurement") }
@@ -122,6 +122,7 @@ enum Validation {
                 case "networkApi":
                     try require(try array(test.required("sources")).isEmpty)
                     try NetworkApiObservations.validate(api)
+                case "functionApi": try FunctionApiObservations.validate(api)
                 case "documentApi":
                     if api["text"] != nil {
                         try self.fields(api, ["text", "print"])

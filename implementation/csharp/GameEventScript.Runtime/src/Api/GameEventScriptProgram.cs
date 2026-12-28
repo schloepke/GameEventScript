@@ -68,12 +68,12 @@ public sealed class GameEventScriptProgram
     /// </summary>
     public ulong ProgramVersion => Metadata.ProgramVersion;
     /// <summary>
-    /// Gets the maximum register requirement across all message handlers
+    /// Gets the maximum register requirement across all message handlers and exported functions
     /// (<see cref="GesProgramMetadataSegment.RequiredRegisterCount"/>).
     /// </summary>
     public ushort RequiredRegisterCount => Metadata.RequiredRegisterCount;
     /// <summary>
-    /// Gets the maximum nested call depth across all message handlers
+    /// Gets the maximum nested call depth across all message handlers and exported functions
     /// (<see cref="GesProgramMetadataSegment.RequiredCallStackDepth"/>).
     /// </summary>
     public ushort RequiredCallStackDepth => Metadata.RequiredCallStackDepth;
@@ -118,6 +118,24 @@ public sealed class GameEventScriptProgram
     /// empty otherwise and for compiled programs.
     /// </summary>
     public GesReadOnlyArray<GesOpaqueSection> OpaqueSections { get; }
+
+    /// <summary>
+    /// Gets the functions the program exports to the application, in binding order, each with what it needs. They are derived
+    /// from the validated code on first use and never stored in the <c>.gesb</c> image.
+    /// </summary>
+    /// <exception cref="GesProgramFormatException">Thrown when the program is invalid.</exception>
+    public IReadOnlyList<GesExportedFunction> ExportedFunctions
+    {
+        get
+        {
+            // Concurrent first reads may both derive them; the lists are equal.
+            if (_exportedFunctions is { } functions) return functions;
+            EnsureValid();
+            return _exportedFunctions = GesFunctionNeedsAnalysis.Analyze(this);
+        }
+    }
+
+    private IReadOnlyList<GesExportedFunction>? _exportedFunctions;
 
     /// <summary>
     /// Decodes bounded, portable <c>.gesb</c> V1 bytes into an immutable program.

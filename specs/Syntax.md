@@ -116,6 +116,12 @@ The body of a `FunctionDefinition` or `PredicateDefinition` is an expression, or
 `return` at the start of a statement, in every body, is a `ReturnStatement` node with an optional expression that starts on the
 same line; elsewhere the word keeps its meaning as a name.
 
+> **Since: Unreleased** — exported functions
+
+`export` directly before `function` at the top level, line breaks between them aside, starts a `FunctionDefinition` node, whose first token is then
+`export` in the contextual keyword role; elsewhere the word is a name. Validation applies the rules of a handler's effects to its body, and reports
+`return` and `fail` in one of its transaction blocks (`validate.forbiddenInTransaction`).
+
 > **Since: Unreleased** — failures
 
 [`fail`](Language.md#fail) with its operand is a `FailStatement` node at the start of a statement and a `FailExpression` node inside an

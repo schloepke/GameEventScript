@@ -215,10 +215,10 @@ final class GesCompiler {
             GesText.scalarEqual($0.element.name, $1.element.name) ? $0.offset < $1.offset : GesText.scalarLess($0.element.name, $1.element.name)
         }
         for entry in handlers { routines.append(try routine(entry.element)) }
-        let order = ["handler": 0, "messageNameHandler": 0, "changeRequestHandler": 0, "record": 1, "predicate": 2, "function": 3]
+        let order = ["handler": 0, "messageNameHandler": 0, "changeRequestHandler": 0, "record": 1, "predicate": 2, "function": 3, "exportedFunction": 4]
         routines = routines.enumerated().sorted { a, b in
-            let ak = order[a.element.definition.kind] ?? 4
-            let bk = order[b.element.definition.kind] ?? 4
+            let ak = order[a.element.definition.kind] ?? 5
+            let bk = order[b.element.definition.kind] ?? 5
             return ak == bk ? a.offset < b.offset : ak < bk
         }.map(\.element)
         builder.routines = routines
@@ -244,7 +244,7 @@ final class GesCompiler {
                 try cast(i, i, type, r)
             }
         }
-        if definition.kind == "function" || definition.kind == "predicate" {
+        if definition.isFunction || definition.kind == "predicate" {
             randomScopes = 0
             try statements(definition.statements, r, scope)
             // A body that reaches its end gives nothing.

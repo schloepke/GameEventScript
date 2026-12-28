@@ -38,6 +38,8 @@ public sealed class GameEventScriptDocumentationConsistencyTests
             "Value, ValueSlice, ValueArguments, ValueMap, integer/float range",
             "HostBuilder, RuntimeLimits, Host, StartResult/State, Instance, Subscription",
             "Context, NativeMessageHandler, PublishSink/Result, Observer, ExecutionResult/State",
+            "ExportedFunction, FunctionNeeds/Cause/Reason",
+            "FunctionCaller, PreparedFunction, FunctionArguments, FunctionResult/Status, MessageReceiver",
             "RandomGenerator",
             "ExtensionReference, ExtensionRegistry/Function, ExtensionCall",
             "External definitions/catalog, constructor reference/registry/call, ExternalValue",

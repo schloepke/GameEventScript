@@ -176,17 +176,28 @@ extension GesVirtualMachine {
 
     // `@Name` matches a handle of that type with the full view, `@Name(:P)` one whose view is `P` or can narrow to it,
     // and `~` one that also carries a version.
-    func isHandleType(_ value: GesValue, _ text: HandleTypeText) -> Bool {
+    func isHandleType(_ value: GesValue, _ text: HandleTypeText) throws -> Bool {
         guard let handle = value.handleValue else { return false }
         if !text.namesType(handle.typeName) || text.versioned && !handle.hasVersion { return false }
         if !text.projected { return handle.projection.isEmpty }
-        return handle.projection.isEmpty || text.namesProjection(handle.projection) || canNarrow(handle, text.projection)
+        return try handle.projection.isEmpty || text.namesProjection(handle.projection) || canNarrow(handle, text.projection)
     }
 
     // Whether the host's type knows the handle's view and the projection, and the projection narrows the view.
-    private func canNarrow(_ handle: GesHandle, _ projection: String) -> Bool {
-        guard let binding = handleBinding(handle), let view = binding.type.findProjection(handle.projection), let target = binding.type.findProjection(projection) else { return false }
+    private func canNarrow(_ handle: GesHandle, _ projection: String) throws -> Bool {
+        guard let binding = handleBinding(handle) else {
+            try requireHost(handle)
+            return false
+        }
+        guard let view = binding.type.findProjection(handle.projection), let target = binding.type.findProjection(projection) else { return false }
         return target.declaration.narrows(view.declaration)
+    }
+
+    // Ends a call without a host that reads what only a host knows of the handle.
+    private func requireHost(_ handle: GesHandle) throws(GesRuntimeError) { if withoutHost { throw Self.needsHost(handle.description) } }
+
+    private static func needsHost(_ symbol: String) -> GesRuntimeError {
+        GesRuntimeError(diagnostic: .init(phase: .runtime, code: GesDiagnosticCodes.runtimeFunctionNeedsHost, message: "\(symbol) is read, which needs a host.", symbol: symbol))
     }
 
     // The binding of the handle's type; the last one found is kept for the reads that follow, of its Program.
@@ -210,6 +221,7 @@ extension GesVirtualMachine {
 
         let projection = text.projection
         let binding = handleBinding(handle)
+        if binding == nil { try requireHost(handle) }
         let target = binding?.type.findProjection(projection)
         // A filtered view holds only the objects that pass its rules, so passing to one reads the state.
         let filtered = target?.declaration.isFiltered == true
@@ -293,6 +305,8 @@ extension GesVirtualMachine {
         // a root. The id of several values of a type the host knows reads as its value.
         case "@id", "@rootId":
             let type = handleBinding(handle)?.type
+            // An id of several values is spelled as JSON, which only the host's type turns into its values.
+            if withoutHost, handle.id.kind == .text, let first = handle.id.asText.utf8.first, first == UInt8(ascii: "[") || first == UInt8(ascii: "{"), linked!.declaredHandleType(handle.typeName) == nil { try requireHost(handle) }
             if handle.hasPart {
                 setMap(destination, GesValueMap(canonicalKeys: partIdKeys, values: [handle.part, idOf(handle, type)]))
             } else if key == "@rootId" || type?.root != nil {
@@ -311,7 +325,9 @@ extension GesVirtualMachine {
             return
         // Without a static type the root type is the one the host's type names, if it is known.
         case "@root":
-            if let rootType = handleBinding(handle)?.type.root { setRootHandle(destination, rootType.name, handle) } else { setNothing(destination) }
+            let keyed = handleBinding(handle)?.type ?? (withoutHost ? linked!.declaredHandleType(handle.typeName) : nil)
+            if keyed == nil { try requireHost(handle) }
+            if let rootType = keyed?.root { setRootHandle(destination, rootType.name, handle) } else { setNothing(destination) }
             return
         case "@cached":
             setBoolean(destination, try handleCached(handle))
@@ -348,6 +364,7 @@ extension GesVirtualMachine {
     // `h.@cached`: on an authoritative resolver whether the object exists, on a cache whether it holds the object, a state
     // of this message's snapshot included (specs/HostRuntime.md#resolver-authority).
     private func handleCached(_ handle: GesHandle) throws -> Bool {
+        try requireHost(handle)
         if let missing = snapshotMissing(handle) { return !missing }
         guard let binding = handleBinding(handle) else { return false }
         if let contained = try resolverContains(binding, handle) { return contained }
@@ -358,6 +375,7 @@ extension GesVirtualMachine {
     // `h.@resolved`: always on an authoritative resolver; on a cache for a handle of this message's snapshot and for a
     // pinned handle the cache holds in exactly that version.
     private func handleResolved(_ handle: GesHandle) throws -> Bool {
+        try requireHost(handle)
         guard let binding = handleBinding(handle), binding.resolver.authority != .authoritative else { return true }
         if snapshotMissing(handle) != nil { return true }
         if !handle.hasVersion { return false }
@@ -366,6 +384,7 @@ extension GesVirtualMachine {
 
     // `h.@missing`: whether the object is missing where that is known, otherwise nothing.
     private func handleMissing(_ handle: GesHandle) throws -> Bool? {
+        try requireHost(handle)
         if let missing = snapshotMissing(handle) { return missing }
         guard let binding = handleBinding(handle) else { return true }
         if binding.resolver.authority == .authoritative {
@@ -419,6 +438,7 @@ extension GesVirtualMachine {
     // `h as :State` gives the whole state of a handle with the full view, `h as :P` the state of a projection that is the
     // handle's view or narrows it; anything else is nothing.
     func tryCastHandleState(_ destination: Int, _ handle: GesHandle, _ typeName: String) throws -> Bool {
+        try requireHost(handle)
         guard let binding = handleBinding(handle) else { return false }
         let type = binding.type
         if handle.projection.isEmpty && type.stateName == typeName {
@@ -446,7 +466,11 @@ extension GesVirtualMachine {
     // `c as :P` of a Record of a schema the projection P narrows: the Record of P with the taken fields, read along their
     // paths (specs/Language.md#projections). The projection comes from a handle type of the host whose state P narrows.
     func tryProjectRecord(_ destination: Int, _ value: GesValue, _ recordName: String, _ typeName: String) throws -> Bool {
-        guard let resolvers = linked!.handleResolvers else { return false }
+        guard let resolvers = linked!.handleResolvers else {
+            // Only a host knows the projections of its handle types.
+            if withoutHost && !linked!.namesRecordType(typeName) { throw Self.needsHost(":" + typeName) }
+            return false
+        }
         for binding in resolvers.values {
             guard let target = binding.type.findProjection(typeName) else { continue }
             var source = target.declaration.source
@@ -486,6 +510,7 @@ extension GesVirtualMachine {
     private func resolveUncachedHandleState(_ handle: GesHandle) throws -> GesHandleState {
         let key = GesHandleStateComparer(handle)
         if let cached = handleStates[key] { return cached }
+        try requireHost(handle)
         // Without a resolver, which only a read without a static type reaches, the object reads as missing.
         guard let binding = handleBinding(handle) else { return GesHandleState(state: .nothing, version: .nothing) }
         // A type without state has nothing to read; its resolver only lists objects and answers refs.

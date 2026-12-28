@@ -389,6 +389,89 @@ is also a runtime error, after the marker first restores the parent stream. If a
 different runtime limit already aborted a script body before its generated pops,
 marker cleanup is expected recovery and adds no second imbalance diagnostic.
 
+## Function calls
+
+> **Since: Unreleased**
+
+An application calls an [exported function](Language.md#exported-functions) directly and has its result when the call
+returns. `GesFunctionCaller` does so without a host, for functions that need nothing or only a context
+([what a function needs](ProgramModel.md#exported-functions)).
+
+A caller is made from one Program, with an optional extension registry, external type registry, runtime limits and random
+seed. `Prepare(name, labels)` finds the function and gives a prepared function, which is called any number of times. It fails
+with `link.missingExportedFunction` for an unknown signature, with `link.functionNeedsHost`, whose message and place name the
+reason, for a function that needs a host, with `link.missingExtension` or `link.missingExternalTypeConstructor` when the
+function reaches an import the registries lack, and with `link.requiredRegisterCountExceeded` or
+`link.requiredCallStackDepthExceeded` when it needs more than the limits allow. Imports that no prepared function reaches do
+not matter.
+
+A call passes the arguments in the order of the labels, either directly, up to six of them, or through the argument buffer
+of the prepared function, which keeps each value until it is replaced or cleared. Another number of arguments is an error of
+the application and raised as such. A handle with a ref is refused with `wire.unresolvedRef`, since only a host resolves it.
+
+Every call ends with one status:
+
+| Status | Meaning | Carries |
+| --- | --- | --- |
+| `Completed` | the function returned a value, which may be `nothing` | the value |
+| `Failed` | it returned a [failure](Language.md#failures), its own or one it passed on | the failure |
+| `Rejected` | the commit at the end of a call through a host was refused; a call without a host never ends so | |
+| `LimitReached` | a limit ended it | `runtime.functionLimitReached` with the name of the limit in `symbol` |
+| `Faulted` | a runtime error ended it | the diagnostic |
+| `Refused` | the call is not allowed now, and nothing ran | the diagnostic |
+
+Only a `Completed` call has an effect: a call with any other status sends nothing. The caller and everything it prepared stay
+usable after each of them. A result also gives the number of executed steps, and stays valid after further calls. The caller
+keeps no reference to the arguments, messages and values of a call after it, except what the application leaves in the
+argument buffer.
+
+`MaxExecutionSteps` limits the steps of one call. `Prepare` and each call may give another limit, which has to be positive;
+that of the call wins over that of `Prepare`, and this over the runtime limits of the caller. A call may execute exactly as
+many steps as its limit. All other limits are those of the caller.
+
+One caller, with all it prepared, belongs to one thread at a time; several callers may share a Program and run at the same
+time. A call of a function whose caller is running another call, from an extension or from the receiver of its messages, is
+`Refused` with `runtime.functionBusy`. A caller touches no host, so native handlers and extensions may use one while a host
+runs.
+
+### Sends of a call
+
+A function that sends needs a context, which the application passes with the call: a `GesContext` or its own
+`IGesMessageReceiver` (Swift `GesMessageReceiver`) with `Emit(message)` and `Publish(message)`. Without one the call is
+`Refused` with `runtime.functionWithoutContext`, before anything runs. A function that sends nothing ignores the context.
+
+The messages of a call are held until the function returns. When it completes, the receiver gets them in the order in which
+the function sent them; otherwise they are dropped. The answers a function reads are settled at the send:
+
+- A `GesContext` belongs to a host, which answers as it would to a send at once, with its handlers, its queue and its sink. A held
+  message counts against the queue: its place is reserved, and the next send sees the queue without it. A result-bearing send that
+  finds the queue full ends the call with `LimitReached` and `MaxQueuedMessages`, a statement only drops the message, as in a
+  handler. A held publication answers with `OutboundDeferred` when the host has a sink. One that holds a handle of an internal type
+  ends the call with `Faulted` and `runtime.internalHandleOutbound`.
+- For any other receiver every send succeeds.
+
+What the receiver returns is ignored, as the function has its answers by then. An exception of the receiver leaves the call;
+the messages behind it are lost, and the caller stays usable.
+
+### Calls without a host
+
+An extension function that the called function uses gets a `GesContext` of the call. It draws from the random state of the
+function, counts against the limits of the call, and its sends are held with those of the function. When the call has no
+context, they are not accepted, and the extension reads `false`. The host library (`:host.…`) needs a host.
+
+A function may make and compare handles without a host. What only a host knows ends the call with `Faulted` and
+`runtime.functionNeedsHost`, with the handle or the type in `symbol`, where the code did not show the read before
+([Program model](ProgramModel.md#exported-functions)): the state of an object, `@cached`, `@resolved` and `@missing`, the root of an
+entry and the [id of several values](Schemas.md#ids-of-several-values) of a type the Program does not declare or name there.
+
+### Random of a function
+
+Every prepared function has a random state of its own, which goes on from call to call and from which no other function
+draws. With a seed it starts at FNV-1a 64 over the eight bytes of the seed, lowest first, and the UTF-8 bytes of the signature
+ID, such as `draw(_,sides)`. So the values of a function do not depend on which other functions are prepared or called, and
+preparing it twice gives the same values twice. Without a seed it starts at random. A call that does not complete keeps
+what it drew.
+
 ## External Type Boundary
 
 External types use two deliberately separate inputs. Compilation receives an

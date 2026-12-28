@@ -54,7 +54,7 @@ internal sealed class GesLinkedProgram
 
     internal IGesProgramProfiler? Profiler { get; set; }
 
-    internal GesLinkedProgram(GameEventScriptProgram program, IGesExtensionRegistry extensionRegistry, IGesExternalTypeRegistry typeRegistry, IReadOnlyDictionary<string, GesHandleBinding>? handleResolvers = null)
+    internal GesLinkedProgram(GameEventScriptProgram program, IGesExtensionRegistry extensionRegistry, IGesExternalTypeRegistry typeRegistry, IReadOnlyDictionary<string, GesHandleBinding>? handleResolvers = null, bool forFunctions = false)
     {
         Program = program ?? throw new ArgumentNullException(nameof(program));
         GesProgramCallGraphValidator.Validate(program);
@@ -73,12 +73,14 @@ internal sealed class GesLinkedProgram
         ExtensionCallBinds = BuildIdIndexedBindTable(program, ExtensionCall);
         ExternalTypeBinds = BuildIdIndexedBindTable(program, ExternalType);
         OutboundMessageSignatures = BuildOutboundMessageSignatures(program);
-        BoundExtensionCalls = BindExtensions(extensionRegistry ?? GesEmptyExtensionRegistry.Instance);
-        BoundExternalTypeConstructors = BindExternalTypes(typeRegistry ?? GesEmptyExternalTypeRegistry.Instance);
+        BoundExtensionCalls = BindExtensions(extensionRegistry ?? GesEmptyExtensionRegistry.Instance, forFunctions);
+        BoundExternalTypeConstructors = BindExternalTypes(typeRegistry ?? GesEmptyExternalTypeRegistry.Instance, forFunctions);
         HandleResolvers = handleResolvers;
-        HandleBindings = BindHandleTypes(handleResolvers);
-        Handlers = BuildHandlers(program);
-        ChangeRequestHandlers = BuildChangeRequestHandlers(program);
+        // A caller without a host runs exported functions only: it has no resolvers and no handlers, and an import it misses matters
+        // only to the functions that reach it (RequireImports).
+        HandleBindings = forFunctions ? null : BindHandleTypes(handleResolvers);
+        Handlers = forFunctions ? [] : BuildHandlers(program);
+        ChangeRequestHandlers = forFunctions ? [] : BuildChangeRequestHandlers(program);
         RequiredRegisterCapacity = program.RequiredRegisterCount;
     }
 
@@ -300,7 +302,7 @@ internal sealed class GesLinkedProgram
         return values;
     }
 
-    private IGesExtensionFunction?[] BindExtensions(IGesExtensionRegistry registry)
+    private IGesExtensionFunction?[] BindExtensions(IGesExtensionRegistry registry, bool forFunctions)
     {
         var result = new IGesExtensionFunction?[ExtensionCallBinds.Length];
         for (ushort bindId = 0; bindId < ExtensionCallBinds.Length; bindId++)
@@ -311,16 +313,54 @@ internal sealed class GesLinkedProgram
             var reference = GesExtensionReference.FromImport(fullName, ReadStrings(bind.ArgumentNames)) ?? throw LinkError(
                 GesDiagnosticCodes.LinkInvalidExtensionReference,
                 $"External extension reference '{fullName}' has an invalid name.", fullName);
-            result[bindId] = registry.Resolve(reference) ?? throw CallSiteLinkError(
-                GesDiagnosticCodes.LinkMissingExtension,
-                $"Unknown extension :{reference.SignatureId}",
-                reference.SignatureId, GesBytecodeOpCode.CallExternal, bindId);
+            result[bindId] = registry.Resolve(reference);
+            if (result[bindId] is null && !forFunctions) throw MissingExtension(bindId, reference.SignatureId);
         }
 
         return result;
     }
 
-    private IGesExternalTypeConstructor?[] BindExternalTypes(IGesExternalTypeRegistry registry)
+    private GesDynamicLinkException MissingExtension(ushort bindId, string signature)
+        => CallSiteLinkError(GesDiagnosticCodes.LinkMissingExtension, $"Unknown extension :{signature}", signature, GesBytecodeOpCode.CallExternal, bindId);
+
+    private GesDynamicLinkException MissingConstructor(ushort bindId, string signature)
+        => CallSiteLinkError(GesDiagnosticCodes.LinkMissingExternalTypeConstructor, $"Unknown external type constructor :{signature}", signature, GesBytecodeOpCode.CreateExternalType, bindId);
+
+    // The type of a `handle` the Program declares, which a caller without a host needs for the keys of the handles its functions
+    // make; a host has the type in its storage.
+    internal GesHandleType? DeclaredHandleType(string typeName)
+    {
+        if (_declaredHandleTypes is null)
+        {
+            _declaredHandleTypes = new Dictionary<string, GesHandleType>(StringComparer.Ordinal);
+            foreach (var bind in Program.Bindings.Entries)
+            {
+                if (bind.Kind != StoreType) continue;
+                var layout = GesStoreTypeLayout.Read(bind.ArgumentNames);
+                var name = FetchString(bind.Name);
+                // Only the name of a root matters to the handles keyed by it.
+                var root = layout.Rooted ? GesHandleType.CreateInternal(FetchString(layout.RootName), "", default, null, false) : null;
+                _declaredHandleTypes[name] = GesHandleType.CreateInternal(name, FetchString(layout.StateName), layout.Parted || !layout.Rooted ? layout.Key(layout.Parted) : default, root, layout.Parted);
+            }
+        }
+
+        return _declaredHandleTypes.TryGetValue(typeName, out var type) ? type : null;
+    }
+
+    private Dictionary<string, GesHandleType>? _declaredHandleTypes;
+
+    // Refuses a function of a caller without a host that reaches an import its registries do not have.
+    internal void RequireImports(GesExportedFunction function)
+    {
+        foreach (var bindId in function.ReachedBinds(ExtensionCall))
+            if (BoundExtensionCalls[bindId] is null)
+                throw MissingExtension(bindId, GesExtensionReference.FromImport(FetchString(ExtensionCallBinds[bindId].Name), ReadStrings(ExtensionCallBinds[bindId].ArgumentNames))!.SignatureId);
+        foreach (var bindId in function.ReachedBinds(ExternalType))
+            if (BoundExternalTypeConstructors[bindId] is null)
+                throw MissingConstructor(bindId, new GesExternalTypeConstructorReference(FetchString(ExternalTypeBinds[bindId].Name), ReadStrings(ExternalTypeBinds[bindId].ArgumentNames)).SignatureId);
+    }
+
+    private IGesExternalTypeConstructor?[] BindExternalTypes(IGesExternalTypeRegistry registry, bool forFunctions)
     {
         var result = new IGesExternalTypeConstructor?[ExternalTypeBinds.Length];
         for (ushort bindId = 0; bindId < ExternalTypeBinds.Length; bindId++)
@@ -328,10 +368,13 @@ internal sealed class GesLinkedProgram
             var bind = ExternalTypeBinds[bindId];
             if (bind.Kind != ExternalType || bind.Id != bindId) continue;
             var reference = new GesExternalTypeConstructorReference(FetchString(bind.Name), ReadStrings(bind.ArgumentNames));
-            var constructor = registry.Resolve(reference) ?? throw CallSiteLinkError(
-                GesDiagnosticCodes.LinkMissingExternalTypeConstructor,
-                $"Unknown external type constructor :{reference.SignatureId}",
-                reference.SignatureId, GesBytecodeOpCode.CreateExternalType, bindId);
+            var constructor = registry.Resolve(reference);
+            if (constructor is null)
+            {
+                if (forFunctions) continue;
+                throw MissingConstructor(bindId, reference.SignatureId);
+            }
+
             if (!string.Equals(constructor.Definition.SignatureId, reference.SignatureId, StringComparison.Ordinal))
                 throw CallSiteLinkError(
                     GesDiagnosticCodes.LinkMismatchedExternalTypeConstructor,
@@ -430,7 +473,7 @@ internal sealed class GesLinkedProgram
         ushort requiredCallStackDepth = 0;
         foreach (var bind in program.Bindings.Entries)
         {
-            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler)) continue;
+            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler or ExportedFunction)) continue;
             requiredRegisterCount = Math.Max(requiredRegisterCount, bind.RequiredRegisterCount);
             requiredCallStackDepth = Math.Max(requiredCallStackDepth, bind.RequiredCallStackDepth);
         }
@@ -441,7 +484,7 @@ internal sealed class GesLinkedProgram
             throw LinkError(
                 GesDiagnosticCodes.LinkInvalidProgram,
                 $"Program resource metadata is inconsistent. Program requires {program.RequiredRegisterCount} registers and " +
-                $"{program.RequiredCallStackDepth} call-stack entries, but its message handlers require maxima of " +
+                $"{program.RequiredCallStackDepth} call-stack entries, but its entry points require maxima of " +
                 $"{requiredRegisterCount} and {requiredCallStackDepth}.");
         }
     }

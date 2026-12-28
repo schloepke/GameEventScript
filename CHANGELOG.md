@@ -60,6 +60,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   about 6 to 10 percent less time. Results and diagnostics are unchanged.
 
 ### Added
+- Exported functions: `export function damage(base, armor) { ... }` is a function the application calls and gets a result from, without a message
+  (specs/Language.md#exported-functions). It may contain what a handler may, and no script calls it (`validate.exportedCall`). `GesFunctionCaller`
+  prepares and calls the functions of a Program without a host (specs/HostRuntime.md#function-calls): the result says `Completed`, `Failed`,
+  `LimitReached`, `Faulted` or `Refused`, messages go to the context the call names once it completed, and a warmed call of a small function takes
+  about a quarter of a microsecond and allocates nothing in either runtime. `Program.ExportedFunctions` lists the functions with what each needs: nothing, a context or a
+  host; `ges check --verbose`, `ges compile --verbose` and `ges dump` show it. New binding kind `ExportedFunction` (0x15) in `.gesb` V1; Programs without exported functions
+  keep their bytes. Calls through a host, for functions that use stores, transactions or delayed sends, follow later.
 - Failures: a `nothing` that says why (specs/Language.md#failures). `fail #noPath with [cell: cell]` ends a function or predicate with one, as
   a statement or inside an expression, `:Failure(#noPath, details)` builds one, and an extension gives one with `SetFailure`. An operation that gives
   `nothing` because an operand is `nothing` hands that operand on, so the reason survives arithmetic, member reads, casts and calls.

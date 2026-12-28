@@ -51,7 +51,7 @@ enum GesProgramValidator {
             switch binding.kind {
             case .messageHandler, .messageNameHandler: valid = GesNames.message(name)
             case .outboundMessage: valid = GesNames.type(name)
-            case .function, .predicate: valid = GesNames.plain(name)
+            case .function, .predicate, .exportedFunction: valid = GesNames.plain(name)
             case .record, .externalType, .changeRequestHandler: valid = GesNames.type(name)
             case .extensionCall: valid = GesNames.extensionName(name)
             case .handleType, .storeType: valid = false
@@ -75,10 +75,11 @@ enum GesProgramValidator {
             for tag in binding.requiredTags + binding.excludedTags { if !GesNames.plain(p.stringConstants[Int(tag)]) { throw failure(.invalidProgram, 4, index) } }
             try validateTagAlternatives(p, binding, index, &validatedAlternatives)
             try validateResolvedArguments(binding, index)
-            if binding.kind == .function || binding.kind == .predicate {
-                let signature = "\(binding.kind.rawValue):\(name)(" + binding.argumentNames.map { p.stringConstants[Int($0)] }.joined(separator: ",") + ")"
+            if binding.kind == .function || binding.kind == .predicate || binding.kind == .exportedFunction {
+                // An exported function shares the names and signatures of the functions.
+                let signature = "\(binding.kind == .predicate):\(name)(" + binding.argumentNames.map { p.stringConstants[Int($0)] }.joined(separator: ",") + ")"
                 if !signatures.insert(signature).inserted { throw failure(.invalidProgram, 4, index) }
-                if binding.kind == .function { functions.insert(name) } else { predicates.insert(name) }
+                if binding.kind == .predicate { predicates.insert(name) } else { functions.insert(name) }
             }
             // Casts and `parse` find a Record constructor by its name, so each name has exactly one indexed binding.
             if binding.kind == .record, binding.id == .max || !records.insert(name).inserted { throw failure(.invalidProgram, 4, index) }
@@ -89,7 +90,7 @@ enum GesProgramValidator {
             } else if binding.entryAddress != .max {
                 throw failure(.invalidEntryAddress, 4, index)
             }
-            if binding.isHandler {
+            if binding.isEntryPoint {
                 maxRegisters = max(maxRegisters, binding.requiredRegisterCount)
                 maxDepth = max(maxDepth, binding.requiredCallStackDepth)
             }

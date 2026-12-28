@@ -139,7 +139,7 @@ encoding, and writing; it excludes process startup and printing the report.
 
 `--verbose` / `-v` additionally reports the binary format version, bytecode
 instruction count and size, required registers and call stack depth, message
-bindings, required extension signatures, and required external type signatures.
+bindings, the exported functions with what a call of each needs (Since: Unreleased), required extension signatures, and required external type signatures.
 Handler counts include exact-signature and message-name handlers. Outbound
 bindings describe compiled message signatures, not the number of runtime emits.
 All counts and dependencies come from the final optimized Program. Bytecode

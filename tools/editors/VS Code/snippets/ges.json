@@ -17,6 +17,16 @@
     ],
     "description": "Conditional binding"
   },
+  "Exported function": {
+    "prefix": "ges-export",
+    "body": [
+      "export function ${1:name}(${2:value}) {",
+      "\t$0",
+      "\treturn ${3:value}",
+      "}"
+    ],
+    "description": "Exported function"
+  },
   "Function with a block": {
     "prefix": "ges-function",
     "body": [

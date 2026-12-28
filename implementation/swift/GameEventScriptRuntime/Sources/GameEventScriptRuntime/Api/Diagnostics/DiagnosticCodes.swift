@@ -121,6 +121,9 @@ public enum GesDiagnosticCodes {
     /// contains a `transaction` block; only a handler has effects.
     public static let validateFunctionEffect = "validate.functionEffect"
 
+    /// A script calls a function declared with `export function`, which only the application calls.
+    public static let validateExportedCall = "validate.exportedCall"
+
     /// A `return` stands in a handler instead of a function or predicate.
     public static let validateReturnOutsideFunction = "validate.returnOutsideFunction"
 
@@ -296,4 +299,23 @@ public enum GesDiagnosticCodes {
     /// The key of a keyed transaction block is neither a Text of 1 to 128 UTF-8 bytes nor an integral unitless Number in
     /// the Int64 range; the handler ends before the block begins.
     public static let runtimeInvalidTransactionKey = "runtime.invalidTransactionKey"
+
+    /// A Program exports no function of the prepared name and argument labels.
+    public static let linkMissingExportedFunction = "link.missingExportedFunction"
+
+    /// An exported function was prepared for calls without a host, but it needs one (``GesExportedFunction/needsReason``).
+    public static let linkFunctionNeedsHost = "link.functionNeedsHost"
+
+    /// A function called without a host read something only a host has through a handle whose type its code does not name; the call
+    /// ends with ``GesFunctionStatus/faulted``.
+    public static let runtimeFunctionNeedsHost = "runtime.functionNeedsHost"
+
+    /// A function that sends was called without a context; the call is ``GesFunctionStatus/refused``.
+    public static let runtimeFunctionWithoutContext = "runtime.functionWithoutContext"
+
+    /// A function was called while its caller runs another call; the call is ``GesFunctionStatus/refused``.
+    public static let runtimeFunctionBusy = "runtime.functionBusy"
+
+    /// A function call exceeded its step limit or another runtime limit, which the symbol names.
+    public static let runtimeFunctionLimitReached = "runtime.functionLimitReached"
 }

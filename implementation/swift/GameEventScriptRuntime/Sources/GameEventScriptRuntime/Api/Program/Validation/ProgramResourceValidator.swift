@@ -99,7 +99,7 @@ enum GesProgramResourceValidator {
             if position < 0 || UInt64(symbol.codeStart) + UInt64(symbol.codeLength) > UInt64(end) || Int(symbol.registerID) >= maximumFrames[position] { throw GesProgramValidator.failure(.invalidDebugSymbol, 32, index) }
         }
         try GesProgramInternalValueValidator.validate(p, entries, frames, lists)
-        for (index, binding) in p.bindings.enumerated() where binding.isHandler {
+        for (index, binding) in p.bindings.enumerated() where binding.isEntryPoint {
             let routine = indexes[Int(binding.entryAddress)]!
             if Int(binding.requiredRegisterCount) < registers[routine] || Int(binding.requiredCallStackDepth) < depths[routine] { throw GesProgramValidator.failure(.invalidResourceMetadata, 4, index) }
         }

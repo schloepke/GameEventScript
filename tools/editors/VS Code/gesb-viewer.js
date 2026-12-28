@@ -104,10 +104,11 @@ const handlerColumns = [
 
 function bindingGroups(allBindings) {
     const bindings = withSourceLabels(allBindings);
-    const known = ['MessageHandler', 'MessageNameHandler', 'ChangeRequestHandler', 'OutboundMessage', 'Function', 'Predicate', 'Record', 'ExtensionCall', 'ExternalType', 'HandleType', 'StoreType'];
+    const known = ['MessageHandler', 'MessageNameHandler', 'ChangeRequestHandler', 'ExportedFunction', 'OutboundMessage', 'Function', 'Predicate', 'Record', 'ExtensionCall', 'ExternalType', 'HandleType', 'StoreType'];
     const groups = [
         ['Inbound messages', ['MessageHandler', 'MessageNameHandler'], [signatureColumn, { title: 'Tags', code: true, value: row => shortened(filter(row)) }, ...handlerColumns]],
         ['Change request handlers', ['ChangeRequestHandler'], [signatureColumn, ...handlerColumns]],
+        ['Exported functions', ['ExportedFunction'], [signatureColumn, ...handlerColumns]],
         ['Outbound messages', ['OutboundMessage'], [signatureColumn, { title: 'Id', numeric: true, value: row => row.id ?? '' }]],
         ['Functions', ['Function'], [signatureColumn, ...executableColumns]],
         ['Predicates', ['Predicate'], [signatureColumn, ...executableColumns]],

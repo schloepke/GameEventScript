@@ -158,7 +158,7 @@ final class GesLinkedProgram {
         return layout
     }
 
-    init(_ program: GameEventScriptProgram, extensions: (any GesExtensionRegistry)?, types: (any GesExternalTypeRegistry)?, handleResolvers: [String: GesHandleBinding]? = nil) throws {
+    init(_ program: GameEventScriptProgram, extensions: (any GesExtensionRegistry)?, types: (any GesExternalTypeRegistry)?, handleResolvers: [String: GesHandleBinding]? = nil, forFunctions: Bool = false) throws {
         self.program = program
         self.handleResolvers = handleResolvers
         textValues = program.stringConstants.map(GesValue.text)
@@ -186,7 +186,10 @@ final class GesLinkedProgram {
             let name = program.stringConstants[Int(binding.name)]
             let labels = binding.argumentNames.map { program.stringConstants[Int($0)] }
             switch binding.kind {
+            // A caller without a host runs exported functions only: it has no resolvers and no handlers, and an import it misses
+            // matters only to the functions that reach it (requireImports).
             case .messageHandler, .messageNameHandler:
+                if forFunctions { continue }
                 handlers.append(
                     try .init(
                         signature: .init(name: name, parameters: labels),
@@ -196,7 +199,7 @@ final class GesLinkedProgram {
                         excludedTags: binding.excludedTags.map(tagName)
                     )
                 )
-            case .changeRequestHandler: changeRequestHandlers.append((name, binding.entryAddress))
+            case .changeRequestHandler: if !forFunctions { changeRequestHandlers.append((name, binding.entryAddress)) }
             case .record:
                 if binding.id != .max { records[binding.id] = binding }
                 recordsByName[name] = binding
@@ -207,13 +210,8 @@ final class GesLinkedProgram {
                     throw GesDynamicLinkError(code: "link.invalidExtensionReference", program: program.moduleName, message: "External extension reference '\(name)' has an invalid name.")
                 }
                 guard let function = try extensions?.resolve(reference) else {
-                    throw GesDynamicLinkError(
-                        code: "link.missingExtension",
-                        program: program,
-                        message: "Unknown extension :\(reference.signatureID)",
-                        symbol: reference.signatureID,
-                        calls: (.callExternal, binding.id)
-                    )
+                    if forFunctions { continue }
+                    throw Self.missingExtension(program, binding.id, reference.signatureID)
                 }
                 self.extensions[binding.id] = function
                 extensionBindings[binding.id] = binding
@@ -221,13 +219,8 @@ final class GesLinkedProgram {
                 if binding.id == .max { continue }
                 let reference = try GesExternalTypeConstructorReference(typeName: name, argumentLabels: labels)
                 guard let constructor = try types?.resolve(reference) else {
-                    throw GesDynamicLinkError(
-                        code: "link.missingExternalTypeConstructor",
-                        program: program,
-                        message: "Unknown external type constructor :\(reference.signatureID)",
-                        symbol: reference.signatureID,
-                        calls: (.createExternalType, binding.id)
-                    )
+                    if forFunctions { continue }
+                    throw Self.missingConstructor(program, binding.id, reference.signatureID)
                 }
                 if constructor.definition.signatureID != reference.signatureID {
                     throw GesDynamicLinkError(
@@ -243,8 +236,47 @@ final class GesLinkedProgram {
             default: break
             }
         }
-        try bindHandleTypes()
+        if !forFunctions { try bindHandleTypes() }
     }
+
+    private static func missingExtension(_ program: GameEventScriptProgram, _ bindID: UInt16, _ signature: String) -> GesDynamicLinkError {
+        .init(code: "link.missingExtension", program: program, message: "Unknown extension :\(signature)", symbol: signature, calls: (.callExternal, bindID))
+    }
+
+    private static func missingConstructor(_ program: GameEventScriptProgram, _ bindID: UInt16, _ signature: String) -> GesDynamicLinkError {
+        .init(code: "link.missingExternalTypeConstructor", program: program, message: "Unknown external type constructor :\(signature)", symbol: signature, calls: (.createExternalType, bindID))
+    }
+
+    // Refuses a function of a caller without a host that reaches an import its registries do not have.
+    func requireImports(_ function: GesExportedFunction) throws {
+        func labels(_ binding: GesBindingSegment.Entry) -> [String] { binding.argumentNames.map { program.stringConstants[Int($0)] } }
+
+        for binding in program.bindings where binding.kind == .extensionCall && binding.id != .max && extensions[binding.id] == nil {
+            guard function.reachedBinds(.extensionCall).contains(binding.id), let reference = try GesExtensionReference.fromImport(program.stringConstants[Int(binding.name)], labels(binding)) else { continue }
+            throw Self.missingExtension(program, binding.id, reference.signatureID)
+        }
+        for binding in program.bindings where binding.kind == .externalType && binding.id != .max && constructors[binding.id] == nil {
+            guard function.reachedBinds(.externalType).contains(binding.id) else { continue }
+            throw Self.missingConstructor(program, binding.id, try GesExternalTypeConstructorReference(typeName: program.stringConstants[Int(binding.name)], argumentLabels: labels(binding)).signatureID)
+        }
+    }
+
+    // The types of the `handle` declarations of the Program, which a caller without a host needs for the keys of the handles its
+    // functions make; a host has them in its storage.
+    private lazy var declaredHandleTypes: [String: GesHandleType] = {
+        var types: [String: GesHandleType] = [:]
+        for binding in program.bindings where binding.kind == .storeType {
+            let layout = GesStoreTypeLayout.read(binding.argumentNames)
+            let name = program.stringConstants[Int(binding.name)]
+            let none = GesHandleType.internalKey(false, 0, 0, 0)
+            // Only the name of a root matters to the handles keyed by it.
+            let root = layout.rooted ? GesHandleType.createInternal(program.stringConstants[Int(layout.rootName)], "", none, nil, false) : nil
+            types[name] = GesHandleType.createInternal(name, program.stringConstants[Int(layout.stateName)], layout.parted || !layout.rooted ? layout.key(part: layout.parted) : none, root, layout.parted)
+        }
+        return types
+    }()
+
+    func declaredHandleType(_ typeName: String) -> GesHandleType? { declaredHandleTypes[typeName] }
 
     // Compares each imported handle type with the host's registration; a type whose state the Program reads needs one.
     private func bindHandleTypes() throws {

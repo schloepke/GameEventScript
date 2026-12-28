@@ -487,7 +487,8 @@ internal partial class GesVirtualMachine
     {
         // The log @Transaction is no store, but its entries have handles too.
         var name = FetchStringByPointer(instruction.StringIndex);
-        var type = string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal) ? GesHandleType.Transaction : Storage.Store(name)?.Type;
+        var type = string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal) ? GesHandleType.Transaction
+            : WithoutHost ? ActiveProgram!.DeclaredHandleType(name) : Storage.Store(name)?.Type;
         var handle = type is null ? null : MakeStoreHandle(type, in Register(instruction.YRegister),
             (instruction.InstructionFlags & GesInstructionFlag.Element) != 0, in Register(instruction.AU));
         if (handle is null)

@@ -258,7 +258,7 @@ internal sealed partial class GesSyntaxParser
         SkipStatementSeparators();
         while (!Is(EndOfFile))
         {
-            if (_fragment && !Is(Constant) && !Is(Record) && !IsHandleDefinitionStart() && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
+            if (_fragment && !Is(Constant) && !Is(Record) && !IsHandleDefinitionStart() && !IsExportStart() && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
             {
                 ParseFragmentStatement();
                 continue;
@@ -268,7 +268,7 @@ internal sealed partial class GesSyntaxParser
             EnterRecoveryPoint();
             try
             {
-                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : IsChangeRequestHandlerStart() ? GesSyntaxNodeKind.ChangeRequestHandler : Current.Kind switch
+                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : IsChangeRequestHandlerStart() ? GesSyntaxNodeKind.ChangeRequestHandler : IsExportStart() ? GesSyntaxNodeKind.FunctionDefinition : Current.Kind switch
                 {
                     Constant => GesSyntaxNodeKind.ConstantDefinition,
                     Record => GesSyntaxNodeKind.RecordDefinition,
@@ -288,7 +288,9 @@ internal sealed partial class GesSyntaxParser
                 if (Match(Constant)) ParseConstantDefinition();
                 else if (Match(Record)) ParseTypeDefinition();
                 else if (IsHandleDefinitionStart()) ParseHandleDefinition();
+                else if (IsExportStart()) ParseExportedFunction();
                 else if (Match(Predicate) || Match(Function)) ParseCallableDefinition();
+                else if (IsWord("export")) throw new ParseException("Only a function can be exported: export function name(...)", Current);
                 else if (IsChangeRequestHandlerStart()) ParseChangeRequestHandler();
                 else ParseEventHandler();
                 _tree.FinishNode();
@@ -549,6 +551,17 @@ internal sealed partial class GesSyntaxParser
         }
 
         return true;
+    }
+
+    // `export` is a word only before `function` at the top level (specs/Language.md#exported-functions).
+    private bool IsExportStart() => IsWord("export") && _reader.PeekSignificant(1).Kind == Function;
+
+    private void ParseExportedFunction()
+    {
+        AdvanceKeyword();
+        SkipNewLines();
+        Expect(Function);
+        ParseCallableDefinition();
     }
 
     private void ParseCallableDefinition()
@@ -989,7 +1002,7 @@ internal sealed partial class GesSyntaxParser
             KeywordRandom => significant == With,
             _ => IsVerb(first, next) || IsDecision(first, next) || IsRefusal(first, next) || first.IsWord("asm") && significant == LeftBrace ||
                  first.IsWord("return") && significant != Colon || IsFail(first, _reader.Peek(offset + 1)) || IsTry(first, next) ||
-                 first.IsWord("handle") && significant == HandleTypeName || IsRecordFieldAhead(first, significant)
+                 first.IsWord("handle") && significant == HandleTypeName || first.IsWord("export") && significant == Function || IsRecordFieldAhead(first, significant)
         };
     }
 
@@ -1746,7 +1759,7 @@ internal sealed partial class GesSyntaxParser
     {
         while (!Is(EndOfFile))
         {
-            if (Is(Module) || Is(Constant) || Is(Record) || Is(Predicate) || Is(Function) || Is(On)) return;
+            if (Is(Module) || Is(Constant) || Is(Record) || Is(Predicate) || Is(Function) || IsExportStart() || Is(On)) return;
 
             Advance();
         }

@@ -95,7 +95,8 @@ internal static class GesSyntaxValidator
                 {
                     case NodeKind.RecordDefinition: Record(declaration); break;
                     case NodeKind.PredicateDefinition: Callable(declaration, "Predicate", GesSyntaxSymbolKind.Predicate); break;
-                    case NodeKind.FunctionDefinition: Callable(declaration, "Function", GesSyntaxSymbolKind.Function); break;
+                    // An exported function starts with the word `export`.
+                    case NodeKind.FunctionDefinition: Callable(declaration, "Function", GesSyntaxSymbolKind.Function, _tokens[declaration.FirstToken].Kind != Function); break;
                     case NodeKind.EventHandler: Handler(declaration); break;
                     case NodeKind.ChangeRequestHandler: ChangeRequestHandler(declaration); break;
                 }
@@ -276,7 +277,7 @@ internal static class GesSyntaxValidator
             }
         }
 
-        private void Callable(GesSyntaxNode node, string kind, GesSyntaxSymbolKind symbolKind)
+        private void Callable(GesSyntaxNode node, string kind, GesSyntaxSymbolKind symbolKind, bool exported = false)
         {
             var name = Text(OwnToken(node, GesSyntaxRole.Callable));
             if (!GesText.IsCallableName(name)) Report(InvalidIdentifierCase, $"{kind} names must start with a lowercase ASCII letter and contain only ASCII letters or digits", name, symbolKind, Span(node));
@@ -286,8 +287,9 @@ internal static class GesSyntaxValidator
             CheckParameters(parameters, kind, name, symbolKind, DuplicateDefinitionParameter);
             var scope = new Scope();
             foreach (var parameter in parameters) scope.Declare(Text(parameter.Name));
-            Effects(node, kind == "Function" ? "A function" : "A predicate");
-            _effectFree = true;
+            // Only the application calls an exported function, which may do what a handler may.
+            if (!exported) Effects(node, kind == "Function" ? "A function" : "A predicate");
+            _effectFree = !exported;
             _callable = true;
             if (Child(node, NodeKind.Block) is { } block)
             {
@@ -534,11 +536,13 @@ internal static class GesSyntaxValidator
                 case NodeKind.DecisionStatement:
                     return;
                 case NodeKind.ReturnStatement:
-                    if (!_effectFree) Report(ReturnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", null, GesSyntaxSymbolKind.Variable, Span(node));
+                    if (_callable) LeavesTransaction(node, "return");
+                    else if (!_effectFree) Report(ReturnOutsideFunction, "'return' ends a function or a predicate; a handler has no result", null, GesSyntaxSymbolKind.Variable, Span(node));
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
                 case NodeKind.FailStatement:
                     if (!_callable) FailOutside(node);
+                    else LeavesTransaction(node, "fail");
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
                 case NodeKind.TryStatement:
@@ -639,6 +643,12 @@ internal static class GesSyntaxValidator
         private void Forbidden(GesSyntaxNode node, string message)
         {
             if (!_changeRequest && !_effectFree) Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
+        }
+
+        // A transaction block commits or is rejected as a whole, so an exported function cannot end inside one.
+        private void LeavesTransaction(GesSyntaxNode node, string word)
+        {
+            if (_transactionDepth > 0) Forbidden(node, $"'{word}' cannot leave a transaction block; end the function behind it");
         }
 
         // The seed of a seeded random statement: every element before its body.
@@ -905,6 +915,7 @@ internal static class GesSyntaxValidator
                     return;
                 case NodeKind.FailExpression:
                     if (validate && !_callable) FailOutside(node);
+                    else if (validate) LeavesTransaction(node, "fail");
                     Elements(node, scope, validate, shadow);
                     return;
                 case NodeKind.TypeOperationExpression:

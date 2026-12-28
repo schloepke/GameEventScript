@@ -206,6 +206,14 @@ label `request`, ID `0xFFFF`, no tags or alternatives and a type name unique amo
 `ChangeRequestHandler` entries; anything else fails with `InvalidProgram`
 ([Bytecode](Bytecode.md#entry-tables)).
 
+> **Since: Unreleased** — exported functions
+
+An `ExportedFunction` entry (`0x15`) records an [exported function](Language.md#exported-functions) with the fields of a
+`Function` entry: name, argument-name list and entry address. Its register count and call depth are those of its own code, as
+for a handler, and count in the program-level maxima. For names and signatures it is a function: its signature is unique among the `Function`
+and `ExportedFunction` entries together, and no predicate has its name. A Reader that does not know the kind rejects the Program as it does any unknown kind; a Program
+without exported functions is encoded as before.
+
 > **Since: 0.7.0** — handle types
 
 A `HandleType` entry (`0x22`) imports one handle type. Its name is the type name

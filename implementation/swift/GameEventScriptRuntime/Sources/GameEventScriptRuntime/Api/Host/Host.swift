@@ -243,8 +243,8 @@ public final class GameEventScriptHost {
     public func load(_ program: GameEventScriptProgram, priority: Int = 0) throws -> GesProgramInstance {
         guard !starting, !executingScript, startupResult == nil || isReady else { throw GesApiError.invalidOperation("Loading is not allowed during initialization, script execution, or after a failed start without a reset") }
         try program.ensureValid()
-        let registers = min(65535, limits.maxRegisterValues > 0 ? limits.maxRegisterValues : 512)
-        let depth = min(65535, max(0, limits.maxCallDepth))
+        let registers = GesFunctionMachine.registerLimit(limits)
+        let depth = GesFunctionMachine.callDepthLimit(limits)
         if program.requiredRegisterCount > registers {
             throw GesDynamicLinkError(
                 code: "link.requiredRegisterCountExceeded",
@@ -408,7 +408,7 @@ public final class GameEventScriptHost {
                     }
                     pending.remove(at: index)
                     progress = true
-                    let key = layout.parted || !layout.rooted ? Self.storeKey(layout, layout.parted) : GesHandleType.internalKey(false, 0, 0, 0)
+                    let key = layout.parted || !layout.rooted ? layout.key(part: layout.parted) : GesHandleType.internalKey(false, 0, 0, 0)
                     let type = GesHandleType.createInternal(name, program.stringConstants[Int(layout.stateName)], key, root, layout.parted)
                     if let existing = handleResolvers[name], (existing.resolver as? GesInternalStore)?.type.isInternal != true {
                         throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The handle type \(name) has a resolver of the host and cannot be declared internal.", program)
@@ -440,12 +440,6 @@ public final class GameEventScriptHost {
     }
 
     private static func keyBytes(_ key: GesHandleKey) -> Int64 { key.isText ? 2 + key.maxLength : 8 }
-
-    private static func storeKey(_ layout: GesStoreTypeLayout, _ part: Bool) -> GesHandleKey {
-        part
-            ? GesHandleType.internalKey(layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, Int64(layout.partMaxLength))
-            : GesHandleType.internalKey(layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, Int64(layout.idMaxLength))
-    }
 
     // Takes back the stores a failed Load created, newest first, so a keyed type goes before its root.
     private func forgetStores(_ created: [String]) {
@@ -840,6 +834,13 @@ public final class GameEventScriptHost {
 
     // Watchers and the repeats waiting for a pending change request take places in the queue as well.
     var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count + waitingRepeats >= limits.maxQueuedMessages }
+
+    // The questions of a function call that holds its sends for this host (GesContext).
+    func hasRecipient(_ message: GameEventScriptMessage) -> Bool { findRecipients(message).local }
+
+    func hasRoom(_ reserved: Int) -> Bool { limits.maxQueuedMessages <= 0 || pendingMessageCount + watchers.count + waitingRepeats + reserved < limits.maxQueuedMessages }
+
+    var hasPublishSink: Bool { sink != nil }
 
     // Enqueues under a fresh send ID, or under the ID a publish reserved. Returns that ID, or 0 when nothing was enqueued.
     private func enqueue(_ message: GameEventScriptMessage, initializationOutput: Bool = false, reservedID: Int64 = 0) -> Int64 {

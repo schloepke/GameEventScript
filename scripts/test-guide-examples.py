@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "artifacts/website/examples"
 CHECK = object()
 FRAGMENTS = object()
+FUNCTION_OUTPUT = "Hit 21\n21\n#outOfRange"
 SCHEMA_OUTPUT = "4 bytes: target 7, damage 25, critical True"
 HANDLE_OUTPUT = "Alpha @Target:3"
 
@@ -45,6 +46,11 @@ def registry_example(language):
     return example, blocks("Schemas.md", "text")[-1].strip()
 
 
+def function_example(name, language):
+    """The whole program of an embedding guide that calls an exported function."""
+    return next(block for block in blocks(name, language) if "GesFunctionCaller(" in block)
+
+
 def blocks(name, language):
     source = (ROOT / "docs/guide" / name).read_text()
     return re.findall(r"^```" + language + r"\n(.*?)^```", source, re.MULTILINE | re.DOTALL)
@@ -72,6 +78,10 @@ def csharp():
     run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
     if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != "42":
         raise RuntimeError("C# guide did not print 42.")
+    (directory / "Program.cs").write_text(function_example("CSharp.md", "csharp"))
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != FUNCTION_OUTPUT:
+        raise RuntimeError(f"C# function calls did not produce the documented output but {actual}")
 
     bridge_examples = blocks(ROOT / "implementation/csharp/GameEventScript.CSharpBridge/README.md", "csharp")
     bridge_source = bridge_examples[0].replace(
@@ -87,7 +97,7 @@ def csharp():
     run(["dotnet", "build", str(tool), "--configuration", "Release", "--nologo"])
     # A string is the expected Main output. CHECK compiles definitions without Main.
     # FRAGMENTS evaluates each `expression // result` line against its comment.
-    expectations = ["Damage: 42", "42\n42", "gold 8", "no weapon: #unarmed #civil\narmed: false, with bare hands", "8 4 1", "Damage: 120",
+    expectations = ["Damage: 42", "42\n42", "gold 8", "no weapon: #unarmed #civil\narmed: false, with bare hands", CHECK, "8 4 1", "Damage: 120",
                     "Due 2026-12-16, week 51, remind on 2026-12-13, meeting at 2026-12-16T08:30Z", CHECK, "Hello, player", "Energy: 100000W", "No player supplied",
                     "[20, 60, 40]\nTotal: 60", "160, 60", CHECK, "clubs 7\nclubs A\nhearts 7\nhearts A", CHECK,
                     "Ready", FRAGMENTS]
@@ -187,6 +197,11 @@ def swift():
          "--disable-build-manifest-caching", "--configuration", "release"])
     if run([str(scratch / "release/GesExample")]) != "42":
         raise RuntimeError("Swift guide did not print 42.")
+    (source / "main.swift").write_text(function_example("Swift.md", "swift"))
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    if (actual := run([str(scratch / "release/GesExample")])) != FUNCTION_OUTPUT:
+        raise RuntimeError(f"Swift function calls did not produce the documented output but {actual}")
     (source / "main.swift").write_text(blocks("Schemas.md", "swift")[0])
     run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
          "--disable-build-manifest-caching", "--configuration", "release"])

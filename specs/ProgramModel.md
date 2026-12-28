@@ -130,6 +130,44 @@ completed validation counts, and an instance created without validation (for
 example through test-only friend access) is validated at both boundaries.
 Validation failure leaves the destination buffer and host state unchanged.
 
+## Exported functions
+
+> **Since: Unreleased**
+
+`ExportedFunctions` (Swift `exportedFunctions`) lists the [exported functions](Language.md#exported-functions) of a Program in
+binding order, each with its name, its argument labels (`_` for a positional one), its signature ID and what a call needs
+besides the Program:
+
+| `Needs` | The function |
+| --- | --- |
+| `Nothing` | only computes |
+| `Context` | sends with `emit` or `publish` at once, and so needs someone to take its messages |
+| `Host` | uses what only a host has |
+
+`NeedsReason` is the first cause, in the order of the code, for the need the function has. It gives its kind, the address of the instruction, what it
+names (`symbol`) and, with a SourceMap, its place in the source:
+
+| Cause | Instructions | Symbol |
+| --- | --- | --- |
+| `Send` | a send at once, with or without a result | the message, where the code names it |
+| `DelayedSend`, `NamedSend`, `DeferredSend` | a send with `after`, `every` or `named`, or with `when` | the message, where the code names it |
+| `Cancel`, `Subscription`, `Transaction` | `cancel`; `subscribe` and `unsubscribe`; a transaction block | none |
+| `StoreRead` | every read of a store | the type with `@` |
+| `HandleRead` | a read through a handle: a field of its state, a cast to a Record, `@cached`, `@resolved`, `@missing` | the member, where the code names it |
+| `HostExtension` | a call into `host` or a namespace below it, which also gives the wall clock | the signature ID |
+
+A function reaches the code of every function, predicate and record constructor it calls, and through `parse` that of all
+records of the Program; a call counts at its place in the code. The first cause that needs a host decides before a send that
+stands in front of it. To make, compare and take apart a handle needs no host. Where the code does not show that a value is a
+handle, as in a parameter without a type, a read through it is no cause; a call without a host then ends with
+`runtime.functionNeedsHost` when it gets there.
+
+`ExtensionCalls` lists the extension functions the function reaches, in binding order. `Needs` says nothing about what their
+native code does.
+
+All this is derived from the code of the Program and never stored in a `.gesb` file, so it can never disagree with the code.
+A port may derive it when the Program is made or read, or at the first access.
+
 ## Representation independence
 
 The `.gesb` payload fields define the portable meaning. C# struct layout, CPU

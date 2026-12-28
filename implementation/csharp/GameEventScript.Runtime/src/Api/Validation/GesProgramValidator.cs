@@ -139,12 +139,13 @@ internal static class GesProgramValidator
                 && (bind.ArgumentNames.Count != 1 || !MatchesAscii(program.StringConstants, bind.ArgumentNames[0], "request") || bind.Id != ushort.MaxValue
                     || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0 || !(changeRequestTypes ??= new HashSet<string>(StringComparer.Ordinal)).Add(program.StringConstants.Resolve(bind.Name))))
                 Throw(GesProgramFormatErrorCode.InvalidProgram, "A change request handler binding records exactly the argument name 'request', no ID or tags, and one per type.", (ushort)GesSectionType.Bindings, index);
-            if (bind.Kind is Function or Predicate)
+            if (bind.Kind is Function or Predicate or ExportedFunction)
             {
                 var name = program.StringConstants.Resolve(bind.Name);
                 var signature = BuildCallableSignature(program, bind, name);
-                var signatures = bind.Kind == Function ? functionSignatures : predicateSignatures;
-                var names = bind.Kind == Function ? functionNames : predicateNames;
+                // An exported function shares the names and signatures of the functions.
+                var signatures = bind.Kind != Predicate ? functionSignatures : predicateSignatures;
+                var names = bind.Kind != Predicate ? functionNames : predicateNames;
                 if (!signatures.Add(signature))
                     Throw(GesProgramFormatErrorCode.InvalidProgram, $"Callable signature '{signature}' is duplicated.", (ushort)GesSectionType.Bindings, index);
                 names.Add(name);
@@ -167,7 +168,7 @@ internal static class GesProgramValidator
             {
                 Throw(GesProgramFormatErrorCode.InvalidEntryAddress, "Non-executable binding must use the no-entry sentinel.", (ushort)GesSectionType.Bindings, index);
             }
-            if (bind.Kind is MessageHandler or MessageNameHandler or ChangeRequestHandler)
+            if (bind.Kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or ExportedFunction)
             {
                 maxRegisters = Math.Max(maxRegisters, bind.RequiredRegisterCount);
                 maxDepth = Math.Max(maxDepth, bind.RequiredCallStackDepth);
@@ -749,7 +750,7 @@ internal static class GesProgramValidator
         {
             MessageHandler or MessageNameHandler => IsPortableMessageName(program.StringConstants, bind.Name),
             OutboundMessage => IsPortableTypeName(program.StringConstants, bind.Name),
-            Function or Predicate => IsPortablePlainName(program.StringConstants, bind.Name),
+            Function or Predicate or ExportedFunction => IsPortablePlainName(program.StringConstants, bind.Name),
             Record or ExternalType or ChangeRequestHandler => IsPortableTypeName(program.StringConstants, bind.Name),
             ExtensionCall => IsPortableExtensionName(program.StringConstants, bind.Name),
             _ => true
@@ -926,7 +927,7 @@ internal static class GesProgramValidator
     }
 
     private static bool IsExecutable(GesBinaryBindKind kind)
-        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record;
+        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or ExportedFunction or Function or Predicate or Record;
 
     internal static void Throw(GesProgramFormatErrorCode code, string message, ushort? sectionType = null, int? entryIndex = null)
         => throw new GesProgramFormatException(code, message, sectionType: sectionType, entryIndex: entryIndex);

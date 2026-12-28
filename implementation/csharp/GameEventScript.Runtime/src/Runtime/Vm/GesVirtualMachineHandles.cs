@@ -44,6 +44,18 @@ internal partial class GesVirtualMachine
     // Whether model answers are checked like Record answers (GesHostBuilder.WithModelChecks).
     internal bool ModelChecks { get; set; }
 
+    // Set for a machine that runs exported functions without a host: what only a host knows then ends the call instead of
+    // reading as missing (specs/HostRuntime.md#calls-without-a-host).
+    internal bool WithoutHost { get; init; }
+
+    private void RequireHost(GesHandle handle)
+    {
+        if (WithoutHost) throw NeedsHost(handle.ToString());
+    }
+
+    private static GesVmException NeedsHost(string symbol)
+        => new(new GesDiagnostic(GesDiagnosticPhase.Runtime, GesDiagnosticCodes.RuntimeFunctionNeedsHost, $"{symbol} is read, which needs a host.", Symbol: symbol));
+
     // The states the host holds across invocations (specs/HostRuntime.md#state-cache).
     internal GesHandleCache? HandleCache { get; set; }
 
@@ -157,8 +169,12 @@ internal partial class GesVirtualMachine
 
     // Whether the host's type knows the handle's view and the projection, and the projection narrows the view.
     private bool CanNarrow(GesHandle handle, string projection)
-        => HandleBinding(handle) is { } binding && binding.Type.FindProjection(handle.Projection) is { } view &&
-           binding.Type.FindProjection(projection) is { } target && target.Declaration.Narrows(view.Declaration);
+    {
+        if (HandleBinding(handle) is { } binding)
+            return binding.Type.FindProjection(handle.Projection) is { } view && binding.Type.FindProjection(projection) is { } target && target.Declaration.Narrows(view.Declaration);
+        RequireHost(handle);
+        return false;
+    }
 
     // The binding of the handle's type; the last one found is kept for the reads that follow, of its Program.
     private GesHandleBinding? HandleBinding(GesHandle handle)
@@ -184,6 +200,7 @@ internal partial class GesVirtualMachine
 
         var projection = text.Projection;
         var binding = HandleBinding(handle);
+        if (binding is null) RequireHost(handle);
         var target = binding?.Type.FindProjection(projection);
         // A filtered view holds only the objects that pass its rules, so passing to one reads the state.
         var filtered = target?.Declaration.IsFiltered == true;
@@ -317,6 +334,9 @@ internal partial class GesVirtualMachine
             case "@id":
             case "@rootId":
                 var type = HandleBinding(handle)?.Type;
+                // An id of several values is spelled as JSON, which only the host's type turns into its values.
+                if (WithoutHost && handle.Id is { ValueKind: GesBytecodeTypeKind.Text } spelled && spelled.AsText() is ['[' or '{', ..] && ActiveProgram!.DeclaredHandleType(handle.TypeName) is null)
+                    RequireHost(handle);
                 if (handle.HasPart)
                 {
                     var values = new GesValue[2];
@@ -352,7 +372,9 @@ internal partial class GesVirtualMachine
                 return;
             // Without a static type the root type is the one the host's type names, if it is known.
             case "@root":
-                if (HandleBinding(handle)?.Type.Root is { } rootType) SetRootHandle(destinationRegister, rootType.Name, handle);
+                var keyed = HandleBinding(handle)?.Type ?? (WithoutHost ? ActiveProgram!.DeclaredHandleType(handle.TypeName) : null);
+                if (keyed is null) RequireHost(handle);
+                if (keyed?.Root is { } rootType) SetRootHandle(destinationRegister, rootType.Name, handle);
                 else SetNothing(destinationRegister);
                 return;
             case "@cached":
@@ -404,6 +426,7 @@ internal partial class GesVirtualMachine
     // state of this message's snapshot included (specs/HostRuntime.md#resolver-authority).
     private bool HandleCached(GesHandle handle)
     {
+        RequireHost(handle);
         if (SnapshotMissing(handle) is { } missing) return !missing;
         if (HandleBinding(handle) is not { } binding) return false;
         if (ResolverContains(binding, handle) is { } contained) return contained;
@@ -414,6 +437,7 @@ internal partial class GesVirtualMachine
     // pinned handle the cache holds in exactly that version.
     private bool HandleResolved(GesHandle handle)
     {
+        RequireHost(handle);
         if (HandleBinding(handle) is not { } binding || binding.Resolver.Authority == GesHandleAuthority.Authoritative) return true;
         return SnapshotMissing(handle) is not null || handle.HasVersion && ResolverContains(binding, handle) == true;
     }
@@ -421,6 +445,7 @@ internal partial class GesVirtualMachine
     // `h.@missing`: whether the object is missing where that is known, otherwise nothing.
     private bool? HandleMissing(GesHandle handle)
     {
+        RequireHost(handle);
         if (SnapshotMissing(handle) is { } missing) return missing;
         if (HandleBinding(handle) is not { } binding) return true;
         if (binding.Resolver.Authority == GesHandleAuthority.Authoritative)
@@ -479,6 +504,7 @@ internal partial class GesVirtualMachine
     // handle's view or narrows it; anything else is nothing.
     private bool TryCastHandleState(ushort destinationRegister, GesHandle handle, string typeName)
     {
+        RequireHost(handle);
         if (HandleBinding(handle) is not { } binding) return false;
         var type = binding.Type;
         if (handle.Projection.Length == 0 && string.Equals(type.StateName, typeName, StringComparison.Ordinal))
@@ -509,7 +535,13 @@ internal partial class GesVirtualMachine
     // paths (specs/Language.md#projections). The projection comes from a handle type of the host whose state P narrows.
     private bool TryProjectRecord(ushort destinationRegister, in GesValue value, string recordName, string typeName)
     {
-        if (ActiveProgram!.HandleResolvers is not { } resolvers) return false;
+        if (ActiveProgram!.HandleResolvers is not { } resolvers)
+        {
+            // Only a host knows the projections of its handle types.
+            if (WithoutHost && !ActiveProgram.NamesRecordType(typeName)) throw NeedsHost(":" + typeName);
+            return false;
+        }
+
         foreach (var binding in resolvers.Values)
         {
             if (binding.Type.FindProjection(typeName) is not { } target) continue;
@@ -563,6 +595,7 @@ internal partial class GesVirtualMachine
     {
         var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         if (states.TryGetValue(handle, out var cached)) return cached;
+        RequireHost(handle);
         // Without a resolver, which only a read without a static type reaches, the object reads as missing.
         if (HandleBinding(handle) is not { } binding) return default;
         // A type without state has nothing to read; its resolver only lists objects and answers refs.

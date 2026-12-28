@@ -7,7 +7,7 @@ from core.corpus import InvalidDocument, closed
 from checks import change_checks, lease_checks, runtime_checks, schema_api_checks
 from checks.lifecycle_checks import document_limits, duration
 
-KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot'}
+KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot', 'functionApi'}
 ANSWERS = ('document', 'record', 'model', 'missing', 'notVisible', 'unchanged', 'fail', 'pending', 'stalled')
 REF_ANSWERS = ('version', 'missing', 'fail')
 TYPE_NAME = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\Z')

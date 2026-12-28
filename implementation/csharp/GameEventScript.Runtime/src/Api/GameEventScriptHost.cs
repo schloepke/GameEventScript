@@ -16,7 +16,7 @@ namespace GameEventScript.Api;
 public sealed partial class GameEventScriptHost
 {
     private const int NormalPriority = 0;
-    private const int DefaultRegisterLimit = 512;
+    internal const int DefaultRegisterLimit = 512;
     private readonly GesRandomGenerator _random;
     private readonly IGesRuntimeObserver? _observer;
     private readonly IGesProfiler? _profiler;
@@ -233,7 +233,7 @@ public sealed partial class GameEventScriptHost
 
                     pending.RemoveAt(index--);
                     progress = true;
-                    var key = layout.Parted || !layout.Rooted ? StoreKey(layout, layout.Parted) : default;
+                    var key = layout.Parted || !layout.Rooted ? layout.Key(layout.Parted) : default;
                     var type = GesHandleType.CreateInternal(name, program.StringConstants.Resolve(layout.StateName), key, root, layout.Parted);
                     if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore { Type.IsInternal: true })
                         throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The handle type {name} has a resolver of the host and cannot be declared internal.", program);
@@ -264,11 +264,6 @@ public sealed partial class GameEventScriptHost
         => type.Id is { } id ? KeyBytes(id) : (type.Root is { } root ? KeyBytes(root) : 0) + (type.Part is { } part ? KeyBytes(part) : 0);
 
     private static long KeyBytes(GesHandleKey key) => key.IsText ? 2 + key.MaxLength : 8;
-
-    private static GesHandleKey StoreKey(GesStoreTypeLayout layout, bool part)
-        => part
-            ? GesHandleType.InternalKey((layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength)
-            : GesHandleType.InternalKey((layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength);
 
     // Takes back the stores a failed Load created, newest first, so a keyed type goes before its root.
     private void ForgetStores(List<string>? created)
@@ -813,6 +808,15 @@ public sealed partial class GameEventScriptHost
 
     // Watchers and the repeats waiting for a pending change request take places in the queue as well.
     private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount + _waitingRepeats >= _limits.MaxQueuedMessages;
+
+    // The questions of a function call that holds its sends for this host (GesContext).
+    internal bool HasRecipient(GameEventScriptMessage message)
+        => HasMatch(message, Get(_exact, message.SignatureId), Get(_byName, message.Name)) ||
+           !GesSystemEndpoints.IsUndeliverableName(message.Name) && HasMatch(message, Get(_exact, GesSystemEndpoints.UndeliverableSignatureId), Get(_byName, GesSystemEndpoints.UndeliverableName));
+
+    internal bool HasRoom(int reserved) => _limits.MaxQueuedMessages <= 0 || PendingMessageCount + WatchingCount + _waitingRepeats + reserved < _limits.MaxQueuedMessages;
+
+    internal bool HasPublishSink => _publishSink is not null;
 
     private bool EnqueuePlan(GesPendingMessage message, bool initializationOutput)
     {

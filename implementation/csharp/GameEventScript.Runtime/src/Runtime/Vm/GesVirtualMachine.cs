@@ -186,6 +186,41 @@ internal partial class GesVirtualMachine
         return finished;
     }
 
+    // Prepares a call of an exported function (GesPreparedFunction); its arguments follow with SetArgument.
+    internal void BeginFunction(GesLinkedProgram program, ushort entryAddress, string signature, int argumentCount, GesContext context)
+    {
+        ActiveProgram = program;
+        ActiveHandlerName = signature;
+        InstructionPointer = entryAddress;
+        RandomGenerator = context.Random;
+        var budget = context.RuntimeBudget;
+        _budget = budget;
+        _handleContext = context;
+        var maxValueDepth = budget.Limits.MaxValueDepth;
+        _maxValueDepth = maxValueDepth > 0 ? maxValueDepth : long.MaxValue;
+        if (!EnsureRegisterCapacity(argumentCount)) return;
+        RegisterFrameLength = (ushort)argumentCount;
+        _captureRoot = true;
+        State = Processing;
+    }
+
+    // As with a message, only values the function builds count against MaxValueDepth.
+    internal void SetArgument(int index, in GesValue value, GesRuntimeBudget budget)
+    {
+        RegisterValues[index] = value;
+        if (value.Kind == GesBytecodeTypeKind.Custom && value.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
+    }
+
+    // Gives the value a finished function returned and makes the machine ready again.
+    internal GesValue EndFunction()
+    {
+        var result = _rootResult;
+        _captureRoot = false;
+        _rootResult = default;
+        Reset();
+        return result;
+    }
+
     // The lazy Records among the arguments, and those their fields hold, charge this host's handler when they build their full
     // map (specs/HostRuntime.md#lazy-records).
     private static void TargetLazyArguments(GameEventScriptMessage message, GesRuntimeBudget budget)

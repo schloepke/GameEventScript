@@ -42,6 +42,9 @@ public enum GesBinaryBindKind: UInt8, Sendable, CaseIterable {
     /// Script change request handler of the handle type its name gives without `@`; it takes the fixed argument `request`
     /// and returns true to accept, false to reject or a Tag to reject with that detail.
     case `changeRequestHandler` = 0x14
+    /// Script function declared with `export`, which only the application calls; it may have the effects of a handler and
+    /// carries its own resource requirements.
+    case `exportedFunction` = 0x15
     /// Import resolved against the host extension registry.
     case `extensionCall` = 0x20
     /// Message signature used by emit or publish instructions.

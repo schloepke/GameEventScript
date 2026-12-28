@@ -77,7 +77,7 @@ internal sealed partial class GesBinaryBuilder
         var requiredCallStackDepth = 0;
         foreach (var routine in _routines)
         {
-            if (routine.Kind is not (GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.ChangeRequestHandler) || routine.Bind is not { } bind) continue;
+            if (routine.Kind is not (GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.ChangeRequestHandler or GesBinaryBindKind.ExportedFunction) || routine.Bind is not { } bind) continue;
             var requirement = routineRequirements[routine.Id];
             bindRequirements[bind.Id] = requirement;
             requiredRegisterCount = Math.Max(requiredRegisterCount, requirement.RequiredRegisterCount);

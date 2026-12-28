@@ -16,6 +16,7 @@ internal static class GesProgramEnumValidation
         => value is GesBinaryBindKind.MessageHandler
             or GesBinaryBindKind.MessageNameHandler
             or GesBinaryBindKind.ChangeRequestHandler
+            or GesBinaryBindKind.ExportedFunction
             or GesBinaryBindKind.Function
             or GesBinaryBindKind.Predicate
             or GesBinaryBindKind.ExtensionCall

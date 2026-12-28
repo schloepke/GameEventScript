@@ -1,17 +1,50 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// Synchronous services for the currently executing native, extension, or script handler.
+/// Synchronous services for the currently executing native, extension, or script handler. An extension function that an exported
+/// function calls without a host gets one of its ``GesFunctionCaller`` instead, whose sends wait until the function returns.
 public final class GesContext {
     private weak var host: GameEventScriptHost?
-    /// The executing host's private mutable random stream; access is serial.
+    // Set for a function call: what it sends is held here until the function returns (specs/HostRuntime.md#sends-of-a-call).
+    private let sends: GesFunctionSends?
+    /// The executing host's or function's private mutable random stream; access is serial.
     public let random: GesRandomGenerator
     /// Execution and resource limits configured on the owning host.
     public let runtimeLimits: GesRuntimeLimits
     /// The host's extension resolver; a host without one has an empty registry that resolves nothing, never nil.
     public let extensionRegistry: any GesExtensionRegistry
 
-    func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool { try host?.send(message, publish: publish, microseconds: microseconds) ?? false }
+    func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
+        if let sends { return try sendHeld(sends, message, publish: publish) }
+        return try host?.send(message, publish: publish, microseconds: microseconds) ?? false
+    }
+
+    // A send whose result the function reads. As in a host it succeeds without a recipient, and a full queue is a limit.
+    private func sendHeld(_ sends: GesFunctionSends, _ message: GameEventScriptMessage, publish: Bool) throws(GesRuntimeError) -> Bool {
+        if random.hasActiveScopeFault { return false }
+        if sends.isFull(for: message) {
+            budget.exhaust("MaxQueuedMessages", sends.queueLimit)
+            return false
+        }
+        if publish { _ = try sends.publish(message) } else { _ = sends.emit(message) }
+        return true
+    }
+
+    // What a call that sends into this context asks before it holds a message: whether someone receives it, whether the queue
+    // has room beside `reserved` places the call holds already, and whether a sink takes publications. A context of a call
+    // adds the places it holds itself.
+    func hasRecipient(_ message: GameEventScriptMessage) -> Bool { sends?.hasRecipient(message) ?? host?.hasRecipient(message) ?? false }
+
+    func hasRoom(_ reserved: Int) -> Bool { sends?.hasRoom(reserved) ?? host?.hasRoom(reserved) ?? false }
+
+    var hasPublishSink: Bool { sends?.hasPublishSink ?? host?.hasPublishSink ?? false }
+
+    var queueLimit: Int { sends?.queueLimit ?? runtimeLimits.maxQueuedMessages }
+
+    func rejectInternal(_ message: GameEventScriptMessage) throws(GesRuntimeError) {
+        if let sends { return try sends.rejectInternal(message) }
+        try host?.rejectInternal(message)
+    }
 
     // The timer name is a Text or a handle; a handle name differs from every Text name.
     func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) throws(GesRuntimeError) -> Bool {
@@ -38,7 +71,9 @@ public final class GesContext {
 
     // The host's internal stores and transactions; only an executing handler asks, while its host exists.
     // Unowned, since a context native code keeps does not keep the host; a weak link to the host per verb would cost more.
-    unowned let storage: GesStorage
+    // A function called without a host has none and is refused before it runs when it needs them.
+    unowned private let hostStorage: GesStorage?
+    var storage: GesStorage { hostStorage.unsafelyUnwrapped }
 
     // The host's wall clock reading of the running logical message in milliseconds since 1970-01-01T00:00Z (specs/HostRuntime.md#wall-clock).
     var wallMilliseconds: Int64 { host!.readWallClock() }
@@ -49,7 +84,8 @@ public final class GesContext {
 
     init(host: GameEventScriptHost, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?, observer: (any GesRuntimeObserver)?) {
         self.host = host
-        storage = host.storage
+        sends = nil
+        hostStorage = host.storage
         self.random = random
         runtimeLimits = limits
         extensionRegistry = extensions ?? GesEmptyExtensionRegistry()
@@ -57,10 +93,22 @@ public final class GesContext {
         budget = GesRuntimeBudget(context: self)
     }
 
-    /// Number of queued messages, or zero if the owning host no longer exists.
-    public var pendingMessageCount: Int { host?.pendingMessageCount ?? 0 }
-    /// Whether the owning host has no queued or active work.
-    public var isIdle: Bool { host?.isIdle ?? true }
+    // The context of an exported function called without a host.
+    init(sends: GesFunctionSends, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?) {
+        self.sends = sends
+        hostStorage = nil
+        self.random = random
+        runtimeLimits = limits
+        extensionRegistry = extensions ?? GesEmptyExtensionRegistry()
+        observer = nil
+        budget = GesRuntimeBudget(context: self)
+    }
+
+    /// Number of queued messages, or zero if the owning host no longer exists; for a function called without a host the sends
+    /// it holds.
+    public var pendingMessageCount: Int { sends?.count ?? host?.pendingMessageCount ?? 0 }
+    /// Whether the owning host has no queued or active work; never for a function called without a host.
+    public var isIdle: Bool { sends == nil && host?.isIdle ?? true }
 
     /// Enqueues local delivery without pumping. Returns false if the host no longer exists or rejects the message. The
     /// name overload validates message arguments and may throw.
@@ -72,10 +120,14 @@ public final class GesContext {
     }
 
     // Script sends: the VM never holds a ref, so they skip the check.
-    func emitUnchecked(_ message: GameEventScriptMessage) -> Bool { host?.emit(message) ?? false }
+    func emitUnchecked(_ message: GameEventScriptMessage) -> Bool {
+        if let sends { return !random.hasActiveScopeFault && sends.emit(message) }
+        return host?.emit(message) ?? false
+    }
 
     // A script publish: the VM never holds a ref, and a message with an internal handle is a fault.
     func publishUnchecked(_ message: GameEventScriptMessage) throws(GesRuntimeError) -> GesPublishResult {
+        if let sends, !random.hasActiveScopeFault { return try sends.publish(message) }
         guard let host else { return .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false) }
         try host.rejectInternal(message)
         return host.publish(message)
@@ -90,6 +142,10 @@ public final class GesContext {
     /// - Throws: `GesWireError` with `wire.unresolvedRef` when an argument contains a handle that carries a ref.
     @discardableResult public func publish(_ message: GameEventScriptMessage) throws(GesWireError) -> GesPublishResult {
         try GameEventScriptHost.rejectRefs(message)
+        if let sends {
+            // As in a host, a message with an internal handle ends the running code once the extension returns.
+            do { return try publishUnchecked(message) } catch { if sends.pendingFault == nil { sends.pendingFault = error } }
+        }
         return host?.publishFromNative(message) ?? .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false)
     }
 
@@ -103,6 +159,12 @@ public final class GesContext {
 
     func beginHandler() -> Int {
         budget.reset()
+        return random.markBoundary()
+    }
+
+    // A function call, with its own step limit; 0 is no limit.
+    func beginCall(stepLimit: Int) -> Int {
+        budget.reset(stepLimit: stepLimit)
         return random.markBoundary()
     }
 

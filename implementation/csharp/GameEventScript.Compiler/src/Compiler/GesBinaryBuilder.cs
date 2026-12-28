@@ -582,15 +582,16 @@ internal sealed partial class GesBinaryBuilder
             GesBinaryBindKind.Record => 1,
             GesBinaryBindKind.Predicate => 2,
             GesBinaryBindKind.Function => 3,
-            GesBinaryBindKind.OutboundMessage => 4,
-            GesBinaryBindKind.ExtensionCall => 5,
-            GesBinaryBindKind.ExternalType => 6,
-            GesBinaryBindKind.HandleType => 7,
-            GesBinaryBindKind.StoreType => 8,
-            _ => 7
+            GesBinaryBindKind.ExportedFunction => 4,
+            GesBinaryBindKind.OutboundMessage => 5,
+            GesBinaryBindKind.ExtensionCall => 6,
+            GesBinaryBindKind.ExternalType => 7,
+            GesBinaryBindKind.HandleType => 8,
+            GesBinaryBindKind.StoreType => 9,
+            _ => 8
         };
 
-    private static int RoutineKindOrder(GesBinaryBindKind? kind) => kind.HasValue ? BindKindOrder(kind.Value) : 7;
+    private static int RoutineKindOrder(GesBinaryBindKind? kind) => kind.HasValue ? BindKindOrder(kind.Value) : 8;
 
     private static int CompareRoutinePlanForOutput(RoutinePlan left, RoutinePlan right)
     {

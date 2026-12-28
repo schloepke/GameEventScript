@@ -99,6 +99,64 @@ The seed makes this host's random stream repeatable. Reproducible execution also
 requires the same program, inputs, ordering and relevant clock observations;
 see [Determinism](../../specs/Semantics/Determinism.md).
 
+## Call a function directly
+
+> **Since: Unreleased**
+
+A message is the right way to report an event. For a calculation your code needs at once, call an
+[exported function](Language.md#names-and-message-arguments) and read its result, without a host:
+
+```csharp
+using System;
+using GameEventScript.Api;
+using static GameEventScript.Runtime.Values.GesValue;
+
+var program = new GesProgramBuilder()
+    .AddScript("""
+        function falloff(_ range) be 1 / (1 + range / 10)
+        export function damage(base, armor, range) {
+            if range > 40 { fail #outOfRange }
+            let hit be (base - armor) * falloff(range)
+            if hit <= 0 { return 0 }
+            emit Hit(damage: hit)
+            return hit
+        }
+        """, "damage.ges")
+    .Compile();
+
+var caller = new GesFunctionCaller(program);
+var damage = caller.Prepare("damage", ["base", "armor", "range"]);
+var messages = new Printer();
+
+var result = damage.Call(GesInteger(50), GesInteger(8), GesInteger(10), context: messages);
+if (result.IsCompleted) Console.WriteLine(result.Value);
+
+result = damage.Call(GesInteger(50), GesInteger(8), GesInteger(90), context: messages);
+if (result.Status == GesFunctionStatus.Failed) Console.WriteLine($"#{result.Failure.FailureTag}");
+
+sealed class Printer : IGesMessageReceiver
+{
+    public bool Emit(GameEventScriptMessage message)
+    {
+        Console.WriteLine($"{message.Name} {message.Arguments.GetAsInteger("damage")}");
+        return true;
+    }
+
+    public GesPublishResult Publish(GameEventScriptMessage message) => new(Emit(message), false, false);
+}
+```
+
+It prints `Hit 21`, `21` and `#outOfRange`.
+
+`Prepare` finds the function by its name and labels once, so keep what it returns. A Program lists its functions in `ExportedFunctions`, each with what
+it `Needs`: nothing, a context for its messages, or a host for stores, delayed sends and transactions. `Prepare` refuses a
+function that needs a host and says which statement needs it, and `dotnet ges dump` shows the same as comments.
+
+Each call ends with a status and never throws because of the script (a wrong number of arguments does): `Completed`, `Failed` with the reason of a `fail`, `LimitReached` or
+`Faulted` with a diagnostic, or `Refused` when it could not start. Only a completed call sends its messages, to the receiver or host context the
+call names. For calls in a tight loop, set `Arguments[0]`, `Arguments[1]` and so on and use `CallWithArguments`: the buffer keeps its values, so
+you set only what changes. The rules are in [Host runtime](../../specs/HostRuntime.md#function-calls).
+
 ## Load several programs before starting
 
 Register initial native handlers and load all initial programs before calling

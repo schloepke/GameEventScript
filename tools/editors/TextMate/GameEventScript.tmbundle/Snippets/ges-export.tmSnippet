@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Exported function</string>
+	<key>uuid</key>
+	<string>752C0F5C-26BB-57A0-9DF7-00D9F1704CFE</string>
+	<key>scope</key>
+	<string>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</string>
+	<key>tabTrigger</key>
+	<string>ges-export</string>
+	<key>content</key>
+	<string>export function ${1:name}(${2:value}) {
+	$0
+	return ${3:value}
+}</string>
+</dict>
+</plist>

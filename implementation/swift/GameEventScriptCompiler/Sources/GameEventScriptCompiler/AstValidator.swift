@@ -122,7 +122,7 @@ final class GesAstValidator {
             }
         }
         for module in modules {
-            for d in module.definitions where d.kind == "function" {
+            for d in module.definitions where d.isFunction {
                 if functions[d.signature] != nil {
                     report("validate.duplicateFunction", d.location, symbol: d.name, kind: .function)
                 } else {
@@ -279,7 +279,7 @@ final class GesAstValidator {
             }
         }
         for d in module.definitions where d.kind == "predicate" { callable(d, symbolKind: .predicate) }
-        for d in module.definitions where d.kind == "function" { callable(d, symbolKind: .function) }
+        for d in module.definitions where d.isFunction { callable(d, symbolKind: .function) }
         for d in module.definitions where d.kind.hasSuffix("andler") { handler(d) }
     }
 
@@ -1091,12 +1091,24 @@ final class GesAstValidator {
     // A call must name a declared signature; otherwise the name has another arity, or no callable exists when every
     // argument is positional. A labeled call to an unknown name is a handler call that lowering resolves.
     private func call(_ name: String, _ args: [GesArgument], _ location: GesSourceLocation) {
-        if definitions[callableSignature(name, args.map(\.label))] != nil { return }
-        if let definition = definitions.values.first(where: { $0.name == name }) {
+        let resolved = definitions[callableSignature(name, args.map(\.label))]
+        if let resolved, !resolved.isExported { return }
+        if resolved != nil || hasOnlyExported(name) {
+            report("validate.exportedCall", location, symbol: name, kind: .function, message: "'\(name)' is exported and only the application calls it; put what both need into a plain function")
+        } else if let definition = definitions.values.first(where: { $0.name == name }) {
             report(definition.kind == "predicate" ? "validate.wrongPredicateArity" : "validate.wrongFunctionArity", location, symbol: name, kind: definition.kind == "predicate" ? .predicate : .function)
         } else if args.allSatisfy({ $0.label == "_" }) {
             report("validate.missingCallable", location, symbol: name, kind: .globalDefinition)
         }
+    }
+
+    private func hasOnlyExported(_ name: String) -> Bool {
+        var found = false
+        for definition in definitions.values where definition.name == name {
+            if !definition.isExported { return false }
+            found = true
+        }
+        return found
     }
 
     // `:HandlerSet(...)` takes unlabeled Handlers; a message literal or a repeated handler literal is an error here, while

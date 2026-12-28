@@ -89,10 +89,14 @@ final class GesVirtualMachine {
     // The message the running invocation processes.
     @exclusivity(unchecked) var processingMessage: GameEventScriptMessage?
     // Whether the root frame's return value is kept, for construct, and the value it kept.
-    private var captureRoot = false
-    private var rootResult = GesValue.nothing
+    @exclusivity(unchecked) private var captureRoot = false
+    @exclusivity(unchecked) private var rootResult = GesValue.nothing
+    // Set for a machine that runs exported functions without a host: what only a host knows then ends the call instead of
+    // reading as missing (specs/HostRuntime.md#calls-without-a-host).
+    let withoutHost: Bool
 
-    init(maxRegisters: Int, maxCallDepth: Int) {
+    init(maxRegisters: Int, maxCallDepth: Int, withoutHost: Bool = false) {
+        self.withoutHost = withoutHost
         self.maxRegisters = maxRegisters
         registerCapacity = min(32, maxRegisters)
         registerBase = .allocate(capacity: max(1, registerCapacity))
@@ -410,6 +414,33 @@ final class GesVirtualMachine {
         frameLength = frame.length
         setValue(frame.destination, frame.predicate && value.kind != .boolean && !value.isNothing ? .nothing : value)
         try frame.literal?.resume(value)
+    }
+
+    // Prepares a call of an exported function (GesPreparedFunction); its arguments follow with setArgument.
+    func beginFunction(_ linked: GesLinkedProgram, entry: Int, signature: String, argumentCount: Int, context: GesContext) {
+        self.linked = linked
+        handlerName = signature
+        ip = entry
+        if handleContext !== context { handleContext = context }
+        guard ensureRegisterCapacity(argumentCount) else { return }
+        frameLength = argumentCount
+        captureRoot = true
+        processing = true
+    }
+
+    // As with a message, only values the function builds count against MaxValueDepth.
+    func setArgument(_ index: Int, _ value: GesValue, _ budget: GesRuntimeBudget) {
+        registers[index] = value
+        value.lazyRecord?.target(budget)
+    }
+
+    // Gives the value a finished function returned and makes the machine ready again.
+    func endFunction() -> GesValue {
+        let result = rootResult
+        captureRoot = false
+        rootResult = .nothing
+        reset()
+        return result
     }
 
     // Runs a record constructor of the Program outside a handler, as the host does when it reads an internal store's entries

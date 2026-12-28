@@ -449,11 +449,14 @@ internal sealed partial class GesSyntaxBinder
     private GesFunctionDefinitionNode BindFunction(GesSyntaxNode node)
     {
         var c = new Cursor(this, node);
-        var start = c.Expect(Function);
+        var start = c.Current;
+        var exported = c.MatchWord("export");
+        if (exported) c.SkipNewLines();
+        c.Expect(Function);
         var name = c.Expect(Identifier).Text;
         var parameters = BindParameterList(c.TakeNode(NodeKind.ParameterList));
         var statements = BindCallableBody(ref c, name, start, predicate: false);
-        return Set(new GesFunctionDefinitionNode(name, parameters, statements), start, c.Previous);
+        return Set(new GesFunctionDefinitionNode(name, parameters, statements, exported), start, c.Previous);
     }
 
     private List<GesParameterNode> BindParameterList(GesSyntaxNode node)

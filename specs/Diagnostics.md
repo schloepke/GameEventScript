@@ -109,6 +109,8 @@ Validation uses the following semantic codes:
   block or send). A predicate named `failure` is `validate.invalidPredicate`, a record named `Failure` `validate.duplicateType`, a schema, message or named type of that name `schema.duplicateName`, and `:Failure` as the target of
   a cast, check or type declaration as well as details that are known to be neither a Map nor a Record
   `validate.invalidTypeConstructor`; **Since: Unreleased** — failures.
+- `validate.exportedCall` (a script that calls an [exported function](Language.md#exported-functions), which only the application
+  calls, located at the call); **Since: Unreleased** — exported functions.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
@@ -210,6 +212,11 @@ host cannot enqueue the instance's initialization snapshot. It carries the
 Program's module name in `programName`; its atomicity and retry rules are defined
 in [Host runtime](HostRuntime.md#loading-and-startup).
 
+**Since: Unreleased:** preparing an exported function for [calls](HostRuntime.md#function-calls) fails with
+`link.missingExportedFunction` (the Program exports no function of that name and those labels) or `link.functionNeedsHost`
+(the function needs a host, but the caller has none; the place is that of the first cause), both with the signature ID in `symbol`, or with one of the
+codes of a missing import or of a resource above.
+
 ### Link call sites
 
 > **Since: 0.5.0**
@@ -271,6 +278,11 @@ Runtime uses these stable codes:
 - `runtime.invalidTransactionKey` (the key of a `transaction keyed by` block is neither a Text
   of 1 to 128 UTF-8 bytes nor an integral unitless Number in the Int64 range; the handler stops
   before the block begins); **Since: 0.7.0** — transaction keys.
+- `runtime.functionNeedsHost` (a function called without a host read what only a host knows, with the handle or the type in
+  `symbol`), `runtime.functionWithoutContext` (a function that sends was called without a context) and
+  `runtime.functionBusy` (the caller is running another call), both with the signature ID in `symbol`, and `runtime.functionLimitReached` (a limit ended the call,
+  with its name, such as `MaxExecutionSteps`, in `symbol`). They reach the application in the result of a
+  [function call](HostRuntime.md#function-calls); **Since: Unreleased** — exported functions.
 
 `runtime.randomStackUnderflow` reports an attempted pop across an active runtime
 boundary, while `runtime.randomScopeImbalance` reports scopes left open by a

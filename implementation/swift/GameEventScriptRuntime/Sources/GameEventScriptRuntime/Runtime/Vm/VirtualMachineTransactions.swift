@@ -404,7 +404,7 @@ extension GesVirtualMachine {
         let destination = Int(instruction.word0)
         // The log @Transaction is no store, but its entries have handles too.
         let name = text(instruction.word1)
-        guard let type = name == GesHandleType.transactionTypeName ? GesHandleType.transaction : storage.store(name)?.type,
+        guard let type = name == GesHandleType.transactionTypeName ? GesHandleType.transaction : withoutHost ? linked!.declaredHandleType(name) : storage.store(name)?.type,
             let handle = Self.makeStoreHandle(type, value(Int(instruction.word2)), instruction.modifiers & Self.elementFlag != 0, value(Int(instruction.a)))
         else {
             let parts = instruction.modifiers & Self.elementFlag != 0 ? [value(Int(instruction.word2)), value(Int(instruction.a))] : [value(Int(instruction.word2))]

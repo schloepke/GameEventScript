@@ -7,6 +7,9 @@ enum GesProgramCallGraphValidator {
         if p.code.isEmpty { return }
         let executable = p.bindings.filter(\.isExecutable)
         let entries = Set(executable.map { Int($0.entryAddress) } + p.code.filter { $0.opcode == .call }.map { Int($0.word2) }).sorted()
+        // Only the application calls an exported function (specs/Language.md#exported-functions).
+        let exported = Set(executable.filter { $0.kind == .exportedFunction }.map(\.entryAddress))
+        if !exported.isEmpty, let index = p.code.firstIndex(where: { $0.opcode == .call && exported.contains($0.word2) }) { throw GesProgramValidator.failure(.invalidProgram, 16, index) }
         let indexes = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($0.element, $0.offset) })
         var recordIDs: [UInt16: Int] = [:]
         var recordNames: [String: Int] = [:]

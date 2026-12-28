@@ -611,7 +611,7 @@ public sealed class GesProgramBuilder
 
         foreach (var pair in functionDefinitions)
         {
-            map.TryAdd(pair.Key, new GesCallableDefinition(pair.Value.Name, pair.Value.ParameterList, pair.Value.Statements, FunctionCall, pair.Value.SourceRange));
+            map.TryAdd(pair.Key, new GesCallableDefinition(pair.Value.Name, pair.Value.ParameterList, pair.Value.Statements, FunctionCall, pair.Value.SourceRange, pair.Value.Exported));
         }
 
         return map;

@@ -143,7 +143,8 @@ final class Tool {
         io.line("Required registers: \(program.requiredRegisterCount)")
         io.line("Required call stack depth: \(program.requiredCallStackDepth)")
         let groups: [(String, [GesBinaryBindKind])] = [("Message bindings", [.messageHandler, .messageNameHandler, .changeRequestHandler, .outboundMessage]), ("Required extensions", [.extensionCall]), ("Required external types", [.externalType])]
-        for (title, kinds) in groups {
+        for (index, (title, kinds)) in groups.enumerated() {
+            if index == 1 { reportExportedFunctions(program) }
             let entries = program.bindings.filter { kinds.contains($0.kind) }
             io.line("\(title) (\(entries.count)):")
             for entry in entries {
@@ -154,6 +155,17 @@ final class Tool {
                 let prefix = isHandler(entry) ? "handler " : entry.kind == .outboundMessage ? "outbound " : ""
                 io.line("  " + prefix + signature)
             }
+        }
+    }
+
+    // The functions an application can call and what each call needs.
+    func reportExportedFunctions(_ program: GameEventScriptProgram) {
+        if program.exportedFunctions.isEmpty { return }
+        io.line("Exported functions (\(program.exportedFunctions.count)):")
+        for function in program.exportedFunctions {
+            var needs = function.needs == .nothing ? "needs nothing" : function.needs == .context ? "needs a context" : "needs a host"
+            if let reason = function.needsReason { needs += " for \(reason)" }
+            io.line("  \(function.name)(\(function.labels.joined(separator: ", "))) \(needs)")
         }
     }
 

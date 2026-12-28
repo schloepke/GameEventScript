@@ -47,8 +47,26 @@ internal static class CompileReport
         writer.WriteLine($"Required registers: {program.RequiredRegisterCount}");
         writer.WriteLine($"Required call stack depth: {program.RequiredCallStackDepth}");
         WriteBindings(writer, program, "Message bindings", BindKind.MessageHandler, BindKind.MessageNameHandler, BindKind.ChangeRequestHandler, BindKind.OutboundMessage);
+        WriteExportedFunctions(writer, program);
         WriteBindings(writer, program, "Required extensions", BindKind.ExtensionCall);
         WriteBindings(writer, program, "Required external types", BindKind.ExternalType);
+    }
+
+    // The functions an application can call and what each call needs.
+    private static void WriteExportedFunctions(TextWriter writer, GameEventScriptProgram program)
+    {
+        if (program.ExportedFunctions.Count == 0) return;
+        writer.WriteLine($"Exported functions ({program.ExportedFunctions.Count}):");
+        foreach (var function in program.ExportedFunctions)
+        {
+            var needs = function.Needs switch
+            {
+                GesFunctionNeeds.Nothing => "needs nothing",
+                GesFunctionNeeds.Context => $"needs a context for {function.NeedsReason}",
+                _ => $"needs a host for {function.NeedsReason}"
+            };
+            writer.WriteLine($"  {function.Name}({string.Join(", ", function.Labels)}) {needs}");
+        }
     }
 
     private static void WriteBindings(TextWriter writer, GameEventScriptProgram program, string title, params BindKind[] kinds)

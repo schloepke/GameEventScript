@@ -56,7 +56,7 @@ internal sealed class GesSyntaxTreeModule
 
 internal sealed record GesSourceDocument(uint SourceId, string SourceName, string Text);
 
-internal sealed class GesCallableDefinition(string name, IReadOnlyList<GesParameterNode> parameterList, IReadOnlyList<GesStatementNode> statements, GesCallableKind kind, GesSourceLocation? sourceRange = null)
+internal sealed class GesCallableDefinition(string name, IReadOnlyList<GesParameterNode> parameterList, IReadOnlyList<GesStatementNode> statements, GesCallableKind kind, GesSourceLocation? sourceRange = null, bool exported = false)
 {
     public string Name { get; } = name ?? throw new ArgumentNullException(nameof(name));
 
@@ -71,6 +71,9 @@ internal sealed class GesCallableDefinition(string name, IReadOnlyList<GesParame
     public IReadOnlyList<GesStatementNode> Statements { get; } = statements ?? throw new ArgumentNullException(nameof(statements));
 
     public GesCallableKind Kind { get; } = kind;
+
+    // Only the application calls it (specs/Language.md#exported-functions).
+    public bool Exported { get; } = exported;
 
     public GesSourceLocation? SourceRange { get; } = sourceRange;
 }

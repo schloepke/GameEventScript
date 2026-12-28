@@ -45,6 +45,7 @@ private final class GesProgramDump {
                     case .predicate: codePrefix = "predicate_"
                     case .record: codePrefix = "record_"
                     case .changeRequestHandler: codePrefix = "changeRequest_"
+                    case .exportedFunction: codePrefix = "export_"
                     default: codePrefix = ""
                     }
                     var candidate = codePrefix + name
@@ -54,8 +55,8 @@ private final class GesProgramDump {
                         suffix += 1
                     }
                     codeNames[address] = candidate
-                    let kind = binding.kind == .changeRequestHandler ? "changeRequest" : binding.isHandler ? "handler" : String(describing: binding.kind)
-                    codeComments[address] = kind + " " + signature(binding, escaped: false, tags: false)
+                    let kind = binding.kind == .changeRequestHandler ? "changeRequest" : binding.kind == .exportedFunction ? "export function" : binding.isHandler ? "handler" : String(describing: binding.kind)
+                    codeComments[address] = kind + " " + signature(binding, escaped: false, tags: false) + needs(binding)
                 }
             }
         }
@@ -336,6 +337,15 @@ private final class GesProgramDump {
         return result
     }
 
+    // What an exported function needs and why, and the extension functions it reaches.
+    func needs(_ binding: GesBindingSegment.Entry) -> String {
+        guard binding.kind == .exportedFunction, let function = p.exportedFunctions.first(where: { $0.binding.entryAddress == binding.entryAddress && $0.binding.name == binding.name }) else { return "" }
+        var result = " needs " + (function.needs == .nothing ? "nothing" : function.needs == .context ? "a context" : "a host")
+        if let reason = function.needsReason { result += " for \(reason)" }
+        let calls = function.extensionCalls.map { ":" + $0.signatureID }.joined(separator: ", ")
+        return calls.isEmpty ? result : result + " calls " + calls
+    }
+
     func text(_ index: UInt16) -> String { p.stringConstants[Int(index)] }
 
     static func hex16(_ value: UInt64) -> String {
@@ -358,6 +368,7 @@ private final class GesProgramDump {
         case .extensionCall: "Extension"
         case .outboundMessage: "Outbound"
         case .changeRequestHandler: "ChangeRequest"
+        case .exportedFunction: "Export"
         default: enumName(kind)
         }
     }

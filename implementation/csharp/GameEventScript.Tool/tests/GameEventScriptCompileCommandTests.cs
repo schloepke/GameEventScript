@@ -246,6 +246,20 @@ public sealed class GameEventScriptCompileCommandTests
         CollectionAssert.AreEqual(bytes, File.ReadAllBytes(Path.Combine(_directory, "source.gesb")));
     }
 
+    /// <summary>Verifies that check and dump say what each exported function needs, without counting it as a handler.</summary>
+    [TestMethod]
+    public void ExportedFunctionsAreReportedWithWhatTheyNeed()
+    {
+        File.WriteAllText(Path.Combine(_directory, "source.ges"), "export function half(_ value) be value / 2\nexport function shout(base) {\n    emit Said(text: base)\n}\nexport function later() {\n    emit after 1s Said(text: 1)\n}\n");
+        var check = Run("check", "source.ges", "--verbose");
+        AssertSuccess(check);
+        StringAssert.Contains(check.StandardOutput.ReplaceLineEndings("\n"), "Exported functions (3):\n  half(_) needs nothing\n  later() needs a host for a delayed send of Said at source.ges:6:5\n  shout(base) needs a context for a send of Said at source.ges:3:5\n");
+        AssertSuccess(Run("compile", "source.ges"));
+        var dump = Run("dump", "source.gesb");
+        AssertSuccess(dump);
+        StringAssert.Contains(dump.StandardOutput, "delayed send of Said");
+    }
+
     /// <summary>Verifies cross-file definitions, source metadata, and handler order in a single output program.</summary>
     [TestMethod]
     public void MultipleSourcesCompileTogetherInArgumentOrder()

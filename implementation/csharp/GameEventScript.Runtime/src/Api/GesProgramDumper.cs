@@ -1331,7 +1331,7 @@ internal static class GesProgramDumper
             }
 
             if (entry.Kind is not (GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.Function or
-                GesBinaryBindKind.Predicate or GesBinaryBindKind.Record or GesBinaryBindKind.ChangeRequestHandler))
+                GesBinaryBindKind.Predicate or GesBinaryBindKind.Record or GesBinaryBindKind.ChangeRequestHandler or GesBinaryBindKind.ExportedFunction))
             {
                 return;
             }
@@ -1430,6 +1430,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.Predicate => "predicate",
                 GesBinaryBindKind.Record => "record",
                 GesBinaryBindKind.ChangeRequestHandler => "changeRequest",
+                GesBinaryBindKind.ExportedFunction => "export function",
                 _ => "function"
             };
             var name = entry.Name < binary.StringConstants.Slices.Length
@@ -1455,7 +1456,28 @@ internal static class GesProgramDumper
                     : "#" + argumentName.ToString(CultureInfo.InvariantCulture));
             }
 
-            return builder.Append(')').ToString();
+            builder.Append(')');
+            if (entry.Kind == GesBinaryBindKind.ExportedFunction && binary.IsValidated) AppendNeeds(builder, binary, entry);
+            return builder.ToString();
+        }
+
+        // What an exported function needs and why, and the extension functions it reaches.
+        private static void AppendNeeds(StringBuilder builder, GameEventScriptProgram binary, GesBindingSegment.Entry entry)
+        {
+            foreach (var function in binary.ExportedFunctions)
+            {
+                if (function.Binding.EntryAddress != entry.EntryAddress || function.Binding.Name != entry.Name) continue;
+                builder.Append(" needs ").Append(function.Needs switch
+                {
+                    GesFunctionNeeds.Nothing => "nothing",
+                    GesFunctionNeeds.Context => "a context",
+                    _ => "a host"
+                });
+                if (function.NeedsReason is { } reason) builder.Append(" for ").Append(reason);
+                for (var index = 0; index < function.ExtensionCalls.Count; index++)
+                    builder.Append(index == 0 ? " calls :" : ", :").Append(function.ExtensionCalls[index].SignatureId);
+                return;
+            }
         }
 
         private static string CodeLabelPrefix(GesBinaryBindKind kind)
@@ -1465,6 +1487,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.Predicate => "predicate_",
                 GesBinaryBindKind.Record => "record_",
                 GesBinaryBindKind.ChangeRequestHandler => "changeRequest_",
+                GesBinaryBindKind.ExportedFunction => "export_",
                 _ => string.Empty
             };
 
@@ -1517,6 +1540,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.HandleType => "HandleType",
                 GesBinaryBindKind.StoreType => "StoreType",
                 GesBinaryBindKind.ChangeRequestHandler => "ChangeRequest",
+                GesBinaryBindKind.ExportedFunction => "Export",
                 _ => "Bind"
             };
 

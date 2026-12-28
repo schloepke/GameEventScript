@@ -255,11 +255,12 @@
         1: "keyword.control.gameeventscript"
         2: "keyword.other.definition.gameeventscript"
     -
-      "match": "\\b(function)\\s+([a-z][A-Za-z0-9]*)\\b"
+      "match": "(?:\\b(export)\\s+)?\\b(function)\\s+([a-z][A-Za-z0-9]*)\\b"
       "scope": "meta.function.gameeventscript"
       "captures":
         1: "keyword.other.definition.gameeventscript"
-        2: "entity.name.function.gameeventscript"
+        2: "keyword.other.definition.gameeventscript"
+        3: "entity.name.function.gameeventscript"
     -
       "match": "\\b(predicate)\\s+([a-z][A-Za-z0-9]*)\\b"
       "scope": "meta.predicate.gameeventscript"

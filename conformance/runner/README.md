@@ -318,6 +318,8 @@ Record in an adapter-owned external value of the same type name; `baselineExtern
 `baseline`, `baselineFailingField` makes a getter of it fail, `externalFields` for Record fields of `encode`, and `failingField` makes one getter fail, with `failingCode` as a deliberate fault.
 A `complete` Message passes through the lenient read; `completed` reports the completed Message with its strict
 encoding as `bytes`, or the wire error of either step.
+A `functionApi` case transmits `api: {seed, limits, steps}` with the scripted calls of
+[MarkdownFormat](../../specs/Conformance/MarkdownFormat.md#functionapi); the adapter reports `functions`, the list of trace lines.
 Defensive-copy cases mutate the source array after constructing a List, Dice,
 Map or Record and then observe the constructed value. Negative controls verify
 that reordered Map observations and incorrect hash results are rejected.

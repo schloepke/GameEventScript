@@ -275,6 +275,7 @@ discriminator is `gesBlock: case`. It supports:
 | `valueApi` | mapping | `valueApi` only | portable value construction, comparison, copy, literal parsing or Text trimming input |
 | `schemaApi` | mapping | `schemaApi` only | Schema sources, a root, parameters and what to encode, decode or check |
 | `networkApi` | mapping | `networkApi` only | Schema sources, a network, connection options and scripted session steps |
+| `functionApi` | mapping | `functionApi` only | A random seed and the scripted calls of exported functions |
 | `documentApi` | mapping | `documentApi` only | GES document text or root value, with optional printing |
 | `externalTypeApi` | mapping | `externalTypeApi` only | portable external-type catalog input |
 | `binaryFixture` | mapping | `programBinary` only | immutable `.gesb` fixture manifest entry |
@@ -1062,7 +1063,7 @@ last-entry-wins semantics before scalar-ordinal key sorting.
 ## Expectation fields by test kind
 
 Supported V1 kinds are `scriptApi`, `compileError`, `loadError`, `messageApi`,
-`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `externalTypeApi`, `compileMetadata`, `bytecode`,
+`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `externalTypeApi`, `compileMetadata`, `bytecode`,
 `performance`, and `bytecodeSnapshot`, and `programBinary`. A kind's
 required core capabilities are additive to explicit `requires.core`.
 
@@ -1572,6 +1573,55 @@ documentApi:
 ```yaml
 document:
   error: { code: duplicateKey, line: 2, column: 1 }
+```
+
+### `functionApi`
+
+> **Since: Unreleased**
+
+Requires `compiler` and one Program; its cases name the optional capability `function-calls`. A
+[caller](../HostRuntime.md#function-calls) is made from the Program with the extensions and external types of the
+[environment](Environment.md), the `runtimeLimits` of the case and `functionApi.seed`, an Int64, or a random one. `functionApi.steps` are
+mappings with one action each:
+
+| Action | Fields | Meaning |
+| --- | --- | --- |
+| `exports` | `true` | lists the exported functions |
+| `prepare` | `name`, `labels`, `id`, `stepLimit` | prepares a function, which later steps name by `id`, by default its name |
+| `call` | `function`, `args` or `set` and `clear`, `receiver`, `stepLimit`, `steps` | calls it with up to six `args`, or with its argument buffer after `clear: true` and `set`, a sequence of mappings of `index` and `value`; `receiver: true` passes a receiver of messages, `steps: true` reports the steps |
+| `host` | `function`, `message`, `value`, `queue`, `publishSink` | loads the Program into a host, optionally with a queue limit and a sink, and sends it the message with one argument `value`; the extension `lent.call(_)`, which only exists there, calls the function with the context of the calling script |
+
+Arguments are data literals, handles in their text form or `nothing`. A step limit of 0 or -1 is possible, which the port
+has to refuse.
+
+The expectation `functions` is the sequence of trace lines, one for each of these:
+
+```text
+<signature> needs Nothing|Context|Host [for <cause> [<symbol>] at <source>:<line>:<column>] [calls <signature> ...]
+no exports
+prepared <signature>
+error <code> <symbol> [at <source>:<line>:<column>]
+error stepLimit | error argumentCount
+completed <value> | failed #<tag> [<details>] | limitReached <code> <limit> | faulted <code> | refused <code>
+emit <message> | publish <message>
+emitted <message> queued|dropped | published <message> queued|dropped [outbound]
+```
+
+A `prepare` that fails gives one `error` line for each diagnostic. The status line of a call ends with ` after <n> steps` where the
+case asks for them, and the messages its receiver got follow it. In a `host` step the lines are in the order in which they
+happen, those of the host from its observer.
+
+```yaml
+functionApi:
+  steps:
+    - {"prepare": {"name": "damage", "labels": ["base", "_"]}}
+    - {"call": {"function": "damage", "args": ["20", "8"]}}
+```
+
+```yaml
+functions:
+  - "prepared damage(base,_)"
+  - "completed 12"
 ```
 
 ### `externalTypeApi`

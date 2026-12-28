@@ -174,6 +174,63 @@ getter bindings remain available for foreign or unsupported native types.
 See the [SwiftBridge guide](../../implementation/swift/GameEventScriptSwiftBridge/README.md)
 for complete binding examples and conversion guarantees.
 
+## Call a function directly
+
+> **Since: Unreleased**
+
+A message is the right way to report an event. For a calculation your code needs at once, call an
+[exported function](Language.md#names-and-message-arguments) and read its result, without a host:
+
+```swift
+import GameEventScriptCompiler
+import GameEventScriptRuntime
+
+final class Printer: GesMessageReceiver {
+    func emit(_ message: GameEventScriptMessage) -> Bool {
+        print(message.name, message.arguments[0])
+        return true
+    }
+
+    func publish(_ message: GameEventScriptMessage) -> GesPublishResult {
+        GesPublishResult(localAccepted: emit(message), outboundAttempted: false, outboundAccepted: false)
+    }
+}
+
+let program = try GesProgramBuilder()
+    .addScript("""
+        function falloff(_ range) be 1 / (1 + range / 10)
+        export function damage(base, armor, range) {
+            if range > 40 { fail #outOfRange }
+            let hit be (base - armor) * falloff(range)
+            if hit <= 0 { return 0 }
+            emit Hit(damage: hit)
+            return hit
+        }
+        """, sourceName: "damage.ges")
+    .compile()
+
+let caller = try GesFunctionCaller(program: program)
+let damage = try caller.prepare("damage", labels: ["base", "armor", "range"])
+let messages = Printer()
+
+var result = try damage.call(.integer(50), .integer(8), .integer(10), context: messages)
+if result.isCompleted { print(result.value) }
+
+result = try damage.call(.integer(50), .integer(8), .integer(90), context: messages)
+if result.status == .failed { print("#\(result.failure.failureTag ?? "")") }
+```
+
+It prints `Hit 21`, `21` and `#outOfRange`.
+
+`prepare` finds the function by its name and labels once, so keep what it returns. A Program lists its functions in `exportedFunctions`, each with what
+it `needs`: nothing, a context for its messages, or a host for stores, delayed sends and transactions. `prepare` refuses a
+function that needs a host and says which statement needs it, and `ges dump` shows the same as comments.
+
+Each call ends with a status and never throws because of the script (a wrong number of arguments does): `.completed`, `.failed` with the reason of a `fail`, `.limitReached` or
+`.faulted` with a diagnostic, or `.refused` when it could not start. Only a completed call sends its messages, to the receiver or host context the
+call names. For calls in a tight loop, set `arguments[0]`, `arguments[1]` and so on and use `callWithArguments`: the buffer keeps its values, so
+you set only what changes. The rules are in [Host runtime](../../specs/HostRuntime.md#function-calls).
+
 ## Read data documents
 
 > **Since: 0.5.0**

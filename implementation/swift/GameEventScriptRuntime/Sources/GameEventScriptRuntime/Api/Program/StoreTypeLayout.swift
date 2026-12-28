@@ -66,6 +66,13 @@
     /// Whether the store has a part.
     public var parted: Bool { flags & Self.hasPart != 0 }
 
+    // The key of the type's id, or of its part.
+    func key(part: Bool) -> GesHandleKey {
+        part
+            ? GesHandleType.internalKey(flags & Self.partText != 0, partMinimum, partMaximum, Int64(partMaxLength))
+            : GesHandleType.internalKey(flags & Self.idText != 0, idMinimum, idMaximum, Int64(idMaxLength))
+    }
+
     static func read(_ words: [UInt16]) -> GesStoreTypeLayout {
         GesStoreTypeLayout(
             hash: word64(words, 0),

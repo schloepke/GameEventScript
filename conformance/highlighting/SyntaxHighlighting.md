@@ -74,6 +74,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"exported functions","language":"ges","source":"export function damage(export) { return export }\nfunction export(x) be x\non A(export) { emit B(export: export(x: export)) }\n","expect":[{"text":"export","occurrence":0,"kind":"keyword"},{"text":"function","occurrence":0,"kind":"keyword"},{"text":"damage","kind":"function"},{"text":"export","occurrence":1,"kind":"identifier"},{"text":"export","occurrence":2,"kind":"identifier"},{"text":"export","occurrence":3,"kind":"function"},{"text":"export","occurrence":4,"kind":"identifier"},{"text":"export","occurrence":6,"kind":"function"},{"text":"export","occurrence":7,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"function blocks and return","language":"ges","source":"predicate find(xs, return)\n{\n  for x in xs { if x.return > return return true }\n  return\n}\n","expect":[{"text":"find","kind":"function"},{"text":"return","occurrence":0,"kind":"identifier"},{"text":"return","occurrence":1,"kind":"identifier"},{"text":"return","occurrence":2,"kind":"identifier"},{"text":"return","occurrence":3,"kind":"keyword"},{"text":"true","kind":"keyword"},{"text":"return","occurrence":4,"kind":"keyword"}],"diagnostics":[]}
 ```
 

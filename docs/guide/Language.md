@@ -159,6 +159,28 @@ unnoticed. Where an empty field is what you want, drop the reason with `default 
 operation treats a failure. A [schema](../../specs/Schemas.md#failures) stores and sends a failure where its type says so, as in
 `path: :List(:Number) max 8 | :Failure(#noPath, #blocked)`.
 
+> **Since: Unreleased** — exported functions
+
+`export function` is a function for your application instead of for scripts. The application calls it with values and gets its result back,
+without a message, and at a cost of well under a microsecond for a small calculation:
+
+```ges
+function falloff(_ range) be 1 / (1 + range / 10)
+
+export function damage(base, armor, range) {
+    if range > 40 { fail #outOfRange }
+    let hit be (base - armor) * falloff(range)
+    if hit <= 0 { return 0 }
+    emit Hit(damage: hit)
+    return hit
+}
+```
+
+It is no plain function: it may contain everything a handler may, such as `emit`, and what it sends goes out only if it returns without an
+error. No script calls it, not even its own; share code through a plain function, as `falloff` does here. The guides for
+[C#](CSharp.md#call-a-function-directly) and [Swift](Swift.md#call-a-function-directly) call this one;
+the [specification](../../specs/Language.md#exported-functions) has the rules.
+
 > **Since: 0.5.0** — names in backticks
 
 A name that is also a GES keyword can be written in backticks. `` `length` ``

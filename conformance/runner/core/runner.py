@@ -34,7 +34,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check'}
+            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check', 'function-calls'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
@@ -108,6 +108,8 @@ def case_request(case, fixtures):
         fields.update({'schemaApi', 'comparison'})
     elif case.kind == 'networkApi':
         fields.add('networkApi')
+    elif case.kind == 'functionApi':
+        fields.update({'functionApi', 'runtimeLimits'})
     elif case.kind == 'externalTypeApi':
         fields.add('externalTypeApi')
     closed(case.metadata, fields | ({'binaryFixture', 'runtimeLimits'} if binary is not None else set()), 'case metadata')
@@ -126,7 +128,7 @@ def case_request(case, fixtures):
     closed(requires, {'core', 'optional'}, 'requirements')
     requirements = {}
     core = ['message-api'] if case.kind == 'messageApi' else ['value-api'] if case.kind == 'valueApi' else ['document-api'] if case.kind == 'documentApi' else ['schema-api'] if case.kind == 'schemaApi' else ['network-api'] if case.kind == 'networkApi' else ['external-types'] if case.kind == 'externalTypeApi' else ['program-binary'] if binary is not None else ['compiler']
-    if case.kind == 'loadError':
+    if case.kind in ('loadError', 'functionApi'):
         core.extend(['host', 'vm'])
     if runtime is not None or (binary is not None and case.steps):
         core.extend(['host', 'vm', 'observer', 'publish-sink'])
@@ -146,6 +148,8 @@ def case_request(case, fixtures):
         raise InvalidDocument('A commit writer requires the optional capability commit-writer')
     if case.kind == 'messageApi' and 'derive' in api and 'message-derivation' not in requirements['optional']:
         raise InvalidDocument('A message derivation requires the optional capability message-derivation')
+    if case.kind == 'functionApi' and 'function-calls' not in requirements['optional']:
+        raise InvalidDocument('A function API case requires the optional capability function-calls')
     if case.kind == 'schemaApi' and api['checkExtensions'] is not None and 'extension-check' not in requirements['optional']:
         raise InvalidDocument('An extension check requires the optional capability extension-check')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:

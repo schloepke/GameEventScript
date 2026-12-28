@@ -20,6 +20,7 @@ internal static class GesProgramCallGraphValidator
         var recordEntriesByName = new Dictionary<string, ushort>(StringComparer.Ordinal);
         List<ushort>? changeRequestEntries = null;
         List<ushort>? effectFreeEntries = null;
+        HashSet<ushort>? exportedEntries = null;
         foreach (var bind in program.Bindings.Entries)
         {
             if (!IsExecutableBind(bind.Kind)) continue;
@@ -33,6 +34,7 @@ internal static class GesProgramCallGraphValidator
             var name = program.StringConstants.Resolve(bind.Name);
             entryNames[bind.EntryAddress] = name;
             if (bind.Kind == ChangeRequestHandler) (changeRequestEntries ??= []).Add(bind.EntryAddress);
+            if (bind.Kind == ExportedFunction) (exportedEntries ??= []).Add(bind.EntryAddress);
             if (bind.Kind is Function or Predicate or Record) (effectFreeEntries ??= []).Add(bind.EntryAddress);
             if (bind.Kind == Record)
             {
@@ -50,6 +52,13 @@ internal static class GesProgramCallGraphValidator
                 {
                     throw LinkError(GesDiagnosticCodes.LinkInvalidProgram,
                         $"Call target address '{instruction.TargetAddress}' is outside the instruction table.", instruction.TargetAddress.ToString());
+                }
+
+                // Only the application calls an exported function (specs/Language.md#exported-functions).
+                if (exportedEntries?.Contains(instruction.TargetAddress) == true)
+                {
+                    throw new GesProgramFormatException(GesProgramFormatErrorCode.InvalidProgram,
+                        $"The call at address {instructionIndex} targets the exported function '{entryNames[instruction.TargetAddress]}'.", sectionType: (ushort)GesSectionType.Code, entryIndex: instructionIndex);
                 }
 
                 entryAddresses.Add(instruction.TargetAddress);
@@ -117,7 +126,7 @@ internal static class GesProgramCallGraphValidator
     }
 
     private static bool IsExecutableBind(GesBinaryBindKind kind)
-        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record;
+        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or ExportedFunction or Function or Predicate or Record;
 
     // A change request handler only decides (specs/Language.md#change-requests): no routine it reaches may write stores,
     // send, cancel a send or draw from the host's random generator. A function, a predicate and a record have no effects

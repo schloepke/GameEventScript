@@ -157,7 +157,7 @@ internal static class GesSourceHighlighting
     private static bool HasStatements(GesSyntaxTree tree)
     {
         foreach (var node in tree.Root.Children)
-            if (tree.Tokens[node.FirstToken].Kind is not (GesTokenKind.Module or GesTokenKind.Constant or GesTokenKind.Record or GesTokenKind.Predicate
+            if (node.Kind != GesSyntaxNodeKind.FunctionDefinition && tree.Tokens[node.FirstToken].Kind is not (GesTokenKind.Module or GesTokenKind.Constant or GesTokenKind.Record or GesTokenKind.Predicate
                 or GesTokenKind.Function or GesTokenKind.On or GesTokenKind.Illegal or GesTokenKind.EndOfFile))
                 return true;
         return false;

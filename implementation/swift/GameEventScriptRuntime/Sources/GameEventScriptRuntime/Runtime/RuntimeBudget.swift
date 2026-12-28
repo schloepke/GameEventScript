@@ -16,10 +16,15 @@ final class GesRuntimeBudget {
     @exclusivity(unchecked) private var pendingSteps = 0
     // Immutable host limits copied once; checks must not retain the unowned context per loop step.
     let limits: GesRuntimeLimits
+    // The steps one handler or call may execute: the host's limit, or the one of a function call (`reset(stepLimit:)`).
+    @exclusivity(unchecked) private var stepLimit: Int
+    // The limit that exhausted the budget, which the result of a function call names.
+    @exclusivity(unchecked) private(set) var exhaustedLimit: String?
 
     init(context: GesContext) {
         self.context = context
         limits = context.runtimeLimits
+        stepLimit = limits.maxExecutionSteps
     }
 
     func reset() {
@@ -28,6 +33,13 @@ final class GesRuntimeBudget {
         isExhausted = false
         interrupted = false
         pendingSteps = 0
+    }
+
+    // For a function call, whose step limit replaces MaxExecutionSteps; 0 is no limit.
+    func reset(stepLimit: Int) {
+        reset()
+        self.stepLimit = stepLimit
+        if exhaustedLimit != nil { exhaustedLimit = nil }
     }
 
     // Building the full map of a lazy Record during a slice charges one step per declared field; the VM applies the charge
@@ -59,7 +71,7 @@ final class GesRuntimeBudget {
         pendingSteps = 0
         interrupted = false
         executed += charge
-        let limit = limits.maxExecutionSteps
+        let limit = stepLimit
         if limit > 0 && executionSteps - reserved + executed > limit {
             exhaust("MaxExecutionSteps", limit)
             return false
@@ -70,10 +82,11 @@ final class GesRuntimeBudget {
     func reserve(_ requested: Int) -> Int {
         running = true
         if isExhausted || requested <= 0 { return 0 }
-        if limits.maxExecutionSteps <= 0 { return requested }
-        let remaining = limits.maxExecutionSteps - executionSteps
+        let limit = stepLimit
+        if limit <= 0 { return requested }
+        let remaining = limit - executionSteps
         if remaining <= 0 {
-            exhaust("MaxExecutionSteps", limits.maxExecutionSteps)
+            exhaust("MaxExecutionSteps", limit)
             return 0
         }
         let reserved = min(requested, remaining)
@@ -85,10 +98,10 @@ final class GesRuntimeBudget {
         running = false
         pendingSteps = 0
         if !isExhausted { interrupted = false }
-        if limits.maxExecutionSteps <= 0 || isExhausted { return }
+        if stepLimit <= 0 || isExhausted { return }
         // A charge may take the slice beyond its reservation.
         executionSteps += executed - reserved
-        if processing && executionSteps >= limits.maxExecutionSteps { exhaust("MaxExecutionSteps", limits.maxExecutionSteps) }
+        if processing && executionSteps >= stepLimit { exhaust("MaxExecutionSteps", stepLimit) }
     }
 
     func loop() -> Bool {
@@ -134,6 +147,7 @@ final class GesRuntimeBudget {
         if isExhausted { return }
         isExhausted = true
         interrupted = true
+        exhaustedLimit = name
         context.reportLimit(name, limit)
     }
 }

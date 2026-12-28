@@ -91,6 +91,7 @@ sealed class GameEventScript.Api.GameEventScriptProgram
   property GameEventScript.Api.GesSourceMapSegment SourceMap { get }
   property GameEventScript.Api.GesStringConstantSegment StringConstants { get }
   property GameEventScript.Api.GesUInt16IndexListSegment UInt16IndexLists { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExportedFunction> ExportedFunctions { get }
   property System.String ModuleName { get }
   property System.UInt16 FormatVersion { get }
   property System.UInt16 RequiredCallStackDepth { get }
@@ -102,6 +103,7 @@ enum GameEventScript.Api.GesBinaryBindKind
   enum-field Function = 18
   enum-field Predicate = 19
   enum-field ChangeRequestHandler = 20
+  enum-field ExportedFunction = 21
   enum-field ExtensionCall = 32
   enum-field OutboundMessage = 33
   enum-field HandleType = 34
@@ -761,6 +763,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String CompileUnresolvedSymbol
   field static System.String CompileUnsupportedConstruct
   field static System.String LinkCyclicCallGraph
+  field static System.String LinkFunctionNeedsHost
   field static System.String LinkInitializationQueueFull
   field static System.String LinkInvalidChangeRequestHandler
   field static System.String LinkInvalidExtensionReference
@@ -768,6 +771,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String LinkMismatchedExternalTypeConstructor
   field static System.String LinkMismatchedHandleType
   field static System.String LinkMismatchedStoreType
+  field static System.String LinkMissingExportedFunction
   field static System.String LinkMissingExtension
   field static System.String LinkMissingExternalTypeConstructor
   field static System.String LinkMissingHandleResolver
@@ -780,6 +784,10 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeExtensionCallFailed
   field static System.String RuntimeExternalConstructorFailed
   field static System.String RuntimeExternalFieldAccessFailed
+  field static System.String RuntimeFunctionBusy
+  field static System.String RuntimeFunctionLimitReached
+  field static System.String RuntimeFunctionNeedsHost
+  field static System.String RuntimeFunctionWithoutContext
   field static System.String RuntimeHandleNotVisible
   field static System.String RuntimeHandleResolveFailed
   field static System.String RuntimeHandleVersionMismatch
@@ -813,6 +821,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateDuplicatePublishArgument
   field static System.String ValidateDuplicateType
   field static System.String ValidateDuplicateVariable
+  field static System.String ValidateExportedCall
   field static System.String ValidateFailOutsideFunction
   field static System.String ValidateForbiddenInChangeRequest
   field static System.String ValidateForbiddenInTransaction
@@ -985,6 +994,14 @@ enum GameEventScript.Api.GesExecutionState
   enum-field RuntimeLimitReached = 2
   enum-field RuntimeError = 3
   enum-field Waiting = 4
+sealed class GameEventScript.Api.GesExportedFunction
+  method System.String ToString()
+  property GameEventScript.Api.GesFunctionNeeds Needs { get }
+  property GameEventScript.Api.GesFunctionNeedsReason NeedsReason { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionReference> ExtensionCalls { get }
+  property System.Collections.Generic.IReadOnlyList<System.String> Labels { get }
+  property System.String Name { get }
+  property System.String SignatureId { get }
 sealed class GameEventScript.Api.GesExtensionCall
   ctor GesExtensionCall()
   ctor GesExtensionCall(GameEventScript.Api.GesContext context)
@@ -1070,6 +1087,49 @@ sealed class GameEventScript.Api.GesFloatRange
   property System.Double From { get }
   property System.Double Step { get }
   property System.Double To { get }
+sealed class GameEventScript.Api.GesFunctionArguments
+  method System.Void Clear()
+  property GameEventScript.Runtime.Values.GesValue Item { get set }
+  property System.Int32 Count { get }
+sealed class GameEventScript.Api.GesFunctionCaller
+  ctor GesFunctionCaller(GameEventScript.Api.GameEventScriptProgram program, GameEventScript.Api.IGesExtensionRegistry extensionRegistry, GameEventScript.Api.IGesExternalTypeRegistry externalTypeRegistry, GameEventScript.Api.GesRuntimeLimits limits, System.Int64? seed)
+  method GameEventScript.Api.GesPreparedFunction Prepare(System.String name, System.Collections.Generic.IReadOnlyList<System.String> labels, System.Int32? stepLimit)
+  property GameEventScript.Api.GameEventScriptProgram Program { get }
+enum GameEventScript.Api.GesFunctionNeeds
+  enum-field Nothing = 0
+  enum-field Context = 1
+  enum-field Host = 2
+enum GameEventScript.Api.GesFunctionNeedsCause
+  enum-field Send = 0
+  enum-field DelayedSend = 1
+  enum-field NamedSend = 2
+  enum-field DeferredSend = 3
+  enum-field Cancel = 4
+  enum-field Subscription = 5
+  enum-field Transaction = 6
+  enum-field StoreRead = 7
+  enum-field HandleRead = 8
+  enum-field HostExtension = 9
+sealed class GameEventScript.Api.GesFunctionNeedsReason
+  method System.String ToString()
+  property GameEventScript.Api.GesFunctionNeedsCause Cause { get }
+  property GameEventScript.Api.GesSourceLocation SourceLocation { get }
+  property System.String Symbol { get }
+  property System.UInt16 CodeAddress { get }
+struct GameEventScript.Api.GesFunctionResult
+  property GameEventScript.Api.GesDiagnostic Diagnostic { get }
+  property GameEventScript.Api.GesFunctionStatus Status { get }
+  property GameEventScript.Runtime.Values.GesValue Failure { get }
+  property GameEventScript.Runtime.Values.GesValue Value { get }
+  property System.Boolean IsCompleted { get }
+  property System.Int32 Steps { get }
+enum GameEventScript.Api.GesFunctionStatus
+  enum-field Completed = 0
+  enum-field Failed = 1
+  enum-field Rejected = 2
+  enum-field LimitReached = 3
+  enum-field Faulted = 4
+  enum-field Refused = 5
 static class GameEventScript.Api.GesGeometryLibrary
   field static System.String Namespace
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
@@ -1476,6 +1536,17 @@ sealed class GameEventScript.Api.GesPoly
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesPoint> Points { get }
   property System.Boolean IsValid { get }
   property System.Double? Area { get }
+sealed class GameEventScript.Api.GesPreparedFunction
+  method GameEventScript.Api.GesFunctionResult Call(GameEventScript.Runtime.Values.GesValue& first, GameEventScript.Runtime.Values.GesValue& second, GameEventScript.Runtime.Values.GesValue& third, GameEventScript.Runtime.Values.GesValue& fourth, GameEventScript.Runtime.Values.GesValue& fifth, GameEventScript.Runtime.Values.GesValue& sixth, System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult Call(GameEventScript.Runtime.Values.GesValue& first, GameEventScript.Runtime.Values.GesValue& second, GameEventScript.Runtime.Values.GesValue& third, GameEventScript.Runtime.Values.GesValue& fourth, GameEventScript.Runtime.Values.GesValue& fifth, System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult Call(GameEventScript.Runtime.Values.GesValue& first, GameEventScript.Runtime.Values.GesValue& second, GameEventScript.Runtime.Values.GesValue& third, GameEventScript.Runtime.Values.GesValue& fourth, System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult Call(GameEventScript.Runtime.Values.GesValue& first, GameEventScript.Runtime.Values.GesValue& second, GameEventScript.Runtime.Values.GesValue& third, System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult Call(GameEventScript.Runtime.Values.GesValue& first, GameEventScript.Runtime.Values.GesValue& second, System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult Call(GameEventScript.Runtime.Values.GesValue& first, System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult Call(System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  method GameEventScript.Api.GesFunctionResult CallWithArguments(System.Int32? stepLimit, GameEventScript.Api.IGesMessageReceiver context)
+  property GameEventScript.Api.GesExportedFunction Function { get }
+  property GameEventScript.Api.GesFunctionArguments Arguments { get }
 enum GameEventScript.Api.GesProfilePhase
   enum-field StateCheck = 0
   enum-field BudgetCheck = 1
@@ -2476,6 +2547,9 @@ interface GameEventScript.Api.IGesMessageModel
   method GameEventScript.Api.GameEventScriptMessage ToMessage()
   property System.String MessageName { get }
   property System.UInt64 SchemaHash { get }
+interface GameEventScript.Api.IGesMessageReceiver
+  method GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GameEventScriptMessage message)
+  method System.Boolean Emit(GameEventScript.Api.GameEventScriptMessage message)
 interface GameEventScript.Api.IGesModel
   method GameEventScript.Runtime.Values.GesValue ToGesValue()
   method GameEventScript.Runtime.Values.GesValue ToStoredValue()

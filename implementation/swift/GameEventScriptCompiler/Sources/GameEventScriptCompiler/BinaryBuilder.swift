@@ -297,7 +297,9 @@ final class GesBinaryBuilder {
                 }
             }
             let kind: GesBinaryBindKind =
-                d.kind == "handler" ? .messageHandler : d.kind == "messageNameHandler" ? .messageNameHandler : d.kind == "changeRequestHandler" ? .changeRequestHandler : d.kind == "function" ? .function : d.kind == "predicate" ? .predicate : .record
+                d.kind == "handler"
+                ? .messageHandler
+                : d.kind == "messageNameHandler" ? .messageNameHandler : d.kind == "changeRequestHandler" ? .changeRequestHandler : d.kind == "function" ? .function : d.isExported ? .exportedFunction : d.kind == "predicate" ? .predicate : .record
             let id: Int
             if kind == .changeRequestHandler {
                 // A change request handler binding has no id (specs/Bytecode.md#entry-tables).
@@ -312,7 +314,9 @@ final class GesBinaryBuilder {
             }
             let (registers, depth) = try requirements(r.key)
             if registers > 65535 || depth > 65535 { throw compileError("compile.numericLimitExceeded", d.location, phase: .compile) }
-            if isHandler {
+            // The application enters an exported function as a message enters a handler.
+            let isEntry = isHandler || d.isExported
+            if isEntry {
                 maxRegs = max(maxRegs, registers)
                 maxDepth = max(maxDepth, depth)
             }
@@ -326,8 +330,8 @@ final class GesBinaryBuilder {
                     id: UInt16(id),
                     requiredTags: d.required.map { UInt16(text($0)) },
                     excludedTags: d.excluded.map { UInt16(text($0)) },
-                    requiredRegisterCount: isHandler ? UInt16(registers) : 0,
-                    requiredCallStackDepth: isHandler ? UInt16(depth) : 0,
+                    requiredRegisterCount: isEntry ? UInt16(registers) : 0,
+                    requiredCallStackDepth: isEntry ? UInt16(depth) : 0,
                     requiredTagAlternatives: d.alternatives.map { $0.map { UInt16(text($0)) } },
                     resolvedArguments: d.parameters.indices.filter { d.parameters[$0].resolved }.map { UInt16($0) }
                 )
@@ -341,7 +345,7 @@ final class GesBinaryBuilder {
         try rejectForbiddenInChangeRequest(routinesByName)
         // C# register creation order: routines are emitted callables first, then records, then handlers, and each
         // creates its arguments when it begins, followed by its locals.
-        let callables = routines.filter { ["function", "predicate"].contains($0.definition.kind) }.sorted { GesText.scalarLess($0.definition.signature, $1.definition.signature) }
+        let callables = routines.filter { $0.definition.isFunction || $0.definition.kind == "predicate" }.sorted { GesText.scalarLess($0.definition.signature, $1.definition.signature) }
         let recordRoutines = routines.filter { $0.definition.kind == "record" }.sorted { GesText.scalarLess($0.definition.name, $1.definition.name) }
         for r in callables + recordRoutines + routines.filter({ $0.definition.kind.hasSuffix("andler") }) { symbols += routineSymbols[r.key, default: []] }
         try checkLimits()

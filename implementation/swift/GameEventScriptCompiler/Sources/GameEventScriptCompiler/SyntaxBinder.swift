@@ -398,7 +398,10 @@ final class GesSyntaxBinder {
     func bindRoutine(_ declaration: GesSyntaxNode) throws -> GesDefinition {
         var c = cursor(declaration)
         let begin = c.current
-        let kind = try c.advance().text
+        let exported = try c.matchWord("export")
+        if exported { try c.newlines() }
+        let word = try c.advance().text
+        let kind = exported ? "exportedFunction" : word
         let name = try c.identifier()
         var list = cursor(try c.takeNode(.parameterList))
         let parameters = try self.parameters(&list)

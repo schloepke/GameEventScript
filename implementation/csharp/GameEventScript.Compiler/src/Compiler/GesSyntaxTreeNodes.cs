@@ -166,7 +166,8 @@ internal sealed record GesPredicateDefinitionNode(string Name, IReadOnlyList<Ges
     public IReadOnlyList<string> Parameters { get; } = GesSyntaxTreeNodeLists.ToParameterNames(ParameterList);
 }
 
-internal sealed record GesFunctionDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, IReadOnlyList<GesStatementNode> Statements) : GesScriptNode
+// Exported marks `export function`, which only the application calls.
+internal sealed record GesFunctionDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, IReadOnlyList<GesStatementNode> Statements, bool Exported = false) : GesScriptNode
 {
     public IReadOnlyList<string> Parameters { get; } = GesSyntaxTreeNodeLists.ToParameterNames(ParameterList);
 }

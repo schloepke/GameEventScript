@@ -662,7 +662,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b(function)\s+([a-z][A-Za-z0-9]*)\b</string>
+					<string>(?:\b(export)\s+)?\b(function)\s+([a-z][A-Za-z0-9]*)\b</string>
 					<key>name</key>
 					<string>meta.function.gameeventscript</string>
 					<key>captures</key>
@@ -673,6 +673,11 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
 						<dict>
 							<key>name</key>
 							<string>entity.name.function.gameeventscript</string>

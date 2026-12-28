@@ -10,13 +10,15 @@ namespace GameEventScript.Api;
 
 /// <summary>
 /// Host-owned context shared by native and GameEventScript handlers. An extension function that an exported function calls
-/// without a host gets one of its <see cref="GesFunctionCaller"/> instead, whose sends wait until the function returns.
+/// without a host gets one of its <see cref="GesFunctionCaller"/> instead. The sends of a function call wait until it returns.
 /// </summary>
 public sealed class GesContext : IGesMessageReceiver
 {
     private readonly GameEventScriptHost? _host;
     // Set for a function call: what it sends is held here until the function returns (specs/HostRuntime.md#sends-of-a-call).
     private readonly GesFunctionSends? _sends;
+    // Set for a function call of the host, which holds what the call sends and sets (GameEventScriptHostHolding.cs).
+    private readonly bool _isCall;
     private readonly IGesRuntimeObserver? _runtimeObserver;
 
     internal GesContext(GameEventScriptHost host, GesRandomGenerator random, GesRuntimeLimits runtimeLimits, IGesExtensionRegistry extensionRegistry, IGesRuntimeObserver? runtimeObserver)
@@ -27,6 +29,14 @@ public sealed class GesContext : IGesMessageReceiver
         ExtensionRegistry = extensionRegistry ?? GesEmptyExtensionRegistry.Instance;
         _runtimeObserver = runtimeObserver;
         RuntimeBudget = new GesRuntimeBudget(this, RuntimeLimits);
+    }
+
+    // The context of a prepared function of a host, with its own random state and budget.
+    internal GesContext(GameEventScriptHost host, GesContext handlers, GesRandomGenerator random)
+        : this(host, random, handlers.RuntimeLimits, handlers.ExtensionRegistry, handlers.RuntimeObserver)
+    {
+        _isCall = true;
+        RuntimeBudget.HostBudget = handlers.RuntimeBudget;
     }
 
     internal GesContext(GesFunctionSends sends, GesRandomGenerator random, GesRuntimeLimits runtimeLimits, IGesExtensionRegistry extensionRegistry)
@@ -54,9 +64,10 @@ public sealed class GesContext : IGesMessageReceiver
     /// </summary>
     public IGesExtensionRegistry ExtensionRegistry { get; }
     /// <summary>
-    /// Gets the number of logical messages waiting in the host queue; for a function called without a host the sends it holds.
+    /// Gets the number of logical messages waiting in the host queue, for a function call of the host with the places its sends
+    /// will take; for a function called without a host the sends it holds.
     /// </summary>
-    public int PendingMessageCount => _host?.PendingMessageCount ?? _sends!.Count;
+    public int PendingMessageCount => _host is { } host ? host.PendingMessageCount + (_isCall ? host.HeldCallPlaces : 0) : _sends!.Count;
 
     // The host's internal stores and transactions.
     internal GesStorage Storage => Host.Storage;
@@ -66,28 +77,30 @@ public sealed class GesContext : IGesMessageReceiver
 
     internal IGesRuntimeObserver? RuntimeObserver => _runtimeObserver;
     /// <summary>
-    /// Gets a value indicating whether the host has neither active nor queued work; never for a function called without a host.
+    /// Gets a value indicating whether the host has neither active nor queued work; never for a function call.
     /// </summary>
-    public bool IsIdle => _host?.IsIdle ?? false;
+    public bool IsIdle => !_isCall && _host?.IsIdle == true;
 
     internal GesRuntimeBudget RuntimeBudget { get; }
     internal bool Send(GameEventScriptMessage message, bool publish, long microseconds)
-        => _sends is { } sends ? SendHeld(sends, message, publish) : _host!.SendFromContext(message, publish, microseconds);
+        => _sends is { } sends ? SendHeld(sends, message, publish)
+            : _isCall ? !Random.HasActiveScopeFault && _host!.HoldSend(message, publish, microseconds)
+            : _host!.SendFromContext(message, publish, microseconds);
 
     // The timer name is a string or a GesHandle; a handle name differs from every Text name.
     internal bool SendNamed(GameEventScriptMessage message, bool publish, long microseconds, object name, bool repeat)
-        => Host.SendNamedFromContext(message, publish, microseconds, name, repeat);
+        => !(_isCall && Random.HasActiveScopeFault) && Host.SendNamedFromContext(message, publish, microseconds, name, repeat);
 
     internal bool CancelTimers(int mode, object? name) => Host.CancelFromContext(mode, name);
 
     // A subscription of the running instance to a store (handle null) or a handle's target (specs/HostRuntime.md#subscriptions).
-    internal bool Subscribe(string typeName, GesHandle? handle, bool root) => Host.SubscribeFromContext(typeName, handle, root, true);
+    internal bool Subscribe(string typeName, GesHandle? handle, bool root) => !(_isCall && Random.HasActiveScopeFault) && Host.SubscribeFromContext(typeName, handle, root, true);
 
-    internal bool Unsubscribe(string typeName, GesHandle? handle, bool root) => Host.SubscribeFromContext(typeName, handle, root, false);
+    internal bool Unsubscribe(string typeName, GesHandle? handle, bool root) => !(_isCall && Random.HasActiveScopeFault) && Host.SubscribeFromContext(typeName, handle, root, false);
 
     // A deferred send that waits for a condition on a handle (specs/HostRuntime.md#deferred-sends).
     internal bool Watch(GameEventScriptMessage message, bool publish, GesWatchCondition condition, bool every, object? name, GesHandle? key, string typeName, int boundIndex)
-        => Host.WatchFromContext(message, publish, condition, every, name, key, typeName, boundIndex);
+        => !(_isCall && Random.HasActiveScopeFault) && Host.WatchFromContext(message, publish, condition, every, name, key, typeName, boundIndex);
 
     internal void FireStoreWatchers() => Host.FireStoreWatchers();
 
@@ -95,10 +108,15 @@ public sealed class GesContext : IGesMessageReceiver
 
     // Script sends hold no refs, so they skip the check of the public entry points.
     internal bool EmitUnchecked(GameEventScriptMessage message)
-        => !string.IsNullOrWhiteSpace(message.Name) && (_sends is { } sends ? !Random.HasActiveScopeFault && sends.Emit(message) : _host!.EmitFromContext(message));
+        => !string.IsNullOrWhiteSpace(message.Name) && (_sends is { } sends ? !Random.HasActiveScopeFault && sends.Emit(message)
+            : _isCall ? !Random.HasActiveScopeFault && _host!.HoldEmit(message)
+            : _host!.EmitFromContext(message));
 
     internal GesPublishResult PublishUnchecked(GameEventScriptMessage message)
-        => string.IsNullOrWhiteSpace(message.Name) ? default : _sends is { } sends ? Random.HasActiveScopeFault ? default : sends.Publish(message) : _host!.PublishFromContext(message);
+        => string.IsNullOrWhiteSpace(message.Name) ? default
+            : _sends is { } sends ? Random.HasActiveScopeFault ? default : sends.Publish(message)
+            : _isCall ? Random.HasActiveScopeFault ? default : _host!.HoldPublish(message)
+            : _host!.PublishFromContext(message);
 
     // A send whose result the function reads. As in a host it succeeds without a recipient, and a full queue is a limit.
     private bool SendHeld(GesFunctionSends sends, GameEventScriptMessage message, bool publish)

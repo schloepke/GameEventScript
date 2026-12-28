@@ -458,7 +458,7 @@ Each action mapping contains exactly one of `loadProgram`, `detachProgram`,
 is an existing program or native-handler ID of the appropriate kind. Only a program listed in
 `deferredPrograms` may be a `loadProgram` target. Actions execute in metadata
 order before emits. `expectResult` compares the portable boolean operation
-result, only for `measureDocument` below a map of numbers. Repeated detach/unsubscribe operations return false after the first
+result, only for `measureDocument` below a map of numbers and for `callFunction` a line of text. Repeated detach/unsubscribe operations return false after the first
 state change; load/subscribe ensure the target is active and return true.
 
 Of these four, only `loadProgram` accepts `expectError` and `expectErrors`, which are mutually
@@ -526,6 +526,16 @@ names given with or without `#` and passed as given, empty by default. The name 
 `Wants` answers with false. `handlerRevisionChanged: host` reports whether the host's `HandlerRevision` changed since
 the previous `handlerRevisionChanged` action of the scenario, or since the host was built; the target is always the
 literal `host`. Both are allowed in `stepActions` and native-handler actions and accept `expectResult`.
+
+> **Since: Unreleased** — function call action
+
+`callFunction: { name: absorb, labels: ["_", damage], args: ["@Unit:1", "4"] }` calls an exported function
+[through the host](../HostRuntime.md#function-calls-of-a-host). Its target names the function by `name` and `labels`, by default none, of
+`program`, by default `main`, and passes `args`, written as for [`functionApi`](#functionapi). The function is prepared at the first call with the
+same program, signature, `stepLimit` and `seed` (an Int64), both optional; `callLimit` is the step limit of this call alone. `expectResult` is the line
+`completed <value>`, `failed #<tag> [<details>]`, `rejected #<reason>`, `limitReached <code> <limit>`, `faulted <code>` or `refused <code>`,
+with ` after <n> steps` at its end when the target has `steps: true`. The action is allowed in `stepActions` and native-handler actions, and its
+cases name the optional capability `function-calls`.
 
 > **Since: 0.7.0** — storage limit action
 
@@ -803,6 +813,12 @@ Boolean `publish` flag. A `scheduled` event of a
 nonempty `name` and its `period` in microseconds as decimal text (`"0"` for a
 one-shot timer); an unnamed delayed send carries neither. `reset` has no fields
 and marks a host reset (**Since: 0.7.0** — named timers and reset).
+
+**Since: Unreleased** — a function call through the host gives `functionStarted` with the signature in `function`, and `functionCompleted` with
+`function`, the `status` (`completed`, `failed`, `rejected`, `limitReached`, `faulted`) and the integer `steps`. Between them stand its transactions,
+which no other trace shows: `transactionCommitted` with `id` and the integer `delta` of the logical bytes, and `transactionRejected` with `id`, `"0"` for one of
+an undone call, and `reason`.
+
 Message/value comparison uses the case's ordinary Binary64 comparison mode.
 
 An optional top-level `initialization` expectation has `local`, `outbound`,

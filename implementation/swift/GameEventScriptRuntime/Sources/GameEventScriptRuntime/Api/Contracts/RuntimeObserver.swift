@@ -102,6 +102,24 @@ public protocol GesRuntimeObserver {
     ///   - typeName: The name of the keyed type, without `@`.
     ///   - rootName: The name of its root, without `@`.
     func rootRuleInactive(_ typeName: String, rootName: String)
+
+    /// Observes the begin of a call of an exported function through this host (specs/HostRuntime.md#function-calls-of-a-host).
+    /// Everything the host reports for the call, its messages included, stands between this and
+    /// ``functionCallCompleted(_:status:steps:)``, also beside a paused handler. A refused call reports nothing. The default
+    /// implementation does nothing.
+    ///
+    /// - Parameter function: The called function.
+    func functionCallStarted(_ function: GesExportedFunction)
+
+    /// Observes the end of a call of an exported function through this host. The transactions of the call are reported before:
+    /// for a completed call its commit and each rejected block with their ids, for any other the rejected blocks and a refused
+    /// commit with the id 0, because they enter no log. The default implementation does nothing.
+    ///
+    /// - Parameters:
+    ///   - function: The called function.
+    ///   - status: How the call ended.
+    ///   - steps: The script steps the call executed.
+    func functionCallCompleted(_ function: GesExportedFunction, status: GesFunctionStatus, steps: Int)
 }
 
 extension GesRuntimeObserver {
@@ -150,4 +168,10 @@ extension GesRuntimeObserver {
 
     /// Observes an `on remove` rule without effect; the default implementation does nothing.
     public func rootRuleInactive(_ typeName: String, rootName: String) {}
+
+    /// Observes the begin of a function call; the default implementation does nothing.
+    public func functionCallStarted(_ function: GesExportedFunction) {}
+
+    /// Observes the end of a function call; the default implementation does nothing.
+    public func functionCallCompleted(_ function: GesExportedFunction, status: GesFunctionStatus, steps: Int) {}
 }

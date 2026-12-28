@@ -27,6 +27,18 @@ final class GesClockSource {
     init(_ value: any GesClock) { self.value = value }
 }
 
+// The monotonic time a host reads: that of its clock, which stands still while a function call runs
+// (specs/HostRuntime.md#function-calls-of-a-host).
+final class GesCallClock {
+    private let source: GesClockSource?
+    // The time the running call read when it began.
+    @exclusivity(unchecked) var callTime: Int64?
+
+    init(_ source: GesClockSource? = nil) { self.source = source }
+
+    var now: Int64 { callTime ?? source?.value.elapsedMicroseconds ?? GesSystemClock.read() }
+}
+
 /// The system monotonic clock, measured from the moment the value was created. Reading allocates nothing and is
 /// unaffected by changes of the wall-clock time. A copy keeps the origin, so hosts and network ends that use one timeline
 /// share one value.

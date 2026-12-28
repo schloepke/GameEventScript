@@ -11,6 +11,7 @@ relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridge
 relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeExtensionRegistry :: struct GesBridgeExtensionRegistry","target":"GameEventScriptRuntime.GesExtensionRegistry"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeExternalTypeRegistry :: struct GesBridgeExternalTypeRegistry","target":"GameEventScriptRuntime.GesExternalTypeCatalog"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeExternalTypeRegistry :: struct GesBridgeExternalTypeRegistry","target":"GameEventScriptRuntime.GesExternalTypeRegistry"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeFunction :: final class GesBridgeFunction","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeHostRunner :: final class GesBridgeHostRunner","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeHostRunnerRegistration :: struct GesBridgeHostRunnerRegistration","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSwiftBridge.GesBridgeMessageHandler :: struct GesBridgeMessageHandler","target":"GameEventScriptRuntime.GesNativeMessageHandler"}
@@ -33,13 +34,17 @@ symbol {"access":"public","declaration":"case outOfRange(String)","kind":"swift.
 symbol {"access":"public","declaration":"case typeMismatch(expected: String, actual: String)","kind":"swift.enum.case","path":"GameEventScriptSwiftBridge.GesBridgeConversionError.typeMismatch(expected:actual:)"}
 symbol {"access":"public","declaration":"enum GesBridgeConversionError","kind":"swift.enum","path":"GameEventScriptSwiftBridge.GesBridgeConversionError"}
 symbol {"access":"public","declaration":"enum GesBridgeValueConversion","kind":"swift.enum","path":"GameEventScriptSwiftBridge.GesBridgeValueConversion"}
+symbol {"access":"public","declaration":"final class GesBridgeFunction","kind":"swift.class","path":"GameEventScriptSwiftBridge.GesBridgeFunction"}
 symbol {"access":"public","declaration":"final class GesBridgeHostRunner","kind":"swift.class","path":"GameEventScriptSwiftBridge.GesBridgeHostRunner"}
 symbol {"access":"public","declaration":"final class GesBridgeTypeBinding<Root>","kind":"swift.class","path":"GameEventScriptSwiftBridge.GesBridgeTypeBinding","swiftGenerics":{"parameters":[{"depth":0,"index":0,"name":"Root"}]}}
+symbol {"access":"public","declaration":"func call(_ arguments: GesValue..., stepLimit: Int? = nil) throws -> GesFunctionResult","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeFunction.call(_:stepLimit:)"}
+symbol {"access":"public","declaration":"func call(arguments: [GesValue], stepLimit: Int? = nil) throws -> GesFunctionResult","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeFunction.call(arguments:stepLimit:)"}
 symbol {"access":"public","declaration":"func close()","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeHostRunner.close()"}
 symbol {"access":"public","declaration":"func handle(_ message: GameEventScriptMessage, context: GesContext) throws","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeMessageHandler.handle(_:context:)"}
 symbol {"access":"public","declaration":"func invoke(_ call: GesExtensionCall) throws","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeExtension.invoke(_:)"}
 symbol {"access":"public","declaration":"func load(_ program: GameEventScriptProgram, priority: Int = 0) throws -> GesBridgeHostRunnerRegistration","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeHostRunner.load(_:priority:)"}
 symbol {"access":"public","declaration":"func nativeValue<T>(at index: Int, as type: T.Type = T.self) throws -> T where T : GesBridgeValueConvertible","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesValueArguments.nativeValue(at:as:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"},"swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"T","rhs":"GesBridgeValueConvertible","rhsPrecise":"s:26GameEventScriptSwiftBridge03GesE16ValueConvertibleP"}],"parameters":[{"depth":0,"index":0,"name":"T"}]}}
+symbol {"access":"public","declaration":"func prepareFunction(_ name: String, labels: [String] = [], stepLimit: Int? = nil, seed: Int64? = nil) throws -> GesBridgeFunction","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeHostRunnerRegistration.prepareFunction(_:labels:stepLimit:seed:)"}
 symbol {"access":"public","declaration":"func publish(_ message: GameEventScriptMessage) throws -> Bool","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgePublishSink.publish(_:)"}
 symbol {"access":"public","declaration":"func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)?","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeExtensionRegistry.resolve(_:)"}
 symbol {"access":"public","declaration":"func resolve(_ reference: GesExternalTypeConstructorReference) -> (any GesExternalTypeConstructor)?","kind":"swift.method","path":"GameEventScriptSwiftBridge.GesBridgeExternalTypeRegistry.resolve(_:)"}
@@ -98,6 +103,7 @@ symbol {"access":"public","declaration":"init<Value>(_ name: String, typeName: S
 symbol {"access":"public","declaration":"let definition: GesExternalTypeDefinition","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeAnyTypeBinding.definition"}
 symbol {"access":"public","declaration":"let definition: GesExternalTypeDefinition","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeTypeBinding.definition"}
 symbol {"access":"public","declaration":"let definition: GesExternalTypeFieldDefinition","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeFieldBinding.definition"}
+symbol {"access":"public","declaration":"let function: GesExportedFunction","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeFunction.function"}
 symbol {"access":"public","declaration":"let reference: GesExtensionReference","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeExtension.reference"}
 symbol {"access":"public","declaration":"let registrationID: Int64","kind":"swift.property","path":"GameEventScriptSwiftBridge.GesBridgeHostRunnerRegistration.registrationID"}
 symbol {"access":"public","declaration":"protocol GesBridgeValueConvertible","kind":"swift.protocol","path":"GameEventScriptSwiftBridge.GesBridgeValueConvertible"}

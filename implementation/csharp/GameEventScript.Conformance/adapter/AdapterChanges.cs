@@ -300,7 +300,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         }).ToArray();
     }
 
-    private static string Tag(GesTransactionReason reason)
+    internal static string Tag(GesTransactionReason reason)
     {
         var name = reason.ToString();
         return char.ToLowerInvariant(name[0]) + name[1..];

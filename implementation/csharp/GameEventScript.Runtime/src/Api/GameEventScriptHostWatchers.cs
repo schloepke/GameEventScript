@@ -26,11 +26,12 @@ public sealed partial class GameEventScriptHost
     internal bool WatchFromContext(GameEventScriptMessage message, bool publish, GesWatchCondition condition, bool every, object? name, GesHandle? key, string typeName, int boundIndex)
     {
         if (publish) RejectInternal(message);
-        if (_random.HasActiveScopeFault || _activeHandler?.Instance is not { } sender) return false;
+        if (HasScopeFault || Sender is not { } sender) return false;
         var outcome = condition >= GesWatchCondition.Success;
         var transaction = string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
         if (outcome != transaction || transaction && key is null || every && (outcome || name is null)) return false;
         var projection = key?.Projection ?? "";
+        var givenName = typeName;
         // The store form names a projection as `X(:P)`.
         if (!transaction && key is null && !SplitView(typeName, out typeName, out projection)) return false;
 
@@ -50,7 +51,7 @@ public sealed partial class GameEventScriptHost
         {
             // With several views the watch is of the view its projection reads, and only this view's changes fire it.
             if (HasViews(cached) && (shared = ReadView(cached, projection)) is null) return false;
-            if (!SubscriptionCovers(cached, mode, key, shared) && !RouteSubscribesStore(cached.Route, typeName, shared ?? "")) return false;
+            if (!SubscriptionCovers(cached, mode, key, shared) && !(_holds && HeldSubscriptionCovers(cached, mode, key, shared)) && !RouteSubscribesStore(cached.Route, typeName, shared ?? "")) return false;
         }
 
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
@@ -80,7 +81,12 @@ public sealed partial class GameEventScriptHost
         {
             if (key!.Id.ValueKind != GesBytecodeTypeKind.Integer) return false;
             // A pending transaction waits for its owner's answer; a settled one fires at once or never.
-            if (Storage.Log.Outcome(key.Id.AsInteger()) is { } reason)
+            if (Storage.FindCallTransaction(key.Id.AsInteger(), out var held))
+            {
+                holds = !held.Pending && OutcomeHolds(condition, held.Reason, 0);
+                if (!holds && !held.Pending) return false;
+            }
+            else if (Storage.Log.Outcome(key.Id.AsInteger()) is { } reason)
             {
                 holds = OutcomeHolds(condition, reason, Storage.Log.Conflicts(key.Id.AsInteger()));
                 if (!holds) return false;
@@ -91,10 +97,11 @@ public sealed partial class GameEventScriptHost
         else if (mode == GesWatchMode.Entry && store is not null)
         {
             // A native source is asked like a read of the handler; an entry it hides holds neither condition yet.
-            bool? present = store.Source is null ? store.Find(key!) >= 0 : _vm?.SourceHolds(key!);
+            bool? present = store.Source is null ? Storage.HoldsEntry(store, key!) : ReadingMachine?.SourceHolds(key!);
             holds = present is { } known && (condition == GesWatchCondition.Removal ? !known : condition == GesWatchCondition.Creation && known);
         }
 
+        if (_holds) return HoldWatch(message, publish, condition, every, name, key, givenName, boundIndex, holds, mode == GesWatchMode.Entry);
         var nameKey = name is null ? default : (sender.RegistrationId, name);
         GesNamedTimer? oldTimer = null;
         GesWatcher? oldWatcher = null;
@@ -104,7 +111,7 @@ public sealed partial class GameEventScriptHost
             if (_namedWatchers?.TryGetValue(nameKey, out var watcher) == true) oldWatcher = watcher;
             if (oldTimer is null && oldWatcher is null && _limits.MaxNamedTimers > 0 && NamedCount >= _limits.MaxNamedTimers)
             {
-                _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxNamedTimers), "Named timer limit reached.", _limits.MaxNamedTimers);
+                SendContext.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxNamedTimers), "Named timer limit reached.", _limits.MaxNamedTimers);
                 return false;
             }
         }
@@ -113,7 +120,7 @@ public sealed partial class GameEventScriptHost
         var freesSlot = oldTimer is { State: GesNamedTimerState.Delayed or GesNamedTimerState.Runnable } || oldWatcher is { Watching: true };
         if (!freesSlot && IsMessageQueueFull)
         {
-            _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Deferred send queue limit reached.", _limits.MaxQueuedMessages);
+            SendContext.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Deferred send queue limit reached.", _limits.MaxQueuedMessages);
             return false;
         }
 
@@ -385,7 +392,7 @@ public sealed partial class GameEventScriptHost
     // requested. A resolver with several views answers the projection itself.
     private bool? InView(string typeName, GesSchema view, GesHandle key)
     {
-        if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
+        if (ReadBinding(typeName) is not { } binding) return null;
         try
         {
             var read = key.WithView(default, binding.HasViews ? view.Name : "");
@@ -394,7 +401,7 @@ public sealed partial class GameEventScriptHost
             if (state.NotVisible) return null;
             return !state.State.IsNothing && (binding.HasViews || !GesSchemaValues.Project(view.Declaration, state.State).IsNothing);
         }
-        catch (GesFatalRuntimeException exception) when (_activeHandler is null)
+        catch (GesFatalRuntimeException exception) when (!RunsScript)
         {
             // Outside a handler, such as while reported changes apply, the fault reaches the observer instead of failing a read.
             RecordRuntimeError(exception.Diagnostic);
@@ -409,13 +416,17 @@ public sealed partial class GameEventScriptHost
         }
     }
 
+    // What answers the reads of a type: for a function call that changed one of its entries the entries as it left them.
+    private GesHandleBinding? ReadBinding(string typeName)
+        => Storage.InCall && Storage.Store(typeName) is { StagedBinding: { } staged } ? staged : HandleResolvers.TryGetValue(typeName, out var binding) ? binding : null;
+
     // The entries of a store that pass a filtered projection's rules; null when the store cannot list its entries.
     private SortedSet<GesHandle>? StoreMembers(string typeName, GesSchema view)
     {
-        if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
+        if (ReadBinding(typeName) is not { } binding) return null;
         IReadOnlyList<GesHandle>? handles;
         try { handles = GesHandleStates.Handles(binding, null, view.Name); }
-        catch (GesFatalRuntimeException exception) when (_activeHandler is null)
+        catch (GesFatalRuntimeException exception) when (!RunsScript)
         {
             // Outside a handler the fault reaches the observer, as in InView.
             RecordRuntimeError(exception.Diagnostic);
@@ -494,7 +505,7 @@ public sealed partial class GameEventScriptHost
         }
 
         // The firing takes the slot the watching send held; a send that goes on watching needs one more.
-        if (watcher.Every && !(removal && watcher.Mode == GesWatchMode.Entry) && PendingMessageCount + WatchingCount + _waitingRepeats >= _limits.MaxQueuedMessages && _limits.MaxQueuedMessages > 0)
+        if (watcher.Every && !(removal && watcher.Mode == GesWatchMode.Entry) && IsMessageQueueFull)
         {
             EndWatching(watcher);
             _context.RecordRuntimeLimitReached(nameof(GesRuntimeLimits.MaxQueuedMessages),

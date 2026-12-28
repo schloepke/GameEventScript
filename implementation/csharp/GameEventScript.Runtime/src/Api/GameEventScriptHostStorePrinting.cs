@@ -41,7 +41,9 @@ public sealed partial class GameEventScriptHost
         var names = PrintedNames(types, staged: false);
         RequireStoreAccess("print stores");
         var limits = StoreDocumentLimits;
-        return WriteNamedStores(names, format, staged: false, utf8: false).Finish(limits);
+        _operationDepth++;
+        try { return WriteNamedStores(names, format, staged: false, utf8: false).Finish(limits); }
+        finally { _operationDepth--; }
     }
 
     // Prints the host's own storage as the running transaction will leave it, for its commit writer.

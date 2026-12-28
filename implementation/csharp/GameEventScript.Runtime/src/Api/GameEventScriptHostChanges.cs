@@ -170,7 +170,9 @@ public sealed partial class GameEventScriptHost
             if (!GesChangeIssue.Fit(decision.Issues, change.Request!.Operations.Count))
                 throw new ArgumentException("An issue names an operation the request does not have.", nameof(decision));
             pending.RemoveAt(index);
-            SettleChange(change, decision.Reason, decision.Detail, 0, GesLoggedIssues.Of(decision.Issues, change.Request.Operations));
+            _operationDepth++;
+            try { SettleChange(change, decision.Reason, decision.Detail, 0, GesLoggedIssues.Of(decision.Issues, change.Request.Operations)); }
+            finally { _operationDepth--; }
             return true;
         }
 
@@ -217,7 +219,10 @@ public sealed partial class GameEventScriptHost
             if (pending[index].Id != transactionId || pending[index].Sink is not null) continue;
             var change = pending[index];
             pending.RemoveAt(index);
-            SettleSent(change, reason, detail, conflicts, named.Length == 0 ? null : GesLoggedIssues.Of(named, change.Operations!));
+            _operationDepth++;
+            try { SettleSent(change, reason, detail, conflicts, named.Length == 0 ? null : GesLoggedIssues.Of(named, change.Operations!)); }
+            finally { _operationDepth--; }
+
             return true;
         }
 
@@ -329,23 +334,35 @@ public sealed partial class GameEventScriptHost
     // fails settles it as unreachable.
     internal void SendChangeFromContext()
     {
+        if (_holds)
+        {
+            HoldChange();
+            return;
+        }
+
         var storage = Storage;
         var (id, routed, key) = storage.PendingSend!.Value;
-        var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue)
+        try { SendChange(id, routed, key, storage.Operations, Copy(storage.Operations), storage.Overwrite); }
+        finally { storage.ClearRoutedSend(); }
+    }
+
+    // `kept` is a copy the pending transaction may keep; the route borrows `operations`.
+    private void SendChange(long id, GesRoutedType routed, GesValue key, IReadOnlyList<GesChangeOperation> operations, GesChangeOperation[] kept, bool overwrite)
+    {
+        var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(Now, _changeTimeout) : long.MaxValue)
         {
             Route = routed.Route,
             TypeName = routed.Type.Name,
             Key = key,
-            Operations = Copy(storage.Operations),
+            Operations = kept,
         };
         (_pendingChanges ??= []).Add(change);
-        try { routed.Route.Send(id, key, storage.Operations, storage.Overwrite); }
+        try { routed.Route.Send(id, key, operations, overwrite); }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception)
         {
             if (_pendingChanges.Remove(change)) SettleSent(change, GesTransactionReason.Unreachable, null);
         }
-        finally { storage.ClearRoutedSend(); }
     }
 
     internal void SetChangeHandling(Dictionary<string, IGesChangeValidator>? validators, Dictionary<string, IGesChangeParticipant>? participants, long timeout, long compensationWindow)

@@ -177,4 +177,26 @@ public interface IGesRuntimeObserver
     void RootRuleInactive(string typeName, string rootName)
     {
     }
+
+    /// <summary>
+    /// Observes the begin of a call of an exported function through this host (specs/HostRuntime.md#function-calls-of-a-host).
+    /// Everything the host reports for the call, its messages included, stands between this and
+    /// <see cref="FunctionCallCompleted"/>, also beside a paused handler. A refused call reports nothing.
+    /// </summary>
+    /// <param name="function">The called function.</param>
+    void FunctionCallStarted(GesExportedFunction function)
+    {
+    }
+
+    /// <summary>
+    /// Observes the end of a call of an exported function through this host. The transactions of the call are reported before:
+    /// for a completed call its commit and each rejected block with their ids, for any other the rejected blocks and a refused
+    /// commit with the id 0, because they enter no log.
+    /// </summary>
+    /// <param name="function">The called function.</param>
+    /// <param name="status">How the call ended.</param>
+    /// <param name="steps">The script steps the call executed.</param>
+    void FunctionCallCompleted(GesExportedFunction function, GesFunctionStatus status, int steps)
+    {
+    }
 }

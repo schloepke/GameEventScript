@@ -587,6 +587,8 @@ public sealed partial class GesNetworkConnection
 
         public bool Subscribe(GesSubscriptionTarget target) => target is not null && connection.SendSubscribe(target);
 
+        public bool CanSubscribe(GesSubscriptionTarget target) => target is not null && connection.CanSubscribe(target);
+
         public void Unsubscribe(GesSubscriptionTarget target)
         {
             if (target is not null) connection.SendUnsubscribe(target);

@@ -32,6 +32,13 @@ final class NetworkOwnStorageTests: XCTestCase {
             set who.label to 'lead'
           }
         }
+        export function promote(_ flow as @Workflow, who as @Profile, keep) {
+          transaction { add 1 to flow.steps }
+          transaction { add 1 to flow.steps; set who.label to 'boss' }
+          transaction { set flow.steps to 'x' }
+          if not keep { fail #no }
+          return flow.steps
+        }
         """
 
     func testAHostServesItsOwnStorageToTwoClients() throws {
@@ -46,15 +53,19 @@ final class NetworkOwnStorageTests: XCTestCase {
         let builder = try GameEventScriptHost.makeBuilder().withHandleStorage(workflow).withHandleStorage(profile)
         for pair in pairs { try builder.withStoreListener(pair.server.storeListener, for: "Workflow").withStoreListener(pair.server.storeListener, for: "Profile") }
         let host = try builder.build()
-        _ = try host.load(GesProgramBuilder().withHandleTypes([workflow, profile], access: .writable).addScript(Self.script).compile())
+        let instance = try host.load(GesProgramBuilder().withHandleTypes([workflow, profile], access: .writable).addScript(Self.script).compile())
         XCTAssertEqual(try host.start().state, .ready)
         XCTAssertTrue(try host.loadStores(":Store(@Workflow, @Profile)\n@Workflow {\n  1: [name: 'plan']\n}\n@Profile {\n  7: [label: 'ann']\n}\n").isCommitted)
         var answers: [String] = []
+        var updates: [String] = []
 
         func poll() throws {
             for _ in 0..<6 {
                 for pair in pairs {
-                    try pair.client.poll { event in if event.kind == .changeAnswered { answers.append("\(event.transaction) \(event.reason)") } }
+                    try pair.client.poll { event in
+                        if event.kind == .changeAnswered { answers.append("\(event.transaction) \(event.reason)") }
+                        if event.kind == .storeUpdated { updates.append(event.changed.map(\.description).joined(separator: ",")) }
+                    }
                     try pair.server.poll { event in
                         if event.kind == .changeRequested {
                             host.submitChangeRequest(event.changeRequest!, sink: try pair.server.connection(client: event.client).changeAnswers)
@@ -102,5 +113,17 @@ final class NetworkOwnStorageTests: XCTestCase {
         try poll()
         for pair in pairs { XCTAssertEqual(try cache(pair), "1 renamed 1, 7 lead") }
         XCTAssertEqual(try host.storedState(flow)?.handle.version.asInteger, 3)
+
+        // The blocks of a function call are one commit and reach each client as one update; an undone call reaches nobody.
+        updates.removeAll()
+        let promote = try instance.prepareFunction("promote", labels: ["_", "who", "keep"])
+        XCTAssertEqual(try promote.call(.handle(flow), .handle(who), .boolean(false)).status, .failed)
+        try poll()
+        XCTAssertEqual(updates, [])
+        XCTAssertEqual(try promote.call(.handle(flow), .handle(who), .boolean(true)).value, .integer(3))
+        try poll()
+        for pair in pairs { XCTAssertEqual(try cache(pair), "1 renamed 3, 7 boss") }
+        XCTAssertEqual(updates.sorted(), ["@Profile:7", "@Profile:7", "@Workflow:1", "@Workflow:1"])
+        XCTAssertEqual(try host.storedState(flow)?.handle.version.asInteger, 4)
     }
 }

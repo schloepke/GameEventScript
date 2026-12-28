@@ -9,7 +9,7 @@ from checks.lifecycle_checks import document_limits, duration
 from checks import change_checks, lease_checks
 from runtime.native_handlers import tags as tag_names
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'setStoreDocumentLimits', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'measureDocument', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'setStoreDocumentLimits', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'measureDocument', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease', 'callFunction'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
 # A Program load fails while linking; a store load or a measurement while reading the document, a store print because the host could
 # not load it.
@@ -64,6 +64,8 @@ def actions(raw, programs, deferred, handlers):
             change_checks.compensation_answer_action(target)
         elif operation == 'wantsMessage':
             target = wanted(target)
+        elif operation == 'callFunction':
+            target = called(target, programs | set(deferred))
         elif operation in ('resetHost', 'startHost', 'handlerRevisionChanged'):
             # The host itself is the only target. A reset or start reports whether the host accepted the call; a revision
             # check whether HandlerRevision changed since the previous check, or since the host was built.
@@ -87,7 +89,12 @@ def actions(raw, programs, deferred, handlers):
 
 
 def action_result(operation, value):
-    # A measurement gives the exact counts of a text and the percentage of the limits they use, every other action a Boolean.
+    # A measurement gives the exact counts of a text and the percentage of the limits they use, a function call the line
+    # `completed <value>` or how else it ended, every other action a Boolean.
+    if operation == 'callFunction':
+        from checks import function_checks  # Imports the limits of runtime_checks, which imports this module.
+        function_checks.text(value, 'A function result')
+        return
     if operation != 'measureDocument':
         if type(value) is not bool:
             raise InvalidDocument('Expected Boolean action result')
@@ -95,6 +102,26 @@ def action_result(operation, value):
     closed(value, {'scalars', 'items', 'percent'}, 'document usage')
     if len(value) != 3 or any(type(count) is not int or not 0 <= count < 2**31 for count in value.values()):
         raise InvalidDocument('A document usage has its scalars, items and percent')
+
+
+def called(raw, programs):
+    # A call of an exported function through the host, prepared at the first call of the same program, name, labels, step limit
+    # and seed. `callLimit` is the limit of this call alone and `steps` adds the executed steps to the result.
+    from checks import function_checks
+    closed(raw, {'program', 'name', 'labels', 'args', 'stepLimit', 'callLimit', 'seed', 'steps'}, 'function call')
+    program = raw.get('program', 'main')
+    if program not in programs:
+        raise InvalidDocument('A called function names its program')
+    labels = raw.get('labels', [])
+    if not isinstance(labels, list) or any(not isinstance(item, str) for item in labels):
+        raise InvalidDocument('Labels are a list of text')
+    args = function_checks.literals(raw.get('args', []), 'Arguments')
+    seed = raw.get('seed')
+    if seed is not None and (type(seed) is not int or not -2**63 <= seed < 2**63):
+        raise InvalidDocument('A seed is an Int64')
+    limits = {key: None if key not in raw else function_checks.number(raw[key], 'A step limit', 1) for key in ('stepLimit', 'callLimit')}
+    return {'program': program, 'name': function_checks.text(raw.get('name'), 'A function name'), 'labels': labels, 'args': args, **limits,
+            'seed': None if seed is None else str(seed), 'steps': function_checks.flag(raw, 'steps')}
 
 
 def wanted(raw):

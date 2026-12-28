@@ -245,10 +245,44 @@ final class FunctionCallerTests: XCTestCase {
                   if critical { emit Answer(reduced * 2 / (1 + range)) }
                   else { emit Answer(reduced / (1 + range)) }
                 }
+                record :Unit as { hp: :Number default 100, armor: :Number default 5, shield: :Number default 50 }
+                handle @Unit of :Unit with id :Number integer between 1 and 999
+                export function damage(base as :Number, _ armor as :Number, range as :Number, critical as :Boolean) {
+                  let reduced be base - armor * 0.5
+                  if critical { return reduced * 2 / (1 + range) }
+                  return reduced / (1 + range)
+                }
+                export function hp(_ unit as @Unit) be unit.hp
+                export function absorb(_ unit as @Unit, damage as :Number) {
+                  let held be damage when damage < unit.shield otherwise unit.shield
+                  transaction {
+                    subtract held from unit.shield
+                    subtract damage - held from unit.hp
+                  }
+                  if unit.hp < 0 { emit Died(unit: unit) }
+                  return damage - held
+                }
+                on Absorb(unit as @Unit, damage as :Number) {
+                  let held be damage when damage < unit.shield otherwise unit.shield
+                  transaction {
+                    subtract held from unit.shield
+                    subtract damage - held from unit.hp
+                  }
+                  if unit.hp < 0 { emit Died(unit: unit) }
+                  emit Answer(damage - held)
+                }
+                on Fill(unit as @Unit) { transaction { set unit.hp to 1000000; set unit.shield to 1000000 } }
                 """
-            _ = try host.load(GesProgramBuilder().addScript(source).compile())
+            let instance = try host.load(GesProgramBuilder().addScript(source).compile())
             _ = try host.subscribeMessageName("Answer", handler: Handler())
             _ = try host.startForTest()
+            let hosted = try instance.prepareFunction("damage", labels: Self.damageLabels)
+            let hp = try instance.prepareFunction("hp", labels: ["_"])
+            let absorb = try instance.prepareFunction("absorb", labels: ["_", "damage"])
+            let unit = GesValue.handle(try GesHandle(parsing: "@Unit:1"))
+            let little = GesValue.float(0.0625)
+            _ = try host.receive(GameEventScriptMessage(name: "Fill", arguments: [.init(name: "unit", value: unit)]))
+            _ = try host.runToCompletion()
             let receiver = Receiver()
             receiver.keeps = false
             let closure: (GesValue, GesValue, GesValue, GesValue) -> GesValue = { base, armor, range, critical in
@@ -261,6 +295,13 @@ final class FunctionCallerTests: XCTestCase {
                 try measure("call that returns its argument", allocates: false) { try same.call(a).isCompleted },
                 try measure("call that returns a list of 32", allocates: false) { try same.call(list).isCompleted },
                 try measure("call with 3 sends to a receiver", allocates: true) { try announce.call(a, context: receiver).isCompleted },
+                try measure("host call of 4 arguments", allocates: false) { try hosted.call(a, b, c, d).isCompleted },
+                try measure("host call that reads an entry", allocates: false) { try hp.call(unit).isCompleted },
+                try measure("host call with a transaction", allocates: true) { try absorb.call(unit, little).isCompleted },
+                try measure("message with the same transaction", allocates: true) {
+                    let message = try GameEventScriptMessage(name: "Absorb", arguments: [.init(name: "unit", value: unit), .init(name: "damage", value: little)])
+                    return try host.receive(message) && host.runToCompletion().processedMessages == 2
+                },
                 try measure("message and answer through a host", allocates: true) {
                     let message = try GameEventScriptMessage(
                         name: "Damage",

@@ -79,6 +79,7 @@ public sealed partial class GameEventScriptHost
         // a load stages, whose native source calls this; it writes nothing, whether or not the storage stays.
         if (Storage.InBlock) Storage.Discard();
 
+        ResetCount++;
         _hasActiveMessage = false;
         _scriptHandlerActive = false;
         _activeHandler = null;
@@ -152,10 +153,11 @@ public sealed partial class GameEventScriptHost
     internal bool SendNamedFromContext(GameEventScriptMessage message, bool publish, long microseconds, object name, bool repeat)
     {
         if (publish) RejectInternal(message);
-        if (_random.HasActiveScopeFault || _activeHandler?.Instance is not { } sender) return false;
+        if (HasScopeFault || Sender is not { } sender) return false;
         if (repeat ? microseconds <= 0 : microseconds < 0) return false;
-        var now = _clock.ElapsedMicroseconds;
+        var now = Now;
         if (now < 0 || microseconds > long.MaxValue - now) return false;
+        if (_holds) return HoldTimer(message, publish, microseconds, name, repeat);
         _timers ??= new();
         var key = (sender.RegistrationId, name);
         var old = _timers.TryGetValue(key, out var existing) ? existing : null;
@@ -163,14 +165,14 @@ public sealed partial class GameEventScriptHost
         var oldWatcher = _namedWatchers?.TryGetValue(key, out var watcher) == true ? watcher : null;
         if (old is null && oldWatcher is null && _limits.MaxNamedTimers > 0 && NamedCount >= _limits.MaxNamedTimers)
         {
-            _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxNamedTimers), "Named timer limit reached.", _limits.MaxNamedTimers);
+            SendContext.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxNamedTimers), "Named timer limit reached.", _limits.MaxNamedTimers);
             return false;
         }
 
         // A replaced firing that still waits gives its queue slot to the new one.
         if (old is not { State: GesNamedTimerState.Delayed or GesNamedTimerState.Runnable } && oldWatcher is not { Watching: true } && IsMessageQueueFull)
         {
-            _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Delayed message queue limit reached.", _limits.MaxQueuedMessages);
+            SendContext.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Delayed message queue limit reached.", _limits.MaxQueuedMessages);
             return false;
         }
 
@@ -196,7 +198,7 @@ public sealed partial class GameEventScriptHost
         if (!repeat && !local && !publish)
         {
             EmitFromContext(message);
-            return !_context.RuntimeBudget.IsExhausted;
+            return !SendContext.RuntimeBudget.IsExhausted;
         }
 
         var timer = new GesNamedTimer(sender, name, repeat ? microseconds : 0, publish, message, _initializationInstance) { Registered = true };
@@ -227,7 +229,8 @@ public sealed partial class GameEventScriptHost
     // Mode 0 cancels one name, mode 1 every named timer and mode 2 also the unnamed delayed sends of the active instance.
     internal bool CancelFromContext(int mode, object? name)
     {
-        if (_activeHandler?.Instance is not { } sender) return false;
+        if (_holds) return HoldCancel(mode, name);
+        if (Sender is not { } sender) return false;
         var timers = new List<GesNamedTimer>();
         if (_timers is { Count: > 0 })
         {

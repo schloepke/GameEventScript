@@ -50,6 +50,18 @@ class TraceTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 normalize([event], message, limit)
 
+    def test_function_calls_and_their_transactions(self):
+        started = {'event': 'functionStarted', 'function': 'add(_)'}
+        completed = {**started, 'event': 'functionCompleted', 'status': 'completed', 'steps': 0}
+        committed = {'event': 'transactionCommitted', 'id': '1', 'delta': -8}
+        rejected = {'event': 'transactionRejected', 'id': '0', 'reason': 'typeMismatch'}
+        events = [started, committed, rejected, completed]
+        self.assertEqual(events, normalize(events, message, limit))
+        for event in ({'event': 'functionStarted'}, {**started, 'function': ''}, {**started, 'status': 'completed'}, {**completed, 'status': 'done'}, {**completed, 'steps': -1},
+                      {**completed, 'steps': True}, {**committed, 'id': '0'}, {**committed, 'delta': '1'}, {**rejected, 'reason': 'other'}, {**rejected, 'id': 0}):
+            with self.subTest(event=event), self.assertRaises(InvalidDocument):
+                normalize([event], message, limit)
+
     def test_order_empty_trace_and_partial_context(self):
         expected = normalize([{'event': 'runtimeLimit', 'runtimeLimit': {'any': True}},
                               {'event': 'diagnostic', 'diagnostic': {'phase': 'runtime', 'code': 'test.error'}}], message, limit, expectation=True)

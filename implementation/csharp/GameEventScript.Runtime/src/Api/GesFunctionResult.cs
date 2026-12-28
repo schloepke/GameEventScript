@@ -30,8 +30,9 @@ public readonly struct GesFunctionResult
 {
     private readonly GesValue _value;
 
-    internal GesFunctionResult(GesFunctionStatus status, in GesValue value, GesDiagnostic? diagnostic, int steps)
+    internal GesFunctionResult(GesFunctionStatus status, in GesValue value, GesDiagnostic? diagnostic, int steps, GesTransactionReason reason = GesTransactionReason.None)
     {
+        Reason = reason;
         _value = value;
         Diagnostic = diagnostic;
         Steps = steps;
@@ -55,6 +56,12 @@ public readonly struct GesFunctionResult
     /// names a reached limit, such as <c>MaxExecutionSteps</c>.
     /// </summary>
     public GesDiagnostic? Diagnostic { get; }
+
+    /// <summary>
+    /// Gets why the commit of a rejected call was refused: <see cref="GesTransactionReason.SourceFailed"/> or
+    /// <see cref="GesTransactionReason.DocumentLimit"/>; otherwise <see cref="GesTransactionReason.None"/>.
+    /// </summary>
+    public GesTransactionReason Reason { get; }
 
     /// <summary>Gets the script steps the call executed, at most <see cref="int.MaxValue"/>.</summary>
     public int Steps { get; }

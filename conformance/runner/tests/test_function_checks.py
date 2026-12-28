@@ -31,6 +31,16 @@ class FunctionChecksTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             requests([undeclared])
 
+    def test_a_call_through_a_host_names_the_capability(self):
+        path = Path(__file__).resolve().parents[3] / 'conformance/suites/runtime/function-calls.md'
+        cases = {c.id.rsplit('/', 1)[-1]: c for c in read_corpus([path])}
+        for name in ('function-call-changes-a-store', 'function-call-refused'):
+            case = copy.deepcopy(cases[name])
+            self.assertEqual(['function-calls'], requests([case])['cases'][0]['requires']['optional'])
+            del case.metadata['requires']
+            with self.assertRaises(InvalidDocument):
+                requests([case])
+
     def test_steps_get_their_defaults(self):
         steps = prepare(self.with_steps({'exports': True}, {'prepare': {'name': 'f'}}, {'call': {'function': 'f'}}, {'call': {'function': 'f', 'set': [{'index': 1, 'value': '2'}]}}, seed=-3))
         self.assertEqual('-3', steps['seed'])

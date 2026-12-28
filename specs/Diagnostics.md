@@ -214,7 +214,7 @@ in [Host runtime](HostRuntime.md#loading-and-startup).
 
 **Since: Unreleased:** preparing an exported function for [calls](HostRuntime.md#function-calls) fails with
 `link.missingExportedFunction` (the Program exports no function of that name and those labels) or `link.functionNeedsHost`
-(the function needs a host, but the caller has none; the place is that of the first cause), both with the signature ID in `symbol`, or with one of the
+(the function needs a host, but a caller without one prepares it; the place is that of the first cause), both with the signature ID in `symbol`, or with one of the
 codes of a missing import or of a resource above.
 
 ### Link call sites
@@ -280,7 +280,8 @@ Runtime uses these stable codes:
   before the block begins); **Since: 0.7.0** — transaction keys.
 - `runtime.functionNeedsHost` (a function called without a host read what only a host knows, with the handle or the type in
   `symbol`), `runtime.functionWithoutContext` (a function that sends was called without a context) and
-  `runtime.functionBusy` (the caller is running another call), both with the signature ID in `symbol`, and `runtime.functionLimitReached` (a limit ended the call,
+  `runtime.functionBusy` (the caller is running another call, or the host executes something) and `runtime.functionNotReady` (the host is not ready, or
+  the program has not initialized or is detached), all with the signature ID in `symbol`, and `runtime.functionLimitReached` (a limit ended the call,
   with its name, such as `MaxExecutionSteps`, in `symbol`). They reach the application in the result of a
   [function call](HostRuntime.md#function-calls); **Since: Unreleased** — exported functions.
 

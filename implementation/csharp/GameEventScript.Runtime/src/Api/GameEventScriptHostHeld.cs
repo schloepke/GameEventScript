@@ -113,7 +113,9 @@ public sealed partial class GameEventScriptHost
         }
 
         var held = new HeldMessage(pending, route?.Source ?? 0, route?.Route ?? 0, route is not null);
-        Ask(held, initial: true);
+        _operationDepth++;
+        try { Ask(held, initial: true); }
+        finally { _operationDepth--; }
 
         if (routeHeld is null && held.Waiting.Count == 0)
         {
@@ -147,7 +149,9 @@ public sealed partial class GameEventScriptHost
             if (!string.Equals(message.Pending.Message.SignatureId, signatureId, StringComparison.Ordinal)) continue;
             routeHeld.RemoveAt(index);
             _heldCount--;
-            _observer?.MessageDiscarded(message.Pending.Id);
+            _operationDepth++;
+            try { _observer?.MessageDiscarded(message.Pending.Id); }
+            finally { _operationDepth--; }
         }
 
         // Resolved messages that waited only for a dropped one go to the queue in their order; an empty route holds nothing

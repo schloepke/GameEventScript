@@ -40,7 +40,13 @@ public sealed partial class GameEventScriptHost
         var limits = StoreDocumentLimits;
         var names = LoadedTypeNames(document, types, limits);
         RequireStoreAccess("load stores");
+        _operationDepth++;
+        try { return LoadNamedStores(document, names, limits); }
+        finally { _operationDepth--; }
+    }
 
+    private GesStoreLoadResult LoadNamedStores(string document, string[] names, GesDocumentLimits limits)
+    {
         // A type the host cannot replace rejects the whole load before the document is read.
         var reason = GesTransactionReason.None;
         var handleTypes = new List<GesHandleType>(names.Length);

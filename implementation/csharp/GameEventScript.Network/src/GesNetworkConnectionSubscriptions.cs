@@ -100,30 +100,51 @@ public sealed partial class GesNetworkConnection
             return false;
         }
 
-        var link = _storeLinks[store.Index];
-        if (link.Owner) return false;
-        var kind = target.Kind switch { GesSubscriptionKind.Store => Link.StoreTarget, GesSubscriptionKind.Root => Link.RootTarget, _ => Link.EntryTarget };
-        // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
-        if (kind == Link.RootTarget && link.Type.Part is null || kind == Link.EntryTarget && target.Handle!.HasPart != link.Type.Part is not null) return false;
-        if (target.Handle is { } named && !link.Type.TakesId(named)) return false;
         var number = _subscriptionNumber + 1;
-        if (!WriteSubscribe(store.Index, number, target, true)) return false;
+        if (!Takes(store.Index, target) || !WriteSubscribe(store.Index, number, target, true)) return false;
         _subscriptionNumber = number;
-        link.Subscriptions[number] = (target, false);
+        _storeLinks[store.Index].Subscriptions[number] = (target, false);
         return true;
+    }
+
+    // Receiver: whether SendSubscribe would send its frame now, without sending it or reporting a refusal.
+    private bool CanSubscribe(GesSubscriptionTarget target)
+    {
+        if (!Live || FindView(target.TypeName, target.Projection) is not { } store || !Takes(store.Index, target)) return false;
+        WriteSubscribeFrame(_subscriptionNumber + 1, target);
+        return HasStoreRoom(_storeFrame.Length, true);
+    }
+
+    // Receiver: whether the owner of a store could take a target. A root needs a type with a part, an entry the part its type
+    // has; the owner would close the connection otherwise.
+    private bool Takes(int index, GesSubscriptionTarget target)
+    {
+        var link = _storeLinks[index];
+        if (link.Owner || target.Handle is { } named && !link.Type.TakesId(named)) return false;
+        return target.Kind switch
+        {
+            GesSubscriptionKind.Store => true,
+            GesSubscriptionKind.Root => link.Type.Part is not null,
+            _ => target.Handle!.HasPart == link.Type.Part is not null
+        };
     }
 
     // Queues a subscribe frame; strict also applies the byte limit of the send queue.
     private bool WriteSubscribe(int index, ulong number, GesSubscriptionTarget target, bool strict)
+    {
+        WriteSubscribeFrame(number, target);
+        if (!HasStoreRoom(_storeFrame.Length, strict)) return false;
+        EnqueueStoreFrame(index, _storeFrame.Span);
+        return true;
+    }
+
+    private void WriteSubscribeFrame(ulong number, GesSubscriptionTarget target)
     {
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.Subscribe);
         _storeFrame.WriteVarint(number);
         _storeFrame.WriteByte(target.Kind switch { GesSubscriptionKind.Store => Link.StoreTarget, GesSubscriptionKind.Root => Link.RootTarget, _ => Link.EntryTarget });
         if (target.Handle is { } handle) GesEntryDelta.WriteIdentity(_storeFrame, handle);
-        if (!HasStoreRoom(_storeFrame.Length, strict)) return false;
-        EnqueueStoreFrame(index, _storeFrame.Span);
-        return true;
     }
 
     // Receiver: ends a subscription and tells the owner, if it can still be told.

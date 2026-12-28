@@ -544,7 +544,7 @@ public sealed class GesHostBuilder
         else
             random = GesRandomGenerator.CreateForHost(maxRandomScopeDepth);
 
-        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler, _handleCacheLimit) { ModelChecks = _modelChecks, WallClock = _wallClock ?? GameEventScriptHost.SystemWallClock };
+        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler, _handleCacheLimit) { ModelChecks = _modelChecks, WallClock = _wallClock ?? GameEventScriptHost.SystemWallClock, FunctionSeed = _randomSequence is null ? _randomSeed ?? _randomEntropySeed : _randomSequenceFallbackSeed };
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);

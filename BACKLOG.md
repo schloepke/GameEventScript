@@ -51,8 +51,6 @@ here.
 
 ## Language
 
-- Call exported functions through a host: one machine per host, one transaction per call and held-back sends on the prepared functions,
-  argument buffers and results that callers without a host already use ([Function calls](specs/HostRuntime.md#function-calls)).
 - Import `.gess` schemas into scripts, so Programs compile from schemas alone,
   without a host catalog, and bind only at `Host.Load`. Schemas are the source of
   all declarations; there is no declaration module in script source. They already

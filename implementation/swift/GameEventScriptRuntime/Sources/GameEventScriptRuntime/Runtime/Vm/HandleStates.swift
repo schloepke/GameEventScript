@@ -25,6 +25,10 @@ public final class GesHandleBinding {
     let hasIdForm: Bool
     let isHeld: Bool
     let isUnhashed: Bool
+    // Whether the resolver answers with what a function call left staged, which no later handler may see.
+    let isStaged: Bool
+    // Whether the host's own storage answers.
+    let isOwn: Bool
 
     /// Creates a binding.
     /// - Parameters:
@@ -42,6 +46,8 @@ public final class GesHandleBinding {
         hasIdForm = type.holdsIdValues
         isHeld = GesHandleCache.takes(type)
         isUnhashed = type.version == .none || type.version == .revision
+        isStaged = resolver is GesStagedSource
+        isOwn = resolver is GesInternalStore
     }
 }
 

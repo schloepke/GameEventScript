@@ -316,6 +316,10 @@ public enum GesDiagnosticCodes {
     /// A function was called while its caller runs another call; the call is ``GesFunctionStatus/refused``.
     public static let runtimeFunctionBusy = "runtime.functionBusy"
 
+    /// A function was called through a host that has not started, or whose program is not initialized or is detached; the call is
+    /// ``GesFunctionStatus/refused``.
+    public static let runtimeFunctionNotReady = "runtime.functionNotReady"
+
     /// A function call exceeded its step limit or another runtime limit, which the symbol names.
     public static let runtimeFunctionLimitReached = "runtime.functionLimitReached"
 }

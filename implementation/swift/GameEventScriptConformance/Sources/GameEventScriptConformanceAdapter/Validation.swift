@@ -305,6 +305,12 @@ enum Validation {
                     try AdapterChanges.validateReceiveCompensation(action.required("target"))
                     continue
                 }
+                if operation == "callFunction" {
+                    let target = try action.required("target")
+                    try fields(target, ["program", "name", "labels", "args", "stepLimit", "callLimit", "seed", "steps"])
+                    try require(programs.contains(target.text("program")) && !(try target.text("name")).isEmpty)
+                    continue
+                }
                 if operation == "wantsMessage" {
                     // The message Wants asks about: its name and its tags as given.
                     let target = try action.required("target")

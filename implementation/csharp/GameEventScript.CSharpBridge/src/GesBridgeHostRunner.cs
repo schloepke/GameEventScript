@@ -190,6 +190,37 @@ public sealed class GesBridgeHostRunner : IDisposable
         }
     }
 
+    internal GesBridgeFunction PrepareFunction(long registrationId, string name, IReadOnlyList<string?>? labels, int? stepLimit, long? seed)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            if (!_instances.TryGetValue(registrationId, out var instance)) throw new InvalidOperationException("The registration is no attached program.");
+            return new GesBridgeFunction(this, instance.PrepareFunction(name, labels, stepLimit, seed));
+        }
+    }
+
+    internal GesFunctionResult Call(GesPreparedFunction function, bool mayTouchHost, ReadOnlySpan<GesValue> arguments, int? stepLimit)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            var buffer = function.Arguments;
+            if (arguments.Length != buffer.Count) throw new ArgumentException($"{function.Function.SignatureId} takes {buffer.Count} arguments, not {arguments.Length}.", nameof(arguments));
+            for (var index = 0; index < arguments.Length; index++) buffer[index] = arguments[index];
+            try
+            {
+                var result = function.CallWithArguments(stepLimit);
+                if (mayTouchHost && result.IsCompleted && !_host.IsIdle) Schedule();
+                return result;
+            }
+            finally
+            {
+                buffer.Clear();
+            }
+        }
+    }
+
     /// <summary>
     /// Prevents future runner operations and suppresses pending automatic pumps.
     /// The wrapped host and shared dispatcher are not disposed.
@@ -267,4 +298,54 @@ public sealed class GesBridgeHostRunnerRegistration
     /// <summary>Idempotently detaches the instance or removes the subscription under the runner's gate.</summary>
     /// <returns><see langword="true"/> only when this call removed it.</returns>
     public bool Detach() => _owner.Detach(RegistrationId);
+
+    /// <summary>Prepares an exported function of the loaded program for calls from any thread.</summary>
+    /// <param name="name">The function's name.</param>
+    /// <param name="labels">The argument labels in order, <c>_</c> or <see langword="null"/> for a positional one; <see langword="null"/> for no arguments.</param>
+    /// <param name="stepLimit">The positive number of steps a call may execute, or <see langword="null"/> for the limit of the host.</param>
+    /// <param name="seed">The seed of the function's random state, or <see langword="null"/> to derive it from the host.</param>
+    /// <returns>The function, whose calls take the runner's gate.</returns>
+    /// <exception cref="ObjectDisposedException">The runner is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The registration is a subscription or was detached.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="stepLimit"/> is not positive.</exception>
+    /// <exception cref="GesDynamicLinkException">The program exports no such function, or it needs more registers or call depth than the limits allow.</exception>
+    public GesBridgeFunction PrepareFunction(string name, IReadOnlyList<string?>? labels = null, int? stepLimit = null, long? seed = null)
+        => _owner.PrepareFunction(RegistrationId, name, labels, stepLimit, seed);
+}
+
+/// <summary>
+/// An exported function of a program loaded by a <see cref="GesBridgeHostRunner"/>. A call takes the runner's serialization
+/// gate, so any thread may call: it waits for a pump that runs, and what it sends is pumped after it.
+/// </summary>
+/// <remarks>
+/// A call from inside the host, such as from a native handler on the runner's thread, is refused with
+/// <c>runtime.functionBusy</c>, like a call of the function itself (specs/HostRuntime.md#function-calls-of-a-host).
+/// </remarks>
+public sealed class GesBridgeFunction
+{
+    private readonly GesBridgeHostRunner _owner;
+    private readonly GesPreparedFunction _function;
+    // Whether a call may leave work for the pump.
+    private readonly bool _mayTouchHost;
+
+    internal GesBridgeFunction(GesBridgeHostRunner owner, GesPreparedFunction function)
+    {
+        _owner = owner;
+        _function = function;
+        _mayTouchHost = function.Function.Needs != GesFunctionNeeds.Nothing || function.Function.ExtensionCalls.Count > 0;
+    }
+
+    /// <summary>Gets the function with its name, labels and needs.</summary>
+    public GesExportedFunction Function => _function.Function;
+
+    /// <summary>Calls the function and schedules a pump for what the call left to do.</summary>
+    /// <param name="arguments">The arguments in the order of the labels.</param>
+    /// <param name="stepLimit">The positive number of steps this call may execute, or <see langword="null"/> for the limit it was prepared with.</param>
+    /// <returns>The status and what the function returned.</returns>
+    /// <exception cref="ObjectDisposedException">The runner is disposed.</exception>
+    /// <exception cref="ArgumentException">The number of arguments differs from that of the labels.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="stepLimit"/> is not positive.</exception>
+    /// <exception cref="GesWireException">An argument contains a handle that carries a ref (<c>wire.unresolvedRef</c>).</exception>
+    public GesFunctionResult Call(ReadOnlySpan<GesValue> arguments = default, int? stepLimit = null) => _owner.Call(_function, _mayTouchHost, arguments, stepLimit);
 }

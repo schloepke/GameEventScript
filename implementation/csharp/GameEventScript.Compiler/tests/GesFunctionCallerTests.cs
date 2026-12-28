@@ -287,16 +287,50 @@ public sealed class GesFunctionCallerTests
         damage.Arguments[3] = d;
         var answers = new Handler();
         var host = GameEventScriptHost.CreateBuilder().Build();
-        host.Load(new GesProgramBuilder().AddScript("""
+        var instance = host.Load(new GesProgramBuilder().AddScript("""
             module message
             on Damage(base as :Number, armor as :Number, range as :Number, critical as :Boolean) {
               let reduced be base - armor * 0.5
               if critical { emit Answer(reduced * 2 / (1 + range)) }
               else { emit Answer(reduced / (1 + range)) }
             }
+            record :Unit as { hp: :Number default 100, armor: :Number default 5, shield: :Number default 50 }
+            handle @Unit of :Unit with id :Number integer between 1 and 999
+            export function damage(base as :Number, _ armor as :Number, range as :Number, critical as :Boolean) {
+              let reduced be base - armor * 0.5
+              if critical { return reduced * 2 / (1 + range) }
+              return reduced / (1 + range)
+            }
+            export function hp(_ unit as @Unit) be unit.hp
+            export function absorb(_ unit as @Unit, damage as :Number) {
+              let held be damage when damage < unit.shield otherwise unit.shield
+              transaction {
+                subtract held from unit.shield
+                subtract damage - held from unit.hp
+              }
+              if unit.hp < 0 { emit Died(unit: unit) }
+              return damage - held
+            }
+            on Absorb(unit as @Unit, damage as :Number) {
+              let held be damage when damage < unit.shield otherwise unit.shield
+              transaction {
+                subtract held from unit.shield
+                subtract damage - held from unit.hp
+              }
+              if unit.hp < 0 { emit Died(unit: unit) }
+              emit Answer(damage - held)
+            }
+            on Fill(unit as @Unit) { transaction { set unit.hp to 1000000; set unit.shield to 1000000 } }
             """).Compile());
         host.SubscribeMessageName("Answer", answers);
         host.Start();
+        var hosted = instance.PrepareFunction("damage", ["base", null, "range", "critical"]);
+        var hp = instance.PrepareFunction("hp", ["_"]);
+        var absorb = instance.PrepareFunction("absorb", ["_", "damage"]);
+        var unit = GesValue.GesHandle(GesHandle.Create("Unit", GesValue.GesInteger(1)));
+        var zero = GesValue.GesFloat(0.0625);
+        host.Receive(GameEventScriptMessage.Create("Fill", [new("unit", unit)]));
+        host.RunToCompletion();
         var receiver = new Receiver { Keeps = false };
         Func<GesValue, GesValue, GesValue, GesValue, GesValue> closure = static (@base, armor, range, critical) =>
         {
@@ -309,6 +343,14 @@ public sealed class GesFunctionCallerTests
             Measure("call with the argument buffer", () => { if (!damage.CallWithArguments().IsCompleted) Assert.Fail(); });
             Measure("call that returns its argument", () => { if (!same.Call(in a).IsCompleted) Assert.Fail(); });
             Measure("call with 3 sends to a receiver", () => { if (!announce.Call(in a, context: receiver).IsCompleted) Assert.Fail(); });
+            Measure("host call of 4 arguments", () => { if (!hosted.Call(in a, in b, in c, in d).IsCompleted) Assert.Fail(); });
+            Measure("host call that reads an entry", () => { if (!hp.Call(in unit).IsCompleted) Assert.Fail(); });
+            Measure("host call with a transaction", () => { if (!absorb.Call(in unit, in zero).IsCompleted) Assert.Fail(); });
+            Measure("message with the same transaction", () =>
+            {
+                host.Receive(GameEventScriptMessage.Create("Absorb", [new("unit", unit), new("damage", zero)]));
+                host.RunToCompletion();
+            });
             Measure("message and answer through a host", () =>
             {
                 host.Receive(GameEventScriptMessage.Create("Damage", [new("base", a), new("armor", b), new("range", c), new("critical", d)]));

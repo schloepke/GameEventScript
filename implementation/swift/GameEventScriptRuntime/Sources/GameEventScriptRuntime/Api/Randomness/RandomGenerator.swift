@@ -37,6 +37,11 @@ public final class GesRandomGenerator {
     @exclusivity(unchecked) private var fault: BoundaryFault = .none
     var hasActiveScopeFault: Bool { faultState != nil }
 
+    // The stream outside every scope, which a host's prepared function begins again after a reset.
+    func captureState() -> State { state }
+
+    func restoreState(_ state: State) { self.state = state }
+
     /// Creates a private deterministic stream from a signed 64-bit seed with up to 16 nested scopes.
     public convenience init(seed: Int64) { self.init(seed: seed, sequence: [], maxScopeDepth: 16) }
 

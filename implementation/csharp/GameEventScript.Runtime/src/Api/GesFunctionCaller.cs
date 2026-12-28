@@ -42,7 +42,7 @@ public sealed class GesFunctionCaller
         _limits = limits ?? GesRuntimeLimits.Default;
         _seed = seed;
         _linked = new GesLinkedProgram(program, _extensionRegistry, externalTypeRegistry ?? GesEmptyExternalTypeRegistry.Instance, forFunctions: true);
-        _machine = new GesFunctionMachine(_limits, withoutHost: true);
+        _machine = new GesFunctionMachine(_limits);
     }
 
     /// <summary>Gets the program whose functions are called.</summary>
@@ -65,19 +65,13 @@ public sealed class GesFunctionCaller
     {
         _ = name ?? throw new ArgumentNullException(nameof(name));
         if (stepLimit <= 0) throw new ArgumentOutOfRangeException(nameof(stepLimit), "A step limit is positive.");
-        var function = Find(name, labels);
+        var function = Find(Program, name, labels);
         if (function.Needs == GesFunctionNeeds.Host)
-            throw LinkError(GesDiagnosticCodes.LinkFunctionNeedsHost, $"The function {function.SignatureId} needs a host for {function.NeedsReason}.", function.SignatureId, function.NeedsReason!.SourceLocation);
-        var binding = function.Binding;
-        var registers = GesFunctionMachine.RegisterLimit(_limits);
-        if (binding.RequiredRegisterCount > registers)
-            throw LinkError(GesDiagnosticCodes.LinkRequiredRegisterCountExceeded, $"The function {function.SignatureId} requires {binding.RequiredRegisterCount} registers but the limit is {registers}.", function.SignatureId);
-        var depth = GesFunctionMachine.CallDepthLimit(_limits);
-        if (binding.RequiredCallStackDepth > depth)
-            throw LinkError(GesDiagnosticCodes.LinkRequiredCallStackDepthExceeded, $"The function {function.SignatureId} requires call-stack depth {binding.RequiredCallStackDepth} but the limit is {depth}.", function.SignatureId);
+            throw LinkError(Program, GesDiagnosticCodes.LinkFunctionNeedsHost, $"The function {function.SignatureId} needs a host for {function.NeedsReason}.", function.SignatureId, function.NeedsReason!.SourceLocation);
+        CheckLimits(Program, function, _limits);
         _linked.RequireImports(function);
         // While a call runs the machine grows on demand instead.
-        if (!_machine.IsBusy) _machine.Vm.PrepareCapacity(binding.RequiredRegisterCount);
+        if (!_machine.IsBusy) _machine.Vm.PrepareCapacity(function.Binding.RequiredRegisterCount);
         var random = _seed is { } seed
             ? GesRandomGenerator.FromSeedForHost(FunctionSeed(seed, function.SignatureId), _limits.MaxRandomScopeDepth)
             : GesRandomGenerator.CreateForHost(_limits.MaxRandomScopeDepth);
@@ -85,10 +79,21 @@ public sealed class GesFunctionCaller
         return new GesPreparedFunction(function, _linked, _machine, sends, new GesContext(sends, random, _limits, _extensionRegistry), stepLimit ?? Math.Max(0, _limits.MaxExecutionSteps));
     }
 
-    private GesExportedFunction Find(string name, IReadOnlyList<string?>? labels)
+    internal static void CheckLimits(GameEventScriptProgram program, GesExportedFunction function, GesRuntimeLimits limits)
+    {
+        var binding = function.Binding;
+        var registers = GesFunctionMachine.RegisterLimit(limits);
+        if (binding.RequiredRegisterCount > registers)
+            throw LinkError(program, GesDiagnosticCodes.LinkRequiredRegisterCountExceeded, $"The function {function.SignatureId} requires {binding.RequiredRegisterCount} registers but the limit is {registers}.", function.SignatureId);
+        var depth = GesFunctionMachine.CallDepthLimit(limits);
+        if (binding.RequiredCallStackDepth > depth)
+            throw LinkError(program, GesDiagnosticCodes.LinkRequiredCallStackDepthExceeded, $"The function {function.SignatureId} requires call-stack depth {binding.RequiredCallStackDepth} but the limit is {depth}.", function.SignatureId);
+    }
+
+    internal static GesExportedFunction Find(GameEventScriptProgram program, string name, IReadOnlyList<string?>? labels)
     {
         var count = labels?.Count ?? 0;
-        foreach (var function in Program.ExportedFunctions)
+        foreach (var function in program.ExportedFunctions)
         {
             if (!string.Equals(function.Name, name, StringComparison.Ordinal) || function.Labels.Count != count) continue;
             var index = 0;
@@ -99,22 +104,24 @@ public sealed class GesFunctionCaller
         var signature = new StringBuilder(name).Append('(');
         for (var index = 0; index < count; index++) signature.Append(index > 0 ? "," : "").Append(string.IsNullOrEmpty(labels![index]) ? GesMessageSignature.UnlabeledParameterName : labels[index]);
         signature.Append(')');
-        throw LinkError(GesDiagnosticCodes.LinkMissingExportedFunction, $"The program exports no function {signature}.", signature.ToString());
+        throw LinkError(program, GesDiagnosticCodes.LinkMissingExportedFunction, $"The program exports no function {signature}.", signature.ToString());
     }
 
     // FNV-1a 64 over the seed's eight bytes, lowest first, and the UTF-8 bytes of the signature (specs/HostRuntime.md#random-of-a-function).
-    internal static long FunctionSeed(long seed, string signature)
+    // A host puts the position of its program's load between them.
+    internal static long FunctionSeed(long seed, string signature, long? position = null)
     {
         const ulong prime = 1099511628211;
         var hash = 14695981039346656037;
         unchecked
         {
             for (var index = 0; index < 8; index++) hash = (hash ^ (byte)(seed >> (index * 8))) * prime;
+            for (var index = 0; position is { } load && index < 8; index++) hash = (hash ^ (byte)(load >> (index * 8))) * prime;
             foreach (var value in Encoding.UTF8.GetBytes(signature)) hash = (hash ^ value) * prime;
             return (long)hash;
         }
     }
 
-    private GesDynamicLinkException LinkError(string code, string message, string symbol, GesSourceLocation? location = null)
-        => new(new GesDiagnostic(GesDiagnosticPhase.Link, code, message, symbol, SourceLocation: location, ProgramName: Program.ModuleName));
+    private static GesDynamicLinkException LinkError(GameEventScriptProgram program, string code, string message, string symbol, GesSourceLocation? location = null)
+        => new(new GesDiagnostic(GesDiagnosticPhase.Link, code, message, symbol, SourceLocation: location, ProgramName: program.ModuleName));
 }

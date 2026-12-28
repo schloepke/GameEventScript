@@ -14,7 +14,7 @@ extension GesVirtualMachine {
     private static let overwriteFlag: UInt8 = 0x20
     private static let keyedFlag: UInt8 = 0x40
 
-    private var storage: GesStorage { handleContext!.storage }
+    var storage: GesStorage { handleContext!.storage }
 
     func executeTransactionBegin(_ instruction: GesBytecodeInstruction) {
         let overwrite = instruction.modifiers & Self.overwriteFlag != 0
@@ -416,7 +416,7 @@ extension GesVirtualMachine {
         setValue(destination, .handle(handle))
     }
 
-    func executeStoreBytes(_ instruction: GesBytecodeInstruction) { setInteger(Int(instruction.word0), storage.store(text(instruction.word1))?.bytes ?? 0) }
+    func executeStoreBytes(_ instruction: GesBytecodeInstruction) { setInteger(Int(instruction.word0), storage.bytesOf(text(instruction.word1))) }
 
     func executeTransactionDefaults(_ instruction: GesBytecodeInstruction) {
         if storage.store(text(instruction.word1))?.hasDefaults == true { ip = Int(instruction.word2) }
@@ -498,7 +498,7 @@ extension GesVirtualMachine {
     // does not list its entries rejects the block.
     private func shadowAll(_ storage: GesStorage, _ store: GesInternalStore, _ root: GesHandle?) throws -> Bool {
         if store.source == nil { return true }
-        guard let binding = linked!.handleResolvers?[store.type.name], let handles = try GesHandleStates.handles(binding, root) else {
+        guard let binding = staged?[store.type.name] ?? linked!.handleResolvers?[store.type.name], let handles = try GesHandleStates.handles(binding, root) else {
             storage.reject(.sourceFailed)
             return false
         }

@@ -177,7 +177,7 @@ export function damage(base, armor, range) {
 ```
 
 It is no plain function: it may contain everything a handler may, such as `emit`, and what it sends goes out only if it returns without an
-error. No script calls it, not even its own; share code through a plain function, as `falloff` does here. The guides for
+error. With a [store](Stores.md) it may change state too: all `transaction` blocks of one call commit together at its end or not at all. No script calls it, not even its own; share code through a plain function, as `falloff` does here. The guides for
 [C#](CSharp.md#call-a-function-directly) and [Swift](Swift.md#call-a-function-directly) call this one;
 the [specification](../../specs/Language.md#exported-functions) has the rules.
 

@@ -26,7 +26,7 @@ public enum GesChangeCheck {
     ///   that a resolver or an external getter raises.
     public static func check(_ request: GesChangeRequest, reader: any GesChangeReader) throws -> GesChangeCheckResult {
         if let refused = request.refused { return GesChangeCheckResult(reason: request.refusedReason, changes: [], issues: refused) }
-        let storage = GesStorage(logCapacity: 1, clock: nil)
+        let storage = GesStorage(logCapacity: 1, clock: GesCallClock())
         var bindings: [String: GesHandleBinding] = [:]
         var unowned: Set<String> = []
         for operation in request.operations {
@@ -73,7 +73,7 @@ public enum GesChangeCheck {
     /// - Returns: The state, or Nothing.
     /// - Throws: A `GesFatalRuntimeError` that an external getter raises.
     @_spi(Network) public static func created(_ type: GesHandleType, _ operations: [GesChangeOperation]) throws -> GesValue {
-        let storage = GesStorage(logCapacity: 1, clock: nil)
+        let storage = GesStorage(logCapacity: 1, clock: GesCallClock())
         let resolver = MissingResolver()
         _ = storage.declareExternal(type, resolver, false)
         let checker = GesChangeChecker(storage, proposing: true)

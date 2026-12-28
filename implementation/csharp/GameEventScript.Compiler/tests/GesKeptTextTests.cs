@@ -43,6 +43,19 @@ public sealed class GesKeptTextTests
             add 1 to @Tally(1).count
           }
         }
+        export function blocks(_ flow as @Flow, plain as @Plain, n as :Number) {
+          transaction {
+            add n to flow.points
+            set plain.rank to n
+          }
+          transaction {
+            set flow.name to 'called'
+            add n to flow.points
+            add 1 to @Tally(1).count
+          }
+          if n = 4 { fail #no }
+          return flow.points
+        }
         on Many(flow as @Flow, count as :Number) {
           for step in (from 1 to count) as :Range { transaction { set flow.points to step } }
         }
@@ -111,8 +124,11 @@ public sealed class GesKeptTextTests
                 side.Failure = failure;
                 switch (kind)
                 {
-                    case 0 or 1:
+                    case 0:
                         Assert.IsTrue(host.Receive(message));
+                        break;
+                    case 1:
+                        side.Note(() => side.Blocks.Call(message.Arguments[0], message.Arguments[1], message.Arguments[2]).Status.ToString());
                         break;
                     case 2:
                         host.CompensateChangeRequest(new GesCompensationRequest(1, back, "Flow"), side);
@@ -565,11 +581,13 @@ public sealed class GesKeptTextTests
             var builder = GameEventScriptHost.CreateBuilder().WithHandleStorage(FlowType).WithHandleStorage(PageType).WithHandleStorage(PlainType).WithCompensationWindow(1_000_000_000);
             if (limits is not null) builder.WithRuntimeLimits(limits);
             Host = (keepsTexts ? builder.WithCommitWriter(this) : builder.WithCommitWriter(this, keepsTexts: false)).Build();
-            Host.Load(new GesProgramBuilder().WithHandleTypes([FlowType, PageType, PlainType], GesHandleAccess.Writable).AddScript(Script).Compile());
+            Blocks = Host.Load(new GesProgramBuilder().WithHandleTypes([FlowType, PageType, PlainType], GesHandleAccess.Writable).AddScript(Script).Compile()).PrepareFunction("blocks", ["_", "plain", "n"]);
             Assert.AreEqual(GesStartState.Ready, Host.Start().State);
         }
 
         internal GameEventScriptHost Host { get; }
+
+        internal GesPreparedFunction Blocks { get; }
 
         internal List<string> Heard { get; } = [];
 

@@ -118,8 +118,8 @@ V1 defines these optional IDs:
   handle setup, *Since: Unreleased*)
 - `extension-check`: the [registry check](../PublicApi.md#registry-check) of declared extensions (`schemaApi` cases with
   `checkExtensions`, *Since: Unreleased*)
-- `function-calls`: [calls of exported functions](../HostRuntime.md#function-calls) without a host (the kind `functionApi`,
-  *Since: Unreleased*)
+- `function-calls`: [calls of exported functions](../HostRuntime.md#function-calls) without a host (the kind `functionApi`) and
+  through one (the action `callFunction`, *Since: Unreleased*)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
 `external-values`, `lazy-records`, `message-derivation`, `commit-writer`, `extension-check` and `function-calls`; its network client without datagrams, GES encryption and stores of its own omits

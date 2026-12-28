@@ -58,6 +58,7 @@ here. Add or update this matrix in the same change as new portable behavior.
 | Direct recursive call rejection | `compile.build-errors/case-0001` |
 | Callable overload identity by ordered labels, without type dispatch | `runtime.predicates-functions/case-0010`, `compile.build-errors/case-0049` |
 | Exported functions: who may call them, `Needs` with its first cause, calls without a host, statuses, limits, held-back messages, random states | `compile.exported-functions/*`, `api.function-calls/*` |
+| Exported functions called through a host: one transaction of several blocks, undo, held sends, timers and subscriptions with their answers, refusals, random states, clocks, observer | `runtime.function-calls/*` |
 | Predicate/function name separation and ambiguous predicate shorthand | `compile.build-errors/case-0021`, `compile.build-errors/case-0050` |
 | No lexical shadowing, with sibling branch-name reuse | `compile.build-errors/case-0051` through `compile.build-errors/case-0053`, `runtime.control-flow/case-0013` |
 | Indirect cyclic call graph rejection at the untrusted `.gesb` boundary | `program.binary-format/invalid-indirect-call-cycle` |

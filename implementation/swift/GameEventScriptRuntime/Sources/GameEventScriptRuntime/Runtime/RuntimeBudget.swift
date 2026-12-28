@@ -25,11 +25,19 @@ final class GesRuntimeBudget {
     // The limit that exhausted the budget, which the result of a function call names.
     @exclusivity(unchecked) private(set) var exhaustedLimit: String?
 
+    // The budget of the host's handlers for that of a function call of the host, and the running call's for the other.
+    unowned(unsafe) var hostBudget: GesRuntimeBudget?
+    @exclusivity(unchecked) var runningCall: GesRuntimeBudget?
+
     init(context: GesContext) {
         self.context = context
         limits = context.runtimeLimits
         stepLimit = limits.maxExecutionSteps
     }
+
+    // The budget lazy Records charge: this one, or for a function call of a host that of its handlers, which passes the charge on
+    // to the running call. So a state that a paused handler and a call share charges whichever of them runs.
+    var lazyTarget: GesRuntimeBudget { hostBudget ?? self }
 
     func reset() {
         executionSteps = 0
@@ -50,7 +58,7 @@ final class GesRuntimeBudget {
     // after the current instruction. False when no script handler of this host runs, so the map costs this host nothing.
     @discardableResult
     func chargeRecordFields(_ fields: Int) -> Bool {
-        if !running { return false }
+        if !running { return runningCall?.chargeRecordFields(fields) ?? false }
         if fields <= 0 { return true }
         pendingSteps += fields
         interrupted = true

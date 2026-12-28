@@ -22,6 +22,14 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
 
     public GesRuntimeLimits Limits { get; } = limits;
 
+    // The budget lazy Records charge: this one, or for a function call of a host that of its handlers, which passes the charge on
+    // to the running call. So a state that a paused handler and a call share charges whichever of them runs.
+    public GesRuntimeBudget LazyTarget => HostBudget ?? this;
+
+    public GesRuntimeBudget? HostBudget { get; set; }
+
+    public GesRuntimeBudget? RunningCall { get; set; }
+
     // The steps one handler or call may execute: the host's limit, or the one of a function call (Reset(int)).
     private int _stepLimit = limits.MaxExecutionSteps;
 
@@ -56,7 +64,7 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
     // after the current instruction. False when no script handler of this host runs, so the map costs this host nothing.
     public bool ChargeRecordFields(int fields)
     {
-        if (!_running) return false;
+        if (!_running) return RunningCall is { } call && call.ChargeRecordFields(fields);
         if (fields <= 0) return true;
         _pendingSteps += fields;
         Interrupted = true;

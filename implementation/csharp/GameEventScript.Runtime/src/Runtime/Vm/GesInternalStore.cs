@@ -227,6 +227,12 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The latest value of the type's revision counter.
     internal long LastRevision => _revision;
 
+    // The revision counter as the running function call will leave it, 0 while it changed no entry.
+    internal long StagedRevision { get; set; }
+
+    // What the reads of a function call ask instead of the type's source once the call changed an entry; made once.
+    internal GesHandleBinding? StagedBinding { get; set; }
+
     internal long EntryBytes(int slot) => _bytes[slot];
 
     internal ref readonly GesValue Field(int slot, int field) => ref _columns[field][slot];

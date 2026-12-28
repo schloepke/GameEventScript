@@ -27,7 +27,7 @@ final class GesIdempotencyKeys {
         }
     }
 
-    private let clock: GesClockSource?
+    private let clock: GesCallClock
     private var entries: [GesIdempotencyKey: Entry] = [:]
     private var byId: [Int64: Entry] = [:]
     // Settled entries in expiry order: the window is the same for every entry and the clock does not go back.
@@ -35,7 +35,7 @@ final class GesIdempotencyKeys {
     private var expiryHead = 0
     private var perParty: [Int64: Int] = [:]
 
-    init(clock: GesClockSource?) { self.clock = clock }
+    init(clock: GesCallClock) { self.clock = clock }
 
     // How long a settled key lives, in microseconds of the host clock; 0 or less turns keys off.
     var window = defaultWindow
@@ -48,7 +48,7 @@ final class GesIdempotencyKeys {
 
     var enabled: Bool { window > 0 }
 
-    private var now: Int64 { clock?.value.elapsedMicroseconds ?? GesSystemClock.read() }
+    private var now: Int64 { clock.now }
 
     // The key of a value: a Text of 1 to maxKeyBytes UTF-8 bytes or an integral unitless Number in Int64; nil otherwise.
     static func keyOf(_ author: Int64, _ value: GesValue) -> GesIdempotencyKey? {
@@ -71,10 +71,10 @@ final class GesIdempotencyKeys {
         return entries[key]?.id ?? 0
     }
 
-    // Whether a new key of the author fits the bounds.
-    func hasRoom(_ author: Int64) -> Bool {
+    // Whether a new key of the author fits the bounds beside `held` keys a function call records when it completes.
+    func hasRoom(_ author: Int64, held: Int = 0) -> Bool {
         sweep()
-        if maxKeys > 0 && entries.count >= maxKeys { return false }
+        if maxKeys > 0 && entries.count + held >= maxKeys { return false }
         return author == 0 || maxKeysPerParty <= 0 || (perParty[author] ?? 0) < maxKeysPerParty
     }
 
@@ -137,7 +137,7 @@ final class GesIdempotencyKeys {
     // The reasons that leave a key free for a retry: the owner decided nothing, or the obstacle, a missing root, a lease or a
     // failure of a source or commit writer that kept nothing, may go
     // (specs/HostRuntime.md#idempotency-keys).
-    private static func transient(_ reason: GesTransactionReason) -> Bool {
+    static func transient(_ reason: GesTransactionReason) -> Bool {
         switch reason {
         case .unreachable, .pendingLimit, .ownerLimit, .missingRoot, .leased, .sourceFailed, .documentLimit: true
         default: false

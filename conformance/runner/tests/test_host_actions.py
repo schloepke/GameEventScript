@@ -143,6 +143,21 @@ class HostActionTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([broken], {'main'}, [], set())
 
+    def test_a_function_call_gets_its_defaults(self):
+        empty = {'program': 'main', 'labels': [], 'args': [], 'stepLimit': None, 'callLimit': None, 'seed': None, 'steps': False}
+        raw = [{'callFunction': {'name': 'one'}, 'expectResult': 'completed 1'},
+               {'callFunction': {'program': 'late', 'name': 'add', 'labels': ['_'], 'args': ['1'], 'stepLimit': 5, 'callLimit': 3, 'seed': -7, 'steps': True}}]
+        self.assertEqual([{'operation': 'callFunction', 'target': {**empty, 'name': 'one'}},
+                          {'operation': 'callFunction', 'target': {'program': 'late', 'name': 'add', 'labels': ['_'], 'args': ['1'], 'stepLimit': 5, 'callLimit': 3,
+                                                                   'seed': '-7', 'steps': True}}], actions(raw, {'main'}, ['late'], set()))
+        for broken in ({}, {'name': ''}, {'name': 'f', 'program': 'other'}, {'name': 'f', 'labels': 'x'}, {'name': 'f', 'args': [1]}, {'name': 'f', 'stepLimit': 0},
+                       {'name': 'f', 'callLimit': '3'}, {'name': 'f', 'seed': 2**63}, {'name': 'f', 'steps': 1}, {'name': 'f', 'extra': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'callFunction': broken}], {'main'}, [], set())
+        for expected in (True, '', 1):
+            with self.subTest(expected=expected), self.assertRaises(InvalidDocument):
+                actions([{'callFunction': {'name': 'f'}, 'expectResult': expected}], {'main'}, [], set())
+
     def test_expect_errors_lists_every_diagnostic_in_order(self):
         first = {'phase': 'link', 'code': 'link.test', 'line': 1}
         second = {'phase': 'link', 'code': 'link.test', 'line': 2}

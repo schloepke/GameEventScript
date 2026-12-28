@@ -93,7 +93,7 @@ struct FunctionApiObservations {
         do {
             let result: GesFunctionResult
             if let arguments = target["args"]?.arrayValue {
-                let a = try arguments.map(value)
+                let a = try arguments.map(Self.value)
                 switch a.count {
                 case 0: result = try function.call(stepLimit: limit, context: receiver)
                 case 1: result = try function.call(a[0], stepLimit: limit, context: receiver)
@@ -106,10 +106,10 @@ struct FunctionApiObservations {
                 }
             } else {
                 if target["clear"]?.boolValue == true { function.arguments.clear() }
-                for change in target.values("set") { function.arguments[change["index"]!.integerValue!] = try value(change.required("value")) }
+                for change in target.values("set") { function.arguments[change["index"]!.integerValue!] = try Self.value(change.required("value")) }
                 result = try function.callWithArguments(stepLimit: limit, context: receiver)
             }
-            line = describe(result, steps: target["steps"]?.boolValue == true)
+            line = Self.describe(result, steps: target["steps"]?.boolValue == true)
         } catch GesApiError.invalidArgument { line = limit.map { $0 <= 0 } == true ? "error stepLimit" : "error argumentCount" }
         trace.lines.insert(line, at: place)
     }
@@ -126,7 +126,7 @@ struct FunctionApiObservations {
         let builder = GameEventScriptHost.makeBuilder().withRuntimeLimits(limits).withRuntimeObserver(Observer(trace: trace)).withExtensionRegistry(
             Lent { call in
                 let result = try function.call(call.arguments[0], context: call.context)
-                trace.lines.append(describe(result, steps: false))
+                trace.lines.append(Self.describe(result, steps: false))
                 call.setValue(result.value)
             }
         )
@@ -134,11 +134,11 @@ struct FunctionApiObservations {
         let host = try builder.build()
         _ = try host.load(program)
         _ = try host.start()
-        _ = try host.receive(GameEventScriptMessage(name: target.text("message"), arguments: [.init(name: "value", value: value(target.required("value")))]))
+        _ = try host.receive(GameEventScriptMessage(name: target.text("message"), arguments: [.init(name: "value", value: Self.value(target.required("value")))]))
         _ = try host.runToCompletion()
     }
 
-    private func value(_ input: Input) throws -> GesValue {
+    static func value(_ input: Input) throws -> GesValue {
         guard let text = input.stringValue else { throw ConformanceExecutionError.invalidInput("Expected text") }
         if text == "nothing" { return .nothing }
         if text.hasPrefix("@") { return .handle(try GesHandle(parsing: text)) }
@@ -146,13 +146,14 @@ struct FunctionApiObservations {
         return value
     }
 
-    private func describe(_ result: GesFunctionResult, steps: Bool) -> String {
+    static func describe(_ result: GesFunctionResult, steps: Bool) -> String {
         let line =
             switch result.status {
-            case .completed: "completed " + Self.text(result.value)
+            case .completed: "completed " + text(result.value)
             case .failed: "failed #\(result.failure.failureTag!)" + (result.failure.failureDetails.isNothing ? "" : " " + result.failure.failureDetails.description)
             case .limitReached: "limitReached \(result.diagnostic!.code) \(result.diagnostic!.symbol ?? "")"
             case .faulted: "faulted \(result.diagnostic!.code)"
+            case .rejected: "rejected #\(result.reason)"
             default: "refused \(result.diagnostic!.code)"
             }
         return steps ? line + " after \(result.steps) steps" : line

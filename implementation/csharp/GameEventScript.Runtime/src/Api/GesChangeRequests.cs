@@ -913,6 +913,15 @@ public interface IGesChangeRoute
     bool Subscribe(GesSubscriptionTarget target);
 
     /// <summary>
+    /// Gets whether <see cref="Subscribe"/> would accept a target now, without asking the owner. A function call reads this
+    /// answer and subscribes when it completes (specs/HostRuntime.md#what-a-call-holds). By default every target is accepted.
+    /// </summary>
+    /// <param name="target">The store, root or entry.</param>
+    /// <returns>Whether <see cref="Subscribe"/> would return <see langword="true"/>.</returns>
+    /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> counts as <see langword="false"/>.</remarks>
+    bool CanSubscribe(GesSubscriptionTarget target) => true;
+
+    /// <summary>
     /// Ends the subscription of a target (specs/HostRuntime.md#subscriptions); called when the last instance of the host that
     /// held it unsubscribes, is detached or fails its initialization, or the host is reset.
     /// </summary>

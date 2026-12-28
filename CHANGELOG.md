@@ -66,7 +66,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `LimitReached`, `Faulted` or `Refused`, messages go to the context the call names once it completed, and a warmed call of a small function takes
   about a quarter of a microsecond and allocates nothing in either runtime. `Program.ExportedFunctions` lists the functions with what each needs: nothing, a context or a
   host; `ges check --verbose`, `ges compile --verbose` and `ges dump` show it. New binding kind `ExportedFunction` (0x15) in `.gesb` V1; Programs without exported functions
-  keep their bytes. Calls through a host, for functions that use stores, transactions or delayed sends, follow later.
+  keep their bytes. `PrepareFunction` of a loaded instance calls every exported function through its host (specs/HostRuntime.md#function-calls-of-a-host),
+  while the host executes nothing, also beside a paused handler. A call is one transaction: each block is checked at once and seen by the rest of
+  the function, and all commit together when it returns, with one call of the commit writer, or none (`Rejected` when the commit is refused).
+  Messages, timers, subscriptions and change requests wait for that commit and answer as if they had been done at once. The observer has
+  `FunctionCallStarted` and `FunctionCallCompleted`, change routes may answer `CanSubscribe`, and the runners of both bridges call functions from any thread.
 - Failures: a `nothing` that says why (specs/Language.md#failures). `fail #noPath with [cell: cell]` ends a function or predicate with one, as
   a statement or inside an expression, `:Failure(#noPath, details)` builds one, and an extension gives one with `SetFailure`. An operation that gives
   `nothing` because an operand is `nothing` hands that operand on, so the reason survives arithmetic, member reads, casts and calls.

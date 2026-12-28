@@ -94,9 +94,15 @@ final class GesVirtualMachine {
     // Set for a machine that runs exported functions without a host: what only a host knows then ends the call instead of
     // reading as missing (specs/HostRuntime.md#calls-without-a-host).
     let withoutHost: Bool
+    // Set for the machine of a host's function calls: a handler may be paused beside it, whose invocation of the cache goes on.
+    let runsCalls: Bool
+    // The types of which the running function call changed an entry, each with what answers its reads
+    // (specs/HostRuntime.md#transaction-of-a-call); nil before the first and for a machine of handlers.
+    @exclusivity(unchecked) var staged: [String: GesHandleBinding]?
 
-    init(maxRegisters: Int, maxCallDepth: Int, withoutHost: Bool = false) {
+    init(maxRegisters: Int, maxCallDepth: Int, withoutHost: Bool = false, runsCalls: Bool = false) {
         self.withoutHost = withoutHost
+        self.runsCalls = runsCalls
         self.maxRegisters = maxRegisters
         registerCapacity = min(32, maxRegisters)
         registerBase = .allocate(capacity: max(1, registerCapacity))
@@ -431,10 +437,14 @@ final class GesVirtualMachine {
     // As with a message, only values the function builds count against MaxValueDepth.
     func setArgument(_ index: Int, _ value: GesValue, _ budget: GesRuntimeBudget) {
         registers[index] = value
-        value.lazyRecord?.target(budget)
+        value.lazyRecord?.target(budget.lazyTarget)
     }
 
+    // What a finished function returned, until `endFunction`.
+    var functionResult: GesValue { rootResult }
+
     // Gives the value a finished function returned and makes the machine ready again.
+    @discardableResult
     func endFunction() -> GesValue {
         let result = rootResult
         captureRoot = false

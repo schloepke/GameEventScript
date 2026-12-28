@@ -23,6 +23,9 @@ internal sealed class GesHandleBinding(GesHandleType type, IGesHandleResolver re
 
     // Whether a committed state of the type needs no content hash.
     internal bool IsUnhashed { get; } = type.Version is GesHandleVersionKind.None or GesHandleVersionKind.Revision;
+
+    // Whether the resolver answers with what a function call left staged, which no later handler may see.
+    internal bool IsStaged { get; } = resolver is GesStagedSource;
 }
 
 internal enum GesHandleSourceKind : byte

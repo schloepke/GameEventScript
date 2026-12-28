@@ -25,6 +25,8 @@ extension GameEventScriptHost {
         let limits = storeDocumentLimits
         let names = try loadedTypeNames(document, types, limits)
         try requireStoreAccess("load stores")
+        operationDepth += 1
+        defer { operationDepth -= 1 }
 
         // A type the host cannot replace rejects the whole load before the document is read.
         var reason = GesTransactionReason.none

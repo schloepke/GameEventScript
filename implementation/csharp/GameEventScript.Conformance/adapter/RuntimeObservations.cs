@@ -242,6 +242,36 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
     public void MessageDiscarded(long id)
         => _trace.Add(new() { ["event"] = "discarded", ["id"] = Id(id) });
 
+    // Whether a function call runs, whose transactions the trace shows.
+    private bool _calls;
+
+    /// <summary>Records the begin of a function call.</summary>
+    public void FunctionCallStarted(GesExportedFunction function)
+    {
+        _calls = true;
+        _trace.Add(new() { ["event"] = "functionStarted", ["function"] = function.SignatureId });
+    }
+
+    /// <summary>Records how a function call ended.</summary>
+    public void FunctionCallCompleted(GesExportedFunction function, GesFunctionStatus status, int steps)
+    {
+        _calls = false;
+        var name = status.ToString();
+        _trace.Add(new() { ["event"] = "functionCompleted", ["function"] = function.SignatureId, ["status"] = char.ToLowerInvariant(name[0]) + name[1..], ["steps"] = steps });
+    }
+
+    /// <summary>Records the commit of a function call.</summary>
+    public void TransactionCommitted(long id, long delta)
+    {
+        if (_calls) _trace.Add(new() { ["event"] = "transactionCommitted", ["id"] = Id(id), ["delta"] = delta });
+    }
+
+    /// <summary>Records a rejected block or commit of a function call.</summary>
+    public void TransactionRejected(long id, GesTransactionReason reason)
+    {
+        if (_calls) _trace.Add(new() { ["event"] = "transactionRejected", ["id"] = Id(id), ["reason"] = AdapterChanges.Tag(reason) });
+    }
+
     // Send IDs are exact Int64 values, transported as decimal text.
     private static string Id(long id) => id.ToString(CultureInfo.InvariantCulture);
 

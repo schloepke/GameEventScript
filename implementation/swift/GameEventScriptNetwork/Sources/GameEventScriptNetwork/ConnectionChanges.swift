@@ -541,6 +541,8 @@ extension GesNetworkConnection {
 
         func subscribe(_ target: GesSubscriptionTarget) throws -> Bool { connection.sendSubscribe(target) }
 
+        func canSubscribe(_ target: GesSubscriptionTarget) throws -> Bool { connection.canSubscribe(target) }
+
         func unsubscribe(_ target: GesSubscriptionTarget) throws { connection.sendUnsubscribe(target) }
 
         func subscribesStore(_ typeName: String, projection: String) throws -> Bool { connection.subscribesStore(typeName, projection) }

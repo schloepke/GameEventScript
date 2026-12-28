@@ -48,7 +48,7 @@ public final class GesFunctionCaller {
         self.limits = limits
         self.seed = seed
         linked = try GesLinkedProgram(program, extensions: extensionRegistry, types: externalTypeRegistry, forFunctions: true)
-        machine = GesFunctionMachine(limits: limits, withoutHost: true)
+        machine = GesFunctionMachine(limits: limits)
     }
 
     /// Prepares an exported function for repeated calls. Preparing one twice gives two independent functions, whose random
@@ -64,19 +64,12 @@ public final class GesFunctionCaller {
     ///   an extension or external type the registries lack, or when it needs more registers or call depth than the limits allow.
     public func prepare(_ name: String, labels: [String] = [], stepLimit: Int? = nil) throws -> GesPreparedFunction {
         if let stepLimit, stepLimit <= 0 { throw GesApiError.invalidArgument("A step limit is positive.") }
-        let function = try find(name, labels.map { $0.isEmpty ? GesMessageSignature.unlabeledParameterName : $0 })
+        let function = try Self.find(program, name, labels)
         let signature = function.signatureID
         if function.needs == .host, let reason = function.needsReason {
-            throw linkError(GesDiagnosticCodes.linkFunctionNeedsHost, "The function \(signature) needs a host for \(reason).", signature, reason.sourceLocation)
+            throw Self.linkError(program, GesDiagnosticCodes.linkFunctionNeedsHost, "The function \(signature) needs a host for \(reason).", signature, reason.sourceLocation)
         }
-        let registers = GesFunctionMachine.registerLimit(limits)
-        if function.binding.requiredRegisterCount > registers {
-            throw linkError("link.requiredRegisterCountExceeded", "The function \(signature) requires \(function.binding.requiredRegisterCount) registers but the limit is \(registers).", signature)
-        }
-        let depth = GesFunctionMachine.callDepthLimit(limits)
-        if function.binding.requiredCallStackDepth > depth {
-            throw linkError("link.requiredCallStackDepthExceeded", "The function \(signature) requires call-stack depth \(function.binding.requiredCallStackDepth) but the limit is \(depth).", signature)
-        }
+        try Self.checkLimits(program, function, limits)
         try linked.requireImports(function)
         // While a call runs the machine grows on demand instead.
         if !machine.isBusy { machine.vm.prepareCapacity(Int(function.binding.requiredRegisterCount)) }
@@ -87,21 +80,37 @@ public final class GesFunctionCaller {
         return GesPreparedFunction(function, linked, machine, sends, context, stepLimit: stepLimit ?? max(0, limits.maxExecutionSteps))
     }
 
-    private func find(_ name: String, _ labels: [String]) throws -> GesExportedFunction {
+    static func checkLimits(_ program: GameEventScriptProgram, _ function: GesExportedFunction, _ limits: GesRuntimeLimits) throws {
+        let signature = function.signatureID
+        let registers = GesFunctionMachine.registerLimit(limits)
+        if function.binding.requiredRegisterCount > registers {
+            throw linkError(program, "link.requiredRegisterCountExceeded", "The function \(signature) requires \(function.binding.requiredRegisterCount) registers but the limit is \(registers).", signature)
+        }
+        let depth = GesFunctionMachine.callDepthLimit(limits)
+        if function.binding.requiredCallStackDepth > depth {
+            throw linkError(program, "link.requiredCallStackDepthExceeded", "The function \(signature) requires call-stack depth \(function.binding.requiredCallStackDepth) but the limit is \(depth).", signature)
+        }
+    }
+
+    // An empty label is a positional argument.
+    static func find(_ program: GameEventScriptProgram, _ name: String, _ given: [String]) throws -> GesExportedFunction {
+        let labels = given.map { $0.isEmpty ? GesMessageSignature.unlabeledParameterName : $0 }
         if let function = program.exportedFunctions.first(where: { GesText.scalarEqual($0.name, name) && $0.labels.elementsEqual(labels, by: GesText.scalarEqual) }) { return function }
         let signature = name + "(" + labels.joined(separator: ",") + ")"
-        throw linkError(GesDiagnosticCodes.linkMissingExportedFunction, "The program exports no function \(signature).", signature)
+        throw linkError(program, GesDiagnosticCodes.linkMissingExportedFunction, "The program exports no function \(signature).", signature)
     }
 
     // FNV-1a 64 over the seed's eight bytes, lowest first, and the UTF-8 bytes of the signature (specs/HostRuntime.md#random-of-a-function).
-    static func functionSeed(_ seed: Int64, _ signature: String) -> Int64 {
+    // A host puts the position of its program's load between them.
+    static func functionSeed(_ seed: Int64, _ signature: String, position: Int64? = nil) -> Int64 {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for index in 0..<8 { hash = (hash ^ (UInt64(bitPattern: seed) >> UInt64(index * 8) & 0xFF)) &* 1_099_511_628_211 }
+        if let position { for index in 0..<8 { hash = (hash ^ (UInt64(bitPattern: position) >> UInt64(index * 8) & 0xFF)) &* 1_099_511_628_211 } }
         for byte in signature.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return Int64(bitPattern: hash)
     }
 
-    private func linkError(_ code: String, _ message: String, _ symbol: String, _ location: GesSourceLocation? = nil) -> GesDynamicLinkError {
+    private static func linkError(_ program: GameEventScriptProgram, _ code: String, _ message: String, _ symbol: String, _ location: GesSourceLocation? = nil) -> GesDynamicLinkError {
         GesDynamicLinkError(.init(phase: .link, code: code, message: message, symbol: symbol, sourceLocation: location, programName: program.moduleName))
     }
 }

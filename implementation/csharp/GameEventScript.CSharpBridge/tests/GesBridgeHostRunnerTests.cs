@@ -3,6 +3,7 @@
 
 using GameEventScript.Api;
 using GameEventScript.CSharpBridge;
+using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Tests.Native.CSharpBridge;
 
@@ -175,4 +176,48 @@ public sealed class GesBridgeHostRunnerTests
         Assert.ThrowsExactly<ObjectDisposedException>(() => runner.Receive(GameEventScriptMessage.Create("Ping")));
         Assert.IsTrue(counted.Detach(), "A handle still detaches after disposal.");
     }
+
+    /// <summary>Verifies that another thread calls an exported function through the gate, that its message is pumped, and that a
+    /// native handler on the pump's thread is refused.</summary>
+    [TestMethod]
+    public void AnotherThreadCallsAnExportedFunctionThroughTheGate()
+    {
+        var host = GameEventScriptHost.CreateBuilder().Build();
+        using var runner = host.RunAutomatically();
+        var program = runner.Load(new GesProgramBuilder().AddScript("""
+            record :Unit as { hp: :Number default 0 }
+            handle @Unit of :Unit with id :Number integer between 1 and 9
+            export function add(_ by, unit) {
+              transaction { add by to @Unit(unit).hp }
+              emit Added(hp: @Unit(unit).hp)
+              return @Unit(unit).hp
+            }
+            """).Compile());
+        var function = program.PrepareFunction("add", ["_", "unit"]);
+        using var last = new ManualResetEventSlim(false);
+        GesFunctionStatus? inside = null;
+        runner.Subscribe("Added", ["hp"], (message, _) =>
+        {
+            inside ??= function.Call([Number(1), Number(1)]).Status;
+            if (message.Arguments[0].AsInteger() == 200) last.Set();
+        });
+        Assert.AreEqual("runtime.functionNotReady", function.Call([Number(1), Number(1)]).Diagnostic?.Code);
+        runner.Start();
+
+        var completed = 0;
+        Parallel.For(0, 200, _ => { if (function.Call([Number(1), Number(1)]).IsCompleted) Interlocked.Increment(ref completed); });
+        Assert.AreEqual(200, completed);
+        Assert.IsTrue(last.Wait(TimeSpan.FromSeconds(5)), "What a call sends must be pumped without another Receive.");
+        Assert.AreEqual(GesFunctionStatus.Refused, inside);
+        Assert.AreEqual(200L, function.Call([Number(0), Number(1)]).Value.AsInteger());
+
+        Assert.ThrowsExactly<ArgumentException>(() => function.Call([Number(1)]));
+        Assert.IsTrue(program.Detach());
+        Assert.AreEqual("runtime.functionNotReady", function.Call([Number(1), Number(1)]).Diagnostic?.Code);
+        Assert.ThrowsExactly<InvalidOperationException>(() => program.PrepareFunction("add", ["_", "unit"]));
+        runner.Dispose();
+        Assert.ThrowsExactly<ObjectDisposedException>(() => function.Call([Number(1), Number(1)]));
+    }
+
+    private static GesValue Number(long value) => GesValue.GesInteger(value);
 }

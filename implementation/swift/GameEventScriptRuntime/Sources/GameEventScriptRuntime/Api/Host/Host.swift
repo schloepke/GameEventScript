@@ -11,10 +11,10 @@ public final class GameEventScriptHost {
     private let extensions: (any GesExtensionRegistry)?
     private let externalTypes: (any GesExternalTypeRegistry)?
     let limits: GesRuntimeLimits
-    private let clock: GesClockSource?
+    let clock: GesCallClock
     // Whether the active handler already reported a runtime error; its random-scope cleanup is then expected recovery.
-    @exclusivity(unchecked) private var activeHandlerFailed = false
-    @exclusivity(unchecked) private var delayed = GesDelayedQueue()
+    @exclusivity(unchecked) var activeHandlerFailed = false
+    @exclusivity(unchecked) var delayed = GesDelayedQueue()
     // Host-local send IDs start at 1; 0 reports a send without an ID. This and the other plain values marked below are read or
     // written at once, never across a call out of the host, so they need no exclusivity check at run time.
     @exclusivity(unchecked) private var lastSendID: Int64 = 0
@@ -37,7 +37,7 @@ public final class GameEventScriptHost {
     private(set) var instances: [Int64: GesProgramInstance] = [:]
     @exclusivity(unchecked) private var queue = GesMessageQueue()
     @exclusivity(unchecked) private var active: GesPendingMessage?
-    @exclusivity(unchecked) private(set) var activeHandler: GesSubscriptionEntry?
+    @exclusivity(unchecked) var activeHandler: GesSubscriptionEntry?
     @exclusivity(unchecked) private(set) var scriptActive = false
     @exclusivity(unchecked) private var startupQueue = GesMessageQueue(capacity: 0)
     @exclusivity(unchecked) private var startupResult: GesStartResult?
@@ -46,13 +46,13 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) private var initializationEmits = 0
     @exclusivity(unchecked) private var initializationPublishes = 0
     @exclusivity(unchecked) private(set) var starting = false
-    @exclusivity(unchecked) private(set) var executingScript = false
+    @exclusivity(unchecked) var executingScript = false
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
     var callbackDepth = 0
     // Whether a commit writer or a native source's commit is called, which a load does outside the pump: the host then neither
     // pumps nor starts.
     private var storageCallback = false
-    @exclusivity(unchecked) private var initializationInstance: GesProgramInstance?
+    @exclusivity(unchecked) var initializationInstance: GesProgramInstance?
     @exclusivity(unchecked) private var initializationDiagnostic: GesStartDiagnostic?
     private var initializationPublications: [GesDeferredPublication] = []
     private var startupPublications: [GesDeferredPublication] = []
@@ -65,16 +65,16 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) private var published = 0
     @exclusivity(unchecked) private var diagnostic: GesDiagnostic?
     @exclusivity(unchecked) private var randomBoundary = 0
-    @exclusivity(unchecked) private(set) var pumping = false
+    @exclusivity(unchecked) var pumping = false
     @exclusivity(unchecked) private var idleSinceMicroseconds: Int64?
     // Named timers of all instances, keyed by the sending instance's registration ID and the name
     // (specs/HostRuntime.md#named-timers). A one-shot timer leaves the registry when its firing starts dispatch; a
     // repeating one stays until it is cancelled, replaced or its sender is detached.
-    private var timers: [GesNamedTimer.Key: GesNamedTimer] = [:]
+    var timers: [GesNamedTimer.Key: GesNamedTimer] = [:]
     // The deferred sends that still watch, in setup order (specs/HostRuntime.md#deferred-sends).
-    private var watchers: [GesWatcher] = []
+    var watchers: [GesWatcher] = []
     // Named deferred sends, keyed like named timers; a name names either a timer or a deferred send.
-    private var namedWatchers: [GesNamedTimer.Key: GesWatcher] = [:]
+    var namedWatchers: [GesNamedTimer.Key: GesWatcher] = [:]
     // The targets each instance subscribed, keyed by its registration id, each with the sequence number of its subscription
     // (specs/HostRuntime.md#subscriptions).
     var instanceSubscriptions: [Int64: [GesSubscriptionTarget: Int64]] = [:]
@@ -98,7 +98,7 @@ public final class GameEventScriptHost {
     // The wall clock that `:host.now()` reads, the system's by default, and its reading for the running logical message, which the
     // first call takes (specs/HostRuntime.md#wall-clock).
     var wallClock: any GesWallClock = GesSystemWallClock()
-    @exclusivity(unchecked) private var wallReading: Int64?
+    @exclusivity(unchecked) var wallReading: Int64?
 
     func readWallClock() -> Int64 {
         if let wallReading { return wallReading }
@@ -160,6 +160,24 @@ public final class GameEventScriptHost {
     // messages.
     private var heldNextRoute: (route: HeldRoute, latest: Bool)?
 
+    // Calls of exported functions through the host (HostCalls.swift): the machine they run on, the running call from its start until
+    // everything it held is released, the seed the random states of functions derive from, the number of programs loaded so far,
+    // which gives each its load position, and how often the host was reset, after which a prepared function begins its random
+    // state anew.
+    @exclusivity(unchecked) var functions: GesFunctionMachine?
+    @exclusivity(unchecked) var call: GesPreparedFunction?
+    var functionSeed: Int64?
+    private var loads: Int64 = 0
+    @exclusivity(unchecked) private(set) var resetCount = 0
+    // Counts operations outside a pump that call the application while the host cannot run a function: reading resolved arguments,
+    // printing, loading, answers to changes.
+    @exclusivity(unchecked) var operationDepth = 0
+    // Whether a function runs whose effects are held, and what it holds (HostHolding.swift).
+    @exclusivity(unchecked) var holds = false
+    @exclusivity(unchecked) var held = GesHeldEffects()
+    // The places in the queue that nobody but the held steps may take.
+    @exclusivity(unchecked) var heldPlaces = 0
+
     // Hosts are created only through `GesHostBuilder.build()`, which forwards its complete configuration here.
     init(
         seed: Int64? = nil,
@@ -180,7 +198,8 @@ public final class GameEventScriptHost {
         self.extensions = extensions
         self.externalTypes = externalTypes
         sink = publishSink
-        self.clock = clock.map(GesClockSource.init)
+        self.clock = GesCallClock(clock.map(GesClockSource.init))
+        functionSeed = seed
         random = GesRandomGenerator(seed: seed ?? GesRandomGenerator.entropySeed(), sequence: sequence, maxScopeDepth: limits.maxRandomScopeDepth)
         handleCache = GesHandleCache(limit: handleCacheLimit)
         storage = GesStorage(logCapacity: limits.maxTransactionLog, clock: self.clock)
@@ -223,7 +242,7 @@ public final class GameEventScriptHost {
         return max(0, elapsedMicroseconds - since)
     }
 
-    private func updateIdleDuration() {
+    func updateIdleDuration() {
         if isReady && isIdle {
             if idleSinceMicroseconds == nil { idleSinceMicroseconds = elapsedMicroseconds }
         } else {
@@ -290,7 +309,8 @@ public final class GameEventScriptHost {
         vm!.prepareCapacity(Int(program.requiredRegisterCount))
         let id = try registrationID()
         linked.profiler = profiler?.createProgramProfiler(program)
-        let instance = GesProgramInstance(host: self, id: id, linked: linked)
+        loads += 1
+        let instance = GesProgramInstance(host: self, id: id, linked: linked, loadPosition: loads)
         var initialization: ContiguousArray<GesSubscriptionEntry> = []
         for handler in linked.handlers {
             let entry = GesSubscriptionEntry(
@@ -671,7 +691,11 @@ public final class GameEventScriptHost {
         }
     }
 
-    var elapsedMicroseconds: Int64 { clock?.value.elapsedMicroseconds ?? GesSystemClock.read() }
+    // The time on the monotonic clock, which stands still during a function call.
+    var elapsedMicroseconds: Int64 { clock.now }
+
+    // Whether the running handler left a random scope that refuses its sends; what a function call sends was checked before.
+    var hasScopeFault: Bool { random.hasActiveScopeFault && call == nil }
 
     /// Whole microseconds until the earliest delayed message or change request deadline, or nil when neither remains.
     /// Reading does not pump.
@@ -690,10 +714,10 @@ public final class GameEventScriptHost {
     }
 
     private func sendCore(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
-        guard microseconds >= 0 && !random.hasActiveScopeFault else { return false }
+        guard microseconds >= 0 && !hasScopeFault else { return false }
         if microseconds == 0 {
             if queueFull && findRecipients(message).local {
-                context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
+                sendContext.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
                 return false
             }
             if publish {
@@ -702,7 +726,7 @@ public final class GameEventScriptHost {
             } else {
                 _ = emit(message)
             }
-            return !context.budget.isExhausted
+            return !sendContext.budget.isExhausted
         }
         if publish { try rejectInternal(message) }
         let now = elapsedMicroseconds
@@ -711,15 +735,15 @@ public final class GameEventScriptHost {
         // An emit without recipients can never be delivered; like the instant emit it is observed as not queued.
         if !local && !publish {
             _ = emit(message)
-            return !context.budget.isExhausted
+            return !sendContext.budget.isExhausted
         }
         if queueFull {
-            context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
+            sendContext.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
             return false
         }
         lastSendID += 1
         let pending = GesPendingMessage(message: message, exact: exact, names: names, id: lastSendID, initializationOutputID: initializationInstance?.registrationID ?? 0)
-        let entry = GesDelayedMessage(deadline: now + microseconds, pending: pending, publish: publish, owner: initializationInstance, sender: activeHandler?.instance)
+        let entry = GesDelayedMessage(deadline: now + microseconds, pending: pending, publish: publish, owner: initializationInstance, sender: sender)
         delayed.add(entry)
         idleSinceMicroseconds = nil
         observer?.messageScheduled(message, id: entry.id, deadline: entry.deadline, publish: publish, name: .nothing, period: 0)
@@ -763,7 +787,7 @@ public final class GameEventScriptHost {
     }
 
     private func emitCore(_ message: GameEventScriptMessage) -> Bool {
-        let id = random.hasActiveScopeFault ? 0 : enqueue(message, initializationOutput: initializationInstance != nil)
+        let id = hasScopeFault ? 0 : enqueue(message, initializationOutput: initializationInstance != nil)
         emitted += 1
         if initializationInstance != nil { initializationEmits += 1 }
         observer?.messageEmitted(message, id: id, accepted: id != 0)
@@ -780,7 +804,7 @@ public final class GameEventScriptHost {
 
     private func publishCore(_ message: GameEventScriptMessage) -> GesPublishResult {
         if initializationInstance != nil { initializationPublishes += 1 }
-        let fault = random.hasActiveScopeFault
+        let fault = hasScopeFault
         // A publish owns its ID even without local recipients; the local entry reuses it.
         var id: Int64 = 0
         if !fault {
@@ -808,18 +832,23 @@ public final class GameEventScriptHost {
         return result
     }
 
-    private func record(_ value: GesDiagnostic) {
+    func record(_ value: GesDiagnostic) {
         var value = value
-        if value.programName == nil { value.programName = activeHandler?.instance?.program.moduleName }
-        if value.handlerName == nil { value.handlerName = activeHandler?.dispatchSignature }
+        if value.programName == nil { value.programName = runningProgramName }
+        if value.handlerName == nil { value.handlerName = runningName }
         if diagnostic == nil { diagnostic = value }
         if activeHandler != nil { activeHandlerFailed = true }
         if initializationInstance != nil && initializationDiagnostic == nil { initializationDiagnostic = GesStartDiagnostic(value) }
         observer?.runtimeError(value)
     }
 
+    // The program and the signature of the running function call or handler, which diagnostics name.
+    private var runningProgramName: String? { call != nil ? call!.programName : activeHandler?.instance?.program.moduleName }
+
+    private var runningName: String? { call != nil ? call!.function.signatureID : activeHandler?.dispatchSignature }
+
     private func runtimeDiagnostic(_ code: String, error: (any Error)? = nil) -> GesDiagnostic {
-        .init(phase: .runtime, code: code, programName: activeHandler?.instance?.program.moduleName, handlerName: activeHandler?.dispatchSignature, technicalDetails: error.map { String(describing: $0) })
+        .init(phase: .runtime, code: code, programName: runningProgramName, handlerName: runningName, technicalDetails: error.map { String(describing: $0) })
     }
 
     private func completeHandler() {
@@ -841,13 +870,13 @@ public final class GameEventScriptHost {
         if let handler { observer.dispatchCompleted(active!.message, id: active!.id, signatureID: handler.dispatchSignature) }
     }
 
-    // Watchers and the repeats waiting for a pending change request take places in the queue as well.
-    var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count + waitingRepeats >= limits.maxQueuedMessages }
+    // Watchers, the repeats waiting for a pending change request and what a function call holds take places in the queue as well.
+    var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count + waitingRepeats + heldPlaces >= limits.maxQueuedMessages }
 
     // The questions of a function call that holds its sends for this host (GesContext).
     func hasRecipient(_ message: GameEventScriptMessage) -> Bool { findRecipients(message).local }
 
-    func hasRoom(_ reserved: Int) -> Bool { limits.maxQueuedMessages <= 0 || pendingMessageCount + watchers.count + waitingRepeats + reserved < limits.maxQueuedMessages }
+    func hasRoom(_ reserved: Int) -> Bool { limits.maxQueuedMessages <= 0 || pendingMessageCount + watchers.count + waitingRepeats + heldPlaces + reserved < limits.maxQueuedMessages }
 
     var hasPublishSink: Bool { sink != nil }
 
@@ -858,7 +887,7 @@ public final class GameEventScriptHost {
         replaceLatest(message.signatureId)
         if queueFull {
             if initializationOutput {
-                context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
+                sendContext.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
             } else {
                 observer?.runtimeLimitReached("MaxQueuedMessages", detail: "Message queue limit reached. Dropped '" + message.name + "'.", limit: limits.maxQueuedMessages)
             }
@@ -1113,6 +1142,7 @@ extension GameEventScriptHost {
     ///   host operation.
     public func reset(keepStorage: Bool = false) throws {
         guard !pumping, !starting, !executingScript, callbackDepth == 0 else { throw GesApiError.invalidOperation("A host cannot be reset while it is starting or executing.") }
+        resetCount += 1
         if !leases.isEmpty && !keepStorage {
             // First, so that the reset also drops what the listeners of the leases cause at the host.
             callbackDepth += 1
@@ -1203,21 +1233,22 @@ extension GameEventScriptHost {
 
     func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) throws(GesRuntimeError) -> Bool {
         if publish { try rejectInternal(message) }
-        guard !random.hasActiveScopeFault, let sender = activeHandler?.instance else { return false }
+        guard !hasScopeFault, let sender else { return false }
         guard repeats ? microseconds > 0 : microseconds >= 0 else { return false }
         let now = elapsedMicroseconds
         guard now >= 0 && microseconds <= Int64.max - now else { return false }
+        if holds { return holdTimer(message, publish: publish, microseconds: microseconds, name: name, repeats: repeats) }
         let key = GesNamedTimer.Key(instance: sender.registrationID, name: name)
         let old = timers[key]
         // A name names either a timer or a deferred send; the new timer replaces a deferred send of the same name.
         let oldWatcher = namedWatchers[key]
         if old == nil && oldWatcher == nil && limits.maxNamedTimers > 0 && namedCount >= limits.maxNamedTimers {
-            context.budget.exhaust("MaxNamedTimers", limits.maxNamedTimers)
+            sendContext.budget.exhaust("MaxNamedTimers", limits.maxNamedTimers)
             return false
         }
         // A replaced firing that still waits gives its queue slot to the new one.
         if !(old?.state == .delayed || old?.state == .runnable) && oldWatcher?.watching != true && queueFull {
-            context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
+            sendContext.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
             return false
         }
         var exact: ContiguousArray<GesSubscriptionEntry> = []
@@ -1231,7 +1262,7 @@ extension GameEventScriptHost {
         // Like an unnamed delayed emit, a one-shot emit without recipients is never queued; the name stays free.
         if !repeats && !local && !publish {
             _ = emit(message)
-            return !context.budget.isExhausted
+            return !sendContext.budget.isExhausted
         }
         let timer = GesNamedTimer(instance: sender, name: name, period: repeats ? microseconds : 0, publish: publish, message: message, owner: initializationInstance)
         timer.registered = true
@@ -1258,7 +1289,8 @@ extension GameEventScriptHost {
 
     // Mode 0 cancels one name, mode 1 every named timer and mode 2 also the unnamed delayed sends of the active instance.
     func cancelTimers(mode: Int, name: GesValue?) -> Bool {
-        guard let sender = activeHandler?.instance else { return false }
+        if holds { return holdCancel(mode: mode, name: name) }
+        guard let sender else { return false }
         var selected: [GesNamedTimer] = []
         if !timers.isEmpty {
             if mode == 0 {
@@ -1460,7 +1492,9 @@ extension GameEventScriptHost {
             }
             heldCount -= entry.messages.count
             dropped += entry.messages.count
+            operationDepth += 1
             for message in entry.messages { observer?.messageDiscarded(id: message.pending.id) }
+            operationDepth -= 1
         }
         if dropped > 0 { heldRoutes = kept }
         return dropped
@@ -1482,7 +1516,9 @@ extension GameEventScriptHost {
             return true
         }
         let held = HeldMessage(pending, next?.route)
+        operationDepth += 1
         ask(held, initial: true)
+        operationDepth -= 1
         if routeIndex == nil && held.waiting.isEmpty {
             queue.enqueue(held.pending)
             return true
@@ -1695,11 +1731,12 @@ extension GameEventScriptHost {
 
 // Deferred sends: `emit|publish on [every] CONDITION of X` (specs/HostRuntime.md#deferred-sends).
 extension GameEventScriptHost {
-    private var namedCount: Int { timers.count + namedWatchers.count }
+    var namedCount: Int { timers.count + namedWatchers.count }
 
     func watch(_ message: GameEventScriptMessage, publish: Bool, condition: GesWatchCondition, every: Bool, name: GesValue?, key: GesHandle?, typeName: String, boundIndex: Int) throws(GesRuntimeError) -> Bool {
         if publish { try rejectInternal(message) }
-        guard !random.hasActiveScopeFault, let sender = activeHandler?.instance else { return false }
+        guard !hasScopeFault, let sender else { return false }
+        let givenName = typeName
         let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
         let transaction = typeName == GesHandleType.transactionTypeName
         if outcome != transaction || transaction && key == nil || every && (outcome || name == nil) { return false }
@@ -1732,7 +1769,7 @@ extension GameEventScriptHost {
                 guard let view = try Self.readView(cached, projection) else { return false }
                 shared = view
             }
-            if !subscriptionCovers(cached, mode, key, shared), try !Self.routeSubscribesStore(cached.route, typeName, shared ?? "") { return false }
+            if !subscriptionCovers(cached, mode, key, shared), !(self.holds && heldSubscriptionCovers(cached, mode, key, shared)), try !Self.routeSubscribesStore(cached.route, typeName, shared ?? "") { return false }
         }
 
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
@@ -1759,7 +1796,10 @@ extension GameEventScriptHost {
         if transaction {
             guard key!.id.kind == .integer else { return false }
             // A pending transaction waits for its owner's answer; a settled one fires at once or never.
-            if let reason = storage.log.outcome(key!.id.asInteger) {
+            if let held = storage.findCallTransaction(key!.id.asInteger) {
+                holds = !held.isPending && Self.outcomeHolds(condition, held.reason, 0)
+                if !holds && !held.isPending { return false }
+            } else if let reason = storage.log.outcome(key!.id.asInteger) {
                 holds = Self.outcomeHolds(condition, reason, storage.log.conflicts(key!.id.asInteger))
                 if !holds { return false }
             } else if !storage.log.isPending(key!.id.asInteger) {
@@ -1770,10 +1810,10 @@ extension GameEventScriptHost {
         } else if mode == .entry, let store {
             let present: Bool?
             if store.source == nil {
-                present = store.find(key!) >= 0
+                present = storage.holdsEntry(store, key!)
             } else {
                 do {
-                    present = try vm?.sourceHolds(key!)
+                    present = try readingMachine?.sourceHolds(key!)
                 } catch let fault as any GesFatalRuntimeError {
                     throw GesRuntimeError(diagnostic: fault.diagnostic)
                 } catch {
@@ -1783,6 +1823,10 @@ extension GameEventScriptHost {
             if let present { holds = condition == .removal ? !present : condition == .creation && present }
         }
 
+        if self.holds {
+            return holdWatch(message, publish: publish, condition: condition, every: every, name: name, key: key, typeName: givenName, boundIndex: boundIndex, holds: holds, isEntry: mode == .entry)
+        }
+
         var oldTimer: GesNamedTimer?
         var oldWatcher: GesWatcher?
         if let name {
@@ -1790,7 +1834,7 @@ extension GameEventScriptHost {
             oldTimer = timers[nameKey]
             oldWatcher = namedWatchers[nameKey]
             if oldTimer == nil && oldWatcher == nil && limits.maxNamedTimers > 0 && namedCount >= limits.maxNamedTimers {
-                context.budget.exhaust("MaxNamedTimers", limits.maxNamedTimers)
+                sendContext.budget.exhaust("MaxNamedTimers", limits.maxNamedTimers)
                 return false
             }
         }
@@ -1798,7 +1842,7 @@ extension GameEventScriptHost {
         // A replaced send that still waits gives its slot to the new one.
         let freesSlot = oldTimer?.state == .delayed || oldTimer?.state == .runnable || oldWatcher?.watching == true
         if !freesSlot && queueFull {
-            context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
+            sendContext.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
             return false
         }
 
@@ -1879,7 +1923,7 @@ extension GameEventScriptHost {
             do {
                 try listener.storeChanged(store.type.name, created: created, changed: changed, removed: removed)
             } catch let fault as any GesFatalRuntimeError {
-                if activeHandler != nil {
+                if runsScript {
                     if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
                 } else {
                     observer?.runtimeError(fault.diagnostic)
@@ -2011,7 +2055,7 @@ extension GameEventScriptHost {
     // which a runtime error reports. A cache answers from what it holds; an entry it does not hold is no member and is not
     // requested. A resolver with several views answers the projection itself.
     private func inView(_ typeName: String, _ view: GesSchema, _ key: GesHandle) -> Bool? {
-        guard let binding = handleResolvers[typeName] else { return nil }
+        guard let binding = readBinding(typeName) else { return nil }
         do {
             let read = key.withView(.nothing, binding.hasViews ? view.name : "")
             if binding.resolver.authority == .cache, try binding.resolver.contains(read) == false { return false }
@@ -2034,9 +2078,12 @@ extension GameEventScriptHost {
         }
     }
 
+    // What answers the reads of a type: for a function call that changed one of its entries the entries as it left them.
+    private func readBinding(_ typeName: String) -> GesHandleBinding? { storage.inCall ? storage.store(typeName)?.stagedBinding ?? handleResolvers[typeName] : handleResolvers[typeName] }
+
     // The entries of a store that pass a filtered projection's rules; nil when the store cannot list its entries.
     private func storeMembers(_ typeName: String, _ view: GesSchema) -> Set<GesHandle>? {
-        guard let binding = handleResolvers[typeName] else { return nil }
+        guard let binding = readBinding(typeName) else { return nil }
         let handles: [GesHandle]
         do {
             guard let listed = try GesHandleStates.handles(binding, nil, projection: view.name) else { return nil }
@@ -2054,7 +2101,7 @@ extension GameEventScriptHost {
     // A fatal fault while a watch's membership is derived fails the running handler as it would a read; outside a handler,
     // such as while reported changes apply, it reaches the observer.
     private func watchFault(_ fault: any GesFatalRuntimeError) {
-        if activeHandler != nil {
+        if runsScript {
             if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
         } else {
             observer?.runtimeError(fault.diagnostic)
@@ -2136,8 +2183,8 @@ extension GameEventScriptHost {
                         phase: .runtime,
                         code: GesDiagnosticCodes.runtimeInternalHandleOutbound,
                         message: message.name + " holds a handle of an internal type, which never leaves the host.",
-                        programName: activeHandler?.instance?.program.moduleName,
-                        handlerName: activeHandler?.dispatchSignature,
+                        programName: runningProgramName,
+                        handlerName: runningName,
                         technicalDetails: message.name
                     )
                 )
@@ -2147,7 +2194,7 @@ extension GameEventScriptHost {
         }
 
         // The firing takes the slot the watching send held; a send that goes on watching needs one more.
-        if watcher.every && !(removal && watcher.mode == .entry) && limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count + waitingRepeats >= limits.maxQueuedMessages {
+        if watcher.every && !(removal && watcher.mode == .entry) && queueFull {
             endWatching(watcher)
             observer?.runtimeLimitReached("MaxQueuedMessages", detail: "Message queue limit reached. Dropped '" + message.name + "'.", limit: limits.maxQueuedMessages)
             return
@@ -2377,7 +2424,7 @@ extension GameEventScriptHost {
         do {
             try source.watchesChanged(self)
         } catch let fault as any GesFatalRuntimeError {
-            if activeHandler != nil {
+            if runsScript {
                 if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
             } else {
                 observer?.runtimeError(fault.diagnostic)

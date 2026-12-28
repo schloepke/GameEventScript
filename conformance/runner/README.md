@@ -258,7 +258,7 @@ Unexpected exceptions and declared fault codes/context execute before emissions.
 The adapter returns structured runtime diagnostics; Python compares their count,
 order and authored context constraints, never their English text. Native definitions
 contain fixture inputs only. Native and pre-Receive step actions support `loadProgram`, `detachProgram`,
-`subscribeHandler`, `unsubscribeHandler`, `advanceMicroseconds`, `resetHost`, `startHost`, `wantsMessage` and
+`subscribeHandler`, `unsubscribeHandler`, `advanceMicroseconds`, `resetHost`, `startHost`, `wantsMessage`, `callFunction` and
 `handlerRevisionChanged`, besides the store and change actions. Only deferred Program IDs may be
 loaded explicitly. Actions use `{operation, target}` transport without expectations.
 Each phase records ordered action invocations with an origin (`step/ID` or
@@ -272,12 +272,13 @@ and leaves the clock unchanged. `resetHost` and `startHost` take the literal tar
 `host`; the adapter reports false when the host rejects the call, and Start's
 result is whether the host is ready afterwards. `wantsMessage` passes a `{name, tags}` target with the tags as
 authored to the host's `Wants`; `handlerRevisionChanged` (target `host`) reports whether `HandlerRevision` changed since
-the previous such action or since the host was built. Native handlers carry their `matchingTags` and `withoutTags`
+the previous such action or since the host was built. `callFunction` calls an exported function of a loaded Program through
+the host and returns its status with the value as one line of text. Native handlers carry their `matchingTags` and `withoutTags`
 filters as authored. Optional lifecycle assertions compare readiness,
 Program start states, exact idle duration (`none` or Int64 text) and pending named
 timers (`name`, `deadline`, `period`, `message`, `program`, `publish`). Missing Program
 handles fail an asserted start state. Observer traces cover emit, publish, dispatch start/completion, scheduling (with
-`name` and `period` for named timers), discards, host resets, runtime limits and
+`name` and `period` for named timers), discards, host resets, function calls with their transactions, runtime limits and
 diagnostics in exact callback order. Omitted trace expectations make no ordering
 assertion; an explicit empty trace requires no callbacks. Diagnostic and limit
 entries retain their normal partial-constraint semantics. Trace messages use the

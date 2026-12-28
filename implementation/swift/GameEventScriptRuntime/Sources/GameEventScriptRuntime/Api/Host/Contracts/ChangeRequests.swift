@@ -728,6 +728,14 @@ public protocol GesChangeRoute: AnyObject {
     ///   `GesFatalRuntimeError` ends the frame.
     func subscribe(_ target: GesSubscriptionTarget) throws -> Bool
 
+    /// Whether `subscribe(_:)` would accept a target now, without asking the owner. A function call reads this answer and
+    /// subscribes when it completes (specs/HostRuntime.md#what-a-call-holds). By default every target is accepted.
+    ///
+    /// - Parameter target: The store, root or entry.
+    /// - Returns: Whether `subscribe(_:)` would return true.
+    /// - Throws: Any error, which counts as false; a `GesFatalRuntimeError` ends the call.
+    func canSubscribe(_ target: GesSubscriptionTarget) throws -> Bool
+
     /// Ends the subscription of a target (specs/HostRuntime.md#subscriptions); called when the last instance of the host that
     /// held it unsubscribes, is detached or fails its initialization, or the host is reset.
     ///
@@ -768,6 +776,12 @@ public protocol GesChangeRoute: AnyObject {
 }
 
 extension GesChangeRoute {
+    /// The default: the route would accept every target.
+    ///
+    /// - Parameter target: Ignored.
+    /// - Returns: Always true.
+    public func canSubscribe(_ target: GesSubscriptionTarget) throws -> Bool { true }
+
     /// The default: the owner shares no type in several views.
     ///
     /// - Parameter typeName: Ignored.

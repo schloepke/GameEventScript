@@ -35,6 +35,13 @@ public sealed class GesNetworkOwnStorageTests
             set who.label to 'lead'
           }
         }
+        export function promote(_ flow as @Workflow, who as @Profile, keep) {
+          transaction { add 1 to flow.steps }
+          transaction { add 1 to flow.steps; set who.label to 'boss' }
+          transaction { set flow.steps to 'x' }
+          if not keep { fail #no }
+          return flow.steps
+        }
         """;
 
     [TestMethod]
@@ -49,7 +56,7 @@ public sealed class GesNetworkOwnStorageTests
         var builder = GameEventScriptHost.CreateBuilder().WithHandleStorage(workflow).WithHandleStorage(profile);
         foreach (var pair in pairs) builder.WithStoreListener("Workflow", pair.Server.StoreListener).WithStoreListener("Profile", pair.Server.StoreListener);
         var host = builder.Build();
-        host.Load(new GesProgramBuilder().WithHandleTypes([workflow, profile], GesHandleAccess.Writable).AddScript(Script).Compile());
+        var instance = host.Load(new GesProgramBuilder().WithHandleTypes([workflow, profile], GesHandleAccess.Writable).AddScript(Script).Compile());
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         Assert.IsTrue(host.LoadStores(":Store(@Workflow, @Profile)\n@Workflow {\n  1: [name: 'plan']\n}\n@Profile {\n  7: [label: 'ann']\n}\n").IsCommitted);
 
@@ -81,6 +88,20 @@ public sealed class GesNetworkOwnStorageTests
         Poll();
         foreach (var pair in pairs) Assert.AreEqual("1 renamed 1, 7 lead", Cache(pair));
         Assert.AreEqual(3L, host.StoredState(flow)!.Value.Handle.Version.AsInteger());
+
+        // The blocks of a function call are one commit and reach each client as one update; an undone call reaches nobody.
+        clients.Updates.Clear();
+        var promote = instance.PrepareFunction("promote", ["_", "who", "keep"]);
+        var who = GesValue.GesHandle(GesHandle.Create("Profile", GesValue.GesInteger(7)));
+        Assert.AreEqual(GesFunctionStatus.Failed, promote.Call(GesValue.GesHandle(flow), who, GesValue.GesBoolean(false)).Status);
+        Poll();
+        Assert.IsEmpty(clients.Updates);
+        Assert.AreEqual(3L, promote.Call(GesValue.GesHandle(flow), who, GesValue.GesBoolean(true)).Value.AsInteger());
+        Poll();
+        foreach (var pair in pairs) Assert.AreEqual("1 renamed 3, 7 boss", Cache(pair));
+        clients.Updates.Sort(StringComparer.Ordinal);
+        CollectionAssert.AreEqual(new[] { "@Profile:7", "@Profile:7", "@Workflow:1", "@Workflow:1" }, clients.Updates);
+        Assert.AreEqual(4L, host.StoredState(flow)!.Value.Handle.Version.AsInteger());
 
         string Cache(GesNetworkPair pair)
         {
@@ -118,9 +139,12 @@ public sealed class GesNetworkOwnStorageTests
     {
         internal List<string> Answers { get; } = [];
 
+        internal List<string> Updates { get; } = [];
+
         public void Handle(GesNetworkEndEvent networkEvent)
         {
             if (networkEvent.Kind == GesNetworkEndEventKind.ChangeAnswered) Answers.Add($"{networkEvent.Transaction} {networkEvent.Reason}");
+            if (networkEvent.Kind == GesNetworkEndEventKind.StoreUpdated) Updates.Add(string.Join(",", networkEvent.Changed));
         }
     }
 }

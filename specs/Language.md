@@ -327,6 +327,22 @@ it. Its body may hold every statement of a handler, such as sends, `cancel`, `su
 What a call needs, nothing, a context for messages or a host, follows from this code
 ([Program model](ProgramModel.md#exported-functions)).
 
+A call through a host is [one transaction](HostRuntime.md#transaction-of-a-call): every block is checked when it ends and seen by what follows, but
+all of them commit together when the function returns, or none if it returns a failure or is stopped. Everything it sends, sets,
+cancels and subscribes [waits for that commit](HostRuntime.md#what-a-call-holds).
+
+```ges
+export function absorb(_ unit as @Unit, damage as :Number) {
+  let held be damage when damage < unit.shield otherwise unit.shield
+  transaction {
+    subtract held from unit.shield
+    subtract damage - held from unit.hp
+  }
+  if unit.hp <= 0 { emit Died(unit: unit) }
+  return damage - held
+}
+```
+
 - Scripts never call it, not in its own Program either: `validate.exportedCall`. Put what both need into a plain function and
   call that from the exported one.
 - It shares the callable namespace. A plain function with its name and labels is a duplicate, one with other labels an

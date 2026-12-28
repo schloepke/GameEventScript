@@ -150,6 +150,8 @@ def case_request(case, fixtures):
         raise InvalidDocument('A message derivation requires the optional capability message-derivation')
     if case.kind == 'functionApi' and 'function-calls' not in requirements['optional']:
         raise InvalidDocument('A function API case requires the optional capability function-calls')
+    if runtime is not None and 'function-calls' not in requirements['optional'] and calls_function(runtime):
+        raise InvalidDocument('A call of a function requires the optional capability function-calls')
     if case.kind == 'schemaApi' and api['checkExtensions'] is not None and 'extension-check' not in requirements['optional']:
         raise InvalidDocument('An extension check requires the optional capability extension-check')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:
@@ -165,6 +167,12 @@ def case_request(case, fixtures):
     if handles is not None:
         result['handles'] = handles
     return result
+
+
+def calls_function(runtime):
+    actions = [action for sequence in runtime['stepActions'].values() for action in sequence]
+    actions += [action for handler in runtime['nativeHandlers'] for action in handler['actions']]
+    return any(action['operation'] == 'callFunction' for action in actions)
 
 
 def requests(cases, fixtures=binary_checks.FIXTURES):

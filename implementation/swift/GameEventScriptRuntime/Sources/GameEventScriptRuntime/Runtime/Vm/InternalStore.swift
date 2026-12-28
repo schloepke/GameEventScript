@@ -189,6 +189,12 @@ final class GesInternalStore: GesHandleResolver {
     // The latest value of the type's revision counter.
     var lastRevision: Int64 { revision }
 
+    // The revision counter as the running function call will leave it, 0 while it changed no entry.
+    @exclusivity(unchecked) var stagedRevision: Int64 = 0
+
+    // What the reads of a function call ask instead of the type's source once the call changed an entry; made once.
+    @exclusivity(unchecked) var stagedBinding: GesHandleBinding?
+
     func entryBytes(_ slot: Int) -> Int64 { entryByteCounts[slot] }
 
     func field(_ slot: Int, _ field: Int) -> GesValue { columns[field][slot] }

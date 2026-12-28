@@ -231,6 +231,60 @@ Each call ends with a status and never throws because of the script (a wrong num
 call names. For calls in a tight loop, set `arguments[0]`, `arguments[1]` and so on and use `callWithArguments`: the buffer keeps its values, so
 you set only what changes. The rules are in [Host runtime](../../specs/HostRuntime.md#function-calls).
 
+### Change state with a function call
+
+A function that uses [stores](Stores.md), transactions or delayed sends runs in a host. Prepare it on the instance that `load` returned:
+
+```swift
+import GameEventScriptCompiler
+import GameEventScriptRuntime
+
+struct Printer: GesNativeMessageHandler {
+    func handle(_ message: GameEventScriptMessage, context: GesContext) { print(message.name, message.arguments[0]) }
+}
+
+let program = try GesProgramBuilder()
+    .addScript("""
+        record :Unit as { hp: :Number default 40, shield: :Number default 10 }
+        handle @Unit of :Unit with id :Number integer between 1 and 99
+
+        on initialization { transaction { set @Unit(1) to :Unit() } }
+
+        export function absorb(_ unit as @Unit, damage as :Number) {
+            let held be damage when damage < unit.shield otherwise unit.shield
+            transaction {
+                subtract held from unit.shield
+                subtract damage - held from unit.hp
+            }
+            if unit.hp <= 0 { emit Died(unit: unit) }
+            return unit.hp
+        }
+        """, sourceName: "units.ges")
+    .compile()
+
+let host = try GameEventScriptHost.makeBuilder().build()
+let instance = try host.load(program)
+_ = try host.subscribe(GesMessageSignature(name: "Died", parameters: ["unit"]), handler: Printer())
+_ = try host.start()
+
+let absorb = try instance.prepareFunction("absorb", labels: ["_", "damage"])
+let unit = GesValue.handle(try GesHandle(parsing: "@Unit:1"))
+print(try absorb.call(unit, .integer(30)).value)
+print(try absorb.call(unit, .integer(30)).value)
+_ = try host.runToCompletion()
+```
+
+It prints `20`, `-10` and `Died @Unit:1`.
+
+A call is one transaction. Each block is checked at once and the following lines read its result, but everything commits together when the
+function returns, and the messages go into the queue after that. If it returns a failure, meets a limit or an error, or the
+commit is refused (`.rejected`), nothing has changed and nothing was sent.
+
+You may call as soon as the host has started, also while messages wait or a handler is paused between two frames. While the host
+itself runs, from a native handler for example, the call is `.refused`. [Host
+runtime](../../specs/HostRuntime.md#function-calls-of-a-host) has the exact rules. With an [automatic
+runner](../../specs/HostRuntime.md#c-automatic-runner), prepare the function on the registration its `load` returned; then any thread may call.
+
 ## Read data documents
 
 > **Since: 0.5.0**

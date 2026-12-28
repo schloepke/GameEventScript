@@ -11,7 +11,7 @@ final class GesStorage {
     // The host uses the storage serially, and every access to the fields marked below reads or replaces a value at once: what
     // changes in place are the storage's own lists, and a row's fields while their store checks them, which never reaches the
     // storage again. So they check no exclusivity at run time, which each of the many small accesses of a commit would pay.
-    private final class Row {
+    final class Row {
         @exclusivity(unchecked) var store: GesInternalStore?
         @exclusivity(unchecked) var key: GesHandle?
         @exclusivity(unchecked) var fields: [GesValue] = []
@@ -33,6 +33,12 @@ final class GesStorage {
         @exclusivity(unchecked) var layout = -1
         // Whether a large block made room for the entry, whose fields it still writes.
         @exclusivity(unchecked) var inserted = false
+        // The block of a function call that touched the row last, 0 outside a call, and what that block found when an earlier one
+        // of the call had accepted the row (StorageCalls.swift).
+        @exclusivity(unchecked) var block = 0
+        @exclusivity(unchecked) var before: Savepoint?
+        // The revision the entry has for the reads of the call after the block that wrote it.
+        @exclusivity(unchecked) var revision: Int64 = 0
 
         // Called before anything the row leaves of its entry changes.
         func touch() {
@@ -47,30 +53,30 @@ final class GesStorage {
 
     @exclusivity(unchecked) private var stores: [String: GesInternalStore] = [:]
     // The stores of writable native sources in declaration order, so commits call the sources in a stable order.
-    @exclusivity(unchecked) private var writable: [GesInternalStore] = []
+    @exclusivity(unchecked) var writable: [GesInternalStore] = []
     // The shadows of native sources that hold entries, emptied when the block ends.
-    @exclusivity(unchecked) private var shadowed: [GesInternalStore] = []
+    @exclusivity(unchecked) var shadowed: [GesInternalStore] = []
     // The reused change list of one source's commit.
     private var changes: [GesHandleChange] = []
-    @exclusivity(unchecked) private var rows: [Row] = []
-    @exclusivity(unchecked) private var rowCount = 0
+    @exclusivity(unchecked) var rows: [Row] = []
+    @exclusivity(unchecked) var rowCount = 0
     // A block of more rows finds them by key in an open-addressed table of row numbers plus one, which the first search after a
     // new row brings up to date, and commits them with one pass per store; a smaller one is searched and applied row by row.
     @exclusivity(unchecked) var searchedRows = 64
     // The rows and the table that a block leaves to the next ones; what a larger one used is given back.
     private static let keptRows = 4096
     @exclusivity(unchecked) private var index: [Int32] = []
-    @exclusivity(unchecked) private var indexed = 0
+    @exclusivity(unchecked) var indexed = 0
     // Whether a store's entries need a root in this storage; without one a commit checks no root.
-    @exclusivity(unchecked) private var rooted = false
+    @exclusivity(unchecked) var rooted = false
     // Whether one of them is declared `on remove restrict`, so a commit also checks the roots it removes.
-    @exclusivity(unchecked) private var restricted = false
+    @exclusivity(unchecked) var restricted = false
     // The stores the running load replaces, nil for every other block, and the entries it would leave without their root, in
     // handle order.
     @exclusivity(unchecked) private var replaced: Set<ObjectIdentifier>?
     @exclusivity(unchecked) private(set) var orphans: [GesHandle] = []
-    @exclusivity(unchecked) private var reason = GesTransactionReason.none
-    @exclusivity(unchecked) private var detail: String?
+    @exclusivity(unchecked) var reason = GesTransactionReason.none
+    @exclusivity(unchecked) var detail: String?
     // The issues of the running change request's rejection (specs/HostRuntime.md#answer-issues), in ascending operation
     // order, and the request's operations they name.
     @exclusivity(unchecked) private var runningIssues: [GesChangeIssue] = []
@@ -79,11 +85,11 @@ final class GesStorage {
     // (specs/HostRuntime.md#change-requests), the operations the running block records for them and the route they go to.
     @exclusivity(unchecked) private var routes: [String: GesRoutedType] = [:]
     @exclusivity(unchecked) private(set) var operations: [GesChangeOperation] = []
-    @exclusivity(unchecked) private var route: GesRoutedType?
+    @exclusivity(unchecked) var route: GesRoutedType?
     // The host of this storage, nil for a change check without one, and its commit writer with the reused commit it gets
     // (specs/HostRuntime.md#commit-writer); nil without a writer.
     unowned var host: GameEventScriptHost?
-    @exclusivity(unchecked) private var writer: (any GesCommitWriter)?
+    @exclusivity(unchecked) var writer: (any GesCommitWriter)?
     private var writtenCommit: GesStorageCommit?
     // Whether the prints of the commit writer keep the texts of the entries in their stores.
     private var keepsTexts = false
@@ -93,26 +99,45 @@ final class GesStorage {
     // The limit of pending transactions; 0 or less is no limit.
     var pendingLimit = 0
     // The routed block the last commit left pending, with its key or nil, which the host sends with `operations`.
-    @exclusivity(unchecked) private(set) var pendingSend: (id: Int64, route: GesRoutedType, key: GesValue?)?
+    @exclusivity(unchecked) var pendingSend: (id: Int64, route: GesRoutedType, key: GesValue?)?
 
     let log: GesTransactionLog
     // The idempotency keys of keyed blocks and requests (specs/HostRuntime.md#idempotency-keys).
     let keys: GesIdempotencyKeys
     // The key of the running keyed block, recorded with its result at the commit.
-    @exclusivity(unchecked) private var key: GesIdempotencyKey?
+    @exclusivity(unchecked) var key: GesIdempotencyKey?
     // The limit in logical bytes; 0 or less is no limit.
     @exclusivity(unchecked) var limit: Int64 = 0
 
     /// How large a store document the host loads and prints.
     var documentLimits = GesDocumentLimits.stores
-    @exclusivity(unchecked) private(set) var bytes: Int64 = 0
-    @exclusivity(unchecked) private(set) var inBlock = false
+    @exclusivity(unchecked) var bytes: Int64 = 0
+    @exclusivity(unchecked) var inBlock = false
 
-    init(logCapacity: Int, clock: GesClockSource?) {
+    // Whether a function call runs, and the number and the first row of its running or last block; rows before it come from
+    // earlier blocks. The number is 0 outside a call (StorageCalls.swift).
+    @exclusivity(unchecked) var inCall = false
+    @exclusivity(unchecked) var block = 0
+    @exclusivity(unchecked) var blockRows = 0
+    // The rows of earlier blocks that this one touched, with what it found of them in `Row.before`.
+    @exclusivity(unchecked) var kept: [Row] = []
+    // The logical bytes the accepted blocks add.
+    @exclusivity(unchecked) var callBytes: Int64 = 0
+    // The transaction id the accepted blocks share, 0 before the first.
+    @exclusivity(unchecked) var callId: Int64 = 0
+    @exclusivity(unchecked) var callDelta: Int64 = 0
+    // The transactions of the call in the order of their ids, which follow `log.lastId`, and the keys whose result the host keeps.
+    @exclusivity(unchecked) var callTransactions: [HeldTransaction] = []
+    @exclusivity(unchecked) var callKeys: [(key: GesIdempotencyKey, id: Int64)] = []
+    @exclusivity(unchecked) var callStores: [GesInternalStore] = []
+    @exclusivity(unchecked) var callPending = 0
+
+    init(logCapacity: Int, clock: GesCallClock) {
         keys = GesIdempotencyKeys(clock: clock)
         log = GesTransactionLog(capacity: logCapacity, keys: keys)
         conflicts = GesInternalStore.conflicts()
         stores[GesHandleType.conflictTypeName] = conflicts
+        log.storage = self
     }
 
     // The built-in `@Conflict` store of parked conflicts (specs/HostRuntime.md#parked-conflicts).
@@ -183,7 +208,7 @@ final class GesStorage {
         clearOperations()
     }
 
-    private func clearOperations() {
+    func clearOperations() {
         if !operations.isEmpty { operations.removeAll(keepingCapacity: true) }
         route = nil
     }
@@ -268,9 +293,13 @@ final class GesStorage {
     @exclusivity(unchecked) private(set) var overwrite = false
 
     func begin(overwrite: Bool = false) {
-        // Nothing of the block before may be left.
-        if rowCount > 0 { clearRows() }
-        if !shadowed.isEmpty { clearShadows() }
+        // Nothing of the block before may be left, except in a function call, whose accepted blocks stay staged.
+        if inCall {
+            beginCallBlock()
+        } else {
+            if rowCount > 0 { clearRows() }
+            if !shadowed.isEmpty { clearShadows() }
+        }
         clearOperations()
         inBlock = true
         self.overwrite = overwrite
@@ -293,13 +322,13 @@ final class GesStorage {
     func begin(overwrite: Bool, key: GesIdempotencyKey) -> Int64 {
         begin(overwrite: overwrite)
         if !keys.enabled { return 0 }
-        let first = keys.find(key)
+        let first = inCall ? findCallKey(key) : keys.find(key)
         if first != 0 {
             inBlock = false
             return first
         }
         self.key = key
-        if !keys.hasRoom(key.author) { reject(.ownerLimit) }
+        if !keys.hasRoom(key.author, held: inCall ? callKeys.count : 0) { reject(.ownerLimit) }
         return 0
     }
 
@@ -400,7 +429,7 @@ final class GesStorage {
     }
 
     // Lets go of the request's operations too, whose bases hold states.
-    private func clearIssues() {
+    func clearIssues() {
         if failure != nil { failure = nil }
         if issueOperations.isEmpty { return }
         runningIssues.removeAll(keepingCapacity: true)
@@ -412,9 +441,9 @@ final class GesStorage {
 
     // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
     // root (#missingRoot), then the first in handle order.
-    @exclusivity(unchecked) private(set) var failedEntry: GesHandle?
+    @exclusivity(unchecked) var failedEntry: GesHandle?
     // The place in the failed entry's state that broke a rule, as far as a change path reaches; empty when it is not known.
-    private(set) var failedPlace: [GesChangePathStep] = []
+    var failedPlace: [GesChangePathStep] = []
 
     // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
     // the caller stages one `@Conflict` entry per conflict, which the commit writes while it logs the request as rejected.
@@ -426,7 +455,7 @@ final class GesStorage {
     }
 
     // The committed slot of a row's entry, or the complement of the one it would take.
-    private func slotOf(_ row: Row) -> Int {
+    func slotOf(_ row: Row) -> Int {
         let store = row.store!
         if row.layout != store.layout {
             row.slot = store.find(row.key!)
@@ -451,6 +480,7 @@ final class GesStorage {
         let found = findRow(store, key)
         if found >= 0 {
             let existing = rows[found]
+            if inCall { keep(existing) }
             if !existing.exists {
                 existing.touch()
                 for field in 0..<store.fieldCount { existing.fields[field] = store.defaults[field] }
@@ -475,6 +505,7 @@ final class GesStorage {
     func remove(_ store: GesInternalStore, _ key: GesHandle) {
         let found = findRow(store, key)
         if found >= 0 {
+            if inCall { keep(rows[found]) }
             rows[found].touch()
             rows[found].exists = false
             return
@@ -490,6 +521,7 @@ final class GesStorage {
         for index in 0..<rowCount {
             let row = rows[index]
             if row.store === store && (root == nil || GesHandle.keyEquals(row.key!.id, root!.id)) {
+                if inCall { keep(row) }
                 row.touch()
                 row.exists = false
             }
@@ -535,7 +567,8 @@ final class GesStorage {
         while cursor < rowCount {
             let row = rows[cursor]
             cursor += 1
-            if row.store === store && row.exists { return cursor - 1 }
+            // An entry that only earlier blocks of a function call touched is normalized already.
+            if row.store === store && row.exists && row.block == block { return cursor - 1 }
         }
         return -1
     }
@@ -543,6 +576,7 @@ final class GesStorage {
     // Commits or rejects the running block and returns its transaction id.
     func commit(_ observer: (any GesRuntimeObserver)?, _ vm: GesVirtualMachine?) throws -> Int64 {
         inBlock = false
+        if inCall { return endCallBlock(vm!) }
         if !operations.isEmpty { return commitRouted(observer) }
         var delta: Int64 = 0
         // A change request's proposal was checked and normalized already, and nothing changed its rows since.
@@ -699,7 +733,7 @@ final class GesStorage {
     }
 
     // Rejects the block for an entry without its root; the first one in handle order stays the failed entry.
-    private func orphan(_ key: GesHandle) {
+    func orphan(_ key: GesHandle) {
         if reason == .none || GesHandle.compare(key, failedEntry!) < 0 { failedEntry = key }
         reason = .missingRoot
     }
@@ -810,7 +844,7 @@ final class GesStorage {
     }
 
     // Whether a store holds the root with the id after the block.
-    private func rootExists(_ root: GesInternalStore, _ id: GesValue) -> Bool {
+    func rootExists(_ root: GesInternalStore, _ id: GesValue) -> Bool {
         if rowCount > searchedRows {
             let known = findIndexed(root, GesHandle.fromWire(typeName: root.type.name, id: id, version: .nothing, part: .nothing, isKeyed: false))
             return known >= 0 ? rows[known].exists : root.hasId(root.findId(id), id)
@@ -854,7 +888,7 @@ final class GesStorage {
     }
 
     // The state Record of the entry a row leaves.
-    private func recordOf(_ row: Row) -> GesValue {
+    func recordOf(_ row: Row) -> GesValue {
         let store = row.store!
         if !store.external { return store.stateRecord(row.fields[0..<store.fieldCount]) }
         if row.record.isNothing { row.record = store.stateRecord(row.fields[0..<store.fieldCount]) }
@@ -872,7 +906,7 @@ final class GesStorage {
     // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
     // storage, internal stores included, is one source and the type of each native source another, so the block makes at
     // most one commit call and stays all or nothing. A row that leaves its entry as it found it writes no source.
-    private func checkOneSource() {
+    func checkOneSource() {
         // Without a store of a native source, all rows write the host's own storage.
         if !(0..<rowCount).contains(where: { rows[$0].store!.source != nil }) { return }
         var first: AnyObject?
@@ -891,7 +925,7 @@ final class GesStorage {
     }
 
     // Whether a row changes its entry: it creates, removes or changes a field of it.
-    private func writes(_ row: Row) -> Bool {
+    func writes(_ row: Row) -> Bool {
         if let known = row.writes { return known }
         let writes = compare(row)
         row.writes = writes
@@ -908,7 +942,7 @@ final class GesStorage {
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.
-    private func apply(_ row: Row, _ vm: GesVirtualMachine?, many: Bool = false) {
+    func apply(_ row: Row, _ vm: GesVirtualMachine?, many: Bool = false) {
         let store = row.store!
         let key = row.key!
         var slot = slotOf(row)
@@ -939,7 +973,7 @@ final class GesStorage {
 
     // Writes the rows of a large block as `apply` does one by one, but moves the entries of a store only twice: once to make room
     // for all new keys, once to close the gaps of the removed ones.
-    private func applyMany(_ vm: GesVirtualMachine?) {
+    func applyMany(_ vm: GesVirtualMachine?) {
         var created: [Row] = []
         for index in 0..<rowCount where rows[index].exists && slotOf(rows[index]) < 0 { created.append(rows[index]) }
         created.sort { GesHandle.compare($0.key!, $1.key!) < 0 }
@@ -980,7 +1014,7 @@ final class GesStorage {
     }
 
     // Hands the one writable native source the block writes its changes, in key order; a source that throws rejects it.
-    private func commitSources() throws {
+    func commitSources() throws {
         for store in writable {
             let source = store.source as! any GesHandleSource
             changes.removeAll(keepingCapacity: true)
@@ -1019,7 +1053,7 @@ final class GesStorage {
     }
 
     // Hands the commit writer a block that changes entries of types the host stores itself; a writer that throws rejects it.
-    private func writeCommit() throws {
+    func writeCommit() throws {
         var changes = false
         var index = 0
         while index < rowCount && !changes {
@@ -1029,7 +1063,7 @@ final class GesStorage {
         if !changes { return }
         let commit = writtenCommit!
         host!.beginStorageCallback()
-        commit.begin(kind, log.lastId + 1, author)
+        commit.begin(kind, callId != 0 ? callId : log.lastId + 1, author)
         defer {
             commit.end()
             host!.endStorageCallback()
@@ -1127,14 +1161,14 @@ final class GesStorage {
     }
 
     // Empties the shadows of native sources, which hold entries only while a block runs.
-    private func clearShadows() {
+    func clearShadows() {
         for store in shadowed { store.clear() }
         shadowed.removeAll(keepingCapacity: true)
     }
 
     func hasRow(_ store: GesInternalStore, _ key: GesHandle) -> Bool { findRow(store, key) >= 0 }
 
-    private func findRow(_ store: GesInternalStore, _ key: GesHandle) -> Int {
+    func findRow(_ store: GesInternalStore, _ key: GesHandle) -> Int {
         if rowCount > searchedRows { return findIndexed(store, key) }
         for index in 0..<rowCount {
             let row = rows[index]
@@ -1172,7 +1206,7 @@ final class GesStorage {
         }
     }
 
-    private func newRow(_ store: GesInternalStore, _ key: GesHandle) -> Row {
+    func newRow(_ store: GesInternalStore, _ key: GesHandle) -> Row {
         let row: Row
         if rowCount < rows.count {
             row = rows[rowCount]
@@ -1184,27 +1218,32 @@ final class GesStorage {
         row.store = store
         row.key = key
         row.recreated = false
+        row.block = block
         row.layout = -1
         row.touch()
         if row.fields.count < store.fieldCount { row.fields = [GesValue](repeating: .nothing, count: store.fieldCount) }
         return row
     }
 
-    private func clearRows() {
-        for index in 0..<rowCount {
-            let row = rows[index]
-            for field in 0..<row.fields.count { row.fields[field] = .nothing }
-            row.touch()
-            row.store = nil
-            row.key = nil
-        }
+    func clearRows() {
+        for index in 0..<rowCount { clearRow(rows[index]) }
         rowCount = 0
         proposalChecked = false
-        if indexed > 0 {
-            index = index.count > Self.keptRows * 4 ? [] : [Int32](repeating: 0, count: index.count)
-            indexed = 0
-        }
+        clearIndex()
         if rows.count > Self.keptRows { rows = Array(rows[0..<Self.keptRows]) }
+    }
+
+    func clearRow(_ row: Row) {
+        for field in 0..<row.fields.count { row.fields[field] = .nothing }
+        row.touch()
+        row.store = nil
+        row.key = nil
+    }
+
+    func clearIndex() {
+        if indexed == 0 { return }
+        index = index.count > Self.keptRows * 4 ? [] : [Int32](repeating: 0, count: index.count)
+        indexed = 0
     }
 }
 
@@ -1232,6 +1271,8 @@ final class GesTransactionLog: GesHandleResolver {
     @exclusivity(unchecked) private var pending: [Int64] = []
     // Keyed transactions keep their result readable while their key lives, beyond the ring.
     private let keys: GesIdempotencyKeys
+    // Holds the transactions of a running function call, which its reads see; it owns the log.
+    unowned var storage: GesStorage!
 
     init(capacity: Int, keys: GesIdempotencyKeys) {
         self.keys = keys
@@ -1342,17 +1383,18 @@ final class GesTransactionLog: GesHandleResolver {
 
     func resolve(_ call: GesHandleResolveCall) throws {
         let id = call.handle.id
-        guard id.kind == .integer, holds(id.asInteger) else {
+        let held = id.kind == .integer ? storage.findCallTransaction(id.asInteger) : nil
+        guard id.kind == .integer, held != nil || holds(id.asInteger) else {
             try call.setMissing()
             return
         }
-        let settled = settled(id.asInteger)
+        let settled = held != nil ? held!.outcome : settled(id.asInteger)
         let waiting = settled == nil
         let reason = settled?.reason ?? .none
         let detail = reason == .none ? nil : settled!.detail
-        let orphanType = inRing(id.asInteger) ? orphanTypes[Int(id.asInteger % Int64(reasons.count))] : nil
+        let orphanType = held != nil ? held!.orphanType : inRing(id.asInteger) ? orphanTypes[Int(id.asInteger % Int64(reasons.count))] : nil
         let values: [GesValue] = [
-            .boolean(!waiting && isCompensated(id.asInteger)),
+            .boolean(!waiting && held == nil && isCompensated(id.asInteger)),
             .integer(reason == .conflict ? Int64(settled!.conflicts) : 0),
             detail.map(Self.tag) ?? .nothing,
             reason == .failedValue ? settled!.issues?.failure ?? .nothing : .nothing,
@@ -1369,10 +1411,12 @@ final class GesTransactionLog: GesHandleResolver {
         // Pending transactions and kept keyed results older than the ring come first, in id order.
         var ids = (pending.filter { $0 < first } + keys.keptIds.filter { $0 < first }).sorted()
         if lastId >= first { ids.append(contentsOf: first...lastId) }
+        // A running function call reads its own transactions behind them.
+        if storage.inCall { ids.append(contentsOf: storage.callTransactions.indices.map { lastId + 1 + Int64($0) }) }
         return ids.map { GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer($0), version: .nothing, part: .nothing, isKeyed: false) }
     }
 
-    func contains(_ handle: GesHandle) throws -> Bool? { handle.id.kind == .integer && holds(handle.id.asInteger) }
+    func contains(_ handle: GesHandle) throws -> Bool? { handle.id.kind == .integer && (storage.findCallTransaction(handle.id.asInteger) != nil || holds(handle.id.asInteger)) }
 
     // The names are valid tags.
     private static func tag(_ name: String) -> GesValue { try! GesValue.tag(name) }

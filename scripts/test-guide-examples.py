@@ -15,6 +15,7 @@ OUTPUT = ROOT / "artifacts/website/examples"
 CHECK = object()
 FRAGMENTS = object()
 FUNCTION_OUTPUT = "Hit 21\n21\n#outOfRange"
+HOST_FUNCTION_OUTPUT = "20\n-10\nDied @Unit:1"
 SCHEMA_OUTPUT = "4 bytes: target 7, damage 25, critical True"
 HANDLE_OUTPUT = "Alpha @Target:3"
 
@@ -46,9 +47,9 @@ def registry_example(language):
     return example, blocks("Schemas.md", "text")[-1].strip()
 
 
-def function_example(name, language):
+def function_example(name, language, call="GesFunctionCaller("):
     """The whole program of an embedding guide that calls an exported function."""
-    return next(block for block in blocks(name, language) if "GesFunctionCaller(" in block)
+    return next(block for block in blocks(name, language) if call in block)
 
 
 def blocks(name, language):
@@ -82,6 +83,10 @@ def csharp():
     run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
     if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != FUNCTION_OUTPUT:
         raise RuntimeError(f"C# function calls did not produce the documented output but {actual}")
+    (directory / "Program.cs").write_text(function_example("CSharp.md", "csharp", ".PrepareFunction("))
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != HOST_FUNCTION_OUTPUT:
+        raise RuntimeError(f"C# function calls through a host did not produce the documented output but {actual}")
 
     bridge_examples = blocks(ROOT / "implementation/csharp/GameEventScript.CSharpBridge/README.md", "csharp")
     bridge_source = bridge_examples[0].replace(
@@ -202,6 +207,11 @@ def swift():
          "--disable-build-manifest-caching", "--configuration", "release"])
     if (actual := run([str(scratch / "release/GesExample")])) != FUNCTION_OUTPUT:
         raise RuntimeError(f"Swift function calls did not produce the documented output but {actual}")
+    (source / "main.swift").write_text(function_example("Swift.md", "swift", ".prepareFunction("))
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    if (actual := run([str(scratch / "release/GesExample")])) != HOST_FUNCTION_OUTPUT:
+        raise RuntimeError(f"Swift function calls through a host did not produce the documented output but {actual}")
     (source / "main.swift").write_text(blocks("Schemas.md", "swift")[0])
     run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
          "--disable-build-manifest-caching", "--configuration", "release"])

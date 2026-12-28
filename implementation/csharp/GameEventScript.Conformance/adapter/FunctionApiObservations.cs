@@ -154,10 +154,10 @@ internal sealed class FunctionApiObservations
 
     private static int? Limit(JsonElement target) => target.GetProperty("stepLimit") is { ValueKind: JsonValueKind.Number } limit ? limit.GetInt32() : null;
 
-    private static GesValue Value(JsonElement text)
+    internal static GesValue Value(JsonElement text)
         => text.GetString() is "nothing" ? GesValue.GesNothing() : text.GetString() is ['@', ..] handle ? GesValue.GesHandle(GesHandle.Parse(handle)) : GesValue.ParseLiteralStrict(text.GetString()!) is { IsNothing: false } value ? value : throw new InvalidOperationException("An argument is no data literal.");
 
-    private static string Describe(GesFunctionResult result, bool steps)
+    internal static string Describe(GesFunctionResult result, bool steps)
     {
         var line = result.Status switch
         {
@@ -165,6 +165,7 @@ internal sealed class FunctionApiObservations
             GesFunctionStatus.Failed => $"failed #{result.Failure.FailureTag}{(result.Failure.FailureDetails.IsNothing ? "" : " " + result.Failure.FailureDetails)}",
             GesFunctionStatus.LimitReached => $"limitReached {result.Diagnostic!.Code} {result.Diagnostic.Symbol}",
             GesFunctionStatus.Faulted => $"faulted {result.Diagnostic!.Code}",
+            GesFunctionStatus.Rejected => $"rejected #{AdapterChanges.Tag(result.Reason)}",
             _ => $"refused {result.Diagnostic!.Code}"
         };
         return steps ? line + $" after {result.Steps} steps" : line;

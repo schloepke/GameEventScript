@@ -90,8 +90,28 @@ final class GesHeldSnapshot {
 
 // Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).
 extension GesVirtualMachine {
+    // The cache of the reads of a type; none for one of which a function call holds changes.
+    private func cacheOf(_ binding: GesHandleBinding) -> GesHandleCache? { binding.isStaged ? nil : handleCache }
+
+    // Has the call read an entry its block changed as the block left it. `revision` is what it read before, or -1.
+    func stage(_ store: GesInternalStore, _ key: GesHandle, _ revision: Int64, _ structural: Bool) {
+        let name = store.type.name
+        if staged?[name] == nil, let binding = linked!.handleResolvers?[name] {
+            let made = store.stagedBinding ?? GesHandleBinding(type: binding.type, resolver: GesStagedSource(storage, store, binding.resolver), kind: binding.kind)
+            store.stagedBinding = made
+            if staged == nil { staged = [name: made] } else { staged![name] = made }
+        }
+        forgetHandleState(key, revision, structural)
+    }
+
+    // Has the call read the committed stores again, after its commit.
+    func endStaging() {
+        if staged != nil { staged = nil }
+        clearHandleStates()
+    }
+
     func clearHandleStates() {
-        handleCache?.endInvocation()
+        if !runsCalls { handleCache?.endInvocation() } else if staged != nil { staged = nil }
         // Most invocations read no handle: one flag spares them the clearing of every cache on each dispatch.
         if !handleStateUsed { return }
         lastHandle = nil
@@ -115,7 +135,7 @@ extension GesVirtualMachine {
     func forgetHandleState(_ key: GesHandle, _ revision: Int64, _ structural: Bool) {
         if structural { clearStoreHandles() }
         endStoreEnumerations(of: key.typeName)
-        handleCache?.forget(key)
+        if !runsCalls { handleCache?.forget(key) }
         lastHandle = nil
         lastHandleState = GesHandleState(state: .nothing, version: .nothing)
         if !handleStates.isEmpty {
@@ -137,7 +157,7 @@ extension GesVirtualMachine {
 
     // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
     func seedHandleSnapshot(_ snapshot: GesHeldSnapshot?, context: GesContext) {
-        handleCache?.beginInvocation()
+        if !runsCalls { handleCache?.beginInvocation() }
         guard let snapshot else { return }
         handleStateUsed = true
         handleContext = context
@@ -202,6 +222,7 @@ extension GesVirtualMachine {
 
     // The binding of the handle's type; the last one found is kept for the reads that follow, of its Program.
     func handleBinding(_ handle: GesHandle) -> GesHandleBinding? {
+        if let staged, let binding = staged[handle.typeName] { return binding }
         let program = linked!
         if let last = lastBinding, lastBindingProgram === program, GesText.scalarEqual(last.typeName, handle.typeName) { return last }
         guard let binding = program.handleResolvers?[handle.typeName] else { return nil }
@@ -275,8 +296,8 @@ extension GesVirtualMachine {
     // state charges through the state it projects (specs/HostRuntime.md#lazy-records).
     private func targetState(_ state: GesHandleState) {
         guard let budget = handleContext?.budget else { return }
-        state.state.lazyRecord?.target(budget)
-        state.full.lazyRecord?.target(budget)
+        state.state.lazyRecord?.target(budget.lazyTarget)
+        state.full.lazyRecord?.target(budget.lazyTarget)
     }
 
     // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
@@ -532,7 +553,8 @@ extension GesVirtualMachine {
             }
         }
 
-        let held = handleCache?.find(binding, handle, handleParty)
+        let cache = cacheOf(binding)
+        let held = cache?.find(binding, handle, handleParty)
         // A read of the version an earlier read without one picked up finds that state through the object the host holds.
         if handle.hasVersion, let held, let picked = handleStates[GesHandleStateComparer(held.handle)], GesHandleStates.versionEquals(picked.version, handle.version) {
             return picked
@@ -543,8 +565,8 @@ extension GesVirtualMachine {
         // the entry only moves up in use order.
         let call = handleResolveCall
         let resolved = try GesHandleStates.resolve(binding, call, handle, projection, handleParty, modelChecks: modelChecks, held: held)
-        let entry = if let held, call.isUnchanged { handleCache!.touch(held) } else { handleCache?.store(binding, handle, handleParty, resolved, held) }
-        cacheHandleState(handle, resolved, entry)
+        let entry = if let held, call.isUnchanged { cache!.touch(held) } else { cache?.store(binding, handle, handleParty, resolved, held) }
+        cacheHandleState(handle, resolved, entry, isOwn: binding.isOwn)
         return resolved
     }
 
@@ -556,15 +578,16 @@ extension GesVirtualMachine {
     }
 
     // Caches a state for the invocation under the handle and the views it also answers; a state the host holds lends the
-    // handles of the full view, so a later invocation adds them without allocating.
-    func cacheHandleState(_ handle: GesHandle, _ resolved: GesHandleState, _ held: GesHandleCache.Entry? = nil) {
+    // handles of the full view, so a later invocation adds them without allocating. The host's own storage (`isOwn`) gives the same
+    // state again for the version it has, and a change makes the invocation forget both, so it needs no handle for the version.
+    func cacheHandleState(_ handle: GesHandle, _ resolved: GesHandleState, _ held: GesHandleCache.Entry? = nil, isOwn: Bool = false) {
         handleStateUsed = true
         handleStates[GesHandleStateComparer(handle)] = resolved
         targetState(resolved)
         if resolved.notVisible { handleContext?.recordHandleNotVisible(handle.description) }
         // A read without a version picks up the resolved one, so a later read of that version sees the same state; a
         // state the host holds is found through its object instead, without a handle for the version.
-        if !handle.hasVersion && !resolved.version.isNothing && held == nil { addState(handle.withView(resolved.version, handle.projection), resolved) }
+        if !handle.hasVersion && !resolved.version.isNothing && held == nil && !isOwn { addState(handle.withView(resolved.version, handle.projection), resolved) }
         if resolved.full.isNothing { return }
         let full = GesHandleState(state: resolved.full, version: resolved.fullVersion)
         addState(held?.fullAlias ?? handle.withView(.nothing, ""), full)
@@ -573,19 +596,20 @@ extension GesVirtualMachine {
 
     // Adds a read to a batch with the version of a state the host holds.
     @discardableResult func addHandleCall(_ batch: GesHandleResolveBatch, _ binding: GesHandleBinding, _ handle: GesHandle, _ projection: GesSchema?) -> GesHandleResolveCall {
-        batch.add(handle, binding.type, projection, handleParty, heldVersion: handleCache?.find(binding, handle, handleParty)?.answerVersion ?? .nothing)
+        batch.add(handle, binding.type, projection, handleParty, heldVersion: cacheOf(binding)?.find(binding, handle, handleParty)?.answerVersion ?? .nothing)
     }
 
     // Checks a batch call's answer and caches it for the invocation and the host.
     func cacheCheckedHandleState(_ binding: GesHandleBinding, _ call: GesHandleResolveCall) throws {
-        let held = handleCache?.find(binding, call.handle, handleParty)
+        let cache = cacheOf(binding)
+        let held = cache?.find(binding, call.handle, handleParty)
         // The check's own maps never charge the handler.
         let budget = handleContext?.budget
         let running = budget?.suspendCharges() ?? false
         let checked = Result { try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: held?.state) }
         budget?.resumeCharges(running)
         let state = try checked.get()
-        cacheHandleState(call.handle, state, handleCache?.store(binding, call.handle, handleParty, state, held))
+        cacheHandleState(call.handle, state, cache?.store(binding, call.handle, handleParty, state, held))
     }
 
     private func addState(_ handle: GesHandle, _ state: GesHandleState) {

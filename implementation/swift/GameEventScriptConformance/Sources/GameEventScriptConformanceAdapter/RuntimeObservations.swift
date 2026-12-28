@@ -25,6 +25,7 @@ final class HostScenario {
     let changes: AdapterChanges
     var actionResults: [[String: Any]] = []
     var instances: [String: GesProgramInstance] = [:]
+    private var functions: [String: GesPreparedFunction] = [:]
     var subscriptions: [String: GesSubscription] = [:]
     var path = "initialization"
     var printed = ""
@@ -159,6 +160,20 @@ final class HostScenario {
         return ["initialization": initialization, "steps": steps, "resolvedRefs": resolvedRefs]
     }
 
+    // Calls an exported function of a loaded program, prepared once for the same instance, signature, step limit and seed.
+    private func callFunction(_ target: Input) throws -> String {
+        guard let instance = instances[try target.text("program")] else { throw ConformanceExecutionError.invalidInput("The program of a called function is not loaded") }
+        let (name, labels) = try (target.text("name"), Validation.strings(target.required("labels")))
+        let limit = target["stepLimit"]?.integerValue
+        let seed = target["seed"]?.stringValue.flatMap { Int64($0) }
+        let key = "\(instance.registrationID) \(name)(\(labels.joined(separator: ","))) \(limit.map(String.init) ?? "") \(seed.map(String.init) ?? "")"
+        let function = try functions[key] ?? instance.prepareFunction(name, labels: labels, stepLimit: limit, seed: seed)
+        functions[key] = function
+        for (index, argument) in target.values("args").enumerated() { function.arguments[index] = try FunctionApiObservations.value(argument) }
+        let result = try function.callWithArguments(stepLimit: target["callLimit"]?.integerValue)
+        return FunctionApiObservations.describe(result, steps: target["steps"]?.boolValue == true)
+    }
+
     func actions(_ actions: [Input], path: String) throws {
         if actions.isEmpty { return }
         // Reserve the group before invoking actions: callbacks may append other groups.
@@ -226,6 +241,10 @@ final class HostScenario {
                     // Asks wants with the tags as given, with or without `#`.
                     let target = try action.required("target")
                     results.append(["result": try host.wants(target.text("name"), tags: Validation.strings(target.required("tags"))), "errors": [Any]()])
+                    continue
+                }
+                if operation == "callFunction" {
+                    results.append(["result": try callFunction(action.required("target")), "errors": [Any]()])
                     continue
                 }
                 let target = try action.text("target")
@@ -426,11 +445,19 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
         var name: String?
         var period: Int64?
         var argument: Int?
+        var function: String?
+        var status: GesFunctionStatus?
+        var steps: Int?
+        var delta: Int64?
+        var reason: GesTransactionReason?
     }
 
     let sink: String
     var local: [GameEventScriptMessage] = [], outbound: [GameEventScriptMessage] = []
     var limits: [Limit] = [], diagnostics: [GesDiagnostic] = [], trace: [Event] = []
+
+    // Whether a function call runs, whose transactions the trace shows.
+    private var calls = false
 
     init(sink: String) { self.sink = sink }
 
@@ -500,6 +527,24 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
     func hostReset() { trace.append(.init(kind: "reset")) }
 
     func messageDiscarded(id: Int64) { trace.append(.init(kind: "discarded", id: id)) }
+
+    func functionCallStarted(_ function: GesExportedFunction) {
+        calls = true
+        trace.append(.init(kind: "functionStarted", function: function.signatureID))
+    }
+
+    func functionCallCompleted(_ function: GesExportedFunction, status: GesFunctionStatus, steps: Int) {
+        calls = false
+        trace.append(.init(kind: "functionCompleted", function: function.signatureID, status: status, steps: steps))
+    }
+
+    func transactionCommitted(id: Int64, delta: Int64) {
+        if calls { trace.append(.init(kind: "transactionCommitted", id: id, delta: delta)) }
+    }
+
+    func transactionRejected(id: Int64, reason: GesTransactionReason) {
+        if calls { trace.append(.init(kind: "transactionRejected", id: id, reason: reason)) }
+    }
 }
 
 extension RuntimeObservations {
@@ -518,6 +563,11 @@ extension RuntimeObservations {
                 if let name = event.name { item["name"] = name }
                 if let period = event.period { item["period"] = String(period) }
                 if let argument = event.argument { item["argument"] = argument }
+                if let function = event.function { item["function"] = function }
+                if let status = event.status { item["status"] = String(describing: status) }
+                if let steps = event.steps { item["steps"] = steps }
+                if let delta = event.delta { item["delta"] = delta }
+                if let reason = event.reason { item["reason"] = String(describing: reason) }
                 if let result = event.result { item["result"] = ["localAccepted": result.localAccepted, "outboundAttempted": result.outboundAttempted, "outboundAccepted": result.outboundAccepted, "anyAccepted": result.anyAccepted] }
                 if let diagnostic = event.diagnostic { item["diagnostic"] = CompilerObservations.diagnostic(diagnostic) }
                 if let limit = event.limit { item["runtimeLimit"] = ["name": limit.name, "limit": limit.limit] }

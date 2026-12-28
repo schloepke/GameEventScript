@@ -50,22 +50,22 @@ public sealed partial class GameEventScriptHost
 
     private bool SendFromContextCore(GameEventScriptMessage message, bool publish, long microseconds)
     {
-        if (microseconds < 0 || _random.HasActiveScopeFault) return false;
+        if (microseconds < 0 || HasScopeFault) return false;
         if (microseconds == 0)
         {
             // Absence of a recipient is still successful acceptance; a full queue is not.
             if (IsMessageQueueFull && (HasMatch(message, Get(_exact, message.SignatureId), Get(_byName, message.Name)) ||
                 !GesSystemEndpoints.IsUndeliverableName(message.Name) && HasMatch(message, Get(_exact, GesSystemEndpoints.UndeliverableSignatureId), Get(_byName, GesSystemEndpoints.UndeliverableName))))
             {
-                _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Message queue limit reached.", _limits.MaxQueuedMessages);
+                SendContext.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Message queue limit reached.", _limits.MaxQueuedMessages);
                 return false;
             }
             if (publish) PublishFromContext(message);
             else EmitFromContext(message);
-            return !_context.RuntimeBudget.IsExhausted;
+            return !SendContext.RuntimeBudget.IsExhausted;
         }
         if (publish) RejectInternal(message);
-        var now = _clock.ElapsedMicroseconds;
+        var now = Now;
         if (now < 0 || microseconds > long.MaxValue - now) return false;
         var exact = Get(_exact, message.SignatureId);
         var names = Get(_byName, message.Name);
@@ -80,15 +80,15 @@ public sealed partial class GameEventScriptHost
         if (!local && !publish)
         {
             EmitFromContext(message);
-            return !_context.RuntimeBudget.IsExhausted;
+            return !SendContext.RuntimeBudget.IsExhausted;
         }
         if (IsMessageQueueFull)
         {
-            _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Delayed message queue limit reached.", _limits.MaxQueuedMessages);
+            SendContext.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Delayed message queue limit reached.", _limits.MaxQueuedMessages);
             return false;
         }
         var pending = new GesPendingMessage(message, exact, names, ++_lastSendId, initializationOutput: _initializationInstance);
-        var delayed = new GesDelayedMessage(now + microseconds, pending, publish, _initializationInstance, _activeHandler?.Instance);
+        var delayed = new GesDelayedMessage(now + microseconds, pending, publish, _initializationInstance, Sender);
         _delayed ??= new();
         _delayed.Add(in delayed);
         _idleSinceMicroseconds = null;

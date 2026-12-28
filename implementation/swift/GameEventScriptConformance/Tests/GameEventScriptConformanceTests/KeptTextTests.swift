@@ -39,6 +39,19 @@ final class KeptTextTests: XCTestCase {
             add 1 to @Tally(1).count
           }
         }
+        export function blocks(_ flow as @Flow, plain as @Plain, n as :Number) {
+          transaction {
+            add n to flow.points
+            set plain.rank to n
+          }
+          transaction {
+            set flow.name to 'called'
+            add n to flow.points
+            add 1 to @Tally(1).count
+          }
+          if n = 4 { fail #no }
+          return flow.points
+        }
         on Many(flow as @Flow, count as :Number) {
           for step in (from 1 to count) as :Range { transaction { set flow.points to step } }
         }
@@ -100,8 +113,10 @@ final class KeptTextTests: XCTestCase {
                     host.storage.searchedRows = rows
                     side.prints = prints
                     side.failure = failure
-                    if kind < 2 {
+                    if kind == 0 {
                         XCTAssertTrue(try host.receive(message))
+                    } else if kind == 1 {
+                        side.note { "\(try side.blocks.call(message.arguments[0], message.arguments[1], message.arguments[2]).status)" }
                     } else if kind == 2 {
                         host.compensateChangeRequest(try GesCompensationRequest(author: 1, transaction: Int64(back), typeName: "Flow"), sink: side)
                     } else if kind == 3 && random.peek(3) == 0 {
@@ -551,6 +566,7 @@ final class KeptTextTests: XCTestCase {
         // The host keeps its writer, so the writer does not keep the host.
         private let writer = Writer()
         let host: GameEventScriptHost
+        let blocks: GesPreparedFunction
         var heard: [String] {
             get { writer.heard }
             set { writer.heard = newValue }
@@ -584,7 +600,7 @@ final class KeptTextTests: XCTestCase {
             if keepsTexts { try builder.withCommitWriter(writer) } else { try builder.withCommitWriter(writer, keepsTexts: false) }
             writer.keepsTexts = keepsTexts
             host = try builder.build()
-            _ = try host.load(GesProgramBuilder().withHandleTypes(types, access: .writable).addScript(KeptTextTests.script).compile())
+            blocks = try host.load(GesProgramBuilder().withHandleTypes(types, access: .writable).addScript(KeptTextTests.script).compile()).prepareFunction("blocks", labels: ["_", "plain", "n"])
             XCTAssertEqual(try host.start().state, .ready)
         }
 

@@ -24,6 +24,8 @@ extension GameEventScriptHost {
         let names = try printedNames(types, staged: false)
         try requireStoreAccess("print stores")
         let limits = storeDocumentLimits
+        operationDepth += 1
+        defer { operationDepth -= 1 }
         var writer = try writeNamedStores(names, format, staged: false)
         return try writer.finish(limits)
     }

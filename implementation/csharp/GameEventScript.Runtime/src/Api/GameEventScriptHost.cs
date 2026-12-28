@@ -66,7 +66,7 @@ public sealed partial class GameEventScriptHost
         _publishSink = publishSink;
         _clock = clock ?? new GesSystemClock();
         HandleCache = new GesHandleCache(handleCacheLimit);
-        Storage = new GesStorage(_limits.MaxTransactionLog, _clock, this) { PendingLimit = _limits.MaxPendingTransactions };
+        Storage = new GesStorage(_limits.MaxTransactionLog, new CallClock(this), this) { PendingLimit = _limits.MaxPendingTransactions };
         Storage.Keys.MaxKeys = _limits.MaxIdempotencyKeys;
         Storage.Keys.MaxKeysPerParty = _limits.MaxIdempotencyKeysPerParty;
         _compensationImages.MaxImages = _limits.MaxCompensationImages;
@@ -168,7 +168,7 @@ public sealed partial class GameEventScriptHost
 
         var registrationId = NextRegistrationId();
         linked.Profiler = _profiler?.CreateProgramProfiler(program);
-        var instance = new GesProgramInstance(this, registrationId, program, linked);
+        var instance = new GesProgramInstance(this, registrationId, program, linked, ++_loads);
         var initialization = new List<GesSubscriptionEntry>();
         for (var index = 0; index < linked.Handlers.Length; index++)
         {
@@ -627,6 +627,9 @@ public sealed partial class GameEventScriptHost
         return new GesExecutionResult(step.State, totalOpcodes, totalProcessed, totalEmitted, totalPublished, step.Diagnostic);
     }
 
+    // Whether the running handler left a random scope that refuses its sends; what a function call sends was checked before.
+    private bool HasScopeFault => _call is null && _random.HasActiveScopeFault;
+
     internal bool EmitFromContext(GameEventScriptMessage message)
     {
         // Pumping already rejects Reset, so the hot path skips the guard.
@@ -638,7 +641,7 @@ public sealed partial class GameEventScriptHost
 
     private bool EmitFromContextCore(GameEventScriptMessage message)
     {
-        var id = _random.HasActiveScopeFault ? 0 : EnqueueMessage(message, _initializationInstance is not null);
+        var id = HasScopeFault ? 0 : EnqueueMessage(message, _initializationInstance is not null);
         _stepEmittedMessages++;
         if (_initializationInstance is not null) _initializationEmits++;
         _observer?.MessageEmitted(message, id, id != 0);
@@ -658,7 +661,7 @@ public sealed partial class GameEventScriptHost
     {
         RejectInternal(message);
         if (_initializationInstance is not null) _initializationPublishes++;
-        var randomScopeFault = _random.HasActiveScopeFault;
+        var randomScopeFault = HasScopeFault;
         // A publish owns its ID even without local recipients; the local entry reuses it.
         var id = randomScopeFault ? 0 : ++_lastSendId;
         var localAccepted = !randomScopeFault && EnqueueMessage(message, _initializationInstance is not null, id) != 0;
@@ -717,8 +720,8 @@ public sealed partial class GameEventScriptHost
 
     private void RecordRuntimeError(GesDiagnostic diagnostic)
     {
-        var programName = diagnostic.ProgramName ?? _activeHandler?.Instance?.Program.ModuleName;
-        var handlerName = diagnostic.HandlerName ?? _activeHandler?.DispatchSignatureId;
+        var programName = diagnostic.ProgramName ?? RunningProgramName;
+        var handlerName = diagnostic.HandlerName ?? RunningName;
         if (programName != diagnostic.ProgramName || handlerName != diagnostic.HandlerName)
             diagnostic = diagnostic with { ProgramName = programName, HandlerName = handlerName };
         _stepRuntimeDiagnostic ??= diagnostic;
@@ -727,13 +730,18 @@ public sealed partial class GameEventScriptHost
         _observer?.RuntimeError(diagnostic);
     }
 
+    // The program and the signature of the running function call or handler, which diagnostics name.
+    private string? RunningProgramName => _call is { } call ? call.ProgramName : _activeHandler?.Instance?.Program.ModuleName;
+
+    private string? RunningName => _call is { } call ? call.Function.SignatureId : _activeHandler?.DispatchSignatureId;
+
     private GesDiagnostic CreateRuntimeDiagnostic(string code, string message, string? technicalDetails = null)
         => new(
             GesDiagnosticPhase.Runtime,
             code,
             message,
-            ProgramName: _activeHandler?.Instance?.Program.ModuleName,
-            HandlerName: _activeHandler?.DispatchSignatureId,
+            ProgramName: RunningProgramName,
+            HandlerName: RunningName,
             TechnicalDetails: technicalDetails);
 
     // The wall clock that `:host.now()` reads, the system's by default, and its reading for the running logical message, which the
@@ -822,15 +830,15 @@ public sealed partial class GameEventScriptHost
         return id;
     }
 
-    // Watchers and the repeats waiting for a pending change request take places in the queue as well.
-    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount + _waitingRepeats >= _limits.MaxQueuedMessages;
+    // Watchers, the repeats waiting for a pending change request and what a function call holds take places in the queue as well.
+    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount + _waitingRepeats + _heldPlaces >= _limits.MaxQueuedMessages;
 
     // The questions of a function call that holds its sends for this host (GesContext).
     internal bool HasRecipient(GameEventScriptMessage message)
         => HasMatch(message, Get(_exact, message.SignatureId), Get(_byName, message.Name)) ||
            !GesSystemEndpoints.IsUndeliverableName(message.Name) && HasMatch(message, Get(_exact, GesSystemEndpoints.UndeliverableSignatureId), Get(_byName, GesSystemEndpoints.UndeliverableName));
 
-    internal bool HasRoom(int reserved) => _limits.MaxQueuedMessages <= 0 || PendingMessageCount + WatchingCount + _waitingRepeats + reserved < _limits.MaxQueuedMessages;
+    internal bool HasRoom(int reserved) => _limits.MaxQueuedMessages <= 0 || PendingMessageCount + WatchingCount + _waitingRepeats + _heldPlaces + reserved < _limits.MaxQueuedMessages;
 
     internal bool HasPublishSink => _publishSink is not null;
 

@@ -274,6 +274,9 @@ public sealed class GesRandomGenerator
         return firstBound + (secondBound - firstBound) * NextUnitDouble();
     }
 
+    // A seed from the platform's entropy.
+    internal static long RandomSeed() => GatherPlatformEntropy();
+
     internal static GesRandomGenerator CreateForHost(int maxScopeDepth)
         => new(GatherPlatformEntropy(), null, ValidateMaxScopeDepth(maxScopeDepth));
 

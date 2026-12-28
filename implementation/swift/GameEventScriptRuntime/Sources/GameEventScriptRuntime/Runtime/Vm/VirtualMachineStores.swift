@@ -91,8 +91,7 @@ extension GesVirtualMachine {
     // The binding of a store's type and the projection it is read through, if any; nil when the host has no resolver of
     // the type or the type no such projection.
     private func storeBinding(_ text: HandleTypeText) -> (GesHandleBinding, GesSchema?)? {
-        guard let resolvers = linked!.handleResolvers else { return nil }
-        guard let binding = resolvers[text.name] else { return nil }
+        guard let binding = staged?[text.name] ?? linked!.handleResolvers?[text.name] else { return nil }
         if !text.projected { return (binding, nil) }
         guard let projection = binding.type.findProjection(text.projection) else { return nil }
         return (binding, projection)

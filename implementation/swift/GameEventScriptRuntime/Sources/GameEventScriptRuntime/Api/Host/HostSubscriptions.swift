@@ -11,7 +11,7 @@ extension GameEventScriptHost {
     // The type's text may name a view as `X(:P)`, which a routed target keeps as written; an entry's handle names its
     // projection only of a type with several views.
     func subscribeFromContext(typeName: String, handle: GesHandle?, root: Bool, subscribe: Bool) throws -> Bool {
-        guard !random.hasActiveScopeFault, let instance = activeHandler?.instance else { return false }
+        guard !hasScopeFault, let instance = sender else { return false }
         let entry = root ? nil : handle
         guard let (name, named) = Self.splitView(entry?.typeName ?? typeName) else { return false }
         var projection = named
@@ -36,6 +36,7 @@ extension GameEventScriptHost {
             } else {
                 .store(name, projection: projection)
             }
+        if holds { return try holdSubscription(target, routed?.route, subscribe: subscribe) }
         return subscribe ? try self.subscribe(instance.registrationID, target, routed?.route) : try unsubscribe(instance.registrationID, target)
     }
 
@@ -60,7 +61,7 @@ extension GameEventScriptHost {
     }
 
     // Holds a target for an instance; a target of a store the host owns has no route and is always accepted.
-    private func subscribe(_ instance: Int64, _ target: GesSubscriptionTarget, _ route: (any GesChangeRoute)?) throws -> Bool {
+    func subscribe(_ instance: Int64, _ target: GesSubscriptionTarget, _ route: (any GesChangeRoute)?) throws -> Bool {
         if instanceSubscriptions[instance]?[target] != nil { return true }
         if let route {
             if let entry = subscriptionCounts[target] {
@@ -169,7 +170,7 @@ extension GameEventScriptHost {
         notifyWatches(store)
     }
 
-    private func unsubscribe(_ instance: Int64, _ target: GesSubscriptionTarget) throws -> Bool {
+    func unsubscribe(_ instance: Int64, _ target: GesSubscriptionTarget) throws -> Bool {
         guard instanceSubscriptions[instance]?.removeValue(forKey: target) != nil else { return false }
         if instanceSubscriptions[instance]!.isEmpty { instanceSubscriptions[instance] = nil }
         try release(target)
@@ -213,7 +214,7 @@ extension GameEventScriptHost {
             } catch {}
         }
         guard let fault else { return }
-        if activeHandler != nil {
+        if runsScript {
             if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
         } else {
             observer?.runtimeError(fault.diagnostic)
@@ -262,12 +263,23 @@ extension GameEventScriptHost {
     func subscriptionCovers(_ routed: GesRoutedType, _ mode: GesWatchMode, _ key: GesHandle?, _ view: String?) -> Bool {
         guard let targets = subscriptionTypes[routed.type.name] else { return false }
         for target in targets {
-            if let view, !GesText.scalarEqual(Self.targetView(target, routed.type), view) { continue }
-            if target.kind == .store { return true }
-            if mode == .store { continue }
-            if target.kind == .root ? GesHandle.keyEquals(target.handle!.id, key!.id) : mode == .entry && target.handle! == key! { return true }
+            // A target that only the calling instance holds is gone once a function call unsubscribed it.
+            if holds && held.subscriptions[target] == false && subscriptionCounts[target]!.count == 1 { continue }
+            if Self.covers(target, routed.type, mode, key, view) { return true }
         }
         return false
+    }
+
+    // The same for the subscriptions a function call holds.
+    func heldSubscriptionCovers(_ routed: GesRoutedType, _ mode: GesWatchMode, _ key: GesHandle?, _ view: String?) -> Bool {
+        held.subscriptions.contains { $0.value && GesText.scalarEqual($0.key.typeName, routed.type.name) && Self.covers($0.key, routed.type, mode, key, view) }
+    }
+
+    private static func covers(_ target: GesSubscriptionTarget, _ type: GesHandleType, _ mode: GesWatchMode, _ key: GesHandle?, _ view: String?) -> Bool {
+        if let view, !GesText.scalarEqual(targetView(target, type), view) { return false }
+        if target.kind == .store { return true }
+        if mode == .store { return false }
+        return target.kind == .root ? GesHandle.keyEquals(target.handle!.id, key!.id) : mode == .entry && target.handle! == key!
     }
 
     // The view a target of a type with several views names: its projection, or empty for the full state.

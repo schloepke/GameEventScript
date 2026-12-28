@@ -78,29 +78,47 @@ extension GesNetworkConnection {
             if let side = network.views(target.typeName).first?.side ?? network.unsharedSide(target.typeName), (side == .client) != isClient { _ = addSubscriptionRefused(-1, target, .notShared) }
             return false
         }
-        let link = storeLinks[store.index]
-        if link.owner { return false }
-        let kind = target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget
-        // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
-        if kind == Link.rootTarget && link.type.part == nil || kind == Link.entryTarget && target.handle!.hasPart != (link.type.part != nil) { return false }
-        if let handle = target.handle, !link.type.takesId(handle) { return false }
         let number = subscriptionNumber + 1
-        if !writeSubscribe(store.index, number, target, strict: true) { return false }
+        if !takes(store.index, target) || !writeSubscribe(store.index, number, target, strict: true) { return false }
         subscriptionNumber = number
-        link.subscriptions[number] = (target, false)
+        storeLinks[store.index].subscriptions[number] = (target, false)
         return true
+    }
+
+    // Receiver: whether sendSubscribe would send its frame now, without sending it or reporting a refusal.
+    func canSubscribe(_ target: GesSubscriptionTarget) -> Bool {
+        guard live, let store = findView(target.typeName, target.projection), takes(store.index, target) else { return false }
+        writeSubscribeFrame(subscriptionNumber + 1, target)
+        return hasStoreRoom(storeFrame.length, true)
+    }
+
+    // Receiver: whether the owner of a store could take a target. A root needs a type with a part, an entry the part its type
+    // has; the owner would close the connection otherwise.
+    private func takes(_ index: Int, _ target: GesSubscriptionTarget) -> Bool {
+        let link = storeLinks[index]
+        if link.owner { return false }
+        if let handle = target.handle, !link.type.takesId(handle) { return false }
+        return switch target.kind {
+        case .store: true
+        case .root: link.type.part != nil
+        default: target.handle!.hasPart == (link.type.part != nil)
+        }
     }
 
     // Queues a subscribe frame; strict also applies the byte limit of the send queue.
     func writeSubscribe(_ index: Int, _ number: UInt64, _ target: GesSubscriptionTarget, strict: Bool) -> Bool {
+        writeSubscribeFrame(number, target)
+        if !hasStoreRoom(storeFrame.length, strict) { return false }
+        enqueueStoreFrame(index)
+        return true
+    }
+
+    private func writeSubscribeFrame(_ number: UInt64, _ target: GesSubscriptionTarget) {
         storeFrame.clear()
         storeFrame.writeByte(Link.subscribe)
         storeFrame.writeVarint(number)
         storeFrame.writeByte(target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget)
         if let handle = target.handle { GesEntryDelta.writeIdentity(storeFrame, handle) }
-        if !hasStoreRoom(storeFrame.length, strict) { return false }
-        enqueueStoreFrame(index)
-        return true
     }
 
     // Receiver: ends a subscription and tells the owner, if it can still be told.

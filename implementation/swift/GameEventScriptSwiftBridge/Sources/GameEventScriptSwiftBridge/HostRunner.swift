@@ -26,6 +26,56 @@
 
         /// Idempotently detaches a registration under the serialization gate. Returns true only when this call removes it.
         @discardableResult public func detach() -> Bool { owner.detach(registrationID) }
+
+        /// Prepares an exported function of the loaded Program for calls from any thread.
+        ///
+        /// - Parameters:
+        ///   - name: The function's name.
+        ///   - labels: The argument labels in order, `_` for a positional one.
+        ///   - stepLimit: The positive number of steps a call may execute; the limit of the host by default.
+        ///   - seed: The seed of the function's random state, derived from the host by default.
+        /// - Returns: The function, whose calls take the runner's gate.
+        /// - Throws: An API error if the runner is closed, the registration is a subscription or was detached, or `stepLimit` is
+        ///   not positive; a `GesDynamicLinkError` if the Program exports no such function or it needs more registers or call depth
+        ///   than the limits allow.
+        public func prepareFunction(_ name: String, labels: [String] = [], stepLimit: Int? = nil, seed: Int64? = nil) throws -> GesBridgeFunction {
+            try owner.prepareFunction(registrationID, name, labels, stepLimit, seed)
+        }
+    }
+
+    /// An exported function of a Program loaded by a `GesBridgeHostRunner`. A call takes the runner's serialization gate, so any
+    /// thread may call: it waits for a pump that runs, and what it sends is pumped after it.
+    ///
+    /// A call from inside the host, such as from a native handler on the runner's thread, is refused with
+    /// `runtime.functionBusy`, like a call of the function itself (specs/HostRuntime.md#function-calls-of-a-host).
+    public final class GesBridgeFunction: @unchecked Sendable {
+        /// The function with its name, labels and needs.
+        public let function: GesExportedFunction
+        private let owner: GesBridgeHostRunner
+        // Only the owner uses it, under its gate.
+        fileprivate let prepared: GesPreparedFunction
+        // Whether a call may leave work for the pump.
+        fileprivate let mayTouchHost: Bool
+
+        fileprivate init(_ prepared: GesPreparedFunction, owner: GesBridgeHostRunner) {
+            function = prepared.function
+            self.owner = owner
+            self.prepared = prepared
+            mayTouchHost = function.needs != .nothing || !function.extensionCalls.isEmpty
+        }
+
+        /// Calls the function and schedules a pump for what the call left to do.
+        ///
+        /// - Parameters:
+        ///   - arguments: The arguments in the order of the labels.
+        ///   - stepLimit: The positive number of steps this call may execute; the limit it was prepared with by default.
+        /// - Returns: The status and what the function returned.
+        /// - Throws: An API error if the runner is closed, the number of arguments differs from that of the labels or `stepLimit` is
+        ///   not positive, or a `GesWireError` if an argument contains a handle that carries a ref.
+        public func call(_ arguments: GesValue..., stepLimit: Int? = nil) throws -> GesFunctionResult { try owner.call(self, arguments, stepLimit) }
+
+        /// Calls the function with the arguments of an array; otherwise as `call(_:stepLimit:)`.
+        public func call(arguments: [GesValue], stepLimit: Int? = nil) throws -> GesFunctionResult { try owner.call(self, arguments, stepLimit) }
     }
 
     /// Owns a transferred Host and serializes all access. Ready hosts pump on a shared serial dispatcher.
@@ -110,6 +160,27 @@
                 let subscription = try activeHost().subscribe(signature, matchingTags: matchingTags, withoutTags: withoutTags, priority: priority, handler: handler)
                 subscriptions[subscription.registrationID] = subscription
                 return .init(subscription.registrationID, owner: self)
+            }
+        }
+
+        fileprivate func prepareFunction(_ id: Int64, _ name: String, _ labels: [String], _ stepLimit: Int?, _ seed: Int64?) throws -> GesBridgeFunction {
+            try locked {
+                _ = try activeHost()
+                guard let instance = instances[id] else { throw GesApiError.invalidOperation("The registration is no attached Program") }
+                return try GesBridgeFunction(instance.prepareFunction(name, labels: labels, stepLimit: stepLimit, seed: seed), owner: self)
+            }
+        }
+
+        fileprivate func call(_ function: GesBridgeFunction, _ arguments: [GesValue], _ stepLimit: Int?) throws -> GesFunctionResult {
+            try locked {
+                let host = try activeHost()
+                let buffer = function.prepared.arguments
+                if arguments.count != buffer.count { throw GesApiError.invalidArgument("\(function.function.signatureID) takes \(buffer.count) arguments, not \(arguments.count).") }
+                for index in arguments.indices { buffer[index] = arguments[index] }
+                defer { buffer.clear() }
+                let result = try function.prepared.callWithArguments(stepLimit: stepLimit)
+                if function.mayTouchHost && result.isCompleted && !host.isIdle { schedule() }
+                return result
             }
         }
 

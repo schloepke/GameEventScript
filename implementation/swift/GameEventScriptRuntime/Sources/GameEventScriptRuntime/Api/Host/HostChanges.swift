@@ -244,7 +244,9 @@ extension GameEventScriptHost {
         let operations = change.request!.operations
         if !GesChangeIssue.fit(decision.issues, operations.count) { throw .invalidArgument("An issue names an operation the request does not have.") }
         pendingChanges.remove(at: index)
+        operationDepth += 1
         settleChange(change, decision.reason, decision.detail, 0, GesLoggedIssues.of(decision.issues, operations))
+        operationDepth -= 1
         return true
     }
 
@@ -277,6 +279,8 @@ extension GameEventScriptHost {
             return false
         }
         let change = pendingChanges.remove(at: index)
+        operationDepth += 1
+        defer { operationDepth -= 1 }
         try settleSent(change, reason, detail, conflicts, named.isEmpty ? nil : GesLoggedIssues.of(named, change.operations))
         return true
     }
@@ -286,13 +290,18 @@ extension GameEventScriptHost {
     func sendChangeFromContext() throws {
         let (id, routed, key) = storage.pendingSend!
         defer { storage.clearRoutedSend() }
+        if holds { return holdChange(id, routed, key) }
+        try sendChange(id, routed, key, storage.operations, overwrite: storage.overwrite)
+    }
+
+    func sendChange(_ id: Int64, _ routed: GesRoutedType, _ key: GesValue?, _ operations: [GesChangeOperation], overwrite: Bool) throws {
         let change = PendingChange(id, nil, nil, changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max)
         change.route = routed.route
         change.typeName = routed.type.name
         change.key = key
-        change.operations = storage.operations
+        change.operations = operations
         pendingChanges.append(change)
-        do { try routed.route.send(id, key: key, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+        do { try routed.route.send(id, key: key, operations: operations, overwrite: overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             if let index = pendingChanges.firstIndex(where: { $0 === change }) {
                 pendingChanges.remove(at: index)
                 try settleSent(change, .unreachable, nil)

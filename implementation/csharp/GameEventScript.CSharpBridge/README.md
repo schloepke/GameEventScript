@@ -201,6 +201,18 @@ marshalling in the application, and dispose runners before their dispatcher.
 For lifecycle and execution-state details, see
 [Host runtime](../../../specs/HostRuntime.md#c-automatic-runner).
 
+> **Since: Unreleased** — function calls through the runner
+
+The registration of a program prepares its [exported functions](../../../specs/HostRuntime.md#function-calls-of-a-host) for calls from any
+thread. The call waits for a running pump, and the runner pumps what it sent:
+
+```csharp
+var registration = runner.Load(program);
+runner.Start();
+var absorb = registration.PrepareFunction("absorb", ["_", "damage"]);
+var result = absorb.Call([unit, GesValue.GesInteger(30)]);
+```
+
 ## Local development
 
 - `src/GameEventScript.CSharpBridge.csproj`: library project.

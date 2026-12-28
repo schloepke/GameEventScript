@@ -62,11 +62,11 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
         return _entries.TryGetValue(key, out var entry) ? entry.Id : 0;
     }
 
-    // Whether a new key of the author fits the bounds.
-    internal bool HasRoom(long author)
+    // Whether a new key of the author fits the bounds beside `held` keys a function call records when it completes.
+    internal bool HasRoom(long author, int held = 0)
     {
         Sweep();
-        if (MaxKeys > 0 && _entries.Count >= MaxKeys) return false;
+        if (MaxKeys > 0 && _entries.Count + held >= MaxKeys) return false;
         return author == 0 || MaxKeysPerParty <= 0 || !_perParty.TryGetValue(author, out var count) || count < MaxKeysPerParty;
     }
 
@@ -143,7 +143,7 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
     // The reasons that leave a key free for a retry: the owner decided nothing, or the obstacle, a missing root, a lease or a
     // failure of a source or commit writer that kept nothing, may go
     // (specs/HostRuntime.md#idempotency-keys).
-    private static bool Transient(GesTransactionReason reason)
+    internal static bool Transient(GesTransactionReason reason)
         => reason is GesTransactionReason.Unreachable or GesTransactionReason.PendingLimit or GesTransactionReason.OwnerLimit or GesTransactionReason.MissingRoot
             or GesTransactionReason.Leased or GesTransactionReason.SourceFailed or GesTransactionReason.DocumentLimit;
 

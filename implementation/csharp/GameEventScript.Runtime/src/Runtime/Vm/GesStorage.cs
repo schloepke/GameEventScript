@@ -16,7 +16,7 @@ namespace GameEventScript.Runtime.Vm;
 // instances and kept across detach, the storage limit and usage, the transaction ids and log, and the running block.
 // A block stages its verbs as pending rows, one per entry it touches; reads see the stores before the block, and the
 // commit checks the limit against the summed byte delta and writes the rows in place.
-internal sealed class GesStorage
+internal sealed partial class GesStorage
 {
     private readonly Dictionary<string, GesInternalStore> _stores = new(StringComparer.Ordinal);
     private readonly List<Row> _rows = [];
@@ -68,7 +68,7 @@ internal sealed class GesStorage
     {
         _host = host;
         Keys = new GesIdempotencyKeys(clock);
-        Log = new GesTransactionLog(logCapacity, Keys);
+        Log = new GesTransactionLog(logCapacity, Keys, this);
         _changesView = _changes.AsReadOnly();
         Conflicts = GesInternalStore.Conflicts();
         _stores.Add(GesHandleType.ConflictTypeName, Conflicts);
@@ -263,9 +263,14 @@ internal sealed class GesStorage
 
     internal void Begin(bool overwrite = false)
     {
-        // Nothing of the block before may be left.
-        if (_rowCount > 0) ClearRows();
-        if (_shadowed.Count > 0) ClearShadows();
+        // Nothing of the block before may be left, except in a function call, whose accepted blocks stay staged.
+        if (_inCall) BeginCallBlock();
+        else
+        {
+            if (_rowCount > 0) ClearRows();
+            if (_shadowed.Count > 0) ClearShadows();
+        }
+
         ClearOperations();
         InBlock = true;
         Overwrite = overwrite;
@@ -289,14 +294,14 @@ internal sealed class GesStorage
     {
         Begin(overwrite);
         if (!Keys.Enabled) return 0;
-        if (Keys.Find(key) is var first and not 0)
+        if ((_inCall ? FindCallKey(key) : Keys.Find(key)) is var first and not 0)
         {
             InBlock = false;
             return first;
         }
 
         _key = key;
-        if (!Keys.HasRoom(key.Author)) Reject(GesTransactionReason.OwnerLimit);
+        if (!Keys.HasRoom(key.Author, _inCall ? _callKeys.Count : 0)) Reject(GesTransactionReason.OwnerLimit);
         return 0;
     }
 
@@ -457,6 +462,7 @@ internal sealed class GesStorage
         if (row >= 0)
         {
             var existing = _rows[row];
+            if (_inCall) Keep(existing);
             if (!existing.Exists)
             {
                 existing.Touch();
@@ -484,6 +490,7 @@ internal sealed class GesStorage
         var row = FindRow(store, key);
         if (row >= 0)
         {
+            if (_inCall) Keep(_rows[row]);
             _rows[row].Touch();
             _rows[row].Exists = false;
             return;
@@ -502,6 +509,7 @@ internal sealed class GesStorage
         {
             var row = _rows[index];
             if (row.Store != store || root is not null && !GesHandle.KeyEquals(row.Key.Id, root.Id)) continue;
+            if (_inCall) Keep(row);
             row.Touch();
             row.Exists = false;
         }
@@ -540,7 +548,8 @@ internal sealed class GesStorage
         while (cursor < _rowCount)
         {
             var row = _rows[cursor++];
-            if (row.Store == store && row.Exists) return cursor - 1;
+            // An entry that only earlier blocks of a function call touched is normalized already.
+            if (row.Store == store && row.Exists && row.Block == _block) return cursor - 1;
         }
 
         return -1;
@@ -550,6 +559,7 @@ internal sealed class GesStorage
     internal long Commit(IGesRuntimeObserver? observer, GesVirtualMachine? vm)
     {
         InBlock = false;
+        if (_inCall) return EndCallBlock(vm!);
         if (_operations.Count > 0) return CommitRouted(observer);
         long delta = 0;
         // A change request's proposal was checked and normalized already, and nothing changed its rows since.
@@ -1145,7 +1155,7 @@ internal sealed class GesStorage
         for (var index = 0; index < _rowCount && !changes; index++) changes = _rows[index].Store.OwnStorage && Writes(_rows[index]);
         if (!changes) return;
         _host!.BeginStorageCallback();
-        _commit!.Begin(_kind, Log.LastId + 1, _author);
+        _commit!.Begin(_kind, _callId != 0 ? _callId : Log.LastId + 1, _author);
         try
         {
             _writer!.Write(_commit);
@@ -1324,6 +1334,7 @@ internal sealed class GesStorage
         row.Store = store;
         row.Key = key;
         row.Recreated = false;
+        row.Block = _block;
         row.Layout = -1;
         row.Touch();
         if (row.Fields.Length < store.FieldCount) row.Fields = new GesValue[store.FieldCount];
@@ -1332,27 +1343,29 @@ internal sealed class GesStorage
 
     private void ClearRows()
     {
-        for (var index = 0; index < _rowCount; index++)
-        {
-            var row = _rows[index];
-            Array.Clear(row.Fields, 0, row.Fields.Length);
-            row.Touch();
-            row.Store = null!;
-            row.Key = null!;
-        }
-
+        for (var index = 0; index < _rowCount; index++) ClearRow(_rows[index]);
         _rowCount = 0;
         _proposalChecked = false;
-        if (_indexed > 0)
-        {
-            if (_index.Length > KeptRows * 4) _index = [];
-            else Array.Clear(_index, 0, _index.Length);
-            _indexed = 0;
-        }
-
+        ClearIndex();
         if (_rows.Count <= KeptRows) return;
         _rows.RemoveRange(KeptRows, _rows.Count - KeptRows);
         _rows.Capacity = KeptRows;
+    }
+
+    private static void ClearRow(Row row)
+    {
+        Array.Clear(row.Fields, 0, row.Fields.Length);
+        row.Touch();
+        row.Store = null!;
+        row.Key = null!;
+    }
+
+    private void ClearIndex()
+    {
+        if (_indexed == 0) return;
+        if (_index.Length > KeptRows * 4) _index = [];
+        else Array.Clear(_index, 0, _index.Length);
+        _indexed = 0;
     }
 
     private sealed class Row
@@ -1382,6 +1395,13 @@ internal sealed class GesStorage
         // The slot of the entry, or the complement of the one it would take, while the store keeps the layout it was found in.
         internal int Slot;
         internal int Layout = -1;
+
+        // The block of a function call that touched the row last, 0 outside a call, and what that block found when an earlier one
+        // of the call had accepted the row (GesStorageCalls.cs).
+        internal int Block;
+        internal Savepoint? Before;
+        // The revision the entry has for the reads of the call after the block that wrote it.
+        internal long Revision;
 
         // Called before anything the row leaves of its entry changes.
         internal void Touch()
@@ -1429,8 +1449,12 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     // Keyed transactions keep their result readable while their key lives, beyond the ring.
     private readonly GesIdempotencyKeys _keys;
 
-    internal GesTransactionLog(int capacity, GesIdempotencyKeys keys)
+    // Holds the transactions of a running function call, which its reads see.
+    private readonly GesStorage _storage;
+
+    internal GesTransactionLog(int capacity, GesIdempotencyKeys keys, GesStorage storage)
     {
+        _storage = storage;
         _keys = keys;
         Capacity = capacity > 0 ? capacity : DefaultCapacity;
     }
@@ -1549,20 +1573,23 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     public void Resolve(GesHandleResolveCall call)
     {
         var id = call.Handle.Id;
-        if (id.ValueKind != GesBytecodeTypeKind.Integer || !Holds(id.AsInteger()))
+        GesStorage.HeldTransaction held = default;
+        var isHeld = id.ValueKind == GesBytecodeTypeKind.Integer && _storage.FindCallTransaction(id.AsInteger(), out held);
+        if (id.ValueKind != GesBytecodeTypeKind.Integer || !isHeld && !Holds(id.AsInteger()))
         {
             call.SetMissing();
             return;
         }
 
-        var pending = !Settled(id.AsInteger(), out var reason, out var detail, out var conflicts, out var issues);
+        var (reason, detail, conflicts, issues) = (held.Reason, held.Detail, 0, held.Issues);
+        var pending = isHeld ? held.Pending : !Settled(id.AsInteger(), out reason, out detail, out conflicts, out issues);
         var values = new GesValue[8];
-        values[0] = GesValue.GesBoolean(!pending && IsCompensated(id.AsInteger()));
+        values[0] = GesValue.GesBoolean(!pending && !isHeld && IsCompensated(id.AsInteger()));
         values[1] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
         if (reason != GesTransactionReason.None && detail is not null) values[2] = GesValue.GesTag(detail);
         if (reason == GesTransactionReason.FailedValue && issues is not null) values[3] = issues.Failure;
         values[4] = reason != GesTransactionReason.None && issues is not null ? issues.Value() : GesValue.GesList([]);
-        if (InRing(id.AsInteger()) && _orphanTypes[(int)(id.AsInteger() % _reasons.Length)] is { } orphanType) values[5] = GesValue.GesText(orphanType);
+        if ((isHeld ? held.OrphanType : InRing(id.AsInteger()) ? _orphanTypes[(int)(id.AsInteger() % _reasons.Length)] : null) is { } orphanType) values[5] = GesValue.GesText(orphanType);
         if (reason != GesTransactionReason.None) values[6] = GesValue.GesTag(ReasonTag(reason));
         values[7] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
         var record = new GesValue();
@@ -1582,10 +1609,13 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         var handles = new List<GesHandle>((int)(LastId - first + 1) + older.Count);
         foreach (var id in older) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
         for (var id = first; id <= LastId; id++) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
+        // A running function call reads its own transactions behind them.
+        for (var id = LastId + 1; _storage.FindCallTransaction(id, out _); id++) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
+
         return handles;
     }
 
-    public bool? Contains(GesHandle handle) => handle.Id.ValueKind == GesBytecodeTypeKind.Integer && Holds(handle.Id.AsInteger());
+    public bool? Contains(GesHandle handle) => handle.Id.ValueKind == GesBytecodeTypeKind.Integer && (_storage.FindCallTransaction(handle.Id.AsInteger(), out _) || Holds(handle.Id.AsInteger()));
 
     // Whether an owner answers a change request with a reason; the others answer only a compensation.
     internal static bool AnswersChange(GesTransactionReason reason)

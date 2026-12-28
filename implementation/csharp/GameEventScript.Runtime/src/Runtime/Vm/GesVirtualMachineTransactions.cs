@@ -505,7 +505,7 @@ internal partial class GesVirtualMachine
     }
 
     private void ExecuteStoreBytes(in GesBytecodeInstruction instruction)
-        => SetInteger(instruction.DestinationRegister, Storage.Store(FetchStringByPointer(instruction.StringIndex))?.Bytes ?? 0);
+        => SetInteger(instruction.DestinationRegister, Storage.BytesOf(FetchStringByPointer(instruction.StringIndex)));
 
     private void ExecuteTransactionDefaults(in GesBytecodeInstruction instruction)
     {

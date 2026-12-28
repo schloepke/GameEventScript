@@ -27,12 +27,16 @@ public struct GesFunctionResult {
     public let diagnostic: GesDiagnostic?
     /// The script steps the call executed.
     public let steps: Int
+    /// Why the commit of a rejected call was refused: `GesTransactionReason.sourceFailed` or `GesTransactionReason.documentLimit`;
+    /// otherwise `GesTransactionReason.none`.
+    public let reason: GesTransactionReason
 
-    init(_ status: GesFunctionStatus, _ returned: GesValue = .nothing, diagnostic: GesDiagnostic? = nil, steps: Int) {
+    init(_ status: GesFunctionStatus, _ returned: GesValue = .nothing, diagnostic: GesDiagnostic? = nil, steps: Int, reason: GesTransactionReason = .none) {
         self.returned = returned
         self.status = status
         self.diagnostic = diagnostic
         self.steps = steps
+        self.reason = reason
     }
 
     /// Whether the function returned a value and what it sent and changed counts.

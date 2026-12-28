@@ -787,6 +787,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeFunctionBusy
   field static System.String RuntimeFunctionLimitReached
   field static System.String RuntimeFunctionNeedsHost
+  field static System.String RuntimeFunctionNotReady
   field static System.String RuntimeFunctionWithoutContext
   field static System.String RuntimeHandleNotVisible
   field static System.String RuntimeHandleResolveFailed
@@ -1119,6 +1120,7 @@ sealed class GameEventScript.Api.GesFunctionNeedsReason
 struct GameEventScript.Api.GesFunctionResult
   property GameEventScript.Api.GesDiagnostic Diagnostic { get }
   property GameEventScript.Api.GesFunctionStatus Status { get }
+  property GameEventScript.Api.GesTransactionReason Reason { get }
   property GameEventScript.Runtime.Values.GesValue Failure { get }
   property GameEventScript.Runtime.Values.GesValue Value { get }
   property System.Boolean IsCompleted { get }
@@ -1614,6 +1616,7 @@ sealed class GameEventScript.Api.GesProgramFormatException
   property System.Int64? ByteOffset { get }
   property System.UInt16? SectionType { get }
 sealed class GameEventScript.Api.GesProgramInstance
+  method GameEventScript.Api.GesPreparedFunction PrepareFunction(System.String name, System.Collections.Generic.IReadOnlyList<System.String> labels, System.Int32? stepLimit, System.Int64? seed)
   method System.Boolean Detach()
   property GameEventScript.Api.GameEventScriptProgram Program { get }
   property GameEventScript.Api.GesStartResult? StartResult { get }
@@ -2493,6 +2496,7 @@ interface GameEventScript.Api.IGesChangeReader
   method GameEventScript.Api.GesHandleType HandleType(System.String typeName)
   method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
 interface GameEventScript.Api.IGesChangeRoute
+  method System.Boolean CanSubscribe(GameEventScript.Api.GesSubscriptionTarget target)
   method System.Boolean HasViews(System.String typeName)
   method System.Boolean Subscribe(GameEventScript.Api.GesSubscriptionTarget target)
   method System.Boolean SubscribesStore(System.String typeName, System.String projection)
@@ -2574,6 +2578,8 @@ interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void DispatchCompleted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
   method System.Void DispatchSkipped(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId, System.Int32 argument)
   method System.Void DispatchStarted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
+  method System.Void FunctionCallCompleted(GameEventScript.Api.GesExportedFunction function, GameEventScript.Api.GesFunctionStatus status, System.Int32 steps)
+  method System.Void FunctionCallStarted(GameEventScript.Api.GesExportedFunction function)
   method System.Void HostReset()
   method System.Void MessageDiscarded(System.Int64 id)
   method System.Void MessageEmitted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Boolean accepted)
@@ -2617,6 +2623,9 @@ sealed class GameEventScript.CSharpBridge.GesBridgeExternalTypeRegistry
   method static GameEventScript.CSharpBridge.GesBridgeExternalTypeRegistry Create(System.Collections.Generic.IEnumerable<System.Type> types)
   method static GameEventScript.CSharpBridge.GesBridgeExternalTypeRegistry Create(System.Type[] types)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
+sealed class GameEventScript.CSharpBridge.GesBridgeFunction
+  method GameEventScript.Api.GesFunctionResult Call(System.ReadOnlySpan<GameEventScript.Runtime.Values.GesValue> arguments, System.Int32? stepLimit)
+  property GameEventScript.Api.GesExportedFunction Function { get }
 static class GameEventScript.CSharpBridge.GesBridgeHostExtensions
   method static GameEventScript.Api.GesSubscription Subscribe(GameEventScript.Api.GameEventScriptHost host, GameEventScript.Api.GesMessageSignature signature, System.Action<GameEventScript.Api.GameEventScriptMessage, GameEventScript.Api.GesContext> handler, System.Collections.Generic.IReadOnlyCollection<System.String> matchingTags, System.Collections.Generic.IReadOnlyCollection<System.String> withoutTags, System.Int32 priority)
   method static GameEventScript.Api.GesSubscription Subscribe(GameEventScript.Api.GameEventScriptHost host, GameEventScript.Api.GesMessageSignature signature, System.Action<GameEventScript.Api.GameEventScriptMessage, GameEventScript.Api.GesContext> handler, System.Int32 priority)
@@ -2637,6 +2646,7 @@ sealed class GameEventScript.CSharpBridge.GesBridgeHostRunner
   property System.Boolean IsReady { get }
   property System.Int64? IdleDurationMicroseconds { get }
 sealed class GameEventScript.CSharpBridge.GesBridgeHostRunnerRegistration
+  method GameEventScript.CSharpBridge.GesBridgeFunction PrepareFunction(System.String name, System.Collections.Generic.IReadOnlyList<System.String> labels, System.Int32? stepLimit, System.Int64? seed)
   method System.Boolean Detach()
   property GameEventScript.Api.GesStartResult? StartResult { get }
   property System.Boolean IsAttached { get }

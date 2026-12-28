@@ -30,7 +30,7 @@ public sealed partial class GameEventScriptHost
     // `X(:P)`, which a routed target keeps as written; an entry's handle names its projection only of a type with several views.
     internal bool SubscribeFromContext(string typeName, GesHandle? handle, bool root, bool subscribe)
     {
-        if (_random.HasActiveScopeFault || _activeHandler?.Instance is not { } instance) return false;
+        if (HasScopeFault || Sender is not { } instance) return false;
         var entry = handle is not null && !root;
         if (!SplitView(entry ? handle!.TypeName : typeName, out var name, out var projection)) return false;
         var owned = Storage.Store(name);
@@ -46,6 +46,7 @@ public sealed partial class GameEventScriptHost
         var target = handle is null ? GesSubscriptionTarget.ForStore(name, projection)
             : root ? GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(name, handle) : GesHandle.CreateAttached(name, handle), true, projection)
             : GesSubscriptionTarget.ForHandle(handle, type.Part is not null && !handle.HasPart, projection);
+        if (_holds) return HoldSubscription(target, routed?.Route, subscribe);
         return subscribe ? Subscribe(instance.RegistrationId, target, routed?.Route) : Unsubscribe(instance.RegistrationId, target);
     }
 
@@ -340,13 +341,28 @@ public sealed partial class GameEventScriptHost
         for (var index = 0; index < targets.Count; index++)
         {
             var target = targets[index];
-            if (view is not null && TargetView(target, routed.Type) != view) continue;
-            if (target.Kind == GesSubscriptionKind.Store) return true;
-            if (mode == GesWatchMode.Store) continue;
-            if (target.Kind == GesSubscriptionKind.Root ? GesHandle.KeyEquals(target.Handle!.Id, key!.Id) : mode == GesWatchMode.Entry && target.Handle!.Equals(key)) return true;
+            // A target that only the calling instance holds is gone once a function call unsubscribed it.
+            if (_holds && _heldSubscriptions.TryGetValue(target, out var held) && !held && _subscriptionCounts![target].Count == 1) continue;
+            if (Covers(target, routed.Type, mode, key, view)) return true;
         }
 
         return false;
+    }
+
+    // The same for the subscriptions a function call holds.
+    private bool HeldSubscriptionCovers(GesRoutedType routed, GesWatchMode mode, GesHandle? key, string? view)
+    {
+        foreach (var (target, held) in _heldSubscriptions)
+            if (held && string.Equals(target.TypeName, routed.Type.Name, StringComparison.Ordinal) && Covers(target, routed.Type, mode, key, view)) return true;
+        return false;
+    }
+
+    private static bool Covers(GesSubscriptionTarget target, GesHandleType type, GesWatchMode mode, GesHandle? key, string? view)
+    {
+        if (view is not null && TargetView(target, type) != view) return false;
+        if (target.Kind == GesSubscriptionKind.Store) return true;
+        if (mode == GesWatchMode.Store) return false;
+        return target.Kind == GesSubscriptionKind.Root ? GesHandle.KeyEquals(target.Handle!.Id, key!.Id) : mode == GesWatchMode.Entry && target.Handle!.Equals(key);
     }
 
     // The view a target of a type with several views names: its projection, or empty for the full state.

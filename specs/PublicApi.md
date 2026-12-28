@@ -1529,13 +1529,17 @@ RuntimeObserver receives synchronous callbacks in exact dispatch order:
 - `HostReset()` once for each successful `Reset()`, which reports no individual discards;
 - `TransactionCommitted(id, delta)` after the writes of a committed transaction block, with its transaction id and the
   change of the host's logical bytes, and `TransactionRejected(id, reason)` for a rejected one with its
-  `GesTransactionReason` ([Host runtime](HostRuntime.md#transactions); *Since: 0.7.0*).
+  `GesTransactionReason` ([Host runtime](HostRuntime.md#transactions); *Since: 0.7.0*);
+- `FunctionCallStarted(function)` and `FunctionCallCompleted(function, status, steps)` around everything reported for a
+  [function call through the host](HostRuntime.md#function-calls-of-a-host), with its `ExportedFunction`, its `FunctionStatus` and the executed
+  steps; a refused call reports neither (*Since: Unreleased*).
 
 Swift spells these `messageEmitted(_:id:accepted:)`, `messagePublished(_:id:result:)`,
 `dispatchStarted(_:id:signatureID:)`, `dispatchCompleted(_:id:signatureID:)`,
 `runtimeLimitReached(_:detail:limit:)`, `runtimeError(_:)`,
 `messageScheduled(_:id:deadline:publish:name:period:)`, `messageDiscarded(id:)`,
-`hostReset()`, `transactionCommitted(id:delta:)` and `transactionRejected(id:reason:)`.
+`hostReset()`, `transactionCommitted(id:delta:)`, `transactionRejected(id:reason:)`, `functionCallStarted(_:)` and
+`functionCallCompleted(_:status:steps:)`.
 
 > **Since: 0.5.0** — send IDs, scheduling and discard callbacks, default implementations
 
@@ -1606,13 +1610,14 @@ observations, not portable timing guarantees or uninstrumented opcode costs.
 
 > **Since: Unreleased**
 
-`FunctionCaller` calls [exported functions](Language.md#exported-functions) without a host, as
-[Host runtime](HostRuntime.md#function-calls) defines:
+`FunctionCaller` calls [exported functions](Language.md#exported-functions) without a host, and the `ProgramInstance` of a loaded Program
+[through its host](HostRuntime.md#function-calls-of-a-host), as [Host runtime](HostRuntime.md#function-calls) defines:
 
 | Concept | C# | Swift |
 | --- | --- | --- |
 | create | `new GesFunctionCaller(program, extensionRegistry, externalTypeRegistry, limits, seed)` | `GesFunctionCaller(program:extensionRegistry:externalTypeRegistry:limits:seed:)` |
 | prepare | `Prepare(name, labels, stepLimit)`; a null or empty label is `_` | `prepare(_:labels:stepLimit:)` |
+| prepare through a host | `GesProgramInstance.PrepareFunction(name, labels, stepLimit, seed)` | `GesProgramInstance.prepareFunction(_:labels:stepLimit:seed:)` |
 | call with 0 to 6 arguments | `Call(a, b, stepLimit, context)`, each argument by `in` | `call(_:_:stepLimit:context:)` |
 | argument buffer | `Arguments[index]`, `Arguments.Clear()`, `CallWithArguments(stepLimit, context)` | `arguments[index]`, `arguments.clear()`, `callWithArguments(stepLimit:context:)` |
 | receiver of messages | `IGesMessageReceiver` with `Emit(message)` and `Publish(message)` | protocol `GesMessageReceiver` with `emit(_:)` and `publish(_:)`, which may throw |
@@ -1633,16 +1638,26 @@ let result = try damage.call(.integer(20), .integer(8), .integer(3))
 if result.isCompleted { apply(result.value) }
 ```
 
-`FunctionResult` is a value with `Status` (`FunctionStatus`: `Completed`, `Failed`, `Rejected`, `LimitReached`, `Faulted`,
-`Refused`), `IsCompleted`, `Value`, `Failure`, `Diagnostic` and `Steps`. `Value` is Nothing unless the call completed, and `Failure` unless
-it failed.
+```csharp
+var absorb = instance.PrepareFunction("absorb", [null, "damage"]);
+var result = absorb.Call(GesValue.GesHandle(unit), GesValue.GesInteger(30));
+```
 
-`Prepare` fails with the dynamic link error. A number of arguments other than that of the labels, and a step limit that is not positive,
-are invalid arguments: `ArgumentException` and `ArgumentOutOfRangeException` in C#, `GesApiError.invalidArgument` in Swift. An
+```swift
+let absorb = try instance.prepareFunction("absorb", labels: ["_", "damage"])
+let result = try absorb.call(.handle(unit), .integer(30))
+```
+
+`FunctionResult` is a value with `Status` (`FunctionStatus`: `Completed`, `Failed`, `Rejected`, `LimitReached`, `Faulted`,
+`Refused`), `IsCompleted`, `Value`, `Failure`, `Diagnostic`, `Reason` and `Steps`. `Value` is Nothing unless the call completed, and `Failure` unless
+it failed. `Reason` is the `GesTransactionReason` of a rejected call and `None` for every other.
+
+`Prepare` fails with the dynamic link error. A number of arguments other than that of the labels, a step limit that is not positive
+and a context for a function a host prepared are invalid arguments: `ArgumentException` and `ArgumentOutOfRangeException` in C#, `GesApiError.invalidArgument` in Swift. An
 argument that holds a handle with a ref throws the wire error `wire.unresolvedRef`. A position outside the argument buffer is an index error. Nothing else of a call is thrown but what
 the receiver throws.
 
-After warmup a call allocates nothing itself, in Swift no argument array either; values the function creates and messages it sends may
+After warmup a call allocates nothing itself, in Swift no argument array either; values the function creates, messages it sends and transactions it commits may
 allocate.
 
 ### ExecutionResult
@@ -2075,7 +2090,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | compensation request | `sealed class GesCompensationRequest(author, transaction, typeName, projection = "")` with `Author`, `Transaction`, `TypeName`, `Projection` | `struct GesCompensationRequest` with `init(author:transaction:typeName:projection:) throws` (projection defaults to `""`), `author`, `transaction`, `typeName`, `projection` |
 | compensate | `GameEventScriptHost.CompensateChangeRequest(request, sink)` with `interface IGesCompensationSink { CompensationAnswered(request, reason) }` | `compensateChangeRequest(_:sink:)` with `protocol GesCompensationSink` and `compensationAnswered(_:reason:)` |
 | send compensation | `IGesChangeRoute.Compensate(transactionId, typeName)` | `GesChangeRoute.compensate(_:typeName:) throws` |
-| subscription *(Since: 0.7.0)* | `IGesChangeRoute.Subscribe(target)` returning `bool`, `Unsubscribe(target)` and `SubscribesStore(typeName, projection)` returning `bool` for a [static subscription](HostRuntime.md#subscriptions) ([subscriptions](HostRuntime.md#subscriptions)); `HasViews(typeName)` returning `bool` and `ReadView(typeName, projection)` returning `string?`, both with a default implementation ([several views](HostRuntime.md#several-views)); `sealed class GesSubscriptionTarget : IEquatable<GesSubscriptionTarget>` with static `ForStore(typeName, projection = "")`, `ForHandle(handle, root, projection = "")`, `TypeName`, `Kind` (`GesSubscriptionKind`: `Store`, `Root`, `Entry`), `Handle` (null for a store) and `Projection`, the name of the [view](Network.md#choosing-a-view), empty when it names none | `GesChangeRoute.subscribe(_:) throws -> Bool`, `unsubscribe(_:) throws` and `subscribesStore(_:projection:) throws -> Bool`; `hasViews(_:) throws -> Bool` and `readView(_:projection:) throws -> String?`, both with a default implementation; `struct GesSubscriptionTarget: Hashable, Sendable` with static `forStore(_:projection:)`, `forHandle(_:root:projection:)`, `typeName`, `kind` (`GesSubscriptionKind`: `.store`, `.root`, `.entry`), `handle` (nil for a store) and `projection` |
+| subscription *(Since: 0.7.0)* | `IGesChangeRoute.Subscribe(target)` returning `bool`, `Unsubscribe(target)` and `SubscribesStore(typeName, projection)` returning `bool` for a [static subscription](HostRuntime.md#subscriptions) ([subscriptions](HostRuntime.md#subscriptions)); `CanSubscribe(target)` returning `bool`, true by default, whether `Subscribe` would accept the target now, for a [function call](HostRuntime.md#what-a-call-holds) (*Since: Unreleased*); `HasViews(typeName)` returning `bool` and `ReadView(typeName, projection)` returning `string?`, both with a default implementation ([several views](HostRuntime.md#several-views)); `sealed class GesSubscriptionTarget : IEquatable<GesSubscriptionTarget>` with static `ForStore(typeName, projection = "")`, `ForHandle(handle, root, projection = "")`, `TypeName`, `Kind` (`GesSubscriptionKind`: `Store`, `Root`, `Entry`), `Handle` (null for a store) and `Projection`, the name of the [view](Network.md#choosing-a-view), empty when it names none | `GesChangeRoute.subscribe(_:) throws -> Bool`, `unsubscribe(_:) throws` and `subscribesStore(_:projection:) throws -> Bool`; `canSubscribe(_:) throws -> Bool`, true by default; `hasViews(_:) throws -> Bool` and `readView(_:projection:) throws -> String?`, both with a default implementation; `struct GesSubscriptionTarget: Hashable, Sendable` with static `forStore(_:projection:)`, `forHandle(_:root:projection:)`, `typeName`, `kind` (`GesSubscriptionKind`: `.store`, `.root`, `.entry`), `handle` (nil for a store) and `projection` |
 | owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) -> Bool` |
 | failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(id:part:reason:)` |
 | accepted subscription *(Since: 0.7.0)* | `GameEventScriptHost.AcceptSubscription(target)` returning `bool` ([subscriptions](HostRuntime.md#subscriptions)) | `acceptSubscription(_:) -> Bool` |
@@ -2524,7 +2539,8 @@ Automatic pumps continue scheduling while ready queued work remains.
 `isReady` reports the startup barrier; a registration's `startResult` reports its
 instance initialization. Both runners return a runner-owned `GesBridgeHostRunnerRegistration` from loading and
 subscribing (C# `RegistrationId`, `IsAttached`, `StartResult`, `Detach()`), never the host's own handles, whose
-methods would bypass the lock; both subscribe by exact signature with optional tag filters, and C# also by name and
+methods would bypass the lock. The registration of a program prepares functions as a `GesBridgeFunction` (*Since: Unreleased*), whose
+`Call(arguments, stepLimit)` (Swift `call(_:stepLimit:)`, `call(arguments:stepLimit:)`) takes the lock and schedules a pump for what the call sent. Both subscribe by exact signature with optional tag filters, and C# also by name and
 labels. Runner-owned handles use stable registration IDs, retain their runner and detach
 idempotently under its lock. A pending delayed wake-up also retains its runner, so delayed work is delivered after
 the last outside reference is gone, as immediate work is. Closing rejects further work, detaches owned

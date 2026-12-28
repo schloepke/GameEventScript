@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Synchronous services for the currently executing native, extension, or script handler. An extension function that an exported
-/// function calls without a host gets one of its ``GesFunctionCaller`` instead, whose sends wait until the function returns.
+/// function calls without a host gets one of its ``GesFunctionCaller`` instead. The sends of a function call wait until it returns.
 public final class GesContext {
     private weak var host: GameEventScriptHost?
     // Set for a function call: what it sends is held here until the function returns (specs/HostRuntime.md#sends-of-a-call).
     private let sends: GesFunctionSends?
+    // Set for a function call of the host, which holds what the call sends and sets (HostHolding.swift).
+    private let isCall: Bool
     /// The executing host's or function's private mutable random stream; access is serial.
     public let random: GesRandomGenerator
     /// Execution and resource limits configured on the owning host.
@@ -16,6 +18,10 @@ public final class GesContext {
 
     func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
         if let sends { return try sendHeld(sends, message, publish: publish) }
+        if isCall {
+            if random.hasActiveScopeFault { return false }
+            return try host?.holdSend(message, publish: publish, microseconds: microseconds) ?? false
+        }
         return try host?.send(message, publish: publish, microseconds: microseconds) ?? false
     }
 
@@ -48,19 +54,22 @@ public final class GesContext {
 
     // The timer name is a Text or a handle; a handle name differs from every Text name.
     func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) throws(GesRuntimeError) -> Bool {
-        try host?.sendNamed(message, publish: publish, microseconds: microseconds, name: name, repeats: repeats) ?? false
+        if isCall && random.hasActiveScopeFault { return false }
+        return try host?.sendNamed(message, publish: publish, microseconds: microseconds, name: name, repeats: repeats) ?? false
     }
 
     func cancelTimers(mode: Int, name: GesValue?) -> Bool { host?.cancelTimers(mode: mode, name: name) ?? false }
 
     // A store, root or entry subscription of the running instance (specs/HostRuntime.md#subscriptions).
     func subscribe(typeName: String, handle: GesHandle?, root: Bool, subscribe: Bool) throws -> Bool {
-        try host?.subscribeFromContext(typeName: typeName, handle: handle, root: root, subscribe: subscribe) ?? false
+        if isCall && random.hasActiveScopeFault { return false }
+        return try host?.subscribeFromContext(typeName: typeName, handle: handle, root: root, subscribe: subscribe) ?? false
     }
 
     // A deferred send that waits for a condition on a handle (specs/HostRuntime.md#deferred-sends).
     func watch(_ message: GameEventScriptMessage, publish: Bool, condition: GesWatchCondition, every: Bool, name: GesValue?, key: GesHandle?, typeName: String, boundIndex: Int) throws(GesRuntimeError) -> Bool {
-        try host?.watch(message, publish: publish, condition: condition, every: every, name: name, key: key, typeName: typeName, boundIndex: boundIndex) ?? false
+        if isCall && random.hasActiveScopeFault { return false }
+        return try host?.watch(message, publish: publish, condition: condition, every: every, name: name, key: key, typeName: typeName, boundIndex: boundIndex) ?? false
     }
 
     func fireStoreWatchers() { host?.fireStoreWatchers() }
@@ -82,8 +91,9 @@ public final class GesContext {
     // Created with the context, which it refers to without retaining it. Set once, so a read needs no exclusivity check.
     @exclusivity(unchecked) private(set) var budget: GesRuntimeBudget!
 
-    init(host: GameEventScriptHost, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?, observer: (any GesRuntimeObserver)?) {
+    init(host: GameEventScriptHost, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?, observer: (any GesRuntimeObserver)?, isCall: Bool = false) {
         self.host = host
+        self.isCall = isCall
         sends = nil
         hostStorage = host.storage
         self.random = random
@@ -93,9 +103,16 @@ public final class GesContext {
         budget = GesRuntimeBudget(context: self)
     }
 
+    // The context of a prepared function of a host, with its own random state and budget.
+    convenience init(host: GameEventScriptHost, handlers: GesContext, random: GesRandomGenerator) {
+        self.init(host: host, random: random, limits: handlers.runtimeLimits, extensions: handlers.extensionRegistry, observer: handlers.observer, isCall: true)
+        budget.hostBudget = handlers.budget
+    }
+
     // The context of an exported function called without a host.
     init(sends: GesFunctionSends, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?) {
         self.sends = sends
+        isCall = false
         hostStorage = nil
         self.random = random
         runtimeLimits = limits
@@ -104,11 +121,11 @@ public final class GesContext {
         budget = GesRuntimeBudget(context: self)
     }
 
-    /// Number of queued messages, or zero if the owning host no longer exists; for a function called without a host the sends
-    /// it holds.
-    public var pendingMessageCount: Int { sends?.count ?? host?.pendingMessageCount ?? 0 }
-    /// Whether the owning host has no queued or active work; never for a function called without a host.
-    public var isIdle: Bool { sends == nil && host?.isIdle ?? true }
+    /// Number of queued messages, or zero if the owning host no longer exists; for a function call of the host with the places
+    /// its sends will take, for a function called without a host the sends it holds.
+    public var pendingMessageCount: Int { sends?.count ?? host.map { $0.pendingMessageCount + (isCall ? $0.held.taken : 0) } ?? 0 }
+    /// Whether the owning host has no queued or active work; never for a function call.
+    public var isIdle: Bool { sends == nil && !isCall && host?.isIdle ?? true }
 
     /// Enqueues local delivery without pumping. Returns false if the host no longer exists or rejects the message. The
     /// name overload validates message arguments and may throw.
@@ -122,6 +139,7 @@ public final class GesContext {
     // Script sends: the VM never holds a ref, so they skip the check.
     func emitUnchecked(_ message: GameEventScriptMessage) -> Bool {
         if let sends { return !random.hasActiveScopeFault && sends.emit(message) }
+        if isCall { return !random.hasActiveScopeFault && host?.holdMessage(message, publish: false) ?? false }
         return host?.emit(message) ?? false
     }
 
@@ -129,8 +147,9 @@ public final class GesContext {
     func publishUnchecked(_ message: GameEventScriptMessage) throws(GesRuntimeError) -> GesPublishResult {
         if let sends, !random.hasActiveScopeFault { return try sends.publish(message) }
         guard let host else { return .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false) }
+        if isCall && random.hasActiveScopeFault { return .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false) }
         try host.rejectInternal(message)
-        return host.publish(message)
+        return isCall ? host.holdPublish(message) : host.publish(message)
     }
 
     /// Enqueues local delivery and attempts outbound delivery, or stages publication during initialization. Returns
@@ -145,6 +164,10 @@ public final class GesContext {
         if let sends {
             // As in a host, a message with an internal handle ends the running code once the extension returns.
             do { return try publishUnchecked(message) } catch { if sends.pendingFault == nil { sends.pendingFault = error } }
+        }
+        if isCall {
+            do { return try publishUnchecked(message) } catch { if let host, host.pendingFault == nil { host.pendingFault = error } }
+            return .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false)
         }
         return host?.publishFromNative(message) ?? .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false)
     }

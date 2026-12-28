@@ -59,9 +59,38 @@ internal partial class GesVirtualMachine
     // The states the host holds across invocations (specs/HostRuntime.md#state-cache).
     internal GesHandleCache? HandleCache { get; set; }
 
+    // The same for reads of a type; none for one of which a function call holds changes.
+    private GesHandleCache? CacheOf(GesHandleBinding binding) => binding.IsStaged ? null : HandleCache;
+
+    // Set for the machine of a host's function calls: a handler may be paused beside it, whose invocation of the cache goes on.
+    internal bool RunsCalls { get; init; }
+
+    // The types of which the running function call changed an entry, each with what answers its reads
+    // (specs/HostRuntime.md#transaction-of-a-call); null before the first and for a machine of handlers.
+    private Dictionary<string, GesHandleBinding>? _staged;
+
+    private GesHandleBinding? StagedBinding(string typeName) => _staged is { } staged && staged.TryGetValue(typeName, out var binding) ? binding : null;
+
+    // Has the call read an entry its block changed as the block left it. `revision` is what it read before, or -1.
+    internal void Stage(GesInternalStore store, GesHandle key, long revision, bool isStructural)
+    {
+        var staged = _staged ??= new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
+        if (!staged.ContainsKey(store.Type.Name) && ActiveProgram!.HandleResolvers is { } resolvers && resolvers.TryGetValue(store.Type.Name, out var binding))
+            staged.Add(store.Type.Name, store.StagedBinding ??= new GesHandleBinding(binding.Type, new GesStagedSource(Storage, store, binding.Resolver), binding.Kind));
+        ForgetHandleState(key, revision, isStructural);
+    }
+
+    // Has the call read the committed stores again, after its commit.
+    internal void EndStaging()
+    {
+        _staged?.Clear();
+        ClearHandleStates();
+    }
+
     private void ClearHandleStates()
     {
-        HandleCache?.EndInvocation();
+        if (!RunsCalls) HandleCache?.EndInvocation();
+        else _staged?.Clear();
         _lastHandle = null;
         _lastState = default;
         _handleStates?.Clear();
@@ -84,7 +113,7 @@ internal partial class GesVirtualMachine
     {
         if (structural) ClearStoreHandles();
         EndStoreEnumerations(key.TypeName);
-        HandleCache?.Forget(key);
+        if (!RunsCalls) HandleCache?.Forget(key);
         _lastHandle = null;
         _lastState = default;
         if (_handleStates is { Count: > 0 } states) Forget(states, key, revision);
@@ -111,7 +140,7 @@ internal partial class GesVirtualMachine
     // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
     internal void SeedHandleSnapshot(GesHeldSnapshot? snapshot)
     {
-        HandleCache?.BeginInvocation();
+        if (!RunsCalls) HandleCache?.BeginInvocation();
         if (snapshot is null) return;
         _heldSnapshot = snapshot;
         var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
@@ -180,6 +209,7 @@ internal partial class GesVirtualMachine
     private GesHandleBinding? HandleBinding(GesHandle handle)
     {
         if (ActiveProgram!.HandleResolvers is not { } resolvers) return null;
+        if (_staged is not null && StagedBinding(handle.TypeName) is { } staged) return staged;
         if (_lastBinding is { } last && ReferenceEquals(_lastBindings, resolvers) && string.Equals(last.Type.Name, handle.TypeName, StringComparison.Ordinal)) return last;
         if (!resolvers.TryGetValue(handle.TypeName, out var binding)) return null;
         _lastBindings = resolvers;
@@ -276,8 +306,8 @@ internal partial class GesVirtualMachine
     private void TargetState(in GesHandleState state)
     {
         if (_budget is not { } budget) return;
-        if (state.State.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
-        if (state.Full.ObjectValue is GesCustomObject { Lazy: { } full }) full.Target(budget);
+        if (state.State.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget.LazyTarget);
+        if (state.Full.ObjectValue is GesCustomObject { Lazy: { } full }) full.Target(budget.LazyTarget);
     }
 
     // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
@@ -616,7 +646,8 @@ internal partial class GesVirtualMachine
             }
         }
 
-        var held = HandleCache?.Find(binding.Type, handle, HandleParty);
+        var cache = CacheOf(binding);
+        var held = cache?.Find(binding.Type, handle, HandleParty);
         // A read of the version an earlier read without one picked up finds that state through the object the host holds.
         if (handle.HasVersion && held is not null && states.TryGetValue(held.Handle, out var picked) && GesHandleStates.VersionEquals(picked.Version, handle.Version))
             return picked;
@@ -626,8 +657,8 @@ internal partial class GesVirtualMachine
         // the entry only moves up in use order.
         var call = _handleResolveCall ??= new GesHandleResolveCall { Projections = ProjectionPlans };
         var resolved = GesHandleStates.Resolve(binding, call, handle, projection, HandleParty, ModelChecks, held);
-        var entry = held is not null && call.Unchanged ? HandleCache!.Touch(held) : HandleCache?.Store(binding.Type, handle, HandleParty, resolved, held);
-        Cache(states, handle, in resolved, entry);
+        var entry = held is not null && call.Unchanged ? cache!.Touch(held) : cache?.Store(binding.Type, handle, HandleParty, resolved, held);
+        Cache(states, handle, in resolved, entry, binding.Resolver is GesInternalStore);
         return resolved;
     }
 
@@ -640,15 +671,16 @@ internal partial class GesVirtualMachine
     }
 
     // Caches a state for the invocation under the handle and the views it also answers; a state the host holds lends the
-    // handles of the full view, so a later invocation adds them without allocating.
-    private void Cache(Dictionary<GesHandle, GesHandleState> states, GesHandle handle, in GesHandleState resolved, GesHandleCache.Entry? held = null)
+    // handles of the full view, so a later invocation adds them without allocating. The host's own storage (`isOwn`) gives the same
+    // state again for the version it has, and a change makes the invocation forget both, so it needs no handle for the version.
+    private void Cache(Dictionary<GesHandle, GesHandleState> states, GesHandle handle, in GesHandleState resolved, GesHandleCache.Entry? held = null, bool isOwn = false)
     {
         states[handle] = resolved;
         TargetState(in resolved);
         if (resolved.NotVisible) _handleContext?.RecordHandleNotVisible(handle.ToString());
         // A read without a version picks up the resolved one, so a later read of that version sees the same state; a
         // state the host holds is found through its object instead, without a handle for the version.
-        if (!handle.HasVersion && !resolved.Version.IsNothing && held is null) states.TryAdd(handle.WithView(resolved.Version, handle.Projection), resolved);
+        if (!handle.HasVersion && !resolved.Version.IsNothing && held is null && !isOwn) states.TryAdd(handle.WithView(resolved.Version, handle.Projection), resolved);
         if (resolved.Full.IsNothing) return;
         var full = new GesHandleState(resolved.Full, resolved.FullVersion);
         states.TryAdd(held?.FullAlias ?? handle.WithView(default, ""), full);
@@ -657,12 +689,13 @@ internal partial class GesVirtualMachine
 
     // Adds a read to a batch with the version of a state the host holds.
     private GesHandleResolveCall AddCall(GesHandleResolveBatch batch, GesHandleBinding binding, GesHandle handle, GesSchema? projection)
-        => batch.Add(handle, binding.Type, projection, HandleParty, HandleCache?.Find(binding.Type, handle, HandleParty) is { } held ? held.AnswerVersion : default);
+        => batch.Add(handle, binding.Type, projection, HandleParty, CacheOf(binding)?.Find(binding.Type, handle, HandleParty) is { } held ? held.AnswerVersion : default);
 
     // Checks a batch call's answer and caches it for the invocation and the host.
     private void CacheChecked(Dictionary<GesHandle, GesHandleState> states, GesHandleBinding binding, GesHandleResolveCall call)
     {
-        var held = HandleCache?.Find(binding.Type, call.Handle, HandleParty);
+        var cache = CacheOf(binding);
+        var held = cache?.Find(binding.Type, call.Handle, HandleParty);
         // The check's own maps never charge the handler.
         var budget = _budget;
         var running = budget?.SuspendCharges() ?? false;
@@ -676,7 +709,7 @@ internal partial class GesVirtualMachine
             budget?.ResumeCharges(running);
         }
 
-        Cache(states, call.Handle, state, HandleCache?.Store(binding.Type, call.Handle, HandleParty, state, held));
+        Cache(states, call.Handle, state, cache?.Store(binding.Type, call.Handle, HandleParty, state, held));
     }
 
     // Resolves the read handle together with the other uncached handles of its type, projection and part shape in a List of

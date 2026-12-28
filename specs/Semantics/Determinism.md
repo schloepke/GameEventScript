@@ -19,6 +19,9 @@ platform hash iteration, and the non-seeded `Create()` random source are not
 deterministic inputs. Delayed dispatch is reproducible when clock observations
 and pump boundaries are reproduced; see [Host runtime](../HostRuntime.md#delayed-dispatch).
 
+**Since: Unreleased:** the application's calls of [exported functions](../HostRuntime.md#function-calls), with their arguments and their places between
+messages and frames, are ordered inputs as well. A call beside a paused handler depends on the instruction at which the frame ended.
+
 This cross-implementation guarantee is subject to the explicitly permitted
 numeric variation in [Number semantics](Numbers.md), including math-library
 rounding and numeric text spellings. Numeric text output must be repeatable
@@ -168,7 +171,8 @@ A host never accepts or retains an externally owned mutable generator. Its
 builder accepts a seed, entropy bytes, or immutable sequence values and
 constructs a private generator for every built host. Two hosts built from one
 builder therefore have independent state even when their initial streams are
-identical.
+identical. Every function the application prepares has a stream of its own, derived as
+[Host runtime](../HostRuntime.md#random-of-a-function) defines (*Since: Unreleased*); its calls draw nothing from the stream of the host.
 
 ### Entropy-to-seed mixing
 

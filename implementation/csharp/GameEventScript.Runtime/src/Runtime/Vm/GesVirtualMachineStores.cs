@@ -109,7 +109,7 @@ internal partial class GesVirtualMachine
     }
 
     private GesHandleBinding? StoreBinding(string typeName)
-        => ActiveProgram!.HandleResolvers is { } resolvers && resolvers.TryGetValue(typeName, out var binding) ? binding : null;
+        => StagedBinding(typeName) is { } staged ? staged : ActiveProgram!.HandleResolvers is { } resolvers && resolvers.TryGetValue(typeName, out var binding) ? binding : null;
 
     // The binding of a store's type and the projection it is read through, if any; null when the host has no resolver of
     // the type or the type no such projection.

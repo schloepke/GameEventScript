@@ -8,6 +8,61 @@ import XCTest
 
 /// Native binding tests live outside the portable Markdown oracle. Compiler is a test-only dependency of the bridge consumer.
 final class SwiftBridgeIntegrationTests: XCTestCase {
+    /// Another thread calls an exported function through the runner's gate, its message is pumped without another receive, and a
+    /// native handler on the pump's thread is refused.
+    func testAnotherThreadCallsAnExportedFunctionThroughTheGate() throws {
+        final class Shared: @unchecked Sendable {
+            private let gate = NSLock()
+            private var completed = 0
+            private var inside: GesFunctionStatus?
+            var function: GesBridgeFunction!
+
+            func count() { gate.withLock { completed += 1 } }
+
+            func enter(_ status: GesFunctionStatus) { gate.withLock { inside = inside ?? status } }
+
+            var seen: (Int, GesFunctionStatus?) { gate.withLock { (completed, inside) } }
+        }
+
+        let source = """
+            record :Unit as { hp: :Number default 0 }
+            handle @Unit of :Unit with id :Number integer between 1 and 9
+            export function add(_ by, unit) {
+              transaction { add by to @Unit(unit).hp }
+              emit Added(hp: @Unit(unit).hp)
+              return @Unit(unit).hp
+            }
+            """
+        let runner = try GesBridgeHostRunner(GameEventScriptHost.makeBuilder().build())
+        let program = try runner.load(GesProgramBuilder().addScript(source, sourceName: "add.ges").compile())
+        let function = try program.prepareFunction("add", labels: ["_", "unit"])
+        let shared = Shared()
+        shared.function = function
+        let last = expectation(description: "The last message was pumped")
+        let subscription = try runner.subscribe(.init(name: "Added", parameters: ["hp"])) { message, _ in
+            shared.enter(try shared.function.call(.integer(1), .integer(1)).status)
+            if message.arguments[0].asInteger == 200 { last.fulfill() }
+        }
+        XCTAssertEqual(try function.call(.integer(1), .integer(1)).diagnostic?.code, "runtime.functionNotReady")
+        XCTAssertEqual(try runner.start().state, .ready)
+
+        DispatchQueue.concurrentPerform(iterations: 200) { _ in if (try? function.call(.integer(1), .integer(1)).isCompleted) == true { shared.count() } }
+        XCTAssertEqual(shared.seen.0, 200)
+        wait(for: [last], timeout: 5)
+        XCTAssertEqual(shared.seen.1, .refused)
+        XCTAssertTrue(subscription.detach())
+        XCTAssertEqual(try function.call(arguments: [.integer(0), .integer(1)]).value, .integer(200))
+
+        XCTAssertThrowsError(try function.call(.integer(1)))
+        XCTAssertThrowsError(try subscription.prepareFunction("add", labels: ["_", "unit"]))
+        XCTAssertTrue(program.detach())
+        XCTAssertEqual(try function.call(.integer(1), .integer(1)).diagnostic?.code, "runtime.functionNotReady")
+        XCTAssertThrowsError(try program.prepareFunction("add", labels: ["_", "unit"]))
+        runner.close()
+        XCTAssertThrowsError(try function.call(.integer(1), .integer(1)))
+        shared.function = nil
+    }
+
     func testRunnerWakesForDelayedMessagesWithoutFurtherInput() throws {
         let program = try GesProgramBuilder().addScript("on Start { emit after 0.02s Done() }").compile()
         let runner = try GesBridgeHostRunner(GameEventScriptHost.makeBuilder().build())

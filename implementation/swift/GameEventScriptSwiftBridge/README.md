@@ -255,6 +255,18 @@ An already ready transferred host schedules its pending work automatically.
 A callback's recursive receive only enqueues; recursive pumping is rejected.
 Do not wait inside a callback for another thread to access this runner.
 
+> **Since: Unreleased** — function calls through the runner
+
+The registration of a Program prepares its [exported functions](../../../specs/HostRuntime.md#function-calls-of-a-host) for calls from any
+thread. The call waits for a running pump, and the runner pumps what it sent:
+
+```swift
+let registration = try runner.load(program)
+_ = try runner.start()
+let absorb = try registration.prepareFunction("absorb", labels: ["_", "damage"])
+let result = try absorb.call(unit, .integer(30))
+```
+
 `runToCompletion()` drains a ready host synchronously under the same gate.
 `lastResult` is the latest pump outcome; `isReady` reports the initial Start barrier.
 Program registrations expose their optional `startResult`, including after init

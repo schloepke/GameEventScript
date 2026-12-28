@@ -325,7 +325,7 @@ its own and one view, so both tell it apart from its root.
 `Reset()` (Swift `reset()`) discards all queued, delayed and active work and
 returns the host to the loading state. It keeps the loaded Programs, their
 instances, native handlers and subscriptions, the reusable VM and the random
-generator, which is neither reseeded nor rewound. It clears the runnable and
+generator, which is neither reseeded nor rewound. The random states of [prepared functions](#random-of-a-function) start again. It clears the runnable and
 startup queues, delayed entries and [named timers](#named-timers), buffered
 initialization outputs, a paused handler, the idle phase, the host's start result,
 every instance's `StartResult` and the [state cache](#state-cache). The discarded entries are not reported
@@ -395,7 +395,8 @@ marker cleanup is expected recovery and adds no second imbalance diagnostic.
 
 An application calls an [exported function](Language.md#exported-functions) directly and has its result when the call
 returns. `GesFunctionCaller` does so without a host, for functions that need nothing or only a context
-([what a function needs](ProgramModel.md#exported-functions)).
+([what a function needs](ProgramModel.md#exported-functions)). A loaded Program's instance does so [through its
+host](#function-calls-of-a-host), for every function.
 
 A caller is made from one Program, with an optional extension registry, external type registry, runtime limits and random
 seed. `Prepare(name, labels)` finds the function and gives a prepared function, which is called any number of times. It fails
@@ -415,7 +416,7 @@ Every call ends with one status:
 | --- | --- | --- |
 | `Completed` | the function returned a value, which may be `nothing` | the value |
 | `Failed` | it returned a [failure](Language.md#failures), its own or one it passed on | the failure |
-| `Rejected` | the commit at the end of a call through a host was refused; a call without a host never ends so | |
+| `Rejected` | the [commit](#transaction-of-a-call) at the end of a call through a host was refused; a call without a host never ends so | the reason |
 | `LimitReached` | a limit ended it | `runtime.functionLimitReached` with the name of the limit in `symbol` |
 | `Faulted` | a runtime error ended it | the diagnostic |
 | `Refused` | the call is not allowed now, and nothing ran | the diagnostic |
@@ -435,6 +436,8 @@ time. A call of a function whose caller is running another call, from an extensi
 runs.
 
 ### Sends of a call
+
+This section is about calls without a host; those of a host [hold more](#what-a-call-holds).
 
 A function that sends needs a context, which the application passes with the call: a `GesContext` or its own
 `IGesMessageReceiver` (Swift `GesMessageReceiver`) with `Emit(message)` and `Publish(message)`. Without one the call is
@@ -471,6 +474,100 @@ draws. With a seed it starts at FNV-1a 64 over the eight bytes of the seed, lowe
 ID, such as `draw(_,sides)`. So the values of a function do not depend on which other functions are prepared or called, and
 preparing it twice gives the same values twice. Without a seed it starts at random. A call that does not complete keeps
 what it drew.
+
+A function that a host prepared without a seed starts at FNV-1a 64 over the eight bytes of the host's seed, the eight bytes of the load position of
+its Program, both lowest first, and the signature ID. The load position counts the calls of `Load` on the host that succeeded, from 1. A host without a seed of its own takes
+a random one for all its functions, and one with entropy bytes or a random sequence uses the seed it was given with them. A
+[reset](#host-reset) starts the random state of every prepared function again. The stream of the handlers is never touched.
+
+### Function calls of a host
+
+> **Since: Unreleased**
+
+`PrepareFunction(name, labels)` on the instance that `Load` returned prepares a function that may need the host, with an optional
+step limit and an optional seed. Arguments, statuses, results, step limits and the argument buffer are those above. It is allowed at any time and fails as
+`Prepare` does, except that the function may need a host. A call takes no context, since the host is its context; passing one is an
+error of the application. In Swift the prepared function does not keep the host alive; when the host is gone, its calls are refused.
+
+A call is allowed when the host is ready, the instance has [initialized](#loading-and-startup) and the host executes nothing. Messages may
+wait in the queue, and a handler may stand [paused](#frames-and-transaction-blocks). Every other call is `Refused` and nothing
+happens, not even at the observer:
+
+- `runtime.functionBusy`: the host pumps, starts or calls the application. So a native handler, an extension, an observer, a listener,
+  a commit writer, a publish sink, a source or resolver never calls into the host that called it. The code also stands for a
+  transaction block that is still open because an observer threw, against its contract; the next frame, or a reset, ends the block.
+- `runtime.functionNotReady`: the host has not started, its start failed, or the instance has not initialized or is detached.
+
+Only the host that executes refuses. A call may reach another host, whose function may call a third one, at any depth.
+
+A call runs outside the pump. It takes no message from the queue, fires no timer, ends no lease and does not move the time: it reads the monotonic and
+the [wall clock](#wall-clock) once when it begins and keeps both readings, also when the application sets a clock in a
+resolver. What became due before it waits for the next frame; a `cancel` of the call still finds it. The application may move the clocks between
+a paused frame and the call; the paused handler keeps the reading of its message.
+
+A call has a [state cache](#state-cache) of its own, empty when it begins. Its steps, limits and random draws are not those of a handler, and
+`ExecutionResult` counts none of them. A handler that stands paused beside the call reads the new state of what the
+call changed when it goes on, and its next block works on it. Values it bound before stay as they are.
+
+The observer hears `FunctionCallStarted(function)`, then everything the host reports for the call, its messages included, then
+`FunctionCallCompleted(function, status, steps)`. Beside a paused handler both stand between `DispatchStarted` and
+`DispatchCompleted` of that handler.
+
+### Transaction of a call
+
+All [transaction blocks](#transactions) of one call are one transaction. When a block ends, it is checked at once, against what the blocks
+before it left: field rules, roots, keys, sources and the storage limit. An accepted block is visible to every later read
+and block of the call, a rejected one drops its own changes only, and the script reads the outcome of each as usual. Nobody else
+sees anything before the function has returned.
+
+Then the host commits what the blocks left, once. The [commit writer](#commit-writer) or the native source hears one transaction with the final
+state of each entry that differs, the entries get one new revision, and the store listeners, the watchers and with them the network
+hear one commit. When nothing differs in the end, neither the writer nor a listener is called.
+
+Reads of an entry of the host's own storage that a block changed already show the revision the commit gives, unless later blocks change
+the entry back. A native source hears of the call only at the commit, so a changed entry of a versioned type shows no version until then. The blocks
+of a call together may write what one block may write, the host's own storage or one native source; a block that would add another
+is rejected with `#severalSources`.
+
+A call that does not complete changes nothing. That holds for a function that returns a [failure](Language.md#failures), for a limit, for a runtime error and
+for a commit the writer or the source refuses. The last gives `Rejected` with the reason, `#sourceFailed` or `#documentLimit`; the function
+had read its blocks as applied, so only the caller learns of it. Afterwards the stores, the log, the keys, the timers, the
+queue and the subscriptions are as before the call. A [fatal error](Diagnostics.md) of the writer or the source ends the call with `Faulted` and its
+diagnostic, and the host no longer knows what is stored.
+
+**Ids.** The accepted blocks share one transaction id, taken by the first of them. Every rejected block and every change request takes one of its
+own. The numbers go on from the log and count only when the call completes. `@Transaction` shows a block as `#applied` within the call as soon as it is
+accepted. A [key](#idempotency-keys) works across the blocks of a call and counts from the commit on.
+
+**Observer.** The transactions of a call are reported before `FunctionCallCompleted` in the order of their ids: `TransactionCommitted` with the bytes
+of the whole call and `TransactionRejected` for each rejected block. For a call that did not complete, only the rejected blocks and a
+refused commit are reported, with id 0, since they enter no log.
+
+**Change requests.** A block for a type [another host owns](#change-requests) is a request of its own and leaves with the messages
+of the call. Within the call it is pending. It counts against the pending transactions of the host and not as a source of the call. The
+[leases](#leases) of an entry refuse the requests of others, not the blocks of a call, as for a handler.
+
+After the commit nothing takes the call back. An error of a listener, a watcher or a route reaches the observer, and the call is `Completed`.
+
+### What a call holds
+
+Everything that acts beyond the stores waits until the call completes: `emit` and `publish` in every form, `cancel`, `subscribe`, `unsubscribe` and
+change requests. After the commit the host does it in the order of the script, before the caller has the result; a call that does not complete drops it. The
+messages are then delivered by the pump as usual, and get their [send ids](#send-ids) at that point.
+
+The answers a script reads are those it would have got at once, with everything the call holds already in place:
+
+- `cancel` finds the timers and [deferred sends](#deferred-sends) of the instance and those the call has set, and not those the call has
+  cancelled or replaced. A named send replaces what bears the name at that point.
+- `subscribe` and `unsubscribe` see the [targets](#subscriptions) as the call has left them. For a new target the route is asked whether it would
+  take it (`CanSubscribe`, Swift `canSubscribe(_:)`, true by default); the subscription itself follows with the release.
+- `MaxQueuedMessages` and `MaxNamedTimers` count what is held. The places are reserved, so what the script was told is queued finds
+  its place. What the commit itself triggers, such as a watcher that fires, cannot take them and meets the limit instead.
+- A send whose result is read and that finds the queue full ends the call with `LimitReached`; a statement drops the message, which the host
+  reports at the release, as for a handler.
+
+A deferred send begins to watch when it is released, after the commit. A change of the call itself therefore does not fire it, but a
+condition that holds by then fires it at once.
 
 ## External Type Boundary
 
@@ -989,7 +1086,7 @@ it expects fit the storage limit ([PublicApi](PublicApi.md#host-storage)).
 
 ### Transactions
 
-A block stages its changes as pending entries, one per entry it touches; reads during
+The blocks of a [function call](#transaction-of-a-call) are one transaction; this section is about those of handlers. A block stages its changes as pending entries, one per entry it touches; reads during
 the block see the stores as they were before it. The commit of a block that no verb
 rejected sums the change of the bytes of every pending entry. With a limit above 0, a
 positive change that would raise the host's bytes above the limit rejects the block
@@ -2266,6 +2363,12 @@ synchronous Start; successful Start schedules remaining ordinary work. A runner
 wrapping an already ready host schedules its pending work immediately. Both
 runners serialize callbacks on a shared background dispatcher and expose readiness,
 the last execution result and synchronized instance startup results.
+
+**Since: Unreleased:** `PrepareFunction` of a runner's program registration gives a `GesBridgeFunction`, whose `Call` takes the runner's lock, so any
+thread may [call a function](#function-calls-of-a-host) of the host. It waits for a pump that runs. What a completed call sent is pumped
+afterwards like an accepted message. A call from a callback of the runner's own pump is `Refused` with `runtime.functionBusy`. A disposed or closed
+runner, a detached registration at the preparation and a wrong number of arguments are errors of the application. Raw prepared functions of the host are not for a runner's
+clients, as they bypass the lock.
 
 `CSharpBridge.GesBridgeHostRunner` serializes access
 to one host with a C# lock and schedules at most one pump job for that host on a

@@ -291,6 +291,8 @@ public static class GesDiagnosticCodes
     public const string RuntimeFunctionWithoutContext = "runtime.functionWithoutContext";
     /// <summary>A function was called while its caller runs another call; the call is <see cref="GesFunctionStatus.Refused"/>.</summary>
     public const string RuntimeFunctionBusy = "runtime.functionBusy";
+    /// <summary>Diagnostic code for <c>runtime.functionNotReady</c>: a call through a host that has not started, or of a program that is not initialized or detached.</summary>
+    public const string RuntimeFunctionNotReady = "runtime.functionNotReady";
     /// <summary>A function call exceeded its step limit or another runtime limit, which the symbol names.</summary>
     public const string RuntimeFunctionLimitReached = "runtime.functionLimitReached";
 

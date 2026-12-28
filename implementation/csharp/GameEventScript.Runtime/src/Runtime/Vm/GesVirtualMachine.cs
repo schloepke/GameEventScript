@@ -208,8 +208,11 @@ internal partial class GesVirtualMachine
     internal void SetArgument(int index, in GesValue value, GesRuntimeBudget budget)
     {
         RegisterValues[index] = value;
-        if (value.Kind == GesBytecodeTypeKind.Custom && value.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
+        if (value.Kind == GesBytecodeTypeKind.Custom && value.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget.LazyTarget);
     }
+
+    // What a finished function returned, until EndFunction.
+    internal ref readonly GesValue FunctionResult => ref _rootResult;
 
     // Gives the value a finished function returned and makes the machine ready again.
     internal GesValue EndFunction()
@@ -229,7 +232,7 @@ internal partial class GesVirtualMachine
         for (var i = 0; i < arguments.Count; i++)
         {
             ref readonly var argument = ref arguments.VmValueAt(i);
-            if (argument.Kind == GesBytecodeTypeKind.Custom && argument.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
+            if (argument.Kind == GesBytecodeTypeKind.Custom && argument.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget.LazyTarget);
         }
     }
 

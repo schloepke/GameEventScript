@@ -9,6 +9,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
 {
     private readonly Dictionary<string, GesProgramInstance> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesSubscription> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<(GesProgramInstance, string), GesPreparedFunction> _functions = [];
     private string _printed = "";
     private long _revision = host.HandlerRevision;
     internal List<object> Actions { get; } = new();
@@ -30,7 +31,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         {
             var operation = action.GetProperty("operation").GetString();
             var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "measureDocument" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
-                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease" or "setStoreDocumentLimits"
+                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease" or "setStoreDocumentLimits" or "callFunction"
                 ? ""
                 : action.GetProperty("target").GetString()!;
             try
@@ -39,6 +40,12 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 {
                     var usage = host.StoreDocumentLimits.Measure(Document(action.GetProperty("target")));
                     results.Add(new { result = new { scalars = usage.InputScalars, items = usage.Items, percent = usage.Percent }, errors = Array.Empty<object>() });
+                    continue;
+                }
+
+                if (operation == "callFunction")
+                {
+                    results.Add(new { result = CallFunction(action.GetProperty("target")), errors = Array.Empty<object>() });
                     continue;
                 }
 
@@ -84,6 +91,21 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 results.Add(new { result = (bool?)null, errors = new object[] { new { phase = "store", code = exception.Code, line = exception.Line, column = exception.Column } } });
             }
         }
+    }
+
+    // Calls an exported function of a loaded program, prepared once for the same instance, signature, step limit and seed.
+    private string CallFunction(JsonElement target)
+    {
+        var instance = _instances[target.GetProperty("program").GetString()!];
+        var labels = target.GetProperty("labels").EnumerateArray().Select(label => label.GetString()).ToArray();
+        int? limit = target.GetProperty("stepLimit") is { ValueKind: JsonValueKind.Number } steps ? steps.GetInt32() : null;
+        long? seed = target.GetProperty("seed") is { ValueKind: JsonValueKind.String } text ? long.Parse(text.GetString()!, CultureInfo.InvariantCulture) : null;
+        var key = (instance, $"{target.GetProperty("name").GetString()}({string.Join(",", labels)}) {limit} {seed}");
+        if (!_functions.TryGetValue(key, out var function)) _functions[key] = function = instance.PrepareFunction(target.GetProperty("name").GetString()!, labels, limit, seed);
+        var index = 0;
+        foreach (var argument in target.GetProperty("args").EnumerateArray()) function.Arguments[index++] = FunctionApiObservations.Value(argument);
+        var result = function.CallWithArguments(target.GetProperty("callLimit") is { ValueKind: JsonValueKind.Number } call ? call.GetInt32() : null);
+        return FunctionApiObservations.Describe(result, target.GetProperty("steps").GetBoolean());
     }
 
     // A rejected reset or start (while the host starts, pumps or runs script) reports false; a start on a ready host returns its original result.
@@ -303,6 +325,15 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 if (operation == "receiveCompensationAnswer")
                 {
                     AdapterChanges.ValidateReceiveCompensation(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "callFunction")
+                {
+                    var called = action.GetProperty("target");
+                    RuntimeValues.Fields(called, "program", "name", "labels", "args", "stepLimit", "callLimit", "seed", "steps");
+                    if (!programs.Contains(called.GetProperty("program").GetString()!) || string.IsNullOrEmpty(called.GetProperty("name").GetString()))
+                        throw new ArgumentException("Invalid function call.");
                     continue;
                 }
 

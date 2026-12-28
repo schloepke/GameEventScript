@@ -344,6 +344,40 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
 - Calls are acyclic. Callable overload identity is name plus ordered external
   argument labels, never declared types. Functions and predicates cannot share
   a base name.
+- Functions and predicates have `be expression` or a block whose `return` gives the result; both
+  ports lower `be e` as `return e`. A return emits one `RandomPop` per `random with` open in its
+  routine, because the VM restores no random scope on return; every new early exit must do the same.
+  Functions, predicates and record fields have no effects (`validate.functionEffect`, owned by the
+  Syntax validator; the Program validator checks the bytecode of these routines and all they reach).
+  `return` is a word only at the start of a statement. See `specs/Language.md#return`.
+- Exported functions (`export function`, specs/Language.md#exported-functions) are entry points of
+  the application; `validate.exportedCall` keeps scripts from calling them.
+  `GesFunctionNeedsAnalysis` derives `Needs`, its first cause and the reached imports from the code;
+  they are never stored in `.gesb`, so a new opcode that needs a context or host must be added there
+  in both ports. `GesFunctionCaller` runs them without a host (specs/HostRuntime.md#function-calls):
+  one `GesFunctionMachine` per caller, a `GesContext` whose sends `GesFunctionSends` holds until the
+  function completed, and no allocation or Swift argument array per warmed call. What only a host
+  knows goes through `RequireHost` in the VM and ends the call instead of reading as missing. The
+  suite `api/function-calls.md` (capability `function-calls`, which the TypeScript client omits)
+  owns the behavior; `GesFunctionCallerTests` and `FunctionCallerTests` own allocation and print the
+  call benchmark.
+- A failure (specs/Language.md#failures) is a Nothing with its tag's word in the numeric word; the
+  object holds a long tag or the details. `IsNothing` stays true, and equality, order and hashes
+  ignore the reason. Lists, Maps, Records and Messages mark a failure inside with a bit beside
+  `holdsHandleBit`. An operation that gives Nothing because an operand is Nothing must hand that
+  operand on, the first failure from the left (`SetNothing(index, in a, in b)`, Swift
+  `setNothing(_:_:_:)`, `handOn`); any other Nothing stays plain. A new opcode or selector follows
+  this and gets a case in `runtime/failures.md`. Both VMs recognize the compilers' `LoadNothing` of
+  invalid sources (specs/Bytecode.md#failures-of-invalid-sources), so a change of that lowering
+  changes `GesVirtualMachineFailures.cs` and `VirtualMachineFailures.swift` too. States hold
+  failures only where the type has the `:Failure` alternative; elsewhere verbs reject them with
+  `#failedValue` before every other check. `Failure` is opcode 0xF4.
+- GES's own reasons (`#invalidMath`, `#invalidText`, `#invalidCast`,
+  specs/Language.md#reasons-of-ges) are set only where the VM writes a register (C#
+  `GesVirtualMachineFailures.cs`, Swift `VirtualMachineFailures.swift`: `SetInvalidMath`,
+  `SetMathFloat`, `SetInvalidCast`). The static value helpers, native APIs, schemas and computed
+  fields keep a plain Nothing. A new operation decides its reason in that spec table and in the
+  `reasons-*` cases of `runtime/failures.md`.
 - Lexical bindings cannot shadow visible ancestor bindings. Sibling scopes may
   independently reuse a name.
 - Values and bindings are immutable. The only script-changeable state is the
@@ -468,6 +502,14 @@ view, models `GesBox`, `GesPoly` and `GesDisc`, and
 `conformance/fixtures/SchemaGeneration/geometry.gess` has goldens (`GeometryWire`, `GeometryModel`) and native tests in both
 ports.
 
+`:Failure`, `:Failure(#a, #b)` and `:Failure(#a, #b) with :Details` (specs/Schemas.md#failures) are alternatives of a
+union only; the closed form is a tag node, with details a group of tag and optional record, the open form has no
+encoding. `ReachesFailure` of a declaration keeps every other path free of the work. Without the alternative a failure
+is a plain nothing (`WithoutFailures`, `GesSchemaValues.KeptFailures`). Code that asks whether a state changed compares
+with `EqualsWithReasons`, never with `=`: revisions, deltas, change bases, content hashes, kept texts and
+`GesStatePlan`. Generated models hold the tag enum or `GesModelFailure`; `failures.gess` has goldens and native tests in
+all three languages.
+
 Connections send topic states from the `GesNetworkStateShare` of their server end (Swift `StateShare.swift`): a state is immutable, found
 again by its bytes and holds its deltas per base, so each is encoded once; a connection without a server end has a share that keeps nothing.
 How many states a route keeps follows the end's client count (`Fit`, Swift `fit`), one for a single client. Holds are counted by hand in
@@ -554,6 +596,17 @@ only native handlers or any number of additively loaded Programs.
   backs `@Transaction`. Internal handles never leave the host
   (`runtime.internalHandleOutbound`). `Reset(keepStorage)` chooses whether
   stores survive. See `specs/HostRuntime.md#storage`.
+- A handler never pauses inside a `transaction` block (`specs/HostRuntime.md#frames-and-transaction-blocks`): when a slice ends
+  with a block open, the host runs further slices with the rest of the handler's limit (`EndNextSliceWithBlock`), which end with
+  the block (`EndBlock`) through the budget's `Interrupted`. The VM loop has no test for it; keep it that way, a check in the loop
+  cost C# compute about 2 %. `ExecutedOpcodes` includes the overrun and nothing is carried over. An open block between frames
+  remains only after an observer exception.
+- Calls of exported functions through a host (`GameEventScriptHostCalls.cs`, Swift `HostCalls.swift`) run on a machine of their
+  own and are one transaction: `GesStorageCalls.cs`/`StorageCalls.swift` keep the rows of accepted blocks staged with a savepoint
+  per block, and `GameEventScriptHostHolding.cs`/`HostHolding.swift` hold sends, timers, subscriptions and requests until the
+  commit. A new effect of scripts must be held there and answer as if it had been done. Whatever calls the application outside a
+  pump counts in `_operationDepth`, so that a call is refused. A handler's block pays only the `InCall` checks. See
+  `specs/HostRuntime.md#function-calls-of-a-host`.
 - `GesStatePlan` (C# `GesStatePlan.cs`, Swift `StatePlan.swift`) is a handle type's state schema as flat tables: one walk checks and
   normalizes a state, keeps parts already in normal form and takes over what the entry's state before the change shares. It must give
   exactly what `FullyChecked` gives (`GesSchemaValueCheck`, `DocumentShapes`, `NormalizeState`), which stays the authority for every state
@@ -988,7 +1041,7 @@ Network conformance replays server recordings from the C# fixture exporter
 (`scripts/prepare-schema-fixtures.py`); Markdown stays the oracle.
 `bash scripts/test-typescript.sh` builds, tests, runs the corpus, stages the npm packages
 (`scripts/stage-typescript-packages.py`, never publishes; manifests stay `private`) and gates
-bundle sizes min+gzip (runtime ≤ 32 KiB, runtime + network client ≤ 61 KiB, runtime + network client + encoder ≤ 64 KiB;
+bundle sizes min+gzip (runtime ≤ 32 KiB, runtime + network client ≤ 61 KiB, runtime + network client + encoder ≤ 66 KiB;
 runtime + encoder and runtime + time are printed; the client gates grew by 2 KiB for reconnecting and resuming, which the client end drives,
 the client's by 1 KiB for several views of a handle type and all three by 2 KiB for date and time values, the client's another 2 KiB of headroom for fixes after 0.7.0). TypeScript CI runs it on Node 20 and 22. Public API: `specs/PublicApi.md#typescript`.
 

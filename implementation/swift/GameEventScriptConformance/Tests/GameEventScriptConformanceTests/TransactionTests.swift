@@ -582,8 +582,9 @@ final class TransactionTests: XCTestCase {
         #endif
     }
 
-    // Reset with its storage kept has no Conformance transport; the fault and the limit are cases of runtime/store-loading.md.
-    func testAResetEndsTheBlockOfAPausedHandlerWithoutWritingIt() throws {
+    // Whether a block is open between frames has no Conformance transport, nor has a reset with its storage kept; the frames'
+    // steps and the limit are cases of runtime/transaction-frames.md.
+    func testAFrameNeverEndsInsideABlock() throws {
         let source = """
             \(Self.declarations)
             on Go(key) {
@@ -594,36 +595,49 @@ final class TransactionTests: XCTestCase {
               emit Seen(reason: (@Wave(2).speed * 10 + @Wave(3).speed) as :Text)
             }
             """
-        for keepStorage in [true, false] {
-            var pausedInBlock = 0
-            var completed = false
-            var budget = 0
-            while !completed {
-                budget += 1
+        let second = try GameEventScriptMessage(name: "Go", arguments: [.init(name: "key", value: .integer(2))])
+        let whole = try start(source)
+        try send(whole, 1)
+        XCTAssertTrue(try whole.receive(second))
+        let steps = try whole.runToCompletion().executedOpcodes
+        var overruns = 0
+        for budget in 1...steps + 1 {
+            let host = try start(source)
+            try send(host, 1)
+            XCTAssertTrue(try host.receive(second))
+            var executed = 0
+            var state = GesExecutionState.paused
+            while state == .paused {
+                let frame = try host.executeFrame(opcodeBudget: budget)
+                XCTAssertFalse(host.storage.inBlock, "budget \(budget)")
+                if frame.executedOpcodes > budget { overruns += 1 }
+                executed += frame.executedOpcodes
+                state = frame.state
+            }
+            XCTAssertEqual(state, .completed)
+            XCTAssertEqual(executed, steps, "budget \(budget)")
+
+            // A reset between two frames finds the transaction whole or not begun.
+            for keepStorage in [true, false] {
                 let host = try start(source)
                 let seen = try subscribe(host)
                 try send(host, 1)
                 let before = try host.printStores()
-                XCTAssertTrue(try host.receive(.init(name: "Go", arguments: [.init(name: "key", value: .integer(2))])))
-                completed = try host.executeFrame(opcodeBudget: budget).state == .completed
-                if host.storage.inBlock { pausedInBlock += 1 }
+                XCTAssertTrue(try host.receive(second))
+                _ = try host.executeFrame(opcodeBudget: budget)
                 let committed = host.lastTransactionId == 2
-
                 try host.reset(keepStorage: keepStorage)
-                XCTAssertFalse(host.storage.inBlock, "budget \(budget)")
                 let printed = try host.printStores()
-                if !committed && keepStorage { XCTAssertEqual(printed, before, "budget \(budget)") }
+                if keepStorage { XCTAssertEqual(before == printed, !committed, "budget \(budget)") }
                 _ = try host.loadStores(printed)
-                XCTAssertEqual(try host.printStores(), printed, "budget \(budget)")
-
                 _ = try host.startForTest()
                 seen.seen.removeAll()
                 try send(host, 2)
                 let speed = !keepStorage ? 1 : committed ? 3 : 2
                 XCTAssertEqual(seen.seen, ["\(speed)\(speed)"], "budget \(budget)")
             }
-            XCTAssertGreaterThan(pausedInBlock, 5)
         }
+        XCTAssertGreaterThan(overruns, 5)
     }
 
     private func start(_ source: String, _ builder: GesHostBuilder = GameEventScriptHost.makeBuilder()) throws -> GameEventScriptHost {

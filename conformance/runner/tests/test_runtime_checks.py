@@ -21,7 +21,7 @@ class RuntimeChecksTests(unittest.TestCase):
         result = {'initialization': {**empty}, 'steps': {}}
         for step in case.steps:
             expected = case.expected['steps'][step['step']]
-            result['steps'][step['step']] = {**empty, 'accepted': True, 'rejection': None, 'paused': False, 'waiting': False,
+            result['steps'][step['step']] = {**empty, 'accepted': True, 'rejection': None, 'paused': False, 'waiting': False, 'frameOpcodes': [],
                                            'local': [message(x) for x in expected.get('local', [])],
                                            'runtimeLimits': expected.get('runtimeLimits', {}).get('include', [])}
         return copy.deepcopy(result)
@@ -96,6 +96,27 @@ class RuntimeChecksTests(unittest.TestCase):
         accepted.expected['steps'][key]['accepted'] = True
         with self.assertRaises(InvalidDocument):
             prepare(accepted)
+
+    def test_frame_opcodes(self):
+        case = copy.deepcopy(next(c for c in self.cases if c.steps))
+        step = case.steps[0]
+        key = step['step']
+        case.expected['steps'][key]['frameOpcodes'] = [2, 0]
+        with self.assertRaises(InvalidDocument):
+            prepare(case)
+        step.update(pump='frames', budget='2')
+        prepare(case)
+        observation = self.observation(case)
+        self.assertTrue(compare(case, observation))
+        observation['steps'][key]['frameOpcodes'] = [2, 0]
+        self.assertEqual([], compare(case, observation))
+        for invalid in (None, 2, [-1], [True], ['2']):
+            observation['steps'][key]['frameOpcodes'] = invalid
+            with self.subTest(invalid=invalid), self.assertRaises(InvalidDocument):
+                compare(case, observation)
+        case.expected['steps'][key]['frameOpcodes'] = [2.5]
+        with self.assertRaises(InvalidDocument):
+            prepare(case)
 
     def test_limit_include_exclude_and_type(self):
         for mode in ('include', 'exclude'):

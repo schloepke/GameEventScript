@@ -395,6 +395,7 @@ extension GesVirtualMachine {
         }
         transactionCursor = 0
         transactionRow = -1
+        handleContext!.budget.endBlock()
         if instruction.modifiers & Self.withHandleFlag == 0 { return }
         let handle = GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer(id), version: .nothing, part: .nothing, isKeyed: false)
         setValue(Int(instruction.word0), .handle(handle))

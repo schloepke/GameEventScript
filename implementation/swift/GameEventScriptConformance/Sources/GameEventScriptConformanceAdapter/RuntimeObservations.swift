@@ -129,6 +129,7 @@ final class HostScenario {
             }
             var paused = false
             var waiting = false
+            var frameOpcodes: [Int] = []
             switch host.isReady ? step["pump"]?.stringValue : "enqueue" {
             case "completion":
                 let result = try host.runToCompletion()
@@ -140,6 +141,7 @@ final class HostScenario {
                     frames += 1
                     if frames > 1_000_000 { throw ConformanceExecutionError.invalidInput("Frame limit exceeded") }
                     let result = try host.executeFrame(opcodeBudget: step["budget"]!.integerValue!)
+                    frameOpcodes.append(result.executedOpcodes)
                     waiting = result.state == .waiting
                     paused = paused || result.state == .paused
                     if result.state != .paused || step["pump"]?.stringValue == "frame" { break }
@@ -151,6 +153,7 @@ final class HostScenario {
             result["rejection"] = rejection
             result["paused"] = paused
             result["waiting"] = waiting
+            result["frameOpcodes"] = frameOpcodes
             steps[id] = result
         }
         return ["initialization": initialization, "steps": steps, "resolvedRefs": resolvedRefs]

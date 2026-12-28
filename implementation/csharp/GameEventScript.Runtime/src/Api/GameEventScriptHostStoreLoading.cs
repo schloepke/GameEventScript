@@ -127,7 +127,8 @@ public sealed partial class GameEventScriptHost
         return names;
     }
 
-    // Loading and printing stores read and replace committed state, so they wait for the host to be idle.
+    // Loading and printing stores read and replace committed state, so they wait for the host to be idle. A block is open
+    // here only while a load stages the entries of a native source, which could call them.
     private void RequireStoreAccess(string action)
     {
         if (_callbackDepth > 0 || _pumping || _starting || _executingScript || _scriptHandlerActive || Storage.InBlock)

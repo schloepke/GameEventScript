@@ -256,7 +256,8 @@ initializes the group without draining its emitted messages. A later Load with i
 an instance with a pending StartResult; ordinary pumping completes that init.
 An init failure removes that instance and its pending deliveries while the host
 remains ready. [Host runtime](../../specs/HostRuntime.md) defines the full startup and output rules.
-`ExecuteFrame(opcodeBudget)` supports bounded stepping and resumption. Retain
+`ExecuteFrame(opcodeBudget)` supports bounded stepping and resumption; a frame runs over its budget only to end a
+`transaction` block, and its result reports what it executed. Retain
 the Host and instance between frames when embedding it in a game loop. Dropping
 an instance or subscription handle does not detach it; use `Detach()` or
 `Unsubscribe()` explicitly. A Host is serial and requires one caller at a time.

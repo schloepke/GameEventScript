@@ -1349,7 +1349,7 @@ rules are in [Host runtime](HostRuntime.md).
 | `Receive(message)` | Captures current matching subscriptions and attempts to enqueue the logical message locally. Returns whether accepted. Before Start succeeds it returns false. It never pumps and never publishes outbound. |
 | `Wants(name, tags)` | Answers whether a current registration of that name, or an `undeliverable` one, accepts the tags by its tag filters on a ready host; arguments, labels and queue capacity are ignored, so only a false answer is a promise (every `Receive` of that name and those tags is refused until `HandlerRevision` changes). Tags are a `GesMessageTags` or tags as given (`IReadOnlyList<string>?`, with or without `#`, default none); neither form allocates for a normalized name. Malformed names and tags throw `ArgumentException` as message construction does; an empty name and the system endpoints answer false. Swift `wants(_:tags:)` for `GesMessageTags` and `[String]`, throwing `GesMessageError`. `Wants(name, tag)` (Swift `wants(_:tag:)`) asks for one [tag name](#tag-names) (*Since: Unreleased*). See [Message Semantics](HostRuntime.md#message-semantics). *Since: 0.7.0.* |
 | `HandlerRevision` | Int64 that changes on every successful Load, successful detach, native subscribe, successful unsubscribe, successful Start and Reset, and never on receiving, pumping or dispatch; `Wants` answers stay valid while it is unchanged. Swift `handlerRevision`. *Since: 0.7.0.* |
-| `ExecuteFrame(opcodeBudget)` | Synchronously pumps on the caller until the scheduler budget pauses script execution, the Host becomes idle, or a runtime limit/error ends the call. Budget must be positive and the host must be ready. |
+| `ExecuteFrame(opcodeBudget)` | Synchronously pumps on the caller until the scheduler budget pauses script execution, the Host becomes idle, or a runtime limit/error ends the call. A frame runs over the budget to [end a transaction block](HostRuntime.md#frames-and-transaction-blocks) *(Since: Unreleased)*. Budget must be positive and the host must be ready. |
 | `RunToCompletion()` | Synchronously pumps until idle, only future messages remain, or a runtime limit/error terminates this pump call. The host must be ready. It creates no worker thread. |
 | `IsIdle` | True only when no active message/handler and no queued logical message exists. |
 | `IdleDurationMicroseconds` | Optional Int64 idle duration on a ready Host; see [idle observation](HostRuntime.md#idle-duration-observation). |
@@ -1651,12 +1651,13 @@ allocate.
 
 `ExecutionResult` is an allocation-free value containing state, opcodes executed,
 logical messages processed, messages emitted, messages published, and an optional
-first diagnostic. Counters cover only the current pump call.
+first diagnostic. Counters cover only the current pump call. The executed opcodes include those beyond the frame's budget that
+[ended a transaction block](HostRuntime.md#frames-and-transaction-blocks) *(Since: Unreleased)*.
 
 The states are:
 
 - `Paused`: a script handler remains resumable because ExecuteFrame exhausted
-  its scheduler opcode budget;
+  its scheduler opcode budget, never inside a transaction block;
 - `Completed`: the pump reached idle without a stopping limit/error;
 - `Waiting`: no runnable work remains but delayed messages are pending; the caller may wait for `NextMessageDelay` and pump again;
 - `RuntimeLimitReached`: a configured safety limit stopped the pump;

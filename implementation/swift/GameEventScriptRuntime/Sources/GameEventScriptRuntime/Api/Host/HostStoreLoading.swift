@@ -103,7 +103,8 @@ extension GameEventScriptHost {
         return types
     }
 
-    // Loading and printing stores read and replace committed state, so they wait for the host to be idle.
+    // Loading and printing stores read and replace committed state, so they wait for the host to be idle. A block is open
+    // here only while a load stages the entries of a native source, which could call them.
     func requireStoreAccess(_ action: String) throws {
         if callbackDepth > 0 || pumping || starting || executingScript || scriptActive || storage.inBlock {
             throw GesApiError.invalidOperation("A host cannot \(action) from its own callback, while it pumps or while a script handler is paused.")

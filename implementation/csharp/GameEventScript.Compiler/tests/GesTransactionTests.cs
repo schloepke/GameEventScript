@@ -126,13 +126,14 @@ public sealed class GesTransactionTests
         CollectionAssert.AreEqual(new[] { "2" }, seen);
     }
 
-    // Reset with its storage kept has no Conformance transport; the fault and the limit are cases of runtime/store-loading.md.
+    // Whether a block is open between frames has no Conformance transport, nor has a reset with its storage kept; the frames'
+    // steps and the limit are cases of runtime/transaction-frames.md.
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public void AResetEndsTheBlockOfAPausedHandlerWithoutWritingIt(bool keepStorage)
+    public void AFrameNeverEndsInsideABlock(bool keepStorage)
     {
-        var source = $$"""
+        const string source = $$"""
             {{Declarations}}
             on Go(key) {
               transaction keyed by key {
@@ -142,26 +143,41 @@ public sealed class GesTransactionTests
               emit Seen(reason: (@Wave(2).speed * 10 + @Wave(3).speed) as :Text)
             }
             """;
-        var pausedInBlock = 0;
-        var completed = false;
-        for (var budget = 1; !completed; budget++)
+        var whole = Start(source);
+        Send(whole, 1);
+        Assert.IsTrue(whole.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(2))])));
+        var steps = whole.RunToCompletion().ExecutedOpcodes;
+        var overruns = 0;
+        for (var budget = 1; budget <= steps + 1; budget++)
         {
             var host = Start(source);
+            Send(host, 1);
+            Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(2))])));
+            var executed = 0;
+            GesExecutionResult frame;
+            do
+            {
+                frame = host.ExecuteFrame(budget);
+                Assert.IsFalse(host.Storage.InBlock, $"budget {budget}");
+                if (frame.ExecutedOpcodes > budget) overruns++;
+                executed += frame.ExecutedOpcodes;
+            }
+            while (frame.State == GesExecutionState.Paused);
+            Assert.AreEqual(GesExecutionState.Completed, frame.State);
+            Assert.AreEqual(steps, executed, $"budget {budget}");
+
+            // A reset between two frames finds the transaction whole or not begun.
+            host = Start(source);
             var seen = Subscribe(host);
             Send(host, 1);
             var before = host.PrintStores();
             Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(2))])));
-            completed = host.ExecuteFrame(budget).State == GesExecutionState.Completed;
-            if (host.Storage.InBlock) pausedInBlock++;
+            _ = host.ExecuteFrame(budget);
             var committed = host.LastTransactionId == 2;
-
             host.Reset(keepStorage);
-            Assert.IsFalse(host.Storage.InBlock, $"budget {budget}");
             var printed = host.PrintStores();
-            if (!committed && keepStorage) Assert.AreEqual(before, printed, $"budget {budget}");
+            if (keepStorage) Assert.AreEqual(!committed, before == printed, $"budget {budget}");
             host.LoadStores(printed);
-            Assert.AreEqual(printed, host.PrintStores(), $"budget {budget}");
-
             Assert.AreEqual(GesStartState.Ready, host.Start().State);
             seen.Clear();
             Send(host, 2);
@@ -169,7 +185,34 @@ public sealed class GesTransactionTests
             CollectionAssert.AreEqual(new[] { $"{speed}{speed}" }, seen, $"budget {budget}");
         }
 
-        Assert.IsGreaterThan(5, pausedInBlock);
+        Assert.IsGreaterThan(5, overruns);
+    }
+
+    // An exception of the observer leaves the frame where it is, here inside the block at the limit: the one way a block stays
+    // open behind a frame.
+    [TestMethod]
+    public void AResetEndsTheBlockAnObserverExceptionLeftOpen()
+    {
+        var observer = new ThrowingLimitObserver();
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              transaction { for step from 1 to 100 { add key to @Wave(2).speed } }
+            }
+            """, builder => builder.WithRuntimeLimits(new GesRuntimeLimits { MaxExecutionSteps = 60 }).WithRuntimeObserver(observer));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(2))])));
+        Assert.ThrowsExactly<InvalidOperationException>(() => host.ExecuteFrame(1000));
+        Assert.IsTrue(host.Storage.InBlock);
+        host.Reset(keepStorage: true);
+        Assert.IsFalse(host.Storage.InBlock);
+        Assert.AreEqual(0, host.LastTransactionId);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        host.LoadStores(host.PrintStores());
+    }
+
+    private sealed class ThrowingLimitObserver : IGesRuntimeObserver
+    {
+        public void RuntimeLimitReached(string name, string detail, int limit) => throw new InvalidOperationException(name);
     }
 
     [TestMethod]

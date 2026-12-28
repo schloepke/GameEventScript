@@ -75,7 +75,8 @@ public sealed partial class GameEventScriptHost
             if (_activeHandler is not null) _ = _random.ReleaseScopeBoundary(_activeRandomBoundary);
         }
 
-        // The block a paused handler leaves open writes nothing, whether or not the storage stays.
+        // A paused handler stands in no block. One is open only after an observer's exception left the frame inside it, or while
+        // a load stages, whose native source calls this; it writes nothing, whether or not the storage stays.
         if (Storage.InBlock) Storage.Discard();
 
         _hasActiveMessage = false;

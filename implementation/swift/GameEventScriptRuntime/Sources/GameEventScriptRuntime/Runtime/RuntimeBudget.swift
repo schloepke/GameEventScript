@@ -8,12 +8,16 @@ final class GesRuntimeBudget {
     @exclusivity(unchecked) var executionSteps = 0
     @exclusivity(unchecked) var loopIterations = 0
     @exclusivity(unchecked) private(set) var isExhausted = false
-    // Exhausted, or charged steps wait: the one field the VM loop tests before each instruction.
+    // Exhausted, charged steps wait or the block of an overrun ended: the one field the VM loop tests before each instruction.
     @exclusivity(unchecked) private(set) var interrupted = false
     // Set while a script handler executes a slice: only then does building a lazy Record's map charge steps.
     @exclusivity(unchecked) private var running = false
     // Steps charged for lazy Record maps since the last instruction (specs/HostRuntime.md#lazy-records).
     @exclusivity(unchecked) private var pendingSteps = 0
+    // The slice finishes the transaction block a frame's budget ended in, and ends with it.
+    @exclusivity(unchecked) private var endsWithBlock = false
+    // That block ended: the slice ends before the next instruction.
+    @exclusivity(unchecked) private var blockEnded = false
     // Immutable host limits copied once; checks must not retain the unowned context per loop step.
     let limits: GesRuntimeLimits
     // The steps one handler or call may execute: the host's limit, or the one of a function call (`reset(stepLimit:)`).
@@ -63,8 +67,8 @@ final class GesRuntimeBudget {
 
     func resumeCharges(_ wasRunning: Bool) { running = wasRunning }
 
-    // Applies the pending charge as executed steps of the slice; false when the handler must stop, because the budget is
-    // exhausted or the charge exceeds MaxExecutionSteps.
+    // Applies the pending charge as executed steps of the slice; false when the slice must stop, because the budget is
+    // exhausted, the charge exceeds MaxExecutionSteps or the block the slice finishes has ended.
     func applyCharge(executed: inout Int, reserved: Int) -> Bool {
         if isExhausted { return false }
         let charge = pendingSteps
@@ -76,7 +80,18 @@ final class GesRuntimeBudget {
             exhaust("MaxExecutionSteps", limit)
             return false
         }
-        return true
+        return !blockEnded
+    }
+
+    // The next slice runs over the frame's budget to the end of the open transaction block, inside which a handler never pauses
+    // (specs/HostRuntime.md#frames-and-transaction-blocks). It ends through `interrupted`, so the VM loop has no test for it.
+    func endNextSliceWithBlock() { endsWithBlock = true }
+
+    // A transaction block ended, and with it a slice that only finishes the block.
+    func endBlock() {
+        if !endsWithBlock { return }
+        blockEnded = true
+        interrupted = true
     }
 
     func reserve(_ requested: Int) -> Int {
@@ -97,6 +112,8 @@ final class GesRuntimeBudget {
     func complete(executed: Int, reserved: Int, processing: Bool) {
         running = false
         pendingSteps = 0
+        endsWithBlock = false
+        blockEnded = false
         if !isExhausted { interrupted = false }
         if stepLimit <= 0 || isExhausted { return }
         // A charge may take the slice beyond its reservation.

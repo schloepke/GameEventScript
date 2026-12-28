@@ -1176,7 +1176,8 @@ change the result, and a routed block sends the flag and no [bases](HostRuntime.
 **Body.** The body has its own scope like any block, may contain `let`, `if`, `for`, expression statements and verbs,
 and reads every store as it was before the block: a verb's change is visible only after the commit. A body cannot
 `emit`, `publish`, start or cancel a send, or contain another transaction block (`validate.forbiddenInTransaction`).
-A verb outside a block is `validate.verbOutsideTransaction`.
+A verb outside a block is `validate.verbOutsideTransaction`. A handler never pauses inside a block: a frame whose budget ends
+there runs over it until the block ends ([Frames](HostRuntime.md#frames-and-transaction-blocks), *Since: Unreleased*).
 
 **Verbs.** A verb starts a statement only when an operand follows on the same line, so the verb words remain ordinary
 names elsewhere. A *path* starts at one entry, `@Name(key)`, `@Name(root, part)` or a binding of an internal handle
@@ -4298,7 +4299,7 @@ Runtime limits cover:
 - maximum dice count and dice sides
 
 Runtime limits are reset per handler, while a host frame budget is an independent
-scheduling constraint. Crossing a limit terminates the active handler through a
+scheduling constraint, which a [transaction block](#transactions) may exceed. Crossing a limit terminates the active handler through a
 structured runtime diagnostic; it must not escape as an implementation-language
 exception or corrupt later dispatch. Ordinary unsupported value operations use
 the explicitly documented `nothing`, [failure](#reasons-of-ges), boolean, empty-collection, or numeric `NaN`

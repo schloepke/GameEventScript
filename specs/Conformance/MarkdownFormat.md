@@ -679,7 +679,7 @@ once. For `frames`, it repeatedly executes frames of the specified budget until
 the host is idle or reports a runtime limit. The expectation records whether at
 least one frame returned `paused`. `enqueue` performs no pump after `Receive`.
 `frame` performs exactly one `ExecuteFrame(budget)` call and records whether
-that result was paused.
+that result was paused. Both record the opcodes each frame reports.
 
 The corresponding `yaml` block with `gesBlock: expect` keys its detailed input
 and outputs by step ID:
@@ -713,7 +713,9 @@ steps:
 
 `input.tags` and `input.args` default to empty. `accepted` defaults to true;
 `local`, `outbound`, runtime-limit lists, and diagnostics default to empty.
-`paused` is optional and is not compared when absent. A step expectation key
+`paused` is optional and is not compared when absent. `frameOpcodes` (**Since: Unreleased**) is optional too: the list of the executed
+opcodes that each frame of a `frames` or `frame` step reports, in frame order, such as `[1, 14, 1, 0]`; the last frame may
+only complete the message. A step expectation key
 must name a table row, and every table row may have at most one expectation
 entry. Message lists and argument lists are order-sensitive. `local` observes
 both Emit and the local half of Publish; `outbound` observes messages handed to

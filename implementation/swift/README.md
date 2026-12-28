@@ -313,7 +313,8 @@ func execute(_ bytes: [UInt8]) throws -> (start: GesStartResult, execution: GesE
 }
 ```
 
-`executeFrame(opcodeBudget:)` allows bounded stepping and resumption. The host
+`executeFrame(opcodeBudget:)` allows bounded stepping and resumption; a frame runs over its budget only to end a
+`transaction` block, and its result reports what it executed. The host
 retains subscriptions and loaded Programs until explicitly detached; discarding
 a handle does not unsubscribe it. Enqueue-time snapshots and dispatch ordering
 match the shared Host contract. Configure through `GameEventScriptHost.makeBuilder()`, then build, load all Programs and call

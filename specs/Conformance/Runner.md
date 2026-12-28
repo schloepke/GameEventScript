@@ -206,7 +206,7 @@ not an implementation exception escaping the runner.
   `completion` makes one run-to-completion call. `frames` repeatedly calls
   `ExecuteFrame(budget)` until idle or runtime-limit state, `frame` calls it
   exactly once, and `enqueue` performs no pump. Frame modes record whether a
-  result was paused. When an action declares `expectResult`, its boolean result
+  result was paused and the opcodes each frame reports. When an action declares `expectResult`, its boolean result
   is compared before `Receive`.
 - A `loadProgram` action may declare `expectError` with a structured link
   diagnostic. The runner compares phase, code, and every specified context

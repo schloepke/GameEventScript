@@ -80,6 +80,7 @@ here. Add or update this matrix in the same change as new portable behavior.
 | Queue limits count logical messages and preserve observer order | `runtime.control-flow/case-0006`, `runtime.host-observer/queue-limit-observer-order` |
 | Runtime limits reset per script handler | `runtime.host-lifecycle/runtime-limits-per-handler` |
 | Pause/resume under frame budget | `runtime.host-dispatch/case-0009` |
+| Frames that run over their budget to end a transaction block: reported steps, budgets at the block's edges, following handlers and messages, called functions, lazy Record charges, the step limit and faults inside a block | `runtime.transaction-frames/*` |
 | External types without Reflection | `runtime.atomic.custom-types/case-0003` |
 | Missing and mismatched external runtime constructors at each call site | `compile.external-type-linking/missing-runtime-constructor`, `compile.external-type-linking/mismatched-runtime-constructor` |
 | Missing extension call sites with and without SourceArchive or SourceMap | `compile.extension-linking/missing-extension-call-sites`, `compile.extension-linking/missing-extension-lines-only`, `compile.extension-linking/missing-extension-without-debug-info` |

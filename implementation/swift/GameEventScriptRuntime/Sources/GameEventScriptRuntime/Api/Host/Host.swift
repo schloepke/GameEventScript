@@ -484,8 +484,12 @@ public final class GameEventScriptHost {
         throw GesHandleStates.unresolvedRef(message.name + "." + (label.isEmpty || label == GesMessageSignature.unlabeledParameterName ? String(index) : label))
     }
 
-    /// Processes queued work up to an opcode budget, preserving a paused script for the next frame. Native callbacks
+    /// Processes queued work until an opcode budget is used up, preserving a paused script for the next frame. Native callbacks
     /// execute atomically.
+    ///
+    /// A handler never pauses inside a `transaction` block, so a frame that reaches its budget there runs over it until the
+    /// block ends, at most up to `maxExecutionSteps` of that handler. The result counts the overrun; the next frame gets the
+    /// budget it is given.
     ///
     /// - Returns: Execution state, counters and an optional runtime diagnostic.
     /// - Throws: An API error for a nonpositive budget, a host that is not ready or reentrant execution.
@@ -544,7 +548,12 @@ public final class GameEventScriptHost {
             if scriptActive {
                 let vm = vm!
                 executingScript = true
-                let executed = vm.runSlice(context: context, budget: remaining)
+                var executed = vm.runSlice(context: context, budget: remaining)
+                // A handler never pauses inside a transaction block.
+                while storage.inBlock && vm.processing && vm.error == nil && pendingFault == nil && !handlerBudget.isExhausted {
+                    handlerBudget.endNextSliceWithBlock()
+                    executed += vm.runSlice(context: context, budget: .max)
+                }
                 executingScript = false
                 opcodes += executed
                 if initializationInstance != nil { initializationOpcodes += executed }
@@ -1114,7 +1123,8 @@ extension GameEventScriptHost {
             if scriptActive { vm?.reset() }
             if activeHandler != nil { _ = random.releaseBoundary(randomBoundary) }
         }
-        // The block a paused handler leaves open writes nothing, whether or not the storage stays.
+        // A paused handler stands in no block. One is open only while a load stages, whose native source calls this; it writes
+        // nothing, whether or not the storage stays.
         if storage.inBlock { storage.discard() }
         active = nil
         scriptActive = false

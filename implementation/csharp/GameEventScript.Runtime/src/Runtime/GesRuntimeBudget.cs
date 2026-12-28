@@ -15,6 +15,10 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
     private bool _running;
     // Steps charged for lazy Record maps since the last instruction (specs/HostRuntime.md#lazy-records).
     private long _pendingSteps;
+    // The slice finishes the transaction block a frame's budget ended in, and ends with it.
+    private bool _endsWithBlock;
+    // That block ended: the slice ends before the next instruction.
+    private bool _blockEnded;
 
     public GesRuntimeLimits Limits { get; } = limits;
 
@@ -28,7 +32,7 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
 
     public bool IsExhausted => _exhausted;
 
-    // Exhausted, or charged steps wait: the one field the VM loop tests before each instruction.
+    // Exhausted, charged steps wait or the block of an overrun ended: the one field the VM loop tests before each instruction.
     public bool Interrupted;
 
     public void Reset()
@@ -70,8 +74,8 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
 
     public void ResumeCharges(bool running) => _running = running;
 
-    // Applies the pending charge as executed steps of the slice; false when the handler must stop, because the budget is
-    // exhausted or the charge exceeds MaxExecutionSteps.
+    // Applies the pending charge as executed steps of the slice; false when the slice must stop, because the budget is
+    // exhausted, the charge exceeds MaxExecutionSteps or the block the slice finishes has ended.
     public bool ApplyCharge(ref int executedSteps, int reservedSteps, string detail)
     {
         if (_exhausted) return false;
@@ -86,7 +90,19 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
             return false;
         }
 
-        return true;
+        return !_blockEnded;
+    }
+
+    // The next slice runs over the frame's budget to the end of the open transaction block, inside which a handler never pauses
+    // (specs/HostRuntime.md#frames-and-transaction-blocks). It ends through Interrupted, so the VM loop has no test for it.
+    public void EndNextSliceWithBlock() => _endsWithBlock = true;
+
+    // A transaction block ended, and with it a slice that only finishes the block.
+    public void EndBlock()
+    {
+        if (!_endsWithBlock) return;
+        _blockEnded = true;
+        Interrupted = true;
     }
 
     public int ReserveExecutionSlice(int requestedSteps, string detail)
@@ -111,6 +127,8 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
     {
         _running = false;
         _pendingSteps = 0;
+        _endsWithBlock = false;
+        _blockEnded = false;
         if (!_exhausted) Interrupted = false;
         if (_stepLimit <= 0 || _exhausted) return;
         // A charge may take the slice beyond its reservation.

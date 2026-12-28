@@ -77,6 +77,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
 
             var paused = false;
             var waiting = false;
+            var frameOpcodes = new List<int>();
             if (host.IsReady)
             {
                 var pump = step.GetProperty("pump").GetString();
@@ -94,6 +95,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
                     {
                         if (++frames > 1_000_000) throw new InvalidOperationException("MaxFramesPerStep exceeded.");
                         execution = host.ExecuteFrame(step.GetProperty("budget").GetInt32());
+                        frameOpcodes.Add(execution.ExecutedOpcodes);
                         paused |= execution.State == GesExecutionState.Paused;
                         waiting = execution.State == GesExecutionState.Waiting;
                     }
@@ -107,6 +109,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             result["rejection"] = rejection!;
             result["paused"] = paused;
             result["waiting"] = waiting;
+            result["frameOpcodes"] = frameOpcodes;
             steps.Add(step.GetProperty("id").GetString()!, result);
         }
         return new { initialization, steps, resolvedRefs };

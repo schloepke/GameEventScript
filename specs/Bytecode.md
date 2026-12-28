@@ -568,7 +568,8 @@ The native implementation stack is not part of script control flow. `Call` pushe
 record onto `callStack`; `ReturnValue` restores the next `pc` and writes the returned
 value to the caller's destination register.
 
-Manual stepping pauses after the instruction budget is consumed. The active
+Manual stepping pauses after the instruction budget is consumed, but never between a `TransactionBegin` that opened a block and the
+end of that block ([HostRuntime](HostRuntime.md#frames-and-transaction-blocks)). The active
 `pc` points the dump/debugger at the active instruction. If execution is inside
 a high-level operation such as a pipeline, the VM may also expose
 operation-local debug state such as selector index or item index.

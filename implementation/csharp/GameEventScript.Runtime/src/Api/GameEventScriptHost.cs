@@ -423,11 +423,13 @@ public sealed partial class GameEventScriptHost
     }
 
     /// <summary>
-    /// Synchronously advances the serial host by at most the supplied number of script opcodes.
+    /// Synchronously advances the serial host until the supplied number of script opcodes is used up.
     /// </summary>
     /// <param name="opcodeBudget">The positive scheduler budget for this call. Native handlers remain atomic and do not consume opcode units.</param>
     /// <returns>A value-type summary of work performed and the resulting host state.</returns>
-    /// <remarks>The caller must serialize access to a host. A handler may enqueue and change future subscriptions, but must not recursively pump this host.</remarks>
+    /// <remarks>A handler never pauses inside a <c>transaction</c> block, so a frame that reaches its budget there runs over it until
+    /// the block ends, at most up to <see cref="GesRuntimeLimits.MaxExecutionSteps"/> of that handler. The result counts the
+    /// overrun; the next frame gets the budget it is given. The caller must serialize access to a host. A handler may enqueue and change future subscriptions, but must not recursively pump this host.</remarks>
     /// <exception cref="InvalidOperationException">The host is not ready or is already executing a callback.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="opcodeBudget"/> is not positive.</exception>
     public GesExecutionResult ExecuteFrame(int opcodeBudget)
@@ -438,6 +440,18 @@ public sealed partial class GameEventScriptHost
         _pumping = true;
         try { return ExecuteFrameCore(opcodeBudget); }
         finally { _pumping = false; UpdateIdleDuration(); }
+    }
+
+    private int RunScriptSlice(int maxSteps)
+    {
+        int executed;
+        _executingScript = true;
+        try { executed = _vm!.RunSlice(_context, maxSteps); }
+        finally { _executingScript = false; }
+        // Only a frame that runs over a budget near the largest one could count further.
+        _stepExecutedOpcodes = (int)Math.Min((long)_stepExecutedOpcodes + executed, int.MaxValue);
+        if (_initializationInstance is not null) _initializationOpcodes = (int)Math.Min((long)_initializationOpcodes + executed, int.MaxValue);
+        return executed;
     }
 
     private GesExecutionResult ExecuteFrameCore(int opcodeBudget)
@@ -475,13 +489,15 @@ public sealed partial class GameEventScriptHost
 
             if (_scriptHandlerActive)
             {
-                int executed;
-                _executingScript = true;
-                try { executed = _vm!.RunSlice(_context, remaining); }
-                finally { _executingScript = false; }
-                _stepExecutedOpcodes += executed;
-                if (_initializationInstance is not null) _initializationOpcodes += executed;
-                remaining -= executed;
+                remaining -= RunScriptSlice(remaining);
+                // A handler never pauses inside a transaction block. No limit leaves a slice of int.MaxValue steps, so a block may
+                // take several.
+                while (Storage.InBlock && _vm!.State == Processing && !_context.RuntimeBudget.IsExhausted)
+                {
+                    _context.RuntimeBudget.EndNextSliceWithBlock();
+                    _ = RunScriptSlice(int.MaxValue);
+                }
+
                 if (_context.RuntimeBudget.IsExhausted)
                 {
                     _vm!.Reset();

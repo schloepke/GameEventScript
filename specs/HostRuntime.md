@@ -347,8 +347,8 @@ captured context's `Emit` or `Publish`; the rejection changes nothing.
 [storage](#storage) (*Since: 0.7.0*). By default every store the host keeps itself,
 internal or [external](#sources), is emptied, the transaction log cleared, transaction ids start again at 1 and the VM
 drops its cached handle states; with `keepStorage` the stores and the log keep their
-contents, without the changes of a block a paused handler had not finished
-([Transactions](#transactions)). Either way the declared store types, and the storage limit remain. Native sources and store files are never touched; the
+contents; a paused handler has no unfinished block, since it
+[never pauses inside one](#frames-and-transaction-blocks). Either way the declared store types, and the storage limit remain. Native sources and store files are never touched; the
 host only forgets the states it read of them and their pending [reports](#sources).
 
 ## Random Ownership, Boundaries, and Limits
@@ -997,9 +997,9 @@ with `#storageLimit`; a block that frees bytes or keeps them always commits, als
 the usage is already above a lowered limit. A rejected block applies none of its
 changes and is not a runtime error: the handler goes on.
 
-A handler that ends inside a block, by a runtime error or a runtime limit, and a [reset](#host-reset) while
-its handler is paused, with or without the storage kept, end the block at once without writing it. Such a block takes no transaction id, enters
-no log and leaves its idempotency key free.
+A handler never pauses inside a block ([Frames and transaction blocks](#frames-and-transaction-blocks)). One that ends inside
+a block, by a runtime error or a runtime limit, ends the block at once without writing it. Such a block takes no transaction id,
+enters no log and leaves its idempotency key free.
 
 Every committed or rejected block takes the next transaction id, starting at 1, and
 enters the log. After the writes of a commit, an entry whose fields changed has a new
@@ -2049,15 +2049,16 @@ additional startup/readiness states.
 | Dispatching; no remaining handler | Complete the logical message. Continue in Ready when runnable work remains, Waiting when only timers remain, or Idle when the queue is empty. |
 | Waiting; caller pumps | At or after NextMessageDelay, promote due messages behind runnable FIFO work and enter Ready. Remain Waiting if no work is runnable. Newly enqueued runnable work can be pumped before a future deadline. |
 | ScriptRunning; frame budget remains | Execute opcodes synchronously; remain ScriptRunning or return to Dispatching. |
-| ScriptRunning; frame budget exhausted | Enter Paused and retain the VM state. Resume that handler in a later pump. |
+| ScriptRunning; frame budget exhausted outside a transaction block | Enter Paused and retain the VM state. Resume that handler in a later pump. |
+| ScriptRunning; frame budget exhausted inside a transaction block | Remain ScriptRunning until the block ends, then enter Paused; see [Frames and transaction blocks](#frames-and-transaction-blocks). |
 | ScriptRunning; handler completes | Fully reset VM state and return to Dispatching. |
 | ScriptRunning; handler fails | Report the diagnostic, fully reset VM state and continue Dispatching; the pump result is RuntimeError. |
 | ScriptRunning; handler safety limit reached | Reset VM state and stop the pump with RuntimeLimitReached. |
 
 
 `ExecuteFrame(opcodeBudget)` is a caller-thread scheduler slice. Its opcode
-budget is independent from safety limits and may pause only script bytecode;
-native handlers remain atomic. `RunToCompletion()` pumps synchronously until the
+budget is independent from safety limits and may pause only script bytecode outside
+[transaction blocks](#frames-and-transaction-blocks); native handlers remain atomic. `RunToCompletion()` pumps synchronously until the
 host becomes idle, only future work remains, or a runtime limit stops the run. Core code starts no thread
 and performs no synchronization. A host is serial but not thread-affine: only
 one caller may access it at a time, while later frames may run on another thread
@@ -2073,6 +2074,30 @@ processed-message-limit observation, unless an independent error or limit
 determines the result. These rules apply to both `ExecuteFrame` and
 `RunToCompletion`, to native and script handlers, and to messages enqueued by
 handlers during the pump.
+
+### Frames and transaction blocks
+
+> **Since: Unreleased**
+
+A handler never pauses inside a [transaction block](Language.md#transactions), on any host. A block is open from the
+instruction that begins it to the one that commits or rejects it.
+
+- **Overrun.** A frame whose budget is used up while a block is open goes on until the block ends, and then ends before the
+  next instruction. This includes everything the block runs: the functions, predicates and constructors it calls, its loops and
+  the steps that [lazy Records](#lazy-records) charge. The rest of the handler, the message's other handlers and the
+  next message wait for the next frame, a second block right behind the first too. A budget that is used up just
+  before the block begins pauses there, and one that is used up with the block's last instruction pauses behind it without an
+  overrun.
+- **Result.** `ExecutedOpcodes` reports what the frame executed, the overrun included, so it may exceed the budget. The host
+  carries nothing over: the next frame gets the budget it is given. An embedding that evens out its frames subtracts the
+  overrun itself.
+- **Limit.** `MaxExecutionSteps` counts the steps of the overrun like all others and stops a handler whose block does not
+  end; the block then [writes nothing](#transactions), and the pump result is `RuntimeLimitReached`. So a frame executes at
+  most what one handler had left of that limit beyond its budget. A block whose last instruction is the last step
+  allowed commits, and the handler stops with the limit behind it. On a host without that limit only the
+  other limits stop a block, and a block that never ends never ends the frame.
+- **Keyed blocks.** A repeat of a live [key](#idempotency-keys) skips the block and only names its first transaction. It opens no
+  block, so the frame may end there.
 
 ### Literal parsing limits
 

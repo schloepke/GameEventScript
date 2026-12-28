@@ -145,6 +145,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- Breaking for embeddings that rely on the budget of `ExecuteFrame` as an upper bound: a handler no longer pauses inside a `transaction` block, in
+  any host. A frame whose budget ends there runs on until the block ends, at most to the handler's `MaxExecutionSteps`, and `ExecutedOpcodes`
+  reports what it executed (specs/HostRuntime.md#frames-and-transaction-blocks). The host carries nothing over; subtract the overrun from
+  your next budget if frames should even out.
 - Breaking: functions, predicates and the computed fields, defaults and bounds of records have no effects
   (specs/Language.md#functions-and-predicates). `emit` and `publish` in every form, `cancel`, `subscribe`, `unsubscribe` and
   `transaction` in them are `validate.functionEffect`, also in inline assembly, where a send was `compile.invalidAssembly`. Return the value

@@ -477,6 +477,7 @@ internal partial class GesVirtualMachine
         _transactionCursor = 0;
         _transactionRow = -1;
         _writtenValue = default;
+        _handleContext!.RuntimeBudget.EndBlock();
         if ((instruction.InstructionFlags & GesInstructionFlag.WithHandle) == 0) return;
         var handle = new GesValue();
         handle.SetHandle(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));

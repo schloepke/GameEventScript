@@ -5,7 +5,7 @@
 public enum GesExecutionState: Sendable {
     /// Only delayed work remains. The caller may wait until the next message delay before pumping again.
     case waiting
-    /// Work remains after the frame or scheduling budget was consumed.
+    /// Work remains after the frame or scheduling budget was consumed. A paused handler never stands inside a `transaction` block.
     case paused
     /// The host finished the available work.
     case completed

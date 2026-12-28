@@ -257,10 +257,17 @@ def route(raw):
     return raw
 
 
+def frame_opcodes(raw):
+    """The opcodes each frame of a step reports, in frame order."""
+    if not isinstance(raw, list) or any(type(item) is not int or item < 0 for item in raw):
+        raise InvalidDocument('Frame opcodes are a list of counts')
+    return raw
+
+
 def phase_expectation(case, exp, initialization=False):
     allowed = {'local', 'outbound', 'runtimeLimits', 'diagnostics', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace',
                *change_checks.FIELDS}
-    allowed |= {'pump'} if initialization else {'input', 'accepted', 'paused', 'waiting', 'rejection'}
+    allowed |= {'pump'} if initialization else {'input', 'accepted', 'paused', 'waiting', 'rejection', 'frameOpcodes'}
     closed(exp, allowed, 'supported runtime expectation')
     if 'rejection' in exp:
         rejection(exp['rejection'], expectation=True)
@@ -282,6 +289,8 @@ def phase_expectation(case, exp, initialization=False):
     for key in ('accepted', 'paused', 'waiting'):
         if key in exp and type(exp[key]) is not bool:
             raise InvalidDocument('Expected Boolean step constraint')
+    if 'frameOpcodes' in exp:
+        frame_opcodes(exp['frameOpcodes'])
     for key in ('local', 'outbound'):
         if not isinstance(exp.get(key, []), list):
             raise InvalidDocument('Expected message sequence')
@@ -330,6 +339,8 @@ def prepare(case):
             raise InvalidDocument('Invalid frame budget')
         exp = expected.get(step['step'], {})
         input_value = phase_expectation(case, exp)
+        if 'frameOpcodes' in exp and budget is None:
+            raise InvalidDocument('Only a step that pumps frames reports frame opcodes')
         sent = {key: item for key, item in input_value.items() if key != 'route'}
         steps.append({'id': step['step'], 'input': message({'name': step['receive'], **sent}),
                       'pump': step['pump'], 'budget': budget, 'route': input_value.get('route')})
@@ -365,12 +376,12 @@ def compare_host(case, actual):
 
     def channels(path, exp, obs, initialization=False, step=None):
         fields = {'local', 'outbound', 'diagnostics', 'runtimeLimits'} if initialization else {
-            'local', 'outbound', 'diagnostics', 'runtimeLimits', 'accepted', 'paused', 'waiting', 'rejection'}
+            'local', 'outbound', 'diagnostics', 'runtimeLimits', 'accepted', 'paused', 'waiting', 'rejection', 'frameOpcodes'}
         fields.update({'trace', 'actions', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', *change_checks.FIELDS})
         closed(obs, fields, 'runtime phase')
         if set(obs) != fields:
             raise InvalidDocument('Incomplete runtime observations')
-        for key in fields - {'local', 'outbound', 'diagnostics', 'runtimeLimits', 'actions', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace', 'rejection',
+        for key in fields - {'local', 'outbound', 'diagnostics', 'runtimeLimits', 'actions', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace', 'rejection', 'frameOpcodes',
                              *change_checks.FIELDS}:
             if type(obs[key]) is not bool:
                 raise InvalidDocument('Invalid runtime state')
@@ -415,7 +426,8 @@ def compare_host(case, actual):
             else:
                 for key, item in expected_rejection.items():
                     check(path + '/rejection/' + key, item, observed_rejection.get(key))
-            for key in ('paused', 'waiting'):
+            frame_opcodes(obs['frameOpcodes'])
+            for key in ('paused', 'waiting', 'frameOpcodes'):
                 if key in exp:
                     check(path + '/' + key, exp[key], obs[key])
 

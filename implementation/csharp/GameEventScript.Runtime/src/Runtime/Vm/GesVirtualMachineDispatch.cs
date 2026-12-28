@@ -412,7 +412,7 @@ internal partial class GesVirtualMachine
                 break;
             }
             case Cast:
-                ExecuteCast(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TypeKind, context);
+                ExecuteCast(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TypeKind, instruction.HasInstructionFlag(GesInstructionFlag.KeepFailure), context);
                 break;
             case CastCustom:
                 ExecuteCastCustom(instruction.DestinationRegister, Register(instruction.XRegister), instruction.SecondaryStringIndex);

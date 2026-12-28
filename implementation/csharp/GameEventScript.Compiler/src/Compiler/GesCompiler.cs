@@ -213,7 +213,7 @@ internal static partial class GesCompiler
                         var computed = fieldRegister;
                         if (field.ComputedExpression is GesAssemblyExpressionNode assembly) EmitAssembly(assembly.Block, fieldRegister, context);
                         else computed = EmitExpressionForRead(field.ComputedExpression, context, state);
-                        EmitCastInto(fieldRegister, computed, field.TypeName, context);
+                        EmitDeclaredCastInto(fieldRegister, computed, field.TypeName, context);
                         continue;
                     }
 
@@ -239,13 +239,13 @@ internal static partial class GesCompiler
                         continue;
                     }
 
-                    EmitCastInto(fieldRegister, fieldRegister, field.TypeName, context);
+                    EmitDeclaredCastInto(fieldRegister, fieldRegister, field.TypeName, context);
                     if (field.MinimumExpression is not null && field.MaximumExpression is not null)
                     {
                         var minimum = EmitExpressionForRead(field.MinimumExpression, context, state);
                         var maximum = EmitExpressionForRead(field.MaximumExpression, context, state);
                         _builder.Clamp(fieldRegister, fieldRegister, minimum, maximum);
-                        EmitCastInto(fieldRegister, fieldRegister, field.TypeName, context);
+                        EmitDeclaredCastInto(fieldRegister, fieldRegister, field.TypeName, context);
                     }
                 }
 
@@ -280,7 +280,7 @@ internal static partial class GesCompiler
                     {
                         context.DeclareExisting(handler.Parameters[index], routine.Arguments[index]);
                         context.DeclareType(handler.Parameters[index], handler.ParameterList[index].DeclaredType);
-                        if (!string.IsNullOrEmpty(handler.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], handler.ParameterList[index].DeclaredType, context);
+                        if (!string.IsNullOrEmpty(handler.ParameterList[index].DeclaredType)) EmitDeclaredCastInto(routine.Arguments[index], routine.Arguments[index], handler.ParameterList[index].DeclaredType, context);
                     }
 
                     // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag
@@ -375,7 +375,7 @@ internal static partial class GesCompiler
                 {
                     context.DeclareExisting(callable.Parameters[index], routine.Arguments[index]);
                     context.DeclareType(callable.Parameters[index], callable.ParameterList[index].DeclaredType);
-                    if (!string.IsNullOrEmpty(callable.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], callable.ParameterList[index].DeclaredType, context);
+                    if (!string.IsNullOrEmpty(callable.ParameterList[index].DeclaredType)) EmitDeclaredCastInto(routine.Arguments[index], routine.Arguments[index], callable.ParameterList[index].DeclaredType, context);
                 }
 
                 _randomScopes = 0;
@@ -1737,7 +1737,9 @@ internal static partial class GesCompiler
             _builder.ListBuilderCreate(builder);
             _builder.LoadInteger(count, 0);
             if (field.ListBound > 0) _builder.LoadInteger(bound, field.ListBound);
-            EmitCastInto(value, value, field.TypeName, context);
+            // Fills replace a failure as they replace nothing, like the default of any other field.
+            if (fills) EmitCastInto(value, value, field.TypeName, context);
+            else EmitDeclaredCastInto(value, value, field.TypeName, context);
             _builder.JumpIfNothing(value, invalid);
             _builder.Count(count, value);
             if (field.ListBound > 0)
@@ -1754,7 +1756,7 @@ internal static partial class GesCompiler
             _builder.IteratorCreateOrJump(iterator, value, invalid);
             _builder.MarkLabel(loop);
             _builder.IteratorNext(item, iterator, end);
-            EmitCastInto(item, item, field.ElementTypeName!, context);
+            EmitDeclaredCastInto(item, item, field.ElementTypeName!, context);
             _builder.JumpIfNothing(item, rejected);
             _builder.ListBuilderAdd(builder, item);
             _builder.Jump(loop);
@@ -1774,7 +1776,7 @@ internal static partial class GesCompiler
                     if (fill.Id != item.Id) _builder.Move(item, fill);
                 }
 
-                EmitCastInto(item, item, field.ElementTypeName!, context);
+                EmitDeclaredCastInto(item, item, field.ElementTypeName!, context);
                 _builder.JumpIfNothing(item, invalid);
                 var one = state.AllocateTemporary(_builder, context);
                 _builder.LoadInteger(one, 1);
@@ -2423,7 +2425,11 @@ internal static partial class GesCompiler
             return true;
         }
 
-        private void EmitCastInto(GesRegisterRef destination, GesRegisterRef value, string? typeName, LoweringContext? context = null)
+        // The cast of a parameter or field to its declared type, which keeps a failure whatever the type (specs/Language.md#passing-failures-on).
+        private void EmitDeclaredCastInto(GesRegisterRef destination, GesRegisterRef value, string? typeName, LoweringContext context)
+            => EmitCastInto(destination, value, typeName, context, isDeclared: true);
+
+        private void EmitCastInto(GesRegisterRef destination, GesRegisterRef value, string? typeName, LoweringContext? context = null, bool isDeclared = false)
         {
             if (string.IsNullOrWhiteSpace(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler requires a type name.");
             if (GesHandleTypeNames.IsHandleType(typeName))
@@ -2435,7 +2441,7 @@ internal static partial class GesCompiler
             if (GetQuantityUnit(typeName) is { } unit) _builder.CastUnit(destination, value, unit);
             else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support quantity type '{typeName}'.");
             else if (typeName is "number" or "numeric" or "numeric:integer" or "numeric:fractional") _builder.CastNumeric(destination, value);
-            else if (GetBytecodeTypeKind(typeName) is { } kind) _builder.Cast(destination, value, kind);
+            else if (GetBytecodeTypeKind(typeName) is { } kind) _builder.Cast(destination, value, kind, isDeclared);
             else _builder.CastCustom(destination, value, typeName);
         }
 

@@ -54,7 +54,9 @@ internal sealed partial class GesBinaryBuilder
 
     public GesBinaryBuilder PublishMessageValueWithTags(GesRegisterRef message, IReadOnlyList<GesRegisterRef> tags) => AddOpcode(GesBytecodeOpCode.PublishMessageValueWithTags, x: GesOperand.Register(message), y: GesOperand.RegisterList(tags));
 
-    public GesBinaryBuilder Cast(GesRegisterRef destination, GesRegisterRef source, GesBytecodeTypeKind type) => AddOpcode(GesBytecodeOpCode.Cast, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.Type(type));
+    // `keepsFailure` is the cast to a declared type, which only differs where a cast gives a value for Nothing.
+    public GesBinaryBuilder Cast(GesRegisterRef destination, GesRegisterRef source, GesBytecodeTypeKind type, bool keepsFailure = false)
+        => AddOpcode(GesBytecodeOpCode.Cast, flags: keepsFailure && GesBytecodeInstruction.CastGivesValue(type) ? GesInstructionFlag.KeepFailure : GesInstructionFlag.None, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.Type(type));
 
     public GesBinaryBuilder CastCustom(GesRegisterRef destination, GesRegisterRef source, string typeName)
         => AddOpcode(GesBytecodeOpCode.CastCustom, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.Text(typeName));

@@ -2198,3 +2198,153 @@ Probe:				 // handler Probe(value)
 // -------------------------------------------------------------------------------
 
 ```
+
+---
+
+## Test: declared-casts
+
+This snapshot checks that the casts of declared types carry `KeepFailure` where their type gives a value for `nothing`, and that a cast written with `as` does not.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: declared-casts
+compile:
+  debugInfo: []
+```
+
+### Source code under test
+
+```ges
+module keeping
+record :Kept as { name: :Text, many: :List(:Boolean) max 2, size: :Number }
+function label(_ x as :Text) be x
+on Go(x, flag as :Boolean) { emit Done(kept: label(x), cast: x as :Text, built: :Kept(name: x, many: [flag], size: x)) }
+```
+
+### Expected Game Event Script Assembler
+
+```gesa
+// -------------------------------------------------------------------------------
+//  Module: keeping
+//  Type: Game Event Script Assembler
+//  Format version: 1.0
+// -------------------------------------------------------------------------------
+
+.gesb 1
+.module "keeping"
+.program-version 0
+
+// -------------------------------------------------------------------------------
+.region "Text"
+
+.segment text
+
+T_x:				.text "x"
+T_flag:				.text "flag"
+T_Go:				.text "Go"
+T_name:				.text "name"
+T_many:				.text "many"
+T_size:				.text "size"
+T_Kept:				.text "Kept"
+T_7:				.text "_"
+T_label:			.text "label"
+T_kept:				.text "kept"
+T_cast:				.text "cast"
+T_built:			.text "built"
+T_Done:				.text "Done"
+T_keeping:			.text "keeping"
+
+.region-end "Text"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Lists"
+
+.segment lists
+
+U16_0:				.u16 [0, 1]
+U16_1:				.u16 []
+Keys_2:				.texts [T_name, T_many, T_size] // "name", "many", "size"
+U16_3:				.u16 [7]
+U16_4:				.u16 [9, 10, 11]
+Args_5:				.registers [r2, r3, r4]
+
+.region-end "Lists"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Bindings"
+
+.segment bind
+
+Handler_Go:			.bind MessageHandler id=0 name=T_Go args=[T_x, T_flag] entry=Go // "Go(x, flag)"
+Record_Kept:		.bind Record id=0 name=T_Kept args=[T_name, T_many, T_size] entry=record_Kept // "Kept(name, many, size)"
+Function_label:		.bind Function id=0 name=T_label args=[T_7] entry=function_label // "label(_)"
+Outbound_Done:		.bind OutboundMessage id=0 name=T_Done args=[T_kept, T_cast, T_built] // "Done(kept, cast, built)"
+
+.region-end "Bindings"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Code"
+
+.segment code
+
+// compiler-generated
+Go:					 // handler Go(x, flag)
+					RegisterLocals #3
+					Cast r1, r1, Boolean flags=KeepFailure
+					StageRegister r0
+					Call r2, function_label // function label(_)
+					Cast r3, r0, Text
+					StageRegister r1
+					CreateList r4
+					StageRegister r0
+					StageRegister r4
+					StageRegister r0
+					CreateRecord r4, Record_Kept // "Kept(name, many, size)"
+					EmitMessage Outbound_Done, Args_5 // "Done(kept, cast, built)"
+					ReturnVoid
+
+record_Kept:		 // record Kept(name, many, size)
+					RegisterLocals #4
+					Cast r0, r0, Text flags=KeepFailure
+					ListBuilderCreate r3
+					LoadInteger r4, #0
+					LoadInteger r5, #2
+					Cast r1, r1, List flags=KeepFailure
+					JumpIfNothing r1, record_Kept_34
+					Count r4, r1
+					Greater r6, r4, r5
+					JumpIfTrue r6, record_Kept_34
+					IteratorCreateOrJump r4, r1, record_Kept_34
+record_Kept_24:		IteratorNext r5, r4, record_Kept_31
+					Cast r5, r5, Boolean flags=KeepFailure
+					JumpIfNothing r5, record_Kept_29
+					ListBuilderAdd r3, r5
+					Jump record_Kept_24
+record_Kept_29:		IteratorClose r4
+					Jump record_Kept_34
+record_Kept_31:		IteratorClose r4
+					ListBuilderFinish r1, r3
+					Jump record_Kept_35
+record_Kept_34:		LoadNothing r1
+record_Kept_35:		CastNumeric r2, r2
+					StageRegister r0
+					StageRegister r1
+					StageRegister r2
+					CreateMap r3, Keys_2 // "name", "many", "size"
+					CreateRecordValue r4, r3, T_Kept // "Kept"
+					ReturnValue r4
+
+function_label:		 // function label(_)
+					RegisterLocals #0
+					Cast r0, r0, Text flags=KeepFailure
+					ReturnValue r0
+
+.region-end "Code"
+// -------------------------------------------------------------------------------
+
+```

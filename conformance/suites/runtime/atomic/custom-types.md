@@ -1306,6 +1306,57 @@ steps:
 
 ---
 
+## Test: external-constructors-pass-failures-on
+
+> **Since: Unreleased**
+
+A failure given to a parameter of an external constructor is the constructor's result, whatever the declared type; a plain nothing given to `:Text` is its text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: external-constructors-pass-failures-on
+kind: scriptApi
+level: atomic
+requires:
+  core: [external-types]
+sources:
+  - name: "external constructors pass failures on.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+module externalconstructorspassfailureson
+on Start {
+  let f be :Failure(#f)
+  emit Texts(text: failure of :DeclaredProbe(name: f), plain: :DeclaredProbe(name: nothing) is failure)
+  emit Others(tag: failure of :OptionalProbe(mount: f, label: 'a', armed: true, share: 1%, power: 1W), text: failure of :OptionalProbe(mount: #a, label: f, armed: true, share: 1%, power: 1W), boolean: failure of :OptionalProbe(mount: #a, label: 'a', armed: f, share: 1%, power: 1W), quantity: failure of :OptionalProbe(mount: #a, label: 'a', armed: true, share: 1%, power: f))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Texts", "args": [{"name": "text", "value": {"type": ":Tag", "value": "f"}}, {"name": "plain", "value": {"type": ":Boolean", "value": false}}]}
+      - {"name": "Others", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "text", "value": {"type": ":Tag", "value": "f"}}, {"name": "boolean", "value": {"type": ":Tag", "value": "f"}}, {"name": "quantity", "value": {"type": ":Tag", "value": "f"}}]}
+    diagnostics: []
+```
+
+---
+
 ## Test: external-number-declarations-keep-units
 
 A constructor parameter or field declared as a Number without a unit keeps a Quantity's unit and makes the value

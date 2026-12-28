@@ -135,6 +135,68 @@ functions:
 
 ---
 
+## Test: typed parameters keep a failure
+
+A failure given to a typed parameter stays one, whatever the type; a plain `nothing` is cast.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: call-typed-parameters-keep-failures
+kind: functionApi
+level: atomic
+compile: {binaryRoundTrip: true}
+requires:
+  optional: [function-calls]
+functionApi:
+  steps:
+    - {"prepare": {"name": "text", "labels": ["_"]}}
+    - {"prepare": {"name": "flag", "labels": ["_"]}}
+    - {"prepare": {"name": "list", "labels": ["_"]}}
+    - {"prepare": {"name": "choice", "labels": ["_"]}}
+    - {"call": {"function": "text", "args": [":Failure(#low, [need: 3])"]}}
+    - {"call": {"function": "text", "args": ["nothing"]}}
+    - {"call": {"function": "flag", "args": [":Failure(#low)"]}}
+    - {"call": {"function": "flag", "args": ["nothing"]}}
+    - {"call": {"function": "list", "args": [":Failure(#low)"]}}
+    - {"call": {"function": "list", "args": ["nothing"]}}
+    - {"call": {"function": "choice", "args": [":Failure(#low)"]}}
+sources:
+  - name: functions.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+export function text(_ x as :Text) be x
+export function flag(_ x as :Boolean) be x
+export function list(_ x as :List) be x
+export function choice(_ x as :Boolean) be 1 when x, otherwise 2
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+functions:
+  - "prepared text(_)"
+  - "prepared flag(_)"
+  - "prepared list(_)"
+  - "prepared choice(_)"
+  - "failed #low [need: 3]"
+  - "completed nothing"
+  - "failed #low"
+  - "completed false"
+  - "failed #low"
+  - "completed []"
+  - "completed 2"
+```
+
+---
+
 ## Test: the number of arguments is checked
 
 A wrong number is an error of the caller and no status; the function stays usable.

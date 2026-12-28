@@ -1562,7 +1562,7 @@ record_Unit_70:		CreateList r1(trail)
 record_Unit_71:		ListBuilderCreate r2
 					LoadInteger r3, #0
 					LoadInteger r4, #2
-					Cast r1(trail), r1(trail), List
+					Cast r1(trail), r1(trail), List flags=KeepFailure
 					JumpIfNothing r1(trail), record_Unit_90
 					Count r3, r1(trail)
 					Greater r5, r3, r4

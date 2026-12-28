@@ -216,7 +216,7 @@ A parameter written `label` has both the external argument label and local name
 `label`. `_ localName` declares an unlabeled argument with the indicated local
 name. Parameters are evaluated and bound left to right. A declared parameter
 type casts the supplied value before evaluation of the body; a failed cast binds
-`nothing`. Calls must match the declaration's ordered external labels exactly.
+`nothing`, and a [failure](#declared-types-and-failures) stays one whatever the type. Calls must match the declaration's ordered external labels exactly.
 Thus `function f(x) ...` is called as `f(x: 10)`, while `function f(_ x) ...` is
 called positionally as `f(10)`. Duplicate local parameter names and duplicate
 non-`_` labels are static errors. Duplicate local parameter names are rejected
@@ -1350,13 +1350,16 @@ of a store checks each [change request](#change-requests) again; the requester t
 issue, without details.
 
 A plain `nothing` behaves as in every verb. To write what `nothing` writes instead of a failure, drop the reason with
-[`default`](#presence-and-emptiness): `set unit.weapon to weaponOf(kind: kind) default nothing`. A cast on the way drops it too: a
-Record constructor that casts a failure to `:Text`, `:Boolean`, `:List` or `:Map` holds the value of that cast, and no failure.
+[`default`](#presence-and-emptiness): `set unit.weapon to weaponOf(kind: kind) default nothing`. A typed field or parameter on the way
+[keeps it](#declared-types-and-failures): with `record :Note as { text: :Text }`, `set @Note(1) to :Note(text: titleOf(x))` is rejected when
+`titleOf` fails. Only a cast written with `as` to `:Text`, `:Boolean`, `:List`, `:Map` or `:Dice` makes a value of it.
 
 Whoever else writes a state, the type decides in the same places: a failure in a loaded document, in the answer of a native
 source or a model stays where the alternative takes it and is a plain `nothing` where a field has none; a tag or details that an
-alternative refuses make the state invalid like any other wrong value. A computed field never holds a failure, so one without a result, such as
-`computed by hits / shots` with no shots, is a plain `nothing` and never rejects a block that writes the Record.
+alternative refuses make the state invalid like any other wrong value. A computed field of a state never holds a failure: one whose
+expression fails, such as `computed by hits / shots` with no shots, is a plain `nothing` there whatever its type, and never rejects a
+block that sets the whole Record. A verb inside the entry that turns the value of a computed field into `nothing` is `#fieldRule`, as for every
+field; `(hits / shots > 0.5) default false` gives the field a value in any case.
 
 **Whether an entry changed.** Although `=` ignores the reason, a stored failure is data: writing another tag, other details, or
 `nothing` in place of a failure changes the entry, with its revision, its [watches](#deferred-sends) and everything
@@ -3524,7 +3527,7 @@ field first and `failure of x = #blocked` compares the tag. The word `failure` i
 
 One rule holds for all operations: **an operation that gives `nothing` because an operand is `nothing` gives that operand.** With
 several such operands the first failure from the left counts, and plain `nothing` only when none is a failure. So a reason
-survives arithmetic, comparison and `=`, `not`, member and index reads, casts and typed parameters, intrinsics, constructors,
+survives arithmetic, comparison and `=`, `not`, member and index reads, casts, typed parameters and fields, intrinsics, constructors,
 calls of predicates, and the unknown result of `and`, `or`, `xor` and `->`:
 
 ```ges
@@ -3542,7 +3545,7 @@ The reason is lost where the result is a value and no `nothing`:
 | conditions, choice conditions, filters, `:any`, `:all`, `:has` | it does not pass |
 | `default`, `if let` | the other branch; `x default nothing` drops the reason |
 | `as :Boolean`, `as :List`, `as :Map`, `as :Text` and output | `false`, `[]`, `[:]`, the text `nothing` |
-| a `:Dice` cast, `[:count]`, `for` | empty Dice, 0, no pass |
+| `as :Dice`, `[:count]`, `for` | empty Dice, 0, no pass |
 | checks such as `is :Number` | `false` |
 
 **Selectors.** A selector whose source is a failure gives that failure, except `[:count]`. `:sum` and `:average` give the first failure in order
@@ -3551,7 +3554,34 @@ failure when values cannot be ordered because of it. Selectors that return eleme
 `:filter`, return them as they are.
 
 **Containers.** A List, Map, Record or message keeps the failures inside it, with reason and details; it is no failure
-itself. `for`, reads and selectors give them out again. A Record field with a declared type casts first.
+itself. `for`, reads and selectors give them out again.
+
+<a id="declared-types-and-failures"></a>**Declared types.** The cast to a declared type **keeps a failure, whatever the type**: a parameter of
+a function, predicate or handler, and a field of a script Record, also in a Map cast to the Record. Only the cast written with `as`
+makes a value of a failure. A plain `nothing` is cast alike in both:
+
+| Given to `:Text`, `:Boolean`, `:List`, `:Map`, `:Dice` | Declared type | `as` |
+| --- | --- | --- |
+| a failure | the failure | the text `nothing`, `false`, `[]`, `[:]`, empty Dice |
+| a plain `nothing` | the text `nothing`, `false`, `[]`, `[:]`, empty Dice | the same |
+
+```ges
+record :Note as { text: :Text, done: :Boolean }
+let note be :Note(text: weaponOf(kind: #civil))
+let reason be failure of note.text                   // #unarmed
+let done be note.done                                // false: a plain nothing was cast
+let text be note.text as :Text                       // "nothing"
+```
+
+So a value of such a place may be a failure, which then does what a plain `nothing` does there: a condition does not pass, `note.text + "!"`
+and `note.text = "nothing"` give the failure, and a List operation gives it too.
+
+- A `default` of a field replaces a failure like every `nothing`; a default that fails itself gives its failure.
+- `clamped` keeps a failure. A `:List(T)` field given a failure is that failure, also with `max n` or `exactly n`; with fill elements,
+  as in `exactly 2 default 0`, it is the List of fills, as for `nothing`.
+- An element that is a failure makes the whole `:List(T)` field that failure, for every `T`.
+- A computed field with a declared type keeps the failure of its expression.
+- A parameter of an [external type's](PublicApi.md#external-type-api) constructor takes no failure: the call gives the failure instead.
 
 #### Reasons of GES
 
@@ -3580,8 +3610,9 @@ A reason of GES never replaces what an operand brings: `missing + 1` stays plain
 `#unarmed`, and `[1, text as :Number, 0 / 0][:sum]` gives the first of its two. The compiler folds no constant operation that has a
 reason, so `0 / 0` in source gives the same as with values from a message.
 
-[Computed fields](Schemas.md#computed-fields) that a schema evaluates, in models, states and documents, give a plain `nothing` in all
-these cases, and so do they where they read a failure. A field of the type `:Failure` cannot be computed.
+[Computed fields](Schemas.md#computed-fields) that a schema evaluates, in models, states and documents, know no reasons: they give a plain
+`nothing` in all these cases and where they read a failure, and a `:Boolean` one gives `false`. The same field of a script Record
+holds the failure, and `as :Boolean` gives what the schema gives. A field of the type `:Failure` cannot be computed.
 
 #### Failures elsewhere
 
@@ -4193,7 +4224,7 @@ Field constraints:
 - A non-computed field is a constructor parameter. Omitted constructor arguments
   bind `nothing`; unknown labels, duplicate labels, or excess positional
   arguments are static errors.
-- A field type casts the input value. Fields are processed in declaration order.
+- A field type casts the input value; a [failure](#declared-types-and-failures) stays one. Fields are processed in declaration order.
 - `clamped between min and max` evaluates both bounds in the constructor frame,
   clamps the already cast numeric value, and casts the result to the field type
   again.

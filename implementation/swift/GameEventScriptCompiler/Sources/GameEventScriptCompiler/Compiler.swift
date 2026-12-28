@@ -241,7 +241,7 @@ final class GesCompiler {
             r.symbols.append((definition.argumentName(parameter), i, true))
             if let type = parameter.type {
                 scope.types[parameter.name] = type
-                try cast(i, i, type, r)
+                try cast(i, i, type, r, isDeclared: true)
             }
         }
         if definition.isFunction || definition.kind == "predicate" {
@@ -311,7 +311,7 @@ final class GesCompiler {
                 } else {
                     value = try expression(computed, r, scope)
                 }
-                try cast(reg, value, field.type, r)
+                try cast(reg, value, field.type, r, isDeclared: true)
             } else {
                 if let fallback = field.fallback, !field.listExact {
                     let fill = r.emit(.jumpIfNothing, 0, reg)
@@ -324,12 +324,12 @@ final class GesCompiler {
                     try typedList(field, reg, r, scope)
                     continue
                 }
-                try cast(reg, reg, field.type, r)
+                try cast(reg, reg, field.type, r, isDeclared: true)
                 if let low = field.minimum, let high = field.maximum {
                     let a = try expression(low, r, scope)
                     let b = try expression(high, r, scope)
                     r.emit(.clamp, reg, reg, a, payload: UInt64(b))
-                    try cast(reg, reg, field.type, r)
+                    try cast(reg, reg, field.type, r, isDeclared: true)
                 }
             }
         }
@@ -357,7 +357,8 @@ final class GesCompiler {
         r.emit(.listBuilderCreate, builder)
         r.emit(.loadInteger, count)
         if field.listBound > 0 { r.emit(.loadInteger, bound, payload: UInt64(field.listBound)) }
-        try cast(value, value, field.type, r)
+        // Fills replace a failure as they replace nothing, like the default of any other field.
+        try cast(value, value, field.type, r, isDeclared: !fills)
         invalid.append(r.emit(.jumpIfNothing, 0, value))
         r.emit(.count, count, value)
         if field.listBound > 0 {
@@ -371,7 +372,7 @@ final class GesCompiler {
         invalid.append(r.emit(.iteratorCreateOrJump, iterator, value))
         let loop = r.mark()
         let end = r.emit(.iteratorNext, item, iterator)
-        try cast(item, item, field.elementType!, r)
+        try cast(item, item, field.elementType!, r, isDeclared: true)
         let rejected = r.emit(.jumpIfNothing, 0, item)
         r.emit(.listBuilderAdd, 0, builder, item)
         r.emit(.jump, 0, 0, loop)
@@ -385,7 +386,7 @@ final class GesCompiler {
             r.emit(.less, flag, count, bound)
             finish.append(r.emit(.jumpIfNotTrue, 0, flag))
             _ = try expression(fallback, r, scope, destination: item)
-            try cast(item, item, field.elementType!, r)
+            try cast(item, item, field.elementType!, r, isDeclared: true)
             invalid.append(r.emit(.jumpIfNothing, 0, item))
             let one = r.temporary()
             r.emit(.loadInteger, one, payload: 1)
@@ -450,8 +451,10 @@ final class GesCompiler {
         for register in registers { r.emit(.stageRegister, 0, register) }
     }
 
-    // `stateReads` names the handle types whose state a cast of a statically typed handle reads (noteHandleStateCast).
-    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false, stateReads: [String]? = nil) throws {
+    // `isDeclared` is the cast of a parameter or field to its declared type, which keeps a failure whatever the type
+    // (specs/Language.md#passing-failures-on). `stateReads` names the handle types whose state a cast of a statically typed
+    // handle reads (noteHandleStateCast).
+    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false, isDeclared: Bool = false, stateReads: [String]? = nil) throws {
         if GesHandleTypeNames.isHandleType(type) {
             if check { handleTypeCheck(d, value, type, r) } else { handleTypeCast(d, value, type, r) }
             return
@@ -475,7 +478,7 @@ final class GesCompiler {
             return
         }
         if let kind = GesBytecodeTypeKind.allCases.first(where: { String(describing: $0) == type }) {
-            r.emit(check ? .checkType : .cast, d, value, Int(kind.rawValue))
+            r.emit(check ? .checkType : .cast, d, value, Int(kind.rawValue), flags: isDeclared ? GesCompilerSupport.declaredCastFlags(kind) : 0)
             return
         }
         var payload: UInt64 = 0

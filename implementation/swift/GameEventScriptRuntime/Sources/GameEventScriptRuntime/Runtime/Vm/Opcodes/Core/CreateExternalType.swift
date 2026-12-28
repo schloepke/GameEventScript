@@ -20,6 +20,11 @@ extension GesVirtualMachine {
                 setNothing(destination)
                 return
             }
+            // As the cast of every declared type, that of a parameter gives no value for a failure.
+            if staged(index).isFailure {
+                setValue(destination, staged(index))
+                return
+            }
             let value = try GesCallbacks.convert(staged(index), to: parameter.typeName, c)
             if value.isNothing {
                 let source = staged(index)

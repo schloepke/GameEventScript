@@ -180,6 +180,8 @@ private final class GesProgramDump {
                 output += " mode=" + ["Normal", "Union", "Intersect", "Difference", "Lockstep", "Cartesian", "Entries"][Int(i.modifiers >> 5)]
             } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode), i.modifiers & 64 != 0 {
                 output += " mode=Numeric"
+            } else if i.opcode == .cast {
+                if i.modifiers & GesBytecodeInstruction.keepFailureFlag != 0 { output += " flags=KeepFailure" }
             } else if i.opcode == .parseLiteral {
                 if i.modifiers & 64 != 0 { output += " mode=Strict" }
             } else if i.opcode == .iteratorNext && i.modifiers & 32 != 0 {

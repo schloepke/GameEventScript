@@ -153,6 +153,9 @@ GES gives reasons itself where values are there but have no result:
 
 What is merely absent, such as a missing key or list element, stays a plain `nothing`.
 
+Typed parameters and record fields keep a failure whatever their type, so `:Note(text: titleOf(x))` with `text: :Text` still knows why there is no
+title. Only a cast you write yourself makes a value of it: `titleOf(x) as :Text` is the text `nothing`.
+
 A [transaction](Stores.md) that would write a failure is rejected with `#failedValue`, so an error does not empty a field
 unnoticed. Where an empty field is what you want, drop the reason with `default nothing`:
 `set unit.weapon to weaponOf(kind: kind) default nothing`. The [specification](../../specs/Language.md#failures) lists how each

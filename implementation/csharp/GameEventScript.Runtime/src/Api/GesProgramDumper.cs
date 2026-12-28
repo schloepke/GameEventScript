@@ -554,6 +554,11 @@ internal static class GesProgramDumper
             if ((instruction.Modifiers & 0x40) != 0) builder.Append(" mode=Numeric");
             return;
         }
+        if (instruction.OpCode == GesBytecodeOpCode.Cast)
+        {
+            if ((instruction.Modifiers & 0x20) != 0) builder.Append(" flags=KeepFailure");
+            return;
+        }
         if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral)
         {
             if ((instruction.Modifiers & 0x40) != 0) builder.Append(" mode=Strict");

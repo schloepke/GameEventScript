@@ -694,6 +694,75 @@ schema: {"encoded": {"error": {"code": "wire.nothingValue", "path": "a"}}}
 
 ---
 
+## Test: a failure in a required Text
+
+A required Text field without a failure alternative takes a failure as little as a Number does; it is never encoded as the text `nothing`, `false` or an empty List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-required-text-rejects-failure
+kind: schemaApi
+level: atomic
+schemaApi: {"sources": ["schema :S as { a: :Text max 4 }\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "a", "value": {"type": ":Failure", "tag": "x"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.nothingValue", "path": "a"}}}
+```
+
+---
+
+## Test: a failure in a required Boolean
+
+A required Boolean field without a failure alternative takes a failure as little as a Number does; it is never encoded as the text `nothing`, `false` or an empty List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-required-boolean-rejects-failure
+kind: schemaApi
+level: atomic
+schemaApi: {"sources": ["schema :S as { a: :Boolean }\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "a", "value": {"type": ":Failure", "tag": "x"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.nothingValue", "path": "a"}}}
+```
+
+---
+
+## Test: a failure in a required List
+
+A required List field without a failure alternative takes a failure as little as a Number does; it is never encoded as the text `nothing`, `false` or an empty List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-required-list-rejects-failure
+kind: schemaApi
+level: atomic
+schemaApi: {"sources": ["schema :S as { a: :List(:Boolean) max 2 }\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "a", "value": {"type": ":Failure", "tag": "x"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.nothingValue", "path": "a"}}}
+```
+
+---
+
 ## Test: a union of Nothing and a failure
 
 A field may hold only a reason or nothing.

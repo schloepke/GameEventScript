@@ -298,6 +298,10 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: modifiers & GesBytecodeInstruction.unitFieldMask) ?? .none }
     // The unit field of the opcodes that carry a unit, UnitIds 0...63 (specs/Bytecode.md#modifiers).
     static var unitFieldMask: UInt8 { 0x3f }
+
+    // Makes a cast to Boolean, Text, List, Map or Dice write the failure it reads instead of a value, as the cast to a declared
+    // type does.
+    static var keepFailureFlag: UInt8 { 0x20 }
     /// Whether a `call` or `callExternal` instruction requests Boolean predicate normalization (flag 0x20).
     public var normalizeResultAsPredicate: Bool { modifiers & 0x20 != 0 }
     // Whether the instruction is a store read of keys, values or entries with the Iterate flag, which writes an iterator.

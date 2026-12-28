@@ -1832,7 +1832,8 @@ as `#turret`. A field declared with a custom type name keeps its value.
 Nothing stays Nothing under every declared type, for constructor arguments and
 field values alike; it is never converted into a value of that type, such as
 the Tag `#nothing`, Text `nothing` or Boolean `false`. A Tag value keeps its name
-under a Tag declaration.
+under a Tag declaration. A [failure](Language.md#declared-types-and-failures) as a constructor argument is the result of the script's
+call, and the constructor is not called (*Since: Unreleased*).
 
 Construction copies sequences and rejects null entries, duplicate fields,
 duplicate constructor signatures, duplicate parameter labels, constructors for

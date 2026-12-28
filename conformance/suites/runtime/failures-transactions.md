@@ -95,7 +95,7 @@ steps:
 
 ## Test: a failure inside a written value
 
-The path leads to the first failure of the value in its canonical order. A cast to a typed Text field drops the reason before the verb sees the value.
+The path leads to the first failure of the value in its canonical order. A typed Text field of a Record keeps the failure too, so the block is rejected and the store stays unchanged.
 
 ### Case description
 
@@ -149,7 +149,7 @@ steps:
   run:
     local:
       - {"name": "Out", "args": [{"name": "state", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "rejected"}, {"type": ":Tag", "value": "failedValue"}, {"type": ":Nothing"}, {"type": ":Tag", "value": "noGood"}, {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "1"}}]}, {"type": ":List", "items": [{"type": ":List", "items": [{"type": ":Handle", "value": "@Order:b"}, {"type": ":Text", "value": "steps[2].n"}, {"type": ":Tag", "value": "noGood"}]}]}]}}, {"name": "list", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "rejected"}, {"type": ":Tag", "value": "failedValue"}, {"type": ":Nothing"}, {"type": ":Tag", "value": "noGood"}, {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "3"}}]}, {"type": ":List", "items": [{"type": ":List", "items": [{"type": ":Handle", "value": "@Order:a"}, {"type": ":Text", "value": "steps[2].n"}, {"type": ":Tag", "value": "noGood"}]}]}]}}, {"name": "append", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "rejected"}, {"type": ":Tag", "value": "failedValue"}, {"type": ":Nothing"}, {"type": ":Tag", "value": "noGood"}, {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "4"}}]}, {"type": ":List", "items": [{"type": ":List", "items": [{"type": ":Handle", "value": "@Order:a"}, {"type": ":Text", "value": "steps.n"}, {"type": ":Tag", "value": "noGood"}]}]}]}}, {"name": "entry", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "rejected"}, {"type": ":Tag", "value": "failedValue"}, {"type": ":Nothing"}, {"type": ":Tag", "value": "noGood"}, {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "5"}}]}, {"type": ":List", "items": [{"type": ":List", "items": [{"type": ":Handle", "value": "@Order:b"}, {"type": ":Text", "value": ""}, {"type": ":Tag", "value": "noGood"}]}]}]}}, {"name": "nested", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "rejected"}, {"type": ":Tag", "value": "failedValue"}, {"type": ":Nothing"}, {"type": ":Tag", "value": "noGood"}, {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "6"}}]}, {"type": ":List", "items": [{"type": ":List", "items": [{"type": ":Handle", "value": "@Order:a"}, {"type": ":Text", "value": "steps[1].name"}, {"type": ":Tag", "value": "noGood"}]}]}]}}]}
-      - {"name": "Out", "args": [{"name": "cast", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "applied"}, {"type": ":Nothing"}, {"type": ":Nothing"}, {"type": ":Nothing"}, {"type": ":Nothing"}, {"type": ":List", "items": []}]}}, {"name": "name", "value": {"type": ":Text", "value": "nothing"}}]}
+      - {"name": "Out", "args": [{"name": "cast", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "rejected"}, {"type": ":Tag", "value": "failedValue"}, {"type": ":Nothing"}, {"type": ":Tag", "value": "noGood"}, {"type": ":Map", "entries": [{"key": "x", "value": {"type": ":Number.int64", "value": "7"}}]}, {"type": ":List", "items": [{"type": ":List", "items": [{"type": ":Handle", "value": "@Order:b"}, {"type": ":Text", "value": "steps[1].name"}, {"type": ":Tag", "value": "noGood"}]}]}]}}, {"name": "name", "value": {"type": ":Nothing"}}]}
     diagnostics: []
 ```
 
@@ -827,6 +827,96 @@ steps:
   run:
     local:
       - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "5"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}, {"name": "ratios", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Nothing"}, {"type": ":Number.int64", "value": "1"}, {"type": ":Boolean", "value": false}, {"type": ":Nothing"}, {"type": ":Boolean", "value": false}]}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: typed fields and parameters
+
+A typed field or parameter keeps a failure, so the block that would write it is rejected with its path, whatever the type. Dropping the reason first writes what a plain nothing writes. A state holds no failure of a computed field: it is a plain nothing there, and a verb that turns a computed value into one breaks the field rule.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: typed-fields
+kind: scriptApi
+level: scenario
+sources:
+  - name: typed-fields.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Step as { name: :Text, done: :Boolean }
+record :Order as { note: :Text, ok: :Boolean, lines: :List(:Boolean) max 2, tags: :List(:Text) max 4, step: :Step, given: :Text default "d" }
+record :Shots as { hits: :Number, shots: :Number, good: :Boolean computed by hits / shots > 0.5, label: :Text computed by labelOf(shots) }
+handle @Order of :Order with id :Text max 16
+handle @Shots of :Shots with id :Text max 16
+function bad(_ tag) be fail tag
+function labelOf(_ x) {
+  if x = 0 { fail #noLabel }
+  return "ok"
+}
+function show(_ t) be nothing when t.status = #applied otherwise [t.reason, failure of t.failure, t.issues[1].path]
+function noted(_ x as :Text) be :Order(note: x)
+on Start {
+  let f be bad(#f)
+  let t1 be transaction { set @Order('a') to :Order(note: f) }
+  let t2 be transaction { set @Order('a') to :Order(ok: f) }
+  let t3 be transaction { set @Order('a') to :Order(lines: f) }
+  let t6 be transaction { set @Order('a') to :Order(tags: ["x", f]) }
+  let t7 be transaction { set @Order('a') to :Order(step: :Step(done: f)) }
+  let t8 be transaction { set @Order('a') to noted(f) }
+  let t9 be transaction { set @Order('a') to [ok: f] as :Order }
+  let unwritten be @Order('a') is nothing or @Order('a').note is nothing
+  let t10 be transaction { set @Order('a') to :Order(note: f default nothing, ok: f default true, given: f, tags: ["x", nothing]) }
+  let t11 be transaction { set @Order('a').note to f }
+  let t12 be transaction { set @Order('a').step.done to f }
+  let t13 be transaction { append f to @Order('a').tags }
+  let t14 be transaction { set @Shots('a') to :Shots(hits: 3, shots: 4) }
+  let t15 be transaction { set @Shots('a').shots to 0 }
+  let t16 be transaction { set @Shots('b') to :Shots(hits: 0, shots: 0) }
+  let rows be [
+    ['Text', show(t1), [#failedValue, #f, 'note']],
+    ['Boolean', show(t2), [#failedValue, #f, 'ok']],
+    ['List', show(t3), [#failedValue, #f, 'lines']],
+    ['an element', show(t6), [#failedValue, #f, 'tags']],
+    ['a nested Record', show(t7), [#failedValue, #f, 'step.done']],
+    ['a parameter', show(t8), [#failedValue, #f, 'note']],
+    ['a Map cast', show(t9), [#failedValue, #f, 'ok']],
+    ['nothing was written', unwritten, true],
+    ['dropped reasons', show(t10), nothing],
+    ['their values', [@Order('a').note, @Order('a').ok, @Order('a').given, @Order('a').tags], ["nothing", true, "d", ["x", "nothing"]]],
+    ['a verb on Text', show(t11), [#failedValue, #f, 'note']],
+    ['a verb on Boolean', show(t12), [#failedValue, #f, 'step.done']],
+    ['a verb on a List', show(t13), [#failedValue, #f, 'tags']],
+    ['computed values', [show(t14), @Shots('a').good, @Shots('a').label], [nothing, true, "ok"]],
+    ['a computed field that loses its value', show(t15), [#fieldRule, nothing, nothing]],
+    ['computed fields without a result', [show(t16), @Shots('b').good, @Shots('b').label, @Shots('b').good is failure], [nothing, nothing, nothing, false]]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where not ([r[2]] = [r[3]])][:select r => [r[1], r[2]]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "16"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
     diagnostics: []
 ```
 

@@ -74,6 +74,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Failures: a `nothing` that says why (specs/Language.md#failures). `fail #noPath with [cell: cell]` ends a function or predicate with one, as
   a statement or inside an expression, `:Failure(#noPath, details)` builds one, and an extension gives one with `SetFailure`. An operation that gives
   `nothing` because an operand is `nothing` hands that operand on, so the reason survives arithmetic, member reads, casts and calls.
+  Typed parameters and record fields keep a failure whatever their type, `:Text`, `:Boolean`, `:List`, `:Map` and `:Dice` included, so a
+  transaction that writes such a record is rejected instead of storing the text `nothing` or `false`; only a cast written with `as` makes a value of a
+  failure (specs/Language.md#declared-types-and-failures). A plain `nothing` is cast as before. The opcode `Cast` marks the casts of declared
+  types with the new flag KeepFailure (`0x20`), so sources with such types compile to other bytes than in 0.7.0.
   GES gives reasons itself where present values have no result: `#invalidMath` for arithmetic such as `0 / 0` and `3m + 2s`, `#invalidText` for a
   Text that a cast or `parse strict` does not read, `#invalidCast` for every other failed cast or constructor
   (specs/Language.md#reasons-of-ges). A missing key, element or entry stays a plain `nothing`.

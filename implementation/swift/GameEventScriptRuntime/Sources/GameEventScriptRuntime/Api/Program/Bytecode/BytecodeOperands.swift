@@ -92,6 +92,11 @@ enum GesOperand: Int, Sendable {
     case externalReference
 }
 
+extension GesBytecodeTypeKind {
+    // Whether a cast to the kind gives a value for Nothing, so that only KeepFailure keeps a failure.
+    var castGivesValue: Bool { self == .boolean || self == .text || self == .list || self == .map || self == .dice }
+}
+
 extension GesBytecodeOpCode {
     // The store reads `countStore` through `entriesOfParts`.
     var isStoreRead: Bool { rawValue >= Self.countStore.rawValue && rawValue <= Self.entriesOfParts.rawValue }

@@ -155,7 +155,7 @@ internal sealed class FunctionApiObservations
     private static int? Limit(JsonElement target) => target.GetProperty("stepLimit") is { ValueKind: JsonValueKind.Number } limit ? limit.GetInt32() : null;
 
     internal static GesValue Value(JsonElement text)
-        => text.GetString() is "nothing" ? GesValue.GesNothing() : text.GetString() is ['@', ..] handle ? GesValue.GesHandle(GesHandle.Parse(handle)) : GesValue.ParseLiteralStrict(text.GetString()!) is { IsNothing: false } value ? value : throw new InvalidOperationException("An argument is no data literal.");
+        => text.GetString() is "nothing" ? GesValue.GesNothing() : text.GetString() is ['@', ..] handle ? GesValue.GesHandle(GesHandle.Parse(handle)) : GesValue.ParseLiteralStrict(text.GetString()!) is { } value ? value : throw new InvalidOperationException("An argument is no data literal.");
 
     internal static string Describe(GesFunctionResult result, bool steps)
     {

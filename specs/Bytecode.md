@@ -443,6 +443,7 @@ its byte is `0`. An opcode defines its byte from these fields:
 | NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result; a [failure](#failures) stays one (*Since: Unreleased*) |
 | Numeric | `0x40` | `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`, `Remainder`, `Min`, `Max`, `Negate`, `Abs`, `Clamp` | the strict numeric view, see [Numeric arithmetic mode](#numeric-arithmetic-mode) |
 | Strict | `0x40` | `ParseLiteral` | `parse strict` |
+| KeepFailure | `0x20` | `Cast` | the cast of a declared type: a failure in `X` is written as it is (*Since: Unreleased*) |
 | Iterate | `0x20` | `KeysOfStore`, `ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts`, `EntriesOfParts` | writes an iterator over the read |
 | mode | 5..7 | `IteratorCreate`, `IteratorCreateOrJump` | the modes `0` to `6` of [Compound iterator operand encoding](#compound-iterator-operand-encoding); `7` is invalid |
 | Components | `0x20` | `IteratorNext` | component output |
@@ -730,6 +731,12 @@ for `pc`-based execution.
 - `CheckFractional dst src`
 - `TypeOf dst src`
 - `CheckSignature dst src messageShapeIndex`
+
+*Since: Unreleased:* `Cast` to Boolean, Text, List, Map or Dice gives a value for Nothing, such as `false`. A compiler sets
+KeepFailure on such a cast when it applies a [declared type](Language.md#declared-types-and-failures): of a parameter, a Record field or an element
+of a `:List(T)`. The instruction then writes a [failure](#failures) in `X` unchanged and casts everything else as without the flag, a plain Nothing
+included. A cast written with `as`, that of a transaction verb and that of a List with fill elements have no flag. Every other
+type kind and cast instruction keeps a failure anyway, so the flag with another kind is `InvalidOperand`.
 
 `Cast` and `CheckType` use `TypeOperand` as `GesBytecodeTypeKind`. Bytes are
 kind `0x0B`; `Cast :Bytes` converts as [Bytes](Language.md#bytes) defines.
@@ -1602,7 +1609,7 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x11 | `PublishMessageWithTags` | - | `MessageDestination`=outbound message bind id | `SecondaryListIndex`=tag register-list index | `ListIndex`=argument register-list index | - | Publishes a statically shaped message with tags. |
 | 0x12 | `PublishMessageValue` | - | - | `XRegister`=message | - | - | Publishes a dynamic message value without tags. |
 | 0x13 | `PublishMessageValueWithTags` | - | - | `XRegister`=message | `ListIndex`=tag register-list index | - | Publishes a dynamic message value with tags. |
-| 0x14 | `Cast` | - | result register | `XRegister`=source | `TypeOperand`=type kind | - | Converts `X` to the declared built-in type. Custom/record types use `CastCustom`. `Cast :Tag` validates tag syntax; invalid tag text writes `nothing`. `Cast :Vector`/`:Point` structurally convert between vectors and points by copying components and unit. |
+| 0x14 | `Cast` | KeepFailure 0x20 | result register | `XRegister`=source | `TypeOperand`=type kind | - | Converts `X` to the declared built-in type. Custom/record types use `CastCustom`. `Cast :Tag` validates tag syntax; invalid tag text writes `nothing`. `Cast :Vector`/`:Point` structurally convert between vectors and points by copying components and unit. |
 | 0x15 | `CastCustom` | - | result register | `XRegister`=source | `TypeOperand`=custom type string | - | Converts `X` to a custom/record type identified by `Y`. |
 | 0x16 | `CastUnit` | unit | result register | `XRegister`=source | - | - | Converts `X` to the numeric unit carried in `Modifiers`. Units are not represented as declared type kinds. |
 | 0x17 | `CastNumeric` | - | result register | `XRegister`=source | - | - | Coerces `X` through the source-level `:Number` type, including explicit numeric text parsing; invalid text writes `nothing`. Integral values stay integer; otherwise the result is float. |

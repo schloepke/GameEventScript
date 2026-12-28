@@ -255,6 +255,11 @@ extension GesVirtualMachine {
         case .cast:
             let value = self.value(x)
             let type = GesBytecodeTypeKind(rawValue: instruction.word2)!
+            // The cast to a declared type gives no value for a failure (specs/Language.md#passing-failures-on).
+            if value.isNothing && instruction.modifiers & GesBytecodeInstruction.keepFailureFlag != 0 && value.isFailure {
+                setValue(d, value)
+                return
+            }
             try GesCasts.cast(value, type, context, sink: output(d))
             if isNothing(d) && (type != .nothing || value.isFailure) { setInvalidCast(d, value, reads: Self.readsText(type)) }
         case .castCustom:

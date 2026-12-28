@@ -118,7 +118,7 @@ handle @Unit of :UnitState with id :Number integer between 0 and 65535 versioned
 
 `set @Unit(3).route to route(...)` then stores the route or why there is none, and `failure of @Unit(3).route` reads it. Another reason
 is a change of the entry, although `=` ignores it. A failure with another tag still rejects the block. A cast or a
-calculation that fails counts too: `set unit.hp to input as :Number` with the text `"abc"` rejects the block with the reason
+calculation that fails counts too, and so does a failure in a typed field of the record you write, such as `text: :Text`: `set unit.hp to input as :Number` with the text `"abc"` rejects the block with the reason
 `#invalidText` instead of resetting `hp`, and `scale` of an infinite value by 0 rejects it with `#invalidMath`.
 
 The host may set a *storage limit* in logical bytes. A commit that would grow the stores beyond it is rejected with

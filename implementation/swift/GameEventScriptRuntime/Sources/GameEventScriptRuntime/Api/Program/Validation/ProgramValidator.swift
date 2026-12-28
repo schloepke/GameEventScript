@@ -409,6 +409,7 @@ enum GesProgramValidator {
         set(GesBytecodeInstruction.unitFieldMask, [.loadInteger, .loadFloat, .stageInteger, .stageFloat, .castUnit, .checkUnit])
         set(0x20, [.call, .callExternal])  // NormalizeResultAsPredicate
         set(0x40, [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp])  // Numeric
+        set(GesBytecodeInstruction.keepFailureFlag, [.cast])
         set(0x40, [.parseLiteral])  // Strict
         set(0x20, [.keysOfStore, .valuesOfStore, .entriesOfStore, .keysOfParts, .valuesOfParts, .entriesOfParts])  // Iterate
         set(iteratorModeMask, [.iteratorCreate, .iteratorCreateOrJump])
@@ -426,11 +427,13 @@ enum GesProgramValidator {
     // The iterator creation mode field (bits 5...7, modes 0...6).
     private static let iteratorModeMask: UInt8 = 0xe0
 
-    // Only defined bits are set, a unit field holds a defined UnitId and an iterator mode field one of the modes 0...6.
+    // Only defined bits are set, a unit field holds a defined UnitId, an iterator mode field one of the modes 0...6, and a cast
+    // keeps failures only where it would give a value for one.
     private static func validModifiers(_ i: GesBytecodeInstruction) -> Bool {
         let mask = modifierMasks[Int(i.opcode.rawValue)]
         if i.modifiers & ~mask != 0 { return false }
         if mask == GesBytecodeInstruction.unitFieldMask { return GesQuantityUnit(unitID: i.modifiers) != nil }
+        if i.opcode == .cast { return i.modifiers == 0 || GesBytecodeTypeKind(rawValue: i.word2)?.castGivesValue == true }
         return mask != iteratorModeMask || i.modifiers != iteratorModeMask
     }
 

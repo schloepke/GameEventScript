@@ -979,7 +979,7 @@ record_Sample:		 // record Sample(_, label)
 					CastNumeric r0(_), r0(_)
 
 .source-line "record creation and casts.ges" 5 |   label: :Text,
-					Cast r1(label), r1(label), Text
+					Cast r1(label), r1(label), Text flags=KeepFailure
 
 .source-line "record creation and casts.ges" 6 |   doubled: :Number computed by value * 2
 					LoadInteger r3, #2

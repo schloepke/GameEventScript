@@ -11,6 +11,8 @@ that compares binary64 within a number of ULPs, for functions of the platform's 
 compared within that tolerance; square roots, rounding and arithmetic stay bit-exact.
 A computed field without a result is a plain nothing in a schema and has a reason of GES, such as #invalidMath, in a script;
 both print as nothing and count as equal.
+A computed Boolean without a result is false in a schema and keeps its reason in a script, so the program prints it `as :Boolean`,
+which gives the value a schema gives.
 Closed tags and handles, which computed fields compare with `=` and `<>`, become Tag fields and internal handles of the
 script, whose identity a handle compares as a schema handle does; a version is left out, since equality ignores it.
 Date and time fields become fields of the same type, constructed from their text.
@@ -158,7 +160,7 @@ def program(declared, root, value, handles=None, tags=()):
         if computed is None:
             continue
         kind = record_type(text, tags)
-        shown = f"value.{field} as :Quantity(none)" if kind.startswith(":Quantity") else f"value.{field} as :Number" if kind == ":Percentage" else f"value.{field}"
+        shown = f"value.{field} as :Quantity(none)" if kind.startswith(":Quantity") else f"value.{field} as {kind}" if kind == ":Boolean" else f"value.{field} as :Number" if kind == ":Percentage" else f"value.{field}"
         lines.append(f"  emit ConsoleOut({shown})")
         printed.append(field)
     lines.append("}")

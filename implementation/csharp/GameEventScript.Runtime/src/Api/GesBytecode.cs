@@ -85,6 +85,11 @@ internal enum GesInstructionFlag : byte
     /// Normalizes the result of a call to a Boolean or <c>nothing</c>, as a predicate result.
     /// </summary>
     NormalizeResultAsPredicate = 0x20,
+    /// <summary>
+    /// Makes a Cast to Boolean, Text, List, Map or Dice write the failure it reads instead of a value, as the cast to a declared
+    /// type does.
+    /// </summary>
+    KeepFailure = 0x20,
     /// <summary>Makes a named send repeat every duration, or a watching send fire on every event, instead of once.</summary>
     Repeat = 0x20,
     /// <summary>Selects the strict numeric view for Move and scalar arithmetic for binary arithmetic, Min, Max, Negate, Abs and Clamp.</summary>
@@ -618,6 +623,10 @@ public struct GesBytecodeInstruction
 
     internal GesQuantityUnit Unit => DecodeUnit(Modifiers);
 
+    // Whether a cast to the kind gives a value for Nothing, so that only KeepFailure keeps a failure.
+    internal static bool CastGivesValue(GesBytecodeTypeKind type)
+        => type is GesBytecodeTypeKind.Boolean or GesBytecodeTypeKind.Text or GesBytecodeTypeKind.List or GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Dice;
+
     internal GesInstructionFlag InstructionFlags => (GesInstructionFlag)Modifiers;
 
     internal bool HasInstructionFlag(GesInstructionFlag flag)
@@ -734,7 +743,7 @@ public enum GesBytecodeOpCode : byte
     /// <summary>
     /// Converts <c>X</c> to the declared built-in type. Custom/record types use <c>CastCustom</c>. <c>Cast :Tag</c>
     /// validates tag syntax; invalid tag text writes <c>nothing</c>. <c>Cast :Vector</c>/<c>:Point</c> structurally
-    /// convert between vectors and points by copying components and unit.
+    /// convert between vectors and points by copying components and unit. With <c>KeepFailure</c>, a failure in <c>X</c> is written as it is.
     /// </summary>
     Cast = 0x14,
     /// <summary>

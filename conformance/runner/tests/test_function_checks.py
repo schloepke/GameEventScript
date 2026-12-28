@@ -21,7 +21,7 @@ class FunctionChecksTests(unittest.TestCase):
 
     def test_the_corpus_inputs_reach_the_adapter_without_expectations(self):
         request = requests(list(self.cases.values()))['cases']
-        self.assertEqual(29, len(request))
+        self.assertEqual(30, len(request))
         for case in request:
             self.assertEqual({'id', 'kind', 'sources', 'compile', 'requires', 'api'} | ({'handles'} if 'handles' in case else set()), set(case))
             self.assertEqual({'seed', 'limits', 'steps'}, set(case['api']))

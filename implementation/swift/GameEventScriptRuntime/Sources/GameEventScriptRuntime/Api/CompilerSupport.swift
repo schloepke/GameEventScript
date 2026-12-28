@@ -31,6 +31,9 @@
     /// Applies the source Number cast, including text parsing and invalid-input-to-Nothing conversion.
     public static func castNumber(_ value: GesValue) -> GesValue { GesCasts.number(value) }
 
+    /// The modifiers of a `Cast` to the declared type of a parameter or field: KeepFailure where the cast gives a value for Nothing.
+    public static func declaredCastFlags(_ kind: GesBytecodeTypeKind) -> UInt8 { kind.castGivesValue ? GesBytecodeInstruction.keepFailureFlag : 0 }
+
     /// Evaluates a supported constant arithmetic operation; returns nil for an unsupported opcode.
     public static func arithmetic(_ opcode: GesBytecodeOpCode, _ left: GesValue, _ right: GesValue) -> GesValue? {
         switch opcode {

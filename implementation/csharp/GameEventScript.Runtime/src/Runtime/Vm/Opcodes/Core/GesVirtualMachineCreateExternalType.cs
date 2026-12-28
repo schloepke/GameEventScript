@@ -70,6 +70,13 @@ internal partial class GesVirtualMachine
             }
 
             var source = RegisterStaged((ushort)argumentIndex);
+            // As the cast of every declared type, that of a parameter gives no value for a failure.
+            if (source.IsFailure)
+            {
+                SetNothing(destinationRegister, in source);
+                return;
+            }
+
             GesValue converted;
             if (GesQuantityUnits.ParseSourceQuantityTypeName(parameter.TypeName) is { } quantityUnit)
             {

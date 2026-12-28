@@ -6498,6 +6498,137 @@ binary:
 
 ---
 
+## Test: A cast that keeps a failure is canonical
+
+> **Since: Unreleased**
+
+The `Cast` of a declared type carries `KeepFailure`, the one written with `as` does not; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cast-keep-failure
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-cast-keep-failure
+  resourceId: gesb-v1.cast-keep-failure
+  relativePath: GesbV1/cast-keep-failure.gesb
+  sha256: FBC294804C0B0ED02EF36FFCD28D029B118AF42A88B6594B4CF200F59AEEC49C
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module keeping
+function label(_ x as :Text) be x
+on Go(x) { emit Done(kept: label(x), cast: x as :Text) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: FBC294804C0B0ED02EF36FFCD28D029B118AF42A88B6594B4CF200F59AEEC49C
+  moduleName: keeping
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: A cast that gives no value for nothing takes no flag
+
+> **Since: Unreleased**
+
+`KeepFailure` belongs to the kinds whose cast gives a value for `nothing`; a `Percentage` keeps a failure without it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cast-keep-failure-kind
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-cast-keep-failure-kind
+  resourceId: gesb-v1.cast-keep-failure-kind
+  relativePath: GesbV1/cast-keep-failure-kind.gesb
+  sha256: 6873C0F39D322A2EF60E389C010C4CB8E96061BE7315A77768F1E5E18288E4F5
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the type kind of the second Cast with Percentage at file byte offset 378; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module keeping
+function label(_ x as :Text) be x
+on Go(x) { emit Done(kept: label(x), cast: x as :Text) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A cast takes no other flag
+
+> **Since: Unreleased**
+
+`KeepFailure` is the only flag of `Cast`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cast-unknown-flag
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-cast-unknown-flag
+  resourceId: gesb-v1.cast-unknown-flag
+  relativePath: GesbV1/cast-unknown-flag.gesb
+  sha256: 3E9DB0D63EC49538318738B5E0A3A41F218B2BC876C20B85F5A819505F910A2A
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the Modifiers of the second Cast with 33 at file byte offset 373; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module keeping
+function label(_ x as :Text) be x
+on Go(x) { emit Done(kept: label(x), cast: x as :Text) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
 ## Test: An exported function keeps its bytes
 
 > **Since: Unreleased**

@@ -438,7 +438,7 @@ steps:
 
 ## Test: containers keep a failure
 
-Lists, Maps, Records, messages and constants of a script keep a failure inside them, so a handler still finds the reason. A typed Text, Boolean, List or Map field takes the value its cast gives.
+Lists, Maps, Records, messages and constants of a script keep a failure inside them, so a handler still finds the reason. A typed field of a Record keeps it whatever its type.
 
 ### Case description
 
@@ -466,7 +466,7 @@ on Start {
   let map be [a: f, b: [c: f]]
   emit Map(tag: failure of map.a, nested: failure of map.b.c, keys: map[:keys])
   let data be :Data(n: f, any: f, text: f, flag: f)
-  emit Record(n: failure of data.n, any: failure of data.any, text: data.text, flag: data.flag)
+  emit Record(n: failure of data.n, any: failure of data.any, text: failure of data.text, flag: failure of data.flag)
   emit Sent(value: f, list: [f], number: f)
   emit Joined(tag: failure of ([1] | [f])[2], zipped: failure of ([1] zip [f])[1].right, sorted: failure of [f, 1][:sort ascending], reversed: failure of [f, 1][:reverse][2])
 }
@@ -487,7 +487,7 @@ steps:
     local:
       - {"name": "List", "args": [{"name": "size", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "nested", "value": {"type": ":Tag", "value": "f"}}]}
       - {"name": "Map", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "nested", "value": {"type": ":Tag", "value": "f"}}, {"name": "keys", "value": {"type": ":List", "items": [{"type": ":Text", "value": "a"}, {"type": ":Text", "value": "b"}]}}]}
-      - {"name": "Record", "args": [{"name": "n", "value": {"type": ":Tag", "value": "f"}}, {"name": "any", "value": {"type": ":Tag", "value": "f"}}, {"name": "text", "value": {"type": ":Text", "value": "nothing"}}, {"name": "flag", "value": {"type": ":Boolean", "value": "false"}}]}
+      - {"name": "Record", "args": [{"name": "n", "value": {"type": ":Tag", "value": "f"}}, {"name": "any", "value": {"type": ":Tag", "value": "f"}}, {"name": "text", "value": {"type": ":Tag", "value": "f"}}, {"name": "flag", "value": {"type": ":Tag", "value": "f"}}]}
       - {"name": "Sent", "args": [{"name": "value", "value": {"type": ":Nothing"}}, {"name": "list", "value": {"type": ":List", "items": [{"type": ":Nothing"}]}}, {"name": "number", "value": {"type": ":Nothing"}}]}
       - {"name": "Joined", "args": [{"name": "tag", "value": {"type": ":Tag", "value": "f"}}, {"name": "zipped", "value": {"type": ":Tag", "value": "f"}}, {"name": "sorted", "value": {"type": ":Tag", "value": "f"}}, {"name": "reversed", "value": {"type": ":Tag", "value": "f"}}]}
       - {"name": "Received", "args": [{"name": "value", "value": {"type": ":Tag", "value": "f"}}, {"name": "details", "value": {"type": ":Map", "entries": [{"key": "n", "value": {"type": ":Number.int64", "value": "1"}}]}}, {"name": "list", "value": {"type": ":Tag", "value": "f"}}, {"name": "number", "value": {"type": ":Tag", "value": "f"}}]}
@@ -1920,6 +1920,414 @@ steps:
   run:
     local:
       - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "15"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: passing on: declared types
+
+The cast of a parameter or field to its declared type keeps a failure whatever the type, while the same cast written with `as` gives a value. A plain nothing is cast as before.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: declared-types
+kind: scriptApi
+level: scenario
+sources:
+  - name: declared-types.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Inner as { t: :Text, l: :List(:Number) max 2 }
+record :All as { boolean: :Boolean, text: :Text, list: :List, map: :Map, dice: :Dice, number: :Number, quantity: :Quantity(m), percentage: :Percentage, tag: :Tag, vector: :Vector, range: :Range, bytes: :Bytes, date: :Date, message: :Message, handler: :Handler, inner: :Inner }
+record :Rules as {
+  low: :Number clamped between 0 and 5,
+  most: :List(:Text) max 2,
+  pair: :List(:Boolean) exactly 2,
+  filled: :List(:Text) exactly 2 default "-",
+  given: :Text default "d",
+  lost: :Text default gone(#lost),
+  none: :Boolean default nothing
+}
+record :Computed as {
+  hits: :Number, shots: :Number,
+  good: :Boolean computed by hits / shots > 0.5,
+  label: :Text computed by label(shots),
+  parts: :List computed by gone(#parts),
+  missing: :Text computed by nothing,
+  after: :Text computed by "is " + label
+}
+function gone(_ tag) be fail tag
+function label(_ x) {
+  if x = 0 { fail #noLabel }
+  return "ok"
+}
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+function asBoolean(_ x as :Boolean) be x
+function asText(_ x as :Text) be x
+function asList(_ x as :List) be x
+function asMap(_ x as :Map) be x
+function asDice(_ x as :Dice) be x
+function asInner(_ x as :Inner) be x
+predicate asTruth(_ x as :Boolean) be x
+on Start {
+  let f be gone(#f)
+  let n be nothing
+  let zero be 0
+  let all be :All(boolean: f, text: f, list: f, map: f, dice: f, number: f, quantity: f, percentage: f, tag: f, vector: f, range: f, bytes: f, date: f, message: f, handler: f, inner: f)
+  let cast be [boolean: f, text: f, list: f, map: f, dice: f, inner: [t: f, l: f]] as :All
+  let plain be :All(boolean: n, text: n, list: n, map: n, dice: n)
+  let rules be :Rules(low: f, most: f, pair: f, filled: f, given: f)
+  let items be :Rules(most: ["a", f], pair: [f, true], filled: [f])
+  let nothings be :Rules(low: n, most: ["a", n], pair: [n, n], filled: [n])
+  let bad be :Computed(hits: 0, shots: zero)
+  let good be :Computed(hits: 3, shots: 4)
+  let rows be [
+    ['all', all[:values][:count x where x is failure], 16],
+    ['every reason', all[:values][:select x => failure of x][:distinct], [#f]],
+    ['cast', [cast.boolean, cast.text, cast.list, cast.map, cast.dice, cast.inner.t, cast.inner.l][:count x where failure of x = #f], 7],
+    ['the rest of a cast', cast.number is failure, false],
+    ['plain', [plain.boolean, plain.text, plain.list, plain.map, plain.dice], [false, "nothing", [], [:], n as :Dice]],
+    ['parameters', [asBoolean(f), asText(f), asList(f), asMap(f), asDice(f), asInner(f), asTruth(f)][:count x where failure of x = #f], 7],
+    ['plain parameters', [asBoolean(n), asText(n), asList(n), asMap(n), asDice(n), asTruth(n)], [false, "nothing", [], [:], n as :Dice, false]],
+    ['explicit casts', [f as :Boolean, f as :Text, f as :List, f as :Map, f as :Dice, :Text(f)], [false, "nothing", [], [:], n as :Dice, "nothing"]],
+    ['an explicit cast in between', :All(text: f as :Text).text, "nothing"],
+    ['a kept failure and as', asText(f) as :Text, "nothing"],
+    ['bounds', [failure of rules.low, failure of rules.most, failure of rules.pair], [#f, #f, #f]],
+    ['defaults', [rules.filled, rules.given, rules.none], [["-", "-"], "d", false]],
+    ['a failing default', failure of rules.lost, #lost],
+    ['elements', [failure of items.most, failure of items.pair, failure of items.filled], [#f, #f, #f]],
+    ['plain elements', [nothings.most, nothings.pair, nothings.filled], [["a", "nothing"], [false, false], ["nothing", "-"]]],
+    ['computed', [failure of bad.good, failure of bad.label, failure of bad.parts, failure of bad.after], [#invalidMath, #noLabel, #parts, #noLabel]],
+    ['computed values', [good.good, good.label, good.after], [true, "ok", "is ok"]],
+    ['a plain computed nothing', good.missing, "nothing"]
+  ]
+  emit Done(rows: rows[:count], wrong: rows[:filter r where not ([r[2]] = [r[3]])][:select r => [r[1], r[2]]])
+  emit Typed(flag: f, text: f, list: f, map: f, plain: nothing)
+}
+on Typed(flag as :Boolean, text as :Text, list as :List, map as :Map, plain as :Text) {
+  emit Kept(reasons: [failure of flag, failure of text, failure of list, failure of map], plain: plain)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "18"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+      - {"name": "Typed", "args": [{"name": "flag", "value": {"type": ":Nothing"}}, {"name": "text", "value": {"type": ":Nothing"}}, {"name": "list", "value": {"type": ":Nothing"}}, {"name": "map", "value": {"type": ":Nothing"}}, {"name": "plain", "value": {"type": ":Nothing"}}]}
+      - {"name": "Kept", "args": [{"name": "reasons", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "f"}, {"type": ":Tag", "value": "f"}, {"type": ":Tag", "value": "f"}, {"type": ":Tag", "value": "f"}]}}, {"name": "plain", "value": {"type": ":Text", "value": "nothing"}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: a kept failure in a condition and logic
+
+A failure in a parameter or field of `:Boolean` does what a plain nothing does in the same operation, and an operation that gives nothing because of it hands it on. Each row has the result for a parameter, for a field and for a plain nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: kept-in-logic
+kind: scriptApi
+level: scenario
+sources:
+  - name: kept-in-logic.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Kept as { b: :Boolean, l: :List, t: :Text, m: :Map, d: :Dice, o: :List(:Number) max 3 }
+function gone(_ x) { fail #f }
+function chosen(_ x) { if x { return "yes" } else { return "no" } }
+function passes(_ x) {
+  for item in x { return "pass" }
+  return "none"
+}
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+function results(b as :Boolean, l as :List, t as :Text, m as :Map, d as :Dice, o as :List, r, n) be [
+  ['chosen(b)', chosen(b), chosen(r.b), chosen(n), #value],
+  ['(b | 1)', (b | 1), (r.b | 1), (n | 1), #f],
+  ['(1 when b otherwise 2)', (1 when b otherwise 2), (1 when r.b otherwise 2), (1 when n otherwise 2), #value],
+  ['not b', not b, not r.b, not n, #f],
+  ['(b and true)', (b and true), (r.b and true), (n and true), #f],
+  ['(b and false)', (b and false), (r.b and false), (n and false), #value],
+  ['(b or true)', (b or true), (r.b or true), (n or true), #value],
+  ['(b or false)', (b or false), (r.b or false), (n or false), #f],
+  ['(b xor true)', (b xor true), (r.b xor true), (n xor true), #f],
+  ['(b -> false)', (b -> false), (r.b -> false), (n -> false), #f],
+  ['(true -> b)', (true -> b), (true -> r.b), (true -> n), #f],
+  ['(b = false)', (b = false), (r.b = false), (n = false), #f],
+  ['(b <> true)', (b <> true), (r.b <> true), (n <> true), #f],
+  ['(b + 1)', (b + 1), (r.b + 1), (n + 1), #f],
+  ['(b default true)', (b default true), (r.b default true), (n default true), #value],
+  ['(b is :Boolean)', (b is :Boolean), (r.b is :Boolean), (n is :Boolean), #value],
+  ['(b is nothing)', (b is nothing), (r.b is nothing), (n is nothing), #value],
+  ['(b has value)', (b has value), (r.b has value), (n has value), #value],
+  ['(b as :Boolean)', (b as :Boolean), (r.b as :Boolean), (n as :Boolean), #value]
+]
+on Start {
+  let f be gone(1)
+  let rows be results(b: f, l: f, t: f, m: f, d: f, o: f, r: :Kept(b: f, l: f, t: f, m: f, d: f, o: f), n: nothing)
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[5] or outcome(r[3]) <> r[5] or [r[2], r[3]] <> [r[4], r[4]]][:select r => [r[1], outcome(r[2]), outcome(r[3]), r[2], r[4]]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "19"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: a kept failure in text
+
+A failure in a parameter or field of `:Text` does what a plain nothing does in the same operation, and an operation that gives nothing because of it hands it on. Each row has the result for a parameter, for a field and for a plain nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: kept-in-text
+kind: scriptApi
+level: scenario
+sources:
+  - name: kept-in-text.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Kept as { b: :Boolean, l: :List, t: :Text, m: :Map, d: :Dice, o: :List(:Number) max 3 }
+function gone(_ x) { fail #f }
+function chosen(_ x) { if x { return "yes" } else { return "no" } }
+function passes(_ x) {
+  for item in x { return "pass" }
+  return "none"
+}
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+function results(b as :Boolean, l as :List, t as :Text, m as :Map, d as :Dice, o as :List, r, n) be [
+  ['(t + "a")', (t + "a"), (r.t + "a"), (n + "a"), #f],
+  ['("a" + t)', ("a" + t), ("a" + r.t), ("a" + n), #f],
+  ['(t = "nothing")', (t = "nothing"), (r.t = "nothing"), (n = "nothing"), #f],
+  ['(t < "z")', (t < "z"), (r.t < "z"), (n < "z"), #f],
+  ['t[:count]', t[:count], r.t[:count], n[:count], #value],
+  ['t[:split on ","]', t[:split on ","], r.t[:split on ","], n[:split on ","], #f],
+  ['t[:first]', t[:first], r.t[:first], n[:first], #f],
+  ['[t, "a"][:sort ascending]', [t, "a"][:sort ascending], [r.t, "a"][:sort ascending], [n, "a"][:sort ascending], #f],
+  ['(t default "d")', (t default "d"), (r.t default "d"), (n default "d"), #value],
+  ['(empty t)', (empty t), (empty r.t), (empty n), #value],
+  ['(t is :Text)', (t is :Text), (r.t is :Text), (n is :Text), #value],
+  ['(t as :Text)', (t as :Text), (r.t as :Text), (n as :Text), #value],
+  ['(t as :Number)', (t as :Number), (r.t as :Number), (n as :Number), #f],
+  ['parse t', parse t, parse r.t, parse n, #f]
+]
+on Start {
+  let f be gone(1)
+  let rows be results(b: f, l: f, t: f, m: f, d: f, o: f, r: :Kept(b: f, l: f, t: f, m: f, d: f, o: f), n: nothing)
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[5] or outcome(r[3]) <> r[5] or [r[2], r[3]] <> [r[4], r[4]]][:select r => [r[1], outcome(r[2]), outcome(r[3]), r[2], r[4]]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "14"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: a kept failure in lists, selectors and loops
+
+A failure in a parameter or field of `:List` does what a plain nothing does in the same operation, and an operation that gives nothing because of it hands it on. Each row has the result for a parameter, for a field and for a plain nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: kept-in-list
+kind: scriptApi
+level: scenario
+sources:
+  - name: kept-in-list.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Kept as { b: :Boolean, l: :List, t: :Text, m: :Map, d: :Dice, o: :List(:Number) max 3 }
+function gone(_ x) { fail #f }
+function chosen(_ x) { if x { return "yes" } else { return "no" } }
+function passes(_ x) {
+  for item in x { return "pass" }
+  return "none"
+}
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+function results(b as :Boolean, l as :List, t as :Text, m as :Map, d as :Dice, o as :List, r, n) be [
+  ['(l | [1])', (l | [1]), (r.l | [1]), (n | [1]), #f],
+  ['([1] | l)', ([1] | l), ([1] | r.l), ([1] | n), #f],
+  ['(l & [1])', (l & [1]), (r.l & [1]), (n & [1]), #f],
+  ['([1] - l)', ([1] - l), ([1] - r.l), ([1] - n), #value],
+  ['(l = [])', (l = []), (r.l = []), (n = []), #f],
+  ['passes(l)', passes(l), passes(r.l), passes(n), #value],
+  ['l[:count]', l[:count], r.l[:count], n[:count], #value],
+  ['l[:first]', l[:first], r.l[:first], n[:first], #f],
+  ['l[:last]', l[:last], r.l[:last], n[:last], #f],
+  ['l[:sum]', l[:sum], r.l[:sum], n[:sum], #f],
+  ['l[:average]', l[:average], r.l[:average], n[:average], #f],
+  ['l[:max x => x]', l[:max x => x], r.l[:max x => x], n[:max x => x], #f],
+  ['l[:sort ascending]', l[:sort ascending], r.l[:sort ascending], n[:sort ascending], #f],
+  ['l[:distinct]', l[:distinct], r.l[:distinct], n[:distinct], #f],
+  ['l[:filter x where x > 1]', l[:filter x where x > 1], r.l[:filter x where x > 1], n[:filter x where x > 1], #f],
+  ['l[:select x => x]', l[:select x => x], r.l[:select x => x], n[:select x => x], #f],
+  ['l[:any x where x > 1]', l[:any x where x > 1], r.l[:any x where x > 1], n[:any x where x > 1], #f],
+  ['l[:all x where x > 1]', l[:all x where x > 1], r.l[:all x where x > 1], n[:all x where x > 1], #f],
+  ['(1 in l)', (1 in l), (1 in r.l), (1 in n), #f],
+  ['l[1]', l[1], r.l[1], n[1], #f],
+  ['l[:fold acc be 0, x => acc + x]', l[:fold acc be 0, x => acc + x], r.l[:fold acc be 0, x => acc + x], n[:fold acc be 0, x => acc + x], #f],
+  ['l[:reduce acc, x => acc + x]', l[:reduce acc, x => acc + x], r.l[:reduce acc, x => acc + x], n[:reduce acc, x => acc + x], #f],
+  ['l[:group by x => x]', l[:group by x => x], r.l[:group by x => x], n[:group by x => x], #f],
+  ['(l default [9])', (l default [9]), (r.l default [9]), (n default [9]), #value],
+  ['(empty l)', (empty l), (empty r.l), (empty n), #value],
+  ['(l as :List)', (l as :List), (r.l as :List), (n as :List), #value]
+]
+on Start {
+  let f be gone(1)
+  let rows be results(b: f, l: f, t: f, m: f, d: f, o: f, r: :Kept(b: f, l: f, t: f, m: f, d: f, o: f), n: nothing)
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[5] or outcome(r[3]) <> r[5] or [r[2], r[3]] <> [r[4], r[4]]][:select r => [r[1], outcome(r[2]), outcome(r[3]), r[2], r[4]]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "26"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
+    diagnostics: []
+```
+
+---
+
+## Test: a kept failure in maps, dice and typed lists
+
+A failure in a parameter or field of `:Map`, `:Dice` or `:List(T)` does what a plain nothing does in the same operation, and an operation that gives nothing because of it hands it on. Each row has the result for a parameter, for a field and for a plain nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: kept-in-map
+kind: scriptApi
+level: scenario
+sources:
+  - name: kept-in-map.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+record :Kept as { b: :Boolean, l: :List, t: :Text, m: :Map, d: :Dice, o: :List(:Number) max 3 }
+function gone(_ x) { fail #f }
+function chosen(_ x) { if x { return "yes" } else { return "no" } }
+function passes(_ x) {
+  for item in x { return "pass" }
+  return "none"
+}
+function outcome(_ x) be failure of x default (#none when x is nothing otherwise #value)
+function results(b as :Boolean, l as :List, t as :Text, m as :Map, d as :Dice, o as :List, r, n) be [
+  ['m.a', m.a, r.m.a, n.a, #f],
+  ['m["a"]', m["a"], r.m["a"], n["a"], #f],
+  ['m[:keys]', m[:keys], r.m[:keys], n[:keys], #f],
+  ['m[:values]', m[:values], r.m[:values], n[:values], #f],
+  ['m[:entries]', m[:entries], r.m[:entries], n[:entries], #f],
+  ['m[:count]', m[:count], r.m[:count], n[:count], #value],
+  ['(m = [:])', (m = [:]), (r.m = [:]), (n = [:]), #f],
+  ['(m | [1])', (m | [1]), (r.m | [1]), (n | [1]), #f],
+  ['(m default [a: 1]).a', (m default [a: 1]).a, (r.m default [a: 1]).a, (n default [a: 1]).a, #value],
+  ['(m as :Map)', (m as :Map), (r.m as :Map), (n as :Map), #value],
+  ['passes(m)', passes(m), passes(r.m), passes(n), #value],
+  ['d[:sum]', d[:sum], r.d[:sum], n[:sum], #f],
+  ['(d + 1)', (d + 1), (r.d + 1), (n + 1), #f],
+  ['d[:count]', d[:count], r.d[:count], n[:count], #value],
+  ['(d as :Dice)', (d as :Dice), (r.d as :Dice), (n as :Dice), #value],
+  ['o[1]', o[1], r.o[1], n[1], #f],
+  ['(o | [1])', (o | [1]), (r.o | [1]), (n | [1]), #f]
+]
+on Start {
+  let f be gone(1)
+  let rows be results(b: f, l: f, t: f, m: f, d: f, o: f, r: :Kept(b: f, l: f, t: f, m: f, d: f, o: f), n: nothing)
+  emit Done(rows: rows[:count], wrong: rows[:filter r where outcome(r[2]) <> r[5] or outcome(r[3]) <> r[5] or [r[2], r[3]] <> [r[4], r[4]]][:select r => [r[1], outcome(r[2]), outcome(r[3]), r[2], r[4]]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    local:
+      - {"name": "Done", "args": [{"name": "rows", "value": {"type": ":Number.int64", "value": "17"}}, {"name": "wrong", "value": {"type": ":List", "items": []}}]}
     diagnostics: []
 ```
 

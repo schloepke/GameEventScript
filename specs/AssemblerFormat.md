@@ -246,6 +246,11 @@ GESA renders ParseLiteral with the Strict flag `0x40` as `mode=Strict`, covered 
 optional final operand `#strict`, for example `ParseLiteral result, text, #strict`;
 other mode names are invalid and the form without a mode remains lenient.
 
+> **Since: Unreleased** — casts of declared types
+
+`Cast` with the KeepFailure flag `0x20` prints ` flags=KeepFailure` behind its type, as in `Cast r0, r0, Text flags=KeepFailure`, covered by
+`compile.program-dumps/declared-casts`. Inline source assembly always writes the cast without it, as `as` does.
+
 ### Compound iterator operands
 
 > **Since: 0.4.0** — compound iterator transport

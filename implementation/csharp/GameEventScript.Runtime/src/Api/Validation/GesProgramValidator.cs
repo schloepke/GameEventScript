@@ -540,6 +540,7 @@ internal static class GesProgramValidator
         Set((byte)GesInstructionFlag.Numeric, GesBytecodeOpCode.Move, GesBytecodeOpCode.Add, GesBytecodeOpCode.Subtract, GesBytecodeOpCode.Multiply,
             GesBytecodeOpCode.Divide, GesBytecodeOpCode.Power, GesBytecodeOpCode.IntegerDivide, GesBytecodeOpCode.Modulo, GesBytecodeOpCode.Remainder,
             GesBytecodeOpCode.Min, GesBytecodeOpCode.Max, GesBytecodeOpCode.Negate, GesBytecodeOpCode.Abs, GesBytecodeOpCode.Clamp);
+        Set((byte)GesInstructionFlag.KeepFailure, GesBytecodeOpCode.Cast);
         Set((byte)GesInstructionFlag.Strict, GesBytecodeOpCode.ParseLiteral);
         Set((byte)GesInstructionFlag.Iterate, GesBytecodeOpCode.KeysOfStore, GesBytecodeOpCode.ValuesOfStore, GesBytecodeOpCode.EntriesOfStore,
             GesBytecodeOpCode.KeysOfParts, GesBytecodeOpCode.ValuesOfParts, GesBytecodeOpCode.EntriesOfParts);
@@ -561,7 +562,8 @@ internal static class GesProgramValidator
     private const byte IteratorModeMask = 0xE0;
     private const byte IteratorComponents = 0x20;
 
-    // Only defined bits are set, a unit field holds a defined UnitId and an iterator mode field one of the modes 0 to 6.
+    // Only defined bits are set, a unit field holds a defined UnitId, an iterator mode field one of the modes 0 to 6, and a cast
+    // keeps failures only where it would give a value for one.
     private static bool ValidModifiers(GesBytecodeInstruction instruction)
     {
         var modifiers = instruction.Modifiers;
@@ -569,6 +571,7 @@ internal static class GesProgramValidator
         if ((modifiers & ~mask) != 0) return false;
         if (mask == GesBytecodeInstruction.UnitFieldMask)
             return GesProgramEnumValidation.IsDefined((GesQuantityUnit)modifiers) && modifiers != (byte)GesQuantityUnit.UnitInvalid;
+        if (instruction.OpCode == GesBytecodeOpCode.Cast) return modifiers == 0 || GesBytecodeInstruction.CastGivesValue(instruction.TypeKind);
         return mask != IteratorModeMask || modifiers != IteratorModeMask;
     }
 

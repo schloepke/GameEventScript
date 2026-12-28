@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Runtime;
 
 namespace GameEventScript.Compiler;
 
@@ -345,6 +346,7 @@ internal sealed partial class GesBinaryBuilder
             {
                 var (a, b) = (left.Integer, right.Integer);
                 var divisible = b != 0 && !(a == long.MinValue && b == -1);
+                var quotient = instruction.OpCode == GesBytecodeOpCode.IntegerDivide ? GesNumber.FloorDivideExact(a, b) : null;
                 var folded = instruction.OpCode switch
                 {
                     GesBytecodeOpCode.Equal => CreateLoadBoolean(instruction, a == b),
@@ -356,7 +358,7 @@ internal sealed partial class GesBinaryBuilder
                     GesBytecodeOpCode.Add when CanAdd(a, b) => CreateLoadInteger(instruction, a + b),
                     GesBytecodeOpCode.Subtract when CanSubtract(a, b) => CreateLoadInteger(instruction, a - b),
                     GesBytecodeOpCode.Multiply when CanMultiply(a, b) => CreateLoadInteger(instruction, a * b),
-                    GesBytecodeOpCode.IntegerDivide when divisible => CreateLoadInteger(instruction, a / b),
+                    GesBytecodeOpCode.IntegerDivide when quotient is { } value => CreateLoadInteger(instruction, value),
                     GesBytecodeOpCode.Modulo when divisible => CreateLoadInteger(instruction, FloorModulo(a, b)),
                     _ => null
                 };

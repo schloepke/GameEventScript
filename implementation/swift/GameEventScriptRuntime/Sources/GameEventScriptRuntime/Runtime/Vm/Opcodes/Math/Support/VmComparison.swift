@@ -78,19 +78,6 @@ enum GesComparison {
             comparison = a.unit.unitID < b.unit.unitID ? -1 : 1
         } else if a.kind == .dice && b.kind == .dice {
             comparison = 0
-        } else if a.kind != b.kind {
-            func kindRank(_ value: GesValue) -> Int {
-                switch value.kind {
-                case .integerRange, .floatRange: 10
-                case .type: 19
-                case .handlerSet: 20
-                case .series: 49
-                case .record, .external: 255
-                default: 0
-                }
-            }
-
-            comparison = kindRank(a) < kindRank(b) ? -1 : kindRank(a) > kindRank(b) ? 1 : 0
         } else {
             comparison = order(a, b) ?? 0
         }

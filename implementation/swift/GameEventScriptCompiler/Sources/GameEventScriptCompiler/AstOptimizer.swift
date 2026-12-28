@@ -440,6 +440,8 @@ struct GesAstOptimizer {
         case .implies:
             if !indeterminate(left) && !left.asBoolean || !indeterminate(right) && right.asBoolean { return .boolean(true) }
             return indeterminate(left) || indeterminate(right) ? .nothing : .boolean(false)
+        // Membership and text boundaries compare a `nothing` like any other value (specs/Language.md#lookup-and-membership).
+        case .contains, .containsValue, .startsWith, .endsWith: return nil
         case .power: return exactIntegerPower(left, right) ? GesCompilerSupport.arithmetic(.power, left, right) : nil
         default: break
         }

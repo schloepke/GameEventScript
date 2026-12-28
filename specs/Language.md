@@ -1703,6 +1703,15 @@ min of a and b and c
 max of a and b and c
 ```
 
+`min of` and `max of` give the smallest or greatest operand itself, the first of
+several equal ones. Numbers, percentages and Booleans compare by their number and
+need one unit. A date or time compares only within its type, as in
+[Time](Semantics/Time.md#comparison). Any other pair, also a Dice and a number,
+orders by the ranks of [Determinism](Semantics/Determinism.md#values) and within
+a rank by the finer order given there: `min of 5 and "a"` is `5`, and Bytes
+compare byte by byte and rank behind Lists and Maps. An operand that is `nothing`
+gives `nothing`.
+
 `x[:count]` counts Unicode scalar values in text and raw tag text, so
 `#active[:count]` is `6`.
 
@@ -1988,7 +1997,8 @@ conflicting existing unit. Percentage construction uses the numeric ratio.
 `:Failure(tag)` and `:Failure(tag, details)` give a [failure](#failures) with the rules of [`fail`](#fail), without ending
 anything; both arguments may be labeled `tag` and `details` (**Since: Unreleased**). `Failure` is a built-in type name, so a record cannot have it (`validate.duplicateType`);
 as the target of a cast, a check or a type declaration it is `validate.invalidTypeConstructor`.
-`:Range(from, to, step)` defaults its step to 1. `:Series(kind, offset)` accepts
+`:Range(from, to, step)` defaults its step to 1 and takes unitless numbers; a Percentage counts as its ratio, as in
+`from 0 to 1 step 50%`. `:Series(kind, offset)` accepts
 `fibonacci`/`factorial` (bare or quoted, also with the label `kind`), defaulting
 offset to zero; it must be a nonnegative unitless integer. A labeled `:Range` needs
 both `from` and `to`. Range and Series remain lazy.
@@ -3642,7 +3652,9 @@ matching over their raw text, without the leading `#` for tags. Lists and dice
 check whether one item equals `x`. Ranges check whether numeric `x` is one of
 the range terms. Maps and map-like values check whether text/tag `x` is a
 key; non-text keys are false. Vector and point values check their
-numeric components.
+numeric components. `nothing` is a member where an item [equals](Semantics/Determinism.md#equality)
+it, so `nothing in [1, nothing]` is `true` and `nothing in [1]` and `nothing in "a"` are
+`false`; only `x in nothing` is `nothing`.
 
 `x in values of y` checks values of map-like `y`. It is defined for maps,
 records/custom values, external map-like values, vectors, and points. For maps
@@ -3657,7 +3669,7 @@ or suffixes; the right operand must also be a list, dice, or range. Empty
 right-hand sequences match. If the left sequence is shorter than the right
 sequence, the result is `false`. `nothing starts with y` and
 `nothing ends with y` produce `nothing`; other unsupported shapes return
-`false`.
+`false`, a right operand that is `nothing` among them.
 
 ### Iterator-Backed Selectors
 

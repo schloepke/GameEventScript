@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Diagnostics.CodeAnalysis;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
@@ -142,6 +143,9 @@ internal partial class GesVirtualMachine
             case Dice:
                 leftRank = 13;
                 break;
+            case Bytes:
+                leftRank = 14;
+                break;
         }
 
         switch (b.Kind)
@@ -197,6 +201,9 @@ internal partial class GesVirtualMachine
                 break;
             case Dice:
                 rightRank = 13;
+                break;
+            case Bytes:
+                rightRank = 14;
                 break;
         }
 
@@ -254,8 +261,11 @@ internal partial class GesVirtualMachine
             case GesBytecodeTypeKind.Boolean when b.Kind is GesBytecodeTypeKind.Boolean:
                 comparison = b.IsTrue.CompareTo(a.IsTrue);
                 break;
-            default:
-                comparison = b.Kind.CompareTo(a.Kind);
+            case Bytes when a.ObjectValue is byte[] leftBytes && b.ObjectValue is byte[] rightBytes:
+                comparison = rightBytes.AsSpan().SequenceCompareTo(leftBytes);
+                break;
+            case GesBytecodeTypeKind.Handle when a.ObjectValue is GesHandle leftHandle && b.ObjectValue is GesHandle rightHandle:
+                comparison = rightHandle.CompareTo(leftHandle);
                 break;
         }
 

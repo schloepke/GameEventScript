@@ -716,6 +716,8 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
 
                 return GesValue.GesBoolean(left.AsBoolean() ^ right.AsBoolean());
             case GesBinaryOperator.Implies: return EvaluateConstantImplies(left, right);
+            // Membership and text boundaries compare a `nothing` like any other value (specs/Language.md#lookup-and-membership).
+            case GesBinaryOperator.Contains or GesBinaryOperator.ContainsValue or GesBinaryOperator.StartsWith or GesBinaryOperator.EndsWith: return null;
             case GesBinaryOperator.Power: return IsExactIntegerPower(left, right) ? GesNumber.Power(in left, in right) : null;
         }
 
@@ -915,7 +917,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         long result = 1;
         for (var step = 0L; step < exponent.IntegerValue; step++)
         {
-            if (GesNumber.MultiplyExact(result, value.IntegerValue) is not { } product || Math.Abs(product) > 1L << 53) return false;
+            if (GesNumber.MultiplyExact(result, value.IntegerValue) is not { } product || product is > 1L << 53 or < -(1L << 53)) return false;
             result = product;
         }
 

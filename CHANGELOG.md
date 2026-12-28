@@ -207,6 +207,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Generated C# code creates its schema set, bound schemas, networks and handle types once when several threads use it for the first
   time. Two threads could get two different sets, after which a projection, store or document of one set was refused by the other,
   such as with "is no projection of". Generate the C# files again; Swift and TypeScript output is unchanged.
+- C#: `min of` and `max of` order Bytes byte by byte and behind Lists and Maps, as in Swift; they took the first of two Bytes and
+  ranked Bytes like Ranges. C# also orders handles by their key there, and both runtimes keep the first of two values without an
+  order, such as a Range and a Series or a handle (specs/Language.md#prefix-intrinsics-and-selectors).
+- C#: `:Range(...)` takes a Percentage as its ratio, as in Swift and as `from 0 to 1 step 50%` does, also in `parse` and documents; it
+  gave `nothing`.
+- `in`, `∉`, `in values of`, `starts with` and `ends with` with the literal or constant `nothing` give the same as with a variable in both
+  compilers: `nothing in [1]` is `false` and `nothing in [nothing]` is `true`; both were `nothing`
+  (specs/Language.md#lookup-and-membership).
+- `div` rounds down in both compilers where they compute it after other steps, as in `(min of -7) div 2`, which gave `-3` instead of `-4`.
+- C#: a power with the constant base -9223372036854775808 compiles; the compiler ended with an unhandled exception.
 - Generated C# models with a `:Map`, a `:List` without an element type, a `:HandlerSet` or a dependent field did not compile when generated without
   `--values` or `--bindings`: the file lacked `using GameEventScript.Runtime.Values;`.
 - `validate.forbiddenInChangeRequest` of a send, `transaction` block or verb statement points at that statement in both compilers instead of

@@ -128,7 +128,8 @@ internal static class GesDataConstruction
         {
             var last = values[1];
             var step = arguments.Length > 2 ? values[2] : GesValue.GesInteger(1);
-            if (first.Kind is not (Integer or Float) || last.Kind is not (Integer or Float) || step.Kind is not (Integer or Float) || first.Unit != 0 || last.Unit != 0 || step.Unit != 0)
+            // A Percentage counts as its ratio, as in `from a to b` and the other number constructors.
+            if (first.Kind is not (Integer or Float or Percentage) || last.Kind is not (Integer or Float or Percentage) || step.Kind is not (Integer or Float or Percentage) || first.Unit != 0 || last.Unit != 0 || step.Unit != 0)
                 return default;
             if (first.Kind == Integer && last.Kind == Integer && step.Kind == Integer)
                 return GesValue.GesRange(first.IntegerValue, last.IntegerValue, step.IntegerValue);

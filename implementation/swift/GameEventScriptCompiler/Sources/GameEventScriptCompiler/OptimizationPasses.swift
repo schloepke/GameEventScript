@@ -351,8 +351,9 @@ extension GesBinaryBuilder {
                 case .multiply:
                     let (product, overflow) = a.multipliedReportingOverflow(by: b)
                     return overflow ? nil : integer(instruction, product)
-                // Truncating division, exactly as the C# pass computes it.
-                case .integerDivide where b != 0 && !(a == .min && b == -1): return integer(instruction, a / b)
+                case .integerDivide:
+                    guard let quotient = GesAstOptimizer.floorDivideExact(a, b) else { break }
+                    return integer(instruction, quotient)
                 case .modulo where b != 0 && !(a == .min && b == -1):
                     var modulo = a % b
                     if modulo != 0 && (modulo < 0 && b > 0 || modulo > 0 && b < 0) { modulo += b }

@@ -369,14 +369,18 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   `setNothing(_:_:_:)`, `handOn`); any other Nothing stays plain. A new opcode or selector follows
   this and gets a case in `runtime/failures.md`. Both VMs recognize the compilers' `LoadNothing` of
   invalid sources (specs/Bytecode.md#failures-of-invalid-sources), so a change of that lowering
-  changes `GesVirtualMachineFailures.cs` and `VirtualMachineFailures.swift` too. States hold
+  changes `GesVirtualMachineFailures.cs` and `VirtualMachineFailures.swift` too. The cast of a
+  declared type keeps a failure whatever the type: `Cast` carries `KeepFailure` (0x20) for Boolean,
+  Text, List, Map and Dice, set by `EmitDeclaredCastInto` (Swift `cast(isDeclared:)`); casts written
+  with `as` and those of transaction verbs never carry it. States hold
   failures only where the type has the `:Failure` alternative; elsewhere verbs reject them with
   `#failedValue` before every other check. `Failure` is opcode 0xF4.
 - GES's own reasons (`#invalidMath`, `#invalidText`, `#invalidCast`,
   specs/Language.md#reasons-of-ges) are set only where the VM writes a register (C#
   `GesVirtualMachineFailures.cs`, Swift `VirtualMachineFailures.swift`: `SetInvalidMath`,
   `SetMathFloat`, `SetInvalidCast`). The static value helpers, native APIs, schemas and computed
-  fields keep a plain Nothing. A new operation decides its reason in that spec table and in the
+  fields keep a plain Nothing. The optimizers never fold an operation whose result is a reason of
+  GES. A new operation decides its reason in that spec table and in the
   `reasons-*` cases of `runtime/failures.md`.
 - Lexical bindings cannot shadow visible ancestor bindings. Sibling scopes may
   independently reuse a name.

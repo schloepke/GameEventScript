@@ -176,6 +176,9 @@ here.
   in the lease protocol; C# `DateOnly`/`TimeOnly` overloads once a library targets .NET 6+. The TypeScript client
   keeps parts, arithmetic and temporal computed evaluation in `@gameeventscript/runtime/time`, because the
   runtime + network client gate had about 100 bytes left after UI-6.
+- `min of` and `max of` over Vectors or Points of different units choose by unit ID in both ports, while the reasons table
+  (specs/Language.md#reasons-of-ges) suggests `#invalidMath` for units that do not fit; decide and align.
+- `:Range(true, 3)` is `#invalidCast` in both ports, while `from true to 3` accepts the Boolean as 1; decide and align.
 
 ## Language ports and distribution
 

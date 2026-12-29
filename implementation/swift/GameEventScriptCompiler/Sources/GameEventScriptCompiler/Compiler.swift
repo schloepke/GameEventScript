@@ -10,9 +10,9 @@
 extension GesBinaryBuilder {
     enum PlanItem: Equatable {
         case label(Int)
-        case instruction(GesBytecodeInstruction, location: Int)
+        case instruction(GesBinaryBuilder.PlanInstruction, location: Int)
 
-        var instruction: GesBytecodeInstruction? {
+        var instruction: GesBinaryBuilder.PlanInstruction? {
             if case .instruction(let instruction, _) = self { return instruction }
             return nil
         }
@@ -81,13 +81,13 @@ final class GesRoutine {
     }
 
     // Appends an instruction and returns its item index, which stays valid while lowering appends items.
-    @discardableResult func emit(_ op: GesBytecodeOpCode, _ d: Int = 0, _ x: Int = 0, _ y: Int = 0, payload: UInt64 = 0, flags: UInt8 = 0) -> Int {
-        let instruction = GesBytecodeInstruction(
+    @discardableResult func emit(_ op: GesBytecodeOpCode, _ d: Int = 0, _ x: Int = 0, _ y: Int = 0, payload: GesBinaryBuilder.PlanPayload = 0, flags: UInt8 = 0) -> Int {
+        let instruction = GesBinaryBuilder.PlanInstruction(
             opcode: op,
             modifiers: flags,
-            word0: UInt16(truncatingIfNeeded: d),
-            word1: UInt16(truncatingIfNeeded: x),
-            word2: UInt16(truncatingIfNeeded: y),
+            word0: UInt32(truncatingIfNeeded: d),
+            word1: UInt32(truncatingIfNeeded: x),
+            word2: UInt32(truncatingIfNeeded: y),
             payload: payload
         )
         items.append(.instruction(instruction, location: locations.count))
@@ -115,10 +115,7 @@ final class GesRoutine {
     // Points the jump at item index `item` to `label`.
     func patch(_ item: Int, label: Int) {
         guard case .instruction(let old, let location) = items[item] else { preconditionFailure("Only instructions jump.") }
-        items[item] = .instruction(
-            .init(opcode: old.opcode, modifiers: old.modifiers, word0: old.word0, word1: old.word1, word2: UInt16(truncatingIfNeeded: label), payload: old.payload),
-            location: location
-        )
+        items[item] = .instruction(old.replacing(word2: UInt32(label)), location: location)
     }
 
     // The call ID of a call to the routine `key`.
@@ -328,7 +325,7 @@ final class GesCompiler {
                 if let low = field.minimum, let high = field.maximum {
                     let a = try expression(low, r, scope)
                     let b = try expression(high, r, scope)
-                    r.emit(.clamp, reg, reg, a, payload: UInt64(b))
+                    r.emit(.clamp, reg, reg, a, payload: .init(b))
                     try cast(reg, reg, field.type, r, isDeclared: true)
                 }
             }
@@ -356,7 +353,7 @@ final class GesCompiler {
         var invalid: [Int] = []
         r.emit(.listBuilderCreate, builder)
         r.emit(.loadInteger, count)
-        if field.listBound > 0 { r.emit(.loadInteger, bound, payload: UInt64(field.listBound)) }
+        if field.listBound > 0 { r.emit(.loadInteger, bound, payload: .init(bits: UInt64(field.listBound))) }
         // Fills replace a failure as they replace nothing, like the default of any other field.
         try cast(value, value, field.type, r, isDeclared: !fills)
         invalid.append(r.emit(.jumpIfNothing, 0, value))
@@ -436,9 +433,9 @@ final class GesCompiler {
             switch value.valueKind {
             case .nothing: r.emit(.stageNothing)
             case .boolean: r.emit(value.asBoolean ? .stageTrue : .stageFalse)
-            case .integer: r.emit(.stageInteger, payload: UInt64(bitPattern: value.integerValue!), flags: flag)
-            case .float: r.emit(.stageFloat, payload: value.asNumber.bitPattern, flags: flag)
-            case .percentage: r.emit(.stagePercentage, payload: value.asNumber.bitPattern)
+            case .integer: r.emit(.stageInteger, payload: .init(bits: UInt64(bitPattern: value.integerValue!)), flags: flag)
+            case .float: r.emit(.stageFloat, payload: .init(bits: value.asNumber.bitPattern), flags: flag)
+            case .percentage: r.emit(.stagePercentage, payload: .init(bits: value.asNumber.bitPattern))
             case .text: r.emit(.stageText, 0, builder.text(value.textValue!))
             case .tag: r.emit(.stageTag, 0, builder.text(value.textValue!))
             default: throw compileError("compile.unsupportedConstruct", r.location, phase: .compile)
@@ -486,7 +483,7 @@ final class GesCompiler {
             builder.handleStateReads.append(stateReads)
             payload = UInt64(builder.handleStateReads.count)
         }
-        r.emit(check ? .checkCustomType : .castCustom, d, value, builder.text(type), payload: payload)
+        r.emit(check ? .checkCustomType : .castCustom, d, value, builder.text(type), payload: .init(bits: payload))
         if !check, let record = records[type] { r.dependencies.insert(record.name + "(" + record.fields.compactMap(\.label).joined(separator: ",") + ")") }
     }
 }

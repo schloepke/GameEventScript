@@ -314,7 +314,7 @@ repeat SymbolCount:
     CodeLength u32
 ```
 
-Only explicit script parameters and locals are named. IDs are physical registers
+At most 65,535 names and 65,535 symbols are allowed. Only explicit script parameters and locals are named. IDs are physical registers
 after final allocation. Multiple non-overlapping ranges may later name the same
 physical register; compiler temporaries remain unnamed. Each symbol's code range
 lies within one routine, and its register ID is below that routine's maximum
@@ -372,6 +372,32 @@ The C# implementation emits compiler ID `steph.ges.compiler.csharp` and version
 `0.1.0`. Other ports use stable implementation IDs. Runtime behavior never depends
 on these values. Timestamps, host names, user names, absolute paths, and a separate
 language field are forbidden so identical inputs remain reproducible.
+
+## Numeric limits
+
+Operand words, addresses and table indexes are `u16`. `0xFFFF` is the sentinel of a missing ID, list or address and is no
+register, so the greatest index is 65,534 and each table holds at most 65,535 entries:
+
+| Limit | Maximum |
+| --- | --- |
+| instructions | 65,535 |
+| registers of one frame, its arguments included | 65,535, of which at most 32,767 beyond the arguments, as `RegisterLocals` counts them with a signed word |
+| registers and nested calls a routine needs together with the routines it calls | 65,535 each |
+| debug symbols, when the Program carries them | 65,535 |
+| bindings of all kinds together, and so the IDs of one kind | 65,535 |
+| strings, lists | 65,535 each |
+
+> **Since: 0.1.0** — limits. **Since: Unreleased** — the same boundaries and positions in every compiler.
+
+Immediates have the limits of their operand fields, which [Bytecode](Bytecode.md) owns; the length of a list has none of its own.
+
+A compiler reports a source that passes a limit as [`compile.numericLimitExceeded`](Diagnostics.md#stable-codes). The limits
+apply to the finished Program alone, after optimization, and a compiler has no smaller ones for its own intermediate data: a source
+whose Program fits compiles. It checks them in the order of the table, strings and lists in the order in which the Program uses them,
+and reports the first one passed at the declaration of the routine that passes it, taking the routines in the order of
+their code; where none does, as for imports, it reports the start of the first source. For the requirement with called
+routines that is the first routine that passes the limit while none of those it calls does. An immediate that does not
+fit is reported during lowering, before these limits, at the expression or statement it belongs to.
 
 ## Reading, retention, validation, and writing
 

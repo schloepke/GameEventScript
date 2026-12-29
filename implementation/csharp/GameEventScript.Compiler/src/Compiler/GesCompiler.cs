@@ -26,6 +26,7 @@ internal static partial class GesCompiler
     {
         private readonly GesBinaryBuilder _builder = new GesBinaryBuilder()
             .WithModuleName(module.ModuleName)
+            .WithModuleRange(module.SourceRange)
             .WithProgramVersion(options.ProgramVersion)
             .WithDebugInfo(options.DebugInfo, module.Sources)
             .WithOptimization();
@@ -580,7 +581,13 @@ internal static partial class GesCompiler
 
             var name = send.Name is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Name, context, state);
             if (name is not null) word |= GesWatchWord.Named;
-            if (send.BoundIndex >= 0) word |= (ushort)((send.BoundIndex + 1) << GesWatchWord.BoundShift);
+            if (send.BoundIndex >= 0)
+            {
+                // The watch word has eight bits for the argument that takes the entry (specs/Bytecode.md#deferred-send-instructions).
+                if (send.BoundIndex >= byte.MaxValue) throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, "The argument that takes the entry of a deferred send must be among the first 255 arguments.", "bound argument");
+                word |= (ushort)((send.BoundIndex + 1) << GesWatchWord.BoundShift);
+            }
+
             var tags = EmitExpressionRegisters(send.Tags, context, state);
             GesOperand messageOperand;
             GesOperand arguments = default;

@@ -95,7 +95,7 @@ extension GesBinaryBuilder {
         return (moved, deferred)
     }
 
-    private func isHoistable(_ context: RewriteContext, _ instruction: GesBytecodeInstruction, _ index: Int, start: Int, end: Int, analysis: LoopAnalysis, hoisted: [Bool]) -> Bool {
+    private func isHoistable(_ context: RewriteContext, _ instruction: GesBinaryBuilder.PlanInstruction, _ index: Int, start: Int, end: Int, analysis: LoopAnalysis, hoisted: [Bool]) -> Bool {
         guard Self.pureTotalOperations.contains(instruction.opcode) else { return false }
         let slots = context.slots(instruction)
         guard slots.registers.contains(0), slots.lists.isEmpty else { return false }
@@ -120,28 +120,29 @@ extension GesBinaryBuilder {
         let registers: [Int]
         let lists: [Int]
 
-        static func of(_ instruction: GesBytecodeInstruction, _ cache: inout [Int64: OperandSlots]) -> OperandSlots {
+        static func of(_ instruction: GesBinaryBuilder.PlanInstruction, _ cache: inout [Int64: OperandSlots]) -> OperandSlots {
             let opcode = instruction.opcode
             if let slots = fixed[Int(opcode.rawValue)] { return slots }
             // The remaining shapes also depend on the flags (iterator, send and transaction modes), on payload word a (split and
             // pattern modes) or on payload word d (transaction verbs and the Named bit of watch sends).
-            let key = Int64(opcode.rawValue) << 32 | Int64(instruction.modifiers) << 16 | Int64(opcode == .transactionVerb || opcode == .transactionPath || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
+            let key = Int64(opcode.rawValue) << 40 | Int64(instruction.modifiers) << 32 | Int64(opcode == .transactionVerb || opcode == .transactionPath || opcode == .emitOn || opcode == .publishOn ? instruction.payload.d : instruction.payload.a)
             if let slots = cache[key] { return slots }
             let slots = OperandSlots(instruction)
             cache[key] = slots
             return slots
         }
 
-        private init(_ instruction: GesBytecodeInstruction) {
-            registers = GesCompilerSupport.registerSlots(instruction)
-            lists = GesCompilerSupport.listSlots(instruction, text: false)
+        private init(_ instruction: GesBinaryBuilder.PlanInstruction) {
+            let shape = instruction.encoded
+            registers = GesCompilerSupport.registerSlots(shape)
+            lists = GesCompilerSupport.listSlots(shape, text: false)
         }
 
         // Slots of every opcode whose operands depend on the opcode alone, built once per process.
         private static let fixed: [OperandSlots?] = {
             var table = [OperandSlots?](repeating: nil, count: 256)
             for opcode in GesBytecodeOpCode.allCases where !hasVariableShape(opcode) {
-                table[Int(opcode.rawValue)] = OperandSlots(.init(opcode: opcode, modifiers: 0, word0: 0, word1: 0, word2: 0, payload: 0))
+                table[Int(opcode.rawValue)] = OperandSlots(.init(opcode: opcode))
             }
             return table
         }()
@@ -228,30 +229,15 @@ extension GesBinaryBuilder {
 extension GesBinaryBuilder {
     // Whether the instruction's word2 names a label: a branch, a keyed TransactionBegin, which skips to its commit, or the
     // TransactionPath that skips the default records of a path.
-    static func isBranch(_ instruction: GesBytecodeInstruction) -> Bool {
+    static func isBranch(_ instruction: GesBinaryBuilder.PlanInstruction) -> Bool {
         isBranch(instruction.opcode) || instruction.opcode == .transactionBegin && instruction.modifiers & GesCompiler.keyedFlag != 0
-            || instruction.opcode == .transactionPath && instruction.d == GesPathVerb.defaults
+            || instruction.opcode == .transactionPath && instruction.payload.d == GesPathVerb.defaults
     }
 
     static func isBranch(_ opcode: GesBytecodeOpCode) -> Bool {
         switch opcode {
         case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .iteratorNext, .iteratorCreateOrJump, .transactionNext, .transactionDefaults: true
         default: false
-        }
-    }
-}
-
-extension GesBytecodeInstruction {
-    // Operand field by slot, without materializing the `fields` array.
-    func field(_ slot: Int) -> UInt16 {
-        switch slot {
-        case 0: word0
-        case 1: word1
-        case 2: word2
-        case 3: a
-        case 4: b
-        case 5: c
-        default: d
         }
     }
 }

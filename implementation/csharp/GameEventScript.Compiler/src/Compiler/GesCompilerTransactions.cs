@@ -206,9 +206,21 @@ internal static partial class GesCompiler
                 _builder.CreateRecord(records[index], ResolveRecordConstructor(definition));
             }
 
-            _builder.TransactionSetPathDefaults(store, target.Path!, records, checked((ushort)Math.Max(target.Field!.ListBound, 0)));
+            _builder.TransactionSetPathDefaults(store, target.Path!, records, ToListBound(target.Field!));
             _builder.MarkLabel(skip);
         }
+
+        // The operand word that carries the bound of a List; a List without a bound has none.
+        private ushort ToListBound(GesTypeFieldDefinitionNode field)
+            => field.ListBound > ushort.MaxValue
+                ? throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, $"The List '{field.Name}' is bounded to {field.ListBound} elements, but a verb reaches only Lists of at most {ushort.MaxValue}.", field.Name)
+                : (ushort)Math.Max(field.ListBound, 0);
+
+        // The operand word that names a field; 0xFFFF names the whole entry.
+        private ushort ToFieldIndex(int index)
+            => index >= GesBinaryBuilder.WholeRecordField
+                ? throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, $"A verb reaches only the first {ushort.MaxValue} fields of a record.")
+                : (ushort)index;
 
         private void EmitVerb(GesVerbStatementNode verb, LoweringContext context)
         {
@@ -248,7 +260,7 @@ internal static partial class GesCompiler
             }
 
             var field = target.Field;
-            var fieldIndex = target.FieldIndex < 0 ? GesBinaryBuilder.WholeRecordField : checked((ushort)target.FieldIndex);
+            var fieldIndex = target.FieldIndex < 0 ? GesBinaryBuilder.WholeRecordField : ToFieldIndex(target.FieldIndex);
             GesRegisterRef? element = target.Index is { } index ? EmitExpressionForRead(index, context, state) : null;
             switch (verb.Verb)
             {
@@ -277,7 +289,7 @@ internal static partial class GesCompiler
                         EmitCastInto(cast, value, field!.ElementTypeName, context);
                     }
 
-                    var bound = field!.ListBound > 0 ? checked((ushort)field.ListBound) : ushort.MaxValue;
+                    var bound = field!.ListBound > 0 ? ToListBound(field) : ushort.MaxValue;
                     _builder.TransactionAppend(store, handle, cast, fieldIndex, bound);
                     return;
                 }

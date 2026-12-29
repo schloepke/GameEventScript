@@ -208,6 +208,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   during the measured runs. `--warmup 20` gives the former measurement.
 
 ### Fixed
+- A source that passes a [numeric limit of the program format](specs/BinaryFormat.md#numeric-limits), such as 65,535 instructions, is
+  `compile.numericLimitExceeded` in both compilers, at the declaration that passes it. The C# compiler ended with an unhandled
+  exception, or reported `compile.invalidResourceMetadata` for too many registers; the Swift compiler refused programs of 65,535
+  instructions and ones that fit only after optimization. A `transaction` verb on a List with a bound above 65,535 and a deferred send
+  whose entry goes to an argument behind the first 255 are refused the same way: the Swift compiler cut the List bound to 16 bits,
+  and both compilers dropped the entry.
+- Swift: writing a Program with many debug symbols no longer takes quadratic time.
 - Generated C# code creates its schema set, bound schemas, networks and handle types once when several threads use it for the first
   time. Two threads could get two different sets, after which a projection, store or document of one set was refused by the other,
   such as with "is no projection of". Generate the C# files again; Swift and TypeScript output is unchanged.

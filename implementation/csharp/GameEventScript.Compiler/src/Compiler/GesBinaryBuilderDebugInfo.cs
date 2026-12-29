@@ -58,16 +58,21 @@ internal sealed partial class GesBinaryBuilder
         for (var registerIndex = 0; registerIndex < _registers.Count; registerIndex++)
         {
             var register = _registers[registerIndex];
-            if (register.IsTemporary || !register.IsDebugVisible || string.IsNullOrWhiteSpace(register.Name) || register.RoutineId < 0 || !registerMap.TryGetValue(register.Id, out var physical)) continue;
+            if (!IsDebugSymbol(register) || !registerMap.TryGetValue(register.Id, out var physical)) continue;
             var routine = _routines[register.RoutineId];
-            if (!routine.Kind.HasValue || routineStarts[routine.Id] < 0) continue;
+            if (routineStarts[routine.Id] < 0) continue;
             var kind = ContainsRegister(routine.ArgumentRegisters, register.Id)
                 ? GesDebugSymbolKind.Parameter
                 : GesDebugSymbolKind.Local;
             symbols.Add(new GesDebugSymbol(kind, physical, register.Name!, checked((uint)routineStarts[routine.Id]), checked((uint)(routineEnds[routine.Id] - routineStarts[routine.Id]))));
         }
+        RequireSymbolLimit(symbols.Count, registerMap);
         return new GesDebugSymbolsSegment(symbols);
     }
+
+    // Only parameters and locals of routines with a binding are named.
+    private bool IsDebugSymbol(RegisterSymbol register)
+        => !register.IsTemporary && register.IsDebugVisible && !string.IsNullOrWhiteSpace(register.Name) && register.RoutineId >= 0 && _routines[register.RoutineId].Kind.HasValue;
 
     private GesSourceMapSegment BuildSourceMap(IReadOnlyList<PlanItem> items)
     {

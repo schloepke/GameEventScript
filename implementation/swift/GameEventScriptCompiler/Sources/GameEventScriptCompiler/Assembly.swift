@@ -127,23 +127,23 @@ extension GesCompiler {
             if try assemblySymbolic(line, registers, r, scope) { continue }
             if try assemblySpecial(line, registers, r) { continue }
             let (op, _, slots) = Self.assemblyInstructions[line.name]!
-            var fields = [UInt16](repeating: 0, count: 7)
-            var payload: UInt64?
+            var fields = [UInt32](repeating: 0, count: 7)
+            var payload: GesBinaryBuilder.PlanPayload?
             for (operandIndex, operand) in line.operands.enumerated() {
                 let kind = signatures[index][operandIndex]
                 var value = 0
                 switch kind {
                 case "w", "r": value = registers[operandIndex]
                 case "l": patches.append((r.items.count, try assemblyName(operand)))
-                case "i": payload = UInt64(bitPattern: try assemblyInteger(operand))
-                case "f": payload = try assemblyNumber(operand).bitPattern
+                case "i": payload = .init(bits: UInt64(bitPattern: try assemblyInteger(operand)))
+                case "f": payload = .init(bits: try assemblyNumber(operand).bitPattern)
                 case "s", "u": value = Int(truncatingIfNeeded: try assemblyInteger(operand))
                 case "t": value = builder.text(try assemblyText(operand))
                 default: break
                 }
-                if slots[operandIndex] < 7 { fields[slots[operandIndex]] = UInt16(truncatingIfNeeded: value) }
+                if slots[operandIndex] < 7 { fields[slots[operandIndex]] = UInt32(truncatingIfNeeded: value) }
             }
-            let packed = UInt64(fields[3]) | UInt64(fields[4]) << 16 | UInt64(fields[5]) << 32 | UInt64(fields[6]) << 48
+            let packed = GesBinaryBuilder.PlanPayload(a: fields[3], b: fields[4], c: fields[5], d: fields[6])
             r.emit(op, Int(fields[0]), Int(fields[1]), Int(fields[2]), payload: payload ?? packed)
         }
         for (instruction, label) in patches { r.patch(instruction, label: planLabels[label]!) }

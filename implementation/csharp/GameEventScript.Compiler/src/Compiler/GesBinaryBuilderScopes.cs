@@ -80,7 +80,7 @@ internal sealed partial class GesBinaryBuilder
         var entryLabel = AddLabel(name);
         var routine = new RoutinePlan(routineId, parentRoutineId, kind, name, entryLabel, CopyStringList(argumentNames));
         _routines.Add(routine);
-        if (kind.HasValue) routine.Bind = AddBind(kind.Value, name, bindArgumentNames ?? routine.ArgumentNames, entryLabel, id, requiredTags, excludedTags, requiredTagAlternatives, resolvedArguments);
+        if (kind.HasValue) routine.Bind = AddBind(kind.Value, name, bindArgumentNames ?? routine.ArgumentNames, entryLabel, id, requiredTags, excludedTags, requiredTagAlternatives, resolvedArguments, routineId);
 
         return routine;
     }
@@ -90,6 +90,7 @@ internal sealed partial class GesBinaryBuilder
         if (routine.Id >= _routines.Count || !ReferenceEquals(_routines[routine.Id], routine)) throw new ArgumentException("Unknown routine declaration.", nameof(routine));
         if (routine.IsStarted || routine.ParentRoutineId != CurrentRoutineId) throw new InvalidOperationException("Routine must be started once in its declaring scope.");
         routine.IsStarted = true;
+        routine.SourceRange ??= CurrentSourceRange;
         _routineStack.Push(routine.Id);
         MarkLabel(routine.EntryLabel);
 
@@ -169,7 +170,7 @@ internal sealed partial class GesBinaryBuilder
 
             var localCount = registerAllocation.RoutineLocalCounts[routine.Id];
             var instruction = result[registerLocalsIndex].Instruction!;
-            result[registerLocalsIndex] = PlanItem.ForInstruction(instruction with { Count = localCount }, result[registerLocalsIndex].SourceRange);
+            result[registerLocalsIndex] = PlanItem.ForInstruction(instruction with { Count = checked((short)localCount) }, result[registerLocalsIndex].SourceRange);
         }
 
         return result;
@@ -253,7 +254,7 @@ internal sealed partial class GesBinaryBuilder
         public string Name { get; } = name;
         public GesLabelRef EntryLabel { get; } = entryLabel;
 
-        // The declaration a diagnostic about the whole routine points at, such as a cycle in the call graph.
+        // The declaration a diagnostic about the whole routine points at, such as a cycle in the call graph or a limit it exceeds.
         public GesSourceLocation? SourceRange { get; set; }
         public IReadOnlyList<string> ArgumentNames { get; } = argumentNames;
         public IReadOnlyList<GesRegisterRef> ArgumentRegisters { get; set; } = [];

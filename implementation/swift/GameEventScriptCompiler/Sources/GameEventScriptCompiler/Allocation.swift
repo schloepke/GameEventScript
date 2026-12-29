@@ -3,24 +3,20 @@
 
 @_spi(Compiler) import GameEventScriptRuntime
 
-extension GesBytecodeInstruction {
-    var fields: [UInt16] { [word0, word1, word2, a, b, c, d] }
-
-    func replacing(_ fields: [UInt16]) -> Self {
-        .init(opcode: opcode, modifiers: modifiers, word0: fields[0], word1: fields[1], word2: fields[2], payload: UInt64(fields[3]) | UInt64(fields[4]) << 16 | UInt64(fields[5]) << 32 | UInt64(fields[6]) << 48)
-    }
-}
-
 extension GesBinaryBuilder {
-    func allocate(_ routine: GesRoutine) throws {
+    func allocate(_ routine: GesRoutine) {
         // Intervals use instruction ordinals; labels occupy no position.
         let instructions = routine.items.compactMap(\.instruction)
         var intervals: [Int: (Int, Int)] = [:]
         for (index, instruction) in instructions.enumerated() {
-            let fields = instruction.fields
-            var registers = GesCompilerSupport.registerSlots(instruction).map { Int(fields[$0]) }
-            for slot in GesCompilerSupport.listSlots(instruction, text: false) { registers += lists[Int(fields[slot])].map(Int.init) }
-            for register in registers { intervals[register] = (intervals[register]?.0 ?? index, index) }
+            let slots = OperandSlots.of(instruction, &operandLayouts)
+            for slot in slots.registers {
+                let register = Int(instruction.field(slot))
+                intervals[register] = (intervals[register]?.0 ?? index, index)
+            }
+            for slot in slots.lists {
+                for register in lists[Int(instruction.field(slot))] { intervals[Int(register)] = (intervals[Int(register)]?.0 ?? index, index) }
+            }
         }
         // Keep values entering a loop alive through its back edge: a later iteration
         // reads them again even if their last textual use precedes other temporaries.
@@ -60,8 +56,9 @@ extension GesBinaryBuilder {
         for index in routine.items.indices {
             guard case .instruction(let instruction, let location) = routine.items[index] else { continue }
             var fields = instruction.fields
-            for slot in GesCompilerSupport.registerSlots(instruction) { fields[slot] = UInt16(mapping[Int(fields[slot])]!) }
-            for slot in GesCompilerSupport.listSlots(instruction, text: false) { fields[slot] = UInt16(list(lists[Int(fields[slot])].map { mapping[Int($0)]! })) }
+            let slots = OperandSlots.of(instruction, &operandLayouts)
+            for slot in slots.registers { fields[slot] = UInt32(mapping[Int(fields[slot])]!) }
+            for slot in slots.lists { fields[slot] = UInt32(list(lists[Int(fields[slot])].map { mapping[Int($0)]! })) }
             routine.items[index] = .instruction(instruction.replacing(fields), location: location)
         }
         routine.symbols = routine.symbols.map { ($0.0, mapping[$0.1]!, $0.2) }

@@ -57,7 +57,8 @@ internal static partial class GesCompiler
             _builder.MarkLabel(map);
             _builder.ValuesOfMap(values, current);
             _builder.MarkLabel(list);
-            for (var index = 0; index < targets.Length; index++) _builder.IndexAccess(targets[index], checked((ushort)(index + 1)), values);
+            // More names than an index holds need more instructions than a Program has, so the builder rejects a wrapped index.
+            for (var index = 0; index < targets.Length; index++) _builder.IndexAccess(targets[index], unchecked((ushort)(index + 1)), values);
             _builder.MarkLabel(done);
         }
     }

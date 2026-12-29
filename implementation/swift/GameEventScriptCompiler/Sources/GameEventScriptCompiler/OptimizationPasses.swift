@@ -32,13 +32,13 @@ extension GesBinaryBuilder {
         var labelCount: Int { routine.labelCount }
 
         // The instruction at an item index, or nil for a label or an index past the end, as C# GetInstruction.
-        func instruction(at index: Int) -> GesBytecodeInstruction? { index < count ? routine.items[index].instruction : nil }
+        func instruction(at index: Int) -> GesBinaryBuilder.PlanInstruction? { index < count ? routine.items[index].instruction : nil }
 
         // The label at an item index, as C# GetLabel.
         func label(at index: Int) -> Int? { index < count ? routine.items[index].label : nil }
 
         // Replaces the instruction at an item index and keeps its source location, as C# ReplaceInstruction.
-        func replaceInstruction(_ index: Int, _ instruction: GesBytecodeInstruction) {
+        func replaceInstruction(_ index: Int, _ instruction: GesBinaryBuilder.PlanInstruction) {
             guard case .instruction(_, let location) = routine.items[index] else { preconditionFailure("Only an instruction item can be replaced.") }
             routine.items[index] = .instruction(instruction, location: location)
         }
@@ -48,26 +48,26 @@ extension GesBinaryBuilder {
         func isTemporary(_ register: Int) -> Bool { !routine.pinned.contains(register) }
 
         // Register and register-list operand slots, cached per opcode shape for the whole compilation.
-        func slots(_ instruction: GesBytecodeInstruction) -> OperandSlots { OperandSlots.of(instruction, &builder.operandLayouts) }
+        func slots(_ instruction: GesBinaryBuilder.PlanInstruction) -> OperandSlots { OperandSlots.of(instruction, &builder.operandLayouts) }
 
         // Register destination of slot 0, if the instruction writes a single register there.
-        func destination(_ instruction: GesBytecodeInstruction) -> Int? {
+        func destination(_ instruction: GesBinaryBuilder.PlanInstruction) -> Int? {
             slots(instruction).registers.contains(0) ? Int(instruction.word0) : nil
         }
 
-        func forEachRead(_ instruction: GesBytecodeInstruction, _ body: (Int) -> Void) {
+        func forEachRead(_ instruction: GesBinaryBuilder.PlanInstruction, _ body: (Int) -> Void) {
             let slots = slots(instruction)
             for slot in slots.registers where slot != 0 { body(Int(instruction.field(slot))) }
             for slot in slots.lists where slot != 0 { for register in builder.lists[Int(instruction.field(slot))] { body(Int(register)) } }
         }
 
-        func readsRegister(_ instruction: GesBytecodeInstruction, _ register: Int) -> Bool {
+        func readsRegister(_ instruction: GesBinaryBuilder.PlanInstruction, _ register: Int) -> Bool {
             var found = false
             forEachRead(instruction) { if $0 == register { found = true } }
             return found
         }
 
-        func forEachWrite(_ instruction: GesBytecodeInstruction, _ body: (Int) -> Void) {
+        func forEachWrite(_ instruction: GesBinaryBuilder.PlanInstruction, _ body: (Int) -> Void) {
             let slots = slots(instruction)
             if slots.registers.contains(0) { return body(Int(instruction.word0)) }
             if slots.lists.contains(0) { for register in builder.lists[Int(instruction.word0)] { body(Int(register)) } }
@@ -137,12 +137,12 @@ extension GesBinaryBuilder {
             buffer.append(contentsOf: repeatElement(value, count: count))
         }
 
-        func replacingDestination(_ instruction: GesBytecodeInstruction, _ register: Int) -> GesBytecodeInstruction {
-            .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: UInt16(register), word1: instruction.word1, word2: instruction.word2, payload: instruction.payload)
+        func replacingDestination(_ instruction: GesBinaryBuilder.PlanInstruction, _ register: Int) -> GesBinaryBuilder.PlanInstruction {
+            .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: UInt32(register), word1: instruction.word1, word2: instruction.word2, payload: instruction.payload)
         }
 
-        func replacingTarget(_ instruction: GesBytecodeInstruction, _ label: UInt16) -> GesBytecodeInstruction {
-            .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: label, payload: instruction.payload)
+        func replacingTarget(_ instruction: GesBinaryBuilder.PlanInstruction, _ label: UInt32) -> GesBinaryBuilder.PlanInstruction {
+            instruction.replacing(word2: label)
         }
 
         // Removes the marked items in place, as C# RemoveMarked. Labels of removed instructions stay, so no jump changes.
@@ -234,13 +234,13 @@ extension GesBinaryBuilder {
             for (key, count) in pending where count > 0 { routineEffects[key] = true }
         }
 
-        func hasEffects(_ instruction: GesBytecodeInstruction, call: String?) -> Bool {
+        func hasEffects(_ instruction: GesBinaryBuilder.PlanInstruction, call: String?) -> Bool {
             guard Self.isRoutineCall(instruction.opcode) else { return Self.hasDirectEffects(instruction) }
             guard let callee = callee(instruction, call), let effects = routineEffects[callee] else { return true }
             return effects
         }
 
-        private func callee(_ instruction: GesBytecodeInstruction, _ call: String?) -> String? {
+        private func callee(_ instruction: GesBinaryBuilder.PlanInstruction, _ call: String?) -> String? {
             switch instruction.opcode {
             case .castCustom: return Int(instruction.word2) < strings.count ? recordKeys[strings[Int(instruction.word2)]] : nil
             case .call: return call
@@ -250,13 +250,13 @@ extension GesBinaryBuilder {
 
         static func isRoutineCall(_ opcode: GesBytecodeOpCode) -> Bool { opcode == .call || opcode == .createRecord || opcode == .castCustom }
 
-        static func hasDirectEffects(_ instruction: GesBytecodeInstruction) -> Bool {
+        static func hasDirectEffects(_ instruction: GesBinaryBuilder.PlanInstruction) -> Bool {
             // Dynamic external-field access can call host code. Without a purity contract it is conservative, like an extension call.
             switch instruction.opcode {
             case .memberAccess, .propertyAccess, .keysOfMap, .valuesOfMap, .entriesOfMap, .countStore, .keysOfStore, .valuesOfStore, .entriesOfStore, .countParts,
                 .keysOfParts, .valuesOfParts, .entriesOfParts:
                 return true
-            case .cast: return GesBytecodeTypeKind(rawValue: instruction.word2) == .map
+            case .cast: return GesBytecodeTypeKind(rawValue: UInt16(truncatingIfNeeded: instruction.word2)) == .map
             default: break
             }
             if canDiscardResult(instruction.opcode) { return false }
@@ -321,7 +321,7 @@ extension GesBinaryBuilder {
             return changed
         }
 
-        private func foldUnary(_ context: RewriteContext, _ index: Int, _ instruction: GesBytecodeInstruction) -> GesBytecodeInstruction? {
+        private func foldUnary(_ context: RewriteContext, _ index: Int, _ instruction: GesBinaryBuilder.PlanInstruction) -> GesBinaryBuilder.PlanInstruction? {
             guard Self.unary.contains(instruction.opcode), let value = constant(context, index, Int(instruction.word1)) else { return nil }
             switch (instruction.opcode, value) {
             case (.not, .boolean(let flag)): return boolean(instruction, !flag)
@@ -332,7 +332,7 @@ extension GesBinaryBuilder {
             }
         }
 
-        private func foldBinary(_ context: RewriteContext, _ index: Int, _ instruction: GesBytecodeInstruction) -> GesBytecodeInstruction? {
+        private func foldBinary(_ context: RewriteContext, _ index: Int, _ instruction: GesBinaryBuilder.PlanInstruction) -> GesBinaryBuilder.PlanInstruction? {
             guard Self.binary.contains(instruction.opcode), let left = constant(context, index, Int(instruction.word1)), let right = constant(context, index, Int(instruction.word2)) else { return nil }
             if case .integer(let a) = left, case .integer(let b) = right {
                 switch instruction.opcode {
@@ -386,7 +386,7 @@ extension GesBinaryBuilder {
             guard writer >= 0, writer < consumer, !((writer + 1)..<consumer).contains(where: { context.label(at: $0) != nil }) else { return nil }
             guard let instruction = context.instruction(at: writer), context.destination(instruction) == register else { return nil }
             switch instruction.opcode {
-            case .loadInteger where instruction.modifiers == 0: return .integer(Int64(bitPattern: instruction.payload))
+            case .loadInteger where instruction.modifiers == 0: return .integer(Int64(bitPattern: instruction.payload.bits))
             case .loadTrue: return .boolean(true)
             case .loadFalse: return .boolean(false)
             case .loadNothing: return .nothing
@@ -394,11 +394,11 @@ extension GesBinaryBuilder {
             }
         }
 
-        private func integer(_ source: GesBytecodeInstruction, _ value: Int64) -> GesBytecodeInstruction {
-            .init(opcode: .loadInteger, modifiers: 0, word0: source.word0, word1: 0, word2: 0, payload: UInt64(bitPattern: value))
+        private func integer(_ source: GesBinaryBuilder.PlanInstruction, _ value: Int64) -> GesBinaryBuilder.PlanInstruction {
+            .init(opcode: .loadInteger, modifiers: 0, word0: source.word0, word1: 0, word2: 0, payload: .init(bits: UInt64(bitPattern: value)))
         }
 
-        private func boolean(_ source: GesBytecodeInstruction, _ value: Bool) -> GesBytecodeInstruction {
+        private func boolean(_ source: GesBinaryBuilder.PlanInstruction, _ value: Bool) -> GesBinaryBuilder.PlanInstruction {
             .init(opcode: value ? .loadTrue : .loadFalse, modifiers: 0, word0: source.word0, word1: 0, word2: 0, payload: 0)
         }
     }

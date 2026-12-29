@@ -35,7 +35,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             optimizedHandlers.Add(pair.Key, handlers);
         }
 
-        return new GesSyntaxTreeModule(module.ModuleName, module.Constants, optimizedTypes, optimizedCallables, optimizedHandlers, module.ExternalTypeDefinitions, module.Sources, module.HandleTypes);
+        return new GesSyntaxTreeModule(module.ModuleName, module.Constants, optimizedTypes, optimizedCallables, optimizedHandlers, module.ExternalTypeDefinitions, module.Sources, module.HandleTypes, module.SourceRange);
     }
 
     private GesTypeDefinitionNode OptimizeTypeDefinition(GesTypeDefinitionNode definition, ISet<string> knownTypeNames)

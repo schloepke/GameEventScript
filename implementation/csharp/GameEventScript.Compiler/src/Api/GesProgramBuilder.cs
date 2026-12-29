@@ -224,7 +224,7 @@ public sealed class GesProgramBuilder
             var source = _sources[index];
             sourceDocuments[index] = new GesSourceDocument(checked((uint)index), string.IsNullOrEmpty(source.SourceName) ? "UnknownSource" : source.SourceName!, source.Text);
         }
-        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments, handleTypes);
+        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments, handleTypes, modules.Length > 0 ? modules[0].SourceRange : null);
         errors.ThrowIfAny();
         return GesAstOptimizer.Optimize(moduleResult);
     }

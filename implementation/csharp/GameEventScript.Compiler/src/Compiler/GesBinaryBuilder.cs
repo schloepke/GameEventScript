@@ -87,9 +87,24 @@ internal sealed partial class GesBinaryBuilder
         foreach (var routine in _routines) count += routine.Items.Count;
         var result = new PlanItem[count];
         var offset = CopyPlanItems(_rootItems, result, 0);
+        foreach (var routine in OrderRoutinesForOutput()) offset = CopyPlanItems(routine.Items, result, offset);
+        return result;
+    }
+
+    // The routines in the order of their code in the Program, each followed by the helpers it owns.
+    private List<RoutinePlan> OrderRoutinesForOutput()
+    {
         var roots = CollectRootRoutines();
         Array.Sort(roots, CompareRoutinePlanForOutput);
-        foreach (var root in roots) offset = AppendRoutineAndOwnedHelpers(result, offset, root);
+        var result = new List<RoutinePlan>(_routines.Count);
+        // Every helper is a routine without a root of its own, so a build without helpers looks for none.
+        var hasHelpers = roots.Length < _routines.Count;
+        foreach (var root in roots)
+        {
+            if (hasHelpers) AppendRoutineAndOwnedHelpers(result, root);
+            else result.Add(root);
+        }
+
         return result;
     }
 
@@ -107,13 +122,12 @@ internal sealed partial class GesBinaryBuilder
         return result;
     }
 
-    private int AppendRoutineAndOwnedHelpers(PlanItem[] result, int offset, RoutinePlan routine)
+    private void AppendRoutineAndOwnedHelpers(List<RoutinePlan> result, RoutinePlan routine)
     {
-        offset = CopyPlanItems(routine.Items, result, offset);
+        result.Add(routine);
         foreach (var child in _routines)
             if (child.ParentRoutineId == routine.Id)
-                offset = AppendRoutineAndOwnedHelpers(result, offset, child);
-        return offset;
+                AppendRoutineAndOwnedHelpers(result, child);
     }
 
     private void ValidateRoutineId(int routineId)
@@ -137,13 +151,13 @@ internal sealed partial class GesBinaryBuilder
     }
 
     public GesBindRef AddBind(GesBinaryBindKind kind, string name, IReadOnlyList<string>? argumentNames = null, GesLabelRef? entryLabel = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null,
-        IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null, IReadOnlyList<ushort>? resolvedArguments = null)
+        IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null, IReadOnlyList<ushort>? resolvedArguments = null, int routineId = NoRoutineId)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Bind name must be non-empty.", nameof(name));
         if (entryLabel.HasValue) RequireLabel(entryLabel.Value);
         var alternatives = new string[requiredTagAlternatives?.Count ?? 0][];
         for (var group = 0; group < alternatives.Length; group++) alternatives[group] = CopyStringList(requiredTagAlternatives![group]);
-        var bind = new BindPlan(_binds.Count, kind, name, CopyStringList(argumentNames), entryLabel, id, CopyStringList(requiredTags), CopyStringList(excludedTags), alternatives, resolvedArguments is null ? [] : [.. resolvedArguments]);
+        var bind = new BindPlan(_binds.Count, kind, name, CopyStringList(argumentNames), entryLabel, id, CopyStringList(requiredTags), CopyStringList(excludedTags), alternatives, resolvedArguments is null ? [] : [.. resolvedArguments], routineId);
         _binds.Add(bind);
         return new GesBindRef(bind.Index);
     }
@@ -212,13 +226,15 @@ internal sealed partial class GesBinaryBuilder
         EnsureScopesClosed();
         var planItems = _rewrittenItems ?? LinearizePlanItems();
         var optimizedItems = _optimize ? RunDefaultOptimizationPasses(planItems) : CopyPlanItems(planItems);
+        RequireInstructionLimit(optimizedItems);
         var labelAddresses = ResolveLabelAddresses(optimizedItems);
         var registerAllocation = AllocateRegisters(optimizedItems, labelAddresses);
         var registerMap = registerAllocation.RegisterMap;
         var items = PatchRoutineRegisterLocals(optimizedItems, registerAllocation);
         var resourceAnalysis = AnalyzeProgramResources(items, registerAllocation);
         var debugSegments = BuildDebugSegments(items, registerMap);
-        var builder = new BinaryMaterializer()
+        RequireBindingLimit();
+        var builder = new BinaryMaterializer(this)
             .WithVersion(_version)
             .WithModuleName(_moduleName)
             .WithProgramVersion(_programVersion)
@@ -230,9 +246,13 @@ internal sealed partial class GesBinaryBuilder
         AddStoreTypeBinds(builder);
         var resolver = new OperandResolver(registerMap, labelAddresses, bindIds, builder);
         foreach (var item in items)
-            if (item.Instruction is { } instruction)
-                builder.AddInstruction(EncodeInstruction(instruction, resolver));
+        {
+            if (item.Instruction is not { } instruction) continue;
+            builder.RoutineId = instruction.RoutineId;
+            builder.AddInstruction(EncodeInstruction(instruction, resolver));
+        }
 
+        builder.RoutineId = NoRoutineId;
         return builder.Build();
     }
 
@@ -244,6 +264,7 @@ internal sealed partial class GesBinaryBuilder
         Array.Sort(orderedBinds, CompareBindPlanForOutput);
         foreach (var bind in orderedBinds)
         {
+            builder.RoutineId = bind.RoutineId;
             var id = bind.Id ?? NextId(bind.Kind, nextIds);
             result[bind.Index] = id;
             var argumentNames = ResolveTextList(bind.ArgumentNames, resolveText);
@@ -289,12 +310,13 @@ internal sealed partial class GesBinaryBuilder
                 id,
                 requiredTags,
                 excludedTags,
-                requirements.RequiredRegisterCount,
-                requirements.RequiredCallStackDepth,
+                checked((ushort)requirements.RequiredRegisterCount),
+                checked((ushort)requirements.RequiredCallStackDepth),
                 alternatives,
                 bind.ResolvedArguments.Length > 0 ? bind.ResolvedArguments : null));
         }
 
+        builder.RoutineId = NoRoutineId;
         return result;
     }
 
@@ -349,8 +371,11 @@ internal sealed partial class GesBinaryBuilder
         }
     }
 
-    private sealed class BinaryMaterializer
+    private sealed class BinaryMaterializer(GesBinaryBuilder owner)
     {
+        // The routine whose binding or code is being added, which a limit diagnostic points at.
+        public int RoutineId { get; set; } = NoRoutineId;
+
         private ushort _version = 1;
         private string _moduleName = "Unknown";
         private ulong _programVersion;
@@ -402,7 +427,8 @@ internal sealed partial class GesBinaryBuilder
         {
             _ = text ?? throw new ArgumentNullException(nameof(text));
             if (_textIndexes.TryGetValue(text, out var index)) return index;
-            index = checked((ushort)_textConstants.Count);
+            if (_textConstants.Count == MaxTableEntries) throw owner.LimitExceeded("texts", MaxTableEntries, RoutineId);
+            index = (ushort)_textConstants.Count;
             _textConstants.Add(text);
             _textIndexes.Add(text, index);
             return index;
@@ -412,8 +438,9 @@ internal sealed partial class GesBinaryBuilder
         {
             for (var sliceIndex = 0; sliceIndex < _uint16Slices.Count; sliceIndex++)
                 if (_uint16Slices[sliceIndex].AsSpan().SequenceEqual(value))
-                    return checked((ushort)sliceIndex);
-            var index = checked((ushort)_uint16Slices.Count);
+                    return (ushort)sliceIndex;
+            if (_uint16Slices.Count == MaxTableEntries) throw owner.LimitExceeded("lists", MaxTableEntries, RoutineId);
+            var index = (ushort)_uint16Slices.Count;
             _uint16Slices.Add(value);
             return index;
         }
@@ -640,6 +667,7 @@ internal sealed partial class GesBinaryBuilder
     private static ushort NextId(GesBinaryBindKind kind, Dictionary<GesBinaryBindKind, ushort> nextIds)
     {
         nextIds.TryGetValue(kind, out var id);
+        // At most 65,535 bindings, which RequireBindingLimit checked, so the last ID is 65,534 and no ID is the sentinel.
         nextIds[kind] = checked((ushort)(id + 1));
         return id;
     }
@@ -714,14 +742,14 @@ internal sealed partial class GesBinaryBuilder
         if (_routines.Count > 0) return AllocateScopedRegisters(intervals);
 
         var result = new Dictionary<int, ushort>();
-        ushort nextPinned = 0;
+        var nextPinned = 0;
         foreach (var register in _registers)
             if (!register.IsTemporary)
-                result[register.Id] = nextPinned++;
+                result[register.Id] = checked((ushort)nextPinned++);
         AssignTemporaries(BuildSortedTemporaryIntervals(intervals), NoRoutineId, result, nextPinned, null);
         foreach (var interval in intervals)
             if (interval.HasValue && !_registers[interval.RegisterId].IsTemporary && !result.ContainsKey(interval.RegisterId))
-                result[interval.RegisterId] = nextPinned++;
+                result[interval.RegisterId] = checked((ushort)nextPinned++);
         return new RegisterAllocationResult(result, []);
     }
 
@@ -796,7 +824,8 @@ internal sealed partial class GesBinaryBuilder
         var address = 0;
         for (var index = 0; index < items.Count; index++)
         {
-            if (items[index].Label is { } label) result[label.Id] = ToUShort(address, "label address");
+            // RequireInstructionLimit ran before, so every address fits.
+            if (items[index].Label is { } label) result[label.Id] = checked((ushort)address);
             else if (items[index].Instruction is not null) address++;
         }
 
@@ -842,12 +871,10 @@ internal sealed partial class GesBinaryBuilder
         if (label.Id < 0 || label.Id >= _labels.Count) throw new ArgumentOutOfRangeException(nameof(label), "Unknown label reference.");
     }
 
-    private static ushort ToUShort(int value, string operand) => value is < 0 or > ushort.MaxValue ? throw new InvalidOperationException($"{operand} '{value}' does not fit into UInt16.") : checked((ushort)value);
-
     private RegisterAllocationResult AllocateScopedRegisters(RegisterInterval[] intervals)
     {
         var result = new Dictionary<int, ushort>();
-        var routineLocalCounts = new short[_routines.Count];
+        var routineLocalCounts = new int[_routines.Count];
         var routineMaxRegisterIndexes = new int[_routines.Count];
         Array.Fill(routineMaxRegisterIndexes, -1);
         var temporaryIntervals = BuildSortedTemporaryIntervals(intervals);
@@ -855,17 +882,18 @@ internal sealed partial class GesBinaryBuilder
         foreach (var routine in _routines)
         {
             // Arguments come first, then the routine's other pinned registers, then its temporaries.
-            ushort nextPinned = 0;
+            // Register numbers that do not fit wrap here; RequireFrameLimits rejects their routine before anything reads them.
+            var nextPinned = 0;
             foreach (var argument in routine.ArgumentRegisters)
             {
-                result[argument.Id] = nextPinned;
+                result[argument.Id] = unchecked((ushort)nextPinned);
                 UpdateRoutineMaxRegisterIndex(routineMaxRegisterIndexes, routine.Id, nextPinned++);
             }
 
             foreach (var register in _registers)
             {
                 if (register.RoutineId != routine.Id || register.IsTemporary || result.ContainsKey(register.Id)) continue;
-                result[register.Id] = nextPinned;
+                result[register.Id] = unchecked((ushort)nextPinned);
                 UpdateRoutineMaxRegisterIndex(routineMaxRegisterIndexes, routine.Id, nextPinned++);
             }
 
@@ -875,19 +903,19 @@ internal sealed partial class GesBinaryBuilder
             while (runEnd < temporaryIntervals.Length && _registers[temporaryIntervals[runEnd].RegisterId].RoutineId == routine.Id) runEnd++;
             AssignTemporaries(temporaryIntervals.AsSpan(temporaryIntervalOffset, runEnd - temporaryIntervalOffset), routine.Id, result, nextPinned, routineMaxRegisterIndexes);
             temporaryIntervalOffset = runEnd;
-            var localCount = Math.Max(0, routineMaxRegisterIndexes[routine.Id] + 1 - routine.ArgumentRegisters.Count);
-            if (localCount > short.MaxValue) throw new InvalidOperationException($"Routine '{routine.Name}' requires too many local registers: {localCount}.");
-            routineLocalCounts[routine.Id] = (short)localCount;
+            routineLocalCounts[routine.Id] = Math.Max(0, routineMaxRegisterIndexes[routine.Id] + 1 - routine.ArgumentRegisters.Count);
         }
+
+        RequireFrameLimits(routineLocalCounts);
 
         var hasGlobalIntervals = false;
         foreach (var interval in temporaryIntervals) hasGlobalIntervals |= _registers[interval.RegisterId].RoutineId == NoRoutineId;
         if (hasGlobalIntervals)
         {
-            ushort nextPinned = 0;
+            var nextPinned = 0;
             foreach (var register in _registers)
                 if (register.RoutineId == NoRoutineId && !register.IsTemporary)
-                    result[register.Id] = nextPinned++;
+                    result[register.Id] = checked((ushort)nextPinned++);
             AssignTemporaries(temporaryIntervals, NoRoutineId, result, nextPinned, null);
         }
 
@@ -898,10 +926,10 @@ internal sealed partial class GesBinaryBuilder
     }
 
     // Linear scan over temporary intervals sorted by start: a register is free again once its interval has ended.
-    private void AssignTemporaries(ReadOnlySpan<RegisterInterval> intervals, int routineId, Dictionary<int, ushort> result, ushort next, int[]? routineMaxRegisterIndexes)
+    private void AssignTemporaries(ReadOnlySpan<RegisterInterval> intervals, int routineId, Dictionary<int, ushort> result, int next, int[]? routineMaxRegisterIndexes)
     {
-        var active = new List<(int End, ushort Register)>();
-        var freeRegisters = new Stack<ushort>();
+        var active = new List<(int End, int Register)>();
+        var freeRegisters = new Stack<int>();
         foreach (var interval in intervals)
         {
             if (_registers[interval.RegisterId].RoutineId != routineId) continue;
@@ -913,7 +941,7 @@ internal sealed partial class GesBinaryBuilder
             }
 
             var register = freeRegisters.Count > 0 ? freeRegisters.Pop() : next++;
-            result[interval.RegisterId] = register;
+            result[interval.RegisterId] = unchecked((ushort)register);
             if (routineMaxRegisterIndexes is not null) UpdateRoutineMaxRegisterIndex(routineMaxRegisterIndexes, routineId, register);
             active.Add((interval.End, register));
         }
@@ -935,7 +963,7 @@ internal sealed partial class GesBinaryBuilder
         return result;
     }
 
-    private void UpdateRoutineMaxRegisterIndex(int[] routineMaxRegisterIndexes, int routineId, ushort registerIndex)
+    private void UpdateRoutineMaxRegisterIndex(int[] routineMaxRegisterIndexes, int routineId, int registerIndex)
     {
         if (routineId != NoRoutineId && registerIndex > routineMaxRegisterIndexes[routineId]) routineMaxRegisterIndexes[routineId] = registerIndex;
     }
@@ -946,7 +974,7 @@ internal sealed partial class GesBinaryBuilder
         return routineCompare != 0 ? routineCompare : CompareRegisterInterval(left, right);
     }
 
-    private sealed record RegisterAllocationResult(IReadOnlyDictionary<int, ushort> RegisterMap, IReadOnlyList<short> RoutineLocalCounts);
+    private sealed record RegisterAllocationResult(IReadOnlyDictionary<int, ushort> RegisterMap, IReadOnlyList<int> RoutineLocalCounts);
 
     private readonly record struct RegisterSymbol(int Id, string? Name, bool IsTemporary, int RoutineId, bool IsDebugVisible);
 
@@ -965,7 +993,8 @@ internal sealed partial class GesBinaryBuilder
         IReadOnlyList<string> RequiredTags,
         IReadOnlyList<string> ExcludedTags,
         string[][] RequiredTagAlternatives,
-        ushort[] ResolvedArguments);
+        ushort[] ResolvedArguments,
+        int RoutineId);
 
     private struct RegisterInterval(int registerId, int start, int end)
     {

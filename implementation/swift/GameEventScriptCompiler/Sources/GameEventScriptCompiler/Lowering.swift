@@ -11,7 +11,6 @@ extension GesCompiler {
     func statements(_ body: [GesStatement], _ r: GesRoutine, _ scope: GesScope) throws {
         var deferredLet: Int?
         for (index, statement) in body.enumerated() {
-            try builder.checkLimits(r)
             let awaitingUse = deferredLet
             deferredLet = nil
             r.location = statement.location
@@ -73,7 +72,7 @@ extension GesCompiler {
 
     // A failure from a tag and optional details, which hands on a failure in place of the tag.
     func createFailure(_ d: Int, _ tag: Int, _ details: Int?, _ r: GesRoutine) {
-        r.emit(.failure, d, tag, details ?? 0, payload: UInt64((details == nil ? GesFailureMode.create : .createWithDetails).rawValue))
+        r.emit(.failure, d, tag, details ?? 0, payload: .init(Int((details == nil ? GesFailureMode.create : .createWithDetails).rawValue)))
     }
 
     // Ends the routine from inside its open `random with` scopes.
@@ -189,7 +188,7 @@ extension GesCompiler {
 
     func randomPush(_ seed: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws {
         if let value = scalarConstant(seed), let i = value.integerValue, !value.hasUnit {
-            r.emit(.randomPushConstant, payload: UInt64(bitPattern: i))
+            r.emit(.randomPushConstant, payload: .init(bits: UInt64(bitPattern: i)))
         } else {
             let value = try expression(seed, r, scope)
             r.emit(.randomPush, 0, value)
@@ -208,14 +207,14 @@ extension GesCompiler {
             if let a = scalarConstant(from)?.integerValue, let b = scalarConstant(to)?.integerValue, let c = step.map({ scalarConstant($0)?.integerValue }) ?? 1, [a, b, c].allSatisfy({ $0 >= Int16.min && $0 <= Int16.max }),
                 scalarConstant(from)?.hasUnit == false, scalarConstant(to)?.hasUnit == false, step == nil || scalarConstant(step!)?.hasUnit == false
             {
-                r.emit(.createRangeIteratorShort, target, Int(a), Int(b), payload: UInt64(UInt16(bitPattern: Int16(c))))
+                r.emit(.createRangeIteratorShort, target, Int(a), Int(b), payload: .init(bits: UInt64(UInt16(bitPattern: Int16(c)))))
                 return target
             }
             let a = try expression(from, r, scope)
             let b = try expression(to, r, scope)
             if let step {
                 let c = try expression(step, r, scope)
-                r.emit(.createRangeIteratorWithStep, target, a, b, payload: UInt64(c))
+                r.emit(.createRangeIteratorWithStep, target, a, b, payload: .init(c))
             } else {
                 r.emit(.createRangeIterator, target, a, b)
             }
@@ -255,9 +254,9 @@ extension GesCompiler {
         switch value.valueKind {
         case .nothing: r.emit(.loadNothing, target)
         case .boolean: r.emit(value.asBoolean ? .loadTrue : .loadFalse, target)
-        case .integer: r.emit(.loadInteger, target, payload: UInt64(bitPattern: value.integerValue!), flags: flag)
-        case .float: r.emit(.loadFloat, target, payload: value.asNumber.bitPattern, flags: flag)
-        case .percentage: r.emit(.loadPercentage, target, payload: value.asNumber.bitPattern)
+        case .integer: r.emit(.loadInteger, target, payload: .init(bits: UInt64(bitPattern: value.integerValue!)), flags: flag)
+        case .float: r.emit(.loadFloat, target, payload: .init(bits: value.asNumber.bitPattern), flags: flag)
+        case .percentage: r.emit(.loadPercentage, target, payload: .init(bits: value.asNumber.bitPattern))
         case .text: r.emit(.loadText, target, builder.text(value.textValue!))
         case .tag: r.emit(.loadTag, target, builder.text(value.textValue!))
         default: throw compileError("compile.unsupportedConstruct", r.location, phase: .compile)
@@ -366,7 +365,7 @@ extension GesCompiler {
             r.emit(.loadTrue, d)
             r.emit(.equal, d, a, d)
         } else {
-            r.emit(op.opcode, d, a, payload: op.failureMode.map { UInt64($0.rawValue) } ?? 0, flags: op == .parseStrict ? 64 : 0)
+            r.emit(op.opcode, d, a, payload: op.failureMode.map { .init(Int($0.rawValue)) } ?? 0, flags: op == .parseStrict ? 64 : 0)
         }
     }
 
@@ -534,7 +533,7 @@ extension GesCompiler {
         let op: GesBytecodeOpCode
         if key != nil { op = publish ? .publishNamed : .emitNamed } else { op = publish ? (time == nil ? .publishInstant : .publishAfter) : (time == nil ? .emitInstant : .emitAfter) }
         if repeats { flags |= 0x20 }
-        let payload = UInt64(tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(time ?? 0) << 16 | UInt64(key ?? 0) << 32
+        let payload = GesBinaryBuilder.PlanPayload(tags.isEmpty ? 0 : builder.list(tagRegisters), time ?? 0, key ?? 0)
         r.emit(op, d, x, y, payload: payload, flags: flags)
     }
 
@@ -552,7 +551,19 @@ extension GesCompiler {
         }
         let key = try watch.name.map { try expression($0, r, scope) }
         if key != nil { word |= GesWatchWord.named }
-        if watch.boundIndex >= 0 { word |= UInt16(watch.boundIndex + 1) << GesWatchWord.boundShift }
+        if watch.boundIndex >= 0 {
+            // The watch word has eight bits for the argument that takes the entry (specs/Bytecode.md#deferred-send-instructions).
+            if watch.boundIndex >= Int(UInt8.max) {
+                throw compileError(
+                    GesDiagnosticCodes.compileNumericLimitExceeded,
+                    e.location,
+                    symbol: "bound argument",
+                    phase: .compile,
+                    message: "The argument that takes the entry of a deferred send must be among the first 255 arguments."
+                )
+            }
+            word |= UInt16(watch.boundIndex + 1) << GesWatchWord.boundShift
+        }
         let tagRegisters = try watch.tags.map { try expression($0, r, scope) }
         var flags: UInt8 = watch.tags.isEmpty ? 0 : 0x40
         let x: Int
@@ -566,14 +577,14 @@ extension GesCompiler {
             x = try expression(watch.message, r, scope)
         }
         if watch.every { flags |= 0x20 }
-        let payload = UInt64(watch.tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(watched) << 16 | UInt64(key ?? 0) << 32 | UInt64(word) << 48
+        let payload = GesBinaryBuilder.PlanPayload(watch.tags.isEmpty ? 0 : builder.list(tagRegisters), watched, key ?? 0, Int(word))
         r.emit(watch.publish ? .publishOn : .emitOn, d, x, y, payload: payload, flags: flags)
     }
 
     func cancelExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard case .cancel(let mode, let timerName) = e.kind else { preconditionFailure() }
         let key = try timerName.map { try expression($0, r, scope) }
-        r.emit(.cancelTimers, d, key ?? 0, payload: UInt64(mode))
+        r.emit(.cancelTimers, d, key ?? 0, payload: .init(Int(mode)))
     }
 
     // A subscription: the handle in x with mode 0, a whole store's type name with mode 1, or the type name and the root's
@@ -582,7 +593,7 @@ extension GesCompiler {
         guard case .subscribe(let unsubscribe, let target) = e.kind else { preconditionFailure() }
         let x: Int
         var y = 0
-        var mode: UInt64 = 0
+        var mode = 0
         if case .store(let typeName, let root, nil) = target.kind, root == nil || GesAstValidator.isRootSubscription(target, handleTypes) {
             x = r.temporary()
             // The name keeps a projection, which names the subscribed view: `X(:P)`.
@@ -597,7 +608,7 @@ extension GesCompiler {
         } else {
             x = try expression(target, r, scope)
         }
-        r.emit(unsubscribe ? .unsubscribe : .subscribe, d, x, y, payload: mode)
+        r.emit(unsubscribe ? .unsubscribe : .subscribe, d, x, y, payload: .init(mode))
     }
 
     func messageExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -653,7 +664,7 @@ extension GesCompiler {
         let b = try expression(to, r, scope)
         if let step {
             let c = try expression(step, r, scope)
-            r.emit(.createRangeWithStep, d, a, b, payload: UInt64(c))
+            r.emit(.createRangeWithStep, d, a, b, payload: .init(c))
         } else {
             r.emit(.createRange, d, a, b)
         }
@@ -743,7 +754,7 @@ extension GesCompiler {
 
     func constructData(_ type: String, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         let regs = try arguments.map { try expression($0.value, r, scope) }
-        r.emit(.constructData, d, builder.text(type), builder.list(regs), payload: UInt64(builder.textList(arguments.map(\.label))))
+        r.emit(.constructData, d, builder.text(type), builder.list(regs), payload: .init(builder.textList(arguments.map(\.label))))
     }
 
     func spatial(_ type: String, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -803,9 +814,8 @@ extension GesCompiler {
             "angleBetween": [2: .angleBetween, 4: .angleBetween2D, 6: .angleBetween3D],
         ]
         guard let opcode = signatures[name]?[regs.count] else { throw compileError("compile.invalidArity", r.location, symbol: name, phase: .compile) }
-        var payload: UInt64 = 0
-        for (i, value) in regs.dropFirst(2).enumerated() { payload |= UInt64(value) << (i * 16) }
-        r.emit(opcode, d, regs[0], regs.count > 1 ? regs[1] : 0, payload: payload)
+        let more = Array(regs.dropFirst(2)) + [0, 0, 0, 0]
+        r.emit(opcode, d, regs[0], regs.count > 1 ? regs[1] : 0, payload: .init(more[0], more[1], more[2], more[3]))
     }
 }
 

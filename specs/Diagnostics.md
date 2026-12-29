@@ -183,7 +183,9 @@ column. A diagnostic points at the most specific source construct that causes it
   predicate test, constructor or reference;
 - `compile.cyclicCallGraph` at the earliest declaration in the cycle, and other
   `compile.*` diagnostics at the declaration, statement, expression or assembly
-  line that is being lowered.
+  line that is being lowered. **Since: Unreleased:** `compile.numericLimitExceeded`
+  for a [limit of the whole Program](BinaryFormat.md#numeric-limits) at the
+  declaration that passes it.
 
 Diagnostic messages and end positions are not part of that contract.
 

@@ -104,7 +104,7 @@ run_packages() {
     ges_step "python3 test-cli-build.py --self-test" python3 "$ges_root/scripts/test-cli-build.py" --self-test
     ges_step "python3 test-cli-build.py (both CLIs)" python3 "$ges_root/scripts/test-cli-build.py" --swift "$ges_cli" --csharp "$ges_csharp_cli"
     ges_step "python3 test-compiler-output-controls.py" python3 "$ges_root/scripts/test-compiler-output-controls.py"
-    ges_step "python3 compare-compiler-output.py --mutants 1500" python3 "$ges_root/scripts/compare-compiler-output.py" --mutants 1500
+    ges_step "python3 compare-compiler-output.py --mutants 1500 --limits" python3 "$ges_root/scripts/compare-compiler-output.py" --mutants 1500 --limits
     ges_step "python3 compare-schema-generation.py --self-test" python3 "$ges_root/scripts/compare-schema-generation.py" --self-test
     ges_step "python3 compare-schema-generation.py" python3 "$ges_root/scripts/compare-schema-generation.py"
     ges_step "python3 compare-store-export.py --self-test" python3 "$ges_root/scripts/compare-store-export.py" --self-test

@@ -87,6 +87,20 @@ class CompilerOutputTests(unittest.TestCase):
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "positions"}
         self.assertEqual(([compare.baseline_line(result)], []), compare.ratchet([result], set()))
 
+    def test_limit_programs_need_the_expected_outcome_in_both_ports(self):
+        found = [("limit.ges", "7", "1", "compile.numericLimitExceeded")]
+        rejected = {"verdict": "both-rejected", "workspace": "w", "rejection": found}
+        compiled = {"verdict": "identical", "workspace": "w", "rejection": []}
+        self.assertIsNone(compare.limit_failure((7, 1), rejected))
+        self.assertIsNone(compare.limit_failure(None, compiled))
+        self.assertIn("got a Program", compare.limit_failure((7, 1), compiled))
+        self.assertIn("expected a Program", compare.limit_failure(None, rejected))
+        self.assertIsNotNone(compare.limit_failure((3, 1), rejected))
+        self.assertIsNotNone(compare.limit_failure((7, 1), dict(rejected, rejection=[(*found[0][:3], "compile.invalidResourceMetadata")])))
+        self.assertIn("csharp-failed", compare.limit_failure((7, 1), dict(rejected, verdict="csharp-failed")))
+        names = [name for name, _, _ in compare.limit_programs()]
+        self.assertEqual(len(names), len(set(names)))
+
     def test_example_binaries_must_match_a_fresh_compilation(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)

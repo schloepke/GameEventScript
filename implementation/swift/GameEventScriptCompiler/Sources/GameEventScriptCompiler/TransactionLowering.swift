@@ -41,8 +41,26 @@ extension GesCompiler {
     private static let checkedCastFlag: UInt8 = 0x40
     private static let withHandleFlag: UInt8 = 0x20
 
-    private static func operands(_ a: Int, _ b: Int, _ c: Int, _ d: Int) -> UInt64 {
-        UInt64(UInt16(truncatingIfNeeded: a)) | UInt64(UInt16(truncatingIfNeeded: b)) << 16 | UInt64(UInt16(truncatingIfNeeded: c)) << 32 | UInt64(UInt16(truncatingIfNeeded: d)) << 48
+    // The operand word that carries the bound of a List; a List without a bound has none.
+    private func listBoundOperand(_ field: GesField, _ location: GesSourceLocation) throws -> Int {
+        if field.listBound > Int64(UInt16.max) {
+            throw compileError(
+                GesDiagnosticCodes.compileNumericLimitExceeded,
+                location,
+                symbol: field.name,
+                phase: .compile,
+                message: "The List '\(field.name)' is bounded to \(field.listBound) elements, but a verb reaches only Lists of at most \(UInt16.max)."
+            )
+        }
+        return Int(max(field.listBound, 0))
+    }
+
+    // The operand word that names a field; 0xFFFF names the whole entry.
+    private func fieldOperand(_ index: Int, _ location: GesSourceLocation) throws -> Int {
+        if index >= Self.wholeRecordField {
+            throw compileError(GesDiagnosticCodes.compileNumericLimitExceeded, location, phase: .compile, message: "A verb reaches only the first \(Self.wholeRecordField) fields of a record.")
+        }
+        return index
     }
 
     func transactionStatement(_ overwrite: Bool, _ key: GesExpression?, _ body: [GesStatement], _ binding: String?, _ location: GesSourceLocation, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -144,7 +162,7 @@ extension GesCompiler {
         if !broken.isEmpty {
             kept.append(r.emit(.jump))
             r.mark(broken)
-            r.emit(.transactionVerb, payload: Self.operands(0, 0, Int(GesTransactionReason.fieldRule.rawValue), Int(GesTransactionVerbKind.reject.rawValue)))
+            r.emit(.transactionVerb, payload: .init(0, 0, Int(GesTransactionReason.fieldRule.rawValue), Int(GesTransactionVerbKind.reject.rawValue)))
         }
         r.mark(kept)
     }
@@ -161,17 +179,17 @@ extension GesCompiler {
         r.maxStage = max(r.maxStage, staged)
         let record = r.temporary()
         createRecord(record, target.record, r)
-        r.emit(.transactionVerb, 0, store, record, payload: Self.operands(0, 0, 0, Int(GesTransactionVerbKind.setDefaults.rawValue)))
+        r.emit(.transactionVerb, 0, store, record, payload: .init(0, 0, 0, Int(GesTransactionVerbKind.setDefaults.rawValue)))
         r.mark([skip])
     }
 
     // Before a verb at a nested path, the store learns the records the path goes through from their constructors without
     // arguments, which an absent one is made from, and the bound of the List at its end. A store that knows them also knows its
     // fields.
-    private func pathDefaults(_ target: GesVerbTarget, _ steps: [GesVerbStep], _ r: GesRoutine) {
+    private func pathDefaults(_ target: GesVerbTarget, _ steps: [GesVerbStep], _ location: GesSourceLocation, _ r: GesRoutine) throws {
         let store = builder.text(target.type.name)
         let path = builder.text(target.path!)
-        let skip = r.emit(.transactionPath, 0, store, payload: Self.operands(0, 0, path, Int(GesPathVerb.defaults)))
+        let skip = r.emit(.transactionPath, 0, store, payload: .init(0, 0, path, Int(GesPathVerb.defaults)))
         transactionDefaults(target, r)
         var defaults: [Int] = []
         for step in steps {
@@ -182,7 +200,7 @@ extension GesCompiler {
             createRecord(record, step.record, r)
             defaults.append(record)
         }
-        r.emit(.transactionPath, 0, store, payload: Self.operands(Int(max(target.field!.listBound, 0)), builder.list(defaults), path, Int(GesPathVerb.setDefaults)))
+        r.emit(.transactionPath, 0, store, payload: .init(try listBoundOperand(target.field!, location), builder.list(defaults), path, Int(GesPathVerb.setDefaults)))
         r.mark([skip])
     }
 
@@ -216,14 +234,14 @@ extension GesCompiler {
                 kind = .removeEntry
                 handle = try expression(target.handle!, r, scope)
             }
-            r.emit(.transactionVerb, 0, store, handle, payload: Self.operands(0, 0, 0, Int(kind.rawValue)))
+            r.emit(.transactionVerb, 0, store, handle, payload: .init(0, 0, 0, Int(kind.rawValue)))
             return
         }
 
         // An external store applies its schema's defaults and rules itself when the block commits.
         let external = !target.type.isInternal
         noteWrite(target)
-        if let steps = target.steps { pathDefaults(target, steps, r) } else if !external { transactionDefaults(target, r) }
+        if let steps = target.steps { try pathDefaults(target, steps, location, r) } else if !external { transactionDefaults(target, r) }
         let handle = try expression(target.handle!, r, scope)
         if let path = target.path {
             // A place inside a field: the indexes from left to right, then the value. The host checks and converts it for an
@@ -246,13 +264,13 @@ extension GesCompiler {
                 0,
                 store,
                 handle,
-                payload: Self.operands(operand, builder.list(indexes), builder.text(path), Int(verbs[verb]!.pathVerb!)),
+                payload: .init(operand, builder.list(indexes), builder.text(path), Int(verbs[verb]!.pathVerb!)),
                 flags: checkedCast ? Self.checkedCastFlag : 0
             )
             return
         }
         let field = target.field
-        let fieldIndex = target.fieldIndex < 0 ? Self.wholeRecordField : target.fieldIndex
+        let fieldIndex = target.fieldIndex < 0 ? Self.wholeRecordField : try fieldOperand(target.fieldIndex, location)
         let element = try target.index.map { try expression($0, r, scope) }
         let elementFlag = element == nil ? 0 : Self.elementFlag
         switch verb {
@@ -260,12 +278,12 @@ extension GesCompiler {
             let value = try expression(value!, r, scope)
             let typeName: String? = field.flatMap { field in element != nil ? field.elementType : field.isTypedList ? nil : field.type }
             guard let typeName, !external else {
-                r.emit(.transactionStore, 0, store, handle, payload: Self.operands(value, element ?? 0, fieldIndex, 0), flags: elementFlag)
+                r.emit(.transactionStore, 0, store, handle, payload: .init(value, element ?? 0, fieldIndex, 0), flags: elementFlag)
                 return
             }
             let cast = r.temporary()
             try self.cast(cast, value, typeName, r)
-            r.emit(.transactionStore, 0, store, handle, payload: Self.operands(cast, element ?? 0, fieldIndex, value), flags: elementFlag | Self.checkedCastFlag)
+            r.emit(.transactionStore, 0, store, handle, payload: .init(cast, element ?? 0, fieldIndex, value), flags: elementFlag | Self.checkedCastFlag)
         case .append:
             let value = try expression(value!, r, scope)
             var cast = value
@@ -273,10 +291,10 @@ extension GesCompiler {
                 cast = r.temporary()
                 try self.cast(cast, value, field!.elementType!, r)
             }
-            let bound = field!.listBound > 0 ? Int(field!.listBound) : 0xFFFF
-            r.emit(.transactionVerb, 0, store, handle, payload: Self.operands(cast, bound, fieldIndex, Int(GesTransactionVerbKind.append.rawValue)))
+            let bound = field!.listBound > 0 ? try listBoundOperand(field!, location) : 0xFFFF
+            r.emit(.transactionVerb, 0, store, handle, payload: .init(cast, bound, fieldIndex, Int(GesTransactionVerbKind.append.rawValue)))
         case .removeFirst:
-            r.emit(.transactionVerb, 0, store, handle, payload: Self.operands(0, 0, fieldIndex, Int(GesTransactionVerbKind.removeFirst.rawValue)))
+            r.emit(.transactionVerb, 0, store, handle, payload: .init(0, 0, fieldIndex, Int(GesTransactionVerbKind.removeFirst.rawValue)))
         default:
             let value = try expression(value!, r, scope)
             let op: GesTransactionOperator =
@@ -287,7 +305,7 @@ extension GesCompiler {
                 case .raise: .raise
                 default: .lower
                 }
-            r.emit(.transactionArithmetic, 0, store, handle, payload: Self.operands(value, element ?? 0, fieldIndex, Int(op.rawValue)), flags: elementFlag)
+            r.emit(.transactionArithmetic, 0, store, handle, payload: .init(value, element ?? 0, fieldIndex, Int(op.rawValue)), flags: elementFlag)
         }
     }
 
@@ -313,6 +331,6 @@ extension GesCompiler {
         if let rootType = type.root, !rootType.isInternal { namedHandleTypes.insert(rootType.name) }
         let key = try expression(root, r, scope)
         let partKey = try part.map { try expression($0, r, scope) }
-        r.emit(.makeHandle, d, builder.text(name), key, payload: UInt64(UInt16(truncatingIfNeeded: partKey ?? 0)), flags: partKey == nil ? 0 : Self.elementFlag)
+        r.emit(.makeHandle, d, builder.text(name), key, payload: .init(partKey ?? 0), flags: partKey == nil ? 0 : Self.elementFlag)
     }
 }

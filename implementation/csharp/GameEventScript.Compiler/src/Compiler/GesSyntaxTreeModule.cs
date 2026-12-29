@@ -22,7 +22,8 @@ internal sealed class GesSyntaxTreeModule
         IReadOnlyDictionary<string, IReadOnlyList<GesEventHandlerNode>> handlers,
         IGesExternalTypeCatalog? externalTypeDefinitions = null,
         IReadOnlyList<GesSourceDocument>? sources = null,
-        IReadOnlyDictionary<string, GesHandleType>? handleTypes = null)
+        IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
+        GesSourceLocation? sourceRange = null)
     {
         ModuleName = moduleName ?? throw new ArgumentNullException(nameof(moduleName));
         Constants = constants ?? throw new ArgumentNullException(nameof(constants));
@@ -32,6 +33,7 @@ internal sealed class GesSyntaxTreeModule
         ExternalTypeDefinitions = externalTypeDefinitions ?? GesEmptyExternalTypeCatalog.Instance;
         Sources = sources ?? [];
         HandleTypes = handleTypes ?? NoHandleTypes;
+        SourceRange = sourceRange;
     }
 
     private static readonly Dictionary<string, GesHandleType> NoHandleTypes = new(StringComparer.Ordinal);
@@ -52,6 +54,9 @@ internal sealed class GesSyntaxTreeModule
 
     // The handle types by type name without `@` (specs/Language.md#handles).
     internal IReadOnlyDictionary<string, GesHandleType> HandleTypes { get; }
+
+    // The range of the first source, where a limit of the whole Program is reported.
+    internal GesSourceLocation? SourceRange { get; }
 }
 
 internal sealed record GesSourceDocument(uint SourceId, string SourceName, string Text);

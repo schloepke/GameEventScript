@@ -57,7 +57,7 @@ extension GesCompiler {
         switch read {
         case .entryBytes:
             namedHandleTypes.insert(name)
-            r.emit(.loadInteger, d, payload: UInt64(bitPattern: entryBytes(handleTypes[name]!)))
+            r.emit(.loadInteger, d, payload: .init(bits: UInt64(bitPattern: entryBytes(handleTypes[name]!))))
             return
         case .bytes:
             namedHandleTypes.insert(name)
@@ -86,7 +86,7 @@ extension GesCompiler {
             builder.handleStateReads.append([name])
             payload = UInt64(builder.handleStateReads.count)
         }
-        r.emit(opcode, d, root ?? 0, builder.text(typeName), payload: payload, flags: iterate ? 0x20 : 0)
+        r.emit(opcode, d, root ?? 0, builder.text(typeName), payload: .init(bits: payload), flags: iterate ? 0x20 : 0)
     }
 
     // A store read of keys, values or entries that only feeds one iterator reads the store lazily: its register holds
@@ -133,7 +133,7 @@ extension GesCompiler {
             if let idTypes = GesHandleTypeNames.idValueTypes(typeName, handleTypes) {
                 for name in idTypes { namedHandleTypes.insert(name) }
                 builder.handleStateReads.append(idTypes)
-                r.emit(.memberAccess, d, builder.text(idKey), value, payload: UInt64(builder.handleStateReads.count))
+                r.emit(.memberAccess, d, builder.text(idKey), value, payload: .init(bits: UInt64(builder.handleStateReads.count)))
             } else {
                 r.emit(.memberAccess, d, builder.text(idKey), value)
             }
@@ -158,7 +158,7 @@ extension GesCompiler {
                 handleTypeCast(stateTarget, value, typeName, r)
             }
             builder.handleStateReads.append(names)
-            r.emit(.memberAccess, d, builder.text(member), stateTarget, payload: UInt64(builder.handleStateReads.count))
+            r.emit(.memberAccess, d, builder.text(member), stateTarget, payload: .init(bits: UInt64(builder.handleStateReads.count)))
         }
     }
 
@@ -345,13 +345,13 @@ extension GesBinaryBuilder {
     // Handle type imports follow all other bindings in scalar name order, each with its hash as four raw words, least
     // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#required-payloads).
     // State reads carry the 1-based index of their type list in the payload until here; this clears it.
-    func handleTypeBinds(_ code: inout [GesBytecodeInstruction]) -> [(name: String, words: [UInt16], entryAddress: UInt16)] {
+    func handleTypeBinds(_ code: inout [GesBinaryBuilder.PlanInstruction]) -> [(name: String, words: [UInt16], entryAddress: UInt16)] {
         guard !handleTypes.isEmpty || !handleStateReads.isEmpty else { return [] }
         var firstReads: [String: UInt16] = [:]
         for address in code.indices {
             let instruction = code[address]
-            if (instruction.opcode == .memberAccess || instruction.opcode == .castCustom || instruction.opcode.isStoreReadOpcode) && instruction.payload != 0 {
-                for name in handleStateReads[Int(instruction.payload) - 1] where firstReads[name] == nil { firstReads[name] = UInt16(address) }
+            if (instruction.opcode == .memberAccess || instruction.opcode == .castCustom || instruction.opcode.isStoreReadOpcode) && instruction.payload.bits != 0 {
+                for name in handleStateReads[Int(instruction.payload.bits) - 1] where firstReads[name] == nil { firstReads[name] = UInt16(address) }
                 code[address] = .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: instruction.word2, payload: 0)
             }
         }

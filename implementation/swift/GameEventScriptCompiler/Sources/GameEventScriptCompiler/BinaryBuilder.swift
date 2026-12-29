@@ -5,15 +5,15 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Collects the lowered routines and the string, list and binding pools of one compilation, then optimizes,
-// allocates, analyzes and encodes them into a Program, as GesBinaryBuilder of the C# builder.
+// allocates, analyzes and encodes them into a Program, as GesBinaryBuilder of the C# builder. The pools of the plan have no
+// limit; the materializer builds those of the Program from what the finished code uses and checks its limits.
 final class GesBinaryBuilder {
     let sources: [GesSource], options: GesCompileOptions
-    // Location of program-wide limit diagnostics.
+    // The first module, where a limit no routine passes is reported.
     let fallbackLocation: GesSourceLocation
-    var strings: [String] = [], lists: [[UInt16]] = [], bindings: [GesBindingSegment.Entry] = []
+    var strings: [String] = [], lists: [[UInt32]] = [], bindings: [PlanBinding] = []
     // Scalar keys preserve the language's identity instead of Swift's canonical equivalence.
-    var stringIDs: [[UInt32]: Int] = [:], listIDs: [[UInt16]: Int] = [:]
-    var numericLimitExceeded = false
+    var stringIDs: [[UInt32]: Int] = [:], listIDs: [[UInt32]: Int] = [:]
     var imports: [String: Int] = [:], recordIDs: [String: Int] = [:]
     // The next ID of each binding kind among the imports, counted as C# does instead of filtered per binding.
     var importIDs: [GesBinaryBindKind: Int] = [:]
@@ -26,6 +26,23 @@ final class GesBinaryBuilder {
     var handleStateReads: [[String]] = []
     // The internal handle types the Program declares, as StoreType bindings (specs/BinaryFormat.md#required-payloads).
     var storeTypes: [String: StoreTypePlan] = [:]
+
+    // A binding before its texts have their numbers in the Program: name, labels and tags are indexes of the plan's texts.
+    struct PlanBinding {
+        let kind: GesBinaryBindKind
+        let name: Int
+        var argumentNames: [Int] = []
+        var entryAddress = Int(UInt16.max)
+        let id: Int
+        var requiredTags: [Int] = []
+        var excludedTags: [Int] = []
+        var requiredRegisterCount = 0
+        var requiredCallStackDepth = 0
+        var requiredTagAlternatives: [[Int]] = []
+        var resolvedArguments: [UInt16] = []
+        // Nil for an import, which no routine declares.
+        var routine: GesRoutine?
+    }
 
     // The data of a StoreType binding before its names become string indexes.
     struct StoreTypePlan {
@@ -60,10 +77,6 @@ final class GesBinaryBuilder {
     func text(_ value: String) -> Int {
         let key = value.unicodeScalars.map(\.value)
         if let i = stringIDs[key] { return i }
-        guard strings.count < 65535 else {
-            numericLimitExceeded = true
-            return 0
-        }
         let id = strings.count
         strings.append(value)
         stringIDs[key] = id
@@ -71,29 +84,8 @@ final class GesBinaryBuilder {
     }
 
     func list(_ values: [Int]) -> Int {
-        guard values.count < 65535, values.allSatisfy({ $0 >= 0 && $0 < 65535 }) else {
-            numericLimitExceeded = true
-            return 0
-        }
-        let values = values.map { UInt16($0) }
+        let values = values.map { UInt32($0) }
         if let i = listIDs[values] { return i }
-        guard lists.count < 65535 else {
-            numericLimitExceeded = true
-            return 0
-        }
-        let id = lists.count
-        lists.append(values)
-        listIDs[values] = id
-        return id
-    }
-
-    // A list of raw words, such as a handle type's hash, which may use every value.
-    func rawList(_ values: [UInt16]) -> Int {
-        if let i = listIDs[values] { return i }
-        guard lists.count < 65535 else {
-            numericLimitExceeded = true
-            return 0
-        }
         let id = lists.count
         lists.append(values)
         listIDs[values] = id
@@ -105,13 +97,9 @@ final class GesBinaryBuilder {
     func importBinding(_ kind: GesBinaryBindKind, _ name: String, _ labels: [String]) -> Int {
         let key = "\(kind.rawValue):" + callableSignature(name, labels)
         if let id = imports[key] { return id }
-        guard bindings.count < 65535 else {
-            numericLimitExceeded = true
-            return 0
-        }
         let id = importIDs[kind, default: 0]
         importIDs[kind] = id + 1
-        bindings.append(.init(kind: kind, name: UInt16(truncatingIfNeeded: text(name)), argumentNames: labels.map { UInt16(truncatingIfNeeded: text($0)) }, id: UInt16(truncatingIfNeeded: id)))
+        bindings.append(.init(kind: kind, name: text(name), argumentNames: labels.map(text), id: id))
         imports[key] = id
         return id
     }
@@ -120,12 +108,14 @@ final class GesBinaryBuilder {
         let effects = EffectAnalysis(self)
         let context = routines.first.map { RewriteContext(self, $0, effects) }
         for routine in routines {
-            try checkLimits(routine)
             if let context { optimize(routine, context) }
-            try allocate(routine)
-            try checkLimits(routine)
+        }
+        try requireInstructionLimit()
+        for routine in routines {
+            allocate(routine)
             analyzeResources(routine, effects)
         }
+        try requireFrameLimits()
         return try finish(moduleName)
     }
 
@@ -195,12 +185,6 @@ final class GesBinaryBuilder {
         }
     }
 
-    func checkLimits(_ routine: GesRoutine? = nil) throws {
-        if numericLimitExceeded || (routine?.registers ?? 0) >= 65535 || (routine?.instructionCount ?? 0) >= 65535 {
-            throw compileError("compile.numericLimitExceeded", routine?.location ?? fallbackLocation, phase: .compile)
-        }
-    }
-
     private func finish(_ moduleName: String) throws -> GameEventScriptProgram {
         var moduleName = moduleName
         var addresses: [String: Int] = [:]
@@ -208,13 +192,11 @@ final class GesBinaryBuilder {
         for r in routines {
             addresses[r.key] = address
             address += r.instructionCount
-            if r.registers - r.definition.parameters.count > Int(Int16.max) || r.registers >= 65535 { throw compileError("compile.numericLimitExceeded", r.location, phase: .compile) }
             // The prolog is the first instruction; it reserves the allocated locals.
             let prolog = r.items.firstIndex { $0.instruction != nil }!
             guard case .instruction(_, let location) = r.items[prolog] else { preconditionFailure() }
-            r.items[prolog] = .instruction(.init(opcode: .registerLocals, word1: UInt16(r.registers - r.definition.parameters.count)), location: location)
+            r.items[prolog] = .instruction(.init(opcode: .registerLocals, word1: UInt32(r.registers - r.definition.parameters.count)), location: location)
         }
-        if address >= 65535 || strings.count >= 65535 || lists.count >= 65535 { throw compileError("compile.numericLimitExceeded", fallbackLocation, phase: .compile) }
         var resources: [String: (Int, Int)] = [:]
         let routinesByName = Dictionary(uniqueKeysWithValues: routines.map { ($0.key, $0) })
 
@@ -253,30 +235,40 @@ final class GesBinaryBuilder {
             return resources[name]!
         }
 
-        var code: [GesBytecodeInstruction] = []
+        for r in routines {
+            for target in r.calls where addresses[target] == nil { throw compileError("compile.unresolvedSymbol", r.location, symbol: target, phase: .compile) }
+            _ = try requirements(r.key)
+        }
+        try rejectForbiddenInChangeRequest(routinesByName)
+        try requireResourceLimits(resources)
+        if options.debugInfo.contains(.symbols) { try requireSymbolLimit() }
+        try requireBindingLimit()
+
+        var code: [PlanInstruction] = []
         var spans: [GesSourceMapEntry] = []
         var symbols: [GesDebugSymbol] = []
         var routineSymbols: [String: [GesDebugSymbol]] = [:]
         var handlerIDs: [String: Int] = [:]
         var maxRegs = 0
         var maxDepth = 0
-        var executable: [GesBindingSegment.Entry] = []
+        var executable: [PlanBinding] = []
+        // Where the code of each routine starts.
+        var codeRoutines: [(start: Int, routine: GesRoutine)] = []
         // The next ID of each executable binding kind, counted as C# does instead of filtered per routine.
         var executableIDs: [GesBinaryBindKind: Int] = [:]
         for r in routines {
             let d = r.definition
             let offset = code.count
             let isHandler = d.kind.hasSuffix("andler")
-            // Calls resolve before the routine is encoded, so an unknown callee fails before any of its code.
-            for target in r.calls where addresses[target] == nil { throw compileError("compile.unresolvedSymbol", r.location, symbol: target, phase: .compile) }
             let labels = r.labelAddresses()
+            codeRoutines.append((offset, r))
             for item in r.items {
                 guard case .instruction(var instruction, let location) = item else { continue }
                 // Labels and call IDs become code addresses only here.
                 let target: Int? =
                     Self.isBranch(instruction) ? offset + labels[Int(instruction.word2)] : instruction.opcode == .call ? addresses[r.calls[Int(instruction.word2)]]! : nil
                 if let target {
-                    instruction = .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: UInt16(target), payload: instruction.payload)
+                    instruction = instruction.replacing(word2: UInt32(target))
                 }
                 let address = code.count
                 code.append(instruction)
@@ -312,8 +304,7 @@ final class GesBinaryBuilder {
             } else {
                 id = executableIDs[kind, default: 0]
             }
-            let (registers, depth) = try requirements(r.key)
-            if registers > 65535 || depth > 65535 { throw compileError("compile.numericLimitExceeded", d.location, phase: .compile) }
+            let (registers, depth) = resources[r.key]!
             // The application enters an exported function as a message enters a handler.
             let isEntry = isHandler || d.isExported
             if isEntry {
@@ -324,46 +315,45 @@ final class GesBinaryBuilder {
             executable.append(
                 .init(
                     kind: kind,
-                    name: UInt16(text(kind == .changeRequestHandler ? String(d.name.dropFirst()) : d.name)),
-                    argumentNames: d.parameters.map { UInt16(text(d.bindingLabel($0))) },
-                    entryAddress: UInt16(offset),
-                    id: UInt16(id),
-                    requiredTags: d.required.map { UInt16(text($0)) },
-                    excludedTags: d.excluded.map { UInt16(text($0)) },
-                    requiredRegisterCount: isEntry ? UInt16(registers) : 0,
-                    requiredCallStackDepth: isEntry ? UInt16(depth) : 0,
-                    requiredTagAlternatives: d.alternatives.map { $0.map { UInt16(text($0)) } },
-                    resolvedArguments: d.parameters.indices.filter { d.parameters[$0].resolved }.map { UInt16($0) }
+                    name: text(kind == .changeRequestHandler ? String(d.name.dropFirst()) : d.name),
+                    argumentNames: d.parameters.map { text(d.bindingLabel($0)) },
+                    entryAddress: offset,
+                    id: id,
+                    requiredTags: d.required.map(text),
+                    excludedTags: d.excluded.map(text),
+                    requiredRegisterCount: isEntry ? registers : 0,
+                    requiredCallStackDepth: isEntry ? depth : 0,
+                    requiredTagAlternatives: d.alternatives.map { $0.map(text) },
+                    resolvedArguments: d.parameters.indices.filter { d.parameters[$0].resolved }.map { UInt16($0) },
+                    routine: r
                 )
             )
             if options.debugInfo.contains(.symbols) {
-                for (name, reg, parameter) in r.symbols {
-                    routineSymbols[r.key, default: []].append(.init(kind: parameter ? .parameter : .local, registerID: UInt16(reg), name: name, codeStart: UInt32(offset), codeLength: UInt32(code.count - offset)))
+                routineSymbols[r.key] = r.symbols.map { name, reg, parameter in
+                    .init(kind: parameter ? .parameter : .local, registerID: UInt16(reg), name: name, codeStart: UInt32(offset), codeLength: UInt32(code.count - offset))
                 }
             }
         }
-        try rejectForbiddenInChangeRequest(routinesByName)
         // C# register creation order: routines are emitted callables first, then records, then handlers, and each
         // creates its arguments when it begins, followed by its locals.
         let callables = routines.filter { $0.definition.isFunction || $0.definition.kind == "predicate" }.sorted { GesText.scalarLess($0.definition.signature, $1.definition.signature) }
         let recordRoutines = routines.filter { $0.definition.kind == "record" }.sorted { GesText.scalarLess($0.definition.name, $1.definition.name) }
         for r in callables + recordRoutines + routines.filter({ $0.definition.kind.hasSuffix("andler") }) { symbols += routineSymbols[r.key, default: []] }
-        try checkLimits()
         let handleTypeBinds = handleTypeBinds(&code)
-        let materialized = materialize(executable + bindings, code, handleTypes: handleTypeBinds)
-        if moduleName.isEmpty { moduleName = anonymousName(materialized.0, materialized.1, maxRegs, maxDepth) }
-        _ = text(moduleName)
-        try checkLimits()
+        let materializer = BinaryMaterializer(self)
+        try materializer.materialize(executable + bindings, code, codeRoutines: codeRoutines, handleTypes: handleTypeBinds)
+        if moduleName.isEmpty { moduleName = anonymousName(materializer, maxRegs, maxDepth) }
+        _ = try materializer.text(moduleName)
         let sourceMap = options.debugInfo.contains(.sourceMap) ? GesSourceMapSegment(sources: sourceDescriptors(), entries: spans) : nil
         return try GesCompilerSupport.program(
             moduleName: moduleName,
             programVersion: options.programVersion,
             requiredRegisterCount: UInt16(maxRegs),
             requiredCallStackDepth: UInt16(maxDepth),
-            strings: strings,
-            indexLists: lists,
-            bindings: materialized.0,
-            code: materialized.1,
+            strings: materializer.strings,
+            indexLists: materializer.lists,
+            bindings: materializer.bindings,
+            code: materializer.code,
             debugSymbols: options.debugInfo.contains(.symbols) ? symbols : nil,
             sourceMap: sourceMap,
             sourceArchive: options.debugInfo.contains(.sourceArchive) ? sources.map { .init(sourceID: $0.id, sourceName: $0.name, utf8Content: Array($0.text.utf8)) } : nil,
@@ -380,7 +370,7 @@ final class GesBinaryBuilder {
         }
     }
 
-    func anonymousName(_ bindings: [GesBindingSegment.Entry], _ code: [GesBytecodeInstruction], _ registers: Int, _ depth: Int) -> String {
+    func anonymousName(_ program: BinaryMaterializer, _ registers: Int, _ depth: Int) -> String {
         var hash: UInt32 = 2_166_136_261
 
         func mix(_ value: UInt64, _ count: Int) { for shift in 0..<count { hash = (hash ^ UInt32(UInt8(truncatingIfNeeded: value >> (shift * 8)))) &* 16_777_619 } }
@@ -390,15 +380,15 @@ final class GesBinaryBuilder {
         mix(UInt64(registers), 2)
         mix(UInt64(depth), 2)
         // Strings mix as UTF-16 code units, as the C# port hashes chars: the hash names anonymous modules in `.gesb` bytes.
-        for string in strings {
+        for string in program.strings {
             mix(UInt64(string.utf16.count), 4)
             for c in string.utf16 { mix(UInt64(c), 2) }
         }
-        for list in lists {
+        for list in program.lists {
             mix(UInt64(list.count), 4)
             for value in list { mix(UInt64(value), 2) }
         }
-        for b in bindings {
+        for b in program.bindings {
             mix(UInt64(b.kind.rawValue), 4)
             mix(UInt64(b.name), 2)
             mix(UInt64(b.argumentNames.count), 4)
@@ -413,7 +403,7 @@ final class GesBinaryBuilder {
                 for value in b.resolvedArguments { mix(UInt64(value), 2) }
             }
         }
-        for i in code {
+        for i in program.code {
             mix(UInt64(i.opcode.rawValue), 1)
             mix(UInt64(i.modifiers), 1)
             for value in [i.word0, i.word1, i.word2] { mix(UInt64(value), 2) }

@@ -14,7 +14,8 @@ A program that only one compiler accepts, that compiles to different bytes or se
 whose rejection reports different codes or positions, is a difference. Checked-in example binaries must also match
 a fresh C# compilation of their source without debug information. Differences are ratcheted against
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
-with --update-baseline. Reports and workspaces stay below artifacts/compiler-comparison.
+with --update-baseline. --limits adds generated programs just below and just above each numeric limit of the format
+(specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here. Reports and workspaces stay below artifacts/compiler-comparison.
 """
 
 import argparse
@@ -126,7 +127,7 @@ def compile_with(command, directory, program, label):
 
 
 def compare(key, program, csharp, swift):
-    directory = WORK / "programs" / key[:16]
+    directory = WORK / "programs" / (key if key.startswith("limit-") else key[:16])
     if directory.exists():
         shutil.rmtree(directory)
     directory.mkdir(parents=True)
@@ -139,7 +140,7 @@ def compare(key, program, csharp, swift):
     shown = {"csharp": None if left_kind == "compiled" else left, "swift": None if right_kind == "compiled" else right}
     details = shown if verdict in ("diagnostics", "positions") or verdict.endswith("failed") else None
     return {"case": program["case"], "program": program["program"], "debug": program["debug"], "verdict": verdict, "workspace": str(directory),
-            "diagnostics": details}
+            "diagnostics": details, "rejection": left if left_kind == "rejected" else []}
 
 
 def run_verdict(left_kind, left, right_kind, right):
@@ -240,6 +241,7 @@ def main(argv=None):
     parser.add_argument("--update-baseline", action="store_true", help="Record the current differences as the baseline")
     parser.add_argument("--mutants", type=int, default=0,
                         help="Also compile this many seeded mutants of single-source corpus programs; every one must compile or fail alike")
+    parser.add_argument("--limits", action="store_true", help="Also compile the generated programs at the numeric limits of the format")
     args = parser.parse_args(argv)
     for path in (args.swift, args.csharp):
         if not path.exists():
@@ -278,7 +280,89 @@ def main(argv=None):
         print(f"Compiler output verified ({len(baseline)} baselined differences remain).")
     examples = report_stale_examples(args)
     mutants = compare_mutants(unique, args) if args.mutants else 0
-    return 1 if new or resolved or mutants else examples
+    limits = compare_limits(args) if args.limits else 0
+    return 1 if new or resolved or mutants or limits else examples
+
+
+def limit_programs():
+    """(name, source, line and column of the expected compile.numericLimitExceeded or None) of programs on both sides of each limit.
+    Every source starts with a small handler, whose code is the last in the Program: handlers stand in the order of their names."""
+    start = "module limits\n\non First(x) {\n  emit B(x)\n}\n\n"  # 3 instructions
+    program, last, here = (1, 1), (3, 1), (7, 1)
+
+    def handler(body, parameters="x"):
+        return f"on A({parameters}) {{\n{body}}}\n"
+
+    def arguments(count, prefix="_ p"):
+        return ", ".join(f"{prefix}{index}" for index in range(count))
+
+    def lets(count):
+        return "".join(f"  let v{index} be 1\n" for index in range(count))
+
+    def pairs(count):  # sends whose two labels and two registers are a pair of 300 each, so few texts and many lists
+        return handler("".join(f"  emit B(a{index // 300}: p{index // 300}, b{index % 300}: p{index % 300})\n" for index in range(count)), arguments(300, "p"))
+
+    def texts(count):
+        return handler("".join(f"  emit B{index}(a{index}: x)\n" for index in range(count)))
+
+    def called(count):
+        return handler("  emit B(h(p0))\n", arguments(40000)) + f"function h(_ x) {{\n{lets(count)}  return x\n}}\n"
+
+    def symbols(count):
+        return handler("", arguments(count)) + f"on C({arguments(count)}) {{\n}}\n"
+
+    def store(body, bound=1):
+        return f"record :S as {{ items: :List(:Number) max {bound} }}\nhandle @X of :S with id :Number integer between 1 and 10\n" + handler(body)
+
+    def append(bound):
+        return store("  transaction {\n    append x to @X(1).items\n  }\n", bound)
+
+    def watch(index):
+        return store("  emit on change of @X(1) as w B(" + "".join(f"a{argument}: 1, " for argument in range(index)) + "c: w)\n")
+
+    handles = "record :S as { v: :Number }\n" + "".join(f"handle @X{index} of :S with id :Number integer between 1 and 10\n" for index in range(33000))
+    comparison = "  if x + 1 > 3 { emit B(x) }\n"  # 7 instructions before the optimizer, 6 after it
+    cases = [
+        ("instructions", handler("  emit B(x)\n" * 65530), None), ("instructions-above", handler("  emit B(x)\n" * 65531), last),
+        ("optimized", handler(comparison * 10921), None), ("optimized-above", handler(comparison * 10922), last),
+        ("registers", handler("", arguments(65535)), None), ("registers-above", handler("", arguments(65536)), here),
+        ("locals", handler(lets(32767)), None), ("locals-above", handler(lets(32768)), here),
+        ("called-registers", called(25533), None), ("called-registers-above", called(25534), here),
+        ("symbols", symbols(32767), None), ("symbols-above", symbols(32768), (9, 1)),
+        ("bindings-above", handles + pairs(32600), program),
+        ("texts", texts(32764), None), ("texts-above", texts(32765), program),
+        ("lists", pairs(32765), None), ("lists-above", pairs(32766), here),
+        ("append-bound", append(65535), None), ("append-bound-above", append(65536), (11, 5)),
+        ("watch-argument", watch(254), None), ("watch-argument-above", watch(255), (10, 3)),
+    ]
+    return [(name, start + source, position) for name, source, position in cases]
+
+
+def limit_failure(position, result):
+    """Why a limit program is wrong, or None: both compilers must agree, and on the expected outcome."""
+    if result["verdict"] not in ("identical", "both-rejected"):
+        return f"{result['verdict']} {result['workspace']}"
+    expected = [] if position is None else [("limit.ges", str(position[0]), str(position[1]), "compile.numericLimitExceeded")]
+    return None if result["rejection"] == expected else f"expected {expected or 'a Program'}, got {result['rejection'] or 'a Program'}"
+
+
+def compare_limits(args):
+    """Both compilers must give identical bytes just below each numeric limit and the expected diagnostic just above it."""
+    def run(case):
+        name, source, position = case
+        # Without debug symbols, whose limit the names of so many arguments would pass first.
+        debug = not name.startswith("registers")
+        result = compare(f"limit-{name}", {"case": f"limit/{name}", "program": "main", "sources": [("limit.ges", source)], "debug": debug},
+                         ["dotnet", str(args.csharp)], [str(args.swift)])
+        return name, limit_failure(position, result)
+
+    cases = limit_programs()
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        failures = [(name, failure) for name, failure in pool.map(run, cases) if failure]
+    for name, failure in failures:
+        print(f"limit {name}: {failure}")
+    print(f"{len(cases)} limit programs: {len(cases) - len(failures)} as expected, {len(failures)} wrong.")
+    return 1 if failures else 0
 
 
 def compare_mutants(unique, args):

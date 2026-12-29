@@ -109,7 +109,7 @@ extension GesCompiler {
     func dicePattern(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         let kind = s.mode == "fullHouse" ? 2 : s.mode == "straight" ? 3 : s.mode == "face" ? 1 : 0
         let face = try s.expressions.first.map { try expression($0, r, scope) } ?? 0
-        r.emit(s.operation == "hasPattern" ? .hasPattern : .takePattern, d, input, s.count, payload: UInt64(kind) | UInt64(face) << 16)
+        r.emit(s.operation == "hasPattern" ? .hasPattern : .takePattern, d, input, s.count, payload: .init(kind, face))
     }
 
     func choose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -194,7 +194,7 @@ extension GesCompiler {
         bindComponents(s.weightNames, fallback: s.weightName, current: item, r, weightScope)
         let weight = try expression(s.expressions[1], r, weightScope)
         r.emit(.loadInteger, zero)
-        r.emit(.loadFloat, infinity, payload: Double.infinity.bitPattern)
+        r.emit(.loadFloat, infinity, payload: .init(bits: Double.infinity.bitPattern))
         r.emit(.greater, comparison, weight, zero)
         skips.append(r.emit(.jumpIfNotTrue, 0, comparison))
         r.emit(.less, comparison, weight, infinity)
@@ -207,7 +207,7 @@ extension GesCompiler {
         r.emit(.iteratorClose, 0, iterator)
         r.emit(.listBuilderFinish, items, itemsBuilder)
         r.emit(.listBuilderFinish, weights, weightsBuilder)
-        if s.count == 1 { r.emit(.oneWeighted, d, items, weights) } else { r.emit(.takeWeighted, d, items, s.count, payload: UInt64(weights)) }
+        if s.count == 1 { r.emit(.oneWeighted, d, items, weights) } else { r.emit(.takeWeighted, d, items, s.count, payload: .init(weights)) }
         let done = r.emit(.jump)
         r.mark([invalid])
         r.emit(.loadNothing, d)
@@ -397,7 +397,7 @@ extension GesCompiler {
             r.emit(.listBuilderAdd, 0, loop.collector, s.operation == "select" ? projected : current)
         case "map", "group", "distinct", "order":
             let op: GesBytecodeOpCode = s.operation == "map" ? .mapBuilderAdd : s.operation == "group" ? .groupBuilderAdd : s.operation == "distinct" ? .distinctBuilderAdd : .orderBuilderAdd
-            r.emit(op, 0, loop.collector, projected, payload: UInt64(value))
+            r.emit(op, 0, loop.collector, projected, payload: .init(value))
         case "any", "all":
             loop.nextJumps.append(r.emit(s.operation == "all" ? .jumpIfTrue : .jumpIfNotTrue, 0, projected))
             r.emit(s.operation == "all" ? .loadFalse : .loadTrue, d)

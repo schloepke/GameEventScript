@@ -137,7 +137,7 @@ extension GesCompiler {
         case "details": mode = .details
         case let name: throw assemblyFailure(args[1].location, "Unknown failure mode.", name)
         }
-        r.emit(.failure, regs[0], regs[2], payload: UInt64(mode.rawValue))
+        r.emit(.failure, regs[0], regs[2], payload: .init(Int(mode.rawValue)))
     }
 
     func assemblySymbolic(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutine, _ scope: GesScope) throws -> Bool {
@@ -271,12 +271,12 @@ extension GesCompiler {
         }
         if line.name == "Clamp" && args.count == 5 {
             guard try assemblyText(args[4]) == "numeric" else { throw assemblyFailure(line.location, "Unknown arithmetic mode.") }
-            r.emit(.clamp, regs[0], regs[1], regs[2], payload: UInt64(regs[3]), flags: 64)
+            r.emit(.clamp, regs[0], regs[1], regs[2], payload: .init(regs[3]), flags: 64)
             return true
         }
         switch line.name {
-        case "LoadInteger" where args.count == 3: r.emit(.loadInteger, regs[0], payload: UInt64(bitPattern: try assemblyInteger(args[1])), flags: try assemblyUnit(args[2]))
-        case "LoadFloat" where args.count == 3: r.emit(.loadFloat, regs[0], payload: try assemblyNumber(args[1]).bitPattern, flags: try assemblyUnit(args[2]))
+        case "LoadInteger" where args.count == 3: r.emit(.loadInteger, regs[0], payload: .init(bits: UInt64(bitPattern: try assemblyInteger(args[1]))), flags: try assemblyUnit(args[2]))
+        case "LoadFloat" where args.count == 3: r.emit(.loadFloat, regs[0], payload: .init(bits: try assemblyNumber(args[1]).bitPattern), flags: try assemblyUnit(args[2]))
         case "Cast", "CheckType": r.emit(line.name == "Cast" ? .cast : .checkType, regs[0], regs[1], try assemblyType(args[2]))
         case "CheckSignature":
             guard case .handler(let name, let parameters) = args[2].kind else { throw assemblyFailure(line.location, "CheckSignature needs a handler signature such as Example(value).", line.name) }
@@ -284,13 +284,13 @@ extension GesCompiler {
         case "CastUnit", "CheckUnit": r.emit(line.name == "CastUnit" ? .castUnit : .checkUnit, regs[0], regs[1], flags: try assemblyUnit(args[2]))
         case "CreateSeries": r.emit(.createSeries, regs[0], 0, try assemblySeries(args[1]))
         case "RandomPush": r.emit(.randomPush, 0, regs[0])
-        case "RandomPushConstant": r.emit(.randomPushConstant, payload: UInt64(bitPattern: try assemblyInteger(args[0])))
+        case "RandomPushConstant": r.emit(.randomPushConstant, payload: .init(bits: UInt64(bitPattern: try assemblyInteger(args[0]))))
         case "RandomPop": r.emit(.randomPop)
         case "HasPattern", "TakePattern":
             let pattern = try assemblyPattern(args[2])
             let count = try assemblyInteger(args[3], 0, Int64(Int16.max))
             if (pattern == 1) != (args.count == 5) { throw assemblyFailure(line.location, "Only countFace takes a face operand.") }
-            r.emit(line.name == "HasPattern" ? .hasPattern : .takePattern, regs[0], regs[1], Int(count), payload: UInt64(pattern) | UInt64(args.count == 5 ? regs[4] : 0) << 16)
+            r.emit(line.name == "HasPattern" ? .hasPattern : .takePattern, regs[0], regs[1], Int(count), payload: .init(Int(pattern), args.count == 5 ? regs[4] : 0))
         case "CancelTimers":
             var mode = 0
             if case .name = args[1].kind {
@@ -301,7 +301,7 @@ extension GesCompiler {
                 case let name: throw assemblyFailure(args[1].location, "Unknown timer cancel mode.", name)
                 }
             }
-            r.emit(.cancelTimers, regs[0], mode == 0 ? regs[1] : 0, payload: UInt64(mode))
+            r.emit(.cancelTimers, regs[0], mode == 0 ? regs[1] : 0, payload: .init(Int(mode)))
         case "Failure": try assemblyFailureInstruction(args, regs, r)
         case "Subscribe", "Unsubscribe":
             var mode = 0
@@ -312,7 +312,7 @@ extension GesCompiler {
                 case let name: throw assemblyFailure(args[1].location, "Unknown subscription mode.", name)
                 }
             }
-            r.emit(line.name == "Subscribe" ? .subscribe : .unsubscribe, regs[0], regs[mode == 0 ? 1 : 2], mode == 2 ? regs[3] : 0, payload: UInt64(mode))
+            r.emit(line.name == "Subscribe" ? .subscribe : .unsubscribe, regs[0], regs[mode == 0 ? 1 : 2], mode == 2 ? regs[3] : 0, payload: .init(Int(mode)))
         case "SplitText": r.emit(.splitText, regs[0], regs[1], args.count == 3 ? regs[2] : 0, payload: args.count == 2 ? 1 : 0)
         default: return false
         }

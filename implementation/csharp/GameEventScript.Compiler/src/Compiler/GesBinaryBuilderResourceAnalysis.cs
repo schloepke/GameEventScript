@@ -71,6 +71,7 @@ internal sealed partial class GesBinaryBuilder
         if (forbidden is not null) RejectForbiddenInChangeRequest(items, calls, forbidden);
         var routineRequirements = new RoutineResourceRequirement[_routines.Count];
         foreach (var routineId in order) routineRequirements[routineId] = CalculateRoutineRequirement(routineId, calls, maximumStageCounts, registerAllocation, routineRequirements);
+        RequireResourceLimits(calls, routineRequirements);
 
         var bindRequirements = new RoutineResourceRequirement[_binds.Count];
         var requiredRegisterCount = 0;
@@ -84,7 +85,7 @@ internal sealed partial class GesBinaryBuilder
             requiredCallStackDepth = Math.Max(requiredCallStackDepth, requirement.RequiredCallStackDepth);
         }
 
-        return new ProgramResourceAnalysis(routineRequirements, bindRequirements, ToResourceUShort(requiredRegisterCount, "program register requirement"), ToResourceUShort(requiredCallStackDepth, "program call-stack requirement"));
+        return new ProgramResourceAnalysis(routineRequirements, bindRequirements, checked((ushort)requiredRegisterCount), checked((ushort)requiredCallStackDepth));
     }
 
     // The Syntax validator reports what a change request handler's own body writes, sends or draws; this finds the same
@@ -217,13 +218,8 @@ internal sealed partial class GesBinaryBuilder
             requiredCallStackDepth = Math.Max(requiredCallStackDepth, 1 + callee.RequiredCallStackDepth);
         }
 
-        return new RoutineResourceRequirement(ToResourceUShort(requiredRegisterCount, $"register requirement of routine '{routine.Name}'"), ToResourceUShort(requiredCallStackDepth, $"call-stack requirement of routine '{routine.Name}'"));
+        return new RoutineResourceRequirement(requiredRegisterCount, requiredCallStackDepth);
     }
-
-    private static ushort ToResourceUShort(int value, string name)
-        => value is < 0 or > ushort.MaxValue
-            ? throw CompileFailure(GesDiagnosticCodes.CompileInvalidResourceMetadata, $"The {name} is {value}, but portable GameEventScript resource metadata is limited to {ushort.MaxValue}.")
-            : checked((ushort)value);
 
     private static bool IsStageOpcode(GesBytecodeOpCode opcode)
         => opcode is GesBytecodeOpCode.StageRegister or GesBytecodeOpCode.StageNothing or GesBytecodeOpCode.StageTrue or GesBytecodeOpCode.StageFalse or GesBytecodeOpCode.StageInteger or GesBytecodeOpCode.StageFloat or
@@ -235,5 +231,5 @@ internal sealed partial class GesBinaryBuilder
 
     private sealed record ProgramResourceAnalysis(IReadOnlyList<RoutineResourceRequirement> RoutineRequirements, IReadOnlyList<RoutineResourceRequirement> BindRequirements, ushort RequiredRegisterCount, ushort RequiredCallStackDepth);
 
-    private readonly record struct RoutineResourceRequirement(ushort RequiredRegisterCount, ushort RequiredCallStackDepth);
+    private readonly record struct RoutineResourceRequirement(int RequiredRegisterCount, int RequiredCallStackDepth);
 }

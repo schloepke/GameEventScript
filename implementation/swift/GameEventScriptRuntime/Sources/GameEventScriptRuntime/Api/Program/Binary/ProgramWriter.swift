@@ -112,18 +112,26 @@ enum GesProgramWriter {
             try out.u64(instruction.payload)
         }
         if let symbols = p.debugSymbols {
+            // UTF-8 as the key, because equal scalars make a name, not String's canonical equivalence.
             var names: [String] = []
-            for symbol in symbols where !names.contains(where: { GesText.scalarEqual($0, symbol.name) }) { names.append(symbol.name) }
+            var nameIndexes: [[UInt8]: Int] = [:]
+            let symbolNames = symbols.map { symbol in
+                let key = Array(symbol.name.utf8)
+                if let index = nameIndexes[key] { return index }
+                nameIndexes[key] = names.count
+                names.append(symbol.name)
+                return names.count - 1
+            }
             let size = 8 + 16 * symbols.count + names.reduce(0) { $0 + 4 + $1.utf8.count }
             try out.section(32, size: size)
             try out.length(names.count)
             for name in names { try out.string(name) }
             try out.length(symbols.count)
-            for symbol in symbols {
+            for (symbol, name) in zip(symbols, symbolNames) {
                 try out.u8(symbol.kind.rawValue)
                 try out.u8(0)
                 try out.u16(symbol.registerID)
-                try out.length(names.firstIndex(where: { GesText.scalarEqual($0, symbol.name) })!)
+                try out.length(name)
                 try out.u32(symbol.codeStart)
                 try out.u32(symbol.codeLength)
             }

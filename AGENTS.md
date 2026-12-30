@@ -330,6 +330,8 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   a declaration that is not open: anything it lists goes through `IsVisible`. A case's `schemas`, `imports` and `open` have to reach every consumer of
   the corpus: runner, both adapters, `compare-compiler-output.py` and the C# fixture exporter (`prepare-runtime-fixtures.py`). `compile/imports.md`
   owns the behavior; `GesImportTests` and `ImportTests` own what only the API shows.
+  Handle types reach a compilation only through imports of its one schema set (`WithSchemas`, `WithImports` or a source's `import`).
+  `WithHandleAccess` marks them by name; a mark of a type that is not imported has no effect and must never show in a diagnostic.
 - Import warnings (specs/Language.md#import-warnings): the binder notes every message and handler literal, send and extension call in
   `GesExchangeNotes` while binding, only when a compilation has imports; `GesImportCheck` (Swift `ImportCheck.swift`) judges them after validation. A
   new form that builds or sends a message must note its literal or call `HideMessages`, because a wrong warning is worse than a missing one. Sends use

@@ -71,6 +71,47 @@ class CompilerOutputTests(unittest.TestCase):
         self.assertEqual(([compare.baseline_line(result)], []), compare.ratchet([result], set()))
         self.assertEqual("1 warnings in 1 compiled programs", compare.warned([result, dict(result, warnings=0)]))
 
+    def test_the_setup_of_a_case_reaches_the_command_line(self):
+        def case(name, kind="bytecode", **setup):
+            return {"id": name, "kind": kind, "sources": [{"name": "a.ges", "text": "on Go {}"}], **setup}
+
+        def handles(**marks):
+            return {"schemas": ["one", "two"], "access": {}, "enumerable": None, **marks}
+
+        cases = [case("plain"), case("handles", handles=handles()), case("same", handles=handles()),
+                 case("marked", handles=handles(access={"A": "cached"})), case("enumerable", handles=handles(enumerable=["A"])),
+                 case("nothing", schemas=["one"], imports=[], open=[]), case("listed", schemas=["one"], imports=["@A"], open=None),
+                 case("alone", schemas=None, imports=["@A"], open=None)]
+        found = {program["case"]: program for program in compare.programs({"cases": cases}).values()}
+        self.assertEqual(["plain", "handles", "marked", "enumerable", "nothing", "listed", "alone"], list(found))
+        schemas = ["--schema", "schemas-1.gess", "--schema", "schemas-2.gess"]
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            arguments = {name: compare.import_arguments(program, folder) for name, program in found.items()}
+            self.assertEqual("two", (folder / "schemas-2.gess").read_text(encoding="utf-8"))
+        self.assertEqual({"plain": [], "handles": schemas, "marked": schemas, "enumerable": schemas, "alone": [],
+                          "nothing": [*schemas[:2], "--import", "", "--open", ""], "listed": [*schemas[:2], "--import", "@A"]}, arguments)
+        with self.assertRaises(ValueError):
+            compare.programs({"cases": [case("both", handles=handles(), schemas=["one"], imports=[], open=None)]})
+
+    def test_what_the_command_line_cannot_express_is_counted(self):
+        def reason(verdict, rejects=False, **marks):
+            return compare.uncovered({"rejects": rejects, "setup": {"marks": marks}}, {"verdict": verdict})
+
+        self.assertIsNone(compare.uncovered({"rejects": False}, {"verdict": "identical"}))
+        self.assertIsNone(compare.uncovered({"rejects": True}, {"verdict": "both-rejected"}))
+        self.assertIsNone(reason("identical", access={"A": "writable"}))
+        self.assertIsNone(reason("different:code"))
+        self.assertEqual("rejection with access marks", reason("identical", True, access={"A": "cached"}))
+        self.assertEqual("warnings of enumerable types", reason("identical", enumerable=["A"]))
+        self.assertEqual("imports without schemas", reason("identical", imports=["@A"]))
+        self.assertEqual("external type catalog", reason("both-rejected"))
+        self.assertEqual("rejection without an option", reason("identical", True))
+        programs = {"a": {"rejects": False}, "b": {"rejects": False, "setup": {"schemas": []}}}
+        results = [{"verdict": "both-rejected"}, {"verdict": "identical"}]
+        self.assertEqual("1 programs with schemas or handle types; 1 programs not covered as their case sets them up: external type catalog 1", compare.coverage(programs, results))
+        self.assertEqual(["external type catalog", None], [result["uncovered"] for result in results])
+
     def test_ratchet_reports_new_and_resolved_differences(self):
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "different:code"}
         line = compare.baseline_line(result)

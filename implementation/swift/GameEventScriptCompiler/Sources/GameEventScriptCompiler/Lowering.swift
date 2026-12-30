@@ -47,8 +47,9 @@ extension GesCompiler {
                     r.emit(.returnValue, 0, issues)
                     r.mark([plain])
                 }
-                // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
-                let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), statement.location)
+                // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables). As in C#, the
+                // generated load has no source range, so it carries no mapping.
+                let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), GesAstOptimizer.noRange(statement.location))
                 r.emit(.returnValue, 0, try expression(value, r, scope))
             }
             if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }

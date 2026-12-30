@@ -238,6 +238,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   instructions and ones that fit only after optimization. A `transaction` verb on a List with a bound above 65,535 and a deferred send
   whose entry goes to an argument behind the first 255 are refused the same way: the Swift compiler cut the List bound to 16 bits,
   and both compilers dropped the entry.
+- Swift: the value an `accept` or `reject` gives has no position in the SourceMap, as in C#; the code is unchanged.
+- C#: a Program that reads the values or entries of a store only through a projection, as in `@Target(:Named)[:values]`, fails loading with
+  `link.missingHandleResolver` on a host without a resolver for the type, as specified and as in Swift; it loaded.
 - Swift: writing a Program with many debug symbols no longer takes quadratic time.
 - `ges build` of the Swift CLI prints compile errors of a failing step as `dotnet ges build` does, without `[program=…, symbol=…]` behind them.
 - Generated C# code creates its schema set, bound schemas, networks and handle types once when several threads use it for the first

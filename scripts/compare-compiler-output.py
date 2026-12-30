@@ -15,7 +15,9 @@ A program that only one compiler accepts, that compiles to different bytes or se
 whose rejection reports different codes or positions, or whose warnings differ, is a difference. Checked-in example binaries must also match
 a fresh C# compilation of their source without debug information. Differences are ratcheted against
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
-with --update-baseline. --limits adds generated programs just below and just above each numeric limit of the format
+with --update-baseline. The handle types and schemas of a case reach both CLIs as --schema, --import and --open. What the CLIs
+have no option for, the access marks and enumerable types of a case and the external types of the adapters, is not compared:
+the summary counts the programs whose expected outcome depends on it. --limits adds generated programs just below and just above each numeric limit of the format
 (specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here, and dumps the largest with both CLIs. Reports and workspaces stay below artifacts/compiler-comparison.
 """
 
@@ -83,11 +85,53 @@ def programs(requests):
             groups.setdefault(source.get("program", "main"), []).append((source["name"], source["text"]))
         debug = bool((case.get("compile") or {}).get("debugInfo", ["debugSymbols"]))
         for name, sources in groups.items():
-            program = {"case": case["id"], "program": name, "sources": sources, "debug": debug}
-            if case.get("schemas"):
-                program["setup"] = {field: case[field] for field in ("schemas", "imports", "open")}
+            program = {"case": case["id"], "program": name, "sources": sources, "debug": debug, "rejects": case.get("kind") == "compileError"}
+            if setup := case_setup(case):
+                program["setup"] = setup
             unique.setdefault(program_key(program), program)
     return unique
+
+
+def case_setup(case):
+    """What a case gives its compiler beside the sources, or None. `imports` is None where the handle types of the schemas are
+    given directly, which is what --schema without --import does. `marks` holds what no CLI option expresses."""
+    handles = case.get("handles")
+    if handles:
+        if case.get("schemas"):
+            raise ValueError(f"{case['id']}: handles beside schemas have no equal CLI options")
+        marks = {field: handles[field] for field in ("access", "enumerable") if handles.get(field)}
+        return {"schemas": handles["schemas"], "imports": None, "open": None} | ({"marks": marks} if marks else {})
+    if case.get("schemas"):
+        return {field: case[field] for field in ("schemas", "imports", "open")}
+    if case.get("imports"):
+        return {"schemas": [], "imports": None, "open": None, "marks": {"imports": case["imports"]}}  # --import needs --schema.
+    return None
+
+
+def uncovered(program, result):
+    """Why the run of a program does not show what its case compiles, although both CLIs agree, or None."""
+    marks = program.get("setup", {}).get("marks", {})
+    if "imports" in marks:
+        return "imports without schemas"
+    if "enumerable" in marks:
+        return "warnings of enumerable types"
+    if "access" in marks and program["rejects"]:
+        return "rejection with access marks"
+    if result["verdict"] == "both-rejected" and not program["rejects"]:
+        return "external type catalog"
+    return "rejection without an option" if result["verdict"] == "identical" and program["rejects"] else None
+
+
+def coverage(unique, results):
+    """Records why a result is uncovered and sums up how many programs had a setup and how many remain uncovered."""
+    reasons = {}
+    for program, result in zip(unique.values(), results):
+        result["uncovered"] = uncovered(program, result)
+        if result["uncovered"]:
+            reasons[result["uncovered"]] = reasons.get(result["uncovered"], 0) + 1
+    detail = ", ".join(f"{reason} {count}" for reason, count in sorted(reasons.items()))
+    setups = sum("setup" in program for program in unique.values())
+    return f"{setups} programs with schemas or handle types; {sum(reasons.values())} programs not covered as their case sets them up" + (f": {detail}" if detail else "")
 
 
 def program_key(program):
@@ -105,8 +149,10 @@ def import_arguments(program, directory):
     for index, text in enumerate(setup["schemas"], 1):
         (directory / f"schemas-{index}.gess").write_text(text, encoding="utf-8")
         arguments += ["--schema", f"schemas-{index}.gess"]
-    for text in setup["imports"]:
-        arguments += ["--import", text]
+    if setup["imports"] is not None:
+        # An empty text imports nothing; without the option every handle type would be imported.
+        for text in setup["imports"] or [""]:
+            arguments += ["--import", text]
     if setup["open"] is not None:
         # An empty text opens nothing.
         for text in setup["open"] or [""]:
@@ -302,10 +348,12 @@ def main(argv=None):
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         results = list(pool.map(lambda item: compare(item[0], item[1], ["dotnet", str(args.csharp)], [str(args.swift)]), unique.items()))
     counts = summarize(results)
+    covered = coverage(unique, results)
     (WORK / "report.json").write_text(json.dumps({"counts": counts, "results": results}, indent=1) + "\n", encoding="utf-8")
     identical = counts.get("identical", 0)
     rejected = counts.get("both-rejected", 0)
     print(f"{len(results)} programs: identical {identical}, both rejected {rejected}, different {len(results) - identical - rejected}; {warned(results)}")
+    print(covered)
     lines = BASELINE.read_text(encoding="utf-8").splitlines() if BASELINE.exists() else []
     baseline = {line for line in lines if line and not line.startswith("#")}
     if args.update_baseline:

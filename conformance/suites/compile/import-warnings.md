@@ -237,7 +237,6 @@ sources:
   - name: entry-points-exempt.ges
     program: main
 schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-compile: {"debugInfo": []}
 ```
 
 ### Source code under test
@@ -1665,7 +1664,6 @@ sources:
   - name: order-2.ges
     program: main
 schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-compile: {"debugInfo": []}
 ```
 
 ### Source code under test

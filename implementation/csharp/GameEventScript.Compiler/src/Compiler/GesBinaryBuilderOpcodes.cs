@@ -198,7 +198,7 @@ internal sealed partial class GesBinaryBuilder
             root, GesOperand.Text(typeName), default, default, default, default, default, null, null, null)
         {
             HandleStateTypes = opcode is GesBytecodeOpCode.ValuesOfStore or GesBytecodeOpCode.EntriesOfStore or GesBytecodeOpCode.ValuesOfParts or GesBytecodeOpCode.EntriesOfParts
-                ? [typeName.Substring(1)]
+                ? [GesHandleTypeNames.Split(typeName).Name]
                 : null,
         }, CurrentSourceRange));
         return this;

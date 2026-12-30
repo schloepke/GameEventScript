@@ -6,8 +6,8 @@ using GameEventScript.Api;
 namespace GameEventScript.Tests.Native.Compiler;
 
 // The schema types in scripts (specs/Schemas.md#schema-types-in-scripts) are covered by the Conformance suites
-// compile.schema-types and runtime.schema-types; these tests cover what one schema set cannot declare there: several
-// schema sets, an external type catalog and a filtered list of handle types.
+// compile.schema-types and runtime.schema-types; these tests cover what a case cannot set up there: an
+// external type catalog, a set of which some handle types are imported, and store layouts.
 [TestClass]
 public sealed class GesSchemaTypeHintTests
 {
@@ -28,12 +28,11 @@ public sealed class GesSchemaTypeHintTests
 
     private static readonly GesSchemaSet Set = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", Schemas)]);
 
-    // A field of a handle type the program does not declare reads as unknown, so its meta members are not checked.
+    // A field of a handle type the program does not import reads as unknown, so its meta members are not checked.
     [TestMethod]
-    public void AFieldOfAnUndeclaredHandleTypeIsUnknown()
+    public void AFieldOfAHandleTypeThatIsNotImportedIsUnknown()
     {
-        var shipsOnly = Set.HandleTypes.Where(type => type.Name != "Pilot");
-        var builder = new GesProgramBuilder().WithHandleTypes(shipsOnly, GesHandleAccess.Unknown);
+        var builder = new GesProgramBuilder().WithSchemas(Set).WithImports("@Ship");
         Assert.IsNotNull(builder.AddScript("module main\non Go(escort as :Escort) { emit Out(value: escort.pilot.@id) }").Compile());
     }
 
@@ -42,44 +41,19 @@ public sealed class GesSchemaTypeHintTests
     public void ACatalogTypeNamedLikeASchemaTypeIsADuplicate()
     {
         var catalog = new GesDeclaredExternalTypeCatalog([new GesExternalTypeDefinition("SensorContact", [new GesExternalTypeFieldDefinition("x", "Number")], [])]);
-        var builder = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown).WithExternalTypeCatalog(catalog);
+        var builder = new GesProgramBuilder().ImportHandles(Set).WithExternalTypeCatalog(catalog);
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.AddScript(Script).Compile());
         Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics[0].Code);
     }
 
-    // Two schema sets may share a schema type only with the same fields, whatever their rules and List bounds; the diagnostic names the
-    // handle types through which each declaration was reached.
+    // A store record field of a schema type counts its fields in `[:entryBytes]`, a List at its bound.
     [TestMethod]
-    public void SchemaSetsDeclaringATypeDifferentlyConflict()
+    public void EntryBytesCountASchemaTypeFieldAtItsListBound()
     {
-        var other = Buoys("schema :SensorContact as { hostile: :Boolean }");
-        var builder = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown).WithHandleTypes(other.HandleTypes, GesHandleAccess.Unknown);
-        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.AddScript(Script).Compile());
-        Assert.HasCount(1, error.Diagnostics);
-        Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics[0].Code);
-        Assert.AreEqual("SensorContact", error.Diagnostics[0].Symbol);
-        StringAssert.Contains(error.Diagnostics[0].Message, "'@Buoy'");
-        StringAssert.Contains(error.Diagnostics[0].Message, "'@Ship'");
-        var same = Buoys("schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }");
-        Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(same.HandleTypes).AddScript(Script).Compile());
-        Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(Towers.HandleTypes).AddScript(Script).Compile());
-    }
+        static long EntryBytes(GesSchemaSet set) => new GesProgramBuilder().ImportHandles(set).AddScript(SlotScript).Compile().EntryBytesOf("Slot");
 
-    // A store record field of a schema type counts its fields in `[:entryBytes]`, each List at the largest bound of the schema sets; the
-    // towers' `max 4` is visited first, the ships' `max 8` wins.
-    [TestMethod]
-    public void EntryBytesCountASchemaTypeFieldAtItsLargestListBound()
-    {
-        static long EntryBytes(params GesSchemaSet[] sets)
-        {
-            var builder = new GesProgramBuilder();
-            foreach (var set in sets) builder.WithHandleTypes(set.HandleTypes);
-            return builder.AddScript(SlotScript).Compile().EntryBytesOf("Slot");
-        }
-
-        var ships = EntryBytes(Set);
-        Assert.IsGreaterThan(EntryBytes(Towers), ships);
-        Assert.AreEqual(ships, EntryBytes(Set, Towers));
+        var smaller = GesSchemaSet.Parse(Schemas.Replace("max 8", "max 4", StringComparison.Ordinal));
+        Assert.IsGreaterThan(EntryBytes(smaller), EntryBytes(Set));
     }
 
     // The store type hash covers the fields of a schema type a stored record names, as of a nested script record, so
@@ -89,7 +63,7 @@ public sealed class GesSchemaTypeHintTests
     {
         static ulong Hash(GesSchemaSet set)
         {
-            var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes).AddScript(SlotScript).Compile();
+            var program = new GesProgramBuilder().ImportHandles(set).AddScript(SlotScript).Compile();
             var entry = program.Bindings.Entries.ToArray().First(entry => entry.Kind == GesBinaryBindKind.StoreType && program.StringConstants.Resolve(entry.Name) == "Slot");
             return GesStoreTypeLayout.Read(entry.ArgumentNames).Hash;
         }
@@ -108,7 +82,7 @@ public sealed class GesSchemaTypeHintTests
             schema :Tower as { radar: :Radar }
             handle @Tower of :Tower with id :Number integer between 0 and 65535
             """)]);
-        var builder = new GesProgramBuilder().WithHandleTypes(set.HandleTypes).AddScript(SlotScript);
+        var builder = new GesProgramBuilder().ImportHandles(set).AddScript(SlotScript);
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
         Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidHandleDeclaration, error.Diagnostics[0].Code);
     }
@@ -122,23 +96,10 @@ public sealed class GesSchemaTypeHintTests
             schema :Tower as { radar: :Radar }
             handle @Tower of :Tower with id :Number integer between 0 and 65535
             """)]);
-        var builder = new GesProgramBuilder().WithHandleTypes(set.HandleTypes).AddScript(SlotScript);
+        var builder = new GesProgramBuilder().ImportHandles(set).AddScript(SlotScript);
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
         Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidHandleDeclaration, error.Diagnostics[0].Code);
     }
 
     private const string SlotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }";
-
-    private static readonly GesSchemaSet Towers = GesSchemaSet.Parse([new GesSchemaSource("towers.gess", """
-        schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }
-        schema :Radar as { contacts: :List(:SensorContact) max 4 }
-        schema :Tower as { radar: :Radar }
-        handle @Tower of :Tower with id :Number integer between 0 and 65535
-        """)]);
-
-    private static GesSchemaSet Buoys(string contact) => GesSchemaSet.Parse([new GesSchemaSource("buoys.gess", contact + """
-
-        schema :Buoy as { contact: :SensorContact }
-        handle @Buoy of :Buoy with id :Number integer between 0 and 65535
-        """)]);
 }

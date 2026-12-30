@@ -154,7 +154,7 @@ final class HandleTypeLifetimeTests: XCTestCase {
         gone.projection = try set.schema("NodeView")
         let builder = GameEventScriptHost.makeBuilder()
         try builder.withHandleResolver(resolver, for: try set.handleType("Node"))
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown)
+        let program = try GesProgramBuilder().importHandles(set)
             .addScript("module main\non Show(node as @Node) { emit Out(name: node.name, next: node.next.name) }")
             .compile()
         let host = try builder.build()

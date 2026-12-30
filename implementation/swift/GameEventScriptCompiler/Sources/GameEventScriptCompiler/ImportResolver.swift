@@ -51,8 +51,6 @@ final class GesImportResolver {
     }
 
     private let set: GesSchemaSet?
-    private let given: [String: GesHandleType]
-    private let givenOrder: [String]
     private let hasOpenList: Bool
 
     private(set) var imported = GesImportReach()
@@ -79,11 +77,8 @@ final class GesImportResolver {
     // Whether an import had an error, so that what is imported is incomplete.
     var hasErrors: Bool { !diagnostics.isEmpty }
 
-    // `given` are the handle types of withHandleTypes, which count as standard imports.
-    init(_ set: GesSchemaSet?, given: [String: GesHandleType], givenOrder: [String], open: [HostImport]?, standard: [HostImport], sources: [SourceImports]) {
+    init(_ set: GesSchemaSet?, open: [HostImport]?, standard: [HostImport], sources: [SourceImports]) {
         self.set = set
-        self.given = given
-        self.givenOrder = givenOrder
         hasOpenList = open != nil
         for item in open ?? [] { resolve(item, .open, Self.openSource) }
         for item in standard { resolve(item, .standard, Self.importsSource) }
@@ -97,12 +92,12 @@ final class GesImportResolver {
         }
     }
 
-    // The given handle types and the imported ones with their order. These follow in the order in which withHandleTypes would have taken
-    // the whole set, whatever the order of the imports, so that both routes give the same bytes.
-    func declaredHandleTypes() -> (types: [String: GesHandleType], order: [String]) {
-        guard !imported.handles.isEmpty, let set else { return (given, givenOrder) }
-        var types = given
-        var order = givenOrder
+    // The imported handle types and their order, that of the set with each type followed by its roots, whatever the order of the imports,
+    // so that the same types give the same bytes.
+    func handleTypes() -> (types: [String: GesHandleType], order: [String]) {
+        var types: [String: GesHandleType] = [:]
+        var order: [String] = []
+        guard !imported.handles.isEmpty, let set else { return (types, order) }
         for type in set.handleTypes {
             var current: GesHandleType? = type
             while let handle = current {
@@ -142,22 +137,14 @@ final class GesImportResolver {
     func openExtension(_ namespace: String, _ name: String) -> String? { set?.extensions.first { $0.name == name && $0.namespace == namespace && isVisible($0) }?.module }
 
     func describe() -> GesImports {
-        var known: [ObjectIdentifier: GesSchema] = [:]
-        for type in given.values {
-            for schema in type.importedTypes.flatMap({ $0.reachedSchemas() }) { known[ObjectIdentifier(schema)] = schema }
-        }
-        var handles = Dictionary(given.values.map { (ObjectIdentifier($0), $0) }, uniquingKeysWith: { first, _ in first })
-        var schemas: [GesSchema] = []
-        var handleTypes: [GesHandleType] = []
-        for schema in set?.schemas ?? [] {
-            let id = ObjectIdentifier(schema)
-            if known.removeValue(forKey: id) != nil || imported.schemas[id] != nil { schemas.append(schema) }
-        }
-        for type in set?.handleTypes ?? [] where handles.removeValue(forKey: ObjectIdentifier(type)) != nil || imported.handles.contains(ObjectIdentifier(type)) { handleTypes.append(type) }
-        schemas += known.values.sorted { GesText.scalarLess($0.name, $1.name) }
-        handleTypes += handles.values.sorted { GesText.scalarLess($0.name, $1.name) }
-        let extensions = set?.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) } ?? []
-        return GesImports(schemas: schemas, handleTypes: handleTypes, extensions: extensions, inbound: messages(true), outbound: messages(false))
+        guard let set else { return .empty }
+        return GesImports(
+            schemas: schemas,
+            handleTypes: set.handleTypes.filter { imported.handles.contains(ObjectIdentifier($0)) },
+            extensions: set.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) },
+            inbound: messages(true),
+            outbound: messages(false)
+        )
     }
 
     // What one item brings.
@@ -229,9 +216,6 @@ final class GesImportResolver {
             return
         }
         let from = syntax.origin?.text
-        let handle = item.kind == .handle ? set?.findHandleType(item.name) : nil
-        // A handle type given to the builder is imported already.
-        if item.kind == .handle, side != .open, let given = given[item.name], from == nil || given.module == from, handle == nil || handle?.linkHash == given.linkHash { return }
         guard let set else {
             fail(GesDiagnosticCodes.validateUnknownImport, item, "No schemas are given that '\(item.place.text)' could be imported from.")
             return
@@ -269,7 +253,7 @@ final class GesImportResolver {
             otherKind = found.otherKind
             brought.schemas = found.schema?.reachedSchemas() ?? []
         case .handle:
-            if let handle, isFrom(handle.module) { brought.add(handle) }
+            if let handle = set.findHandleType(item.name), isFrom(handle.module) { brought.add(handle) }
         case .extension:
             brought.extensions = set.extensions.filter { $0.namespace == item.name && isFrom($0.module) }
         }
@@ -288,10 +272,6 @@ final class GesImportResolver {
         }
 
         let inbound = syntax.direction == .inbound
-        if side != .open, let type = brought.handles.first(where: { given[$0.name].map(\.linkHash) ?? $0.linkHash != $0.linkHash }) {
-            fail(GesDiagnosticCodes.validateConflictingImport, item, "The handle type '@\(type.name)' is given to the compiler with another declaration.")
-            return
-        }
         guard let messages = forms(brought.messages, item, form, inbound) else { return }
         add(brought, messages, inbound, location(item.place))
     }
@@ -347,7 +327,7 @@ final class GesImportResolver {
     private func isVisible(_ schema: GesSchema) -> Bool { seesEverything || opened.schemas[ObjectIdentifier(schema)] != nil || imported.schemas[ObjectIdentifier(schema)] != nil }
 
     private func isVisible(_ type: GesHandleType) -> Bool {
-        seesEverything || opened.handles.contains(ObjectIdentifier(type)) || imported.handles.contains(ObjectIdentifier(type)) || given[type.name] != nil
+        seesEverything || opened.handles.contains(ObjectIdentifier(type)) || imported.handles.contains(ObjectIdentifier(type))
     }
 
     private func isVisible(_ declaration: GesExtensionDeclaration) -> Bool {

@@ -128,7 +128,7 @@ final class StorageReadTests: XCTestCase {
         XCTAssertEqual(entry.state.payloadIdentity, again.state.payloadIdentity)
         XCTAssertTrue(entry.handle === again.handle)
         // What a script reads with `as :Workflow`.
-        let program = try GesProgramBuilder().withHandleTypes([types["Workflow"]!], access: .writable)
+        let program = try GesProgramBuilder().importHandles(GesSchemaSet(parsing: Self.schemas), access: .writable, "Workflow")
             .addScript("module main\non Look(flow as @Workflow) { emit Seen(state: flow as :Workflow) }").compile()
         _ = try host.load(program)
         let seen = Seen()

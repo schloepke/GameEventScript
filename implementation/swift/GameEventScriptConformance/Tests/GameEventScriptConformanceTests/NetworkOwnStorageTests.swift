@@ -53,7 +53,7 @@ final class NetworkOwnStorageTests: XCTestCase {
         let builder = try GameEventScriptHost.makeBuilder().withHandleStorage(workflow).withHandleStorage(profile)
         for pair in pairs { try builder.withStoreListener(pair.server.storeListener, for: "Workflow").withStoreListener(pair.server.storeListener, for: "Profile") }
         let host = try builder.build()
-        let instance = try host.load(GesProgramBuilder().withHandleTypes([workflow, profile], access: .writable).addScript(Self.script).compile())
+        let instance = try host.load(GesProgramBuilder().importHandles(set, access: .writable, "Workflow", "Profile").addScript(Self.script).compile())
         XCTAssertEqual(try host.start().state, .ready)
         XCTAssertTrue(try host.loadStores(":Store(@Workflow, @Profile)\n@Workflow {\n  1: [name: 'plan']\n}\n@Profile {\n  7: [label: 'ann']\n}\n").isCommitted)
         var answers: [String] = []

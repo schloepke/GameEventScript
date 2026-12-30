@@ -175,7 +175,7 @@ public sealed class GesHandleCacheTests
     private static (GameEventScriptHost Host, Revisions Resolver) Host(int? limit = null, bool source = false)
     {
         var set = GesSchemaSet.Parse([new GesSchemaSource("drones.gess", Schemas)]);
-        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript(Script).Compile();
+        var program = new GesProgramBuilder().ImportHandles(set).AddScript(Script).Compile();
         var builder = GameEventScriptHost.CreateBuilder();
         if (limit is { } entries) builder.WithHandleCacheLimit(entries);
         var resolver = new Revisions();

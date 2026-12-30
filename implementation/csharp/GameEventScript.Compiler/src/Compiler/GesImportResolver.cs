@@ -63,7 +63,6 @@ internal sealed class GesImportResolver
     }
 
     private readonly GesSchemaSet? _set;
-    private readonly IReadOnlyDictionary<string, GesHandleType> _given;
     private readonly GesValidationErrors _errors;
     private readonly bool _hasOpenList;
 
@@ -74,10 +73,9 @@ internal sealed class GesImportResolver
     private uint? _sourceId;
     private int _line;
 
-    private GesImportResolver(GesSchemaSet? set, IReadOnlyDictionary<string, GesHandleType> given, bool hasOpenList, GesValidationErrors errors)
+    private GesImportResolver(GesSchemaSet? set, bool hasOpenList, GesValidationErrors errors)
     {
         _set = set;
-        _given = given;
         _hasOpenList = hasOpenList;
         _errors = errors;
     }
@@ -99,11 +97,10 @@ internal sealed class GesImportResolver
     // Whether an import had an error, so that what is imported is incomplete.
     internal bool HasErrors { get; private set; }
 
-    // `given` are the handle types of WithHandleTypes, which count as standard imports.
-    internal static GesImportResolver Resolve(GesSchemaSet? set, IReadOnlyDictionary<string, GesHandleType> given, IReadOnlyList<HostImport>? open, IReadOnlyList<HostImport> standard,
+    internal static GesImportResolver Resolve(GesSchemaSet? set, IReadOnlyList<HostImport>? open, IReadOnlyList<HostImport> standard,
         IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesValidationErrors errors)
     {
-        var resolver = new GesImportResolver(set, given, open is not null, errors);
+        var resolver = new GesImportResolver(set, open is not null, errors);
         foreach (var import in open ?? []) resolver.ResolveHost(Side.Open, OpenSource, import, resolver.Opened);
         foreach (var import in standard) resolver.ResolveHost(Side.Standard, ImportsSource, import, resolver.Imported);
         resolver._side = Side.Script;
@@ -119,24 +116,15 @@ internal sealed class GesImportResolver
         return resolver;
     }
 
-    // The given handle types and the imported ones. These follow in the order in which WithHandleTypes would have taken the whole
-    // set, whatever the order of the imports, so that both routes give the same bytes.
+    // The imported handle types in the order of the set, each followed by its roots, whatever the order of the imports, so that the same
+    // types give the same bytes.
     internal IReadOnlyDictionary<string, GesHandleType> HandleTypes()
     {
-        if (Imported.Handles.Count == 0) return _given;
-        var result = new Dictionary<string, GesHandleType>(_given, StringComparer.Ordinal);
-        foreach (var type in OrderedHandles())
-            if (Imported.Handles.Contains(type)) result.TryAdd(type.Name, type);
-        return result;
-    }
-
-    private List<GesHandleType> OrderedHandles()
-    {
-        var result = new List<GesHandleType>();
-        var known = new HashSet<GesHandleType>();
+        var result = new Dictionary<string, GesHandleType>(StringComparer.Ordinal);
+        if (Imported.Handles.Count == 0) return result;
         foreach (var type in _set!.HandleTypes)
             for (var current = type; current is not null; current = current.Root)
-                if (known.Add(current)) result.Add(current);
+                if (Imported.Handles.Contains(current)) result.TryAdd(current.Name, current);
         return result;
     }
 
@@ -150,9 +138,8 @@ internal sealed class GesImportResolver
         return result;
     }
 
-    // The place of the first import that brought a schema of this name, or null.
-    internal GesSourceLocation? PlaceOf(string typeName)
-        => _set?.ImportableType(typeName).Schema is { } schema && Imported.Schemas.TryGetValue(schema, out var place) ? place : null;
+    // The place of the first import that brought the imported schema of this name.
+    internal GesSourceLocation PlaceOf(string typeName) => Imported.Schemas[_set!.ImportableType(typeName).Schema!];
 
     // What is imported of a kind, in the order of the set.
     internal IEnumerable<GesImportedMessage> Messages(bool inbound)
@@ -187,38 +174,14 @@ internal sealed class GesImportResolver
 
     internal GesImports Describe()
     {
-        var schemas = new HashSet<GesSchema>(Imported.Schemas.Keys);
-        foreach (var type in _given.Values) AddTypes(type, schemas);
-        var handles = new HashSet<GesHandleType>(Imported.Handles);
-        handles.UnionWith(_given.Values);
-        var orderedSchemas = new List<GesSchema>();
-        var orderedHandles = new List<GesHandleType>();
-        var extensions = new List<GesExtensionDeclaration>();
-        var inbound = new List<GesImportedMessage>();
-        var outbound = new List<GesImportedMessage>();
-        if (_set is not null)
-        {
-            foreach (var schema in _set.Schemas)
-            {
-                if (schemas.Remove(schema)) orderedSchemas.Add(schema);
-            }
-
-            inbound.AddRange(Messages(true));
-            outbound.AddRange(Messages(false));
-
-            foreach (var type in _set.HandleTypes)
-                if (handles.Remove(type)) orderedHandles.Add(type);
-            foreach (var extension in _set.Extensions)
-                if (Imported.Extensions.Contains(extension)) extensions.Add(extension);
-        }
-
-        var otherSchemas = new List<GesSchema>(schemas);
-        otherSchemas.Sort((left, right) => GesText.ScalarComparer.Compare(left.Name, right.Name));
-        orderedSchemas.AddRange(otherSchemas);
-        var otherHandles = new List<GesHandleType>(handles);
-        otherHandles.Sort((left, right) => GesText.ScalarComparer.Compare(left.Name, right.Name));
-        orderedHandles.AddRange(otherHandles);
-        return new GesImports(orderedSchemas, orderedHandles, extensions, inbound, outbound);
+        if (_set is null) return GesImports.Empty;
+        var handles = new List<GesHandleType>(Imported.Handles.Count);
+        foreach (var type in _set.HandleTypes)
+            if (Imported.Handles.Contains(type)) handles.Add(type);
+        var extensions = new List<GesExtensionDeclaration>(Imported.Extensions.Count);
+        foreach (var extension in _set.Extensions)
+            if (Imported.Extensions.Contains(extension)) extensions.Add(extension);
+        return new GesImports(Schemas(), handles, extensions, [.. Messages(true)], [.. Messages(false)]);
     }
 
     // What one item brings.
@@ -340,9 +303,6 @@ internal sealed class GesImportResolver
         }
 
         var from = import.Origin?.Text;
-        var handle = item.Kind == ItemKind.Handle ? _set?.FindHandle(item.Name)?.Public : null;
-        // A handle type given to the builder is imported already.
-        if (item.Kind == ItemKind.Handle && _side != Side.Open && _given.TryGetValue(item.Name, out var given) && (from is null || given.Module == from) && (handle is null || handle.LinkHash == given.LinkHash)) return;
         if (_set is null)
         {
             Fail(ValidateUnknownImport, item, $"No schemas are given that '{item.Place.Text}' could be imported from.");
@@ -382,7 +342,7 @@ internal sealed class GesImportResolver
                 if (found is not null) AddReached(found, brought.Schemas);
                 break;
             case ItemKind.Handle:
-                if (handle is not null && IsFrom(handle.Module, from)) brought.Add(handle);
+                if (_set.FindHandle(item.Name)?.Public is { } handle && IsFrom(handle.Module, from)) brought.Add(handle);
                 break;
             default:
                 foreach (var extension in _set.Extensions)
@@ -409,14 +369,6 @@ internal sealed class GesImportResolver
         }
 
         var inbound = import.Direction == Direction.Inbound;
-        if (_side != Side.Open)
-            foreach (var type in brought.Handles)
-            {
-                if (!_given.TryGetValue(type.Name, out var other) || other.LinkHash == type.LinkHash) continue;
-                Fail(ValidateConflictingImport, item, $"The handle type '@{type.Name}' is given to the compiler with another declaration.");
-                return;
-            }
-
         var messages = new List<(GesSchema Schema, GesImportForm Form)>(brought.Messages.Count);
         foreach (var message in brought.Messages)
         {
@@ -480,7 +432,7 @@ internal sealed class GesImportResolver
 
     private bool IsVisible(GesSchema schema) => SeesEverything || Opened.Schemas.ContainsKey(schema) || Imported.Schemas.ContainsKey(schema);
 
-    private bool IsVisible(GesHandleType type) => SeesEverything || Opened.Handles.Contains(type) || Imported.Handles.Contains(type) || _given.ContainsKey(type.Name);
+    private bool IsVisible(GesHandleType type) => SeesEverything || Opened.Handles.Contains(type) || Imported.Handles.Contains(type);
 
     private bool IsVisible(GesExtensionDeclaration extension) => SeesEverything || Opened.Extensions.Contains(extension) || Imported.Extensions.Contains(extension);
 

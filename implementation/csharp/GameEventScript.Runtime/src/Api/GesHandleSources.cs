@@ -9,7 +9,7 @@ namespace GameEventScript.Api;
 
 /// <summary>
 /// What scripts of a host may do with the store of an external handle type (specs/Language.md#ownership), as the
-/// compiler is told with <c>GesProgramBuilder.WithHandleTypes</c>.
+/// compiler is told with <c>GesProgramBuilder.WithHandleAccess</c>.
 /// </summary>
 public enum GesHandleAccess
 {

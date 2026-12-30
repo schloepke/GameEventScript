@@ -193,7 +193,7 @@ final class NetworkAcceptanceTests: XCTestCase {
         let seen = SeenHandler()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(loop.client.resolver(type), for: type).withChangeRoute(loop.client.changeRoute, for: type)
             .withRuntimeObserver(Errors(seen)).build()
-        _ = try host.load(GesProgramBuilder().withHandleTypes(set.handleTypes, access: access).addScript(script).compile())
+        _ = try host.load(GesProgramBuilder().importHandles(set, access: access).addScript(script).compile())
         _ = try host.startForTest()
         loop.client.receivingHost = host
         _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)

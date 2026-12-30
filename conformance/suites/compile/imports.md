@@ -1842,7 +1842,7 @@ errors:
 
 ## Test: an internal store cannot take the name of an imported handle type
 
-The error is the one beside a handle type given directly.
+The error is the one beside a handle type that the host imports.
 
 ### Case description
 
@@ -2608,9 +2608,9 @@ Go_3:				MemberAccess r2, T_name, r0 // "name"
 
 ---
 
-## Test: the same Program with handle types given directly
+## Test: the same Program with every handle type imported by the host
 
-The types of the set are given beside imports, as before imports existed.
+The `handles` mapping imports all handle types of its set and nothing else.
 
 ### Case description
 

@@ -128,7 +128,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages and extensions give three warnings in `Warnings`
   (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches, `validate.undeliverableSend` for a
   send nothing takes and `validate.undeclaredExtension` for an extension call without a declaration. An
-  import changes no bytes of a Program but its embedded source text; `WithHandleTypes` stays and counts as an import. New errors:
+  import changes no bytes of a Program but its embedded source text. New errors:
   `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`. `compile`, `check` and `run` of both CLIs take
   `--import` and `--open` beside `--schema`, and the `scripts` and `compile` steps of a build file have the fields `imports` and `open` for the same lists
   (specs/Build.md#imports-of-scripts); an empty text or List means none. Highlighting, the editors and their completion know the form, and `ges-import` is
@@ -173,6 +173,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- Breaking: `GesProgramBuilder.WithHandleTypes` (Swift `withHandleTypes`) is removed in both forms; handle types come from
+  imports only (specs/Language.md#imports). Compiled bytes stay the same for the same types. The replacements:
+  - `.WithHandleTypes(set.HandleTypes)` becomes `.WithSchemas(set).WithImports("@Target", "@Drone")`, or a module, `.WithImports("engine.world")`. `WithSchemas`
+    alone is enough where the scripts import the types themselves. All types of a set are
+    `.WithImports(set.HandleTypes.Select(type => "@" + type.Name).ToArray())`, Swift `.withImports(set.handleTypes.map { "@" + $0.name })`.
+  - `.WithHandleTypes(types, access)` becomes the same with `.WithHandleAccess(access, "Target", "Drone")`, Swift
+    `.withHandleAccess(access, for: ["Target", "Drone"])`. A mark also holds for a type that only a script imports, and has no effect for a
+    type that nothing imports (specs/PublicApi.md#access-marks).
+  - Handle types of several sets come from one set over all sources: `GesSchemaSet.Extend(baseSet, sources)`, Swift
+    `GesSchemaSet(extending: baseSet, sources: sources)`, or one `Parse`. A name that two of them declare is then `schema.duplicateName`, where
+    equal fields were accepted before and different ones were `validate.duplicateType`.
 - Breaking for embeddings that rely on the budget of `ExecuteFrame` as an upper bound: a handler no longer pauses inside a `transaction` block, in
   any host. A frame whose budget ends there runs on until the block ends, at most to the handler's `MaxExecutionSteps`, and `ExecutedOpcodes`
   reports what it executed (specs/HostRuntime.md#frames-and-transaction-blocks). The host carries nothing over; subtract the overrun from

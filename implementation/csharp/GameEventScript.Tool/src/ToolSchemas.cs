@@ -16,7 +16,7 @@ internal sealed class ToolSchemaSet(GesSchemaSet set, IReadOnlyList<string>? imp
     internal GesProgramBuilder Apply(GesProgramBuilder builder)
     {
         builder.WithSchemas(Set, open);
-        return imports is null ? builder.WithHandleTypes(Set.HandleTypes) : builder.WithImports([.. imports]);
+        return builder.WithImports([.. imports ?? Set.HandleTypes.Select(type => "@" + type.Name)]);
     }
 }
 

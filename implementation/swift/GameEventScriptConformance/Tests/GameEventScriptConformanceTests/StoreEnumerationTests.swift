@@ -15,7 +15,9 @@ final class StoreEnumerationTests: XCTestCase {
         handle @Target of :Contact with id :Number integer between 0 and 65535
         """
 
-    private static func handleTypes() throws -> [GesHandleType] { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes }
+    private static func schemaSet() throws -> GesSchemaSet { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]) }
+
+    private static func handleTypes() throws -> [GesHandleType] { try schemaSet().handleTypes }
 
     func testACompleteEnumerationIsReleasedAndAnsweredOnce() throws {
         let source = Entries(3)
@@ -118,7 +120,7 @@ final class StoreEnumerationTests: XCTestCase {
     }
 
     private func start(_ script: String, _ source: Entries) throws -> (GameEventScriptHost, SeenHandler, Errors) {
-        let program = try GesProgramBuilder().withHandleTypes(Self.handleTypes(), access: .unknown).addScript("module main\n" + script).compile()
+        let program = try GesProgramBuilder().importHandles(Self.schemaSet()).addScript("module main\n" + script).compile()
         let errors = Errors()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(source, for: Self.handleTypes()[0]).withRuntimeObserver(errors).build()
         _ = try host.load(program)

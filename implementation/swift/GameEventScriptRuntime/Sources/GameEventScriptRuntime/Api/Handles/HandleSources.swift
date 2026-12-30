@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What scripts of a host may do with the store of an external handle type (specs/Language.md#ownership), as the
-/// compiler is told with `GesProgramBuilder.withHandleTypes(_:access:)`.
+/// compiler is told with `GesProgramBuilder.withHandleAccess(_:for:)`.
 public enum GesHandleAccess: Int, Sendable {
     /// Not known at compile time: a block that writes the type compiles, and the host decides when it runs.
     case unknown

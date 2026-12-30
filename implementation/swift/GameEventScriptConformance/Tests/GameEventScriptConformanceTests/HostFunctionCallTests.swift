@@ -36,9 +36,9 @@ final class HostFunctionCallTests: XCTestCase {
 
     private static let view = "[@Ship[:keys], @Ship[:values][:map x by x.load], s1.tags, @Crew[:entries], @Cargo[:keys], @Note[:count], @Unit[:entries], @Unit[:bytes]]"
 
-    private var handleTypes: [GesHandleType] = []
+    private var set: GesSchemaSet!
 
-    override func setUpWithError() throws { handleTypes = Array(try GesSchemaSet(parsing: Self.schemas).handleTypes) }
+    override func setUpWithError() throws { set = try GesSchemaSet(parsing: Self.schemas) }
 
     private func entries() throws -> [GesValue] {
         func of(_ type: Int, _ ship: Int64, _ part: Int64? = nil) throws -> GesValue {
@@ -50,7 +50,7 @@ final class HostFunctionCallTests: XCTestCase {
         return try [of(0, 1), of(0, 2), of(0, 3), of(1, 1, 1), of(1, 1, 2), of(1, 2, 1), of(2, 1), of(2, 2), of(2, 3), of(3, 1, 1), of(3, 2, 1), of(3, 3, 2)]
     }
 
-    private func compile(_ source: String) throws -> GameEventScriptProgram { try GesProgramBuilder().withHandleTypes(handleTypes).addScript(source, sourceName: "calls.ges").compile() }
+    private func compile(_ source: String) throws -> GameEventScriptProgram { try GesProgramBuilder().importHandles(set).addScript(source, sourceName: "calls.ges").compile() }
 
     private func message(_ name: String, _ index: Int) throws -> GameEventScriptMessage {
         try GameEventScriptMessage(name: name, arguments: zip(Self.labels, entries()).map { try GesMessageArgument(name: $0, value: $1) }, tags: ["n\(index)"])
@@ -62,7 +62,7 @@ final class HostFunctionCallTests: XCTestCase {
         return function
     }
 
-    private func store(_ builder: GesHostBuilder) throws { for type in handleTypes { try builder.withHandleStorage(type) } }
+    private func store(_ builder: GesHostBuilder) throws { for type in set.handleTypes { try builder.withHandleStorage(type) } }
 
     func testBlocksOfACallGiveWhatTheySayInAHandler() throws {
         var applied = 0

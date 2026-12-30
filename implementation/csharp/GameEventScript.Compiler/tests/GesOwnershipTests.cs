@@ -22,7 +22,9 @@ public sealed class GesOwnershipTests
 
     private static GesHandleType DroneType => HandleTypes[1];
 
-    private static IReadOnlyList<GesHandleType> HandleTypes => GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]).HandleTypes;
+    private static IReadOnlyList<GesHandleType> HandleTypes => Set.HandleTypes;
+
+    private static GesSchemaSet Set => GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]);
 
     [TestMethod]
     public void AReportedBatchFiresEachWatcherOnceAndAnEmptyBatchNothing()
@@ -396,7 +398,7 @@ public sealed class GesOwnershipTests
         GameEventScriptProgram program;
         try
         {
-            program = new GesProgramBuilder().WithHandleTypes(HandleTypes, access).AddScript(script).Compile();
+            program = new GesProgramBuilder().ImportHandles(Set, access).AddScript(script).Compile();
         }
         catch (GesCompileException exception)
         {

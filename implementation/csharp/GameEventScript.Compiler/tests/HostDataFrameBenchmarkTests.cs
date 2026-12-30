@@ -187,7 +187,7 @@ public sealed class HostDataFrameBenchmarkTests
         var builder = GameEventScriptHost.CreateBuilder();
         var resolver = new Resolver(set.HandleTypes.Single(type => type.Name == "State").Resolved.State!.Public.Hash);
         foreach (var type in set.HandleTypes) builder.WithHandleResolver(type, resolver);
-        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript(setup.Script).Compile();
+        var program = new GesProgramBuilder().ImportHandles(set).AddScript(setup.Script).Compile();
         var host = builder.Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);

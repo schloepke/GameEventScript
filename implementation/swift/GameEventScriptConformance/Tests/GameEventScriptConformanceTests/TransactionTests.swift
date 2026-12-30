@@ -472,16 +472,15 @@ final class TransactionTests: XCTestCase {
 
     func testAVerbOutsideOfABlockLeavesNothingBehind() throws {
         // No compiler writes such a Program, and the validator accepts it (specs/Bytecode.md#transactions).
-        let type = try XCTUnwrap(
-            GesSchemaSet(
-                parsing: """
-                    schema :Card as { bio: :Text max 8 optional, points: :Number integer between 0 and 100 default 5 }
-                    schema :Flow as { card: :Card optional }
-                    handle @Flow of :Flow with id :Number integer between 0 and 9
-                    """
-            ).handleTypes.first { $0.name == "Flow" }
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Card as { bio: :Text max 8 optional, points: :Number integer between 0 and 100 default 5 }
+                schema :Flow as { card: :Card optional }
+                handle @Flow of :Flow with id :Number integer between 0 and 9
+                """
         )
-        var bytes = try GesProgramBuilder().withHandleTypes([type], access: .writable).addScript(
+        let type = try set.handleType("Flow")
+        var bytes = try GesProgramBuilder().importHandles(set, access: .writable).addScript(
             """
             on Go(flow as @Flow) {
               transaction { set flow.card.bio to 'lost' }

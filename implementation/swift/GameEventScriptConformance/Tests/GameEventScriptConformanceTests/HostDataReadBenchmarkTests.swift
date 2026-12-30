@@ -198,14 +198,14 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         case .resolver, .model:
             let set = try GesSchemaSet(parsing: Self.schemas)
             let bot = try XCTUnwrap(set.handleTypes.first { $0.name == "Bot" })
-            builder.withHandleTypes(set.handleTypes, access: .unknown)
+            builder.importHandles(set)
             if path == .model { BodyModel.hash = try XCTUnwrap(bot.resolved.state?.schema?.hash) }
             resolver.model = path == .model
             try hostBuilder.withHandleResolver(resolver, for: bot)
         case .sparseResolver, .sparseModel:
             let set = try GesSchemaSet(parsing: Self.partSchemas)
             let part = try XCTUnwrap(set.handleTypes.first { $0.name == "Part" })
-            builder.withHandleTypes(set.handleTypes, access: .unknown)
+            builder.importHandles(set)
             if path == .sparseModel { PartModel.hash = try XCTUnwrap(part.resolved.state?.schema?.hash) }
             resolver.part = path == .sparseModel
             resolver.sparse = true
@@ -213,7 +213,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         case .unchanged:
             let set = try GesSchemaSet(parsing: Self.rigSchemas)
             let rig = try XCTUnwrap(set.handleTypes.first { $0.name == "Rig" })
-            builder.withHandleTypes(set.handleTypes, access: .unknown)
+            builder.importHandles(set)
             BodyModel.hash = try XCTUnwrap(rig.resolved.state?.schema?.hash)
             resolver.revision = 1
             try hostBuilder.withHandleResolver(resolver, for: rig)

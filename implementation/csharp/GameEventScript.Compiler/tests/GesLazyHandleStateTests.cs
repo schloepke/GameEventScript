@@ -79,7 +79,7 @@ public sealed class GesLazyHandleStateTests
 
     private static List<string> Run(Models resolver, params GameEventScriptMessage[] messages)
     {
-        var program = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown).AddScript(Script).Compile();
+        var program = new GesProgramBuilder().ImportHandles(Set).AddScript(Script).Compile();
         var seen = new List<string>();
         var codes = new List<string>();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(Probe, resolver).WithRuntimeObserver(new Errors(codes)).Build();

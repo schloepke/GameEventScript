@@ -132,7 +132,8 @@ var schemas = GesSchemaSet.Parse("""
 var target = schemas.HandleType("Target");
 
 var program = new GesProgramBuilder()
-    .WithHandleTypes(schemas.HandleTypes)
+    .WithSchemas(schemas)
+    .WithImports("@Target")
     .AddScript("""
         module radar
         on Spotted(target as @Target) {
@@ -201,7 +202,8 @@ let schemas = try GesSchemaSet(parsing: """
 let target = try schemas.handleType("Target")
 
 let program = try GesProgramBuilder()
-    .withHandleTypes(schemas.handleTypes)
+    .withSchemas(schemas)
+    .withImports("@Target")
     .addScript("""
         module radar
         on Spotted(target as @Target) {
@@ -426,8 +428,8 @@ message that still holds a ref fail with `wire.unresolvedRef`.
 
 ## Try it with the CLI
 
-Both CLIs load a schema set with the repeatable `--schema` option of `compile`, `check` and `run` and declare its
-handle types to every compilation, including scenarios, `:load`, `:reload`, `:edit` and interactive input:
+Both CLIs load a schema set with the repeatable `--schema` option of `compile`, `check` and `run` and import its
+handle types into every compilation, including scenarios, `:load`, `:reload`, `:edit` and interactive input:
 
 ```sh
 ges check radar.ges --schema radar.gess

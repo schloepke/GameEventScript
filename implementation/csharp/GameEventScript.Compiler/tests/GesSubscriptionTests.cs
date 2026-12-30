@@ -35,7 +35,9 @@ public sealed class GesSubscriptionTests
         on Drop(target as @Target) { unsubscribe target }
         """;
 
-    private static readonly IReadOnlyList<GesHandleType> HandleTypes = GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]).HandleTypes;
+    private static readonly GesSchemaSet Set = GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]);
+
+    private static readonly IReadOnlyList<GesHandleType> HandleTypes = Set.HandleTypes;
 
     private static readonly GesSubscriptionTarget Store = GesSubscriptionTarget.ForStore("Target");
 
@@ -213,13 +215,14 @@ public sealed class GesSubscriptionTests
     [TestMethod]
     public void AFilteredWatchOfACacheFollowsWhatTheCacheApplies()
     {
-        var types = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]).HandleTypes;
+        var set = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]);
+        var types = set.HandleTypes;
         var cache = new Cache();
         cache.Held[Id(3)] = Contact("Alpha", 20);
         cache.Held[Id(4)] = Contact("Bravo", 80);
         cache.Held[Id(5)] = Contact("Gamma", 60);
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(types[0], cache).WithChangeRoute(types[0], new Route()).Build();
-        host.Load(new GesProgramBuilder().WithHandleTypes(types, GesHandleAccess.Cached).AddScript("""
+        host.Load(new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Cached).AddScript("""
             module main
             on Go {
               let before be emit on creation of @Target(:Strong) Early()
@@ -284,10 +287,11 @@ public sealed class GesSubscriptionTests
     [TestMethod]
     public void AnAcceptanceTakesAFilteredCacheWatchsMembershipWithoutFiring()
     {
-        var types = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]).HandleTypes;
+        var set = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]);
+        var types = set.HandleTypes;
         var cache = new Cache();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(types[0], cache).WithChangeRoute(types[0], new Route()).Build();
-        host.Load(new GesProgramBuilder().WithHandleTypes(types, GesHandleAccess.Cached).AddScript("""
+        host.Load(new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Cached).AddScript("""
             module main
             on Go {
               subscribe @Target
@@ -326,11 +330,12 @@ public sealed class GesSubscriptionTests
     [TestMethod]
     public void AFaultWhileAnAcceptanceTakesTheMembershipReachesTheObserver()
     {
-        var types = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]).HandleTypes;
+        var set = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]);
+        var types = set.HandleTypes;
         var cache = new Cache();
         var observer = new Errors();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(types[0], cache).WithChangeRoute(types[0], new Route()).WithRuntimeObserver(observer).Build();
-        host.Load(new GesProgramBuilder().WithHandleTypes(types, GesHandleAccess.Cached).AddScript("""
+        host.Load(new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Cached).AddScript("""
             module main
             on Go {
               subscribe @Target
@@ -382,7 +387,7 @@ public sealed class GesSubscriptionTests
         => GameEventScriptHost.CreateBuilder().WithHandleResolver(HandleTypes[0], new Failing()).WithChangeRoute(HandleTypes[0], route).WithRuntimeObserver(observer).Build();
 
     private static GameEventScriptProgram Compile(string script)
-        => new GesProgramBuilder().WithHandleTypes(HandleTypes, GesHandleAccess.Cached).AddScript(script).Compile();
+        => new GesProgramBuilder().ImportHandles(Set, GesHandleAccess.Cached).AddScript(script).Compile();
 
     private static List<string> Listen(GameEventScriptHost host)
     {

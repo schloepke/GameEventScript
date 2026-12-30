@@ -320,80 +320,28 @@ public final class GesHandleType: @unchecked Sendable {
         return [state] + projections
     }
 
-    /// The schema types the given external types and imported schemas make known to a script (specs/Schemas.md#schema-types-in-scripts):
-    /// their state schemas and projections, the imported schemas and, transitively, every schema a field names, also as a List element or Map value,
-    /// each with its stored and computed fields as compiler type names. A field type without a script type name, such as a
-    /// union or a shape, is empty, which the validator treats as unknown; a handle reads as its handle type as source
-    /// writes it, such as `@Player(:PlayerView)~`, when the given types declare it. Internal types and types without state
-    /// add none. Two declarations of one name, from types of different schema sets, conflict when their fields differ in
-    /// name, order or script type (their rules, a List's bound included, do not count, and a List keeps its largest bound): the name keeps the fields of the
-    /// declaration visited first and is listed in
-    /// `conflicts` with the handle types (`@Name`) or imported schemas (`:Name`) that reached both declarations, in name order. The compiler's
-    /// `GesSchemaTypeDefinitions` builds its records from this; the traversal stays here because the resolved schema model
-    /// it reads is internal to Runtime.
-    @_spi(Compiler) public static func schemaTypes(
-        _ types: [String: GesHandleType],
-        imported: [GesSchema] = []
-    ) -> (types: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]], conflicts: [(name: String, first: String, second: String)]) {
-        var result: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]] = [:]
-        var origins: [String: String] = [:]
-        var pending: [(declaration: GesResolvedDeclaration, origin: String)] = []
-        for schema in imported { pending.append((schema.declaration, ":" + schema.name)) }
-        for name in types.keys.sorted(by: GesText.scalarLess) {
-            guard let type = types[name], !type.isInternal, let state = type.resolved.state else { continue }
-            pending.append((state, "@" + name))
-            for projection in type.projections { pending.append((projection.declaration, "@" + name)) }
-        }
-
-        func reach(_ type: GesResolvedType, _ origin: String) {
-            if type.kind == .reference || type.kind == .failure, let reference = type.reference { pending.append((reference, origin)) }
-            for alternative in type.element ?? [] { reach(alternative, origin) }
-        }
-
-        var visited = Set<ObjectIdentifier>()
-        var conflicts: [String: (name: String, first: String, second: String)] = [:]
-        while let (declaration, origin) = pending.popLast() {
-            guard declaration.kind == .schema, !declaration.isAbstract, visited.insert(ObjectIdentifier(declaration)).inserted else { continue }
-            var fields: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] = []
-            for field in declaration.fields {
-                for alternative in field.alternatives { reach(alternative, origin) }
-                let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
-                if let single, single.kind == .list, let element = single.element, element.count == 1, !scriptTypeName(element[0], types).isEmpty {
-                    fields.append((field.name, "list", scriptTypeName(element[0], types), single.max ?? 0, single.exact))
-                } else {
-                    fields.append((field.name, single.map { scriptTypeName($0, types) } ?? "", nil, 0, false))
-                }
-            }
-            for computed in declaration.computed where !fields.contains(where: { $0.name == computed.name }) {
-                fields.append((computed.name, computedTypeName(computed), nil, 0, false))
-            }
-            if let known = result[declaration.name] {
-                if !sameFields(known, fields) {
-                    if conflicts[declaration.name] == nil { conflicts[declaration.name] = (declaration.name, origins[declaration.name]!, origin) }
-                } else {
-                    // Declarations with the same fields may bound a List differently; the type keeps the largest bound, which
-                    // the entry bound of an internal store (`[:entryBytes]`) counts, and is exact only where every
-                    // declaration is exact with it.
-                    result[declaration.name] = zip(known, fields).map { a, b in
-                        a.bound == b.bound && a.exact == b.exact ? a : (a.name, a.type, a.element, max(a.bound, b.bound), false)
-                    }
-                }
+    /// The fields of an imported schema as a script reads them (specs/Schemas.md#schema-types-in-scripts), stored and computed, with their
+    /// compiler type names. A field type without a script type name, such as a union or a shape, is empty, which the validator treats as
+    /// unknown; a handle reads as its handle type as source writes it, such as `@Player(:PlayerView)~`, when the given types hold it. The
+    /// compiler's `GesSchemaTypeDefinitions` builds its records from this; the resolved schema model it reads is internal to Runtime.
+    @_spi(Compiler) public static func scriptFields(
+        of schema: GesSchema,
+        _ types: [String: GesHandleType]
+    ) -> [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] {
+        let declaration = schema.declaration
+        var fields: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] = []
+        for field in declaration.fields {
+            let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
+            if let single, single.kind == .list, let element = single.element, element.count == 1, !scriptTypeName(element[0], types).isEmpty {
+                fields.append((field.name, "list", scriptTypeName(element[0], types), single.max ?? 0, single.exact))
             } else {
-                result[declaration.name] = fields
-                origins[declaration.name] = origin
+                fields.append((field.name, single.map { scriptTypeName($0, types) } ?? "", nil, 0, false))
             }
         }
-        return (result, conflicts.values.sorted { GesText.scalarLess($0.name, $1.name) })
-    }
-
-    private static func sameFields(
-        _ left: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)],
-        _ right: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]
-    ) -> Bool {
-        left.count == right.count
-            && zip(left, right).allSatisfy {
-                $0.name == $1.name && $0.type == $1.type && $0.element == $1.element
-            }
+        for computed in declaration.computed where !fields.contains(where: { $0.name == computed.name }) {
+            fields.append((computed.name, computedTypeName(computed), nil, 0, false))
+        }
+        return fields
     }
 
     // The script type of a schema type; empty where no script type name says the same.

@@ -197,7 +197,7 @@ public sealed class GesNetworkAcceptanceTests
 
         var seen = new List<string>();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, loop.Client.Resolver(type)).WithChangeRoute(type, loop.Client.ChangeRoute).WithRuntimeObserver(new Errors(seen)).Build();
-        host.Load(new GesProgramBuilder().WithHandleTypes(set.HandleTypes, access).AddScript(script).Compile());
+        host.Load(new GesProgramBuilder().ImportHandles(set, access).AddScript(script).Compile());
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         loop.Client.ReceivingHost = host;
         host.Subscribe(GesMessageSignature.Create("Out", ["value"]), new SeenHandler(seen));

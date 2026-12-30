@@ -533,7 +533,7 @@ public sealed class GesComputedGeneratedCodeTests
     {
         var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "computed.gess");
         var set = HandleSet();
-        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript(whole ? """
+        var program = new GesProgramBuilder().ImportHandles(set).AddScript(whole ? """
             module main
             on Read(reactor as @Reactor) {
               emit Out(value: (reactor as :Reactor) as :Text)

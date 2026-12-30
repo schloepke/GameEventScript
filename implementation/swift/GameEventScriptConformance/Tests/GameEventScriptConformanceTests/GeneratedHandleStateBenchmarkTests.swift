@@ -194,7 +194,7 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
         let resolver = try Resolver()
         let builder = GameEventScriptHost.makeBuilder()
         for type in set.handleTypes where type.hasState { try builder.withHandleResolver(resolver, for: type) }
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown).addScript(script).compile()
+        let program = try GesProgramBuilder().importHandles(set).addScript(script).compile()
         let host = try builder.build()
         _ = try host.load(program)
         _ = try host.startForTest()

@@ -116,8 +116,9 @@ final class RoutedVerbBenchmarkTests: XCTestCase {
             throw XCTSkip("The allocation counter uses libmalloc.")
         #else
             guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
-            let type = try XCTUnwrap(try GesSchemaSet(parsing: state + clause).handleTypes.first { $0.name == "Ship" })
-            let program = try GesProgramBuilder().withHandleTypes([type], access: .acceptsChanges).addScript(script).compile()
+            let set = try GesSchemaSet(parsing: state + clause)
+            let type = try set.handleType("Ship")
+            let program = try GesProgramBuilder().importHandles(set, access: .acceptsChanges, "Ship").addScript(script).compile()
             let route = Route()
             let host = try GameEventScriptHost.makeBuilder().withHandleResolver(Resolver(ship), for: type).withChangeRoute(route, for: type).build()
             route.host = host

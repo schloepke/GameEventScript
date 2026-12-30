@@ -32,7 +32,9 @@ public sealed class GesStoreNamesTests
         handle @View of :ViewState with id :Text max 32
         """;
 
-    private static GesHandleType ViewType => GesSchemaSet.Parse([new GesSchemaSource("views.gess", Schemas)]).HandleType("View");
+    private static GesSchemaSet Set => GesSchemaSet.Parse([new GesSchemaSource("views.gess", Schemas)]);
+
+    private static GesHandleType ViewType => Set.HandleType("View");
 
     [TestMethod]
     public void SchemaTypedStoresPrintBareNamesThatLoadBack()
@@ -85,7 +87,7 @@ public sealed class GesStoreNamesTests
         var set = GesSchemaSet.Parse([new GesSchemaSource("views.gess", Schemas)]);
         var view = set.HandleType("View");
         var generator = set.HandleType("Generator");
-        var program = new GesProgramBuilder().WithHandleTypes([view], GesHandleAccess.Writable).AddScript("on Read(view as @View) { }").Compile();
+        var program = new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Writable, "View").AddScript("on Read(view as @View) { }").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(view).WithHandleStorage(generator).Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
@@ -137,7 +139,7 @@ public sealed class GesStoreNamesTests
 
     private static GameEventScriptHost Start()
     {
-        var program = new GesProgramBuilder().WithHandleTypes([ViewType], GesHandleAccess.Writable).AddScript("on Read(view as @View) { }").Compile();
+        var program = new GesProgramBuilder().ImportHandles(Set, GesHandleAccess.Writable, "View").AddScript("on Read(view as @View) { }").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(ViewType).Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);

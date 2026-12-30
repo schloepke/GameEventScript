@@ -23,6 +23,8 @@ class ImportSetupTests(unittest.TestCase):
                 prepare(case(**metadata))
         with self.assertRaises(InvalidDocument):
             prepare(case(kind='valueApi', imports=[]))
+        with self.assertRaises(InvalidDocument):
+            prepare(case(schemas=['x'], handles={'schemas': ['y']}))
 
 
 if __name__ == '__main__':

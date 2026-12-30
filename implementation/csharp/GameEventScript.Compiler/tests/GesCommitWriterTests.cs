@@ -591,7 +591,7 @@ public sealed class GesCommitWriterTests
     }
 
     private static GameEventScriptProgram Program(string script)
-        => new GesProgramBuilder().WithHandleTypes([FlowType, PageType, PlainType], GesHandleAccess.Writable).AddScript(script).Compile();
+        => new GesProgramBuilder().ImportHandles(Types, GesHandleAccess.Writable, "Flow", "Page", "Plain").AddScript(script).Compile();
 
     private static long transaction;
 

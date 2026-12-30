@@ -241,7 +241,7 @@ final class GeneratedOpenCodeTests: XCTestCase {
               emit Out(value: composition.components.room as :Text)
             }
             """
-        let program = try GesProgramBuilder().withHandleTypes(Self.extended.get().handleTypes, access: .unknown).addScript(script).compile()
+        let program = try GesProgramBuilder().importHandles(Self.extended.get()).addScript(script).compile()
         let seen = Seen()
         let errors = Errors()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(resolver, for: schemas.handleType("Composition")).withRuntimeObserver(errors).build()

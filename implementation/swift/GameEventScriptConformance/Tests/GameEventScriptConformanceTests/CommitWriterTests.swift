@@ -595,7 +595,7 @@ final class CommitWriterTests: XCTestCase {
     }
 
     private func program(_ script: String) throws -> GameEventScriptProgram {
-        try GesProgramBuilder().withHandleTypes([types["Flow"]!, types["Page"]!, types["Plain"]!], access: .writable).addScript(script).compile()
+        try GesProgramBuilder().importHandles(GesSchemaSet(parsing: Self.schemas), access: .writable, "Flow", "Page", "Plain").addScript(script).compile()
     }
 
     private func submit(_ host: GameEventScriptHost, _ operations: GesChangeOperation...) throws -> GesTransactionReason {

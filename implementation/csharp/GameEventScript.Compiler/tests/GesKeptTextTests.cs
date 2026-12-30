@@ -581,7 +581,7 @@ public sealed class GesKeptTextTests
             var builder = GameEventScriptHost.CreateBuilder().WithHandleStorage(FlowType).WithHandleStorage(PageType).WithHandleStorage(PlainType).WithCompensationWindow(1_000_000_000);
             if (limits is not null) builder.WithRuntimeLimits(limits);
             Host = (keepsTexts ? builder.WithCommitWriter(this) : builder.WithCommitWriter(this, keepsTexts: false)).Build();
-            Blocks = Host.Load(new GesProgramBuilder().WithHandleTypes([FlowType, PageType, PlainType], GesHandleAccess.Writable).AddScript(Script).Compile()).PrepareFunction("blocks", ["_", "plain", "n"]);
+            Blocks = Host.Load(new GesProgramBuilder().ImportHandles(Types, GesHandleAccess.Writable, "Flow", "Page", "Plain").AddScript(Script).Compile()).PrepareFunction("blocks", ["_", "plain", "n"]);
             Assert.AreEqual(GesStartState.Ready, Host.Start().State);
         }
 

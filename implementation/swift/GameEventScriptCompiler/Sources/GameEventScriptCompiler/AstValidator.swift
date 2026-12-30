@@ -14,7 +14,7 @@ final class GesAstValidator {
     let catalog: (any GesExternalTypeCatalog)?
     // The handle types by name without `@`; the validator checks every `@Name` against it.
     private(set) var handleTypes: [String: GesHandleType]
-    // The handle type names in declaration order.
+    // The handle type names in the order of the schema set.
     let handleTypeOrder: [String]
     // What the imports bring, whose schemas only type the fields of values.
     let imports: GesImportResolver?
@@ -23,7 +23,7 @@ final class GesAstValidator {
     // Callables by signature; a predicate wins over a function of the same signature, as in C#.
     private(set) var definitions: [String: GesDefinition] = [:]
     private(set) var records: [String: GesRecord] = [:]
-    // The schema types the declared handle types make known (specs/Schemas.md#schema-types-in-scripts): a script names them
+    // The imported schema types (specs/Schemas.md#schema-types-in-scripts): a script names them
     // like records and the validator knows their fields, but they have no constructor and never enter the Program.
     private(set) var schemaTypes: [String: GesRecord] = [:]
     private var diagnostics: [GesDiagnostic] = []
@@ -93,25 +93,16 @@ final class GesAstValidator {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
             }
         }
-        let (known, conflicts) = GesSchemaTypeDefinitions.build(handleTypes, imports?.schemas ?? [])
-        for conflict in conflicts {
-            report(
-                "validate.duplicateType",
-                GesSourceLocation(sourceName: "UnknownSource"),
-                symbol: conflict.name,
-                kind: .type,
-                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '\(conflict.first)' and '\(conflict.second)'."
-            )
-        }
+        let known = GesSchemaTypeDefinitions.build(handleTypes, imports?.schemas ?? [])
         for type in catalog?.types ?? [] {
             if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
         }
         for name in known.keys.sorted(by: GesText.scalarLess) {
             if let record = records[name] {
-                let message = "Type '\(name)' is defined both as a script record and a schema type of an import or a declared handle type."
+                let message = "Type '\(name)' is defined both as a script record and an imported schema type."
                 report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
             } else if catalog?.types.contains(where: { $0.name == name }) == true {
-                let message = "Type '\(name)' is defined both as an external type and a schema type of an import or a declared handle type."
+                let message = "Type '\(name)' is defined both as an external type and an imported schema type."
                 // The import that brought the type is what clashes with the catalog.
                 report("validate.duplicateType", imports?.place(of: name) ?? GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
             } else {
@@ -149,7 +140,7 @@ final class GesAstValidator {
     }
 
     // Adds the built-in `@Transaction` and `@Conflict` and the internal types the sources declare with `handle`
-    // (specs/Language.md#internal-stores) to the declared handle types. A root may be a declared type or another internal
+    // (specs/Language.md#internal-stores) to the imported handle types. A root may be an imported type or another internal
     // type; declarations resolve in any order.
     private func buildHandleTypes() {
         if handleTypes[GesHandleType.transactionTypeName] == nil { handleTypes[GesHandleType.transactionTypeName] = GesHandleType.transaction }

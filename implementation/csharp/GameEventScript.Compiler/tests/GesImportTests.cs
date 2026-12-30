@@ -69,16 +69,16 @@ public sealed class GesImportTests
         Assert.HasCount(1, builder.Imported.Inbound);
     }
 
-    // A handle type given directly, imported by the host or by the source compiles to the same bytes, debug sections included
+    // A handle type imported by the host, alone or among others, or by the source compiles to the same bytes, debug sections included
     // between the first two.
     [TestMethod]
     public void EveryRouteGivesTheSameBytes()
     {
         const string body = "on Go(unit as @Unit) { emit Out(name: unit.name, title: unit.team.title, view: unit as :UnitDisplay) }\n";
-        var given = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).AddScript(body, "main.ges").Compile();
+        var alone = new GesProgramBuilder().WithSchemas(Set).WithImports("@Unit").AddScript(body, "main.ges").Compile();
         var standard = new GesProgramBuilder().WithSchemas(Set).WithImports("engine.damage", "@Unit", "inbound Hit", ":Report").AddScript(body, "main.ges").Compile();
-        CollectionAssert.AreEqual(given.Encode(), standard.Encode());
-        var plain = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithDebugInfo(GesDebugInfoOptions.None).AddScript(body, "main.ges").Compile();
+        CollectionAssert.AreEqual(alone.Encode(), standard.Encode());
+        var plain = new GesProgramBuilder().WithSchemas(Set).WithImports("@Unit").WithDebugInfo(GesDebugInfoOptions.None).AddScript(body, "main.ges").Compile();
         var written = new GesProgramBuilder().WithSchemas(Set).WithDebugInfo(GesDebugInfoOptions.None).AddScript("import engine.world\nimport outbound Miss\n" + body, "main.ges").Compile();
         CollectionAssert.AreEqual(plain.Encode(), written.Encode());
     }
@@ -182,16 +182,95 @@ public sealed class GesImportTests
         Assert.AreEqual("imports(2,1)", $"{standard.SourceLocation?.SourceName}({standard.SourceLocation?.Line},{standard.SourceLocation?.Column})");
     }
 
-    // An imported handle type takes its access mark from the same type given directly.
+    private const string Fleet = """
+        schema :TeamState as { title: :Text }
+        schema :ShipState as { name: :Text, owner: @Team }
+        schema :LogState as { text: :Text }
+        handle @Team of :TeamState with id :Number integer between 0 and 9
+        handle @Ship of :ShipState with id :Number integer between 0 and 9
+        handle @Log of :LogState keyed by @Ship
+        """;
+
+    private const string Rename = "module main\nimport @Ship\non Go(ship as @Ship) { transaction { set ship.name to 'x' } }\n";
+
+    // A mark holds whether the host or only the source imports the type, before or after the set is given; a later call replaces the
+    // marks of the names it gives and no others.
     [TestMethod]
-    public void AGivenHandleTypeKeepsItsMarkBesideAnImport()
+    public void AccessMarksHoldForWhatSourcesImport()
     {
-        var builder = new GesProgramBuilder().WithSchemas(Set).WithHandleTypes(Set.HandleTypes, GesHandleAccess.ReadOnly)
-            .AddScript("import @Unit\non Go(unit as @Unit) { transaction { set unit.name to 'x' } }\n", "main.ges");
-        var marked = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile()).Diagnostics;
-        var direct = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.ReadOnly).AddScript("\non Go(unit as @Unit) { transaction { set unit.name to 'x' } }\n", "main.ges");
-        CollectionAssert.AreEqual(Assert.ThrowsExactly<GesCompileException>(() => direct.Compile()).Diagnostics.Select(item => item.Code).ToArray(), marked.Select(item => item.Code).ToArray());
-        Assert.HasCount(1, builder.Imported.HandleTypes);
+        var set = GesSchemaSet.Parse(Fleet);
+        string[] refused = [GesDiagnosticCodes.ValidateInvalidVerb];
+        CollectionAssert.AreEqual(refused, Codes(new GesProgramBuilder().WithSchemas(set).WithHandleAccess(GesHandleAccess.ReadOnly, "Ship"), Rename));
+        CollectionAssert.AreEqual(refused, Codes(new GesProgramBuilder().WithHandleAccess(GesHandleAccess.Cached, "Team", "Ship").WithSchemas(set), Rename));
+        CollectionAssert.AreEqual(refused, Codes(new GesProgramBuilder().WithSchemas(set).WithImports("@Ship").WithHandleAccess(GesHandleAccess.ReadOnly, "Ship"), Rename.Replace("import @Ship\n", "")));
+        Assert.HasCount(0, Codes(new GesProgramBuilder().WithSchemas(set), Rename));
+        var marked = new GesProgramBuilder().WithSchemas(set).WithHandleAccess(GesHandleAccess.ReadOnly, "Ship", "Log").WithHandleAccess(GesHandleAccess.Writable, "Ship");
+        CollectionAssert.AreEqual(refused, Codes(marked, Rename + "on Write(log as @Log) { transaction { set log.text to 'x' } }\n", "@Log"));
+        Assert.HasCount(0, Codes(new GesProgramBuilder().WithSchemas(set).WithHandleAccess(GesHandleAccess.ReadOnly, "Ship").WithHandleAccess(GesHandleAccess.Unknown, "Ship"), Rename));
+    }
+
+    // The mark of a type is not one of its root.
+    [TestMethod]
+    public void AnAccessMarkLeavesTheRootAlone()
+    {
+        var builder = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse(Fleet)).WithHandleAccess(GesHandleAccess.ReadOnly, "Log");
+        Assert.HasCount(0, Codes(builder, Rename, "@Log"));
+    }
+
+    // A mark of a type that the compilation does not import, or that no set declares, is neither an error nor a warning, and nothing a
+    // script is told depends on it: not even that a type the host does not open exists.
+    [TestMethod]
+    public void AMarkOfATypeThatIsNotImportedHasNoEffect()
+    {
+        var set = GesSchemaSet.Parse(Fleet);
+        var quiet = new GesProgramBuilder().WithHandleAccess(GesHandleAccess.ReadOnly, "Ship", "Nowhere", "").AddScript("on Go { emit Out() }\n");
+        Assert.IsNotNull(quiet.Compile());
+        Assert.HasCount(0, quiet.Warnings);
+        Assert.IsNotNull(quiet.WithSchemas(set).WithImports("@Team").Compile());
+        Assert.HasCount(0, quiet.Warnings);
+        CollectionAssert.AreEqual(new[] { "Team" }, quiet.Imported.HandleTypes.Select(type => type.Name).ToArray());
+        foreach (var source in new[]
+        {
+            "import @Ship\non Go(ship as @Ship) { transaction { set ship.owner.title to 'x' } }\n",
+            "import @Ship\non Go(ship as @Ship) { emit Out(title: ship.owner.title, id: ship.owner.@id) }\n",
+            "import @Ship\non Go(team as @Team) { transaction { set team.title to 'x' } }\n",
+            "import @Ship\non changeRequest(request) for @Team { accept }\n",
+            "import @Tea\n",
+            "import @Team\n"
+        })
+        {
+            var plain = Texts(new GesProgramBuilder().WithSchemas(set, open: ["@Ship"]), source);
+            var marked = Texts(new GesProgramBuilder().WithSchemas(set, open: ["@Ship"]).WithHandleAccess(GesHandleAccess.ReadOnly, "Team"), source);
+            Assert.AreEqual(plain, marked, source);
+            if (!source.Contains("@Team", StringComparison.Ordinal)) Assert.IsFalse(marked.Contains("Team", StringComparison.Ordinal), marked);
+        }
+    }
+
+    [TestMethod]
+    public void AccessMarksRejectInvalidArguments()
+    {
+        var builder = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse(Fleet));
+        Assert.ThrowsExactly<ArgumentNullException>(() => builder.WithHandleAccess(GesHandleAccess.ReadOnly, null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => builder.WithHandleAccess(GesHandleAccess.ReadOnly, "Ship", null!));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => builder.WithHandleAccess((GesHandleAccess)5, "Ship"));
+        Assert.HasCount(0, Codes(builder, Rename));
+    }
+
+    private static string[] Codes(GesProgramBuilder builder, string source, params string[] imports) => Diagnostics(builder.WithImports(imports), source).Select(item => item.Code).ToArray();
+
+    private static string Texts(GesProgramBuilder builder, string source) => string.Join("\n", Diagnostics(builder, source).Concat(builder.Warnings).Select(item => item.ToString()));
+
+    private static IReadOnlyList<GesDiagnostic> Diagnostics(GesProgramBuilder builder, string source)
+    {
+        try
+        {
+            builder.AddScript(source, "main.ges").Compile();
+            return [];
+        }
+        catch (GesCompileException exception)
+        {
+            return exception.Diagnostics;
+        }
     }
 
     [TestMethod]

@@ -20,6 +20,8 @@ def prepare(case):
         return None
     if case.kind not in KINDS:
         raise InvalidDocument('An import setup needs a compiled case: ' + case.id)
+    if 'handles' in case.metadata and 'schemas' in present:
+        raise InvalidDocument('A compiler has one schema set, that of handles or of schemas: ' + case.id)
     setup = {name: texts(case.metadata[name], name) if name in case.metadata else None for name in FIELDS}
     if setup['schemas'] == []:
         raise InvalidDocument('schemas name at least one source')

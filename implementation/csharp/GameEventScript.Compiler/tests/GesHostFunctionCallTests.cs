@@ -40,7 +40,7 @@ public sealed class GesHostFunctionCallTests
 
     private const string View = "[@Ship[:keys], @Ship[:values][:map x by x.load], s1.tags, @Crew[:entries], @Cargo[:keys], @Note[:count], @Unit[:entries], @Unit[:bytes]]";
 
-    private static readonly GesHandleType[] HandleTypes = GesSchemaSet.Parse([new GesSchemaSource("stores.gess", Schemas)]).HandleTypes.ToArray();
+    private static readonly GesSchemaSet Set = GesSchemaSet.Parse([new GesSchemaSource("stores.gess", Schemas)]);
 
     private static GesValue[] Entries()
     {
@@ -53,7 +53,7 @@ public sealed class GesHostFunctionCallTests
         return [Of(0, 1), Of(0, 2), Of(0, 3), Of(1, 1, 1), Of(1, 1, 2), Of(1, 2, 1), Of(2, 1), Of(2, 2), Of(2, 3), Of(3, 1, 1), Of(3, 2, 1), Of(3, 3, 2)];
     }
 
-    private static GameEventScriptProgram Compile(string source) => new GesProgramBuilder().WithHandleTypes(HandleTypes).AddScript(source, "calls.ges").Compile();
+    private static GameEventScriptProgram Compile(string source) => new GesProgramBuilder().ImportHandles(Set).AddScript(source, "calls.ges").Compile();
 
     private static GameEventScriptMessage Message(string name, int index)
     {
@@ -71,7 +71,7 @@ public sealed class GesHostFunctionCallTests
 
     private static void Store(GesHostBuilder builder)
     {
-        foreach (var type in HandleTypes) builder.WithHandleStorage(type);
+        foreach (var type in Set.HandleTypes) builder.WithHandleStorage(type);
     }
 
     [TestMethod]

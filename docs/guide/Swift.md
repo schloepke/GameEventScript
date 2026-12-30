@@ -415,8 +415,18 @@ and [Printing stores](../../specs/HostRuntime.md#printing-stores).
 [warn before a save is refused](Stores.md#warn-before-a-save-is-refused).
 
 Handle types from a schema can also live outside the scripts. Give the compiler
-the types with `GesProgramBuilder.withHandleTypes(_:)`, then register one
-source per type on the host builder:
+the schema set and import the types, then register one source per type on the host builder. Imports and access marks are Unreleased:
+
+```swift
+let builder = GesProgramBuilder()
+    .withSchemas(schemas)
+    .withImports("@Target", "@Drone")
+    .withHandleAccess(.readOnly, for: ["Target"])
+```
+
+`withHandleAccess(_:for:)` tells the compiler what scripts may do with the entries of a type, so a `transaction` that writes a read-only
+type is a compile error instead of a rejected block in the game. It takes names without `@` and also holds for types that only a
+script imports.
 
 | Registration | Use it when |
 | --- | --- |

@@ -60,9 +60,7 @@ public sealed class GesImportedMessage
 
 /// <summary>
 /// What the imports of a compilation bring, those written in its sources and those of the host together (specs/Language.md#imports).
-/// Declarations stand in the order of their schema set; handle types given to
-/// <see cref="GesProgramBuilder.WithHandleTypes(IEnumerable{GesHandleType})"/>, which count as imported, and what they reach follow
-/// by name when they come from another set.
+/// Declarations stand in the order of the schema set.
 /// </summary>
 public sealed class GesImports
 {

@@ -77,15 +77,15 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(builder.imported.inbound.count, 1)
     }
 
-    // A handle type given directly, imported by the host or by the source compiles to the same bytes, debug sections included
+    // A handle type imported by the host, alone or among others, or by the source compiles to the same bytes, debug sections included
     // between the first two.
     func testEveryRouteGivesTheSameBytes() throws {
         let body = "on Go(unit as @Unit) { emit Out(name: unit.name, title: unit.team.title, view: unit as :UnitDisplay) }\n"
         let set = try set()
-        let given = try GesProgramBuilder().withHandleTypes(set.handleTypes).addScript(body, sourceName: "main.ges").compile()
+        let alone = try GesProgramBuilder().withSchemas(set).withImports("@Unit").addScript(body, sourceName: "main.ges").compile()
         let standard = try GesProgramBuilder().withSchemas(set).withImports("engine.damage", "@Unit", "inbound Hit", ":Report").addScript(body, sourceName: "main.ges").compile()
-        XCTAssertEqual(try given.encode(), try standard.encode())
-        let plain = try GesProgramBuilder().withHandleTypes(set.handleTypes).withDebugInfo(.none).addScript(body, sourceName: "main.ges").compile()
+        XCTAssertEqual(try alone.encode(), try standard.encode())
+        let plain = try GesProgramBuilder().withSchemas(set).withImports("@Unit").withDebugInfo(.none).addScript(body, sourceName: "main.ges").compile()
         let written = try GesProgramBuilder().withSchemas(set).withDebugInfo(.none).addScript("import engine.world\nimport outbound Miss\n" + body, sourceName: "main.ges").compile()
         XCTAssertEqual(try plain.encode(), try written.encode())
     }
@@ -182,14 +182,75 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(place(standard.first), "imports(2,1)")
     }
 
-    // An imported handle type takes its access mark from the same type given directly.
-    func testAGivenHandleTypeKeepsItsMarkBesideAnImport() throws {
-        let set = try set()
-        let body = "\non Go(unit as @Unit) { transaction { set unit.name to 'x' } }\n"
-        let builder = GesProgramBuilder().withSchemas(set).withHandleTypes(set.handleTypes, access: .readOnly).addScript("import @Unit" + body, sourceName: "main.ges")
-        let marked = diagnostics(builder)
-        XCTAssertFalse(marked.isEmpty)
-        XCTAssertEqual(marked.map(\.code), diagnostics(GesProgramBuilder().withHandleTypes(set.handleTypes, access: .readOnly).addScript(body, sourceName: "main.ges")).map(\.code))
-        XCTAssertEqual(builder.imported.handleTypes.count, 1)
+    private static let fleet = """
+        schema :TeamState as { title: :Text }
+        schema :ShipState as { name: :Text, owner: @Team }
+        schema :LogState as { text: :Text }
+        handle @Team of :TeamState with id :Number integer between 0 and 9
+        handle @Ship of :ShipState with id :Number integer between 0 and 9
+        handle @Log of :LogState keyed by @Ship
+        """
+
+    private static let rename = "module main\nimport @Ship\non Go(ship as @Ship) { transaction { set ship.name to 'x' } }\n"
+
+    // A mark holds whether the host or only the source imports the type, before or after the set is given; a later call replaces the
+    // marks of the names it gives and no others.
+    func testAccessMarksHoldForWhatSourcesImport() throws {
+        let set = try GesSchemaSet(parsing: Self.fleet)
+        let refused = [GesDiagnosticCodes.validateInvalidVerb]
+        XCTAssertEqual(codes(GesProgramBuilder().withSchemas(set).withHandleAccess(.readOnly, for: ["Ship"]), Self.rename), refused)
+        XCTAssertEqual(codes(GesProgramBuilder().withHandleAccess(.cached, for: ["Team", "Ship"]).withSchemas(set), Self.rename), refused)
+        let standard = GesProgramBuilder().withSchemas(set).withImports("@Ship").withHandleAccess(.readOnly, for: ["Ship"])
+        XCTAssertEqual(codes(standard, Self.rename.replacingOccurrences(of: "import @Ship\n", with: "")), refused)
+        XCTAssertEqual(codes(GesProgramBuilder().withSchemas(set), Self.rename), [])
+        let marked = GesProgramBuilder().withSchemas(set).withImports("@Log").withHandleAccess(.readOnly, for: ["Ship", "Log"]).withHandleAccess(.writable, for: ["Ship"])
+        XCTAssertEqual(codes(marked, Self.rename + "on Write(log as @Log) { transaction { set log.text to 'x' } }\n"), refused)
+        XCTAssertEqual(codes(GesProgramBuilder().withSchemas(set).withHandleAccess(.readOnly, for: ["Ship"]).withHandleAccess(.unknown, for: ["Ship"]), Self.rename), [])
+    }
+
+    // The mark of a type is not one of its root.
+    func testAnAccessMarkLeavesTheRootAlone() throws {
+        XCTAssertEqual(codes(GesProgramBuilder().withSchemas(try GesSchemaSet(parsing: Self.fleet)).withImports("@Log").withHandleAccess(.readOnly, for: ["Log"]), Self.rename), [])
+    }
+
+    // A mark of a type that the compilation does not import, or that no set declares, is neither an error nor a warning, and nothing a
+    // script is told depends on it: not even that a type the host does not open exists.
+    func testAMarkOfATypeThatIsNotImportedHasNoEffect() throws {
+        let set = try GesSchemaSet(parsing: Self.fleet)
+        let quiet = GesProgramBuilder().withHandleAccess(.readOnly, for: ["Ship", "Nowhere", ""]).addScript("on Go { emit Out() }\n")
+        _ = try quiet.compile()
+        XCTAssertTrue(quiet.warnings.isEmpty)
+        _ = try quiet.withSchemas(set).withImports("@Team").compile()
+        XCTAssertTrue(quiet.warnings.isEmpty)
+        XCTAssertEqual(quiet.imported.handleTypes.map(\.name), ["Team"])
+        for source in [
+            "import @Ship\non Go(ship as @Ship) { transaction { set ship.owner.title to 'x' } }\n",
+            "import @Ship\non Go(ship as @Ship) { emit Out(title: ship.owner.title, id: ship.owner.@id) }\n",
+            "import @Ship\non Go(team as @Team) { transaction { set team.title to 'x' } }\n",
+            "import @Ship\non changeRequest(request) for @Team { accept }\n",
+            "import @Tea\n",
+            "import @Team\n",
+        ] {
+            let plain = texts(GesProgramBuilder().withSchemas(set, open: ["@Ship"]), source)
+            let marked = texts(GesProgramBuilder().withSchemas(set, open: ["@Ship"]).withHandleAccess(.readOnly, for: ["Team"]), source)
+            XCTAssertEqual(plain, marked, source)
+            if !source.contains("@Team") { XCTAssertFalse(marked.contains("Team"), marked) }
+        }
+    }
+
+    private func codes(_ builder: GesProgramBuilder, _ source: String) -> [String] { found(builder, source).map(\.code) }
+
+    private func texts(_ builder: GesProgramBuilder, _ source: String) -> String { (found(builder, source) + builder.warnings).map { "\($0)" }.joined(separator: "\n") }
+
+    private func found(_ builder: GesProgramBuilder, _ source: String) -> [GesDiagnostic] {
+        do {
+            _ = try builder.addScript(source, sourceName: "main.ges").compile()
+            return []
+        } catch let error as GesCompileError {
+            return error.diagnostics
+        } catch {
+            XCTFail("\(error)")
+            return []
+        }
     }
 }

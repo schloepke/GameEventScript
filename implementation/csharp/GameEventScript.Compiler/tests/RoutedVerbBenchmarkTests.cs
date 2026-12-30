@@ -95,8 +95,9 @@ public sealed class RoutedVerbBenchmarkTests
 
     private static void Measure(string places, string state, string script, GesValue value, string clause, int byteBudget)
     {
-        var type = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", state + clause)]).HandleTypes.Single(type => type.Name == "Ship");
-        var program = new GesProgramBuilder().WithHandleTypes([type], GesHandleAccess.AcceptsChanges).AddScript(script).Compile();
+        var set = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", state + clause)]);
+        var type = set.HandleType("Ship");
+        var program = new GesProgramBuilder().ImportHandles(set, GesHandleAccess.AcceptsChanges, "Ship").AddScript(script).Compile();
         var route = new Route();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, new Resolver(value)).WithChangeRoute(type, route).Build();
         route.Host = host;

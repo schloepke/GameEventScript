@@ -8,6 +8,7 @@
         <DefineConstants>$(DefineConstants);GES_CHECK_SHARING</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../../GameEventScript.Compiler/tests/HandleTypeImports.cs" Link="TestSupport/HandleTypeImports.cs" />
         <ProjectReference Include="../../GameEventScript.Runtime/src/GameEventScript.Runtime.csproj" />
         <ProjectReference Include="../src/GameEventScript.Generator.csproj" />
         <ProjectReference Include="../../GameEventScript.Compiler/src/GameEventScript.Compiler.csproj" />

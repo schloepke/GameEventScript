@@ -137,7 +137,7 @@ public sealed class GesHostStateShapesTests
         var source = new Squads();
         source.States[squad] = GesValue.GesRecord("Squad", ("rank", GesValue.GesInteger(1)), ("lead", Member(3)),
             ("members", GesValue.GesList([Member(1), Member(2)])));
-        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Writable).AddScript(SquadScript).Compile();
+        var program = new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Writable).AddScript(SquadScript).Compile();
         var seen = new List<string>();
         var codes = new List<string>();
         var host = GameEventScriptHost.CreateBuilder().WithHandleSource(type, source).WithRuntimeObserver(new Errors(codes)).Build();
@@ -199,7 +199,7 @@ public sealed class GesHostStateShapesTests
 
     private static (List<string> Seen, List<string> Codes) Run(GesValue? zone, GesValue? flat, GesValue version = default)
     {
-        var program = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown).WithExternalTypeCatalog(GesGeometryLibrary.Catalog())
+        var program = new GesProgramBuilder().ImportHandles(Set).WithExternalTypeCatalog(GesGeometryLibrary.Catalog())
             .AddScript(Script).Compile();
         var seen = new List<string>();
         var codes = new List<string>();

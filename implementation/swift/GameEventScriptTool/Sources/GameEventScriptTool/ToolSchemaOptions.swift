@@ -16,7 +16,7 @@ struct ToolSchemaSet {
 
     func apply(to builder: GesProgramBuilder) {
         builder.withSchemas(set, open: open)
-        if let imports { builder.withImports(imports) } else { builder.withHandleTypes(set.handleTypes) }
+        builder.withImports(imports ?? set.handleTypes.map { "@" + $0.name })
     }
 }
 

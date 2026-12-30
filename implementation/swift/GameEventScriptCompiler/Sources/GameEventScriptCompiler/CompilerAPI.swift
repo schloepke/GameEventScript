@@ -32,9 +32,6 @@ public final class GesProgramBuilder {
     var sources: [GesSource] = []
     var options = GesCompileOptions()
     var catalog: (any GesExternalTypeCatalog)?
-    var handleTypes: [String: GesHandleType] = [:]
-    // The handle type names in first declaration order, as C#'s Dictionary enumerates them; a replacement keeps its place.
-    var handleTypeOrder: [String] = []
     var enumerableHandleTypes: Set<String>?
     // What the sources may do with the stores of external types, by name; a type without a mark is unknown.
     var handleAccess: [String: GesHandleAccess] = [:]
@@ -123,26 +120,13 @@ public final class GesProgramBuilder {
         return self
     }
 
-    /// Declares the handle types the sources may name as `@Name`, usually from `GesSchemaSet.handleTypes`. A later
-    /// declaration of the same name replaces an earlier one; the roots of attached and keyed types are known through
-    /// `GesHandleType.root` and need not be declared separately. They count as imported, beside the imports of
-    /// `withImports(_:)` and of the sources. Returns this builder.
-    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self { withHandleTypes(types, access: .unknown) }
-
-    /// Declares handle types as `withHandleTypes(_:)` does and tells the compiler what the sources may do with their
-    /// stores (specs/Language.md#ownership): a transaction block that writes a type marked `.readOnly` or `.cached` is a
-    /// `validate.invalidVerb` error, while a block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to their roots; a later declaration of a name
-    /// replaces its mark. Returns this builder.
-    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>, access: GesHandleAccess) -> Self {
-        for type in types {
-            handleAccess[type.name] = access
-            var current: GesHandleType? = type
-            while let handle = current {
-                if handleTypes[handle.name] == nil { handleTypeOrder.append(handle.name) }
-                if handle === type || handleTypes[handle.name] == nil { handleTypes[handle.name] = handle }
-                current = handle.root
-            }
-        }
+    /// Tells the compiler what the sources may do with the stores of external handle types (specs/Language.md#ownership): a transaction
+    /// block that writes a type marked `.readOnly` or `.cached` is a `validate.invalidVerb` error, while a block on any other type
+    /// compiles and the host decides when it runs. A mark applies to the named type, not to its roots, whether `withImports(_:)` or a
+    /// source imports it. The mark of a type that the compilation does not import has no effect. A later call replaces the marks of the
+    /// names it gives and keeps all others. Names are written without `@`. Returns this builder.
+    @discardableResult public func withHandleAccess(_ access: GesHandleAccess, for names: [String]) -> Self {
+        for name in names { handleAccess[name] = access }
         return self
     }
 
@@ -195,16 +179,16 @@ public final class GesProgramBuilder {
             }
             sourceImports.append(.init(source: source, module: name, imports: trees[index].imports))
         }
-        let resolver = GesImportResolver(schemas, given: handleTypes, givenOrder: handleTypeOrder, open: openImports, standard: standardImports, sources: sourceImports)
+        let resolver = GesImportResolver(schemas, open: openImports, standard: standardImports, sources: sourceImports)
         imported = resolver.describe()
         if let failure { throw failure }
         sourceDiagnostics += resolver.diagnostics
-        let (declaredTypes, declaredOrder) = resolver.declaredHandleTypes()
+        let (importedTypes, importedOrder) = resolver.handleTypes()
         let validator = GesAstValidator(
             modules: modules,
             catalog: catalog,
-            handleTypes: declaredTypes,
-            handleTypeOrder: declaredOrder,
+            handleTypes: importedTypes,
+            handleTypeOrder: importedOrder,
             imports: resolver,
             enumerableHandleTypes: enumerableHandleTypes,
             handleAccess: handleAccess,

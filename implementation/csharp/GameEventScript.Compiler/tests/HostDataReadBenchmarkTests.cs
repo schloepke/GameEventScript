@@ -212,14 +212,14 @@ public sealed class HostDataReadBenchmarkTests
             case ReadPath.Resolver or ReadPath.Model:
                 var set = GesSchemaSet.Parse([new GesSchemaSource("bots.gess", Schemas)]);
                 var bot = set.HandleTypes.Single(type => type.Name == "Bot");
-                builder.WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown);
+                builder.ImportHandles(set);
                 resolver.Model = path == ReadPath.Model ? new BodyModel(bot.Resolved.State!.Public.Hash) : null;
                 hostBuilder.WithHandleResolver(bot, resolver);
                 break;
             case ReadPath.SparseResolver or ReadPath.SparseModel:
                 var parts = GesSchemaSet.Parse([new GesSchemaSource("parts.gess", PartSchemas)]);
                 var part = parts.HandleTypes.Single(type => type.Name == "Part");
-                builder.WithHandleTypes(parts.HandleTypes, GesHandleAccess.Unknown);
+                builder.ImportHandles(parts);
                 resolver.Part = path == ReadPath.SparseModel ? new PartModel(part.Resolved.State!.Public.Hash) : null;
                 resolver.Sparse = true;
                 hostBuilder.WithHandleResolver(part, resolver);
@@ -227,7 +227,7 @@ public sealed class HostDataReadBenchmarkTests
             case ReadPath.Unchanged:
                 var rigs = GesSchemaSet.Parse([new GesSchemaSource("rigs.gess", RigSchemas)]);
                 var rig = rigs.HandleTypes.Single(type => type.Name == "Rig");
-                builder.WithHandleTypes(rigs.HandleTypes, GesHandleAccess.Unknown);
+                builder.ImportHandles(rigs);
                 resolver.Model = new BodyModel(rig.Resolved.State!.Public.Hash) { Tick = 1 };
                 resolver.Revision = 1;
                 hostBuilder.WithHandleResolver(rig, resolver);

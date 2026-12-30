@@ -246,23 +246,6 @@ final class SchemaSetLifetimeTests: XCTestCase {
         }
         """
 
-    // A verb through a projection finds the state's place from the handle type alone. The state has a parameter, so the type binds
-    // no base schema, and the public schema of the state is gone with the set.
-    func testAVerbThroughAProjectionCompilesOnceTheSetIsGone() throws {
-        let source = """
-            parameter most: :Number
-            schema :Bot as { label: :Text max 8, slots: :Number integer between 0 and most }
-            handle @Bot of :Bot with id :Number integer between 0 and 99 versioned by revision
-            projection :BotName of :Bot as { name: label }
-            """
-        let script = "module main\non Rename(bot as @Bot(:BotName)) { transaction { set bot.name to 'x' } }"
-        let set = try Self.load([source])
-        let expected = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .acceptsChanges).addScript(script).compile()
-        let types = try Self.load([source]).handleTypes
-        XCTAssertNil(types[0].baseSchema)
-        XCTAssertEqual(try GesProgramBuilder().withHandleTypes(types, access: .acceptsChanges).addScript(script).compile().encode(), try expected.encode())
-    }
-
     // What outlives the set; made while only this function holds it.
     private static func parts(_ gone: Gone) throws -> (type: GesHandleType, bound: GesBoundSchema, host: GameEventScriptHost, pair: GesNetworkPair) {
         let set = try load([circles])
@@ -274,7 +257,7 @@ final class SchemaSetLifetimeTests: XCTestCase {
         let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).withStoreListener(pair.server.storeListener, for: "Node").build()
         gone.host = host
         _ = try host.load(
-            GesProgramBuilder().withHandleTypes([type], access: .writable).addScript("module main\non Rename(node as @Node) { transaction { set node.name to node.next.name } }").compile()
+            GesProgramBuilder().importHandles(set, access: .writable, "Node").addScript("module main\non Rename(node as @Node) { transaction { set node.name to node.next.name } }").compile()
         )
         return (type, try set.schema("Node").bind(), host, pair)
     }
@@ -421,7 +404,7 @@ final class SchemaSetLifetimeTests: XCTestCase {
         gone.type = try set.handleType("Bot")
         let builder = GameEventScriptHost.makeBuilder()
         for type in set.handleTypes where type.hasState { try builder.withHandleResolver(resolver, for: type) }
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown)
+        let program = try GesProgramBuilder().importHandles(set)
             .addScript("module main\non Tick(readings as @Readings, passive as @Passive, bot as @Bot) { emit Out(value: [range: readings.latestReading.range, parts: bot.parts[:count]]) }")
             .compile()
         let host = try builder.build()

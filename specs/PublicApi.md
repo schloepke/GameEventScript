@@ -231,9 +231,9 @@ It owns snapshots of all inputs needed after an operation returns.
 | `WithDebugInfo(options)` | Replaces the debug emission mask. `None`, `DebugSymbols`, `SourceMap`, and `SourceArchive` are independent flags; `All` is their union. |
 | `WithProgramVersion(version)` | Sets the exact unsigned 64-bit application program version; zero means development/unspecified. |
 | `WithExternalTypeCatalog(catalog)` | Sets the immutable declarative catalog used for compile-time resolution. The catalog is required when configured and contains no runtime callbacks. |
-| `WithHandleTypes(types)` | Declares the [handle types](#handle-api) the sources may name. They count as [standard imports](Language.md#imports-of-the-host), beside those of `WithImports`. *Since: 0.7.0.* |
 | `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, an empty list nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
 | `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`. *Since: Unreleased.* |
+| `WithHandleAccess(access, names...)` | Marks what sources may do with the stores of the named [handle types](#handle-api), see [access marks](#access-marks). *Since: Unreleased.* |
 | `Imported` | After `Compile`, what all imports brought together; see [imports](#imports). *Since: Unreleased.* |
 | `Warnings` | The warnings of the last `Compile`, in report order, which never fail it: `validate.handleTypeNotEnumerable` and `validate.unreachableStatement` (*Since: 0.7.0*), then the [import warnings](Language.md#import-warnings) (*Since: Unreleased*). |
 | `Compile(options)` | Parses all added sources as one compilation, validates, optimizes, materializes an immutable Program, and validates that Program before returning it. Sources retain their AddScript order and source IDs. |
@@ -246,6 +246,7 @@ It owns snapshots of all inputs needed after an operation returns.
 var builder = GameEventScriptProgram.CreateBuilder()
     .WithSchemas(contract, open: ["engine.perception", ":navigation.core"])
     .WithImports("@Target", "inbound DamageEvents leading (drone)", "outbound LocomotionCommands")
+    .WithHandleAccess(GesHandleAccess.ReadOnly, "Target")
     .AddScript(text, "Carrier.ges");
 ```
 
@@ -253,6 +254,7 @@ var builder = GameEventScriptProgram.CreateBuilder()
 let builder = GameEventScriptProgram.makeBuilder()
     .withSchemas(contract, open: ["engine.perception", ":navigation.core"])
     .withImports("@Target", "inbound DamageEvents leading (drone)", "outbound LocomotionCommands")
+    .withHandleAccess(.readOnly, for: ["Target"])
     .addScript(text, sourceName: "Carrier.ges")
 ```
 
@@ -275,8 +277,21 @@ let builder = GameEventScriptProgram.makeBuilder()
 | messages by direction | `Inbound`, `Outbound` (`IReadOnlyList<GesImportedMessage>`) | `inbound`, `outbound` |
 | one message | `sealed class GesImportedMessage` with `Schema`, `Signature` (the `leading` labels, then the declared ones; for a set with parameters that of its envelope message), `IsPartial`, `Leading`, `ToString()` | `final class GesImportedMessage` with `schema`, `signature`, `isPartial`, `leading`, `description` |
 
-Every list follows the order of the declarations in the schema set. Handle types given with `WithHandleTypes`, and what they reach, are part
-of it; those of another set follow in name order.
+Every list follows the order of the declarations in the schema set.
+
+#### Access marks
+
+> **Since: Unreleased**
+
+`WithHandleAccess(access, names...)`, Swift `withHandleAccess(_:for:)`, tells the compiler what sources may do with the stores of external
+handle types; [Ownership](Language.md#ownership) defines the effect of each `GesHandleAccess`. Names are written without `@`.
+
+- A mark applies to the named type, not to its roots. A type without a mark is `Unknown`. A later call replaces the marks of the names it
+  gives and keeps all others.
+- A mark holds for the type whichever way it is imported, also when only a source imports it.
+- A mark of a type that the compilation does not import, or that its set does not declare, has no effect. It is neither an error nor a
+  warning, so a host may mark all types of its set once and compile sources with different imports. No diagnostic tells a source about such a mark.
+- C# rejects a null list, a null name and an undefined access as an argument error.
 
 `CompileOptions` is an immutable or snapshot-at-call value containing
 `DebugInfo` and `ProgramVersion`. Operation-local options override matching
@@ -1939,8 +1954,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | key description | `readonly struct GesHandleKey` with `IsText`, `Minimum`, `Maximum` (integer) or `MaxLength` (Text), and *(Since: 0.7.0)* `Takes(GesValue)`, whether a value is a key of this form | `struct GesHandleKey` with `isText`, `minimum`, `maximum`, `maxLength`, `takes(_:)` |
 | version kinds | `enum GesHandleVersionKind { None, Revision, Sha1, Sha256, GesHash }` | `enum GesHandleVersionKind` with the same cases |
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
-| compiler | `GesProgramBuilder.WithHandleTypes(types)` | `withHandleTypes(_:)` |
-| access marks | `GesProgramBuilder.WithHandleTypes(types, access)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly, Cached }` *Since: 0.7.0.* | `withHandleTypes(_:access:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly`, `cached` |
+| compiler *(Since: Unreleased)* | `GesProgramBuilder.WithSchemas(schemas)` and `WithImports("@Name", ...)`, see [imports](#imports) | `withSchemas(_:open:)`, `withImports(_:)` |
+| [access marks](#access-marks) *(Since: Unreleased)* | `GesProgramBuilder.WithHandleAccess(access, params names)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly, Cached }` | `withHandleAccess(_:for:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly`, `cached` |
 | enumerable types | `GesProgramBuilder.WithEnumerableHandleTypes(names)`, `Warnings` (`IReadOnlyList<GesDiagnostic>`) *Since: 0.7.0.* | `withEnumerableHandleTypes(_:)`, `warnings` |
 | resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Enumerate(GesHandle? root)` returning `IEnumerable<(GesHandle Handle, GesValue State)>?`, `HasViews` and `Handles(GesHandle? root, string projection)` for [several views](HostRuntime.md#several-views) *(Since: 0.7.0)*, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `enumerate(root:) throws -> GesHandleEnumeration?` (a struct over a throwing `next()`, made from a closure or a `Sequence` of entries), `hasViews` and `handles(root:projection:) throws -> [GesHandle]?` *(Since: 0.7.0)*, `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
 | authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
@@ -1970,11 +1985,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
   [canonical hash](Schemas.md#canonical-form) and `LinkHash` the link hash that also covers the state schema's hash.
   A [stateless](Schemas.md#handles) type has `HasState` false, an empty `StateName` and its `Hash` as `LinkHash`.
   Neither covers [added fields](Schemas.md#added-fields) of the state, which `ExtensionHash` shows.
-  `WithHandleTypes` makes their names and state schemas known to the compiler; a name the compilation uses that none
-  declares is `validate.unknownHandleType`. The Program keeps only the name and link hash.
-- [Imports](Language.md#imports) make handle types known too (*Since: Unreleased*); each route compiles to the same bytes. A type given to `WithHandleTypes` and
-  imported from a set that declares it differently is `validate.conflictingImport`. An import carries no access mark: to mark an imported type, give it also with
-  `WithHandleTypes(types, access)`.
+  [Imports](Language.md#imports) make their names and state schemas known to the compiler, those of the host and those of the sources
+  alike (*Since: Unreleased*); a name the compilation uses that nothing imports is `validate.unknownHandleType`. The Program keeps only the
+  name and link hash.
 - `CreateHandle` makes the handle of an [id of several values](Schemas.md#ids-of-several-values) from a List, or from a Map or a
   Record of the id's schema: it fills in the default of a field that is missing or `nothing`, rounds each number to its step, sorts every List, drops its repeats and
   writes the canonical text. `IdValue` reads that text back as the List or the Record, whose absent optional fields are

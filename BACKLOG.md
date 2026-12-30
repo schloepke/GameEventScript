@@ -59,8 +59,6 @@ here.
   ([import warnings](specs/Language.md#import-warnings)). Open steps:
   - check the types of arguments and results against imported messages and
     [extension declarations](specs/Schemas.md#extensions);
-  - replace `WithHandleTypes` by imports, with the access marks in a call of
-    their own;
   - declare external types in schemas with their constructor signatures, and
     decide whether `WithExternalTypeCatalog` remains as a convenience;
   - use imported schemas as the source of record shapes, so the compiler checks

@@ -200,7 +200,7 @@ final class HostDataFrameBenchmarkTests: XCTestCase {
         let builder = GameEventScriptHost.makeBuilder()
         let resolver = Resolver()
         for type in set.handleTypes { try builder.withHandleResolver(resolver, for: type) }
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown).addScript(setup.script).compile()
+        let program = try GesProgramBuilder().importHandles(set).addScript(setup.script).compile()
         let host = try builder.build()
         _ = try host.load(program)
         _ = try host.startForTest()

@@ -512,12 +512,13 @@ public sealed class GesTransactionTests
     public void AVerbOutsideOfABlockLeavesNothingBehind()
     {
         // No compiler writes such a Program, and the validator accepts it (specs/Bytecode.md#transactions).
-        var type = GesSchemaSet.Parse([new GesSchemaSource("flow.gess", """
+        var set = GesSchemaSet.Parse([new GesSchemaSource("flow.gess", """
             schema :Card as { bio: :Text max 8 optional, points: :Number integer between 0 and 100 default 5 }
             schema :Flow as { card: :Card optional }
             handle @Flow of :Flow with id :Number integer between 0 and 9
-            """)]).HandleTypes.Single(type => type.Name == "Flow");
-        var bytes = new GesProgramBuilder().WithHandleTypes([type], GesHandleAccess.Writable).AddScript("""
+            """)]);
+        var type = set.HandleType("Flow");
+        var bytes = new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Writable).AddScript("""
             on Go(flow as @Flow) {
               transaction { set flow.card.bio to 'lost' }
             }

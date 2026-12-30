@@ -510,7 +510,7 @@ internal static class GesAstValidator
         // The records the sources define, which a path goes through in an internal store because a constructor keeps their rules.
         public IReadOnlyDictionary<string, GesTypeDefinitionNode> RecordDefinitions { get; } = recordDefinitions ?? NoRecordDefinitions;
 
-        // The schema types the declared handle types make known, which a script names like a record but cannot construct.
+        // The imported schema types, which a script names like a record but cannot construct.
         public bool IsSchemaType(string name) => schemaTypeNames is not null && schemaTypeNames.Contains(name);
 
         // Whether the compiler catalog offers the standard host library, without which `:host` has no function.

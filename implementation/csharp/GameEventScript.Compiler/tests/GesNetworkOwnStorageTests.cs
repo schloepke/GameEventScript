@@ -56,7 +56,7 @@ public sealed class GesNetworkOwnStorageTests
         var builder = GameEventScriptHost.CreateBuilder().WithHandleStorage(workflow).WithHandleStorage(profile);
         foreach (var pair in pairs) builder.WithStoreListener("Workflow", pair.Server.StoreListener).WithStoreListener("Profile", pair.Server.StoreListener);
         var host = builder.Build();
-        var instance = host.Load(new GesProgramBuilder().WithHandleTypes([workflow, profile], GesHandleAccess.Writable).AddScript(Script).Compile());
+        var instance = host.Load(new GesProgramBuilder().ImportHandles(set, GesHandleAccess.Writable, "Workflow", "Profile").AddScript(Script).Compile());
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         Assert.IsTrue(host.LoadStores(":Store(@Workflow, @Profile)\n@Workflow {\n  1: [name: 'plan']\n}\n@Profile {\n  7: [label: 'ann']\n}\n").IsCommitted);
 

@@ -592,7 +592,8 @@ final class KeptTextTests: XCTestCase {
         }
 
         init(keepsTexts: Bool, _ limits: GesRuntimeLimits? = nil) throws {
-            let types = try GesSchemaSet(parsing: KeptTextTests.schemas).handleTypes
+            let set = try GesSchemaSet(parsing: KeptTextTests.schemas)
+            let types = set.handleTypes
             let builder = GameEventScriptHost.makeBuilder()
             for type in types { try builder.withHandleStorage(type) }
             builder.withCompensationWindow(1_000_000_000)
@@ -600,7 +601,7 @@ final class KeptTextTests: XCTestCase {
             if keepsTexts { try builder.withCommitWriter(writer) } else { try builder.withCommitWriter(writer, keepsTexts: false) }
             writer.keepsTexts = keepsTexts
             host = try builder.build()
-            blocks = try host.load(GesProgramBuilder().withHandleTypes(types, access: .writable).addScript(KeptTextTests.script).compile()).prepareFunction("blocks", labels: ["_", "plain", "n"])
+            blocks = try host.load(GesProgramBuilder().importHandles(set, access: .writable).addScript(KeptTextTests.script).compile()).prepareFunction("blocks", labels: ["_", "plain", "n"])
             XCTAssertEqual(try host.start().state, .ready)
         }
 

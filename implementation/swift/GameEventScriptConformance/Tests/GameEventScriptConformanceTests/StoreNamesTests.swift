@@ -31,9 +31,9 @@ final class StoreNamesTests: XCTestCase {
         handle @View of :ViewState with id :Text max 32
         """
 
-    private static func viewType() throws -> GesHandleType {
-        try XCTUnwrap(try GesSchemaSet(sources: [GesSchemaSource(name: "views.gess", text: schemas)]).handleTypes.first { $0.name == "View" })
-    }
+    private static func schemaSet() throws -> GesSchemaSet { try GesSchemaSet(sources: [GesSchemaSource(name: "views.gess", text: schemas)]) }
+
+    private static func viewType() throws -> GesHandleType { try schemaSet().handleType("View") }
 
     func testSchemaTypedStoresPrintBareNamesThatLoadBack() throws {
         let host = try start()
@@ -92,7 +92,7 @@ final class StoreNamesTests: XCTestCase {
         let set = try GesSchemaSet(sources: [GesSchemaSource(name: "views.gess", text: Self.schemas)])
         let view = try set.handleType("View")
         let generator = try set.handleType("Generator")
-        let program = try GesProgramBuilder().withHandleTypes([view], access: .writable).addScript("on Read(view as @View) { }").compile()
+        let program = try GesProgramBuilder().importHandles(set, access: .writable, "View").addScript("on Read(view as @View) { }").compile()
         let host = try GameEventScriptHost.makeBuilder().withHandleStorage(view).withHandleStorage(generator).build()
         _ = try host.load(program)
         _ = try host.startForTest()
@@ -152,7 +152,7 @@ final class StoreNamesTests: XCTestCase {
 
     private func start() throws -> GameEventScriptHost {
         let type = try Self.viewType()
-        let program = try GesProgramBuilder().withHandleTypes([type], access: .writable).addScript("on Read(view as @View) { }").compile()
+        let program = try GesProgramBuilder().importHandles(Self.schemaSet(), access: .writable, "View").addScript("on Read(view as @View) { }").compile()
         let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
         _ = try host.load(program)
         return try host.startForTest()

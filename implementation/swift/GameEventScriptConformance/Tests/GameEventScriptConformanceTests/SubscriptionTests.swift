@@ -32,7 +32,9 @@ final class SubscriptionTests: XCTestCase {
         on Drop(target as @Target) { unsubscribe target }
         """
 
-    private static func handleTypes() throws -> [GesHandleType] { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes }
+    private static func schemaSet() throws -> GesSchemaSet { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]) }
+
+    private static func handleTypes() throws -> [GesHandleType] { try schemaSet().handleTypes }
 
     private static func store() throws -> GesSubscriptionTarget { try .forStore("Target") }
 
@@ -185,14 +187,15 @@ final class SubscriptionTests: XCTestCase {
     }
 
     func testAFilteredWatchOfACacheFollowsWhatTheCacheApplies() throws {
-        let types = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)]).handleTypes
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)])
+        let types = set.handleTypes
         let cache = Cache()
         cache.held[try target(3)] = contact("Alpha", 20)
         cache.held[try target(4)] = contact("Bravo", 80)
         cache.held[try target(5)] = contact("Gamma", 60)
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(cache, for: types[0]).withChangeRoute(Route(), for: types[0]).build()
         _ = try host.load(
-            GesProgramBuilder().withHandleTypes(types, access: .cached).addScript(
+            GesProgramBuilder().importHandles(set, access: .cached).addScript(
                 """
                 module main
                 on Go {
@@ -258,11 +261,12 @@ final class SubscriptionTests: XCTestCase {
     }
 
     func testAnAcceptanceTakesAFilteredCacheWatchsMembershipWithoutFiring() throws {
-        let types = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)]).handleTypes
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)])
+        let types = set.handleTypes
         let cache = Cache()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(cache, for: types[0]).withChangeRoute(Route(), for: types[0]).build()
         _ = try host.load(
-            GesProgramBuilder().withHandleTypes(types, access: .cached).addScript(
+            GesProgramBuilder().importHandles(set, access: .cached).addScript(
                 """
                 module main
                 on Go {
@@ -301,12 +305,13 @@ final class SubscriptionTests: XCTestCase {
     // An acceptance runs outside any handler, so a failing listing or an entry that does not fit the view reaches the
     // observer instead of escaping the pump, and the entry does not become a member.
     func testAFaultWhileAnAcceptanceTakesTheMembershipReachesTheObserver() throws {
-        let types = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)]).handleTypes
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)])
+        let types = set.handleTypes
         let cache = Cache()
         let observer = Errors()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(cache, for: types[0]).withChangeRoute(Route(), for: types[0]).withRuntimeObserver(observer).build()
         _ = try host.load(
-            GesProgramBuilder().withHandleTypes(types, access: .cached).addScript(
+            GesProgramBuilder().importHandles(set, access: .cached).addScript(
                 """
                 module main
                 on Go {
@@ -368,7 +373,7 @@ final class SubscriptionTests: XCTestCase {
     }
 
     private func compile(_ script: String) throws -> GameEventScriptProgram {
-        try GesProgramBuilder().withHandleTypes(Self.handleTypes(), access: .cached).addScript(script).compile()
+        try GesProgramBuilder().importHandles(Self.schemaSet(), access: .cached).addScript(script).compile()
     }
 
     private func listen(_ host: GameEventScriptHost) throws -> SeenHandler {

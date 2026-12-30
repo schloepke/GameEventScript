@@ -3,18 +3,16 @@
 
 @_spi(Compiler) import GameEventScriptRuntime
 
-// The schema types a program knows through its declared handle types and its imports (specs/Schemas.md#schema-types-in-scripts), as
-// records of their fields with their script types, without rules or a constructor, as GesSchemaTypeDefinitions of the C#
-// compiler. Runtime's `GesHandleType.schemaTypes` walks the resolved schema model, which is internal to Runtime.
+// The schema types a program knows through its imports (specs/Schemas.md#schema-types-in-scripts), as records of their fields with their
+// script types, without rules or a constructor, as GesSchemaTypeDefinitions of the C# compiler. Runtime's `GesHandleType.scriptFields`
+// reads the resolved schema model, which is internal to Runtime.
 enum GesSchemaTypeDefinitions {
-    // The schema types by name, and the names two schema sets declare with different fields, with the handle types or
-    // imported schemas that reached each declaration, in name order.
-    static func build(_ handleTypes: [String: GesHandleType], _ imported: [GesSchema]) -> (types: [String: GesRecord], conflicts: [(name: String, first: String, second: String)]) {
-        let (known, conflicts) = GesHandleType.schemaTypes(handleTypes, imported: imported)
+    // The schema types by name, which are unique in the one schema set of a compilation.
+    static func build(_ handleTypes: [String: GesHandleType], _ imported: [GesSchema]) -> [String: GesRecord] {
         let location = GesSourceLocation(sourceName: "UnknownSource")
         var types: [String: GesRecord] = [:]
-        for (name, fields) in known {
-            let fields = fields.map {
+        for schema in imported {
+            let fields = GesHandleType.scriptFields(of: schema, handleTypes).map {
                 GesField(
                     name: $0.name,
                     type: $0.type.isEmpty ? "unknown" : $0.type,
@@ -29,8 +27,8 @@ enum GesSchemaTypeDefinitions {
                     location: location
                 )
             }
-            types[name] = GesRecord(name: name, fields: fields, location: location)
+            types[schema.name] = GesRecord(name: schema.name, fields: fields, location: location)
         }
-        return (types, conflicts)
+        return types
     }
 }

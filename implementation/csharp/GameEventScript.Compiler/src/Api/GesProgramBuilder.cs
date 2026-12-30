@@ -20,7 +20,6 @@ public sealed class GesProgramBuilder
     private readonly List<SourceInput> _sources = [];
     private GesCompileOptions _options = new();
     private IGesExternalTypeCatalog _externalTypeCatalog = GesEmptyExternalTypeCatalog.Instance;
-    private readonly Dictionary<string, GesHandleType> _handleTypes = new(StringComparer.Ordinal);
     private HashSet<string>? _enumerableHandleTypes;
     private readonly Dictionary<string, GesHandleAccess> _handleAccess = new(StringComparer.Ordinal);
     private GesSchemaSet? _schemas;
@@ -136,40 +135,22 @@ public sealed class GesProgramBuilder
     public GesImports Imported => _imported;
 
     /// <summary>
-    /// Declares the handle types the sources may name as <c>@Name</c>, usually from
-    /// <see cref="GesSchemaSet.HandleTypes"/>. A later declaration of the same name replaces an earlier one; the roots of
-    /// attached and keyed types are known through <see cref="GesHandleType.Root"/> and need not be declared separately.
-    /// They count as imported, beside the imports of <see cref="WithImports"/> and of the sources.
+    /// Tells the compiler what the sources may do with the stores of external handle types (specs/Language.md#ownership): a transaction
+    /// block that writes a type marked <see cref="GesHandleAccess.ReadOnly"/> or <see cref="GesHandleAccess.Cached"/> is a
+    /// <see cref="GesDiagnosticCodes.ValidateInvalidVerb"/> error, while a block on any other type compiles and the host decides when it
+    /// runs. A mark applies to the named type, not to its roots, whether <see cref="WithImports"/> or a source imports it. The mark of a
+    /// type that the compilation does not import has no effect. A later call replaces the marks of the names it gives and keeps all others.
     /// </summary>
-    /// <param name="types">The handle type declarations.</param>
-    /// <returns>The current builder instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="types"/> or one of its elements is <see langword="null"/>.</exception>
-    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types) => WithHandleTypes(types, GesHandleAccess.Unknown);
-
-    /// <summary>
-    /// Declares handle types as <see cref="WithHandleTypes(IEnumerable{GesHandleType})"/> does and tells the compiler what
-    /// the sources may do with their stores (specs/Language.md#ownership): a transaction block that writes a type marked
-    /// <see cref="GesHandleAccess.ReadOnly"/> or <see cref="GesHandleAccess.Cached"/> is a <see cref="GesDiagnosticCodes.ValidateInvalidVerb"/> error, while a
-    /// block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to
-    /// their roots; a later declaration of a name replaces its mark.
-    /// </summary>
-    /// <param name="types">The handle type declarations.</param>
     /// <param name="access">What the sources may do with the stores of these types.</param>
+    /// <param name="names">The handle type names without <c>@</c>.</param>
     /// <returns>The current builder instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="types"/> or one of its elements is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="names"/> or one of its elements is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="access"/> is no defined value.</exception>
-    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types, GesHandleAccess access)
+    public GesProgramBuilder WithHandleAccess(GesHandleAccess access, params string[] names)
     {
-        _ = types ?? throw new ArgumentNullException(nameof(types));
         if (access is < GesHandleAccess.Unknown or > GesHandleAccess.Cached) throw new ArgumentOutOfRangeException(nameof(access));
-        foreach (var type in types)
-        {
-            _ = type ?? throw new ArgumentNullException(nameof(types));
-            _handleAccess[type.Name] = access;
-            for (var current = type; current is not null; current = current.Root)
-                if (ReferenceEquals(current, type) || !_handleTypes.ContainsKey(current.Name)) _handleTypes[current.Name] = current;
-        }
-
+        foreach (var name in names ?? throw new ArgumentNullException(nameof(names))) _ = name ?? throw new ArgumentNullException(nameof(names));
+        foreach (var name in names) _handleAccess[name] = access;
         return this;
     }
 
@@ -278,19 +259,19 @@ public sealed class GesProgramBuilder
 
         if (failure is not null)
         {
-            _imported = GesImportResolver.Resolve(_schemas, _handleTypes, open, standardImports, sourceImports, new GesValidationErrors()).Describe();
+            _imported = GesImportResolver.Resolve(_schemas, open, standardImports, sourceImports, new GesValidationErrors()).Describe();
             throw failure;
         }
 
         var errors = new GesValidationErrors();
         errors.AddRange(sourceDiagnostics);
-        var resolved = GesImportResolver.Resolve(_schemas, _handleTypes, open, standardImports, sourceImports, errors);
+        var resolved = GesImportResolver.Resolve(_schemas, open, standardImports, sourceImports, errors);
         _imported = resolved.Describe();
-        var declaredHandleTypes = resolved.HandleTypes();
+        var importedHandleTypes = resolved.HandleTypes();
         var importedSchemas = resolved.Schemas();
         var constants = BuildConstantDefinitionMap(modules, errors);
         var typeDefinitions = BuildTypeDefinitionMap(modules, errors);
-        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, declaredHandleTypes, importedSchemas, resolved, modules, errors, out var schemaTypeNames);
+        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, importedHandleTypes, importedSchemas, resolved, modules, errors, out var schemaTypeNames);
         var predicateDefinitions = BuildPredicateDefinitionMap(modules, errors);
         var functionDefinitions = BuildFunctionDefinitionMap(modules, errors);
         var callables = BuildCallableDefinitionMap(predicateDefinitions, functionDefinitions);
@@ -314,7 +295,7 @@ public sealed class GesProgramBuilder
             errors.Add(conflictModule, $"Name '{conflictName}' is declared as both a predicate and a function", conflictName, GlobalDefinition, ValidatePredicateFunctionConflict, conflictNode);
         }
 
-        var handleTypes = BuildHandleTypeMap(declaredHandleTypes, modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
+        var handleTypes = BuildHandleTypeMap(importedHandleTypes, modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
         GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, typeDefinitions, errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
@@ -459,20 +440,14 @@ public sealed class GesProgramBuilder
         return map;
     }
 
-    // The script records, the catalog's external types and the schema types the declared handle types and imports make known; a name of
+    // The script records, the catalog's external types and the imported schema types; a name of
     // two kinds is validate.duplicateType. The schema type names come out separately, because none has a constructor.
     private static IReadOnlyDictionary<string, GesTypeDefinitionNode> BuildValidationTypeDefinitionMap(IReadOnlyDictionary<string, GesTypeDefinitionNode> scriptTypes, IGesExternalTypeCatalog externalTypes,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesSchema> importedSchemas, GesImportResolver imports, IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors, out HashSet<string> schemaTypeNames)
     {
-        var conflicts = new List<GesSchemaTypeDefinitions.Conflict>();
-        var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes, importedSchemas, conflicts);
+        var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes, importedSchemas);
         var names = new HashSet<string>(StringComparer.Ordinal);
         schemaTypeNames = names;
-        foreach (var conflict in conflicts)
-        {
-            var message = $"Schema type '{conflict.Name}' is declared with different fields by the schema sets of '{conflict.First}' and '{conflict.Second}'";
-            errors.Add(null, message, conflict.Name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
-        }
         if (externalTypes.Types.Count == 0 && schemaTypes.Count == 0) return scriptTypes;
         var map = new Dictionary<string, GesTypeDefinitionNode>(scriptTypes, StringComparer.Ordinal);
         for (var externalTypeIndex = 0; externalTypeIndex < externalTypes.Types.Count; externalTypeIndex++)
@@ -503,8 +478,12 @@ public sealed class GesProgramBuilder
             {
                 var module = FindModuleWithType(modules, name);
                 // The import that brought the type is what clashes with the catalog; the record is what clashes with the import.
-                var message = $"Type '{name}' is defined both as {(module is null ? "an external type" : "a script record")} and a schema type of an import or a declared handle type";
-                if (module is null && imports.PlaceOf(name) is { } place) errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, ValidateDuplicateType, message, name, GesDiagnosticSymbolKind.Type, place, place.ModuleName));
+                var message = $"Type '{name}' is defined both as {(module is null ? "an external type" : "a script record")} and an imported schema type";
+                if (module is null)
+                {
+                    var place = imports.PlaceOf(name);
+                    errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, ValidateDuplicateType, message, name, GesDiagnosticSymbolKind.Type, place, place.ModuleName));
+                }
                 else errors.Add(module, message, name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
                 continue;
             }
@@ -533,12 +512,12 @@ public sealed class GesProgramBuilder
         return null;
     }
 
-    // The declared handle types and the internal ones the sources declare with `handle` (specs/Language.md#internal-stores).
-    // A root may be a declared type or another internal type; declarations resolve in any order.
-    private static Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyDictionary<string, GesHandleType> given, IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions,
+    // The imported handle types and the internal ones the sources declare with `handle` (specs/Language.md#internal-stores).
+    // A root may be an imported type or another internal type; declarations resolve in any order.
+    private static Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyDictionary<string, GesHandleType> imported, IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> validationTypes, HashSet<string> schemaTypeNames, GesValidationErrors errors)
     {
-        var result = new Dictionary<string, GesHandleType>(given, StringComparer.Ordinal);
+        var result = new Dictionary<string, GesHandleType>(imported, StringComparer.Ordinal);
         result.TryAdd(GesHandleType.TransactionTypeName, GesHandleType.Transaction);
         result.TryAdd(GesHandleType.ConflictTypeName, GesHandleType.Conflict);
         List<(GesParsedScript Module, GesHandleDefinitionNode Node)>? pending = null;

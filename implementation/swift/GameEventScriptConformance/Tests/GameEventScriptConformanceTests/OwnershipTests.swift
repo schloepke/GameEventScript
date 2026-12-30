@@ -15,7 +15,9 @@ final class OwnershipTests: XCTestCase {
         handle @Drone of :Contact with id :Number integer between 0 and 65535
         """
 
-    private static func handleTypes() throws -> [GesHandleType] { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes }
+    private static func schemaSet() throws -> GesSchemaSet { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]) }
+
+    private static func handleTypes() throws -> [GesHandleType] { try schemaSet().handleTypes }
 
     private static func targetType() throws -> GesHandleType { try handleTypes()[0] }
 
@@ -411,7 +413,7 @@ final class OwnershipTests: XCTestCase {
     private func start(_ script: String, access: GesHandleAccess = .unknown, _ configure: (GesHostBuilder) throws -> GesHostBuilder) throws -> (GameEventScriptHost, SeenHandler) {
         let program: GameEventScriptProgram
         do {
-            program = try GesProgramBuilder().withHandleTypes(Self.handleTypes(), access: access).addScript(script).compile()
+            program = try GesProgramBuilder().importHandles(Self.schemaSet(), access: access).addScript(script).compile()
         } catch let error as GesCompileError {
             XCTFail(error.diagnostics.map { "\($0.code) \($0.message)" }.joined(separator: "; "))
             throw error

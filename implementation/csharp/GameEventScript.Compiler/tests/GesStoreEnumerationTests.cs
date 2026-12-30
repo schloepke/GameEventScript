@@ -17,7 +17,9 @@ public sealed class GesStoreEnumerationTests
         handle @Target of :Contact with id :Number integer between 0 and 65535
         """;
 
-    private static readonly IReadOnlyList<GesHandleType> HandleTypes = GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]).HandleTypes;
+    private static readonly GesSchemaSet Set = GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]);
+
+    private static readonly IReadOnlyList<GesHandleType> HandleTypes = Set.HandleTypes;
 
     [TestMethod]
     public void ACompleteEnumerationIsDisposedAndAnsweredOnce()
@@ -132,7 +134,7 @@ public sealed class GesStoreEnumerationTests
 
     private static (GameEventScriptHost Host, List<string> Seen, List<string> Codes) Start(string script, Entries source)
     {
-        var program = new GesProgramBuilder().WithHandleTypes(HandleTypes, GesHandleAccess.Unknown).AddScript("module main\n" + script).Compile();
+        var program = new GesProgramBuilder().ImportHandles(Set).AddScript("module main\n" + script).Compile();
         var observer = new Errors();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(HandleTypes[0], source).WithRuntimeObserver(observer).Build();
         host.Load(program);

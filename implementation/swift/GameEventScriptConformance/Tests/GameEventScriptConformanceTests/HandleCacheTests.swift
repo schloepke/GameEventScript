@@ -149,7 +149,7 @@ final class HandleCacheTests: XCTestCase {
 
     private static func host(limit: Int? = nil, source: Bool = false) throws -> (GameEventScriptHost, Revisions, Out) {
         let set = try GesSchemaSet(parsing: schemas)
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown).addScript(script).compile()
+        let program = try GesProgramBuilder().importHandles(set).addScript(script).compile()
         let builder = GameEventScriptHost.makeBuilder()
         if let limit { try builder.withHandleCacheLimit(limit) }
         let resolver = Revisions()

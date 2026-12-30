@@ -93,12 +93,12 @@ def programs(requests):
 
 
 def case_setup(case):
-    """What a case gives its compiler beside the sources, or None. `imports` is None where the handle types of the schemas are
-    given directly, which is what --schema without --import does. `marks` holds what no CLI option expresses."""
+    """What a case gives its compiler beside the sources, or None. `imports` is None where every handle type of the
+    schemas is imported, which is what --schema without --import does. `marks` holds what no CLI option expresses."""
     handles = case.get("handles")
     if handles:
-        if case.get("schemas"):
-            raise ValueError(f"{case['id']}: handles beside schemas have no equal CLI options")
+        if case.get("schemas") or case.get("imports"):
+            raise ValueError(f"{case['id']}: handles beside an import setup have no equal CLI options")
         marks = {field: handles[field] for field in ("access", "enumerable") if handles.get(field)}
         return {"schemas": handles["schemas"], "imports": None, "open": None} | ({"marks": marks} if marks else {})
     if case.get("schemas"):

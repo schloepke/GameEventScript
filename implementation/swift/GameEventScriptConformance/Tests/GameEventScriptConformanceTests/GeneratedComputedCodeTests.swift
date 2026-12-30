@@ -430,7 +430,7 @@ final class GeneratedComputedCodeTests: XCTestCase {
               emit Out(value: reactor.cells[:sum cell => cell.peak] as :Text)
             }
             """
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown).addScript(script).compile()
+        let program = try GesProgramBuilder().importHandles(set).addScript(script).compile()
         let seen = Seen()
         let errors = Errors()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(resolver, for: try XCTUnwrap(set.handleTypes.first { $0.name == "Reactor" })).withModelChecks(checks).withRuntimeObserver(errors).build()

@@ -252,7 +252,7 @@ public sealed class GesOpenGeneratedCodeTests
 
     private static (List<string> Seen, List<string> Codes) Run(IGesHandleResolver resolver, GesSchemaSet schemas)
     {
-        var program = new GesProgramBuilder().WithHandleTypes(Extended.HandleTypes, GesHandleAccess.Unknown).AddScript(Script).Compile();
+        var program = new GesProgramBuilder().ImportHandles(Extended).AddScript(Script).Compile();
         var seen = new List<string>();
         var codes = new List<string>();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(schemas.HandleType("Composition"), resolver).WithRuntimeObserver(new Errors(codes)).Build();

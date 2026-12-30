@@ -94,14 +94,12 @@ struct AdapterHandles {
         try Validation.require(stores == .null || stores.objectValue != nil)
     }
 
-    // Gives the compiler the handle types the sources may name and, when the case says so, the types the host enumerates.
+    // Imports every handle type of the case's schemas and tells the compiler the access marks and, when the case says so, the types the
+    // host enumerates.
     func configure(_ builder: GesProgramBuilder) throws {
-        let types = try Self.parse(store.required("schemas")).handleTypes
-        let marks = try store.required("access").objectValue ?? []
-        builder.withHandleTypes(types.filter { type in !marks.contains { $0.key == type.name } })
-        for mark in marks {
-            builder.withHandleTypes(types.filter { $0.name == mark.key }, access: try Self.access(mark.value.stringValue))
-        }
+        let schemas = try Self.parse(store.required("schemas"))
+        builder.withSchemas(schemas).withImports(schemas.handleTypes.map { "@" + $0.name })
+        for mark in try store.required("access").objectValue ?? [] { builder.withHandleAccess(try Self.access(mark.value.stringValue), for: [mark.key]) }
         let enumerable = try store.required("enumerable")
         if enumerable != .null { builder.withEnumerableHandleTypes(try Validation.strings(enumerable)) }
     }

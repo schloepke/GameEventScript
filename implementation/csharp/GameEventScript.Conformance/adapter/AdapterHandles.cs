@@ -134,14 +134,13 @@ internal sealed class AdapterHandles
         if (store.GetProperty("stores").ValueKind is not (JsonValueKind.Null or JsonValueKind.Object)) throw new ArgumentException("Invalid host stores.");
     }
 
-    // Gives the compiler the handle types the sources may name and, when the case says so, the types the host enumerates.
+    // Imports every handle type of the case's schemas and tells the compiler the access marks and, when the case says so, the types the
+    // host enumerates.
     internal void Configure(GesProgramBuilder builder)
     {
-        var types = Parse(_store.GetProperty("schemas")).HandleTypes;
-        var marks = _store.GetProperty("access");
-        builder.WithHandleTypes(types.Where(type => !marks.TryGetProperty(type.Name, out _)));
-        foreach (var mark in marks.EnumerateObject())
-            builder.WithHandleTypes(types.Where(type => type.Name == mark.Name), Access(mark.Value.GetString()));
+        var schemas = Parse(_store.GetProperty("schemas"));
+        builder.WithSchemas(schemas).WithImports([.. schemas.HandleTypes.Select(type => "@" + type.Name)]);
+        foreach (var mark in _store.GetProperty("access").EnumerateObject()) builder.WithHandleAccess(Access(mark.Value.GetString()), mark.Name);
         var enumerable = _store.GetProperty("enumerable");
         if (enumerable.ValueKind == JsonValueKind.Array) builder.WithEnumerableHandleTypes(enumerable.EnumerateArray().Select(name => name.GetString()!));
     }

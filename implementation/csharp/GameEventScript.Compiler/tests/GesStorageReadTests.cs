@@ -118,7 +118,7 @@ public sealed class GesStorageReadTests
         Assert.AreSame(entry.State.ObjectValue, again.State.ObjectValue);
         Assert.AreSame(entry.Handle, again.Handle);
         // What a script reads with `as :Workflow`.
-        var program = new GesProgramBuilder().WithHandleTypes([WorkflowType], GesHandleAccess.Writable)
+        var program = new GesProgramBuilder().ImportHandles(Types, GesHandleAccess.Writable, "Workflow")
             .AddScript("module main\non Look(flow as @Workflow) { emit Seen(state: flow as :Workflow) }").Compile();
         host.Load(program);
         var seen = new List<GesValue>();

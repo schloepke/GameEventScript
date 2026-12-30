@@ -66,7 +66,7 @@ final class LazyHandleStateTests: XCTestCase {
 
     private func run(_ resolver: Models, _ messages: [GameEventScriptMessage]) throws -> [String] {
         let probe = try XCTUnwrap(Self.set.handleTypes.first { $0.name == "Probe" })
-        let program = try GesProgramBuilder().withHandleTypes(Self.set.handleTypes, access: .unknown).addScript(Self.script).compile()
+        let program = try GesProgramBuilder().importHandles(Self.set).addScript(Self.script).compile()
         let seen = SeenHandler()
         let errors = Errors()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(resolver, for: probe).withRuntimeObserver(errors).build()

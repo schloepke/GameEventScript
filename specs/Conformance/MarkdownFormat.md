@@ -920,8 +920,8 @@ open: ["engine.damage"]
 | `imports` | sequence of strings | the [standard imports](../Language.md#imports-of-the-host), in order; default none |
 | `open` | sequence of strings | what the sources may import; absent opens everything, `[]` nothing; needs `schemas` |
 
-A case with one of them passes all three to the adapter, an absent `schemas` or `open` as null. All programs of the case are compiled with them. A `handles`
-mapping beside them gives its handle types to the compiler directly.
+A case with one of them passes all three to the adapter, an absent `schemas` or `open` as null. All programs of the case are compiled with them. Beside a
+`handles` mapping, whose schemas are the compiler's one set, a case has no `schemas` and no `open`.
 
 ### Handle setup
 
@@ -947,7 +947,7 @@ handles:
 
 | Field | Value | Required | Meaning |
 | --- | --- | --- | --- |
-| `schemas` | non-empty sequence of strings | yes | [Schema](../Schemas.md) sources whose handle types the compiler knows |
+| `schemas` | non-empty sequence of strings | yes | [Schema](../Schemas.md) sources of the compiler's one set; every handle type of it is a [standard import](../Language.md#imports-of-the-host) |
 | `hostSchemas` | non-empty sequence of strings | no | sources of the host's handle types; default `schemas` |
 | `resolvers` | sequence of distinct type names without `@` | no | host types that get a resolver; omitted means every host type, `[]` none |
 | `answers` | sequence | no | scripted resolver answers for states and refs; only `scriptApi` cases |

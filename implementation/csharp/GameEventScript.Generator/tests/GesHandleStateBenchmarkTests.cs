@@ -145,7 +145,7 @@ public sealed partial class GesHandleStateBenchmarkTests
         var resolver = new Resolver();
         var builder = GameEventScriptHost.CreateBuilder();
         foreach (var type in set.HandleTypes.Where(type => type.Resolved.State is not null)) builder.WithHandleResolver(type, resolver);
-        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript(script).Compile();
+        var program = new GesProgramBuilder().ImportHandles(set).AddScript(script).Compile();
         var host = builder.Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);

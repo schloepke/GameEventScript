@@ -233,8 +233,7 @@ message of its exact [signature](#messages-and-dispatch). Outside an inbound imp
 #### Imports of the host
 
 The host may give *standard imports*, spelled like an import without the word `import`. They count as if every source had written them. An error in
-one is reported at source `imports`, its line being the place in the list. Handle types that the host gives
-[directly](PublicApi.md#handle-api) count as standard imports too.
+one is reported at source `imports`, its line being the place in the list.
 
 #### What is open
 
@@ -259,7 +258,7 @@ is no protection, since linking decides what a Program can reach.
 | `validate.unknownImport` | the set has no such module or name, `from` names another module than the one that has it, or no set is given |
 | `validate.importNotOpen` | the set has it, and the host does not open it |
 | `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, `partial` or `leading` outside an inbound import, or a wrong `leading` label |
-| `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial`, or a handle type that the host gives directly with another declaration |
+| `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial` |
 
 Each is located at the item, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
 still brings the others.
@@ -2233,7 +2232,7 @@ record :Unit as {
 }
 ```
 
-The schema types a Program knows through its declared handle types are type references
+The schema types a Program knows through its [imports](#imports) are type references
 too, in parameter hints, casts and checks, with fields the validator knows; they have no
 constructor ([Schemas](Schemas.md#schema-types-in-scripts)). *Since: 0.7.0.*
 
@@ -3415,13 +3414,15 @@ current; whether a block commits depends also on whether that source takes write
 | external, owned elsewhere | a cache resolver, or none | another side | the cache, perhaps stale | sent to the owner as a [change request](HostRuntime.md#change-requests) where the host has a route to it, otherwise rejected with `#notOwned` |
 
 - **Internal or external** follows the place of declaration: a `handle` in a source is internal, a handle type from a
-  [schema](Schemas.md) is external. A script names the external types the compiler is given; it has no handle literal
+  [schema](Schemas.md) is external. A script names the external types it or the host [imports](#imports); it has no handle literal
   for them and reaches their entries through handles it receives, such as `on Seen(target as @Target)`.
 - **Access marks.** The compiler may be told what the sources of external types allow: *writable*, *accepts changes*
   (another side owns the type and takes change requests), *read only*, or *cached* (another side owns the type and
   takes no changes; this host reads a cache that [subscriptions](#subscriptions) keep current). A block that writes a
   type marked read only or cached is `validate.invalidVerb`, and a cached type has no change request handler
-  (`validate.invalidChangeRequestHandler`); any other type compiles, and the host decides at the commit.
+  (`validate.invalidChangeRequestHandler`); any other type compiles, and the host decides at the commit. A mark holds for one
+  type, not for its roots, whether the host or a source [imports](#imports) it. A mark of a type that is not imported has no effect and
+  causes no diagnostic ([API](PublicApi.md#access-marks)).
 - **Change requests.** A block that writes only types owned elsewhere, all behind one route, commits as a *pending*
   transaction: the host sends its verbs in block order to the owner, and the owner applies them whole or rejects them
   whole. Until the answer arrives the block's `@Transaction` entry has the outcome `#pending`, and the reads of the block

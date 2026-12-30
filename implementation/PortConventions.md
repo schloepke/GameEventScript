@@ -16,7 +16,9 @@ knows one port finds their way in another. Each port nevertheless follows its
 language's API design guidelines and should feel as native as possible, because
 the usual case is one developer using one port in their own language. Idioms may
 change spelling and mechanics (factories, errors, builders, literals), never the
-primary concepts: every port works with the same edge types and roles.
+primary concepts: every port works with the same edge types and roles. This holds for
+what a user of a port sees and for behavior. Inside, each port uses its language fully
+(`AGENTS.md`, Working rules).
 
 ## Prefixes
 
@@ -61,6 +63,7 @@ class files append an aspect (`GesBinaryBuilderOpcodes.cs`). Swift file names ar
 | Cross-package internals | `internal` + `InternalsVisibleTo` | `@_spi(Compiler)` / `@_spi(Bridge)` / `@_spi(Tool)` public | `/** @internal */` members, stripped from the published declarations | module-internal |
 | Type-erased wrapper | object or interface | `GesAnyX` | interface or union type | interface |
 | Map/Record from entries | `GesMap(params (string, GesValue)[])` | `.map([(String, GesValue)])` | `GesValue.map(Iterable<[string, GesValue]>)` | pair or entry class |
+| Attempt that may fail without a reason | `bool TryX(..., out T)` | `x(...) -> T?` | `T \| undefined` | nullable result |
 | Member lookup | `value["name"]` | `value["name"]` | `value.get("name")` | — |
 | Map traversal | `IEnumerable<KeyValuePair<string, GesValue>>` | `Sequence` | `Iterable<[string, GesValue]>` | — |
 | Set of a generated tag enum | `ulong` mask of `1UL << (int)tag` (no type: the enum is the number) | `GesTagSet<Tag>` over the protocol `GesTag`, since the enum's raw value is its text | — (tags are texts) | `EnumSet<Tag>` |
@@ -127,9 +130,10 @@ that the check sees every name.
 
 ## Layers
 
-- Core (Runtime, Compiler) is normative, portable and structurally identical in
-  both ports: same types, same layers (`Api`, `Program`, `Runtime/Vm`,
-  `Runtime/Values`, compiler phases).
+- Core (Runtime, Compiler) is normative and portable. It has the same layers (`Api`,
+  `Program`, `Runtime/Vm`, `Runtime/Values`), public types, opcodes and compiler phases
+  in both ports. Internal helper types may differ where one language needs them and the
+  other does not; `verify-port-names.py` records them in its baseline.
 - Bridge adapts the Core to the platform (threads, locks, dispatchers,
   Reflection versus KeyPath/macros, delegates versus closures). The same role
   has the same name; platform-only types are allowed.

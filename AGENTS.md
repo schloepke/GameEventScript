@@ -136,20 +136,28 @@ the Package.swift and C# project references, and pins typical selections.
 - When the user explicitly asks for analysis only, do not modify files.
 - Before the first public 1.0 release, implement the current contract directly;
   add compatibility APIs only when the user explicitly requires them.
-- Prefer language-neutral contracts that map cleanly to Swift, Kotlin, Go, Rust,
-  C/C++, C#, and Unity.
-- C# is the reference for deliberately chosen implementation architecture as well
-  as behavior. Preserve its owner-local, typed register operations when porting;
-  these avoid unnecessary value copies without relying on language-specific
-  ref/in/out features. Architectural deviations require an explicit rationale and
-  performance validation; passing Conformance alone does not establish
-  architecture parity.
+- Behavior, data formats, concepts and names are shared by all ports; the means behind
+  them are each port's own. Language neutrality of behavior and data is complete: every
+  port with a Compiler accepts the same sources and emits the same Program, every port
+  with a VM runs what another one compiled, and specs, corpus and roundtrips decide. No
+  language feature may show in a result, an error code, an order, a byte or a limit.
+- Shared architecture is what the ports must have in common to be comparable: the
+  register VM model and its opcodes, the compiler phases and their output, the Program
+  and wire formats, the validators and the layers. C# is the reference for these and for
+  behavior; a deviation there needs a rationale. Everything below is free: each port uses
+  the full power of its language where that is measurably faster, smaller or simpler,
+  such as `ref`/`in`/`out`, `ref struct`, spans, pooled arrays, struct generics and
+  function pointers in C#, or ownership, borrowing, manual buffers and specialization in
+  Swift. A port does not give up speed because another language lacks the feature. Unsafe
+  code stays internal, keeps every bound check that untrusted input needs, and carries its
+  measured benefit in a short comment.
 - Optimize for performance first, then for library/binary size. Hot-path code
   duplication is acceptable when it is measurably faster. Size reductions through
   reuse or consolidation are welcome at any time, provided they do not noticeably
   reduce performance (before/after comparison on the affected workloads;
   zero-allocation paths stay at zero). This is an implementation detail per port,
-  not an architecture rule.
+  not an architecture rule. Simplification is a goal of its own: remove code, layers
+  and duplicates that no measurement or rule needs.
 - Opcode handlers are `Execute<OpCode>` members of `GesVirtualMachine`, callable
   only from dispatch (C# `private` in the partial class; Swift `internal`,
   enforced by the port gate). Trivial opcodes may stay in dispatch. Do not add
@@ -157,11 +165,14 @@ the Package.swift and C# project references, and pins typical selections.
   short rationale comment.
 - Keep Reflection, Attributes, `System.Type`, delegate-based adapters,
   unordered public dictionary-input adapters, locks, threads, Tasks, and other
-  CLR conveniences in `CSharpBridge`.
+  CLR conveniences in `CSharpBridge`. Reflection is slower and breaks under AOT and
+  IL2CPP; where the Bridge offers it, prefer generated or explicitly registered code
+  beside it.
 - Portable Core, API, Runtime, Compiler, and Conformance code must remain
   synchronous and free of filesystem, network, thread, and async dependencies.
-- Standard-library `TryGetValue`, `TryAdd`, and `TryParse` calls are accepted in
-  portable C# code. Do not introduce public GES-level `Try...out` contracts.
+- `Try...(..., out ...)` is allowed in C#, also in the public API, where failing is an
+  ordinary outcome and an exception would cost; Swift gives an optional for it. The
+  throwing form stays where the reason of the failure matters.
 - Use `rg` for source and file searches.
 - Only the API edge types `GameEventScriptHost`, `GameEventScriptProgram` and
   `GameEventScriptMessage` use the `GameEventScript` prefix: a Program runs in a

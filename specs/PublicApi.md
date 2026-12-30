@@ -854,7 +854,7 @@ The language text is the representation of `as :Text`, the same as `ToString()` 
 these reads; `ValueUnit` reports them. A read that must not convert checks the kind first: Swift offers kind-strict
 optionals (`integerValue`, `floatValue`, `textValue`, `listValue`, `bytesValue`, `diceRolls`, `integerRangeValue`,
 `floatRangeValue`), and C# compares `ValueKind` before calling an `As...` read or uses the nullable views
-(`IntegerRange`, `FloatRange`, `ExternalValue`, `Message`, `Handler`, `Handle`), since GES has no public `Try...` contracts.
+(`IntegerRange`, `FloatRange`, `ExternalValue`, `Message`, `Handler`, `Handle`).
 
 `ValueKind` uses the bytecode type kinds of [Bytecode](Bytecode.md) on purpose: the language's `is` checks, casts and the
 `.gesb` type operands use the same numbering, so a host compares a value's kind with the same constants as a Program.

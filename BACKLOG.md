@@ -220,6 +220,19 @@ here.
 
 ## Developer tooling
 
+- Give every implementation a CLI that also contains the Conformance runner, written in its own language, so that one
+  tool per port runs the corpus, benchmarks, generation and the comparisons, and no Python is needed for them. Each CLI
+  speaks the adapter protocol (`ges conformance adapter`) and runs the corpus against itself or another CLI
+  (`ges conformance run --adapter <command>`), so runners and implementations combine freely. Decide first:
+  - how verdicts stay independent of the implementation under test: every runner checks every other port's CLI, and all
+    runners must report the same verdicts for the corpus and for a set of deliberately wrong adapters;
+  - the alternative of one independent runner, as today, shipped as a separate CLI tool that drives the CLIs of all
+    ports; it keeps one verdict for all, and the ports' CLIs then only need the adapter;
+  - whether the Python runner stays as the reference until then, and what it does afterwards;
+  - how the corpus parser and case kinds stay equal across ports;
+  - whether the runner belongs to the released CLI or to a development build, by its size;
+  - what a client-only port such as TypeScript offers, which has no CLI today;
+  - the rule in AGENTS.md that the CLIs do not depend on Conformance, which this changes.
 - `ges build` and `ges launch` (approved design, [Build](specs/Build.md)): the build file, its validation, the steps,
   launches, incremental builds and `--watch` with `restart` handling exist.
   Later: schema library modules (NuGet/SwiftPM/npm packages with `.gess` files and generated code, Runtime-only

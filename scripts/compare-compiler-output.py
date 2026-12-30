@@ -15,7 +15,7 @@ whose rejection reports different codes or positions, is a difference. Checked-i
 a fresh C# compilation of their source without debug information. Differences are ratcheted against
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
 with --update-baseline. --limits adds generated programs just below and just above each numeric limit of the format
-(specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here. Reports and workspaces stay below artifacts/compiler-comparison.
+(specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here, and dumps the largest with both CLIs. Reports and workspaces stay below artifacts/compiler-comparison.
 """
 
 import argparse
@@ -346,15 +346,40 @@ def limit_failure(position, result):
     return None if result["rejection"] == expected else f"expected {expected or 'a Program'}, got {result['rejection'] or 'a Program'}"
 
 
+# The limit programs whose GESA text both CLIs must also print alike in time: many lines, locals and symbols.
+DUMPED_LIMITS = ("locals", "texts")
+
+
+def dump_failure(args, source):
+    """Why the dump of a limit program is wrong, or None. A dump whose time grows with the square of the program, as both did,
+    runs into the timeout."""
+    directory = WORK / "programs" / f"dump-{hashlib.sha256(source.encode('utf-8')).hexdigest()[:16]}"
+    shutil.rmtree(directory, ignore_errors=True)
+    directory.mkdir(parents=True)
+    (directory / "limit.ges").write_text(source, encoding="utf-8")
+    csharp = ["dotnet", str(args.csharp)]
+    try:
+        subprocess.run([*csharp, "compile", "limit.ges", "-q"], cwd=directory, check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
+        texts = [subprocess.run([*command, "dump", "limit.gesb"], cwd=directory, check=True, capture_output=True, timeout=TIMEOUT_SECONDS).stdout
+                 for command in (csharp, [str(args.swift)])]
+    except subprocess.SubprocessError as error:
+        return f"dump: {error}"
+    if texts[0] != texts[1] or not texts[0]:
+        return f"the dumps of both CLIs differ {directory}"
+    shutil.rmtree(directory)
+    return None
+
+
 def compare_limits(args):
-    """Both compilers must give identical bytes just below each numeric limit and the expected diagnostic just above it."""
+    """Both compilers must give identical bytes just below each numeric limit and the expected diagnostic just above it, and
+    both CLIs the same dump of the largest programs."""
     def run(case):
         name, source, position = case
         # Without debug symbols, whose limit the names of so many arguments would pass first.
         debug = not name.startswith("registers")
         result = compare(f"limit-{name}", {"case": f"limit/{name}", "program": "main", "sources": [("limit.ges", source)], "debug": debug},
                          ["dotnet", str(args.csharp)], [str(args.swift)])
-        return name, limit_failure(position, result)
+        return name, limit_failure(position, result) or (dump_failure(args, source) if name in DUMPED_LIMITS else None)
 
     cases = limit_programs()
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:

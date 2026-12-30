@@ -16,6 +16,60 @@ enum GesProgramDumper {
     }
 }
 
+/// The names of registers by address, for lookups at addresses that never decrease: each debug symbol is taken up and dropped
+/// once, so a dump costs its symbols and operands instead of their product.
+private struct GesRegisterNames {
+    private struct Track {
+        var symbols: [Int] = []  // By start address, then symbol order.
+        var next = 0
+        var active: [Int] = []
+    }
+
+    private let symbols: [GesDebugSymbol]
+    private var tracks: [UInt16: Track] = [:]
+
+    init(_ symbols: [GesDebugSymbol]) {
+        self.symbols = symbols
+        let order = symbols.indices.sorted { (symbols[$0].codeStart, $0) < (symbols[$1].codeStart, $1) }
+        for index in order { tracks[symbols[index].registerID, default: Track()].symbols.append(index) }
+    }
+
+    /// The name of the shortest symbol of the register that covers the address, the first of equally long ones.
+    mutating func name(_ register: UInt16, at address: Int) -> String? {
+        guard var track = tracks.removeValue(forKey: register) else { return nil }
+        while track.next < track.symbols.count, Int(symbols[track.symbols[track.next]].codeStart) <= address {
+            track.active.append(track.symbols[track.next])
+            track.next += 1
+        }
+        track.active.removeAll { UInt64(symbols[$0].codeStart) + UInt64(symbols[$0].codeLength) <= UInt64(address) }
+        let best = track.active.min { (symbols[$0].codeLength, $0) < (symbols[$1].codeLength, $1) }
+        tracks[register] = track
+        return best.map { symbols[$0].name }
+    }
+}
+
+/// The labels given so far. The next number of a repeated name is remembered, so that many handlers of one name cost no
+/// search from the first number each.
+private struct GesUniqueLabels {
+    private var used = Set<String>()
+    private var next: [String: Int] = [:]
+
+    /// The name when it is free, otherwise `base`, by default the name, with the first free number from `first` on.
+    mutating func add(_ name: String, base: String? = nil, first: Int = 2) -> String {
+        if used.insert(name).inserted { return name }
+        let base = base ?? name
+        var suffix = next[base] ?? first
+        while !used.insert(base + "_" + String(suffix)).inserted { suffix += 1 }
+        next[base] = suffix + 1
+        return base + "_" + String(suffix)
+    }
+
+    mutating func remove(_ name: String) {
+        used.remove(name)
+        next.removeAll()
+    }
+}
+
 private final class GesProgramDump {
     let p: GameEventScriptProgram
     let separator = "// -------------------------------------------------------------------------------"
@@ -23,18 +77,27 @@ private final class GesProgramDump {
     var listRoles: [Int] = []
     var labels = Set<Int>(), codeNames: [Int: String] = [:], codeComments: [Int: String] = [:]
     var output = ""
+    // Each of them costs its table once, however often the code refers to it.
+    private var registerNames: GesRegisterNames
+    private var sourceLines: [UInt32: [Substring]] = [:]
+    private var bindingIndexes: [GesBinaryBindKind: [UInt16: Int]] = [:]
+    private var exportsByAddress: [UInt16: [GesExportedFunction]] = [:]
 
     init(_ program: GameEventScriptProgram) {
         p = program
-        var used = Set<String>()
+        registerNames = GesRegisterNames(p.debugSymbols?.symbols ?? [])
+        exportsByAddress = Dictionary(grouping: p.exportedFunctions) { $0.binding.entryAddress }
+        var usedCodeNames = GesUniqueLabels()
+        var used = GesUniqueLabels()
         for (index, text) in p.stringConstants.enumerated() {
             let name = labelName(text)
-            textLabels.append(unique("T_" + (name.isEmpty || name == "_" ? String(index) : name), used: &used))
+            textLabels.append(used.add("T_" + (name.isEmpty || name == "_" ? String(index) : name)))
         }
-        used.removeAll()
+        used = GesUniqueLabels()
         for (index, binding) in p.bindings.enumerated() {
             let name = labelName(text(binding.name))
-            bindLabels.append(unique(prefix(binding.kind) + "_" + (name.isEmpty || name == "_" ? String(binding.id == .max ? index : Int(binding.id)) : name), used: &used))
+            bindLabels.append(used.add(prefix(binding.kind) + "_" + (name.isEmpty || name == "_" ? String(binding.id == .max ? index : Int(binding.id)) : name)))
+            if bindingIndexes[binding.kind]?[binding.id] == nil { bindingIndexes[binding.kind, default: [:]][binding.id] = index }
             let address = Int(binding.entryAddress)
             if address < p.code.count {
                 labels.insert(address)
@@ -48,13 +111,8 @@ private final class GesProgramDump {
                     case .exportedFunction: codePrefix = "export_"
                     default: codePrefix = ""
                     }
-                    var candidate = codePrefix + name
-                    var suffix = 1
-                    while codeNames.values.contains(candidate) {
-                        candidate = name + "_" + String(suffix)
-                        suffix += 1
-                    }
-                    codeNames[address] = candidate
+                    let label = usedCodeNames.add(codePrefix + name, base: name, first: 1)
+                    if let replaced = codeNames.updateValue(label, forKey: address) { usedCodeNames.remove(replaced) }
                     let kind = binding.kind == .changeRequestHandler ? "changeRequest" : binding.kind == .exportedFunction ? "export function" : binding.isHandler ? "handler" : String(describing: binding.kind)
                     codeComments[address] = kind + " " + signature(binding, escaped: false, tags: false) + needs(binding)
                 }
@@ -90,8 +148,11 @@ private final class GesProgramDump {
             }
         }
         let named = codeNames.keys.sorted()
-        used = Set(codeNames.values)
-        for address in labels.sorted() where codeNames[address] == nil { if let owner = named.last(where: { $0 <= address }) { codeNames[address] = unique(codeNames[owner]! + "_" + String(address), used: &used, firstSuffix: 1) } }
+        var next = 0
+        for address in labels.sorted() {
+            while next < named.count && named[next] <= address { next += 1 }
+            if next > 0 && named[next - 1] != address { codeNames[address] = usedCodeNames.add(codeNames[named[next - 1]]! + "_" + String(address), first: 1) }
+        }
     }
 
     func dump(addresses: Bool) -> String {
@@ -140,23 +201,26 @@ private final class GesProgramDump {
         var previousSource: UInt32?
         var previousLine = -1
         var generated = false
+        // The mappings of a validated Program are ordered and disjoint, and a source's ID is its index.
+        let mappings = p.sourceMap?.entries ?? []
+        var next = 0
         for (address, i) in p.code.enumerated() {
             let named = codeComments[address] != nil
             let hasLabel = labels.contains(address)
             let inline = hasLabel && !named && !addresses
             if named && address > 0 { blank() }
-            if let mapping = p.sourceMap?.entries.first(where: { address >= $0.codeStart && address < UInt64($0.codeStart) + UInt64($0.codeLength) }), let source = p.sourceMap?.sources.first(where: { $0.sourceID == mapping.sourceID }) {
+            while next < mappings.count, UInt64(mappings[next].codeStart) + UInt64(mappings[next].codeLength) <= UInt64(address) { next += 1 }
+            if next < mappings.count, mappings[next].codeStart <= address, let source = p.sourceMap?.sources[Int(mappings[next].sourceID)] {
+                let mapping = mappings[next]
                 generated = false
-                let line = (source.lineStartByteOffsets.lastIndex(where: { $0 <= mapping.sourceStartByteOffset }) ?? 0)
+                let line = lineIndex(source.lineStartByteOffsets, mapping.sourceStartByteOffset)
                 if previousSource != mapping.sourceID || previousLine != line {
                     previousSource = mapping.sourceID
                     previousLine = line
                     blank()
                     var content = ""
-                    if let archive = p.sourceArchive?.first(where: { $0.sourceID == mapping.sourceID }) {
-                        let lines = normalizeLines(archive.text).split(separator: "\n", omittingEmptySubsequences: false)
-                        if line < lines.count { content = String(lines[line]) }
-                    }
+                    let lines = lines(of: mapping.sourceID)
+                    if line < lines.count { content = String(lines[line]) }
                     output += ".source-line " + quote(source.sourceName) + " " + String(line + 1) + " | " + content + "\n"
                 }
             } else if !generated {
@@ -212,11 +276,29 @@ private final class GesProgramDump {
         return output
     }
 
+    // The lines of an archived source, split once; none without the archive.
+    private func lines(of sourceID: UInt32) -> [Substring] {
+        if let lines = sourceLines[sourceID] { return lines }
+        let lines = p.sourceArchive?.first { $0.sourceID == sourceID }.map { normalizeLines($0.text).split(separator: "\n", omittingEmptySubsequences: false) } ?? []
+        sourceLines[sourceID] = lines
+        return lines
+    }
+
+    // The last line that starts at or before a byte offset; line starts increase and the first is 0.
+    private func lineIndex(_ starts: [UInt32], _ offset: UInt32) -> Int {
+        var low = 0
+        var high = starts.count
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if starts[middle] <= offset { low = middle } else { high = middle }
+        }
+        return low
+    }
+
     func operand(_ i: GesBytecodeInstruction, _ part: GesOperand, _ position: Int, _ address: Int) -> String {
         if part.isRegister {
             let register = i.register(part, position)
-            let symbol = p.debugSymbols?.filter { $0.registerID == register && address >= $0.codeStart && address < UInt64($0.codeStart) + UInt64($0.codeLength) }.min { $0.codeLength < $1.codeLength }
-            return "r" + String(register) + (symbol.map { "(" + $0.name + ")" } ?? "")
+            return "r" + String(register) + (registerNames.name(register, at: address).map { "(" + $0 + ")" } ?? "")
         }
         if part.isAddress { return code(i.address(part)) }
         if part.isList { return listLabels[Int(i.list(part))] }
@@ -321,7 +403,7 @@ private final class GesProgramDump {
     func binding(_ i: GesBytecodeInstruction, _ part: GesOperand) -> Int? {
         let kind: GesBinaryBindKind = part == .outboundMessage ? .outboundMessage : part == .recordReference ? .record : i.opcode == .createExternalType ? .externalType : .extensionCall
         let id = part == .outboundMessage && !i.opcode.isResultSend ? i.word0 : i.word1
-        return p.bindings.firstIndex { $0.kind == kind && $0.id == id }
+        return bindingIndexes[kind]?[id]
     }
 
     func signature(_ binding: GesBindingSegment.Entry, escaped: Bool, tags: Bool) -> String {
@@ -341,7 +423,7 @@ private final class GesProgramDump {
 
     // What an exported function needs and why, and the extension functions it reaches.
     func needs(_ binding: GesBindingSegment.Entry) -> String {
-        guard binding.kind == .exportedFunction, let function = p.exportedFunctions.first(where: { $0.binding.entryAddress == binding.entryAddress && $0.binding.name == binding.name }) else { return "" }
+        guard binding.kind == .exportedFunction, let function = exportsByAddress[binding.entryAddress]?.first(where: { $0.binding.name == binding.name }) else { return "" }
         var result = " needs " + (function.needs == .nothing ? "nothing" : function.needs == .context ? "a context" : "a host")
         if let reason = function.needsReason { result += " for \(reason)" }
         let calls = function.extensionCalls.map { ":" + $0.signatureID }.joined(separator: ", ")
@@ -390,13 +472,6 @@ private final class GesProgramDump {
             }
         }
         return output
-    }
-
-    func unique(_ name: String, used: inout Set<String>, firstSuffix: Int = 2) -> String {
-        if used.insert(name).inserted { return name }
-        var suffix = firstSuffix
-        while !used.insert(name + "_" + String(suffix)).inserted { suffix += 1 }
-        return name + "_" + String(suffix)
     }
 
     func escape(_ text: String) -> String { text.unicodeScalars.map { $0 == "\\" ? "\\\\" : $0 == "\"" ? "\\\"" : String($0) }.joined() }

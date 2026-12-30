@@ -58,6 +58,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - A host takes less memory in both runtimes: its transaction log is created with the first transaction, which saves about 2.3 KB in
   C# and 3.5 KB in Swift per host without one. Reading a store takes about 2 KB less per entry in C# and 0.6 KB in Swift, and
   about 6 to 10 percent less time. Results and diagnostics are unchanged.
+- `ges dump`, `dotnet ges dump` and `:dump` take time in proportion to the size of the program; it grew with the square of its
+  source lines, debug symbols and handlers. A program of 32,766 locals takes about 0.2 seconds instead of 10 in C# and several
+  minutes in Swift. The text is unchanged.
 
 ### Added
 - Exported functions: `export function damage(base, armor) { ... }` is a function the application calls and gets a result from, without a message

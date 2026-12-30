@@ -256,7 +256,7 @@ internal static class GesProgramDumper
                 EnsureBlankLine(builder);
             }
 
-            AppendSourceComment(builder, context.Program, checked((uint)i), ref previousSourceId, ref previousSourceLine, ref previousWasCompilerGenerated);
+            AppendSourceComment(builder, context, checked((uint)i), ref previousSourceId, ref previousSourceLine, ref previousWasCompilerGenerated);
             if (hasCodeLabel && !inlineLocalLabel)
             {
                 AppendAlignedLabel(builder, context.CodeLabel(i));
@@ -306,9 +306,9 @@ internal static class GesProgramDumper
         AppendRegionEnd(builder, "Code");
     }
 
-    private static void AppendSourceComment(StringBuilder builder, GameEventScriptProgram program, uint codeAddress, ref uint? previousSourceId, ref int previousSourceLine, ref bool previousWasCompilerGenerated)
+    private static void AppendSourceComment(StringBuilder builder, DisassemblyContext context, uint codeAddress, ref uint? previousSourceId, ref int previousSourceLine, ref bool previousWasCompilerGenerated)
     {
-        var current = FindSourceMapping(program.SourceMap, codeAddress);
+        var current = context.FindSourceMapping(codeAddress);
         if (!current.HasValue)
         {
             if (!previousWasCompilerGenerated)
@@ -322,26 +322,22 @@ internal static class GesProgramDumper
         }
 
         previousWasCompilerGenerated = false;
-        var source = FindSource(program.SourceMap!, current.Value.SourceId);
-        if (source is null) return;
+        // A source's ID is its index in a validated Program.
+        var sources = context.Program.SourceMap!.Sources;
+        if (current.Value.SourceId >= (uint)sources.Count) return;
+        var source = sources[(int)current.Value.SourceId];
         var lineIndex = ResolveSourceLine(source, current.Value.SourceStartByteOffset);
         if (previousSourceId == current.Value.SourceId && previousSourceLine == lineIndex) return;
         previousSourceId = current.Value.SourceId;
         previousSourceLine = lineIndex;
         EnsureBlankLine(builder);
-        var sourceText = ResolveSourceText(program.SourceArchive, current.Value.SourceId);
         builder
             .Append(".source-line \"")
             .Append(Escape(source.SourceName))
             .Append("\" ")
             .Append((lineIndex + 1).ToString(CultureInfo.InvariantCulture))
-            .Append(" | ");
-        if (sourceText is not null)
-        {
-            builder.Append(ReadSourceLine(sourceText, lineIndex));
-        }
-
-        builder.AppendLine();
+            .Append(" | ")
+            .AppendLine(context.SourceLine(source.SourceId, lineIndex));
     }
 
     private static void EnsureBlankLine(StringBuilder builder)
@@ -354,53 +350,18 @@ internal static class GesProgramDumper
         builder.AppendLine();
     }
 
-    private static GesSourceMapEntry? FindSourceMapping(GesSourceMapSegment? sourceMap, uint codeAddress)
-    {
-        if (sourceMap is null) return null;
-        for (var index = 0; index < sourceMap.Entries.Count; index++)
-        {
-            var entry = sourceMap.Entries[index];
-            if (codeAddress >= entry.CodeStart && codeAddress < entry.CodeStart + entry.CodeLength) return entry;
-        }
-        return null;
-    }
-
-    private static GesSourceMapSource? FindSource(GesSourceMapSegment sourceMap, uint sourceId)
-    {
-        for (var index = 0; index < sourceMap.Sources.Count; index++) if (sourceMap.Sources[index].SourceId == sourceId) return sourceMap.Sources[index];
-        return null;
-    }
-
+    // The last line that starts at or before a byte offset; line starts increase and the first is 0.
     private static int ResolveSourceLine(GesSourceMapSource source, uint byteOffset)
     {
-        var result = 0;
-        for (var index = 1; index < source.LineStartByteOffsets.Count; index++)
+        var low = 0;
+        var high = source.LineStartByteOffsets.Count;
+        while (high - low > 1)
         {
-            if (source.LineStartByteOffsets[index] > byteOffset) break;
-            result = index;
+            var middle = (low + high) / 2;
+            if (source.LineStartByteOffsets[middle] <= byteOffset) low = middle;
+            else high = middle;
         }
-        return result;
-    }
-
-    private static string? ResolveSourceText(GesSourceArchiveSegment? archive, uint sourceId)
-    {
-        if (archive is null) return null;
-        for (var index = 0; index < archive.Sources.Count; index++) if (archive.Sources[index].SourceId == sourceId) return archive.Sources[index].ResolveText();
-        return null;
-    }
-
-    private static string ReadSourceLine(string text, int requestedLine)
-    {
-        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        var start = 0;
-        for (var line = 0; line < requestedLine; line++)
-        {
-            var newline = normalized.IndexOf('\n', start);
-            if (newline < 0) return string.Empty;
-            start = newline + 1;
-        }
-        var end = normalized.IndexOf('\n', start);
-        return end < 0 ? normalized[start..] : normalized.Substring(start, end - start);
+        return low;
     }
 
     private static string FormatOperand(DisassemblyContext context, GesBytecodeInstruction instruction, GesOpcodePrinter.OperandPart part, int operandIndex, int codeAddress)
@@ -1043,6 +1004,79 @@ internal static class GesProgramDumper
         Texts
     }
 
+    // The names of registers by address, for lookups at addresses that never decrease: each debug symbol is taken up and
+    // dropped once, so a dump costs its symbols and operands instead of their product.
+    private sealed class RegisterNames
+    {
+        private sealed class Track
+        {
+            internal readonly List<int> Symbols = []; // By start address, then symbol order.
+            internal readonly List<int> Active = [];
+            internal int Next;
+        }
+
+        private readonly IReadOnlyList<GesDebugSymbol> _symbols;
+        private readonly Dictionary<ushort, Track> _tracks = [];
+
+        internal RegisterNames(IReadOnlyList<GesDebugSymbol> symbols)
+        {
+            _symbols = symbols;
+            var order = new int[symbols.Count];
+            for (var index = 0; index < order.Length; index++) order[index] = index;
+            Array.Sort(order, (left, right) => symbols[left].CodeStart != symbols[right].CodeStart ? symbols[left].CodeStart.CompareTo(symbols[right].CodeStart) : left.CompareTo(right));
+            foreach (var index in order)
+            {
+                if (!_tracks.TryGetValue(symbols[index].RegisterId, out var track)) _tracks[symbols[index].RegisterId] = track = new Track();
+                track.Symbols.Add(index);
+            }
+        }
+
+        // The name of the shortest symbol of the register that covers the address, the first of equally long ones.
+        internal string? Find(ushort register, uint address)
+        {
+            if (!_tracks.TryGetValue(register, out var track)) return null;
+            while (track.Next < track.Symbols.Count && _symbols[track.Symbols[track.Next]].CodeStart <= address) track.Active.Add(track.Symbols[track.Next++]);
+            var best = -1;
+            for (var position = track.Active.Count - 1; position >= 0; position--)
+            {
+                var index = track.Active[position];
+                var symbol = _symbols[index];
+                if ((ulong)symbol.CodeStart + symbol.CodeLength <= address)
+                {
+                    track.Active.RemoveAt(position);
+                    continue;
+                }
+                if (best < 0 || symbol.CodeLength < _symbols[best].CodeLength || symbol.CodeLength == _symbols[best].CodeLength && index < best) best = index;
+            }
+            return best < 0 ? null : _symbols[best].Name;
+        }
+    }
+
+    // The labels given so far. The next number of a repeated name is remembered, so that many handlers of one name cost no
+    // search from the first number each.
+    private sealed class UniqueLabels
+    {
+        private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _next = new(StringComparer.Ordinal);
+
+        // The name when it is free, otherwise the base with the first free number from `first` on.
+        internal string Add(string name, string baseName, int first)
+        {
+            if (_used.Add(name)) return name;
+            if (!_next.TryGetValue(baseName, out var suffix)) suffix = first;
+            string unique;
+            while (!_used.Add(unique = baseName + "_" + suffix.ToString(CultureInfo.InvariantCulture))) suffix++;
+            _next[baseName] = suffix + 1;
+            return unique;
+        }
+
+        internal void Remove(string name)
+        {
+            _used.Remove(name);
+            _next.Clear();
+        }
+    }
+
     private sealed class DisassemblyContext
     {
         private readonly string[] _bindLabels;
@@ -1053,6 +1087,9 @@ internal static class GesProgramDumper
         private readonly string[] _listLabels;
         private readonly ListRole[] _listRoles;
         private readonly Dictionary<(GesBinaryBindKind Kind, ushort Id), int> _bindsByKindAndId = [];
+        private readonly RegisterNames? _registerNames;
+        private readonly Dictionary<uint, string[]> _sourceLines = [];
+        private int _nextMapping;
 
         internal DisassemblyContext(GameEventScriptProgram program)
         {
@@ -1063,6 +1100,33 @@ internal static class GesProgramDumper
             _listRoles = new ListRole[program.UInt16IndexLists.Slices.Length];
             BuildListLabels(program, _listLabels, _listRoles);
             BuildCodeLabels(program, _codeLabels, _codeLabelNames, _codeLabelComments);
+            if (program.DebugSymbols is not null) _registerNames = new RegisterNames(program.DebugSymbols.Symbols);
+        }
+
+        // The mapping of an address no smaller than the last one asked for; those of a validated Program are ordered and disjoint.
+        internal GesSourceMapEntry? FindSourceMapping(uint codeAddress)
+        {
+            if (Program.SourceMap is not { } sourceMap) return null;
+            while (_nextMapping < sourceMap.Entries.Count && (ulong)sourceMap.Entries[_nextMapping].CodeStart + sourceMap.Entries[_nextMapping].CodeLength <= codeAddress) _nextMapping++;
+            return _nextMapping < sourceMap.Entries.Count && sourceMap.Entries[_nextMapping].CodeStart <= codeAddress ? sourceMap.Entries[_nextMapping] : null;
+        }
+
+        // A line of an archived source, which is split once; empty without the archive.
+        internal string SourceLine(uint sourceId, int line)
+        {
+            if (!_sourceLines.TryGetValue(sourceId, out var lines))
+            {
+                lines = [];
+                for (var index = 0; index < (Program.SourceArchive?.Sources.Count ?? 0); index++)
+                {
+                    var source = Program.SourceArchive!.Sources[index];
+                    if (source.SourceId != sourceId) continue;
+                    lines = source.ResolveText().Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+                    break;
+                }
+                _sourceLines[sourceId] = lines;
+            }
+            return line < lines.Length ? lines[line] : string.Empty;
         }
 
         internal GameEventScriptProgram Program { get; }
@@ -1123,32 +1187,7 @@ internal static class GesProgramDumper
         internal string Register(ushort registerId, int codeAddress)
         {
             var physicalName = GesProgramDumper.Register(registerId);
-            var debugSymbols = Program.DebugSymbols;
-            if (debugSymbols is null)
-            {
-                return physicalName;
-            }
-
-            var symbols = debugSymbols.Symbols;
-            GesDebugSymbol? bestMatch = null;
-            var address = checked((uint)codeAddress);
-            for (var index = 0; index < symbols.Count; index++)
-            {
-                var symbol = symbols[index];
-                if (symbol.RegisterId != registerId || address < symbol.CodeStart || address >= symbol.CodeStart + symbol.CodeLength)
-                {
-                    continue;
-                }
-
-                if (!bestMatch.HasValue || symbol.CodeLength < bestMatch.Value.CodeLength)
-                {
-                    bestMatch = symbol;
-                }
-            }
-
-            return bestMatch.HasValue
-                ? physicalName + "(" + bestMatch.Value.Name + ")"
-                : physicalName;
+            return _registerNames?.Find(registerId, checked((uint)codeAddress)) is { } name ? physicalName + "(" + name + ")" : physicalName;
         }
 
         internal GesBindingSegment.Entry? GetBindEntry(GesBinaryBindKind kind, ushort id)
@@ -1167,33 +1206,17 @@ internal static class GesProgramDumper
         private static string[] BuildTextLabels(GameEventScriptProgram binary)
         {
             var labels = new string[binary.StringConstants.Slices.Length];
-            var used = new HashSet<string>(StringComparer.Ordinal);
+            var used = new UniqueLabels();
             for (var i = 0; i < labels.Length; i++)
             {
                 var text = binary.StringConstants.Resolve(checked((ushort)i));
                 var baseName = ToCodeLabelName(text);
                 if (baseName.Length == 0 || baseName == "_")
                 {
-                    labels[i] = "T_" + i.ToString(CultureInfo.InvariantCulture);
-                    used.Add(labels[i]);
-                    continue;
+                    baseName = i.ToString(CultureInfo.InvariantCulture);
                 }
 
-                var candidate = "T_" + baseName;
-                if (!used.Add(candidate))
-                {
-                    var suffix = 2;
-                    var unique = candidate + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-                    while (!used.Add(unique))
-                    {
-                        suffix++;
-                        unique = candidate + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-                    }
-
-                    candidate = unique;
-                }
-
-                labels[i] = candidate;
+                labels[i] = used.Add("T_" + baseName, "T_" + baseName, 2);
             }
 
             return labels;
@@ -1203,7 +1226,7 @@ internal static class GesProgramDumper
         {
             var entries = binary.Bindings.Entries;
             var labels = new string[entries.Count];
-            var used = new HashSet<string>(StringComparer.Ordinal);
+            var used = new UniqueLabels();
             for (var i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
@@ -1217,7 +1240,7 @@ internal static class GesProgramDumper
             return labels;
         }
 
-        private static string BuildBindLabel(GameEventScriptProgram binary, GesBindingSegment.Entry entry, int index, HashSet<string> used)
+        private static string BuildBindLabel(GameEventScriptProgram binary, GesBindingSegment.Entry entry, int index, UniqueLabels used)
         {
             var prefix = BindPrefix(entry.Kind);
             var name = entry.Name < binary.StringConstants.Slices.Length
@@ -1227,20 +1250,7 @@ internal static class GesProgramDumper
                 ? prefix + "_" + (entry.Id == NoAddress ? index : entry.Id).ToString(CultureInfo.InvariantCulture)
                 : prefix + "_" + name;
 
-            if (used.Add(candidate))
-            {
-                return candidate;
-            }
-
-            var suffix = 2;
-            var unique = candidate + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-            while (!used.Add(unique))
-            {
-                suffix++;
-                unique = candidate + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-            }
-
-            return unique;
+            return used.Add(candidate, candidate, 2);
         }
 
         private static void BuildListLabels(GameEventScriptProgram binary, string[] labels, ListRole[] roles)
@@ -1278,10 +1288,11 @@ internal static class GesProgramDumper
                 codeLabels.Add(0);
             }
 
+            var usedNames = new UniqueLabels();
             foreach (var entry in binary.Bindings.Entries)
             {
                 AddCodeLabel(codeLabels, binary, entry.EntryAddress);
-                AddNamedCodeLabel(codeLabelNames, codeLabelComments, binary, entry);
+                AddNamedCodeLabel(codeLabelNames, usedNames, codeLabelComments, binary, entry);
             }
 
             foreach (var instruction in binary.Code.Instructions)
@@ -1292,7 +1303,7 @@ internal static class GesProgramDumper
                 }
             }
 
-            AddScopedCodeLabels(codeLabels, codeLabelNames);
+            AddScopedCodeLabels(codeLabels, codeLabelNames, usedNames);
         }
 
         private static void AddCodeLabelsForOperand(SortedSet<int> labels, GameEventScriptProgram binary, GesBytecodeInstruction instruction, GesOpcodePrinter.OperandPart part)
@@ -1328,7 +1339,7 @@ internal static class GesProgramDumper
             }
         }
 
-        private static void AddNamedCodeLabel(Dictionary<int, string> labels, Dictionary<int, string> comments, GameEventScriptProgram binary, GesBindingSegment.Entry entry)
+        private static void AddNamedCodeLabel(Dictionary<int, string> labels, UniqueLabels usedNames, Dictionary<int, string> comments, GameEventScriptProgram binary, GesBindingSegment.Entry entry)
         {
             if (entry.EntryAddress == NoAddress || entry.EntryAddress >= binary.Code.Instructions.Length)
             {
@@ -1350,19 +1361,13 @@ internal static class GesProgramDumper
                 return;
             }
 
-            var candidate = CodeLabelPrefix(entry.Kind) + label;
-            var suffix = 1;
-            while (labels.ContainsValue(candidate))
-            {
-                candidate = label + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-                suffix++;
-            }
-
+            var candidate = usedNames.Add(CodeLabelPrefix(entry.Kind) + label, label, 1);
+            if (labels.TryGetValue(entry.EntryAddress, out var replaced)) usedNames.Remove(replaced);
             labels[entry.EntryAddress] = candidate;
             comments[entry.EntryAddress] = FormatCodeLabelComment(binary, entry);
         }
 
-        private static void AddScopedCodeLabels(SortedSet<int> codeLabels, Dictionary<int, string> codeLabelNames)
+        private static void AddScopedCodeLabels(SortedSet<int> codeLabels, Dictionary<int, string> codeLabelNames, UniqueLabels usedNames)
         {
             if (codeLabelNames.Count == 0)
             {
@@ -1378,51 +1383,22 @@ internal static class GesProgramDumper
 
             Array.Sort(namedAddresses);
 
-            var usedNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var name in codeLabelNames.Values)
-            {
-                usedNames.Add(name);
-            }
-
+            var ownerIndex = -1;
             foreach (var address in codeLabels)
             {
-                if (codeLabelNames.ContainsKey(address))
+                while (ownerIndex + 1 < namedAddresses.Length && namedAddresses[ownerIndex + 1] <= address)
                 {
-                    continue;
+                    ownerIndex++;
                 }
 
-                var ownerIndex = -1;
-                for (var i = 0; i < namedAddresses.Length; i++)
-                {
-                    if (namedAddresses[i] > address)
-                    {
-                        break;
-                    }
-
-                    ownerIndex = i;
-                }
-
-                if (ownerIndex < 0)
+                if (ownerIndex < 0 || codeLabelNames.ContainsKey(address))
                 {
                     continue;
                 }
 
                 var owner = codeLabelNames[namedAddresses[ownerIndex]];
                 var candidate = owner + "_" + address.ToString(CultureInfo.InvariantCulture);
-                if (!usedNames.Add(candidate))
-                {
-                    var suffix = 1;
-                    var unique = candidate + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-                    while (!usedNames.Add(unique))
-                    {
-                        suffix++;
-                        unique = candidate + "_" + suffix.ToString(CultureInfo.InvariantCulture);
-                    }
-
-                    candidate = unique;
-                }
-
-                codeLabelNames[address] = candidate;
+                codeLabelNames[address] = usedNames.Add(candidate, candidate, 1);
             }
         }
 

@@ -11,6 +11,7 @@ internal enum GesSyntaxNodeKind : byte
 {
     CompilationUnit,
     ModuleDeclaration,
+    ImportDeclaration,
     ConstantDefinition,
     RecordDefinition,
     RecordField,

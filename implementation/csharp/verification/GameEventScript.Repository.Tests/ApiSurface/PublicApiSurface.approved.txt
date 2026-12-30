@@ -813,6 +813,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeUnhandledFailure
   field static System.String RuntimeVmStateConflict
   field static System.String ValidateBoundEntryArgument
+  field static System.String ValidateConflictingImport
   field static System.String ValidateDuplicateChangeRequestHandler
   field static System.String ValidateDuplicateConstant
   field static System.String ValidateDuplicateDefinitionParameter
@@ -829,11 +830,13 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateFunctionEffect
   field static System.String ValidateHandleTypeNotEnumerable
   field static System.String ValidateHandleWidening
+  field static System.String ValidateImportNotOpen
   field static System.String ValidateInternalHandleOutbound
   field static System.String ValidateInvalidChangeRequestHandler
   field static System.String ValidateInvalidHandleDeclaration
   field static System.String ValidateInvalidHandleUse
   field static System.String ValidateInvalidIdentifierCase
+  field static System.String ValidateInvalidImport
   field static System.String ValidateInvalidMessageCase
   field static System.String ValidateInvalidPredicate
   field static System.String ValidateInvalidProjection
@@ -852,6 +855,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateShadowedVariable
   field static System.String ValidateUndecidedChangeRequest
   field static System.String ValidateUnknownHandleType
+  field static System.String ValidateUnknownImport
   field static System.String ValidateUnreachableStatement
   field static System.String ValidateUnresolvedVariable
   field static System.String ValidateVerbOutsideTransaction
@@ -1304,6 +1308,18 @@ static class GameEventScript.Api.GesHostLibrary
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
   method static GameEventScript.Api.IGesExternalTypeCatalog Catalog(GameEventScript.Api.IGesExternalTypeCatalog next)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
+sealed class GameEventScript.Api.GesImportedMessage
+  method System.String ToString()
+  property GameEventScript.Api.GesMessageSignature Signature { get }
+  property GameEventScript.Api.GesSchema Schema { get }
+  property System.Boolean IsPartial { get }
+  property System.Collections.Generic.IReadOnlyList<System.String> Leading { get }
+sealed class GameEventScript.Api.GesImports
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionDeclaration> Extensions { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> HandleTypes { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesImportedMessage> Inbound { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesImportedMessage> Outbound { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesSchema> Schemas { get }
 struct GameEventScript.Api.GesInstant
   method GameEventScript.Api.GesDateTime? AtOffset(System.Int32 offsetMinutes)
   method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesInstant other)
@@ -1568,7 +1584,10 @@ sealed class GameEventScript.Api.GesProgramBuilder
   method GameEventScript.Api.GesProgramBuilder WithExternalTypeCatalog(GameEventScript.Api.IGesExternalTypeCatalog catalog)
   method GameEventScript.Api.GesProgramBuilder WithHandleTypes(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesHandleType> types)
   method GameEventScript.Api.GesProgramBuilder WithHandleTypes(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesHandleType> types, GameEventScript.Api.GesHandleAccess access)
+  method GameEventScript.Api.GesProgramBuilder WithImports(System.String[] imports)
   method GameEventScript.Api.GesProgramBuilder WithProgramVersion(System.UInt64 version)
+  method GameEventScript.Api.GesProgramBuilder WithSchemas(GameEventScript.Api.GesSchemaSet schemas, System.Collections.Generic.IEnumerable<System.String> open)
+  property GameEventScript.Api.GesImports Imported { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> Warnings { get }
 static class GameEventScript.Api.GesProgramBuilderEntry
   method static GameEventScript.Api.GesProgramBuilder CreateBuilder()

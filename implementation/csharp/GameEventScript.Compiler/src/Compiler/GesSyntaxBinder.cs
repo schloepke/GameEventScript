@@ -32,10 +32,12 @@ internal sealed partial class GesSyntaxBinder
     }
 
     // Parses one source and binds its syntax tree; syntax errors fail the parse phase with their diagnostics. The
-    // source's own validation diagnostics are added to `validation`.
-    internal static GesParsedScript Parse(string text, string? sourceName = null, uint? sourceId = null, List<GesDiagnostic>? validation = null)
+    // source's own validation diagnostics are added to `validation` and its readable imports, also those of a source that fails, to
+    // `imports`.
+    internal static GesParsedScript Parse(string text, string? sourceName = null, uint? sourceId = null, List<GesDiagnostic>? validation = null, List<GesImportSyntax>? imports = null)
     {
         var tree = GesSyntaxParser.Parse(text);
+        imports?.AddRange(GesImportSyntax.ReadAll(tree));
         var name = string.IsNullOrWhiteSpace(sourceName) ? "UnknownSource" : sourceName!;
         if (tree.Diagnostics.Count != 0)
         {
@@ -49,7 +51,7 @@ internal sealed partial class GesSyntaxBinder
         return Bind(tree, sourceName, sourceId);
     }
 
-    private static GesDiagnostic Convert(GesSyntaxDiagnostic diagnostic, GesDiagnosticPhase phase, string sourceName, uint? sourceId)
+    internal static GesDiagnostic Convert(GesSyntaxDiagnostic diagnostic, GesDiagnosticPhase phase, string sourceName, uint? sourceId)
     {
         var location = new GesSourceLocation(sourceName, diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn, diagnostic.ModuleName, sourceId);
         var code = diagnostic.Code switch
@@ -236,6 +238,13 @@ internal sealed partial class GesSyntaxBinder
         c.SkipSeparators();
         if (c.IsNode(NodeKind.ModuleDeclaration)) BindModule(c.TakeNode());
         c.SkipSeparators();
+        // The imports are read apart, since they also count in a source with errors (GesImportSyntax).
+        while (c.IsNode(NodeKind.ImportDeclaration))
+        {
+            c.TakeNode();
+            c.SkipSeparators();
+        }
+
         while (c.Node is { } node)
         {
             c.TakeNode();

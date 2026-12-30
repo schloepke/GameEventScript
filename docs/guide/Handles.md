@@ -55,8 +55,8 @@ reads the state. An object that does not exist reads as `nothing`, so `target.st
 it. A script has no handle literal and no cast to `@Target`: handles arrive in messages, documents, state and
 extension results.
 
-The compiler has to know the handle types. Pass them from the schema set to the Program builder; a type the
-compilation names but no schema declares is `validate.unknownHandleType`.
+The compiler has to know the handle types. Pass them from the schema set to the Program builder, or give it the set and
+[import](Language.md#import-from-schemas) what a script needs; a type that neither names is `validate.unknownHandleType`.
 
 ## Ask the handle itself
 
@@ -434,6 +434,8 @@ ges check radar.ges --schema radar.gess
 ges run game.ges --schema "schemas/*.gess"
 ges run game.gesb --schema radar.gess
 ```
+
+`--import` and `--open` name what to import instead of every handle type, and what the scripts may import themselves.
 
 With `--schema`, every handle type a `.gesb` input imports must match the one the schemas declare, or loading fails with
 `link.mismatchedHandleType`. `:reload` reads the schema files again and keeps the session if they fail.

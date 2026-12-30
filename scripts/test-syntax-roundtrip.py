@@ -86,6 +86,11 @@ SYNTHETIC = [
     # contextual words in backticks stay names, and keyword-like field names follow a dot.
     "record :R as { length: :Number, `if`: :Number, e: :Number computed by `e` + e }\non Start(a) { let `x_1` be a.length + a.`if`; let y be ``; let z be `A` + `a b` + `a_01` + `😀` }",
     "on Start(a) { let `from` be roll dice 2`d6`; for v in `from` { emit Done(v: parse `strict`) }; let w be `open\n  emit Done }",
+    # Imports end with their line, unless a comma or an open parenthesis stands before the break; a broken one is an error node of its own.
+    "module ai\nimport engine.damage, :Size, @Target from engine.unit, inbound // direction\nimport inbound Hit, Miss partial leading (drone, a) from engine; import outbound Order\non Start { emit Done }",
+    "import :Size,\n  @Target\nimport inbound Hit leading (\n  drone,\n  by\n)\nimport inbound.core\nimport partial\non inbound(from) { let leading be from }",
+    "import\nimport :\nimport Hit from\nimport inbound Hit leading (drone\nimport @Unit partial\nimport `engine`, 5\nimport engine..damage\non Start { emit Done }",
+    "on Start { emit Done }\nimport :Size\nimport\nfunction import(x) be x\non Import { import @Unit; let `import` be import }",
 ]
 # Nesting counts inside call arguments, list items and member chains: depth 32 is allowed, 33 exceeds the limit.
 for _count in (31, 32):

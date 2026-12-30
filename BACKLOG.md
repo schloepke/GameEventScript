@@ -51,14 +51,17 @@ here.
 
 ## Language
 
-- Import `.gess` schemas into scripts, so Programs compile from schemas alone,
-  without a host catalog, and bind only at `Host.Load`. Schemas are the source of
-  all declarations; there is no declaration module in script source. They already
-  declare functions and predicates in [`extension` blocks](specs/Schemas.md#extensions),
-  which no compiler or host checks yet; a test can compare them with a
-  registry ([registry check](specs/PublicApi.md#registry-check)). Open steps:
-  - check a call's namespace, name and labels against the declarations, then the
-    types of its arguments and result;
+- Compile Programs from schemas alone, without a host catalog, and bind only at
+  `Host.Load`. Schemas are the source of all declarations; there is no
+  declaration module in script source. Scripts import them
+  ([imports](specs/Language.md#imports)); the compiler records the imported
+  messages and [extension declarations](specs/Schemas.md#extensions) but checks
+  no handler, send or call against them. Open steps:
+  - warn about a handler no imported message reaches, a send nothing takes and a
+    call no declaration has, then check the types of arguments and results;
+  - give the imports of a build step in `build.gesd`;
+  - replace `WithHandleTypes` by imports, with the access marks in a call of
+    their own;
   - declare external types in schemas with their constructor signatures, and
     decide whether `WithExternalTypeCatalog` remains as a convenience;
   - use imported schemas as the source of record shapes, so the compiler checks

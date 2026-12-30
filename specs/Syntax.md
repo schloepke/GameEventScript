@@ -122,6 +122,14 @@ same line; elsewhere the word keeps its meaning as a name.
 `export` in the contextual keyword role; elsewhere the word is a name. Validation applies the rules of a handler's effects to its body, and reports
 `return` and `fail` in one of its transaction blocks (`validate.forbiddenInTransaction`).
 
+> **Since: Unreleased** — imports
+
+An [import](Language.md#imports) is an `ImportDeclaration` node without children. The tokens `import`, `inbound`, `outbound`, `partial`, `leading` and
+`from` have the contextual keyword role in it, and the labels in the parentheses of `leading` the role of parameters. `import` begins one at the start of a
+source or behind the `module` declaration and other imports; behind another declaration it does so at the top level only, and the node is an error node.
+Since a line ends an import, a broken one is one error node up to the end of its line or the next `import`, and an open parenthesis or bracket does not reach past an
+`import` that starts a line. The module reads the names of an import from the tree, and the same form without `import` from a text of the host.
+
 > **Since: Unreleased** — failures
 
 [`fail`](Language.md#fail) with its operand is a `FailStatement` node at the start of a statement and a `FailExpression` node inside an

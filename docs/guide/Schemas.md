@@ -359,7 +359,7 @@ declarations: no hash, no byte and no generated type, and every name still exist
 read it as `Module` of a declaration and list all with `GesSchemaSet.Modules` (Swift `modules`).
 
 The word means something else in a [store document](Handles.md): there `module` groups Text ids and `import` splits a store
-into files. See [schema modules](../../specs/Schemas.md#schema-modules).
+into files. See [schema modules](../../specs/Schemas.md#schema-modules). Scripts [import](Language.md#import-from-schemas) declarations by these names.
 
 ## 5. Find the object with a key
 

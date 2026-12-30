@@ -270,6 +270,7 @@ discriminator is `gesBlock: case`. It supports:
 | `deferredPrograms` | ID sequence | no | source-program groups loaded only by a native host action |
 | `nativeHandlers` | sequence | no | declarative portable native handlers |
 | `handles` | mapping | no | [handle setup](#handle-setup) and scripted resolver answers |
+| `schemas`, `imports`, `open` | string sequences | no | [import setup](#import-setup) of the compiler |
 | `stepActions` | mapping | no | ordered host actions performed immediately before a named step's Receive |
 | `messageApi` | mapping | `messageApi` only | signature and message input |
 | `valueApi` | mapping | `valueApi` only | portable value construction, comparison, copy, literal parsing or Text trimming input |
@@ -899,6 +900,28 @@ the [commit writer](../HostRuntime.md#commit-writer) in order, those that throw 
 with the kind `block`, `changeRequest`, `compensation` or `load`, the transaction id, the author, the changed types without `@`
 and the changes in application order, each `{ kind, entry, state, revision }` with the kind `created`, `changed` or `removed`,
 the handle's text form, the state as a value (`{ type: ":Nothing" }` for a removal) and the revision. Omission makes no assertion.
+
+### Import setup
+
+> **Since: Unreleased**
+
+Three fields of a `scriptApi`, `compileError`, `loadError`, `compileMetadata`, `bytecode`, `bytecodeSnapshot` or `functionApi` case say what its
+[imports](../Language.md#imports) name and what the host imports. They need no `handles` mapping and no registry:
+
+```yaml
+schemas: ["module engine.damage\nmessage Hit(part: :Tag, _ damage: :Number)\n"]
+imports: ["inbound Hit leading (drone)"]
+open: ["engine.damage"]
+```
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `schemas` | non-empty sequence of strings | the [schema](../Schemas.md) sources of the set the compiler gets, named `schemas-1.gess`, `schemas-2.gess` and so on; absent means no set |
+| `imports` | sequence of strings | the [standard imports](../Language.md#imports-of-the-host), in order; default none |
+| `open` | sequence of strings | what the sources may import; absent opens everything, `[]` nothing; needs `schemas` |
+
+A case with one of them passes all three to the adapter, an absent `schemas` or `open` as null. All programs of the case are compiled with them. A `handles`
+mapping beside them gives its handle types to the compiler directly.
 
 ### Handle setup
 

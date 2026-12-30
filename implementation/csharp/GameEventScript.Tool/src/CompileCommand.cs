@@ -13,10 +13,14 @@ internal static class CompileCommand
 
     private const string CheckHelpText = """
 Usage:
-  dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [-v | -q]
+  dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...] [-v | -q]
 
 Options:
-  --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
+  --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+  --import '<import>' Import what the text names instead, as 'import' does in a source, such as
+                      '@Target' or 'inbound DamageEvents leading (drone)'. Repeatable.
+  --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
+                      Without it everything is open. Repeatable. Both need --schema.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress success output. Errors and warnings are still reported.
   -h, --help          Show this help.
@@ -29,11 +33,16 @@ Checking does not resolve host extensions, external types or handle resolvers ag
 
     private const string HelpText = """
 Usage:
-  dotnet ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...] [--no-debug] [-v | -q]
+  dotnet ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...]
+                     [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [-v | -q]
 
 Options:
   -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
-  --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
+  --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+  --import '<import>' Import what the text names instead, as 'import' does in a source, such as
+                      '@Target' or 'inbound DamageEvents leading (drone)'. Repeatable.
+  --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
+                      Without it everything is open. Repeatable. Both need --schema.
   --no-debug          Omit debug symbols, source map, and source archive.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.
@@ -57,7 +66,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         }
 
         var sourceArguments = new List<string>();
-        var schemaArguments = new List<string>();
+        var schemaOptions = new ToolSchemaOptions();
         string? outputPath = null;
         var debugInfo = GesDebugInfoOptions.All;
         var verbose = false;
@@ -76,11 +85,9 @@ The schema files of --schema are read as one set; file-name patterns expand as f
                     return UsageError("Specify one output path after -o or --output. Prefix a path starting with '-' with './'.");
                 outputPath = arguments[++index];
             }
-            else if (parseOptions && argument == ToolSchemas.Option)
+            else if (parseOptions && schemaOptions.Read(arguments, ref index, out var schemaError))
             {
-                if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || string.IsNullOrWhiteSpace(arguments[index + 1]))
-                    return UsageError("Specify a schema path after --schema; prefix a path starting with '-' with './'.");
-                schemaArguments.Add(arguments[++index]);
+                if (schemaError is not null) return UsageError(schemaError);
             }
             else if (!checkOnly && parseOptions && argument == "--no-debug")
             {
@@ -108,6 +115,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         if (sourceArguments.Count == 0) return UsageError("Specify at least one source file to compile.");
         if (outputPath is not null && string.IsNullOrWhiteSpace(outputPath)) return UsageError("The output path must not be empty.");
         if (verbose && quiet) return UsageError("--verbose and --quiet cannot be combined.");
+        if (schemaOptions.Error is { } missingSchema) return UsageError(missingSchema);
 
         string? activeSourcePath = null;
         try
@@ -123,8 +131,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
                     if (string.Equals(Path.GetFullPath(sourcePath), outputPath, outputPathComparison)) return UsageError("Source and output must be different files.");
             }
 
-            var handleTypes = ToolSchemas.Load(schemaArguments, ref activeSourcePath);
-            var builder = ToolSchemas.Builder(handleTypes).WithDebugInfo(debugInfo);
+            var builder = ToolSchemas.Builder(schemaOptions.Load(ref activeSourcePath)).WithDebugInfo(debugInfo);
             foreach (var sourcePath in sourcePaths)
             {
                 activeSourcePath = sourcePath;

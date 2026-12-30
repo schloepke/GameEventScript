@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'conformance/runner'))
 from checks import handle_setup
+from checks import import_setup
 from core.corpus import read_corpus
 from measurements.performance import correctness_cases
 
@@ -40,6 +41,7 @@ def prepare(corpus):
                                 ['debugSymbols', 'sourceMap', 'sourceArchive'])),
                  programVersion=case.metadata.get('binaryFixture', {}).get('programVersion', 0),
                  handleSchemas=handle_schemas(case),
+                 importSetup=import_setup.prepare(case),
                  documentSha256=case.document.digest.upper())
             for case in cases if case.kind in
             {'scriptApi', 'loadError', 'performance', 'bytecodeSnapshot', 'programBinary'}]

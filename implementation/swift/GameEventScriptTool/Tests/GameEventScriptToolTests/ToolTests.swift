@@ -1032,6 +1032,37 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(run(["run", "--interactive", "--quiet"], input: ["emit ConsoleOut(nothing is @Target)"]).error.contains("validate.unknownHandleType"))
     }
 
+    func testImportAndOpenOptionsLimitWhatSourcesKnow() throws {
+        let schema = try file("handles.gess", Self.schemaText + "schema :Note as { text: :Text }\nmessage Ping(level: :Number)\n")
+        let pass = try file("pass.ges", Self.passingText)
+        let imports = try file("imports.ges", "import @Target, :Note\nimport inbound Ping\non Main(args) { emit ConsoleOut(args is :Note) }\non Ping(level) { emit ConsoleOut(level) }\n")
+        for command in ["check", "compile", "run"] {
+            XCTAssertEqual(run([command, pass, "--schema", schema, "--import", "@Target", "--quiet"]).code, 0)
+            let other = run([command, pass, "--schema", schema, "--import", ":Note", "--quiet"])
+            XCTAssertEqual(other.code, 1)
+            XCTAssertTrue(other.error.contains("validate.unknownHandleType"), other.error)
+            let bad = run([command, pass, "--schema", schema, "--import", "@Target", "--import", ":Nothere"])
+            XCTAssertTrue(bad.error.contains("imports(2,1): error validate.unknownImport"), bad.error)
+            XCTAssertEqual(run([command, imports, "--schema", schema, "--quiet"]).code, 0)
+            XCTAssertEqual(run([command, imports, "--schema", schema, "--open", "@Target", "--open", ":Note", "--open", "inbound Ping", "--quiet"]).code, 0)
+            let closed = run([command, imports, "--schema", schema, "--open", ":Note"])
+            XCTAssertEqual(closed.code, 1)
+            XCTAssertTrue(closed.error.contains("(2,16): error validate.importNotOpen"), closed.error)
+            let none = run([command, imports, "--schema", schema, "--open", ""])
+            XCTAssertEqual(none.error.components(separatedBy: "validate.importNotOpen").count, 3, none.error)
+            for option in ["--import", "--open"] {
+                for arguments in [[command, pass, option, "@Target"], [command, pass, "--schema", schema, option]] {
+                    let usage = run(arguments)
+                    XCTAssertEqual(usage.code, 2)
+                    XCTAssertTrue(usage.error.contains("cli.usage"), usage.error)
+                }
+            }
+        }
+        let interactive = run(["run", "--interactive", "--schema", schema, "--import", ":Note", "--quiet"], input: ["emit ConsoleOut(nothing is :Note)", ":load \(imports)", "emit Main(args: 1)", ":reload", "emit Ping(level: 2)"])
+        XCTAssertEqual(interactive.code, 0, interactive.error)
+        XCTAssertEqual(interactive.output, "false\nfalse\n2\n")
+    }
+
     func testSchemaOptionChecksBinaryHandleImports() throws {
         let schema = try file("handles.gess", Self.schemaText)
         let pass = try file("pass.ges", Self.passingText)

@@ -155,7 +155,15 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
             throw new ArgumentException("Unexpected handle setup.");
         AdapterHandles.Validate(store);
     }
-    void CaseFields(params string[] names) => Fields(test, handles ? [.. names, "handles"] : names);
+    // The schemas of the compiler, its standard imports and what is open come together.
+    var imports = test.TryGetProperty("schemas", out _);
+    if (imports)
+    {
+        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot" or "functionApi"))
+            throw new ArgumentException("Unexpected import setup.");
+        AdapterCompiler.ValidateImports(test);
+    }
+    void CaseFields(params string[] names) => Fields(test, [.. names, .. handles ? ["handles"] : Array.Empty<string>(), .. imports ? ["schemas", "imports", "open"] : Array.Empty<string>()]);
     if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
     else if (binary) CaseFields("id", "kind", "sources", "compile", "requires", "binary");
     else if (Text(test, "kind") == "scriptApi")

@@ -14,6 +14,11 @@ internal static class AdapterCompiler
         var builder = new GesProgramBuilder();
         if (test.GetProperty("kind").GetString() is "scriptApi" or "loadError" or "functionApi") builder.WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
         if (AdapterHandles.From(test) is { } handles) handles.Configure(builder);
+        if (test.TryGetProperty("schemas", out var schemas))
+        {
+            if (Texts(schemas) is { } texts) builder.WithSchemas(GesSchemaSet.Parse(texts.Select((text, index) => new GesSchemaSource($"schemas-{index + 1}.gess", text)).ToArray()), Texts(test.GetProperty("open")));
+            builder.WithImports(Texts(test.GetProperty("imports"))!);
+        }
         foreach (var source in test.GetProperty("sources").EnumerateArray())
             if (programId is null || source.GetProperty("program").GetString() == programId) builder.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
         var options = test.GetProperty("compile");
@@ -31,4 +36,13 @@ internal static class AdapterCompiler
         if (options.GetProperty("binaryRoundTrip").GetBoolean()) program = GameEventScriptProgram.Read(program.Encode());
         return program;
     }
+
+    internal static void ValidateImports(JsonElement test)
+    {
+        _ = Texts(test.GetProperty("schemas"));
+        _ = Texts(test.GetProperty("open"));
+        if (Texts(test.GetProperty("imports")) is null) throw new ArgumentException("Imports are a list.");
+    }
+
+    private static string[]? Texts(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.EnumerateArray().Select(text => text.GetString()!).ToArray();
 }

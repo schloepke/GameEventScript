@@ -116,22 +116,22 @@ enum ToolStores {
         return output + "],\"version\":1}\n"
     }
 
-    // The Programs of --program on a loading host: sources are compiled together with the handle types of --schema,
+    // The Programs of --program on a loading host: sources are compiled together with the schemas of --schema,
     // .gesb files are read and loaded in order; both kinds cannot be mixed, as for run. A handle type a Program imports
     // links to a resolver that is never called, as for the import check.
-    static func programHost(_ arguments: [String], _ handles: [GesHandleType]?) throws -> GameEventScriptHost {
+    static func programHost(_ arguments: [String], _ schemas: ToolSchemaSet?) throws -> GameEventScriptHost {
         let paths = try ToolFiles.expand(arguments)
         let binaries = paths.filter(ToolFiles.isBinary).count
         guard binaries == 0 || binaries == paths.count else {
             throw ToolError.usage("--program accepts either source files compiled together or binary files; inputs cannot be mixed.")
         }
-        let programs = binaries == 0 ? [try ToolFiles.compile(paths, handles: handles)] : try paths.map { try ToolFiles.readBinary($0, handles: handles) }
+        let programs = binaries == 0 ? [try ToolFiles.compile(paths, schemas: schemas)] : try paths.map { try ToolFiles.readBinary($0, schemas: schemas) }
         let builder = GameEventScriptHost.makeBuilder()
         var linked = Set<String>()
         for program in programs {
             for entry in program.bindings where entry.kind == .handleType {
                 let name = program.stringConstants.resolve(entry.name)
-                if let type = handles?.first(where: { $0.name == name }), linked.insert(name).inserted {
+                if let type = schemas?.handleType(name), linked.insert(name).inserted {
                     try builder.withHandleResolver(ToolFiles.UnusedResolver(), for: type)
                 }
             }

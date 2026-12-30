@@ -305,6 +305,19 @@ class EditorTests(unittest.TestCase):
         for word in ('open', 'extend', 'with', 'optional'):
             self.assertEqual(1, tokens.count((word, 'keyword.other')), word)
 
+    def test_imports_scope_like_the_highlighter(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScript.tmbundle/Syntaxes/GameEventScript.tmLanguage.json').read_text())
+        text = ('import engine.damage // here\nimport :Size, @Target from engine.length\nimport :math.core,\n  :Unit_State\n'
+                'import inbound Hit partial leading (drone, from)\non inbound(leading) { let import be leading }\n')
+        tokens = [(token, scope.removesuffix('.gameeventscript')) for token, scope in tokenize(grammar, text) if scope]
+        for expected in (('engine.damage', 'entity.name.namespace'), (':Size', 'entity.name.type.custom'), ('@Target', 'entity.name.type.custom'),
+                         ('engine.length', 'entity.name.namespace'), (':math.core', 'support.function.extension'), (':Unit_State', 'entity.name.type.custom'),
+                         ('Hit', 'entity.name.type.class.message'), ('drone', 'variable.parameter.label'), ('from', 'variable.parameter.label')):
+            self.assertIn(expected, tokens)
+        # Behind the imports the words are ordinary names.
+        for word, count in {'import': 4, 'from': 1, 'inbound': 1, 'partial': 1, 'leading': 1}.items():
+            self.assertEqual(count, tokens.count((word, 'keyword.other.definition')), word)
+
     def test_export_is_a_keyword_only_before_function(self):
         grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScript.tmbundle/Syntaxes/GameEventScript.tmLanguage.json').read_text())
         for text, expected in {'export function damage(x) be x\n': [('export', True), ('function', True), ('damage', False)],

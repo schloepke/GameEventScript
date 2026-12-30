@@ -399,6 +399,15 @@ public sealed partial class GesSchemaSet
             : _networkSources.TryGetValue(name, out var network) ? network.Module
             : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet.Module : null;
 
+    // What an import finds under a name of the data namespace: a concrete schema or projection, or the kind of another declaration,
+    // which no import brings (specs/Language.md#imports). Both null when nothing declares it.
+    internal (GesSchema? Schema, string? OtherKind) ImportableType(string name)
+        => _declarations.TryGetValue(name, out var declaration) ? declaration.Abstract ? (null, "an abstract schema") : (declaration.Public, null)
+            : (null, _networkSources.ContainsKey(name) ? "a network" : _unionNames.Contains(name) ? "a named type" : _tagSetSources.ContainsKey(name) ? "a tag set" : null);
+
+    // A message or message set by its name without parentheses, or null.
+    internal GesSchema? FindMessage(string name) => _messages.TryGetValue(name, out var declaration) ? declaration.Public : null;
+
     // The name of the source that declares a message or message set.
     internal string MessageSourceName(string name) => _messages[name].Scope.SourceName;
 

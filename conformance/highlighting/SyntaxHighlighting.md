@@ -514,6 +514,22 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"imports","language":"ges","source":"module ai.drone\nimport engine.damage // here\nimport :Size, @Target, :math.core from engine.length\nimport :Unit_State,\n  :Boat\nimport inbound Hit partial leading (drone, from) from engine; import outbound Order\non Start { emit Order }\n","expect":[{"text":"import","kind":"keyword"},{"text":"import","kind":"keyword","occurrence":1},{"text":"import","kind":"keyword","occurrence":2},{"text":"import","kind":"keyword","occurrence":3},{"text":"import","kind":"keyword","occurrence":4},{"text":"from","kind":"keyword"},{"text":"inbound","kind":"keyword"},{"text":"partial","kind":"keyword"},{"text":"leading","kind":"keyword"},{"text":"from","kind":"keyword","occurrence":2},{"text":"outbound","kind":"keyword"},{"text":"ai.drone","kind":"module"},{"text":"engine.damage","kind":"module"},{"text":"engine.length","kind":"module"},{"text":"engine","kind":"module","occurrence":2},{"text":":Size","kind":"type"},{"text":"@Target","kind":"type"},{"text":":Unit_State","kind":"type"},{"text":":Boat","kind":"type"},{"text":":math.core","kind":"builtin"},{"text":"Hit","kind":"message"},{"text":"Order","kind":"message"},{"text":"drone","kind":"identifier","occurrence":1},{"text":"from","kind":"identifier","occurrence":1},{"text":"// here","kind":"comment"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"import words as names","language":"ges","source":"import inbound.core\nimport from.partial\nimport :X from leading.outbound\non Inbound(partial, leading) { let import be partial; emit Out(import: import, outbound: leading) }\n","expect":[{"text":"import","kind":"keyword"},{"text":"import","kind":"keyword","occurrence":1},{"text":"import","kind":"keyword","occurrence":2},{"text":"from","kind":"keyword","occurrence":1},{"text":"let","kind":"keyword"},{"text":"inbound.core","kind":"module"},{"text":"from.partial","kind":"module"},{"text":"leading.outbound","kind":"module"},{"text":"import","kind":"identifier","occurrence":3},{"text":"import","kind":"identifier","occurrence":4},{"text":"import","kind":"identifier","occurrence":5},{"text":"partial","kind":"identifier","occurrence":1},{"text":"leading","kind":"identifier","occurrence":1},{"text":"outbound","kind":"identifier","occurrence":1}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"import with an error keeps the next one","language":"ges","source":"import :Size from\nimport @Target\non Start { emit Done }\n","expect":[{"text":"import","kind":"keyword"},{"text":"import","kind":"keyword","occurrence":1},{"text":"on","kind":"keyword"},{"text":":Size","kind":"type"},{"text":"@Target","kind":"type"},{"text":"Start","kind":"message"},{"text":"Done","kind":"message"}],"diagnostics":[{"code":"parse.syntax","text":"\n"}]}
+```
+
+```highlight
+{"name":"late import","language":"ges","source":"on Start { emit Done }\nimport :Size\non Stop { emit Done }\n","expect":[{"text":":Size","kind":"type"},{"text":"on","kind":"keyword"},{"text":"on","kind":"keyword","occurrence":2},{"text":"Start","kind":"message"},{"text":"Stop","kind":"message"}],"diagnostics":[{"code":"parse.syntax","text":"import"}]}
+```
+
+```highlight
 {"name": "store file", "language": "gesd", "source": ":Store(@Unit)\nimport 'extra'\nscout-1: [name: 'Scout', hull: @Hull:light~, escort: @drone.brakk~]\nmodule drone.heavy {\n  Brakk: import 'brakk.gesd'\n}\nimport: [name: 'I']\n", "expect": [{"text": ":Store", "kind": "keyword"}, {"text": "@Unit", "kind": "type"}, {"text": "import", "kind": "keyword"}, {"text": "'extra'", "kind": "string"}, {"text": "scout-1", "kind": "identifier"}, {"text": "@Hull", "kind": "type"}, {"text": "light", "kind": "plain"}, {"text": "~", "kind": "symbol"}, {"text": "@", "kind": "symbol", "occurrence": 2}, {"text": "drone", "kind": "identifier"}, {"text": ".", "kind": "symbol"}, {"text": "brakk", "kind": "identifier"}, {"text": "~", "kind": "symbol", "occurrence": 1}, {"text": "module", "kind": "keyword"}, {"text": "drone", "kind": "identifier", "occurrence": 1}, {"text": ".", "kind": "symbol", "occurrence": 1}, {"text": "heavy", "kind": "identifier"}, {"text": "{", "kind": "symbol"}, {"text": "Brakk", "kind": "identifier"}, {"text": "import", "kind": "keyword", "occurrence": 1}, {"text": "}", "kind": "symbol"}, {"text": "import", "kind": "identifier", "occurrence": 2}], "diagnostics": []}
 ```
 

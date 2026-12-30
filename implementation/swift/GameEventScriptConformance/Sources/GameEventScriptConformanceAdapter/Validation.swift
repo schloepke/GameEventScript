@@ -45,6 +45,14 @@ enum Validation {
                 try AdapterHandles.validate(store)
                 fields.append("handles")
             }
+            // The schemas of the compiler, its standard imports and what is open come together.
+            if let schemas = test["schemas"] {
+                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot", "functionApi"].contains(kind))
+                if schemas != .null { _ = try strings(schemas) }
+                if try test.required("open") != .null { _ = try strings(test.required("open")) }
+                _ = try strings(test.required("imports"))
+                fields += ["schemas", "imports", "open"]
+            }
             if ["loadError", "messageApi", "valueApi", "externalTypeApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) { fields.append("api") }
             if kind == "scriptApi" { fields.append("runtime") }
             if kind == "programBinary" { fields.append("binary") }

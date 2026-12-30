@@ -28,6 +28,10 @@ Compilation:
                         scenarios, :load, :reload, :edit and console input. Repeatable; patterns
                         expand as for sources. Binary programs must import matching handle types.
                         :reload reads the schema files again.
+  --import '<import>'   Import what the text names, as 'import' does in a source, instead of every
+                        handle type, for all compilations. Repeatable; needs --schema.
+  --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
+                        Without it everything is open. Repeatable; needs --schema.
 
 Main arguments (always Text, in command-line order):
   --arg <text>          Append exactly one value, even if it looks like an option.
@@ -90,7 +94,7 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
         using var errorColors = new RunErrorColors();
         var inputs = new List<string>();
         var scenarios = new List<string>();
-        var schemaArguments = new List<string>();
+        var schemaOptions = new ToolSchemaOptions();
         var mainArguments = new List<GesValue>();
         var suppliedOptions = new HashSet<string>(StringComparer.Ordinal);
         string? profilePath = null;
@@ -137,11 +141,9 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
                 Console.WriteLine(HelpText);
                 return 0;
             }
-            else if (argument == ToolSchemas.Option)
+            else if (schemaOptions.Read(arguments, ref index, out var schemaError))
             {
-                if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || string.IsNullOrWhiteSpace(arguments[index + 1]))
-                    return UsageError("Specify a schema path after --schema; prefix a path starting with '-' with './'.");
-                schemaArguments.Add(arguments[++index]);
+                if (schemaError is not null) return UsageError(schemaError);
             }
             else if (argument is "--scenario" or "--arg" or "--seed" or "--max-messages" or "--max-steps" or "--profile")
             {
@@ -194,10 +196,12 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
         if (interactive && scenarios.Count > 0) return UsageError("--interactive and --scenario cannot be combined.");
         if (mainArgumentsSpecified && (interactive || scenarios.Count > 0)) return UsageError("--arg, --args, and -- are available only when running Main.");
 
+        if (schemaOptions.Error is { } missingSchema) return UsageError(missingSchema);
+
         string? activePath = null;
         try
         {
-            var handleTypes = ToolSchemas.Load(schemaArguments, ref activePath);
+            var schemas = schemaOptions.Load(ref activePath);
             var paths = CompileSources.Expand(inputs);
             var binaryCount = paths.Count(path => string.Equals(Path.GetExtension(path), ".gesb", StringComparison.OrdinalIgnoreCase));
             if (binaryCount > 0 && binaryCount != paths.Count) return UsageError("Run accepts either source files compiled together or binary files loaded separately; inputs cannot be mixed.");
@@ -207,13 +211,13 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
                 foreach (var path in paths)
                 {
                     activePath = path;
-                    programs.Add(RunProgramFiles.ReadBinary(path, handleTypes));
+                    programs.Add(RunProgramFiles.ReadBinary(path, schemas));
                 }
             }
-            else if (paths.Count > 0) programs.Add(RunProgramFiles.Compile(paths, handleTypes, ref activePath, printWarnings: !interactive && scenarios.Count == 0));
+            else if (paths.Count > 0) programs.Add(RunProgramFiles.Compile(paths, schemas, ref activePath, printWarnings: !interactive && scenarios.Count == 0));
 
             IReadOnlyList<string> scenarioPaths = scenarios.Count == 0 ? [] : CompileSources.Expand(scenarios);
-            var scenario = scenarioPaths.Count == 0 ? null : RunProgramFiles.Compile(scenarioPaths, handleTypes, ref activePath);
+            var scenario = scenarioPaths.Count == 0 ? null : RunProgramFiles.Compile(scenarioPaths, schemas, ref activePath);
             if (profilePath is not null)
             {
                 profilePath = Path.GetFullPath(profilePath);
@@ -230,7 +234,7 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
                     verbose,
                     color,
                     interactive,
-                    workspace: new RunWorkspace { SchemaArguments = schemaArguments, HandleTypes = handleTypes },
+                    workspace: new RunWorkspace { SchemaOptions = schemaOptions, Schemas = schemas },
                     profiler: profiler);
                 for (var index = 0; index < programs.Count; index++) session.Inventory.Load(programs[index], binaryCount > 0 ? [paths[index]] : paths);
                 if (scenario is not null) session.Inventory.Load(scenario, scenarioPaths);

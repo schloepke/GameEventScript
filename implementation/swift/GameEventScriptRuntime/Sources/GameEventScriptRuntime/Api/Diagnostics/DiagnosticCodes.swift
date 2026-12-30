@@ -19,6 +19,18 @@ public enum GesDiagnosticCodes {
     /// Defines the validate duplicate type value.
     public static let validateDuplicateType = "validate.duplicateType"
 
+    /// An import names a module or declaration the schemas do not have, or no schemas are given.
+    public static let validateUnknownImport = "validate.unknownImport"
+
+    /// An import of a script names a declaration the host does not open to scripts.
+    public static let validateImportNotOpen = "validate.importNotOpen"
+
+    /// An import cannot bring what it names, or its direction, `partial` or `leading` does not fit.
+    public static let validateInvalidImport = "validate.invalidImport"
+
+    /// Two imports of one message differ in `partial` or `leading`, or two schema sets declare an imported handle type differently.
+    public static let validateConflictingImport = "validate.conflictingImport"
+
     /// Defines the validate duplicate predicate value.
     public static let validateDuplicatePredicate = "validate.duplicatePredicate"
 

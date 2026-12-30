@@ -256,19 +256,25 @@ internal sealed partial class GesSyntaxParser
         LeaveRecoveryPoint();
 
         SkipStatementSeparators();
+        // Imports precede every declaration but the module; one after another declaration is reported as late.
+        var importsAllowed = true;
         while (!Is(EndOfFile))
         {
-            if (_fragment && !Is(Constant) && !Is(Record) && !IsHandleDefinitionStart() && !IsExportStart() && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
+            if (_fragment && !IsImportStart() && !Is(Constant) && !Is(Record) && !IsHandleDefinitionStart() && !IsExportStart() && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
             {
                 ParseFragmentStatement();
+                importsAllowed = false;
                 continue;
             }
 
             var declarationStart = Current;
+            var isImport = IsWord("import");
+            var isLateImport = isImport && !importsAllowed;
+            importsAllowed = importsAllowed && (isImport || Is(Module));
             EnterRecoveryPoint();
             try
             {
-                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : IsChangeRequestHandlerStart() ? GesSyntaxNodeKind.ChangeRequestHandler : IsExportStart() ? GesSyntaxNodeKind.FunctionDefinition : Current.Kind switch
+                _tree.StartNode(isImport ? GesSyntaxNodeKind.ImportDeclaration : IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : IsChangeRequestHandlerStart() ? GesSyntaxNodeKind.ChangeRequestHandler : IsExportStart() ? GesSyntaxNodeKind.FunctionDefinition : Current.Kind switch
                 {
                     Constant => GesSyntaxNodeKind.ConstantDefinition,
                     Record => GesSyntaxNodeKind.RecordDefinition,
@@ -285,7 +291,8 @@ internal sealed partial class GesSyntaxParser
                 }
 
                 if (Match(Module)) throw new ParseException("A module declaration must precede all other declarations and appear once.", Previous);
-                if (Match(Constant)) ParseConstantDefinition();
+                if (isImport) ParseImportDeclaration(isLateImport);
+                else if (Match(Constant)) ParseConstantDefinition();
                 else if (Match(Record)) ParseTypeDefinition();
                 else if (IsHandleDefinitionStart()) ParseHandleDefinition();
                 else if (IsExportStart()) ParseExportedFunction();
@@ -353,6 +360,95 @@ internal sealed partial class GesSyntaxParser
         if (!GesText.IsModuleName(_moduleName)) throw new ParseException($"Invalid module identifier '{_moduleName}'", Previous);
         _tree.FinishNode();
     }
+
+    // Whether an import certainly starts here: `import` with what it names on the same line. Only this form ends the recovery
+    // of a declaration or stands in a fragment, where `import` may also be a name.
+    private bool IsImportStart()
+    {
+        if (!IsWord("import")) return false;
+        var next = _reader.Peek(1);
+        return next.Kind is Message or TypeName or HandleTypeName || IsSelectorKind(next.Kind) || next.Kind == Identifier && !next.IsQuotedName || IsModuleSegment(next) && _reader.Peek(2).Kind == Dot;
+    }
+
+    // `import` of a module, of names or of messages with their direction (specs/Language.md#imports). It ends at the line, but for a
+    // list, which goes on after a comma. Whether the words fit the names is for the Compiler to decide.
+    private void ParseImportDeclaration(bool isLate)
+    {
+        AdvanceKeyword();
+        if (isLate) throw new ParseException("An import must follow the module declaration and precede all other declarations.", Previous);
+        ThrowIfIllegalToken();
+        if (IsImportDirection()) AdvanceKeyword();
+        if (IsModuleSegment(Current))
+        {
+            ParseImportModule();
+            if (!IsImportEnd()) throw new ParseException($"Expected the end of the import but found {Current.Kind}. An import names one module, and a direction stands before message names.", Current);
+            return;
+        }
+
+        ParseImportItem();
+        while (Match(Comma))
+        {
+            SkipNewLines();
+            ParseImportItem();
+        }
+
+        MatchWord("partial");
+        if (MatchWord("leading"))
+        {
+            Expect(LeftParen);
+            do
+            {
+                ExpectArgumentLabel();
+                Role(GesSyntaxRole.Parameter);
+            } while (Match(Comma));
+
+            Expect(RightParen);
+        }
+
+        if (MatchWord("from")) ParseImportModule();
+        if (!IsImportEnd()) throw new ParseException($"Expected the end of the import but found {Current.Kind}. After the names stand 'partial', 'leading (...)' and 'from', in this order.", Current);
+    }
+
+    // Behind an unclosed parenthesis of an earlier declaration line ends are no tokens, so the line decides too.
+    private bool IsImportEnd() => Is(EndOfFile) || Is(NewLine) || Is(Semicolon) || Previous.EndLine < Current.Line;
+
+    // `inbound` and `outbound` are directions only before a name with an uppercase letter or a sigil, so a module may be called that.
+    private bool IsImportDirection()
+        => (IsWord("inbound") || IsWord("outbound")) && (_reader.Peek(1).Kind is Message or TypeName or HandleTypeName || IsSelectorKind(_reader.Peek(1).Kind));
+
+    private void ParseImportItem()
+    {
+        ThrowIfIllegalToken();
+        if (Match(Message))
+        {
+            Role(GesSyntaxRole.MessageName);
+            return;
+        }
+
+        if (Match(TypeName, HandleTypeName)) return;
+        if (!IsSelectorKind(Current.Kind)) throw new ParseException($"Expected a module, message, type, handle type or extension namespace but found {Current.Kind}", Current);
+        var start = Advance();
+        while (Match(Dot))
+        {
+            var dot = Previous;
+            var segment = ExpectExtensionFunctionName();
+            if (!IsContiguous(TokenAt(PreviousIndex - 2), dot) || !IsContiguous(dot, segment)) throw new ParseException("Extension names must be contiguous: :namespace.name.", start);
+        }
+    }
+
+    private void ParseImportModule()
+    {
+        do
+        {
+            ThrowIfIllegalToken();
+            if (!IsModuleSegment(Current)) throw new ParseException($"Expected module segment but found {Current.Kind}", Current);
+            Advance();
+        } while (Match(Dot));
+    }
+
+    // A segment of an imported module: any lowercase word, those of the language included, since schema sources have others.
+    private static bool IsModuleSegment(GesToken token)
+        => token.Text.Length > 0 && token.End - token.Start == token.Text.Length && GesText.IsAsciiLower(token.Text[0]) && GesText.IsModuleName(token.Text);
 
     private void ParseConstantDefinition()
     {
@@ -1759,7 +1855,7 @@ internal sealed partial class GesSyntaxParser
     {
         while (!Is(EndOfFile))
         {
-            if (Is(Module) || Is(Constant) || Is(Record) || Is(Predicate) || Is(Function) || IsExportStart() || Is(On)) return;
+            if (Is(Module) || Is(Constant) || Is(Record) || Is(Predicate) || Is(Function) || IsExportStart() || Is(On) || IsImportStart() && (Previous.Kind is NewLine or Semicolon || IsImportEnd())) return;
 
             Advance();
         }

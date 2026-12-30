@@ -144,7 +144,7 @@ types, visible variables, user-defined functions or native extensions. Suggestio
 are editing aids, not a statement that every offered type/selector is valid for
 the surrounding expression; `ges check` performs validation.
 
-All three editors provide the same Tab-triggered snippets: `ges-on`, `ges-iflet`,
+All three editors provide the same Tab-triggered snippets: `ges-import`, `ges-on`, `ges-iflet`,
 `ges-fold`, `ges-reduce`, `ges-after`, `ges-handle`, `ges-transaction` and
 `ges-change-request` for `.ges`, and `gess-block-body`, `gess-block-value`,
 `gess-block-word`, `gess-extend`, `gess-extension`, `gess-function`, `gess-module`, `gess-predicate` and

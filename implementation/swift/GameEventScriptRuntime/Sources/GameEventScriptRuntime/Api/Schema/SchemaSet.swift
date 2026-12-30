@@ -565,6 +565,19 @@ public final class GesSchemaSet: @unchecked Sendable {
         declarations[name]?.scope.module ?? networkSources[name]?.module ?? tagSetSources[name]?.module
     }
 
+    /// What an import finds under a name of the data namespace: a concrete schema or projection, or the kind of another declaration,
+    /// which no import brings (specs/Language.md#imports). Both are nil when nothing declares it.
+    @_spi(Compiler) public func importableType(_ name: String) -> (schema: GesSchema?, otherKind: String?) {
+        if let declaration = declarations[name] { return declaration.isAbstract ? (nil, "an abstract schema") : (declaration.schema, nil) }
+        return (nil, networkSources[name] != nil ? "a network" : unionNames.contains(name) ? "a named type" : tagSetSources[name] != nil ? "a tag set" : nil)
+    }
+
+    /// A message or message set by its name without parentheses, or nil.
+    @_spi(Compiler) public func findMessage(_ name: String) -> GesSchema? { messages[name]?.schema }
+
+    /// A handle type by its name without `@`, or nil.
+    @_spi(Compiler) public func findHandleType(_ name: String) -> GesHandleType? { handleTypes.first { $0.name == name } }
+
     /// The name of the source that declares a message or message set. The name must be declared.
     @_spi(Generator) public func messageSourceName(of name: String) -> String { messages[name]!.scope.sourceName }
 

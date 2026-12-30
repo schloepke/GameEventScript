@@ -16,6 +16,8 @@ final class GesAstValidator {
     private(set) var handleTypes: [String: GesHandleType]
     // The handle type names in declaration order.
     let handleTypeOrder: [String]
+    // What the imports bring, whose schemas only type the fields of values.
+    let imports: GesImportResolver?
     private(set) var moduleName = ""
     private(set) var constants: [String: GesExpression] = [:]
     // Callables by signature; a predicate wins over a function of the same signature, as in C#.
@@ -45,6 +47,7 @@ final class GesAstValidator {
         catalog: (any GesExternalTypeCatalog)?,
         handleTypes: [String: GesHandleType] = [:],
         handleTypeOrder: [String]? = nil,
+        imports: GesImportResolver? = nil,
         enumerableHandleTypes: Set<String>? = nil,
         handleAccess: [String: GesHandleAccess] = [:],
         hostLibrary: Bool = false,
@@ -57,6 +60,7 @@ final class GesAstValidator {
         self.catalog = catalog
         self.handleTypes = handleTypes
         self.handleTypeOrder = handleTypeOrder ?? handleTypes.keys.sorted(by: GesText.scalarLess)
+        self.imports = imports
         self.diagnostics = diagnostics
     }
 
@@ -89,14 +93,14 @@ final class GesAstValidator {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
             }
         }
-        let (known, conflicts) = GesSchemaTypeDefinitions.build(handleTypes)
+        let (known, conflicts) = GesSchemaTypeDefinitions.build(handleTypes, imports?.schemas ?? [])
         for conflict in conflicts {
             report(
                 "validate.duplicateType",
                 GesSourceLocation(sourceName: "UnknownSource"),
                 symbol: conflict.name,
                 kind: .type,
-                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '@\(conflict.first)' and '@\(conflict.second)'."
+                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '\(conflict.first)' and '\(conflict.second)'."
             )
         }
         for type in catalog?.types ?? [] {
@@ -104,11 +108,12 @@ final class GesAstValidator {
         }
         for name in known.keys.sorted(by: GesText.scalarLess) {
             if let record = records[name] {
-                let message = "Type '\(name)' is defined both as a script record and a schema type of a declared handle type."
+                let message = "Type '\(name)' is defined both as a script record and a schema type of an import or a declared handle type."
                 report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
             } else if catalog?.types.contains(where: { $0.name == name }) == true {
-                let message = "Type '\(name)' is defined both as an external type and a schema type of a declared handle type."
-                report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
+                let message = "Type '\(name)' is defined both as an external type and a schema type of an import or a declared handle type."
+                // The import that brought the type is what clashes with the catalog.
+                report("validate.duplicateType", imports?.place(of: name) ?? GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
             } else {
                 schemaTypes[name] = known[name]
             }

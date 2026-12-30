@@ -36,22 +36,22 @@ final class RunWorkspace {
             return Draft(id: id, paths: paths, text: sources, baseline: bytes)
         }
 
-        func compile(handles: [GesHandleType]?) throws -> GameEventScriptProgram {
-            let builder = ToolFiles.builder(handles)
+        func compile(schemas: ToolSchemaSet?) throws -> GameEventScriptProgram {
+            let builder = ToolFiles.builder(schemas)
             for (path, value) in zip(paths, text) { builder.addScript(value, sourceName: path) }
             return try builder.compile()
         }
     }
 
     var drafts: [Int: Draft] = [:]
-    // The `--schema` arguments, expanded again by every `:reload`, and the handle types they declared at the last
+    // The `--schema`, `--import` and `--open` options, whose files every `:reload` expands again, and the schemas they gave at the last
     // successful start or reload, used by every compilation and binary import check in between; nil without `--schema`.
-    let schemaArguments: [String]
-    var handleTypes: [GesHandleType]?
+    let schemaOptions: ToolSchemaOptions
+    var schemas: ToolSchemaSet?
 
-    init(schemaArguments: [String] = [], handleTypes: [GesHandleType]? = nil) {
-        self.schemaArguments = schemaArguments
-        self.handleTypes = handleTypes
+    init(schemaOptions: ToolSchemaOptions = .init(), schemas: ToolSchemaSet? = nil) {
+        self.schemaOptions = schemaOptions
+        self.schemas = schemas
     }
 
     static func isScratch(_ selector: String) -> Bool { ["", "0", "@0"].contains(selector) }

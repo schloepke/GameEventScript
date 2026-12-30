@@ -121,6 +121,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   modules, and `Module` of schemas, handle types, networks and extension declarations names theirs. Names stay unique over the set, and no hash,
   encoding, document or generated type changes; only the `Hash` of a generated schema set follows the text. `ges schema format`, highlighting and
   the editors know the line.
+- Scripts import declarations of schemas: `import engine.damage`, `import :SensorContact, @Target from engine.perception`, `import :navigation.core`,
+  `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
+  the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `Imported` tells what all of them brought (Swift
+  `withSchemas(_:open:)`, `withImports(_:)`, `imported`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
+  known without a handle type, for `as :SensorContact`, `is` and checked field reads. Messages and extensions are recorded, and nothing is checked against them. An
+  import changes no bytes of a Program but its embedded source text; `WithHandleTypes` stays and counts as an import. New errors:
+  `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`. `compile`, `check` and `run` of both CLIs take
+  `--import` and `--open` beside `--schema`; highlighting, the editors and their completion know the form, and `ges-import` is its snippet.
 - `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
   sources of another set, such as the generated one of a game, and further sources whose schemas may refer to it
   (specs/Schemas.md#building-on-a-set). The other set stays as it is.

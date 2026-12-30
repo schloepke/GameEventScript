@@ -482,6 +482,53 @@ A larger library may nest its namespaces, as in `:board.discard.top(...)`. The
 last name is always the function, so read a field of a result behind
 parentheses: `:board.top().id`, not `:board.top.id`.
 
+### Import from schemas
+
+> **Since: Unreleased**
+
+A game describes its messages, handles and extension functions in [schemas](Schemas.md). A script says which of them it uses with
+`import`, after `module` and before everything else:
+
+```ges
+module ai.carrier
+
+import engine.damage
+import :SensorContact, @Target from engine.perception
+import inbound DamageEvents leading (drone)
+import outbound LocomotionCommands
+
+on Hit(drone, part, damage) {
+    if damage > 50 { emit Retreat(drone: drone) }
+}
+```
+
+- A name without a sigil is a module of the schemas and brings its types, handle types and extensions. `:Name` is a type, `@Name` a handle type, and
+  `:navigation.core` an extension namespace.
+- Messages need a direction: `inbound` for what the host delivers, `outbound` for what it accepts. `leading (drone)` tells that this host puts
+  `drone` before the declared arguments; ask the author of the host.
+- Import `@Unit` rather than only a projection such as `:UnitDisplay`. The handle type brings its projections, and it is what tells the host how
+  to turn a unit into one.
+
+Imports hold for all sources that are compiled together. The host may import for every script and limit what scripts import themselves:
+
+```csharp
+var program = new GesProgramBuilder()
+    .WithSchemas(contract, open: ["engine.damage", "engine.perception", "inbound DamageEvents leading (drone)", "outbound LocomotionCommands"])
+    .WithImports("@Target")
+    .AddScript(source, "Carrier.ges")
+    .Compile();
+```
+
+In Swift the calls are `withSchemas(contract, open: [...])` and `withImports("@Target")`; the CLIs take `--schema`, `--open` and `--import`. Nothing else
+is needed: scripts and schemas compile without the game, its registries or a host. `ges check` therefore finds a misspelled import in an editor or a
+build:
+
+```sh
+ges check carrier.ges --schema contract.gess --import '@Target'
+```
+
+An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.
+
 ## Schedule work and communicate
 
 `emit` delivers locally. `publish` also crosses the configured host publish

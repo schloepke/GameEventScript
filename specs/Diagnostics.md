@@ -111,6 +111,9 @@ Validation uses the following semantic codes:
   `validate.invalidTypeConstructor`; **Since: Unreleased** — failures.
 - `validate.exportedCall` (a script that calls an [exported function](Language.md#exported-functions), which only the application
   calls, located at the call); **Since: Unreleased** — exported functions.
+- `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport` and `validate.conflictingImport` (an
+  [import](Language.md#import-errors) that brings nothing, located at the item or word that is wrong). An error in a list of the host has the
+  source `imports` or `open` and the place in the list as its line; so has a `parse.syntax` in one; **Since: Unreleased** — imports.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
@@ -139,10 +142,14 @@ A failing compilation reports every diagnostic of the phase that fails, in a
 defined order, instead of stopping at the first one. Compilation itself still
 stops at the end of that phase.
 
+Syntax errors in the host's lists of [imports](Language.md#imports-of-the-host) come first of all: with one, the sources are
+read only for [what they import](PublicApi.md#imports) (**Since: Unreleased**).
+
 - Parsing proceeds source by source in input order and stops after the first
   source that has syntax errors; later sources are not parsed. Within that
   source, a `parse.syntax` error resumes parsing: at declaration level at the
-  next `module`, `constant`, `record`, `predicate`, `function` or `on` keyword,
+  next `module`, `constant`, `record`, `predicate`, `function` or `on` keyword
+  or, behind a failed import, at the next `import` that starts a line or follows a `;`,
   inside a block at the next statement separator (`;` or a line break), or at
   the block's closing brace. A block left open at the end of input reports the
   missing brace and the failed closing of its declaration. `parse.sourceNestingExceeded`
@@ -157,6 +164,7 @@ stops at the end of that phase.
   name before each parameter's name and label, these before repeated parameters;
   a call's or literal's name before repeated labels, these before each
   argument's label; a variable's spelling before its resolution). Then the
+  imports (**Since: Unreleased**): those of the host's `open` list, its standard imports, and those of each source in input order. Then the
   program-wide rules: repeated constants, repeated record types and record types
   that an external type also declares, repeated predicate signatures, repeated
   function signatures and predicate/function name conflicts, each group in source

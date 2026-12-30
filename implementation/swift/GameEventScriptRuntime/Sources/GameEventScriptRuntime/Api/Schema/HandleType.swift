@@ -314,27 +314,35 @@ public final class GesHandleType: @unchecked Sendable {
         }
     }
 
-    /// The schema types the given external types make known to a script (specs/Schemas.md#schema-types-in-scripts): their
-    /// state schemas and projections and, transitively, every schema a field names, also as a List element or Map value,
+    /// The state schema and the projections of an external type with a state; empty for any other.
+    @_spi(Compiler) public var importedTypes: [GesSchema] {
+        guard !isInternal, let state = resolved.state?.schema else { return [] }
+        return [state] + projections
+    }
+
+    /// The schema types the given external types and imported schemas make known to a script (specs/Schemas.md#schema-types-in-scripts):
+    /// their state schemas and projections, the imported schemas and, transitively, every schema a field names, also as a List element or Map value,
     /// each with its stored and computed fields as compiler type names. A field type without a script type name, such as a
     /// union or a shape, is empty, which the validator treats as unknown; a handle reads as its handle type as source
     /// writes it, such as `@Player(:PlayerView)~`, when the given types declare it. Internal types and types without state
     /// add none. Two declarations of one name, from types of different schema sets, conflict when their fields differ in
     /// name, order or script type (their rules, a List's bound included, do not count, and a List keeps its largest bound): the name keeps the fields of the
     /// declaration visited first and is listed in
-    /// `conflicts` with the handle types that reached both declarations, in name order. The compiler's
+    /// `conflicts` with the handle types (`@Name`) or imported schemas (`:Name`) that reached both declarations, in name order. The compiler's
     /// `GesSchemaTypeDefinitions` builds its records from this; the traversal stays here because the resolved schema model
     /// it reads is internal to Runtime.
     @_spi(Compiler) public static func schemaTypes(
-        _ types: [String: GesHandleType]
+        _ types: [String: GesHandleType],
+        imported: [GesSchema] = []
     ) -> (types: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]], conflicts: [(name: String, first: String, second: String)]) {
         var result: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]] = [:]
         var origins: [String: String] = [:]
         var pending: [(declaration: GesResolvedDeclaration, origin: String)] = []
+        for schema in imported { pending.append((schema.declaration, ":" + schema.name)) }
         for name in types.keys.sorted(by: GesText.scalarLess) {
             guard let type = types[name], !type.isInternal, let state = type.resolved.state else { continue }
-            pending.append((state, name))
-            for projection in type.projections { pending.append((projection.declaration, name)) }
+            pending.append((state, "@" + name))
+            for projection in type.projections { pending.append((projection.declaration, "@" + name)) }
         }
 
         func reach(_ type: GesResolvedType, _ origin: String) {

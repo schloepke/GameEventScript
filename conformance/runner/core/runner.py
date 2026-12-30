@@ -11,6 +11,7 @@ from checks import script_checks
 from checks import api_checks
 from checks import schema_api_checks
 from checks import handle_setup
+from checks import import_setup
 from checks.numeric_checks import validate_authored
 
 SUPPORTED = COMPILER_KINDS | {'programBinary', 'scriptApi'} | api_checks.KINDS
@@ -93,7 +94,8 @@ def case_request(case, fixtures):
     if runtime is None and case.sources and len({source['program'] for source in case.sources}) != 1:
         raise InvalidDocument('Compiler case requires one Program: ' + case.id)
     handles = handle_setup.prepare(case)
-    fields = {'gesBlock', 'id', 'kind', 'level', 'categories', 'tags', 'requires', 'sources', 'compile', 'handles'}
+    imports = import_setup.prepare(case)
+    fields = {'gesBlock', 'id', 'kind', 'level', 'categories', 'tags', 'requires', 'sources', 'compile', 'handles', *import_setup.FIELDS}
     if runtime is not None:
         fields.update({'runtimeLimits', 'comparison', 'random', 'hostCount', 'nativeHandlers', 'stepActions', 'deferredPrograms', 'publishSink'})
     if case.kind == 'loadError':
@@ -166,6 +168,8 @@ def case_request(case, fixtures):
         result['binary'] = binary
     if handles is not None:
         result['handles'] = handles
+    if imports is not None:
+        result.update(imports)
     return result
 
 

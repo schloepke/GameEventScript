@@ -133,11 +133,16 @@ enum ToolHelp {
         """#
     static let compile = #"""
         Usage:
-          ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...] [--no-debug] [-v | -q]
+          ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...]
+                      [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [-v | -q]
 
         Options:
           -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
-          --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
+          --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+          --import '<import>' Import what the text names instead, as 'import' does in a source, such as
+                              '@Target' or 'inbound DamageEvents leading (drone)'. Repeatable.
+          --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
+                              Without it everything is open. Repeatable. Both need --schema.
           --no-debug          Omit debug symbols, source map, and source archive.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.
@@ -153,10 +158,14 @@ enum ToolHelp {
         """#
     static let check = #"""
         Usage:
-          ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [-v | -q]
+          ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...] [-v | -q]
 
         Options:
-          --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
+          --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+          --import '<import>' Import what the text names instead, as 'import' does in a source, such as
+                              '@Target' or 'inbound DamageEvents leading (drone)'. Repeatable.
+          --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
+                              Without it everything is open. Repeatable. Both need --schema.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress success output. Errors and warnings are still reported.
           -h, --help          Show this help.
@@ -200,6 +209,10 @@ enum ToolHelp {
                                 scenarios, :load, :reload, :edit and console input. Repeatable; patterns
                                 expand as for sources. Binary programs must import matching handle types.
                                 :reload reads the schema files again.
+          --import '<import>'   Import what the text names, as 'import' does in a source, instead of every
+                                handle type, for all compilations. Repeatable; needs --schema.
+          --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
+                                Without it everything is open. Repeatable; needs --schema.
 
         Main arguments (always Text, in command-line order):
           --arg <text>          Append exactly one value, even if it looks like an option.

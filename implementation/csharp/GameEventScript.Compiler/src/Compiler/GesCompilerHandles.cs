@@ -348,8 +348,8 @@ internal static partial class GesCompiler
 
         private Dictionary<string, GesTypeDefinitionNode>? _schemaTypes;
 
-        // The schema types the handle types make known, which type fields as script records do; built on first use.
-        private Dictionary<string, GesTypeDefinitionNode> SchemaTypes() => _schemaTypes ??= GesSchemaTypeDefinitions.Build(module.HandleTypes);
+        // The schema types the handle types and imports make known, which type fields as script records do; built on first use.
+        private Dictionary<string, GesTypeDefinitionNode> SchemaTypes() => _schemaTypes ??= GesSchemaTypeDefinitions.Build(module.HandleTypes, module.ImportedSchemas);
 
         // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record
         // and schema type fields, `h.@root` of types with a root and casts.

@@ -5,7 +5,8 @@ import Foundation
 import GameEventScriptRuntime
 
 struct RunOptions {
-    var inputs: [String] = [], scenarios: [String] = [], schemas: [String] = [], arguments: [GesValue] = []
+    var inputs: [String] = [], scenarios: [String] = [], arguments: [GesValue] = []
+    var schemas = ToolSchemaOptions()
     var profilePath: String?
     var seed: Int64?
     var limits = GesRuntimeLimits()
@@ -44,14 +45,7 @@ struct RunOptions {
                 help = true
                 return
             }
-            if argument == "--schema" {
-                guard index + 1 < args.count, !args[index + 1].hasPrefix("-"), !args[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw ToolError.usage("Specify a schema path after --schema; prefix a path starting with '-' with './'.")
-                }
-                index += 1
-                schemas.append(args[index])
-                continue
-            }
+            if try schemas.read(args, at: &index) { continue }
             if ["--scenario", "--arg", "--seed", "--max-messages", "--max-steps", "--profile"].contains(argument) {
                 guard index + 1 < args.count else { throw ToolError.usage("Specify a value after \(argument).") }
                 if !["--scenario", "--arg"].contains(argument), !supplied.insert(argument).inserted { throw ToolError.usage("Specify \(argument) only once.") }
@@ -115,23 +109,24 @@ extension Tool {
             io.line(ToolHelp.run)
             return 0
         }
-        let handles = try ToolFiles.handleTypes(options.schemas)
+        try options.schemas.check()
+        let schemas = try options.schemas.load()
         let paths = try ToolFiles.expand(options.inputs)
         let binaries = paths.filter(ToolFiles.isBinary).count
         guard binaries == 0 || binaries == paths.count else { throw ToolError.usage("Run accepts either sources compiled together or binaries loaded separately; inputs cannot be mixed.") }
         var programs: [GameEventScriptProgram] = []
         if binaries > 0 {
             for path in paths {
-                do { programs.append(try ToolFiles.readBinary(path, handles: handles)) } catch let error as GesProgramFormatError {
+                do { programs.append(try ToolFiles.readBinary(path, schemas: schemas)) } catch let error as GesProgramFormatError {
                     io.report(error, fallback: path)
                     return 1
                 }
             }
         } else if !paths.isEmpty {
-            programs.append(try ToolFiles.compile(paths, handles: handles, warningsTo: options.interactive || !options.scenarios.isEmpty ? nil : io))
+            programs.append(try ToolFiles.compile(paths, schemas: schemas, warningsTo: options.interactive || !options.scenarios.isEmpty ? nil : io))
         }
         let scenarios = try ToolFiles.expand(options.scenarios)
-        let scenario = scenarios.isEmpty ? nil : try ToolFiles.compile(scenarios, handles: handles)
+        let scenario = scenarios.isEmpty ? nil : try ToolFiles.compile(scenarios, schemas: schemas)
         options.color = options.color && !io.noColor
         if let profilePath = options.profilePath {
             let output = URL(fileURLWithPath: try ToolFiles.fullPath(profilePath)).resolvingSymlinksInPath().path
@@ -144,7 +139,7 @@ extension Tool {
         do {
             result = try executePrograms(
                 options,
-                handles: handles,
+                schemas: schemas,
                 paths: paths,
                 binaries: binaries,
                 programs: programs,
@@ -162,7 +157,7 @@ extension Tool {
 
     private func executePrograms(
         _ options: RunOptions,
-        handles: [GesHandleType]?,
+        schemas: ToolSchemaSet?,
         paths: [String],
         binaries: Int,
         programs: [GameEventScriptProgram],
@@ -170,7 +165,7 @@ extension Tool {
         scenario: GameEventScriptProgram?,
         profiler: RunProfiler?
     ) throws -> Int {
-        let session = try RunSession(options: options, io: io, workspace: RunWorkspace(schemaArguments: options.schemas, handleTypes: handles), profiler: profiler)
+        let session = try RunSession(options: options, io: io, workspace: RunWorkspace(schemaOptions: options.schemas, schemas: schemas), profiler: profiler)
         for (index, program) in programs.enumerated() { try session.inventory.load(program, paths: binaries > 0 ? [paths[index]] : paths) }
         if let scenario { try session.inventory.load(scenario, paths: scenarios) }
         let main = scenario == nil && !options.interactive

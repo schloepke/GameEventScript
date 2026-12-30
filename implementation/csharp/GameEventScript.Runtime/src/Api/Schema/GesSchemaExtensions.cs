@@ -10,7 +10,7 @@ namespace GameEventScript.Api;
 
 /// <summary>
 /// A function or predicate that an <c>extension</c> block of a schema source declares: the arguments a script calls it with and
-/// the types of its result. A declaration describes; no Program, Host or registry reads it (specs/Schemas.md#extensions).
+/// the types of its result. A declaration describes; a compiler imports it, and no Program, Host or registry reads it (specs/Schemas.md#extensions).
 /// </summary>
 public sealed class GesExtensionDeclaration
 {

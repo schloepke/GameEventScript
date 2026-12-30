@@ -8,28 +8,29 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
-// The schema types a program knows through its declared handle types (specs/Schemas.md#schema-types-in-scripts): the state
-// schemas and their projections and, transitively, every schema a field names, also as a List element or a Map value. Each
+// The schema types a program knows through its declared handle types and its imports (specs/Schemas.md#schema-types-in-scripts): the
+// state schemas and their projections, the imported schemas and, transitively, every schema a field names, also as a List element or a Map value. Each
 // reads as a record of its fields with their script types, without rules or a constructor, so that a script names it as a
 // parameter hint, cast or test and the validator knows its fields.
 internal static class GesSchemaTypeDefinitions
 {
     // The schema types by name. Two declarations of one name, from handle types of different schema sets, conflict when
     // their fields differ in name, order or script type (their rules, a List's bound included, do not count, and a List keeps its largest bound); the name keeps
-    // the fields of the declaration visited first and goes to conflicts with the handle types that reached both, in name order.
-    internal static Dictionary<string, GesTypeDefinitionNode> Build(IReadOnlyDictionary<string, GesHandleType> handleTypes, List<Conflict>? conflicts = null)
+    // the fields of the declaration visited first and goes to conflicts with the handle types or imported schemas that reached both, in name order.
+    internal static Dictionary<string, GesTypeDefinitionNode> Build(IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesSchema> imported, List<Conflict>? conflicts = null)
     {
         var result = new Dictionary<string, GesTypeDefinitionNode>(StringComparer.Ordinal);
         var origins = new Dictionary<string, string>(StringComparer.Ordinal);
         var names = new List<string>(handleTypes.Keys);
         names.Sort(GesText.ScalarComparer);
         var pending = new Stack<(GesResolvedDeclaration Declaration, string Origin)>();
+        foreach (var schema in imported) pending.Push((schema.Declaration, ":" + schema.Name));
         foreach (var name in names)
         {
             var type = handleTypes[name];
             if (type.IsInternal || type.Resolved.State is not { } state) continue;
-            pending.Push((state, name));
-            foreach (var projection in type.Projections) pending.Push((projection.Declaration, name));
+            pending.Push((state, "@" + name));
+            foreach (var projection in type.Projections) pending.Push((projection.Declaration, "@" + name));
         }
 
         var visited = new HashSet<GesResolvedDeclaration>();
@@ -63,7 +64,7 @@ internal static class GesSchemaTypeDefinitions
         return result;
     }
 
-    // A schema type that two schema sets declare with different fields, with the handle types that reached each declaration.
+    // A schema type that two schema sets declare with different fields, with the handle type or imported schema that reached each declaration.
     internal readonly record struct Conflict(string Name, string First, string Second);
 
     private static void Reach(GesResolvedType type, string origin, Stack<(GesResolvedDeclaration, string)> pending)

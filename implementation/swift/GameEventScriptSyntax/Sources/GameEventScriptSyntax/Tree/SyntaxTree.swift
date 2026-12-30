@@ -3,7 +3,7 @@
 
 /// Kinds of syntax nodes; tokens keep their own `GesTokenKind`. The cases match the C# `GesSyntaxNodeKind` names.
 @_spi(Syntax) public enum GesSyntaxNodeKind: Sendable {
-    case compilationUnit, moduleDeclaration, constantDefinition, recordDefinition, recordField, predicateDefinition, functionDefinition
+    case compilationUnit, moduleDeclaration, importDeclaration, constantDefinition, recordDefinition, recordField, predicateDefinition, functionDefinition
     case parameterList, parameter, typeReference, eventHandler, handlerTagFilter, block
     case emitStatement, publishStatement, letStatement, ifStatement, ifCondition, elseClause, forStatement, seededRandomStatement, expressionStatement
     case assemblyBlock, tagClause, sendExpression, cancelExpression, subscribeExpression, argumentList, argument

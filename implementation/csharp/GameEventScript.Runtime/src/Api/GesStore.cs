@@ -1792,43 +1792,17 @@ public sealed partial class GesStore : IGesHandleResolver
             foreach (var candidate in ids)
                 if (last.SequenceEqual(candidate.AsSpan(candidate.LastIndexOf('.') + 1))) return candidate;
             string? best = null;
-            var bestDistance = 4;
+            var bestDistance = GesNameDistance.Limit;
             foreach (var candidate in ids)
             {
-                var distance = Distance(id, candidate, bestDistance);
-                if (qualified is not null) distance = Math.Min(distance, Distance(qualified, candidate, bestDistance));
+                var distance = GesNameDistance.Distance(id, candidate, bestDistance);
+                if (qualified is not null) distance = Math.Min(distance, GesNameDistance.Distance(qualified, candidate, bestDistance));
                 if (distance >= bestDistance) continue;
                 best = candidate;
                 bestDistance = distance;
             }
 
             return best;
-        }
-
-        // The Levenshtein distance of two ids, or the limit, at most 4, when it is no smaller. Smaller distances only pass cells
-        // fewer than `limit` places from the diagonal: `cells` holds those of one row.
-        private static int Distance(string left, string right, int limit)
-        {
-            var width = limit - 1;
-            if (Math.Abs(left.Length - right.Length) > width) return limit;
-            Span<int> cells = stackalloc int[9];
-            for (var place = 0; place <= width * 2 + 1; place++) cells[place] = place < width || place > width * 2 ? limit : place - width;
-            for (var i = 1; i <= left.Length; i++)
-            {
-                var least = limit;
-                var before = limit;
-                for (var place = 0; place <= width * 2; place++)
-                {
-                    var j = i + place - width;
-                    before = j < 0 || j > right.Length ? limit : j == 0 ? i : Math.Min(cells[place] + (left[i - 1] == right[j - 1] ? 0 : 1), Math.Min(cells[place + 1], before) + 1);
-                    cells[place] = before;
-                    least = Math.Min(least, before);
-                }
-
-                if (least >= limit) return limit;
-            }
-
-            return Math.Min(limit, cells[right.Length - left.Length + width]);
         }
 
         private void Fail(Pending pending, int offset, string code, string message)

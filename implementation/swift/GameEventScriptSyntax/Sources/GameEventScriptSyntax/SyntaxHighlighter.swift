@@ -155,7 +155,7 @@ enum GesSourceHighlighting {
         let tokens = tree.tokens
         var kinds = [GesSyntaxKind](repeating: .plain, count: tokens.count)
         for index in tokens.indices { kinds[index] = isDiceSides(tokens, tree.roles, index) ? .number : classify(tokens[index], tree.roles[index]) }
-        refine(tree.root, tokens, &kinds)
+        refine(tree.root, tokens, tree.roles, &kinds)
 
         let bytes = offset == 0 && spans.bytes.count == text.utf8.count ? spans.bytes : Array(text.utf8)
         for index in tokens.indices {
@@ -179,7 +179,7 @@ enum GesSourceHighlighting {
     // Whether a fragment holds a statement outside a handler, which a source does not parse alike.
     private static func hasStatements(_ tree: GesSyntaxTree) -> Bool {
         tree.root.children.contains { node in
-            if node.kind == .functionDefinition { return false }
+            if node.kind == .functionDefinition || node.kind == .importDeclaration { return false }
             return switch tree.tokens[node.firstToken].kind {
             case .module, .constant, .record, .predicate, .function, .on, .illegal, .endOfFile: false
             default: true
@@ -241,26 +241,26 @@ enum GesSourceHighlighting {
 
     // Categories that depend on the owning node: module names, extension names, two-word intrinsics, the units of a
     // quantity type and the directive dot of inline assembly.
-    private static func refine(_ node: GesSyntaxNode, _ tokens: [GesToken], _ kinds: inout [GesSyntaxKind]) {
+    private static func refine(_ node: GesSyntaxNode, _ tokens: [GesToken], _ roles: [GesSyntaxRole], _ kinds: inout [GesSyntaxKind]) {
         var unit = 0
         var position = node.firstToken
         for child in node.children {
             while position < child.firstToken {
-                own(node, tokens, position, &kinds, &unit)
+                own(node, tokens, roles, position, &kinds, &unit)
                 position += 1
             }
-            refine(child, tokens, &kinds)
+            refine(child, tokens, roles, &kinds)
             position = child.endToken
         }
         while position < node.endToken {
-            own(node, tokens, position, &kinds, &unit)
+            own(node, tokens, roles, position, &kinds, &unit)
             position += 1
         }
     }
 
     // `unit` counts the open parentheses while the node's own tokens are inside a quantity type, such as `:Quantity(m/s)`
     // or `:Quantity(J/(kg·K))`; all but the outer pair belong to the unit.
-    private static func own(_ node: GesSyntaxNode, _ tokens: [GesToken], _ index: Int, _ kinds: inout [GesSyntaxKind], _ unit: inout Int) {
+    private static func own(_ node: GesSyntaxNode, _ tokens: [GesToken], _ roles: [GesSyntaxRole], _ index: Int, _ kinds: inout [GesSyntaxKind], _ unit: inout Int) {
         let token = tokens[index]
         if token.kind == .leftParen && index > 0 && tokens[index - 1].kind == .typeName && tokens[index - 1].text == ":Quantity" {
             unit = 1
@@ -280,6 +280,9 @@ enum GesSourceHighlighting {
         switch node.kind {
         case .moduleDeclaration where token.kind != .module && token.kind != .newLine && token.kind != .endOfFile:
             kinds[index] = .module
+        // The path of a module or, after its first word with a colon, of an extension namespace.
+        case .importDeclaration where token.kind == .dot || roles[index] == .none && token.text.utf8.first.map(GesNames.lower) == true:
+            kinds[index] = kinds[index - 1] == .builtin ? .builtin : .module
         // The path of an extension name, in a call or after `is`; these nodes have no other dots of their own.
         case .extensionCallExpression where token.kind == .dot, .typeOperationExpression where token.kind == .dot:
             kinds[index] = .builtin

@@ -15,6 +15,8 @@
     -
       "include": "strings"
     -
+      "include": "imports"
+    -
       "include": "names"
     -
       "include": "assembly"
@@ -745,3 +747,45 @@
           "include": "labels"
       "captures":
         0: "keyword.other.assembly.gameeventscript"
+  "imports":
+    -
+      "match": "(?:^|(?<=;))[ \\t]*(import)(?=[ \\t]+[:@A-Za-z])"
+      "push":
+        -
+          "meta_scope": "meta.import.gameeventscript"
+        -
+          "match": "(?<=[^\\s,(])[ \\t]*$|(?=;)"
+          "pop": true
+        -
+          "include": "comments"
+        -
+          "match": "\\b(?:inbound|outbound)\\b(?=[ \\t]+[A-Z])"
+          "scope": "keyword.other.definition.gameeventscript"
+        -
+          "match": "(?<=[^.])\\b(?:from|partial|leading)\\b(?!\\.)"
+          "scope": "keyword.other.definition.gameeventscript"
+        -
+          "match": "\\("
+          "push":
+            -
+              "match": "\\)"
+              "pop": true
+            -
+              "include": "comments"
+            -
+              "match": "\\b[a-z][A-Za-z0-9]*\\b"
+              "scope": "variable.parameter.label.gameeventscript"
+        -
+          "match": "[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*)*"
+          "scope": "entity.name.namespace.gameeventscript"
+        -
+          "match": ":[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*)*"
+          "scope": "support.function.extension.gameeventscript"
+        -
+          "match": "[:@][A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*"
+          "scope": "entity.name.type.custom.gameeventscript"
+        -
+          "match": "[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*"
+          "scope": "entity.name.type.class.message.gameeventscript"
+      "captures":
+        1: "keyword.other.definition.gameeventscript"

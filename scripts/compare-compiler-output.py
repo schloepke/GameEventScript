@@ -82,9 +82,35 @@ def programs(requests):
             groups.setdefault(source.get("program", "main"), []).append((source["name"], source["text"]))
         debug = bool((case.get("compile") or {}).get("debugInfo", ["debugSymbols"]))
         for name, sources in groups.items():
-            key = hashlib.sha256(json.dumps([sources, debug]).encode("utf-8")).hexdigest()
-            unique.setdefault(key, {"case": case["id"], "program": name, "sources": sources, "debug": debug})
+            program = {"case": case["id"], "program": name, "sources": sources, "debug": debug}
+            if case.get("schemas"):
+                program["setup"] = {field: case[field] for field in ("schemas", "imports", "open")}
+            unique.setdefault(program_key(program), program)
     return unique
+
+
+def program_key(program):
+    """Identity of what is compiled: the sources, the debug option and, where the case has one, the import setup."""
+    parts = [program["sources"], program["debug"]] + ([program["setup"]] if "setup" in program else [])
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+
+
+def import_arguments(program, directory):
+    """The --schema, --import and --open options of a case's import setup, whose schemas are written to the directory."""
+    setup = program.get("setup")
+    if setup is None:
+        return []
+    arguments = []
+    for index, text in enumerate(setup["schemas"], 1):
+        (directory / f"schemas-{index}.gess").write_text(text, encoding="utf-8")
+        arguments += ["--schema", f"schemas-{index}.gess"]
+    for text in setup["imports"]:
+        arguments += ["--import", text]
+    if setup["open"] is not None:
+        # An empty text opens nothing.
+        for text in setup["open"] or [""]:
+            arguments += ["--open", text]
+    return arguments
 
 
 # One CLI diagnostic line: source, optional (line,column), then "error <code>:"; messages are implementation text.
@@ -118,6 +144,7 @@ def compile_with(command, directory, program, label):
     arguments = [*command, "compile", *[source for source, _ in program["sources"]], "-o", str(output), "-q"]
     if not program["debug"]:
         arguments.append("--no-debug")
+    arguments += import_arguments(program, directory)
     try:
         result = subprocess.run(arguments, cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
@@ -404,7 +431,9 @@ def compare_mutants(unique, args):
         program = rng.choice(originals)
         name, text = program["sources"][0]
         mutant = {"case": f"mutant/{index:05d}", "program": "main", "sources": [(name, roundtrip.mutate(text, rng))], "debug": program["debug"]}
-        mutants[hashlib.sha256(json.dumps([mutant["sources"], mutant["debug"]]).encode("utf-8")).hexdigest()] = mutant
+        if "setup" in program:
+            mutant["setup"] = program["setup"]
+        mutants[program_key(mutant)] = mutant
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         results = list(pool.map(lambda item: compare(item[0], item[1], ["dotnet", str(args.csharp)], [str(args.swift)]), mutants.items()))
     different = [result for result in results if result["verdict"] not in ("identical", "both-rejected")]

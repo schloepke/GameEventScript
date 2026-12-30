@@ -14,6 +14,19 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "artifacts/website/examples"
 CHECK = object()
 FRAGMENTS = object()
+IMPORTS = object()
+# The schemas the import example of the language guide names, and what its host opens to scripts.
+IMPORT_SCHEMAS = ["""module engine.damage
+message Hit(part: :Tag, damage: :Number)
+message Retreat(drone: :Number)
+schema :Armor as { strength: :Number }
+messages DamageEvents as (Hit)
+messages LocomotionCommands as (Retreat)
+""", """module engine.perception
+schema :SensorContact as { distance: :Number }
+handle @Target of :SensorContact with id :Number integer between 0 and 100
+"""]
+IMPORT_OPEN = ["engine.damage", "engine.perception", "inbound DamageEvents leading (drone)", "outbound LocomotionCommands"]
 FUNCTION_OUTPUT = "Hit 21\n21\n#outOfRange"
 HOST_FUNCTION_OUTPUT = "20\n-10\nDied @Unit:1"
 SCHEMA_OUTPUT = "4 bytes: target 7, damage 25, critical True"
@@ -101,10 +114,10 @@ def csharp():
     tool = ROOT / "implementation/csharp/GameEventScript.Tool/src/GameEventScript.Tool.csproj"
     run(["dotnet", "build", str(tool), "--configuration", "Release", "--nologo"])
     # A string is the expected Main output. CHECK compiles definitions without Main.
-    # FRAGMENTS evaluates each `expression // result` line against its comment.
+    # IMPORTS checks a source against IMPORT_SCHEMAS. FRAGMENTS evaluates each `expression // result` line against its comment.
     expectations = ["Damage: 42", "42\n42", "gold 8", "no weapon: #unarmed #civil\narmed: false, with bare hands", CHECK, "8 4 1", "Damage: 120",
                     "Due 2026-12-16, week 51, remind on 2026-12-13, meeting at 2026-12-16T08:30Z", CHECK, "Hello, player", "Energy: 100000W", "No player supplied",
-                    "[20, 60, 40]\nTotal: 60", "160, 60", CHECK, "clubs 7\nclubs A\nhearts 7\nhearts A", CHECK,
+                    "[20, 60, 40]\nTotal: 60", "160, 60", CHECK, "clubs 7\nclubs A\nhearts 7\nhearts A", CHECK, IMPORTS,
                     "Ready", FRAGMENTS]
     examples = blocks("Language.md", "ges")
     if len(examples) != len(expectations):
@@ -115,6 +128,14 @@ def csharp():
         if expected is CHECK:
             source.write_text(example)
             run(ges + ["check", str(source)])
+            continue
+        if expected is IMPORTS:
+            source.write_text(example)
+            schemas = []
+            for number, text in enumerate(IMPORT_SCHEMAS):
+                (OUTPUT / f"imports-{number + 1}.gess").write_text(text)
+                schemas += ["--schema", str(OUTPUT / f"imports-{number + 1}.gess")]
+            run(ges + ["check", str(source), "--import", "@Target"] + schemas + [part for entry in IMPORT_OPEN for part in ("--open", entry)])
             continue
         if expected is FRAGMENTS:
             lines = [line.split("//", 1) for line in example.splitlines() if line.strip()]

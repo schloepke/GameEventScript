@@ -8,6 +8,13 @@
     ],
     "description": "Message handler"
   },
+  "Import": {
+    "prefix": "ges-import",
+    "body": [
+      "import ${1:@Unit} from ${2:module}$0"
+    ],
+    "description": "Import"
+  },
   "Conditional binding": {
     "prefix": "ges-iflet",
     "body": [

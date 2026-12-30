@@ -91,7 +91,7 @@ required by [Determinism](Semantics/Determinism.md).
 ## Program Structure
 
 A compilation unit consists of one or more source documents. Each source contains
-an optional module declaration followed by top-level declarations:
+an optional module declaration, [imports](#imports) and top-level declarations:
 
 ```ges
 module battle
@@ -148,6 +148,121 @@ parameters and locals. State that outlives a handler exists in the
 [internal stores](#internal-stores) a `handle` declaration creates and a
 [transaction](#transactions) changes, in messages, or in host-provided
 facilities outside this language.
+
+### Imports
+
+> **Since: Unreleased**
+
+An `import` brings declarations of [schema sources](Schemas.md) into a compilation. Imports stand after the `module` declaration, if there is one, and
+before every other declaration:
+
+```ges
+module ai.carrier
+
+import engine.damage
+import :SensorContact, @Target from engine.perception
+import :navigation.core
+import inbound DamageEvents leading (drone)
+import outbound LocomotionCommands
+```
+
+The embedding gives the compiler one [schema set](PublicApi.md#programbuilder); the compiler reads no files, and an import never names one. Spelling
+decides what a name means:
+
+| Import | Brings |
+| --- | --- |
+| `engine.damage` | the schemas, projections, handle types and extension declarations of the [module](Schemas.md#schema-modules), without its messages |
+| `:SensorContact` | the schema or projection, and every schema its fields reach, the details of failures included; no handle type |
+| `@Target` | the [handle type](#handles) with its state and projections, the schemas they reach, and its root types |
+| `:navigation.core` | the functions and predicates that [`extension` blocks](Schemas.md#extensions) declare in exactly this namespace |
+| `inbound Hit` | a message the host delivers |
+| `outbound Ping` | a message the host accepts, by `emit` and `publish` alike |
+
+- `from` with a module takes the names from that module only; without it they are found in the whole set. A source without `module` has its
+  declarations imported by name, without `from`. A module does not include the ones below it: `engine` is not `engine.damage`.
+- One import names one module, or a list of types, handle types and extension namespaces, or a list of messages with one direction. A list
+  continues on the next line after a comma. The import ends with its line or a `;`.
+- A message set stands for each of its messages; a set with parameters is the one message that carries them. One message may be imported in both
+  directions.
+- An import of a message brings no types: a script that names `:DamageKind` imports it or its module.
+- [Added fields](Schemas.md#added-fields) belong to what is brought.
+- Networks, abstract schemas, tag sets, named types and constants cannot be imported. A module import skips them.
+
+`import`, `inbound`, `outbound`, `partial` and `leading` are contextual words: they are keywords in an import only, and names elsewhere. `inbound`
+and `outbound` are a direction only before a message name or a sigil, so a module may be called `inbound.core`. An import after another declaration is
+`parse.syntax` at that `import`.
+
+**Scope.** An import holds for the whole compilation, all joint sources included, as records and functions do. A repeated import has no effect.
+The declarations of an import are known by their name alone, and the module plays no part afterwards.
+
+**What an import does.** Types and handle types become names of the script. How a script uses a schema type is defined in
+[schema types in scripts](Schemas.md#schema-types-in-scripts), a handle type under [handles](#handles). Messages and extension
+declarations are recorded as what the compilation may exchange with its host; handlers, sends and calls compile with and without them, and
+nothing is checked against them. An imported name clashes with a script's own: a record or catalog type with the name of an imported schema type is
+`validate.duplicateType`, located at the record or, for a catalog type, at the import, and an internal store `handle @X` beside an imported `@X` is
+`validate.invalidHandleDeclaration`. Handlers of imported messages, and functions that are called like a declared extension function, do not clash.
+
+Importing `:UnitDisplay`, a projection, alone makes the type known, but it does not tell the host how to project: `x as :UnitDisplay` projects
+another Record only on a host that has a resolver for a handle type with that projection
+([projections](#projections)). Importing `@Unit` brings both.
+
+**Scripts and schemas are enough.** Compiling and checking need no host and no registry of extensions, whatever is imported. A registry is
+needed to link and run a Program. [External types](PublicApi.md#external-type-api) have no declaration in schemas; they come from the compiler's catalog, beside all imports.
+
+**The Program** keeps no trace of imports. A source that compiles without an import gives the same Program with it, apart from the debug sections
+that describe its text (SourceMap and SourceArchive) and two effects of a handle type: a member read behind a field of that type becomes a typed read of its state, and
+`value as :P` names the first known handle type with the projection `:P`. Whether an import stands in a source or comes from the host makes no
+difference, and neither does the order of imports.
+
+#### How the host delivers a message
+
+An import of inbound messages says how the host delivers them, because another host may do it differently:
+
+- `leading (drone, by)` names arguments the host puts before the declared ones: `Hit(part, damage)` arrives as `Hit(drone, by, part, damage)`. They
+  are labels without a type. One that the message declares itself, or a repeated one, is `validate.invalidImport`.
+- `partial` says that the host reads the labels of each handler and sends it a message of just these. A handler is then reached when each label it
+  names is one of the message or of the `leading` ones, in any order and number.
+
+```ges
+import inbound PartEvents partial leading (entity, part)
+```
+
+Both hold for every message of the import and stand in this order. They describe the host and change no dispatch: a handler still gets only a
+message of its exact [signature](#messages-and-dispatch). Outside an inbound import they are `validate.invalidImport`.
+
+#### Imports of the host
+
+The host may give *standard imports*, spelled like an import without the word `import`. They count as if every source had written them. An error in
+one is reported at source `imports`, its line being the place in the list. Handle types that the host gives
+[directly](PublicApi.md#handle-api) count as standard imports too.
+
+#### What is open
+
+The host may also list what sources import themselves, in the same spelling. Without a list everything in the set is open; an empty list opens
+nothing. Standard imports are not bound by the list.
+
+- An entry opens exactly what the same import brings: a module its types, handle types and extensions, not its messages; `:X`, `@X` or a
+  namespace that alone, with what it reaches. An import is open when everything it brings is open or imported by the host.
+- Messages are opened with their direction, `inbound DamageEvents`. An entry without one is `validate.invalidImport`, as an import is.
+- Where an entry says `partial` or `leading (...)`, an import of the message takes that without writing it. One that writes something else is
+  `validate.conflictingImport`. Where the entry says neither, the import decides.
+- An error in an entry is reported at source `open`, its line being the place in the list.
+
+An import of something closed is `validate.importNotOpen`. Its text repeats what the source wrote and nothing more. No diagnostic of an import in a
+source names a declaration that is neither open nor imported: suggestions choose among the others. The list keeps scripts within what a host offers them; it
+is no protection, since linking decides what a Program can reach.
+
+#### Import errors
+
+| Code | When |
+| --- | --- |
+| `validate.unknownImport` | the set has no such module or name, `from` names another module than the one that has it, or no set is given |
+| `validate.importNotOpen` | the set has it, and the host does not open it |
+| `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, `partial` or `leading` outside an inbound import, or a wrong `leading` label |
+| `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial`, or a handle type that the host gives directly with another declaration |
+
+Each is located at the item, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
+still brings the others.
 
 ### Functions and predicates
 
@@ -2959,7 +3074,7 @@ for handler in actions { emit Offer(action: handler) }
 
 A handle refers to an object that lives outside the host: a drone of the simulation, a radar contact, a unit definition.
 Its type is declared in a schema source as a [handle type](Schemas.md#handles) and reaches the compiler through the
-[handle types](PublicApi.md#handle-api); scripts write it with `@`, in a namespace of its own beside `:Types` and
+[handle types](PublicApi.md#handle-api) or an [import](#imports); scripts write it with `@`, in a namespace of its own beside `:Types` and
 messages. A handle holds the identity of its object and, optionally, a version. It is never a Record: a script has no
 handle literal, no constructor and no cast to `@Name`; handles arrive in messages, documents, state, extension results
 and Map keys. A [store](Documents.md#stores) is the host's source of handles for content written by hand.
@@ -4415,9 +4530,14 @@ resolution. Separators are required only where shown; `NL` is `LF`, `CRLF`, or
 token separation is unambiguous.
 
 ```bnf
-compilation_unit ::= separators [module_declaration separators] (top_level_declaration separators)* EOF
+compilation_unit ::= separators [module_declaration separators] (import_declaration separators)* (top_level_declaration separators)* EOF
 separators ::= (NL | ';')*
 module_declaration ::= 'module' MODULE_NAME
+import_declaration ::= 'import' (MODULE_NAME | import_item (',' import_item)* [import_origin] | import_direction MESSAGE_NAME (',' MESSAGE_NAME)* ['partial'] [import_leading] [import_origin])
+import_item ::= custom_type_tag | HANDLE_TYPE | ':' MODULE_NAME
+import_direction ::= 'inbound' | 'outbound'
+import_leading ::= 'leading' '(' LOWER_NAME (',' LOWER_NAME)* ')'
+import_origin ::= 'from' MODULE_NAME
 top_level_declaration ::= constant_definition | record_definition | handle_definition | predicate_definition | function_definition | event_handler
 
 constant_definition ::= 'constant' CONSTANT_REFERENCE 'be' scalar_literal

@@ -231,8 +231,49 @@ It owns snapshots of all inputs needed after an operation returns.
 | `WithDebugInfo(options)` | Replaces the debug emission mask. `None`, `DebugSymbols`, `SourceMap`, and `SourceArchive` are independent flags; `All` is their union. |
 | `WithProgramVersion(version)` | Sets the exact unsigned 64-bit application program version; zero means development/unspecified. |
 | `WithExternalTypeCatalog(catalog)` | Sets the immutable declarative catalog used for compile-time resolution. The catalog is required when configured and contains no runtime callbacks. |
-| `WithHandleTypes(types)` | Declares the [handle types](#handle-api) the sources may name. *Since: 0.7.0.* |
+| `WithHandleTypes(types)` | Declares the [handle types](#handle-api) the sources may name. They count as [standard imports](Language.md#imports-of-the-host), beside those of `WithImports`. *Since: 0.7.0.* |
+| `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, an empty list nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
+| `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`. *Since: Unreleased.* |
+| `Imported` | After `Compile`, what all imports brought together; see [imports](#imports). *Since: Unreleased.* |
 | `Compile(options)` | Parses all added sources as one compilation, validates, optimizes, materializes an immutable Program, and validates that Program before returning it. Sources retain their AddScript order and source IDs. |
+
+#### Imports
+
+> **Since: Unreleased**
+
+```csharp
+var builder = GameEventScriptProgram.CreateBuilder()
+    .WithSchemas(contract, open: ["engine.perception", ":navigation.core"])
+    .WithImports("@Target", "inbound DamageEvents leading (drone)", "outbound LocomotionCommands")
+    .AddScript(text, "Carrier.ges");
+```
+
+```swift
+let builder = GameEventScriptProgram.makeBuilder()
+    .withSchemas(contract, open: ["engine.perception", ":navigation.core"])
+    .withImports("@Target", "inbound DamageEvents leading (drone)", "outbound LocomotionCommands")
+    .addScript(text, sourceName: "Carrier.ges")
+```
+
+- Scripts and schemas are enough to compile. The builder needs no host and no extension registry, and it reads no files. External types
+  come from `WithExternalTypeCatalog`, since schemas do not declare them.
+- `WithSchemas` and `WithImports` accept any text; `Compile` reports what is wrong with one as a diagnostic at source `open` or `imports`, its
+  line being the place in the list, from one. These come before the diagnostics of the sources, those of `open` first. C# rejects a null set, list
+  element or import, and an unpaired surrogate, as an argument error.
+- `Imported` is empty before the first `Compile` and replaced by each one. After a failed compilation it holds what the valid imports bring,
+  those of a source with other errors included, so an editor can offer names while a source is written.
+
+| | C# | Swift |
+| --- | --- | --- |
+| the result | `sealed class GesImports` | `struct GesImports` |
+| schemas and projections a script may name, those that others reach included | `Schemas` (`IReadOnlyList<GesSchema>`) | `schemas` |
+| handle types, roots included | `HandleTypes` (`IReadOnlyList<GesHandleType>`) | `handleTypes` |
+| functions and predicates | `Extensions` (`IReadOnlyList<GesExtensionDeclaration>`) | `extensions` |
+| messages by direction | `Inbound`, `Outbound` (`IReadOnlyList<GesImportedMessage>`) | `inbound`, `outbound` |
+| one message | `sealed class GesImportedMessage` with `Schema`, `Signature` (the `leading` labels, then the declared ones; for a set with parameters that of its envelope message), `IsPartial`, `Leading`, `ToString()` | `final class GesImportedMessage` with `schema`, `signature`, `isPartial`, `leading`, `description` |
+
+Every list follows the order of the declarations in the schema set. Handle types given with `WithHandleTypes`, and what they reach, are part
+of it; those of another set follow in name order.
 
 `CompileOptions` is an immutable or snapshot-at-call value containing
 `DebugInfo` and `ProgramVersion`. Operation-local options override matching
@@ -1928,6 +1969,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
   Neither covers [added fields](Schemas.md#added-fields) of the state, which `ExtensionHash` shows.
   `WithHandleTypes` makes their names and state schemas known to the compiler; a name the compilation uses that none
   declares is `validate.unknownHandleType`. The Program keeps only the name and link hash.
+- [Imports](Language.md#imports) make handle types known too (*Since: Unreleased*); each route compiles to the same bytes. A type given to `WithHandleTypes` and
+  imported from a set that declares it differently is `validate.conflictingImport`. An import carries no access mark: to mark an imported type, give it also with
+  `WithHandleTypes(types, access)`.
 - `CreateHandle` makes the handle of an [id of several values](Schemas.md#ids-of-several-values) from a List, or from a Map or a
   Record of the id's schema: it fills in the default of a field that is missing or `nothing`, rounds each number to its step, sorts every List, drops its repeats and
   writes the canonical text. `IdValue` reads that text back as the List or the Record, whose absent optional fields are

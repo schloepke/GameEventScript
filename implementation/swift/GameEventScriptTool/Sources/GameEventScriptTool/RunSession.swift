@@ -39,24 +39,24 @@ final class RunSession {
         }
 
         // Link the complete group before initialization; preparation failures leave this session intact.
-        let handles = fromMemory ? workspace.handleTypes : try ToolFiles.handleTypes(workspace.schemaArguments, activePath: &activePath)
+        let schemas = fromMemory ? workspace.schemas : try workspace.schemaOptions.load(activePath: &activePath)
         for entry in inventory.activePrograms {
             activePath = entry.paths[0]
             let program: GameEventScriptProgram
             if let draft = workspace.drafts[entry.id] {
-                program = try prepare(draft).compile(handles: handles)
+                program = try prepare(draft).compile(schemas: schemas)
             } else if fromMemory {
                 program = entry.instance.program
             } else {
-                program = try entry.paths.count == 1 ? ToolFiles.read(entry.paths[0], handles: handles) : ToolFiles.compile(entry.paths, handles: handles)
+                program = try entry.paths.count == 1 ? ToolFiles.read(entry.paths[0], schemas: schemas) : ToolFiles.compile(entry.paths, schemas: schemas)
             }
             try replacement.inventory.load(program, paths: entry.paths, id: entry.id)
         }
         for draft in workspace.drafts.values.sorted(by: { $0.id < $1.id }) where !inventory.activePrograms.contains(where: { $0.id == draft.id }) && (draft.id != 0 || draft.dirty) {
-            try replacement.inventory.load(prepare(draft).compile(handles: handles), paths: draft.paths, id: draft.id)
+            try replacement.inventory.load(prepare(draft).compile(schemas: schemas), paths: draft.paths, id: draft.id)
         }
         guard try replacement.pump() else { return false }
-        workspace.handleTypes = handles
+        workspace.schemas = schemas
         for (id, draft) in refreshed { workspace.drafts[id] = draft }
         for draft in workspace.drafts.values where replacement.inventory.activePrograms.contains(where: { $0.id == draft.id }) { draft.applied = draft.text }
         inventory.unloadAll()

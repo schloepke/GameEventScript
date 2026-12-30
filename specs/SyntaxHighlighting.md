@@ -56,6 +56,12 @@ Keyword where the parser reads them as such, a verb only where it starts a
 statement, and Identifier where they name a variable, parameter or field, as in
 `on Go(set)`.
 
+> **Since: Unreleased** — imports
+
+In an [import](Language.md#imports), `import`, `inbound`, `outbound`, `partial`, `leading` and `from` are Keyword, a module path is one Module and an extension
+namespace with its `:` Builtin, as in `import :navigation.core from engine.map`; message names, types, handle types and the labels of `leading` keep their
+categories. Elsewhere the first five words are Identifier.
+
 Input is parsed as a fragment: besides declarations, it may hold statements
 outside a handler, as editor and console input does, and those are categorized
 as statements. Parsing recovers after each failed declaration or statement, so
@@ -184,7 +190,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | Comment | `//` comments | comments, `@` addresses, region lines | `//` comments | `//` comments |
 | Symbol | punctuation, `_` | punctuation | brackets, parentheses, commas, colons | — |
 | Function | function and predicate names where declared, called or tested | — | — | names of declared functions and predicates |
-| Module | the module name of a module declaration | — | — | the module name of a module declaration |
+| Module | the module name of a module declaration, module names in an import | — | — | the module name of a module declaration |
 | Label | inline-assembly labels | label definitions and references, symbolic register names | — | — |
 | Register | — | registers such as `r1` | — | — |
 

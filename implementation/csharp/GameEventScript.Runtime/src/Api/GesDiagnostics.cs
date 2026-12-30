@@ -38,6 +38,14 @@ public static class GesDiagnosticCodes
     public const string ParseAmbiguousUnit = "parse.ambiguousUnit";
     /// <summary>A record type is declared more than once, or also declared by an external type.</summary>
     public const string ValidateDuplicateType = "validate.duplicateType";
+    /// <summary>An import names a module or declaration the schemas do not have, or no schemas are given.</summary>
+    public const string ValidateUnknownImport = "validate.unknownImport";
+    /// <summary>An import of a script names a declaration the host does not open to scripts.</summary>
+    public const string ValidateImportNotOpen = "validate.importNotOpen";
+    /// <summary>An import cannot bring what it names, or its direction, <c>partial</c> or <c>leading</c> does not fit.</summary>
+    public const string ValidateInvalidImport = "validate.invalidImport";
+    /// <summary>Two imports of one message differ in <c>partial</c> or <c>leading</c>, or two schema sets declare an imported handle type differently.</summary>
+    public const string ValidateConflictingImport = "validate.conflictingImport";
     /// <summary>Two predicates share the same signature (name plus ordered argument labels).</summary>
     public const string ValidateDuplicatePredicate = "validate.duplicatePredicate";
     /// <summary>Two functions share the same signature (name plus ordered argument labels).</summary>

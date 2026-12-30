@@ -159,9 +159,11 @@ final class GesSyntaxBinder {
         self.source = source
     }
 
-    // Parses one source and binds its syntax tree; syntax errors fail the parse phase with their diagnostics.
-    static func parse(_ source: GesSource, validation: inout [GesDiagnostic]) throws -> GesModule {
+    // Parses one source and binds its syntax tree; syntax errors fail the parse phase with their diagnostics. The readable imports, also
+    // those of a source that fails, go to `imports`.
+    static func parse(_ source: GesSource, validation: inout [GesDiagnostic], imports: inout [GesImportSyntax]) throws -> GesModule {
         let tree = GesSyntaxParser.parse(source.text)
+        imports = GesImportSyntax.readAll(tree)
         guard tree.diagnostics.isEmpty else { throw GesCompileError(diagnostics: tree.diagnostics.map { convert($0, .parse, source) }) }
         validation += GesSyntaxValidator.validate(tree).map { convert($0, .validate, source) }
         return try bind(tree, source)
@@ -234,6 +236,11 @@ final class GesSyntaxBinder {
             while try m.match(.dot) { module += "." + (try m.identifier()) }
         }
         try c.separators()
+        // The imports are read apart, since they also count in a source with errors (GesImportSyntax).
+        while c.isNode(.importDeclaration) {
+            _ = try c.takeNode()
+            try c.separators()
+        }
         var definitions: [GesDefinition] = []
         var constants: [(name: String, value: GesExpression, location: GesSourceLocation)] = []
         var records: [GesRecord] = []

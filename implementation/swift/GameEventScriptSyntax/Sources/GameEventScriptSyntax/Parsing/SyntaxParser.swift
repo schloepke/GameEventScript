@@ -120,6 +120,9 @@
     var choiceConditionDepth: Int?
     var module = ""
     var fragment = false
+    // Whether an import may still stand here, and whether the declaration being read is an import where none may.
+    var importsAllowed = true
+    var isLateImport = false
     // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
     var inChangeRequest = false
     // Whether the parser is inside the body of a function or a predicate, where `fail` also stands before a parenthesis or a choice.
@@ -482,13 +485,19 @@
         }
         leaveRecoveryPoint()
         separators()
+        // Imports precede every declaration but the module; one after another declaration is reported as late.
+        importsAllowed = true
         while currentKind != .endOfFile {
-            if fragment && !Self.declarationKinds.contains(currentKind) && !isHandleDefinitionStart() && !isExportStart() && currentKind != .illegal {
+            if fragment && !isImportStart() && !Self.declarationKinds.contains(currentKind) && !isHandleDefinitionStart() && !isExportStart() && currentKind != .illegal {
                 try fragmentStatement()
+                importsAllowed = false
                 continue
             }
             let declarationStart = index
             enterRecoveryPoint()
+            let isImport = current.isIdentifier("import")
+            isLateImport = isImport && !importsAllowed
+            importsAllowed = importsAllowed && (isImport || currentKind == .module)
             do { try declaration() } catch let error as Failure {
                 try record(error)
                 recover {
@@ -525,7 +534,7 @@
 
     func synchronizeTopLevel() {
         while currentKind != .endOfFile {
-            if Self.declarationKinds.contains(currentKind) || isExportStart() { return }
+            if Self.declarationKinds.contains(currentKind) || isExportStart() || isImportStart() && (previous.kind == .newLine || previous.kind == .semicolon || isImportEnd()) { return }
             advance()
         }
     }
@@ -544,7 +553,9 @@
     }
 
     func declaration() throws {
-        if isHandleDefinitionStart() {
+        if current.isIdentifier("import") {
+            startNode(.importDeclaration)
+        } else if isHandleDefinitionStart() {
             startNode(.handleDefinition)
         } else if isChangeRequestHandlerStart() {
             startNode(.changeRequestHandler)
@@ -558,7 +569,9 @@
             throw failure("Illegal token '\(token.text)'.", token)
         }
         if match(.module) { throw failure("A module declaration must precede all other declarations and appear once.", previous) }
-        if match(.constant) {
+        if current.isIdentifier("import") {
+            try importDeclaration()
+        } else if match(.constant) {
             try constantDeclaration()
         } else if match(.record) {
             try recordDeclaration()
@@ -580,6 +593,91 @@
         finishNode()
         if currentKind != .endOfFile && currentKind != .newLine && currentKind != .semicolon { throw failure("Expected a declaration separator.") }
         separators()
+    }
+
+    // The next token, a line break included, where `peek` passes over line breaks.
+    var nextToken: GesToken { tokens[min(index + 1, tokens.count - 1)] }
+
+    // Whether an import certainly starts here: `import` with what it names on the same line. Only this form ends the recovery
+    // of a declaration or stands in a fragment, where `import` may also be a name.
+    func isImportStart() -> Bool {
+        guard current.isIdentifier("import") else { return false }
+        let next = nextToken
+        if next.kind == .message || next.kind == .typeName || next.kind == .handleTypeName || next.kind.isSelector || next.isName && !next.isQuotedName { return true }
+        return Self.isModuleSegment(next) && index + 2 < tokens.count && tokens[index + 2].kind == .dot
+    }
+
+    // `import` of a module, of names or of messages with their direction (specs/Language.md#imports). It ends at the line, but for a
+    // list, which goes on after a comma. Whether the words fit the names is for the Compiler to decide.
+    func importDeclaration() throws {
+        advanceKeyword()
+        if isLateImport { throw failure("An import must follow the module declaration and precede all other declarations.", previous) }
+        if currentKind == .illegal { throw failure("Illegal token '\(current.text)'.") }
+        if isImportDirection() { advanceKeyword() }
+        if Self.isModuleSegment(current) {
+            try importModule()
+            if !isImportEnd() { throw failure("Expected the end of the import but found \(currentKind). An import names one module, and a direction stands before message names.") }
+            return
+        }
+
+        try importItem()
+        while match(.comma) {
+            newlines()
+            try importItem()
+        }
+        _ = matchWord("partial")
+        if matchWord("leading") {
+            try expect(.leftParen)
+            repeat {
+                guard current.isName || Self.labelKeywords.contains(currentKind) else { throw failure("Expected an identifier.") }
+                advance()
+                role(.parameter)
+            } while match(.comma)
+            try expect(.rightParen)
+        }
+        if matchWord("from") { try importModule() }
+        if !isImportEnd() { throw failure("Expected the end of the import but found \(currentKind). After the names stand 'partial', 'leading (...)' and 'from', in this order.") }
+    }
+
+    // Behind an unclosed parenthesis of an earlier declaration line ends are no tokens, so the line decides too.
+    func isImportEnd() -> Bool { currentKind == .endOfFile || currentKind == .newLine || currentKind == .semicolon || previous.endLine < current.line }
+
+    // `inbound` and `outbound` are directions only before a name with an uppercase letter or a sigil, so a module may be called that.
+    func isImportDirection() -> Bool {
+        guard current.isIdentifier("inbound") || current.isIdentifier("outbound") else { return false }
+        let next = nextToken.kind
+        return next == .message || next == .typeName || next == .handleTypeName || next.isSelector
+    }
+
+    func importItem() throws {
+        if match(.message) {
+            role(.messageName)
+            return
+        }
+        if match(.typeName) || match(.handleTypeName) { return }
+        guard currentKind.isSelector else { throw failure("Expected a module, message, type, handle type or extension namespace but found \(currentKind).") }
+        let start = take()
+        var last = start
+        while match(.dot) {
+            let dot = previous
+            guard currentKind == .identifier || Self.intrinsicNames.contains(currentKind) else { throw failure("Expected extension function.") }
+            let segment = take()
+            if !Self.isContiguous(last, dot) || !Self.isContiguous(dot, segment) { throw failure("Extension names must be contiguous.", start) }
+            last = segment
+        }
+    }
+
+    func importModule() throws {
+        repeat {
+            guard Self.isModuleSegment(current) else { throw failure("Expected a module segment but found \(currentKind).") }
+            advance()
+        } while match(.dot)
+    }
+
+    // A segment of an imported module: any lowercase word, those of the language included, since schema sources have others.
+    static func isModuleSegment(_ token: GesToken) -> Bool {
+        guard let first = token.text.utf8.first, GesNames.lower(first), token.end - token.start == token.text.utf8.count else { return false }
+        return GesNames.module(token.text)
     }
 
     func declarationNode() {

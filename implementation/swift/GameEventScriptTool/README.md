@@ -188,6 +188,18 @@ and checks every HandleType import of a binary input against them (`link.mismatc
 schema files again and keeps the old session if they fail. The CLI registers no handle resolver, so a Program that reads
 handle state fails to load with `link.missingHandleResolver`.
 
+### Imports
+
+> **Since: Unreleased**
+
+Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`. `--import '<import>'` gives standard imports and
+`--open '<import>'` limits what sources import, for `compile`, `check` and `run`, as the
+[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe:
+
+```sh
+ges check drones/*.ges --schema contract.gess --import '@Target' --import 'inbound DamageEvents leading (drone)'
+```
+
 ## Event console
 
 Use `:help`, `:help load`, `:help reload` and `:help dump` for details. The console supports

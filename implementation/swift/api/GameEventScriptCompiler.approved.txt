@@ -7,22 +7,41 @@
 relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesCompileError :: struct GesCompileError","target":"Swift.Error"}
 relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesCompileError :: struct GesCompileError","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesCompileOptions :: struct GesCompileOptions","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesImportedMessage :: final class GesImportedMessage","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesImportedMessage :: final class GesImportedMessage","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesImports :: struct GesImports","target":"Swift.Sendable"}
 symbol {"access":"public","declaration":"@discardableResult func addScript(_ text: String, sourceName: String? = nil) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.addScript(_:sourceName:)"}
 symbol {"access":"public","declaration":"@discardableResult func withDebugInfo(_ options: GesDebugInfoOptions = .all) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withDebugInfo(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withEnumerableHandleTypes(_ names: some Sequence<String>) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withEnumerableHandleTypes(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"some Sequence<String>","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"(some Sequence<String>).Element","rhs":"String","rhsPrecise":"s:SS"}]}}
 symbol {"access":"public","declaration":"@discardableResult func withExternalTypeCatalog(_ catalog: any GesExternalTypeCatalog) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withExternalTypeCatalog(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withHandleTypes(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"some Sequence<GesHandleType>","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"(some Sequence<GesHandleType>).Element","rhs":"GesHandleType","rhsPrecise":"s:22GameEventScriptRuntime13GesHandleTypeC"}]}}
 symbol {"access":"public","declaration":"@discardableResult func withHandleTypes(_ types: some Sequence<GesHandleType>, access: GesHandleAccess) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withHandleTypes(_:access:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"some Sequence<GesHandleType>","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"(some Sequence<GesHandleType>).Element","rhs":"GesHandleType","rhsPrecise":"s:22GameEventScriptRuntime13GesHandleTypeC"}]}}
+symbol {"access":"public","declaration":"@discardableResult func withImports(_ imports: String...) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withImports(_:)"}
+symbol {"access":"public","declaration":"@discardableResult func withImports(_ imports: some Sequence<String>) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withImports(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"some Sequence<String>","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"(some Sequence<String>).Element","rhs":"String","rhsPrecise":"s:SS"}]}}
 symbol {"access":"public","declaration":"@discardableResult func withProgramVersion(_ version: UInt64) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withProgramVersion(_:)"}
+symbol {"access":"public","declaration":"@discardableResult func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withSchemas(_:open:)"}
+symbol {"access":"public","declaration":"final class GesImportedMessage","kind":"swift.class","path":"GameEventScriptCompiler.GesImportedMessage"}
 symbol {"access":"public","declaration":"final class GesProgramBuilder","kind":"swift.class","path":"GameEventScriptCompiler.GesProgramBuilder"}
 symbol {"access":"public","declaration":"func compile(options: GesCompileOptions? = nil) throws -> GameEventScriptProgram","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.compile(options:)"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptCompiler.GesProgramBuilder.init()"}
 symbol {"access":"public","declaration":"init(debugInfo: GesDebugInfoOptions = .all, programVersion: UInt64 = 0)","kind":"swift.init","path":"GameEventScriptCompiler.GesCompileOptions.init(debugInfo:programVersion:)"}
 symbol {"access":"public","declaration":"init(diagnostics: [GesDiagnostic])","kind":"swift.init","path":"GameEventScriptCompiler.GesCompileError.init(diagnostics:)"}
 symbol {"access":"public","declaration":"let diagnostics: [GesDiagnostic]","kind":"swift.property","path":"GameEventScriptCompiler.GesCompileError.diagnostics"}
+symbol {"access":"public","declaration":"let extensions: [GesExtensionDeclaration]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.extensions"}
+symbol {"access":"public","declaration":"let handleTypes: [GesHandleType]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.handleTypes"}
+symbol {"access":"public","declaration":"let inbound: [GesImportedMessage]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.inbound"}
+symbol {"access":"public","declaration":"let isPartial: Bool","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.isPartial"}
+symbol {"access":"public","declaration":"let leading: [String]","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.leading"}
+symbol {"access":"public","declaration":"let outbound: [GesImportedMessage]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.outbound"}
+symbol {"access":"public","declaration":"let schema: GesSchema","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.schema"}
+symbol {"access":"public","declaration":"let schemas: [GesSchema]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.schemas"}
+symbol {"access":"public","declaration":"let signature: GesMessageSignature","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.signature"}
 symbol {"access":"public","declaration":"static func makeBuilder() -> GesProgramBuilder","kind":"swift.type.method","path":"GameEventScriptCompiler.GameEventScriptProgram.makeBuilder()","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"struct GesCompileError","kind":"swift.struct","path":"GameEventScriptCompiler.GesCompileError"}
 symbol {"access":"public","declaration":"struct GesCompileOptions","kind":"swift.struct","path":"GameEventScriptCompiler.GesCompileOptions"}
+symbol {"access":"public","declaration":"struct GesImports","kind":"swift.struct","path":"GameEventScriptCompiler.GesImports"}
 symbol {"access":"public","declaration":"var debugInfo: GesDebugInfoOptions","kind":"swift.property","path":"GameEventScriptCompiler.GesCompileOptions.debugInfo"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.description"}
+symbol {"access":"public","declaration":"var imported: GesImports { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesProgramBuilder.imported"}
 symbol {"access":"public","declaration":"var programVersion: UInt64","kind":"swift.property","path":"GameEventScriptCompiler.GesCompileOptions.programVersion"}
 symbol {"access":"public","declaration":"var warnings: [GesDiagnostic] { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesProgramBuilder.warnings"}

@@ -6,7 +6,8 @@
 private typealias Code = GesSchemaDiagnostic
 
 /// A function or predicate that an `extension` block of a schema source declares: the arguments a script calls it with and the
-/// types of its result. A declaration describes; no Program, Host or registry reads it (specs/Schemas.md#extensions).
+/// types of its result. A declaration describes: a compiler imports it, and no Program,
+/// Host or registry reads it (specs/Schemas.md#extensions).
 public final class GesExtensionDeclaration: Sendable {
     /// The module of the source whose block declares it; empty when that source names none. Blocks of one namespace may stand in
     /// several modules (specs/Schemas.md#schema-modules).

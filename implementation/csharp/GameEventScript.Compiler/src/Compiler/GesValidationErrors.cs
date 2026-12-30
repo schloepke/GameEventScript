@@ -48,6 +48,8 @@ internal sealed class GesValidationErrors
         return new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, string.IsNullOrEmpty(symbol) ? null : symbol, symbolKind, sourceLocation, moduleName);
     }
 
+    public void Add(GesDiagnostic diagnostic) => _errors.Add(diagnostic);
+
     public void AddRange(IEnumerable<GesDiagnostic> diagnostics) => _errors.AddRange(diagnostics);
 
     public void ThrowIfAny()

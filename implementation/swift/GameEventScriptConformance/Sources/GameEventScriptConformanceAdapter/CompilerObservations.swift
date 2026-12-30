@@ -23,6 +23,13 @@ enum CompilerObservations {
         let builder = GesProgramBuilder()
         if ["scriptApi", "loadError", "functionApi"].contains(test["kind"]?.stringValue ?? "") { builder.withExternalTypeCatalog(RuntimeFixtures.catalog) }
         if let handles = AdapterHandles.from(test) { try handles.configure(builder) }
+        if let schemas = test["schemas"] {
+            if let texts = try Self.texts(schemas) {
+                let sources = texts.enumerated().map { GesSchemaSource(name: "schemas-\($0.offset + 1).gess", text: $0.element) }
+                builder.withSchemas(try GesSchemaSet(sources: sources), open: try Self.texts(test.required("open")))
+            }
+            builder.withImports(try Self.texts(test.required("imports")) ?? [])
+        }
         for source in test.values("sources") where programID == nil || source["program"]?.stringValue == programID {
             builder.addScript(try source.text("text"), sourceName: try source.text("name"))
         }
@@ -40,6 +47,9 @@ enum CompilerObservations {
         let program = try builder.compile(options: options)
         return (test["compile"]?["binaryRoundTrip"]?.boolValue == true ? try GameEventScriptProgram.read(program.encode()) : program, builder.warnings)
     }
+
+    // The texts of a list of the import setup, or nil without it.
+    static func texts(_ value: Input) throws -> [String]? { value == .null ? nil : try Validation.strings(value) }
 
     static func diagnostic(_ value: GesDiagnostic) -> [String: Any] {
         [

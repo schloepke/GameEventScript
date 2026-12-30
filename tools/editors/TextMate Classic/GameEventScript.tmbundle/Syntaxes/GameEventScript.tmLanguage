@@ -2118,6 +2118,92 @@
 				</dict>
 			</array>
 		</dict>
+		<key>imports</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>An import before the declarations: module paths, types, handle types and extension namespaces, or messages with their direction. It ends with its line, unless a comma or an open parenthesis stands before the break.</string>
+					<key>begin</key>
+					<string>(?:^|(?&lt;=;))[ \t]*(import)(?=[ \t]+[:@A-Za-z])</string>
+					<key>end</key>
+					<string>(?&lt;=[^\s,(])[ \t]*$|(?=;)</string>
+					<key>name</key>
+					<string>meta.import.gameeventscript</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#comments</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\b(?:inbound|outbound)\b(?=[ \t]+[A-Z])</string>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>(?&lt;=[^.])\b(?:from|partial|leading)\b(?!\.)</string>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\(</string>
+							<key>end</key>
+							<string>\)</string>
+							<key>patterns</key>
+							<array>
+								<dict>
+									<key>include</key>
+									<string>#comments</string>
+								</dict>
+								<dict>
+									<key>match</key>
+									<string>\b[a-z][A-Za-z0-9]*\b</string>
+									<key>name</key>
+									<string>variable.parameter.label.gameeventscript</string>
+								</dict>
+							</array>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*</string>
+							<key>name</key>
+							<string>entity.name.namespace.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>:[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*</string>
+							<key>name</key>
+							<string>support.function.extension.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[:@][A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*</string>
+							<key>name</key>
+							<string>entity.name.type.custom.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*</string>
+							<key>name</key>
+							<string>entity.name.type.class.message.gameeventscript</string>
+						</dict>
+					</array>
+				</dict>
+			</array>
+		</dict>
 	</dict>
 	<key>$schema</key>
 	<string>https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json</string>
@@ -2130,6 +2216,10 @@
 		<dict>
 			<key>include</key>
 			<string>#strings</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#imports</string>
 		</dict>
 		<dict>
 			<key>include</key>

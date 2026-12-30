@@ -1733,8 +1733,9 @@ extension :navigation.core {
 }
 ```
 
-A declaration describes. Tools list it and an embedding reads it with [`GesSchemaSet.Extensions`](#description); no
-compiler, Program or host does, so calls are not checked against it, and an extension works without a declaration. Whether a registry implements what a set
+A declaration describes. Tools list it, an embedding reads it with [`GesSchemaSet.Extensions`](#description), and a script
+[imports](Language.md#imports) it by its namespace or module. The compiler records what is imported and checks no call against it; no Program
+holds it and no host reads it, and an extension works without a declaration. Whether a registry implements what a set
 declares is the [registry check](PublicApi.md#registry-check), which an embedding runs in its tests.
 A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no
 layout or generated code has a part for it. Generated code that embeds its sources, with values, documents or `--schemas`, does
@@ -1851,7 +1852,8 @@ one member, [`addedFields`](#models-of-open-schemas). Sources embedded in genera
 
 A program compiled with declared [handle types](#handles) knows their schema types by name: the state schema of each
 handle type that is not internal, its projections, and, transitively, every schema a field of these names, also as a List
-element or a Map value. A script names a known schema type like a script record: as a parameter hint, in `as` and in
+element or a Map value. An [import](Language.md#imports) makes a schema or projection known in the same way, with what it reaches and
+without a handle type (*Since: Unreleased*). A script names a known schema type like a script record: as a parameter hint, in `as` and in
 `is` ([Language](Language.md#casts)). A hint or cast passes a Record of that type and gives `nothing` for a Record of
 another type, a Number or any other value, with two conversions casts to schema types always make: a handle cast to its
 state schema or to a projection of its view gives that state ([Language](Language.md#handles)), and a Record of a
@@ -1864,12 +1866,11 @@ field read as for a script record; a handle field reads as its handle type as so
 or names an undeclared handle type reads as unknown.
 
 A schema type has no constructor: `:SensorContact(range: 1m)` is `validate.invalidTypeConstructor`, and so is a schema
-type that no declared handle type reaches, which the program does not know. A script record or catalog type with the
+type that no declared handle type or import reaches, which the program does not know. A script record or catalog type with the
 name of a known schema type is `validate.duplicateType`, and so is a name that handle types of different schema sets
-declare with different fields, which the diagnostic names by those handle types. Fields differ when their names, order
+declare with different fields, which the diagnostic names by those handle types, or by the imported schema. Fields differ when their names, order
 or script types differ; their rules, a List's bound included, do not count, since a script type checks only the Record's
-type. A program declares no schema type without a handle type, and the compiled Program holds only the name, as for a
-cast to a script record. A field of an internal store's record may have a schema type whose fields have a bounded size
+type. The compiled Program holds only the name, as for a cast to a script record. A field of an internal store's record may have a schema type whose fields have a bounded size
 and a script type, as for a script record; a field that reads as unknown cannot be stored
 (`validate.invalidHandleDeclaration`); the store type hash covers its fields
 ([BinaryFormat](BinaryFormat.md#required-payloads)), and the entry bound

@@ -39,6 +39,19 @@ public final class GesProgramBuilder {
     // What the sources may do with the stores of external types, by name; a type without a mark is unknown.
     var handleAccess: [String: GesHandleAccess] = [:]
 
+    private var schemas: GesSchemaSet?
+    private var open: [String]?
+    private var imports: [String] = []
+    // The messages a host without schemas delivers and takes, such as those of `ges run`; they are known, not imported, so they turn no
+    // check on. Those it takes are known by name, with any arguments.
+    private(set) var hostReceived: [GesMessageSignature] = []
+    private(set) var hostTaken: [String] = []
+
+    /// What the imports of the last `compile(options:)` call brought, the standard ones and those of all sources together; empty before
+    /// the first call. After a failed compilation it holds what the valid imports bring, which an editor can offer while a source has
+    /// errors.
+    public private(set) var imported = GesImports.empty
+
     /// The warnings of the last `compile(options:)` call, in report order; empty before the first call. Warnings do not
     /// fail a compilation, and a failed compilation reports them as of its validation.
     public private(set) var warnings: [GesDiagnostic] = []
@@ -74,9 +87,46 @@ public final class GesProgramBuilder {
         return self
     }
 
+    /// Gives the compiler the schemas that imports name, those written in the sources and those of `withImports(_:)`
+    /// (specs/Language.md#imports). A compilation has one set; a later call replaces it and its open list. The set alone brings nothing
+    /// into the sources. Neither a host nor an extension registry is needed to compile with it.
+    ///
+    /// - Parameters:
+    ///   - schemas: The schema set.
+    ///   - open: What the sources may import themselves, each entry spelled as an import without the word `import`, such as `engine.damage`,
+    ///     `@Target` or `inbound DamageEvents leading (drone)`. An entry opens exactly what the same import brings. nil opens everything,
+    ///     an empty list nothing. An entry with an error is reported by `compile(options:)` at source `open`, its line being the place in the
+    ///     list.
+    /// - Returns: This builder.
+    @discardableResult public func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self {
+        self.schemas = schemas
+        self.open = open
+        return self
+    }
+
+    /// Adds standard imports, which count as if every source had written them (specs/Language.md#imports). Each is spelled as an import
+    /// without the word `import`: `engine.damage`, `:SensorContact, @Target from engine.perception` or
+    /// `inbound DamageEvents leading (drone)`. They are not bound by the open list of `withSchemas(_:open:)`. An error in one is reported
+    /// by `compile(options:)` at source `imports`, its line being the place among all standard imports. Returns this builder.
+    @discardableResult public func withImports(_ imports: String...) -> Self { withImports(imports) }
+
+    /// Adds standard imports as `withImports(_:)` with single arguments does. Returns this builder.
+    @discardableResult public func withImports(_ imports: some Sequence<String>) -> Self {
+        self.imports += imports
+        return self
+    }
+
+    /// Names the messages a host without schemas delivers, and by name those it takes. They are not imported.
+    @_spi(Tool) @discardableResult public func withHostMessages(received: [GesMessageSignature], taken: [String]) -> Self {
+        hostReceived = received
+        hostTaken = taken
+        return self
+    }
+
     /// Declares the handle types the sources may name as `@Name`, usually from `GesSchemaSet.handleTypes`. A later
     /// declaration of the same name replaces an earlier one; the roots of attached and keyed types are known through
-    /// `GesHandleType.root` and need not be declared separately. Returns this builder.
+    /// `GesHandleType.root` and need not be declared separately. They count as imported, beside the imports of
+    /// `withImports(_:)` and of the sources. Returns this builder.
     @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self { withHandleTypes(types, access: .unknown) }
 
     /// Declares handle types as `withHandleTypes(_:)` does and tells the compiler what the sources may do with their
@@ -114,14 +164,37 @@ public final class GesProgramBuilder {
         let configuration = options ?? self.options
         guard configuration.debugInfo.rawValue & ~GesDebugInfoOptions.all.rawValue == 0 else { throw GesApiError.invalidArgument("Unknown debug information option") }
         warnings = []
-        // Each source's own rules report first, in source order; the program-wide rules follow.
+        imported = .empty
+        // The lists of the host come before every source; then each source's own rules report, in source order, and the program-wide
+        // rules follow.
+        var listErrors: [GesDiagnostic] = []
+        let openImports = open.map { Self.readImports($0, GesImportResolver.openSource, &listErrors) }
+        let standardImports = Self.readImports(imports, GesImportResolver.importsSource, &listErrors)
+        var failure: (any Error)? = listErrors.isEmpty ? nil : GesCompileError(diagnostics: listErrors)
+        var sourceImports: [GesImportResolver.SourceImports] = []
         var sourceDiagnostics: [GesDiagnostic] = []
-        let modules = try sources.map { try GesSyntaxBinder.parse($0, validation: &sourceDiagnostics) }
+        var modules: [GesModule] = []
+        for source in sources {
+            var imports: [GesImportSyntax] = []
+            var name = ""
+            do {
+                let module = try GesSyntaxBinder.parse(source, validation: &sourceDiagnostics, imports: &imports)
+                name = module.name
+                modules.append(module)
+            } catch { failure = failure ?? error }
+            sourceImports.append(.init(source: source, module: name, imports: imports))
+        }
+        let resolver = GesImportResolver(schemas, given: handleTypes, givenOrder: handleTypeOrder, open: openImports, standard: standardImports, sources: sourceImports)
+        imported = resolver.describe()
+        if let failure { throw failure }
+        sourceDiagnostics += resolver.diagnostics
+        let (declaredTypes, declaredOrder) = resolver.declaredHandleTypes()
         let validator = GesAstValidator(
             modules: modules,
             catalog: catalog,
-            handleTypes: handleTypes,
-            handleTypeOrder: handleTypeOrder,
+            handleTypes: declaredTypes,
+            handleTypeOrder: declaredOrder,
+            imports: resolver,
             enumerableHandleTypes: enumerableHandleTypes,
             handleAccess: handleAccess,
             hostLibrary: catalog.map(GesHostLibrary.isOffered) ?? false,
@@ -130,6 +203,28 @@ public final class GesProgramBuilder {
         defer { warnings = validator.warnings }
         try validator.validate()
         return try GesCompiler(validator, sources: sources, options: configuration).compile()
+    }
+
+    // Reads the texts of a list of the host; those with a syntax error are reported and left out.
+    private static func readImports(_ texts: [String], _ sourceName: String, _ errors: inout [GesDiagnostic]) -> [GesImportResolver.HostImport] {
+        var result: [GesImportResolver.HostImport] = []
+        for (index, text) in texts.enumerated() {
+            switch GesImportSyntax.parse(text) {
+            case (let syntax?, _): result.append(.init(syntax: syntax, line: index + 1))
+            case (nil, let error?):
+                let location = GesSourceLocation(
+                    sourceName: sourceName,
+                    line: index + 1,
+                    column: error.column,
+                    endLine: index + 1,
+                    endColumn: error.endColumn,
+                    moduleName: error.moduleName
+                )
+                errors.append(GesDiagnostic(phase: .parse, code: error.code, message: error.message, symbol: error.symbol, sourceLocation: location, programName: error.moduleName))
+            case (nil, nil): break
+            }
+        }
+        return result
     }
 }
 

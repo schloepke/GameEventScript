@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import GameEventScriptCompiler
+@_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
@@ -48,18 +48,6 @@ enum ToolFiles {
         return text
     }
 
-    // The schema set of `--schema`: every handle type that the given schema sources declare, read as one schema set.
-    // The CLI registers no resolver, so only programs that do not read handle state can load. Nil without `--schema`.
-    static func handleTypes(_ arguments: [String]) throws -> [GesHandleType]? {
-        var activePath = ""
-        return try handleTypes(arguments, activePath: &activePath)
-    }
-
-    static func handleTypes(_ arguments: [String], activePath: inout String) throws -> [GesHandleType]? {
-        guard let sources = try schemaSources(arguments, activePath: &activePath) else { return nil }
-        return try ToolBuiltinSchemas.parse(sources).handleTypes
-    }
-
     // The UTF-8 sources of `--schema`, each named by its path as given or expanded; nil without the option.
     static func schemaSources(_ arguments: [String], activePath: inout String) throws -> [GesSchemaSource]? {
         if arguments.isEmpty { return nil }
@@ -71,15 +59,18 @@ enum ToolFiles {
         return sources
     }
 
-    static func builder(_ handles: [GesHandleType]?) -> GesProgramBuilder {
-        let builder = GesProgramBuilder()
-        if let handles, !handles.isEmpty { builder.withHandleTypes(handles) }
+    // The messages `run` itself delivers and takes, which programs handle and send without any import, are known to every builder.
+    static func builder(_ schemas: ToolSchemaSet?) -> GesProgramBuilder {
+        let builder = GesProgramBuilder().withHostMessages(received: [mainSignature], taken: ["ConsoleOut", "ConsoleErr", "ErrorCode"])
+        schemas?.apply(to: builder)
         return builder
     }
 
+    private static let mainSignature = try! GesMessageSignature(name: "Main", parameters: ["args"])
+
     // The warnings of a successful compilation go to `warningsTo`, if given.
-    static func compile(_ paths: [String], handles: [GesHandleType]? = nil, debug: Bool = true, warningsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
-        let builder = builder(handles).withDebugInfo(debug ? .all : .none)
+    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, warningsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
+        let builder = builder(schemas).withDebugInfo(debug ? .all : .none)
         for path in paths { builder.addScript(try source(path), sourceName: path) }
         let program = try builder.compile()
         io?.warnings(builder.warnings)
@@ -88,27 +79,27 @@ enum ToolFiles {
 
     static func isBinary(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "gesb" }
 
-    static func read(_ path: String, handles: [GesHandleType]? = nil) throws -> GameEventScriptProgram {
-        if isBinary(path) { return try readBinary(path, handles: handles) }
-        return try compile([path], handles: handles)
+    static func read(_ path: String, schemas: ToolSchemaSet? = nil) throws -> GameEventScriptProgram {
+        if isBinary(path) { return try readBinary(path, schemas: schemas) }
+        return try compile([path], schemas: schemas)
     }
 
     // A binary Program carries the handle types it was compiled with; they must match the schemas of `--schema`.
-    static func readBinary(_ path: String, handles: [GesHandleType]?) throws -> GameEventScriptProgram {
+    static func readBinary(_ path: String, schemas: ToolSchemaSet?) throws -> GameEventScriptProgram {
         let program = try GameEventScriptProgram.read(Array(Data(contentsOf: URL(fileURLWithPath: path))))
-        try checkImports(program, handles: handles)
+        try checkImports(program, schemas: schemas)
         return program
     }
 
     // Checks every handle type a binary Program imports against the schemas of `--schema`. A type the schemas declare
     // links on a throwaway host whose resolvers are never called, so the comparison is the runtime's own; a type they
     // do not declare fails with the same code. Without `--schema` nothing is checked.
-    static func checkImports(_ program: GameEventScriptProgram, handles: [GesHandleType]?) throws {
-        guard let handles else { return }
+    static func checkImports(_ program: GameEventScriptProgram, schemas: ToolSchemaSet?) throws {
+        guard let schemas else { return }
         var builder: GesHostBuilder?
         for entry in program.bindings where entry.kind == .handleType {
             let name = program.stringConstants.resolve(entry.name)
-            guard let type = handles.first(where: { $0.name == name }) else {
+            guard let type = schemas.handleType(name) else {
                 throw ToolError.link(
                     GesDiagnostic(
                         phase: .link,

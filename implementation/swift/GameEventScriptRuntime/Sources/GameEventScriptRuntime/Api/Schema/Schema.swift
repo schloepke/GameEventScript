@@ -548,6 +548,25 @@ public final class GesSchema: @unchecked Sendable {
     /// between (specs/Schemas.md#projections).
     @_spi(Compiler) public func narrows(_ other: GesSchema) -> Bool { declaration.narrows(other.declaration) }
 
+    /// This schema with every schema its fields reach, the details of failures included, each once.
+    @_spi(Compiler) public func reachedSchemas() -> [GesSchema] {
+        var result: [GesSchema] = []
+        var visited = Set<ObjectIdentifier>()
+        var pending = [declaration]
+
+        func reach(_ type: GesResolvedType) {
+            if type.kind == .reference || type.kind == .failure, let reference = type.reference { pending.append(reference) }
+            for alternative in type.element ?? [] { reach(alternative) }
+        }
+
+        while let declaration = pending.popLast() {
+            guard declaration.kind == .schema, !declaration.isAbstract, visited.insert(ObjectIdentifier(declaration)).inserted, let schema = declaration.schema else { continue }
+            result.append(schema)
+            for field in declaration.fields { field.alternatives.forEach(reach) }
+        }
+        return result
+    }
+
     /// The schemas a projection selects from, its source and every schema below it, nearest first, each with the field
     /// names of every taken field's path within it, in the projection's field order; empty for a schema that is no
     /// projection. A source that is itself a projection replaces a path's first field by that field's path one level down.

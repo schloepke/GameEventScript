@@ -128,6 +128,27 @@ and exits with code `1`. Without the option, a source naming a handle type fails
 `validate.unknownHandleType`. The compiled Program records the HandleType imports,
 which `dump` lists.
 
+### Imports
+
+> **Since: Unreleased**
+
+Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`: types, handle types,
+messages and extension namespaces. Two more options of `compile`, `check` and `run` take imports in the
+same spelling, without the word `import`. Both are repeatable and need `--schema`; quote them for the shell:
+
+```sh
+dotnet ges check drones/*.ges --schema contract.gess --import '@Target' --import 'inbound DamageEvents leading (drone)'
+dotnet ges check drones/*.ges --schema contract.gess --open engine.perception --open 'inbound DamageEvents'
+```
+
+- `--import` imports what it names for every source. Without it, `--schema` imports every handle type of the set; with it, only what the
+  options name.
+- `--open` lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open.
+  `--open ''` opens nothing. What `--schema` or `--import` imports is known to the sources whatever is open.
+
+An error in one is reported at `imports(N,column)` or `open(N,column)`, `N` being its place among the options of that name. No registry is
+needed to check imports. `run` applies the options to every compilation of the session, as `--schema`.
+
 Options may appear before, between, or after source paths. Use `--` before a source
 name beginning with `-`, or prefix it with `./`. For output paths beginning with
 `-`, use `./` so they cannot be mistaken for an option.

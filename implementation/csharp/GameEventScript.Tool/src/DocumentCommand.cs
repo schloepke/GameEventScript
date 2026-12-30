@@ -291,19 +291,19 @@ types come from the schemas of --schema.
     // .gesb files are read and loaded in order; both kinds cannot be mixed, as for run.
     private static GameEventScriptHost ProgramHost(IReadOnlyList<string> arguments, IReadOnlyList<string> schemaArguments, ref string? activePath)
     {
-        var handleTypes = ToolSchemas.Load(schemaArguments, ref activePath);
+        var schemas = ToolSchemas.Load(schemaArguments, ref activePath);
         var paths = CompileSources.Expand(arguments);
         var binaryCount = paths.Count(path => string.Equals(Path.GetExtension(path), ".gesb", StringComparison.OrdinalIgnoreCase));
         if (binaryCount > 0 && binaryCount != paths.Count) throw new ArgumentException("--program accepts either source files compiled together or binary files; inputs cannot be mixed.");
         var programs = new List<GameEventScriptProgram>();
-        if (binaryCount == 0) programs.Add(RunProgramFiles.Compile(paths, handleTypes, ref activePath));
+        if (binaryCount == 0) programs.Add(RunProgramFiles.Compile(paths, schemas, ref activePath));
         else
             foreach (var path in paths)
             {
                 activePath = path;
-                programs.Add(RunProgramFiles.ReadBinary(path, handleTypes));
+                programs.Add(RunProgramFiles.ReadBinary(path, schemas));
             }
-        return ToolSchemas.ProgramHost(programs, handleTypes);
+        return ToolSchemas.ProgramHost(programs, schemas);
     }
 
     // The state names of the handle types with a schema that the store files among the paths hold: the types of --store,

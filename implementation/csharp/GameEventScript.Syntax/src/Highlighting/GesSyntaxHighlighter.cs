@@ -157,7 +157,7 @@ internal static class GesSourceHighlighting
     private static bool HasStatements(GesSyntaxTree tree)
     {
         foreach (var node in tree.Root.Children)
-            if (node.Kind != GesSyntaxNodeKind.FunctionDefinition && tree.Tokens[node.FirstToken].Kind is not (GesTokenKind.Module or GesTokenKind.Constant or GesTokenKind.Record or GesTokenKind.Predicate
+            if (node.Kind is not (GesSyntaxNodeKind.FunctionDefinition or GesSyntaxNodeKind.ImportDeclaration) && tree.Tokens[node.FirstToken].Kind is not (GesTokenKind.Module or GesTokenKind.Constant or GesTokenKind.Record or GesTokenKind.Predicate
                 or GesTokenKind.Function or GesTokenKind.On or GesTokenKind.Illegal or GesTokenKind.EndOfFile))
                 return true;
         return false;
@@ -229,7 +229,7 @@ internal static class GesSourceHighlighting
         };
     }
 
-    // Categories that depend on the owning node: module names, extension names, two-word
+    // Categories that depend on the owning node: module names, the names of imports, extension names, two-word
     // intrinsics, the units of a quantity type and the directive dot of inline assembly.
     private static void Refine(GesSyntaxNode node, GesSyntaxTree tree, GesSyntaxKind[] kinds)
     {
@@ -237,16 +237,16 @@ internal static class GesSourceHighlighting
         var position = node.FirstToken;
         foreach (var child in node.Children)
         {
-            for (; position < child.FirstToken; position++) Own(node, tree.Tokens, position, kinds, ref unit);
+            for (; position < child.FirstToken; position++) Own(node, tree.Tokens, tree.Roles, position, kinds, ref unit);
             Refine(child, tree, kinds);
             position = child.EndToken;
         }
-        for (; position < node.EndToken; position++) Own(node, tree.Tokens, position, kinds, ref unit);
+        for (; position < node.EndToken; position++) Own(node, tree.Tokens, tree.Roles, position, kinds, ref unit);
     }
 
     // `unit` counts the open parentheses while the node's own tokens are inside a quantity type, such as `:Quantity(m/s)`
     // or `:Quantity(J/(kg·K))`; all but the outer pair belong to the unit.
-    private static void Own(GesSyntaxNode node, IReadOnlyList<GesToken> tokens, int index, GesSyntaxKind[] kinds, ref int unit)
+    private static void Own(GesSyntaxNode node, IReadOnlyList<GesToken> tokens, IReadOnlyList<GesSyntaxRole> roles, int index, GesSyntaxKind[] kinds, ref int unit)
     {
         var token = tokens[index];
         if (token.Kind == GesTokenKind.LeftParen && index > 0 && tokens[index - 1].Kind == GesTokenKind.TypeName && tokens[index - 1].Text == ":Quantity")
@@ -266,6 +266,10 @@ internal static class GesSourceHighlighting
         {
             case GesSyntaxNodeKind.ModuleDeclaration when token.Kind is not (GesTokenKind.Module or GesTokenKind.NewLine or GesTokenKind.EndOfFile):
                 kinds[index] = GesSyntaxKind.Module;
+                break;
+            // The path of a module or, after its first word with a colon, of an extension namespace.
+            case GesSyntaxNodeKind.ImportDeclaration when token.Kind == GesTokenKind.Dot || roles[index] == GesSyntaxRole.None && token.Text.Length > 0 && GesText.IsAsciiLower(token.Text[0]):
+                kinds[index] = kinds[index - 1] == GesSyntaxKind.Builtin ? GesSyntaxKind.Builtin : GesSyntaxKind.Module;
                 break;
             // The path of an extension name, in a call or after `is`; these nodes have no other dots of their own.
             case GesSyntaxNodeKind.ExtensionCallExpression or GesSyntaxNodeKind.TypeOperationExpression when token.Kind == GesTokenKind.Dot:

@@ -49,6 +49,12 @@ foreach (var testCase in requests.RootElement.EnumerateArray())
         foreach (var source in group) builder.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
         var handleSchemas = testCase.GetProperty("handleSchemas").EnumerateArray().Select((text, index) => new GesSchemaSource($"handles-{index + 1}.gess", text.GetString()!)).ToArray();
         if (handleSchemas.Length > 0) builder.WithHandleTypes(GesSchemaSet.Parse(handleSchemas).HandleTypes);
+        if (testCase.GetProperty("importSetup") is { ValueKind: JsonValueKind.Object } imports)
+        {
+            if (Texts(imports.GetProperty("schemas")) is { } schemas) builder.WithSchemas(GesSchemaSet.Parse(schemas.Select((text, index) => new GesSchemaSource($"schemas-{index + 1}.gess", text)).ToArray()), Texts(imports.GetProperty("open")));
+            builder.WithImports(Texts(imports.GetProperty("imports"))!);
+        }
+
         var debug = GesDebugInfoOptions.None;
         foreach (var option in testCase.GetProperty("debugInfo").EnumerateArray())
             debug |= option.GetString() switch
@@ -70,3 +76,5 @@ foreach (var testCase in requests.RootElement.EnumerateArray())
 File.WriteAllText(Path.Combine(output, "manifest.tsv"), string.Join('\n', rows) + "\n", new UTF8Encoding(false));
 Console.WriteLine($"Exported {count} Programs from shared Markdown; execution expectations remain in the corpus.");
 return 0;
+
+static string[]? Texts(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.EnumerateArray().Select(text => text.GetString()!).ToArray();

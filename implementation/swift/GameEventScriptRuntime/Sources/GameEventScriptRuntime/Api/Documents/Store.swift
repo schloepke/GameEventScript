@@ -1655,10 +1655,10 @@ public final class GesStore: GesHandleResolver {
             let last = lastSegment(id)
             for candidate in ids where lastSegment(candidate).elementsEqual(last) { return candidate }
             var best: String?
-            var bestDistance = 4
+            var bestDistance = GesNameDistance.limit
             for candidate in ids {
-                var distance = Self.distance(id, candidate, bestDistance)
-                if let qualified { distance = min(distance, Self.distance(qualified, candidate, bestDistance)) }
+                var distance = GesNameDistance.distance(id, candidate, bestDistance)
+                if let qualified { distance = min(distance, GesNameDistance.distance(qualified, candidate, bestDistance)) }
                 if distance >= bestDistance { continue }
                 best = candidate
                 bestDistance = distance
@@ -1670,46 +1670,6 @@ public final class GesStore: GesHandleResolver {
         private static func lastSegment(_ id: String) -> Substring.UTF8View {
             guard let dot = id.utf8.lastIndex(of: 46) else { return id[...].utf8 }
             return id.utf8[id.utf8.index(after: dot)...]
-        }
-
-        // The Levenshtein distance of two ids in UTF-16 code units, as the C# port counts chars, so both ports suggest the same
-        // id, or the limit when it is no smaller. The bytes of ASCII ids are those units.
-        private static func distance(_ left: String, _ right: String, _ limit: Int) -> Int {
-            let ascii = left.utf8.withContiguousStorageIfAvailable { left in
-                right.utf8.withContiguousStorageIfAvailable { right in
-                    left.allSatisfy { $0 < 128 } && right.allSatisfy { $0 < 128 } ? distance(left, right, limit) : nil
-                }
-            }
-            if let known = ascii, let known, let known { return known }
-            return Array(left.utf16).withUnsafeBufferPointer { left in Array(right.utf16).withUnsafeBufferPointer { distance(left, $0, limit) } }
-        }
-
-        // Distances smaller than the limit, at most 4, only pass cells fewer than `limit` places from the diagonal: `cells` holds
-        // those of one row.
-        private static func distance<Unit: Equatable>(_ left: UnsafeBufferPointer<Unit>, _ right: UnsafeBufferPointer<Unit>, _ limit: Int) -> Int {
-            let width = limit - 1
-            if abs(left.count - right.count) > width { return limit }
-            return withUnsafeTemporaryAllocation(of: Int.self, capacity: 9) { cells in
-                for place in 0...width * 2 + 1 { cells[place] = place < width || place > width * 2 ? limit : place - width }
-                for i in 0..<left.count {
-                    var least = limit
-                    var before = limit
-                    for place in 0...width * 2 {
-                        let j = i + 1 + place - width
-                        if j < 0 || j > right.count {
-                            before = limit
-                        } else if j == 0 {
-                            before = i + 1
-                        } else {
-                            before = min(cells[place] + (left[i] == right[j - 1] ? 0 : 1), min(cells[place + 1], before) + 1)
-                        }
-                        cells[place] = before
-                        least = min(least, before)
-                    }
-                    if least >= limit { return limit }
-                }
-                return min(limit, cells[right.count - left.count + width])
-            }
         }
 
         private mutating func fail(_ pending: Pending, _ offset: Int, _ code: String, _ message: String) {

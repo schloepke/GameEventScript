@@ -138,7 +138,7 @@ extension Tool {
                 let bound = schemas.bindParameters(parameterArguments, io)
                 if bound != 0 { return bound }
             }
-            let host = programArguments.isEmpty ? nil : try ToolStores.programHost(programArguments, schemas?.handleTypes)
+            let host = programArguments.isEmpty ? nil : try ToolStores.programHost(programArguments, schemas?.set.map { ToolSchemaSet(set: $0) })
             var failed = 0
             var documents: [String] = []
             var stores: [(path: String, types: [String])] = []
@@ -260,7 +260,7 @@ final class ToolDocumentSchemas {
 
     private let sources: [GesSchemaSource]
     private let fullPaths: [String]
-    private let set: GesSchemaSet?
+    let set: GesSchemaSet?
     private var fileSets: [FileKey: GesSchemaSet] = [:]
     // The values of --param, which the checks of documents against the set use.
     private var parameters: GesSchemaParameters?

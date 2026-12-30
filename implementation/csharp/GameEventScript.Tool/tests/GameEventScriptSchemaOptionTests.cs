@@ -52,6 +52,34 @@ public sealed class GameEventScriptSchemaOptionTests
         StringAssert.Contains(dump.StandardOutput, "\"@Target\"");
     }
 
+    /// <summary>Checks that <c>--import</c> replaces the import of every handle type and that <c>--open</c> limits what sources import.</summary>
+    [TestMethod]
+    [DataRow("check")]
+    [DataRow("compile")]
+    [DataRow("run")]
+    public void ImportAndOpenLimitWhatSourcesKnow(string command)
+    {
+        Write("contract.gess", Schema + "schema :Note as { text: :Text }\nmessage Ping(level: :Number)\n");
+        Write("imports.ges", "import @Target, :Note\nimport inbound Ping\non Main(args) { emit ConsoleOut(args is :Note) }\non Ping(level) { emit ConsoleOut(level) }\n");
+        Assert.AreEqual(0, Run(command, "pass.ges", "--schema", "contract.gess", "--import", "@Target", "--quiet").ExitCode);
+        var other = Run(command, "pass.ges", "--schema", "contract.gess", "--import", ":Note", "--quiet");
+        Assert.AreEqual(1, other.ExitCode);
+        StringAssert.Contains(other.StandardError, "validate.unknownHandleType");
+        StringAssert.Contains(Run(command, "pass.ges", "--schema", "contract.gess", "--import", "@Target", "--import", ":Nothere").StandardError, "imports(2,1): error validate.unknownImport");
+        Assert.AreEqual(0, Run(command, "imports.ges", "--schema", "contract.gess", "--quiet").ExitCode);
+        Assert.AreEqual(0, Run(command, "imports.ges", "--schema", "contract.gess", "--open", "@Target", "--open", ":Note", "--open", "inbound Ping", "--quiet").ExitCode);
+        var closed = Run(command, "imports.ges", "--schema", "contract.gess", "--open", ":Note");
+        Assert.AreEqual(1, closed.ExitCode);
+        StringAssert.Contains(closed.StandardError, "(2,16): error validate.importNotOpen");
+        // The handle types of --schema stay imported whatever is open.
+        Assert.HasCount(3, Run(command, "imports.ges", "--schema", "contract.gess", "--open", "").StandardError.Split("validate.importNotOpen"));
+        foreach (var option in new[] { "--import", "--open" })
+        {
+            Assert.AreEqual(2, Run(command, "pass.ges", option, "@Target").ExitCode);
+            Assert.AreEqual(2, Run(command, "pass.ges", "--schema", "contract.gess", option).ExitCode);
+        }
+    }
+
     /// <summary>Checks that a program passing handles runs and that one reading handle state fails to link without a resolver.</summary>
     [TestMethod]
     public void RunLinksOnlyProgramsWithoutHandleState()

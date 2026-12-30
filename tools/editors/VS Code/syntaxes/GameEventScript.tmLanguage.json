@@ -1353,6 +1353,63 @@
           ]
         }
       ]
+    },
+    "imports": {
+      "patterns": [
+        {
+          "comment": "An import before the declarations: module paths, types, handle types and extension namespaces, or messages with their direction. It ends with its line, unless a comma or an open parenthesis stands before the break.",
+          "begin": "(?:^|(?<=;))[ \\t]*(import)(?=[ \\t]+[:@A-Za-z])",
+          "end": "(?<=[^\\s,(])[ \\t]*$|(?=;)",
+          "name": "meta.import.gameeventscript",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "match": "\\b(?:inbound|outbound)\\b(?=[ \\t]+[A-Z])",
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            {
+              "match": "(?<=[^.])\\b(?:from|partial|leading)\\b(?!\\.)",
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            {
+              "begin": "\\(",
+              "end": "\\)",
+              "patterns": [
+                {
+                  "include": "#comments"
+                },
+                {
+                  "match": "\\b[a-z][A-Za-z0-9]*\\b",
+                  "name": "variable.parameter.label.gameeventscript"
+                }
+              ]
+            },
+            {
+              "match": "[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*)*",
+              "name": "entity.name.namespace.gameeventscript"
+            },
+            {
+              "match": ":[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*)*",
+              "name": "support.function.extension.gameeventscript"
+            },
+            {
+              "match": "[:@][A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*",
+              "name": "entity.name.type.custom.gameeventscript"
+            },
+            {
+              "match": "[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*",
+              "name": "entity.name.type.class.message.gameeventscript"
+            }
+          ]
+        }
+      ]
     }
   },
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
@@ -1362,6 +1419,9 @@
     },
     {
       "include": "#strings"
+    },
+    {
+      "include": "#imports"
     },
     {
       "include": "#names"

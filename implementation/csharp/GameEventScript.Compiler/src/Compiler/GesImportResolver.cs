@@ -1,0 +1,594 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Api;
+using GameEventScript.Syntax;
+using static GameEventScript.Api.GesDiagnosticCodes;
+using Direction = GameEventScript.Syntax.GesImportDirection;
+using ItemKind = GameEventScript.Syntax.GesImportItemKind;
+
+namespace GameEventScript.Compiler;
+
+// How the host delivers an imported message, as its import writes it.
+internal sealed record GesImportForm(bool IsPartial, IReadOnlyList<string> Leading)
+{
+    internal static readonly GesImportForm None = new(false, []);
+
+    internal bool IsWritten => IsPartial || Leading.Count > 0;
+
+    internal bool Matches(GesImportForm other)
+    {
+        if (IsPartial != other.IsPartial || Leading.Count != other.Leading.Count) return false;
+        for (var index = 0; index < Leading.Count; index++)
+            if (!string.Equals(Leading[index], other.Leading[index], StringComparison.Ordinal)) return false;
+        return true;
+    }
+}
+
+// What a list of imports brings, or what is open to scripts. Everything stands under its declaration, so the names of an import
+// play no part here. A schema keeps the place of the first import that brought it.
+internal sealed class GesImportReach
+{
+    internal Dictionary<GesSchema, GesSourceLocation> Schemas { get; } = [];
+
+    internal HashSet<GesHandleType> Handles { get; } = [];
+
+    internal HashSet<GesExtensionDeclaration> Extensions { get; } = [];
+
+    internal Dictionary<GesSchema, GesImportForm> Inbound { get; } = [];
+
+    internal Dictionary<GesSchema, GesImportForm> Outbound { get; } = [];
+
+    internal Dictionary<GesSchema, GesImportForm> Messages(bool inbound) => inbound ? Inbound : Outbound;
+}
+
+// Resolves the imports of a compilation against its one schema set (specs/Language.md#imports): first what the host opens, then its
+// standard imports, then those of the sources. The result are tables for the validator; only handle types and the fields of
+// schema types reach lowering.
+internal sealed class GesImportResolver
+{
+    // A text of a host list with its position in the list, from one.
+    internal readonly record struct HostImport(GesImportSyntax Syntax, int Line);
+
+    internal const string ImportsSource = "imports";
+    internal const string OpenSource = "open";
+
+    private enum Side : byte
+    {
+        Open,
+        Standard,
+        Script
+    }
+
+    private readonly GesSchemaSet? _set;
+    private readonly IReadOnlyDictionary<string, GesHandleType> _given;
+    private readonly GesValidationErrors _errors;
+    private readonly bool _hasOpenList;
+
+    // The side and place of the import being resolved.
+    private Side _side;
+    private string _sourceName = string.Empty;
+    private string _moduleName = string.Empty;
+    private uint? _sourceId;
+    private int _line;
+
+    private GesImportResolver(GesSchemaSet? set, IReadOnlyDictionary<string, GesHandleType> given, bool hasOpenList, GesValidationErrors errors)
+    {
+        _set = set;
+        _given = given;
+        _hasOpenList = hasOpenList;
+        _errors = errors;
+    }
+
+    internal GesImportReach Imported { get; } = new();
+
+    // What the host opens; meaningless without its list, when everything is open.
+    internal GesImportReach Opened { get; } = new();
+
+    // Whether everything the set declares is open to scripts.
+    internal bool OpensEverything => !_hasOpenList;
+
+    internal bool HasInbound => Imported.Inbound.Count > 0;
+
+    internal bool HasOutbound => Imported.Outbound.Count > 0;
+
+    internal bool HasExtensions => Imported.Extensions.Count > 0;
+
+    // Whether an import had an error, so that what is imported is incomplete.
+    internal bool HasErrors { get; private set; }
+
+    // `given` are the handle types of WithHandleTypes, which count as standard imports.
+    internal static GesImportResolver Resolve(GesSchemaSet? set, IReadOnlyDictionary<string, GesHandleType> given, IReadOnlyList<HostImport>? open, IReadOnlyList<HostImport> standard,
+        IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesValidationErrors errors)
+    {
+        var resolver = new GesImportResolver(set, given, open is not null, errors);
+        foreach (var import in open ?? []) resolver.ResolveHost(Side.Open, OpenSource, import, resolver.Opened);
+        foreach (var import in standard) resolver.ResolveHost(Side.Standard, ImportsSource, import, resolver.Imported);
+        resolver._side = Side.Script;
+        resolver._line = 0;
+        for (var index = 0; index < sources.Count; index++)
+        {
+            resolver._sourceName = sources[index].SourceName;
+            resolver._moduleName = sources[index].ModuleName;
+            resolver._sourceId = (uint)index;
+            foreach (var import in sources[index].Imports) resolver.Resolve(import, resolver.Imported);
+        }
+
+        return resolver;
+    }
+
+    // The given handle types and the imported ones. These follow in the order in which WithHandleTypes would have taken the whole
+    // set, whatever the order of the imports, so that both routes give the same bytes.
+    internal IReadOnlyDictionary<string, GesHandleType> HandleTypes()
+    {
+        if (Imported.Handles.Count == 0) return _given;
+        var result = new Dictionary<string, GesHandleType>(_given, StringComparer.Ordinal);
+        foreach (var type in OrderedHandles())
+            if (Imported.Handles.Contains(type)) result.TryAdd(type.Name, type);
+        return result;
+    }
+
+    private List<GesHandleType> OrderedHandles()
+    {
+        var result = new List<GesHandleType>();
+        var known = new HashSet<GesHandleType>();
+        foreach (var type in _set!.HandleTypes)
+            for (var current = type; current is not null; current = current.Root)
+                if (known.Add(current)) result.Add(current);
+        return result;
+    }
+
+    // The imported schemas in the order of the set.
+    internal IReadOnlyList<GesSchema> Schemas()
+    {
+        if (Imported.Schemas.Count == 0) return [];
+        var result = new List<GesSchema>(Imported.Schemas.Count);
+        foreach (var schema in _set!.Schemas)
+            if (Imported.Schemas.ContainsKey(schema)) result.Add(schema);
+        return result;
+    }
+
+    // The place of the first import that brought a schema of this name, or null.
+    internal GesSourceLocation? PlaceOf(string typeName)
+        => _set?.ImportableType(typeName).Schema is { } schema && Imported.Schemas.TryGetValue(schema, out var place) ? place : null;
+
+    internal GesImports Describe()
+    {
+        var schemas = new HashSet<GesSchema>(Imported.Schemas.Keys);
+        foreach (var type in _given.Values) AddTypes(type, schemas);
+        var handles = new HashSet<GesHandleType>(Imported.Handles);
+        handles.UnionWith(_given.Values);
+        var orderedSchemas = new List<GesSchema>();
+        var orderedHandles = new List<GesHandleType>();
+        var extensions = new List<GesExtensionDeclaration>();
+        var inbound = new List<GesImportedMessage>();
+        var outbound = new List<GesImportedMessage>();
+        if (_set is not null)
+        {
+            foreach (var schema in _set.Schemas)
+            {
+                if (schemas.Remove(schema)) orderedSchemas.Add(schema);
+                if (Imported.Inbound.TryGetValue(schema, out var form)) inbound.Add(new GesImportedMessage(schema, form.IsPartial, form.Leading));
+                if (Imported.Outbound.ContainsKey(schema)) outbound.Add(new GesImportedMessage(schema, false, []));
+            }
+
+            foreach (var type in _set.HandleTypes)
+                if (handles.Remove(type)) orderedHandles.Add(type);
+            foreach (var extension in _set.Extensions)
+                if (Imported.Extensions.Contains(extension)) extensions.Add(extension);
+        }
+
+        var otherSchemas = new List<GesSchema>(schemas);
+        otherSchemas.Sort((left, right) => GesText.ScalarComparer.Compare(left.Name, right.Name));
+        orderedSchemas.AddRange(otherSchemas);
+        var otherHandles = new List<GesHandleType>(handles);
+        otherHandles.Sort((left, right) => GesText.ScalarComparer.Compare(left.Name, right.Name));
+        orderedHandles.AddRange(otherHandles);
+        return new GesImports(orderedSchemas, orderedHandles, extensions, inbound, outbound);
+    }
+
+    // What one item brings.
+    private sealed class Brought
+    {
+        internal HashSet<GesSchema> Schemas { get; } = [];
+
+        internal List<GesHandleType> Handles { get; } = [];
+
+        internal List<GesExtensionDeclaration> Extensions { get; } = [];
+
+        internal List<GesSchema> Messages { get; } = [];
+
+        internal bool IsEmpty => Schemas.Count == 0 && Handles.Count == 0 && Extensions.Count == 0 && Messages.Count == 0;
+
+        internal void Add(GesHandleType type)
+        {
+            for (var current = type; current is not null; current = current.Root)
+            {
+                if (Handles.Contains(current)) continue;
+                Handles.Add(current);
+                AddTypes(current, Schemas);
+            }
+        }
+
+        // A message set stands for its members, and one with parameters for the envelope message that carries them.
+        internal void AddMessage(GesSchema schema)
+        {
+            if (schema.Kind == GesSchemaKind.Messages && schema.Fields.Count == 0)
+                foreach (var member in schema.Members) AddMessage(member);
+            else if (!Messages.Contains(schema)) Messages.Add(schema);
+        }
+    }
+
+    private static void AddTypes(GesHandleType type, HashSet<GesSchema> schemas)
+    {
+        if (type.IsInternal || type.Resolved.State is not { } state) return;
+        AddReached(state.Public, schemas);
+        foreach (var projection in type.Projections) AddReached(projection, schemas);
+    }
+
+    // Adds a schema with every schema its fields reach, the details of failures included.
+    private static void AddReached(GesSchema schema, HashSet<GesSchema> schemas)
+    {
+        var pending = new Stack<GesResolvedDeclaration>();
+        pending.Push(schema.Declaration);
+        while (pending.Count > 0)
+        {
+            var declaration = pending.Pop();
+            if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract || !schemas.Add(declaration.Public)) continue;
+            foreach (var field in declaration.Fields)
+                foreach (var alternative in field.Alternatives) Reach(alternative, pending);
+        }
+    }
+
+    private static void Reach(GesResolvedType type, Stack<GesResolvedDeclaration> pending)
+    {
+        if (type is { Kind: GesSchemaTypeKind.Reference or GesSchemaTypeKind.Failure, Reference: { } reference }) pending.Push(reference);
+        foreach (var alternative in type.Element ?? []) Reach(alternative, pending);
+    }
+
+    private void ResolveHost(Side side, string sourceName, HostImport import, GesImportReach target)
+    {
+        _side = side;
+        _sourceName = sourceName;
+        _moduleName = string.Empty;
+        _sourceId = null;
+        _line = import.Line;
+        Resolve(import.Syntax, target);
+    }
+
+    private void Resolve(GesImportSyntax import, GesImportReach target)
+    {
+        if (import.Direction != Direction.Inbound && (import.Partial ?? import.LeadingWord) is { } word)
+        {
+            Fail(ValidateInvalidImport, word, GesDiagnosticSymbolKind.GlobalDefinition, $"'{word.Text}' says how the host delivers a message and stands only in an inbound import.");
+            return;
+        }
+
+        var form = GesImportForm.None;
+        if (import.Partial is not null || import.Leading is not null)
+        {
+            var labels = new List<string>();
+            foreach (var label in import.Leading ?? [])
+            {
+                if (labels.Contains(label.Text))
+                {
+                    Fail(ValidateInvalidImport, label, GesDiagnosticSymbolKind.Variable, $"The argument '{label.Text}' leads the message twice.");
+                    return;
+                }
+
+                labels.Add(label.Text);
+            }
+
+            form = new GesImportForm(import.Partial is not null, labels);
+        }
+
+        if (_set is not null && import.Origin is { } origin && !HasModule(origin.Text))
+        {
+            Fail(ValidateUnknownImport, origin, GesDiagnosticSymbolKind.GlobalDefinition, $"The schemas have no module {origin.Text}." + Closest(origin.Text, ItemKind.Module, import.Direction, null));
+            return;
+        }
+
+        foreach (var item in import.Items) ResolveItem(import, item, form, target);
+    }
+
+    private void ResolveItem(GesImportSyntax import, GesImportItem item, GesImportForm form, GesImportReach target)
+    {
+        if (item.Kind == ItemKind.Message && import.Direction == Direction.None)
+        {
+            Fail(ValidateInvalidImport, item, $"A message is imported with its direction: 'inbound {item.Name}' or 'outbound {item.Name}'.");
+            return;
+        }
+
+        if (item.Kind != ItemKind.Message && import.Direction != Direction.None)
+        {
+            Fail(ValidateInvalidImport, item, $"A direction stands only before message names, not before '{item.Place.Text}'.");
+            return;
+        }
+
+        var from = import.Origin?.Text;
+        var handle = item.Kind == ItemKind.Handle ? _set?.FindHandle(item.Name)?.Public : null;
+        // A handle type given to the builder is imported already.
+        if (item.Kind == ItemKind.Handle && _side != Side.Open && _given.TryGetValue(item.Name, out var given) && (from is null || given.Module == from) && (handle is null || handle.LinkHash == given.LinkHash)) return;
+        if (_set is null)
+        {
+            Fail(ValidateUnknownImport, item, $"No schemas are given that '{item.Place.Text}' could be imported from.");
+            return;
+        }
+
+        var brought = new Brought();
+        string? otherKind = null;
+        switch (item.Kind)
+        {
+            case ItemKind.Module:
+                if (!HasModule(item.Name)) break;
+                foreach (var schema in _set.Schemas)
+                    if (schema.Module == item.Name && schema.Kind == GesSchemaKind.Schema && !schema.IsAbstract) AddReached(schema, brought.Schemas);
+                foreach (var type in _set.HandleTypes)
+                    if (type.Module == item.Name) brought.Add(type);
+                foreach (var extension in _set.Extensions)
+                    if (extension.Module == item.Name) brought.Extensions.Add(extension);
+                if (!brought.IsEmpty) break;
+                if (IsClosed(VisibleNames(ItemKind.Module, import.Direction, null).Contains(item.Name)))
+                {
+                    FailNotOpen(import, item);
+                    return;
+                }
+
+                Fail(ValidateInvalidImport, item, HasMessages(item.Name)
+                    ? $"The module {item.Name} has only messages, which an import names with their direction: 'inbound ...' or 'outbound ...'."
+                    : $"The module {item.Name} declares nothing that an import brings.");
+                return;
+            case ItemKind.Message:
+                if (_set.FindMessage(item.Name) is { } message && IsFrom(message.Module, from)) brought.AddMessage(message);
+                break;
+            case ItemKind.Type:
+                var (found, other) = _set.ImportableType(item.Name);
+                if (!IsFrom(_set.TypeModule(item.Name), from)) break;
+                otherKind = other;
+                if (found is not null) AddReached(found, brought.Schemas);
+                break;
+            case ItemKind.Handle:
+                if (handle is not null && IsFrom(handle.Module, from)) brought.Add(handle);
+                break;
+            default:
+                foreach (var extension in _set.Extensions)
+                    if (extension.Namespace == item.Name && IsFrom(extension.Module, from)) brought.Extensions.Add(extension);
+                break;
+        }
+
+        if (brought.IsEmpty && otherKind is null)
+        {
+            FailUnknown(import, item);
+            return;
+        }
+
+        if (IsClosed(otherKind is null && IsVisible(brought, import.Direction)))
+        {
+            FailNotOpen(import, item);
+            return;
+        }
+
+        if (otherKind is not null)
+        {
+            Fail(ValidateInvalidImport, item, $"'{item.Place.Text}' is {otherKind}, which no import brings.");
+            return;
+        }
+
+        var inbound = import.Direction == Direction.Inbound;
+        if (_side != Side.Open)
+            foreach (var type in brought.Handles)
+            {
+                if (!_given.TryGetValue(type.Name, out var other) || other.LinkHash == type.LinkHash) continue;
+                Fail(ValidateConflictingImport, item, $"The handle type '@{type.Name}' is given to the compiler with another declaration.");
+                return;
+            }
+
+        var messages = new List<(GesSchema Schema, GesImportForm Form)>(brought.Messages.Count);
+        foreach (var message in brought.Messages)
+        {
+            var labels = GesImportedMessage.Labels(message);
+            foreach (var label in form.Leading)
+            {
+                if (!labels.Contains(label)) continue;
+                Fail(ValidateInvalidImport, item, $"The message {message.Name} declares the argument '{label}' itself, so it cannot lead it.");
+                return;
+            }
+
+            var effective = form;
+            if (_side == Side.Script && _hasOpenList && Opened.Messages(inbound).TryGetValue(message, out var opened) && opened.IsWritten)
+            {
+                if (form.IsWritten && !form.Matches(opened))
+                {
+                    Fail(ValidateConflictingImport, item, $"The host opens the message {message.Name} as '{GesImportedMessage.Text(inbound, message.Name, opened.IsPartial, opened.Leading)}'.");
+                    return;
+                }
+
+                effective = opened;
+            }
+
+            if (target.Messages(inbound).TryGetValue(message, out var known) && !known.Matches(effective))
+            {
+                Fail(ValidateConflictingImport, item, $"The message {message.Name} is imported as '{GesImportedMessage.Text(inbound, message.Name, known.IsPartial, known.Leading)}' already.");
+                return;
+            }
+
+            messages.Add((message, effective));
+        }
+
+        var place = Location(item.Place);
+        foreach (var schema in brought.Schemas) target.Schemas.TryAdd(schema, place);
+        foreach (var type in brought.Handles) target.Handles.Add(type);
+        foreach (var extension in brought.Extensions) target.Extensions.Add(extension);
+        foreach (var (schema, effective) in messages) target.Messages(inbound).TryAdd(schema, effective);
+    }
+
+    private static bool IsFrom(string? module, string? from) => module is not null && (from is null || module == from);
+
+    private bool HasModule(string name)
+    {
+        foreach (var module in _set!.Modules)
+            if (module == name) return true;
+        return false;
+    }
+
+    private bool HasMessages(string module)
+    {
+        foreach (var schema in _set!.Schemas)
+            if (schema.Kind != GesSchemaKind.Schema && schema.Module == module) return true;
+        return false;
+    }
+
+    // Whether an import of a script names something the host does not open; its own lists are not bound by that.
+    private bool IsClosed(bool isVisible) => _side == Side.Script && _hasOpenList && !isVisible;
+
+    // Whether a declaration is open to scripts or imported by the host. Only these may appear in the diagnostic of a script's import.
+    private bool SeesEverything => _side != Side.Script || !_hasOpenList;
+
+    private bool IsVisible(GesSchema schema) => SeesEverything || Opened.Schemas.ContainsKey(schema) || Imported.Schemas.ContainsKey(schema);
+
+    private bool IsVisible(GesHandleType type) => SeesEverything || Opened.Handles.Contains(type) || Imported.Handles.Contains(type) || _given.ContainsKey(type.Name);
+
+    private bool IsVisible(GesExtensionDeclaration extension) => SeesEverything || Opened.Extensions.Contains(extension) || Imported.Extensions.Contains(extension);
+
+    private bool IsVisible(GesSchema message, Direction direction)
+    {
+        if (SeesEverything) return true;
+        if (message.Kind == GesSchemaKind.Messages && message.Fields.Count == 0)
+        {
+            foreach (var member in message.Members)
+                if (!IsVisible(member, direction)) return false;
+            return true;
+        }
+
+        return direction != Direction.Outbound && (Opened.Inbound.ContainsKey(message) || Imported.Inbound.ContainsKey(message)) ||
+               direction != Direction.Inbound && (Opened.Outbound.ContainsKey(message) || Imported.Outbound.ContainsKey(message));
+    }
+
+    private bool IsVisible(Brought brought, Direction direction)
+    {
+        foreach (var schema in brought.Schemas)
+            if (!IsVisible(schema)) return false;
+        foreach (var type in brought.Handles)
+            if (!IsVisible(type)) return false;
+        foreach (var extension in brought.Extensions)
+            if (!IsVisible(extension)) return false;
+        foreach (var message in brought.Messages)
+            if (!IsVisible(message, direction)) return false;
+        return true;
+    }
+
+    // The visible names of a kind in the order of the set, those of one module when it is given.
+    private List<string> VisibleNames(ItemKind kind, Direction direction, string? from)
+    {
+        var names = new List<string>();
+        if (kind == ItemKind.Module && SeesEverything)
+        {
+            names.AddRange(_set!.Modules);
+            return names;
+        }
+
+        foreach (var schema in _set!.Schemas)
+        {
+            var isMessage = schema.Kind != GesSchemaKind.Schema;
+            if (kind == ItemKind.Module || kind == (isMessage ? ItemKind.Message : ItemKind.Type))
+                Note(schema.Name, schema.Module, !schema.IsAbstract && (isMessage ? IsVisible(schema, direction) : IsVisible(schema)));
+        }
+
+        if (kind is ItemKind.Module or ItemKind.Handle)
+            foreach (var type in _set.HandleTypes) Note(type.Name, type.Module, IsVisible(type));
+        if (kind is ItemKind.Module or ItemKind.Extension)
+            foreach (var extension in _set.Extensions) Note(extension.Namespace, extension.Module, IsVisible(extension));
+        return names;
+
+        void Note(string name, string module, bool isVisible)
+        {
+            if (!isVisible || from is not null && module != from) return;
+            var noted = kind == ItemKind.Module ? module : name;
+            if (noted.Length > 0 && !names.Contains(noted)) names.Add(noted);
+        }
+    }
+
+    private string Closest(string name, ItemKind kind, Direction direction, string? from)
+        => GesNameDistance.Closest(name, VisibleNames(kind, direction, from)) is { } closest ? $" The closest is {Written(kind, closest)}." : string.Empty;
+
+    private static string Written(ItemKind kind, string name) => kind switch
+    {
+        ItemKind.Type or ItemKind.Extension => ":" + name,
+        ItemKind.Handle => "@" + name,
+        _ => name
+    };
+
+    private static string Noun(ItemKind kind) => kind switch
+    {
+        ItemKind.Module => "module",
+        ItemKind.Message => "message",
+        ItemKind.Type => "type",
+        ItemKind.Handle => "handle type",
+        _ => "extension namespace"
+    };
+
+    private void FailUnknown(GesImportSyntax import, GesImportItem item)
+    {
+        var missing = $"no {Noun(item.Kind)} {item.Place.Text}";
+        if (import.Origin is not { } origin)
+        {
+            Fail(ValidateUnknownImport, item, $"The schemas have {missing}." + Closest(item.Name, item.Kind, import.Direction, null));
+            return;
+        }
+
+        var elsewhere = VisibleModule(item, import.Direction);
+        Fail(ValidateUnknownImport, item, elsewhere is null ? $"{origin.Text} has {missing}." + Closest(item.Name, item.Kind, import.Direction, origin.Text)
+            : elsewhere.Length == 0 ? $"{origin.Text} has {missing}; a source without a module has it."
+            : $"{origin.Text} has {missing}; {elsewhere} has it.");
+    }
+
+    // The module of a visible declaration with this name, empty for one of a source without a module, or null.
+    private string? VisibleModule(GesImportItem item, Direction direction)
+    {
+        switch (item.Kind)
+        {
+            case ItemKind.Message:
+                return _set!.FindMessage(item.Name) is { } message && IsVisible(message, direction) ? message.Module : null;
+            case ItemKind.Type:
+                return _set!.ImportableType(item.Name).Schema is { } schema && IsVisible(schema) ? schema.Module : null;
+            case ItemKind.Handle:
+                return _set!.FindHandle(item.Name)?.Public is { } type && IsVisible(type) ? type.Module : null;
+            default:
+                foreach (var extension in _set!.Extensions)
+                    if (extension.Namespace == item.Name && IsVisible(extension)) return extension.Module;
+                return null;
+        }
+    }
+
+    private void FailNotOpen(GesImportSyntax import, GesImportItem item)
+    {
+        var direction = import.Direction switch
+        {
+            Direction.Inbound => "inbound ",
+            Direction.Outbound => "outbound ",
+            _ => string.Empty
+        };
+        Fail(ValidateImportNotOpen, item, $"The host does not open '{direction}{item.Place.Text}' to scripts.");
+    }
+
+    private void Fail(string code, GesImportItem item, string message)
+        => Fail(code, item.Place, item.Kind switch
+        {
+            ItemKind.Message => GesDiagnosticSymbolKind.Message,
+            ItemKind.Type or ItemKind.Handle => GesDiagnosticSymbolKind.Type,
+            _ => GesDiagnosticSymbolKind.GlobalDefinition
+        }, message);
+
+    private void Fail(string code, GesImportName place, GesDiagnosticSymbolKind symbolKind, string message)
+    {
+        HasErrors = true;
+        var location = Location(place);
+        _errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, place.Text, symbolKind, location, location.ModuleName));
+    }
+
+    // In a list of the host the line is the place of the text in the list.
+    private GesSourceLocation Location(GesImportName place)
+        => new(_sourceName, _line == 0 ? place.Line : _line, place.Column, _line == 0 ? place.EndLine : _line, place.EndColumn, _moduleName.Length == 0 ? "UnknownModule" : _moduleName, _sourceId);
+}

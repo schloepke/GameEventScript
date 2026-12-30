@@ -62,7 +62,7 @@ final class Tool {
             return 0
         }
         var inputs: [String] = []
-        var schemaArguments: [String] = []
+        var schemaOptions = ToolSchemaOptions()
         var output: String?
         var debug = true
         var verbose = false
@@ -77,12 +77,8 @@ final class Tool {
                 guard output == nil, index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") else { throw ToolError.usage("Specify one output path after -o or --output. Prefix paths starting with '-' with './'.") }
                 index += 1
                 output = arguments[index]
-            } else if options && argument == "--schema" {
-                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-"), !arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw ToolError.usage("Specify a schema path after --schema; prefix a path starting with '-' with './'.")
-                }
-                index += 1
-                schemaArguments.append(arguments[index])
+            } else if options, try schemaOptions.read(arguments, at: &index) {
+                // The option and its value are read.
             } else if !check && options && argument == "--no-debug" {
                 debug = false
             } else if options && ["-v", "--verbose"].contains(argument) {
@@ -99,6 +95,7 @@ final class Tool {
         }
         guard !inputs.isEmpty else { throw ToolError.usage("Specify at least one source file to compile.") }
         guard !(verbose && quiet) else { throw ToolError.usage("--verbose and --quiet cannot be combined.") }
+        try schemaOptions.check()
         if let output, output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ToolError.usage("The output path must not be empty.") }
         let started = ProcessInfo.processInfo.systemUptime
         let paths = try ToolFiles.expand(inputs)
@@ -107,8 +104,8 @@ final class Tool {
             output = try ToolFiles.fullPath(output ?? (paths[0] as NSString).deletingPathExtension + ".gesb")
             try ToolFiles.ensureDistinct(output!, from: paths)
         }
-        let handles = try ToolFiles.handleTypes(schemaArguments)
-        let program = try ToolFiles.compile(paths, handles: handles, debug: debug, warningsTo: io)
+        let schemas = try schemaOptions.load()
+        let program = try ToolFiles.compile(paths, schemas: schemas, debug: debug, warningsTo: io)
         var fileSize = 0
         if let output {
             let bytes = try program.encode()

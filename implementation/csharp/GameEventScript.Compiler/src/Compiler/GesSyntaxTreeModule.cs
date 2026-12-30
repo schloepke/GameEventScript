@@ -55,6 +55,9 @@ internal sealed class GesSyntaxTreeModule
     // The handle types by type name without `@` (specs/Language.md#handles).
     internal IReadOnlyDictionary<string, GesHandleType> HandleTypes { get; }
 
+    // The schemas that imports bring without a handle type; they only type the fields of values, as the states of handle types do.
+    internal IReadOnlyList<GesSchema> ImportedSchemas { get; init; } = [];
+
     // The range of the first source, where a limit of the whole Program is reported.
     internal GesSourceLocation? SourceRange { get; }
 }

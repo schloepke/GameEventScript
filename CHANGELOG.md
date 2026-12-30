@@ -209,6 +209,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   code, now with nothing left open.
 - `ges bench` warms up with 50 instead of 20 runs by default in both CLIs, because the .NET JIT often reached its last tier only
   during the measured runs. `--warmup 20` gives the former measurement.
+- `ges check`, `compile` and `run` print the compiler's warnings to standard error in both CLIs, also with `--quiet`, as
+  `path(line,column): warning code: message`; no command showed them before. The exit code stays the same, and the interactive
+  console and `--scenario` print none. `ges build` prints the warnings of a step again with every build, because a step that
+  printed warnings is no longer recorded as up to date (specs/Build.md#incremental-builds).
 
 ### Fixed
 - A source that passes a [numeric limit of the program format](specs/BinaryFormat.md#numeric-limits), such as 65,535 instructions, is

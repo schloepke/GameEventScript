@@ -34,6 +34,44 @@ final class ToolTests: XCTestCase {
         }
     }
 
+    // check, compile and run print the compiler's warnings to stderr, also with --quiet, and keep the exit code; the console and
+    // scenarios print none.
+    func testCompilerWarningsGoToStandardError() throws {
+        let schema = try file("target.gess", "schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 9\n")
+        let source = try file("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut('must not run') }\n")
+        let other = try file("b.ges", "module m\non Other {\n  emit ConsoleOut('b')\n}\n")
+        let scenario = try file("scenario.ges", "module scenario\non initialization { emit ConsoleOut('scenario') }\n")
+        let warning = "\(source)(4,3): warning validate.unreachableStatement: No path reaches this statement after 'accept'.\n"
+        for command in [["check", other, source], ["compile", other, source, "-o", directory.appendingPathComponent("m.gesb").path]] {
+            let quiet = run(command + ["--schema", schema, "--quiet"])
+            XCTAssertEqual(quiet.code, 0)
+            XCTAssertEqual(quiet.output, "")
+            XCTAssertEqual(quiet.error, warning)
+            let report = run(command + ["--schema", schema])
+            XCTAssertEqual(report.code, 0)
+            XCTAssertEqual(report.error, warning)
+            XCTAssertFalse(report.output.contains("warning"), report.output)
+        }
+
+        // The CLI registers no source for @Target, so the program compiles with its warning and does not link.
+        let link = "link: error link.invalidChangeRequestHandler: "
+        let linked = run(["run", source, "--schema", schema, "--quiet"])
+        XCTAssertEqual(linked.code, 1)
+        XCTAssertEqual(linked.output, "")
+        XCTAssertTrue(linked.error.hasPrefix(warning + link), linked.error)
+        for mode in [["--interactive"], ["--scenario", scenario]] {
+            let result = run(["run", source, "--schema", schema, "--quiet"] + mode)
+            XCTAssertEqual(result.code, 1)
+            XCTAssertTrue(result.error.hasPrefix(link), result.error)
+        }
+
+        // An error of the same source hides the warning.
+        _ = try file("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut(missing) }\n")
+        let failed = run(["check", source, "--schema", schema])
+        XCTAssertEqual(failed.code, 1)
+        XCTAssertFalse(failed.error.contains("warning"), failed.error)
+    }
+
     func testNumericProgramSelectorsAndLegacyAliases() throws {
         let source = try file("numeric.ges", "module inspect.selection\non Start { emit ConsoleOut('active') }")
         for selector in ["1", "@1"] {

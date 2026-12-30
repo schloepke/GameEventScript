@@ -108,7 +108,7 @@ final class Tool {
             try ToolFiles.ensureDistinct(output!, from: paths)
         }
         let handles = try ToolFiles.handleTypes(schemaArguments)
-        let program = try ToolFiles.compile(paths, handles: handles, debug: debug)
+        let program = try ToolFiles.compile(paths, handles: handles, debug: debug, warningsTo: io)
         var fileSize = 0
         if let output {
             let bytes = try program.encode()

@@ -118,7 +118,9 @@ error. The warning codes are `validate.handleTypeNotEnumerable`, a store read of
 host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read, and
 `validate.unreachableStatement`, a statement after `accept` or `reject` in the same block of a
 [change request handler](Language.md#change-requests), located at that statement;
-**Since: 0.7.0**.
+**Since: 0.7.0**. The `check` and `compile` commands of both CLIs, and `run` for the sources it compiles without
+`--scenario` and `--interactive`, print them to standard error as `path(line,column): warning code: message`, also with
+`--quiet`, and keep the exit code; **Since: Unreleased** — warnings of the CLIs.
 
 Documents use the `document.*` codes of [Documents](Documents.md#errors) and stores the
 `store.*` codes of [reading a store](Documents.md#reading-a-store); **Since: 0.7.0**

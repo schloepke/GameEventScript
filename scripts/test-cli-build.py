@@ -195,6 +195,30 @@ print("bundled", sys.argv[1])
 
 INCREMENTAL_FILES = {"build.gesd": INCREMENTAL, "World.gess": WORLD, "bots/bot.ges": BOT, "bundle.py": BUNDLE}
 
+# Warnings: a step whose commands printed warnings succeeds and runs again with every build until they are repaired, while a
+# step without warnings is up to date; --check prints them too, --plan runs nothing.
+WARNED = HEADER + """:Schema(:GesBuild)
+sets: [set #world, files: ['Target.gess']]
+steps: [
+  scripts #check, files: ['Changes.ges', 'Quiet.ges'], set: world
+  compile #programs, files: ['Changes.ges'], set: world, output: 'out/changes.gesb', together: true
+  scripts #quiet, files: ['Quiet.ges'], set: world
+]
+"""
+
+CHANGES = HEADER + """module changes
+
+on changeRequest(request) for @Target {
+  accept
+  reject
+}
+"""
+
+WARNED_FILES = {"build.gesd": WARNED, "Changes.ges": CHANGES, "Quiet.ges": BOT,
+                "Target.gess": HEADER + "schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 9\n"}
+
+WARNING = "Changes.ges(7,3): warning validate.unreachableStatement: No path reaches this statement after 'accept'.\n"
+
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)
 steps: [
@@ -967,6 +991,41 @@ Launch build.gesd, show: 1 process.
 process shown: python3 -c 'print(open("dist/bundle.txt").read().strip())'
 shown | debug 1171
 process shown: ended with exit code 0.
+""", ""),
+    ]),
+    ("warnings", WARNED_FILES, ".", [
+        ([], 0, """Build build.gesd, all steps: 3 steps.
+scripts check: 2 programs checked.
+compile programs: out/changes.gesb written.
+scripts quiet: 1 program checked.
+Built all steps: 3 steps done (T).
+""", WARNING * 2),
+        ([], 0, """Build build.gesd, all steps: 3 steps.
+scripts check: 2 programs checked.
+compile programs: out/changes.gesb unchanged.
+scripts quiet: up to date.
+Built all steps: 2 steps done, 1 up to date (T).
+""", WARNING * 2),
+        (["--check"], 0, """Check build.gesd, all steps: 3 steps.
+scripts check: 2 programs checked.
+compile programs: out/changes.gesb unchanged.
+scripts quiet: 1 program checked.
+Checked all steps: 3 steps done (T).
+""", WARNING * 2),
+        (["--plan", "programs"], 0, """ges compile Changes.ges --schema Target.gess -q -o out/changes.gesb
+""", ""),
+        ("write", "Changes.ges", CHANGES.replace("  reject\n", "")),
+        ([], 0, """Build build.gesd, all steps: 3 steps.
+scripts check: 2 programs checked.
+compile programs: out/changes.gesb written.
+scripts quiet: up to date.
+Built all steps: 2 steps done, 1 up to date (T).
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 3 steps.
+scripts check: up to date.
+compile programs: up to date.
+scripts quiet: up to date.
+Built all steps: 0 steps done, 3 up to date (T).
 """, ""),
     ]),
     ("linked", LINKED_FILES, ".", [

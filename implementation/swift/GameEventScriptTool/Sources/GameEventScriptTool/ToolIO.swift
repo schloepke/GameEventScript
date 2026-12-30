@@ -54,6 +54,15 @@ final class ToolIO {
         line("\(prefix): error \(diagnostic.code): \(diagnostic.message)\(suffix)", toError: true)
     }
 
+    // Prints the warnings of a successful compilation to stderr, also under --quiet; they never change the exit code.
+    func warnings(_ warnings: [GesDiagnostic]) {
+        for warning in warnings {
+            var place = warning.sourceLocation?.sourceName ?? "compile"
+            if let line = warning.sourceLocation?.line { place += "(\(line),\(warning.sourceLocation?.column ?? 1))" }
+            line("\(place): warning \(warning.code): \(warning.message)", toError: true)
+        }
+    }
+
     func report(_ failure: any Error, fallback: String = "compile", argumentCode: String = "cli.usage") {
         switch failure {
         case let error as GesCompileError: for value in error.diagnostics { diagnostic(value, fallback: fallback) }

@@ -123,6 +123,9 @@ Console values concatenate without separators and end with a newline. ErrorCode
 accepts 0–255 or `nothing` to reset to zero; the last delivered code wins without
 stopping execution. Runtime/CLI failures override it with 1; invalid command-line
 usage returns 2. Diagnostics, event traces and run summaries go to stderr.
+`compile`, `check` and `run` also print the warnings of a successful compilation to
+stderr as `path(line,column): warning code: message`, also with `--quiet`; exit code
+and stdout stay the same, and `--scenario` and `--interactive` print none (Since: Unreleased).
 Compilation/check reports and ordinary dumps go to stdout.
 
 `schema generate --language typescript` exports every type, so `--access` there only prints
@@ -157,7 +160,7 @@ file as GES's own when its text is a source it embeds. See [Built-in schemas](..
 (Since: 0.7.0): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
 kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
 `--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
-`.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)); it prints the same text as
+`.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)), but not one that printed warnings (Since: Unreleased); it prints the same text as
 `dotnet ges build` apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/packages/debug/ges` checks it against the
 shared expectations. See the C# CLI README.
 

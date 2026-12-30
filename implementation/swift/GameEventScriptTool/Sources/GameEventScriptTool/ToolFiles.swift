@@ -77,10 +77,13 @@ enum ToolFiles {
         return builder
     }
 
-    static func compile(_ paths: [String], handles: [GesHandleType]? = nil, debug: Bool = true) throws -> GameEventScriptProgram {
+    // The warnings of a successful compilation go to `warningsTo`, if given.
+    static func compile(_ paths: [String], handles: [GesHandleType]? = nil, debug: Bool = true, warningsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
         let builder = builder(handles).withDebugInfo(debug ? .all : .none)
         for path in paths { builder.addScript(try source(path), sourceName: path) }
-        return try builder.compile()
+        let program = try builder.compile()
+        io?.warnings(builder.warnings)
+        return program
     }
 
     static func isBinary(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "gesb" }

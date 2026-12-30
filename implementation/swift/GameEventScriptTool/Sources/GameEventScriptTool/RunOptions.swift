@@ -128,7 +128,7 @@ extension Tool {
                 }
             }
         } else if !paths.isEmpty {
-            programs.append(try ToolFiles.compile(paths, handles: handles))
+            programs.append(try ToolFiles.compile(paths, handles: handles, warningsTo: options.interactive || !options.scenarios.isEmpty ? nil : io))
         }
         let scenarios = try ToolFiles.expand(options.scenarios)
         let scenario = scenarios.isEmpty ? nil : try ToolFiles.compile(scenarios, handles: handles)

@@ -282,12 +282,20 @@ declares: files that a `run` program reads without listing them in `inputs` do n
 has no key and always runs. A step whose key cannot be computed, because an entry matches nothing or a file cannot be
 read, runs and reports its error.
 
-After each step that runs, the build records its key, or forgets the step when it failed or has no key; a step that does
+After each step that runs, the build records its key, or forgets the step when it failed, printed warnings or has no key; a step that does
 not run (selected out, skipped for its system or blocked by a failure) keeps its entry. The recorded key holds the
 arguments and input files as they were before the step ran, and the output files as they are after it: an input that
 changes while the step runs (by hand, by another program or by the step itself) runs the step again in the next build or
 `--watch` round. `--force` runs every selected step and records its key. `--check` and `--plan` neither read nor write
 the keys: `--check` always compares every step.
+
+> **Since: Unreleased** — steps with warnings
+
+A CLI step that succeeds although its commands print warnings, such as those of the
+[compiler](Diagnostics.md#stable-codes) for `scripts` and `compile` steps or those of `schema generate`, prints
+them on standard error in front of its line and counts as done, but is not recorded. So it runs again with every build,
+and its warnings return until they are repaired. A step that depends on it is up to date as long as the files it reads are
+unchanged. The output of a `run` step's program never counts as warnings.
 
 The keys live in `.ges-build/state.json` beside the build file, which is written atomically after each step that changes
 it, so that an interrupted build keeps the keys of the steps it finished. Before writing, the CLI takes an exclusive lock

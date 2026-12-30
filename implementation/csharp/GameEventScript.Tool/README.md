@@ -146,11 +146,14 @@ All counts and dependencies come from the final optimized Program. Bytecode
 size counts the V1 instruction data at 16 bytes per instruction, excluding the
 section header and instruction-count field. Total file size includes all sections.
 
-`--quiet` / `-q` suppresses success output but still reports errors. Quiet and
+`--quiet` / `-q` suppresses success output but still reports errors and warnings. Quiet and
 verbose cannot be combined. Verbosity and timing do not change the output bytes.
 
 Compiler diagnostics go to stderr with their stable code and, when available,
 source path, line, and column, for example `game.ges(2,10): error parse.syntax: …`.
+The warnings of a successful compilation go to stderr too, also with `--quiet`, as
+`path(line,column): warning code: message`; they change neither the exit code nor
+stdout (Since: Unreleased). `check` and `run` print them in the same form.
 File failures use `cli.io`, invalid UTF-8 uses `cli.invalidEncoding`, and compile
 argument errors use `cli.usage`.
 
@@ -181,7 +184,8 @@ Source ordering, wildcard expansion, deduplication, strict UTF-8 decoding, sourc
 names, `--schema`, and compiler diagnostics follow `compile`. Multiple sources do not need an
 output path. `--output` and `--no-debug` are not check options. The default success
 report lists sources, module, and elapsed time; `--verbose` adds the same Program
-details as `compile`, and `--quiet` suppresses success output.
+details as `compile`, and `--quiet` suppresses success output but not
+[warnings](#compile-scripts).
 
 Checking verifies the source and Program contract; it does not establish that a
 particular host can satisfy extension imports or runtime resource requirements.
@@ -388,7 +392,9 @@ Stdout contains:
 ```
 
 A completion summary is written to stderr. Use `--quiet` / `-q` to omit that
-summary while retaining ConsoleOut, ConsoleErr, and errors. `--verbose` / `-v`
+summary while retaining ConsoleOut, ConsoleErr, warnings and errors. Sources that
+`run` compiles print their compiler warnings before anything runs; `--scenario`
+and `--interactive` print none (Since: Unreleased). `--verbose` / `-v`
 additionally traces emits, publishes, and handler entry on stderr. Quiet and
 verbose cannot be combined.
 
@@ -853,7 +859,8 @@ successful run prints `<kind> <name>: up to date.` instead of running, and the s
 to date`); the keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A key holds the inputs
 as they were before the step ran, so an input saved while it runs runs it again; each record rereads the state and
 changes only its step, so concurrent builds of one file keep each other's steps. A `run` step runs every
-time unless it declares `inputs`; `--force` runs every step; `--check` and `--plan` ignore the keys
+time unless it declares `inputs`, and a step whose commands printed warnings runs again with every build until they are
+repaired (Since: Unreleased); `--force` runs every step; `--check` and `--plan` ignore the keys
 ([Incremental builds](../../../specs/Build.md#incremental-builds)).
 
 ```text

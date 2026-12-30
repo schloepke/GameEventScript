@@ -18,7 +18,7 @@ Usage:
 Options:
   --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
-  -q, --quiet         Suppress success output. Errors are still reported.
+  -q, --quiet         Suppress success output. Errors and warnings are still reported.
   -h, --help          Show this help.
   --                  Treat remaining arguments as file names.
 
@@ -36,7 +36,7 @@ Options:
   --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
   --no-debug          Omit debug symbols, source map, and source archive.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
-  -q, --quiet         Suppress successful compilation output. Errors are still reported.
+  -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.
   -h, --help          Show this help.
   --                  Treat remaining arguments as file names.
 
@@ -131,6 +131,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
                 builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(sourcePath)), sourcePath);
             }
             var program = builder.Compile();
+            CompileReport.WriteWarnings(builder.Warnings);
             if (checkOnly)
             {
                 stopwatch.Stop();
@@ -145,13 +146,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         }
         catch (GesCompileException exception)
         {
-            foreach (var diagnostic in exception.Diagnostics)
-            {
-                var location = diagnostic.SourceLocation;
-                var prefix = location?.SourceName ?? "compile";
-                if (location?.Line is { } line) prefix += $"({line},{location.Column ?? 1})";
-                Console.Error.WriteLine($"{prefix}: error {diagnostic.Code}: {diagnostic.Message}");
-            }
+            foreach (var diagnostic in exception.Diagnostics) Console.Error.WriteLine($"{CompileReport.Place(diagnostic)}: error {diagnostic.Code}: {diagnostic.Message}");
             return 1;
         }
         catch (GesSchemaException exception)

@@ -10,7 +10,7 @@ internal static class RunProgramFiles
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    internal static GameEventScriptProgram Compile(IReadOnlyList<string> paths, IReadOnlyList<GesHandleType>? handleTypes, ref string? activePath)
+    internal static GameEventScriptProgram Compile(IReadOnlyList<string> paths, IReadOnlyList<GesHandleType>? handleTypes, ref string? activePath, bool printWarnings = false)
     {
         var builder = ToolSchemas.Builder(handleTypes);
         foreach (var path in paths)
@@ -18,7 +18,9 @@ internal static class RunProgramFiles
             activePath = path;
             builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(path)), path);
         }
-        return builder.Compile();
+        var program = builder.Compile();
+        if (printWarnings) CompileReport.WriteWarnings(builder.Warnings);
+        return program;
     }
 
     internal static GameEventScriptProgram ReadOne(string path, IReadOnlyList<GesHandleType>? handleTypes)

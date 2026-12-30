@@ -9,6 +9,20 @@ namespace GameEventScript.Tool;
 
 internal static class CompileReport
 {
+    // Prints the warnings of a successful compilation to stderr, also under --quiet; they never change the exit code.
+    internal static void WriteWarnings(IReadOnlyList<GesDiagnostic> warnings)
+    {
+        foreach (var warning in warnings) Console.Error.WriteLine($"{Place(warning)}: warning {warning.Code}: {warning.Message}");
+    }
+
+    // Where a diagnostic of the compiler points: path(line,column).
+    internal static string Place(GesDiagnostic diagnostic)
+    {
+        var location = diagnostic.SourceLocation;
+        var place = location?.SourceName ?? "compile";
+        return location?.Line is { } line ? $"{place}({line},{location.Column ?? 1})" : place;
+    }
+
     internal static void Write(TextWriter writer, GameEventScriptProgram program, IReadOnlyList<string> sources, string outputPath, int fileSize, TimeSpan elapsed, bool verbose)
     {
         writer.WriteLine("Compiled successfully.");

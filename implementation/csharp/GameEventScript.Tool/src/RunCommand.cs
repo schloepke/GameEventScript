@@ -38,7 +38,7 @@ Main arguments (always Text, in command-line order):
 Output and execution:
   --color               Enable ANSI colors and live input highlighting (unless NO_COLOR is set).
   -v, --verbose         Trace emit, publish, and dispatch on stderr; yellow in colored interactive mode.
-  -q, --quiet           Hide completion/load/unload/reload reports; console output and errors remain visible.
+  -q, --quiet           Hide completion/load/unload/reload reports; console output, errors and warnings remain visible.
   --profile <report.md> Write an opcode/source-line Markdown profile (batch/scenario only).
   --seed <integer>      Signed 64-bit random seed. Omit for a fresh host seed.
   --max-messages <n>    Maximum processed messages per pump/input (default: 64).
@@ -210,7 +210,7 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
                     programs.Add(RunProgramFiles.ReadBinary(path, handleTypes));
                 }
             }
-            else if (paths.Count > 0) programs.Add(RunProgramFiles.Compile(paths, handleTypes, ref activePath));
+            else if (paths.Count > 0) programs.Add(RunProgramFiles.Compile(paths, handleTypes, ref activePath, printWarnings: !interactive && scenarios.Count == 0));
 
             IReadOnlyList<string> scenarioPaths = scenarios.Count == 0 ? [] : CompileSources.Expand(scenarios);
             var scenario = scenarioPaths.Count == 0 ? null : RunProgramFiles.Compile(scenarioPaths, handleTypes, ref activePath);

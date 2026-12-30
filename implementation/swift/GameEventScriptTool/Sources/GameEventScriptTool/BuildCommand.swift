@@ -282,6 +282,8 @@ final class BuildContext {
     // Guards the running program and the temporary folder against the interrupt handler.
     private let gate = NSLock()
     private var temporary: String?
+    // Whether a command of the running step succeeded with diagnostics on stderr: its warnings.
+    private var printedWarnings = false
     private var program: Int32 = 0
     private var isCancelled = false
     // Under --watch the watch handles the signals and cancels the build instead of the build exiting with 130.
@@ -568,8 +570,8 @@ final class BuildContext {
     }
 
     // Runs the selected steps in order and prints a line per step and the summary. Outside --check, a step whose key the state
-    // records is up to date unless --force is given; each step that runs records its key or, when it fails or has none, forgets
-    // it.
+    // records is up to date unless --force is given; each step that runs records its key or, when it fails, printed warnings or
+    // has none, forgets it, so that warnings return with every build until they are repaired.
     func build(_ selection: [Int], _ title: String) -> Int {
         let started = ProcessInfo.processInfo.systemUptime
         io.line("\(check ? "Check" : "Build") \(display), \(title): \(Self.count(selection.count, "step")).")
@@ -622,6 +624,7 @@ final class BuildContext {
                 continue
             }
             let before = changed == nil ? nil : outputPrint(step)
+            printedWarnings = false
             let outcome: Outcome
             switch step.model {
             case .gesBuild_Run: outcome = runProgram(step)
@@ -630,7 +633,7 @@ final class BuildContext {
             }
             outcomes[index] = outcome
             if changed != nil && outcome == .done && wroteChanges(step, before) { changed!.insert(step.name) }
-            state?.record(step.name, outcome == .done ? keyEnd(start) : nil)
+            state?.record(step.name, outcome == .done && !printedWarnings ? keyEnd(start) : nil)
             switch outcome {
             case .done: done += 1
             case .outdated: outdated.append(step.title)
@@ -1039,6 +1042,7 @@ final class BuildContext {
                 continue
             }
             warnings += error
+            if !error.isEmpty { printedWarnings = true }
             guard let relative = invocation.output else { continue }
             let bytes: [UInt8]
             if let temporaryPath {

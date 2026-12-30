@@ -75,6 +75,43 @@ public sealed class GameEventScriptCheckRunCommandTests
         }
     }
 
+    /// <summary>Verifies that check, compile and run print the compiler's warnings to stderr, also with --quiet, and keep the exit code; the console and scenarios print none.</summary>
+    [TestMethod]
+    public void CompilerWarningsGoToStandardError()
+    {
+        Write("target.gess", "schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 9\n");
+        Write("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut('must not run') }\n");
+        Write("b.ges", "module m\non Other {\n  emit ConsoleOut('b')\n}\n");
+        Write("scenario.ges", "module scenario\non initialization { emit ConsoleOut('scenario') }\n");
+        var warning = "a.ges(4,3): warning validate.unreachableStatement: No path reaches this statement after 'accept'." + Environment.NewLine;
+        foreach (var command in new[] { new[] { "check", "b.ges", "a.ges" }, ["compile", "b.ges", "a.ges", "-o", "m.gesb"] })
+        {
+            var quiet = Run([.. command, "--schema", "target.gess", "--quiet"]);
+            Assert.AreEqual((0, string.Empty, warning), (quiet.ExitCode, quiet.StandardOutput, quiet.StandardError));
+            var report = Run([.. command, "--schema", "target.gess"]);
+            Assert.AreEqual((0, warning), (report.ExitCode, report.StandardError));
+            Assert.IsFalse(report.StandardOutput.Contains("warning", StringComparison.Ordinal), report.StandardOutput);
+        }
+
+        // The CLI registers no source for @Target, so the program compiles with its warning and does not link.
+        const string link = "link: error link.invalidChangeRequestHandler: ";
+        var run = Run("run", "a.ges", "--schema", "target.gess", "--quiet");
+        Assert.AreEqual((1, string.Empty), (run.ExitCode, run.StandardOutput));
+        Assert.IsTrue(run.StandardError.StartsWith(warning + link, StringComparison.Ordinal), run.StandardError);
+        foreach (var mode in new[] { new[] { "--interactive" }, ["--scenario", "scenario.ges"] })
+        {
+            var other = Run(["run", "a.ges", "--schema", "target.gess", "--quiet", .. mode]);
+            Assert.AreEqual(1, other.ExitCode);
+            Assert.IsTrue(other.StandardError.StartsWith(link, StringComparison.Ordinal), other.StandardError);
+        }
+
+        // An error of the same source hides the warning.
+        Write("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut(missing) }\n");
+        var failed = Run("check", "a.ges", "--schema", "target.gess");
+        Assert.AreEqual(1, failed.ExitCode);
+        Assert.IsFalse(failed.StandardError.Contains("warning", StringComparison.Ordinal), failed.StandardError);
+    }
+
     /// <summary>Verifies source and precompiled execution through a separately compiled scenario.</summary>
     /// <param name="binary">Whether the main program is precompiled.</param>
     /// <param name="debug">Whether a precompiled input includes debug metadata.</param>

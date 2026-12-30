@@ -345,6 +345,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
         // Keeps the lines of programs and the CLI whole when threads write them.
         private static readonly object ConsoleGate = new();
         private string? _temporary;
+
+        // Whether a command of the running step succeeded with diagnostics on stderr: its warnings.
+        private bool _printedWarnings;
         private Process? _program;
         private volatile bool _cancelled;
 
@@ -653,8 +656,8 @@ and a changed build file is read again, an invalid one leaving the previous in u
         }
 
         // Runs the selected steps in order and prints a line per step and the summary. Outside --check, a step whose key the
-        // state records is up to date unless --force is given; each step that runs records its key or, when it fails or has
-        // none, forgets it.
+        // state records is up to date unless --force is given; each step that runs records its key or, when it fails, printed
+        // warnings or has none, forgets it, so that warnings return with every build until they are repaired.
         internal int Build(List<int> selection, string title)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -696,6 +699,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         continue;
                     }
                     var before = Changed is null ? null : OutputPrint(step);
+                    _printedWarnings = false;
                     var outcome = step.Model switch
                     {
                         GesBuild_Step.GesBuild_Run => RunProgram(step),
@@ -704,7 +708,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     };
                     outcomes[index] = outcome;
                     if (Changed is not null && outcome == Outcome.Done && WroteChanges(step, before)) Changed.Add(step.Name);
-                    state?.Record(step.Name, outcome == Outcome.Done ? KeyEnd(start) : null);
+                    state?.Record(step.Name, outcome == Outcome.Done && !_printedWarnings ? KeyEnd(start) : null);
                     if (outcome == Outcome.Done) done++;
                     else if (outcome == Outcome.Outdated) outdated.Add(step.Title);
                     else
@@ -1200,6 +1204,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     continue;
                 }
                 warnings.Append(error);
+                if (error.Length > 0) _printedWarnings = true;
                 if (invocation.Output is not { } relative) continue;
                 var bytes = temporary is null ? StrictUtf8.GetBytes(output) : File.ReadAllBytes(temporary);
                 var target = BuildGlob.Join(directory, relative);

@@ -140,7 +140,7 @@ enum ToolHelp {
           --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
           --no-debug          Omit debug symbols, source map, and source archive.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
-          -q, --quiet         Suppress successful compilation output. Errors are still reported.
+          -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.
           -h, --help          Show this help.
           --                  Treat remaining arguments as file names.
 
@@ -158,7 +158,7 @@ enum ToolHelp {
         Options:
           --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
-          -q, --quiet         Suppress success output. Errors are still reported.
+          -q, --quiet         Suppress success output. Errors and warnings are still reported.
           -h, --help          Show this help.
           --                  Treat remaining arguments as file names.
 
@@ -210,7 +210,7 @@ enum ToolHelp {
         Output and execution:
           --color               Enable ANSI colors and live input highlighting (unless NO_COLOR is set).
           -v, --verbose         Trace emit, publish, and dispatch on stderr; yellow in colored interactive mode.
-          -q, --quiet           Hide completion/load/unload/reload reports; console output and errors remain visible.
+          -q, --quiet           Hide completion/load/unload/reload reports; console output, errors and warnings remain visible.
           --profile <report.md> Write an opcode/source-line Markdown profile (batch/scenario only).
           --seed <integer>      Signed 64-bit random seed. Omit for a fresh host seed.
           --max-messages <n>    Maximum processed messages per pump/input (default: 64).

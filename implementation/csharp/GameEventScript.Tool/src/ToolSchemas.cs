@@ -7,16 +7,16 @@ using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Tool;
 
-// The schema set of `--schema` with what the sources of a command import from it: every handle type, or with `--import` just what
-// that names, and what `--open` lets them import themselves; null opens everything.
-internal sealed class ToolSchemaSet(GesSchemaSet set, IReadOnlyList<string> imports, IReadOnlyList<string>? open)
+// The schema set of `--schema` with what the sources of a command import from it: every handle type (null), or with `--import` just
+// what that names, and what `--open` lets them import themselves; null opens everything.
+internal sealed class ToolSchemaSet(GesSchemaSet set, IReadOnlyList<string>? imports, IReadOnlyList<string>? open)
 {
     internal GesSchemaSet Set { get; } = set;
 
     internal GesProgramBuilder Apply(GesProgramBuilder builder)
     {
         builder.WithSchemas(Set, open);
-        return imports.Count > 0 ? builder.WithImports([.. imports]) : builder.WithHandleTypes(Set.HandleTypes);
+        return imports is null ? builder.WithHandleTypes(Set.HandleTypes) : builder.WithImports([.. imports]);
     }
 }
 
@@ -25,7 +25,7 @@ internal sealed class ToolSchemaSet(GesSchemaSet set, IReadOnlyList<string> impo
 internal sealed class ToolSchemaOptions
 {
     private readonly List<string> _schemas = [];
-    private readonly List<string> _imports = [];
+    private List<string>? _imports;
     private List<string>? _open;
 
     // Reads one of the options at `index` and its value; false for any other argument. An error is a usage error.
@@ -34,7 +34,7 @@ internal sealed class ToolSchemaOptions
         error = null;
         var option = arguments[index];
         if (option is not (ToolSchemas.Option or "--import" or "--open")) return false;
-        if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || option != "--open" && string.IsNullOrWhiteSpace(arguments[index + 1]))
+        if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || option == ToolSchemas.Option && string.IsNullOrWhiteSpace(arguments[index + 1]))
         {
             error = option == ToolSchemas.Option ? "Specify a schema path after --schema; prefix a path starting with '-' with './'."
                 : $"Specify an import after {option}, such as '@Target' or 'inbound DamageEvents'.";
@@ -43,19 +43,18 @@ internal sealed class ToolSchemaOptions
 
         var value = arguments[++index];
         if (option == ToolSchemas.Option) _schemas.Add(value);
-        else if (option == "--import") _imports.Add(value);
         else
         {
-            // An empty text opens nothing, which only a list without entries says.
-            _open ??= [];
-            if (!string.IsNullOrWhiteSpace(value)) _open.Add(value);
+            // An empty text imports or opens nothing, which only a list without entries says.
+            var list = option == "--import" ? _imports ??= [] : _open ??= [];
+            if (!string.IsNullOrWhiteSpace(value)) list.Add(value);
         }
 
         return true;
     }
 
     // The usage error of options that need others, or null.
-    internal string? Error => _schemas.Count == 0 && (_imports.Count > 0 || _open is not null) ? $"{(_imports.Count > 0 ? "--import" : "--open")} needs the schemas of --schema." : null;
+    internal string? Error => _schemas.Count == 0 && (_imports is not null || _open is not null) ? $"{(_imports is not null ? "--import" : "--open")} needs the schemas of --schema." : null;
 
     internal ToolSchemaSet? Load(ref string? activePath)
         => ToolSchemas.Load(_schemas, ref activePath, _imports, _open);
@@ -68,7 +67,7 @@ internal static class ToolSchemas
     internal const string Option = "--schema";
 
     internal static ToolSchemaSet? Load(IReadOnlyList<string> arguments, ref string? activePath, IReadOnlyList<string>? imports = null, IReadOnlyList<string>? open = null)
-        => Sources(arguments, ref activePath) is { } sources ? new ToolSchemaSet(ToolBuiltinSchemas.Parse(sources), imports ?? [], open) : null;
+        => Sources(arguments, ref activePath) is { } sources ? new ToolSchemaSet(ToolBuiltinSchemas.Parse(sources), imports, open) : null;
 
     // The strict UTF-8 sources of `--schema`, each named by its path as given or expanded; null without the option.
     internal static GesSchemaSource[]? Sources(IReadOnlyList<string> arguments, ref string? activePath)

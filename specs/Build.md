@@ -59,8 +59,8 @@ without `systems` runs on every system.
 | `hash` | writes the hash of one `root` of a set |
 | `schemas` | checks a set |
 | `documents` | checks documents, against `set` and optionally `stores` |
-| `scripts` | checks GES scripts, each file alone or `together` |
-| `compile` | compiles GES scripts to `.gesb`, `debug` information by default |
+| `scripts` | checks GES scripts, each file alone or `together`, against the declarations of `set` ([Imports of scripts](#imports-of-scripts)) |
+| `compile` | compiles GES scripts to `.gesb`, `debug` information by default, against `set` as `scripts` does |
 | `export` | exports store documents of a set as `ges store export` does |
 | `run` | runs an external `program` with `arguments` in `directory`, with `inputs` and `outputs` for incremental builds; `checks` makes it run under `--check` |
 | `copy` | copies `files` from `base` into `folder`, optionally emptying it first (`clean`) |
@@ -76,6 +76,42 @@ the steps whose changed output `restart`s it under `ges launch --watch` ([Watchi
 `variables` declare per-machine values: `variable #godot, environment: 'GODOT', macos: '/Applications/Godot.app'`.
 `:GesBuild_Local`, a Map of variable values, is the schema of an optional local file beside a build file
 ([Variables](#variables)).
+
+### Imports of scripts
+
+> **Since: Unreleased**
+
+A `scripts` or `compile` step with `set` gives its sources declarations of the set. Two optional Lists of at most 64 texts choose which, each
+entry spelled as an [`import`](Language.md#imports) without that word:
+
+```gesd
+scripts #drones, set: contract, files: ['Drones/**/*.ges'],
+  imports: ['@Target', 'inbound DamageEvents leading (drone)', 'outbound LocomotionCommands'],
+  open: ['engine.perception', ':navigation.core']
+```
+
+| Field | Absent | `[]` | With entries |
+| --- | --- | --- | --- |
+| `imports`, the [standard imports](Language.md#imports-of-the-host) of every source | every handle type of the set | nothing, handle types neither | just what the entries name |
+| `open`, what a source may [import itself](Language.md#what-is-open) | everything | nothing | just what the entries name |
+
+- They are the options `--import` and `--open` of `ges check` and `ges compile`, one per entry in their order; an empty List is the option with
+  an empty text, `--import ''` or `--open ''`.
+- Either field without `set`, and an entry that is blank or begins with `-`, is `build.invalidStep`. Entries are `:GesBuild_Text`, so they may name
+  [variables](#variables).
+- What an entry names is checked when the step runs, by the compiler. An error in one is reported at source `imports` or `open` with its place in
+  the List as the line, once per step however many files the step checks, before the line `<kind> <name>: failed.` that names the step:
+
+  ```text
+  imports(2,1): error validate.unknownImport: The schemas have no type :Nothere.
+  scripts drones: failed.
+  ```
+
+- With messages or extensions imported, the [import warnings](Language.md#import-warnings) apply, and the step runs again with every build until
+  they are repaired ([Incremental builds](#incremental-builds)). A step judges scripts by its imports alone: the messages `ges run`
+  exchanges with every program, such as `Main(args)` and `ConsoleOut`, are unknown here unless the set declares them and the step imports them.
+
+The field `imports` of a `generate` step is another: it names Swift modules.
 
 ### Paths and file lists
 
@@ -184,8 +220,8 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
 | `hash` | `schema hash --root root`, printed into `output` |
 | `schemas` | `schema check` |
 | `documents` | `document check` on `files` with `--schema` of the set's sources, `--param` of every parameter value of the set and `--store` of `stores`; store files and state documents have the [limits of a host's stores](Documents.md#limits), other documents their own |
-| `scripts` | `check` on each file, or on all `together` |
-| `compile` | `compile` of each file into `folder`, keeping its path below the directory before the pattern's first wildcard segment, with `.gesb` instead of its extension; with `together`, one Program into `output`; `--no-debug` when `debug` is false |
+| `scripts` | `check` on each file, or on all `together`, with `--schema` of the set's sources and `--import` and `--open` of [`imports` and `open`](#imports-of-scripts) |
+| `compile` | with the same options, `compile` of each file into `folder`, keeping its path below the directory before the pattern's first wildcard segment, with `.gesb` instead of its extension; with `together`, one Program into `output`; `--no-debug` when `debug` is false |
 | `export` | `store export` into `output`, with the limits of a host's stores |
 
 A default that does not concern a step's language or code kind, such as `access` for TypeScript, is not passed; the same
@@ -353,7 +389,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | `build.unknownVariable` | a `{name}` that no variable declares, a `build.local.gesd` entry or a `--set` (exit code 2) for a name that is no declared variable |
 | `build.missingVariable` | a variable without a value that a step that runs uses |
 | `build.variableType` | a `build.local.gesd` value that is no Text |
-| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
+| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; `imports` or `open` of a `scripts` or `compile` step without `set`, or with an entry that is no import; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
 | `build.invalidReference` | `useSchemas` naming no `generate` step with a `schemaSet` of the same language, `useModels` naming no `generate` step with `model` of the same language |
 | `build.cycle` | a cycle of step dependencies, of sets through `with` or of targets through `includes`, at the reference that closes it |
 | `build.outputConflict` | two steps writing the same file, or one writing into the `folder` of another, at the later step's output; copy steps may share folders, `run` outputs are not checked; two files of one step on one path |

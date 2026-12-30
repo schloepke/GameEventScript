@@ -130,7 +130,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   send nothing takes and `validate.undeclaredExtension` for an extension call without a declaration. An
   import changes no bytes of a Program but its embedded source text; `WithHandleTypes` stays and counts as an import. New errors:
   `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`. `compile`, `check` and `run` of both CLIs take
-  `--import` and `--open` beside `--schema`; highlighting, the editors and their completion know the form, and `ges-import` is its snippet.
+  `--import` and `--open` beside `--schema`, and the `scripts` and `compile` steps of a build file have the fields `imports` and `open` for the same lists
+  (specs/Build.md#imports-of-scripts); an empty text or List means none. Highlighting, the editors and their completion know the form, and `ges-import` is
+  its snippet.
 - `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
   sources of another set, such as the generated one of a game, and further sources whose schemas may refer to it
   (specs/Schemas.md#building-on-a-set). The other set stays as it is.
@@ -237,6 +239,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   whose entry goes to an argument behind the first 255 are refused the same way: the Swift compiler cut the List bound to 16 bits,
   and both compilers dropped the entry.
 - Swift: writing a Program with many debug symbols no longer takes quadratic time.
+- `ges build` of the Swift CLI prints compile errors of a failing step as `dotnet ges build` does, without `[program=…, symbol=…]` behind them.
 - Generated C# code creates its schema set, bound schemas, networks and handle types once when several threads use it for the first
   time. Two threads could get two different sets, after which a projection, store or document of one set was refused by the other,
   such as with "is no projection of". Generate the C# files again; Swift and TypeScript output is unchanged.

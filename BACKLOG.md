@@ -59,7 +59,6 @@ here.
   ([import warnings](specs/Language.md#import-warnings)). Open steps:
   - check the types of arguments and results against imported messages and
     [extension declarations](specs/Schemas.md#extensions);
-  - give the imports of a build step in `build.gesd`;
   - replace `WithHandleTypes` by imports, with the access marks in a call of
     their own;
   - declare external types in schemas with their constructor signatures, and
@@ -227,7 +226,7 @@ here.
   launches, incremental builds and `--watch` with `restart` handling exist.
   Later: schema library modules (NuGet/SwiftPM/npm packages with `.gess` files and generated code, Runtime-only
   dependencies, plugging into the CLI registry as one more provider), a comment-keeping formatter and a `format` step,
-  named variants, `--jobs` and standard script imports in `scripts` steps.
+  named variants and `--jobs`.
 
 - `ges store export --computed`: write each Record's computed fields next to its stored ones, as decoding derives
   them, for readers without a GES runtime (layout-aware readers keep replacing keys of the same names, layout-free

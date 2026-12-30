@@ -16,7 +16,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild : IEquatable<GesBuild>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x7342cd4c80cb8d88UL;
+        public const ulong SchemaHash = 0x672607027838e97cUL;
 
         /// <summary>The name of the schema <c>:GesBuild</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild";
@@ -169,10 +169,10 @@ namespace GameEventScript.Tool.Build
     }
 
     /// <summary>The model of the schema <c>:GesBuild_Compile</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class GesBuild_Compile : IEquatable<GesBuild_Compile>, IGesBuild_StepCommon, IGesBuild_Files, IGesModel
+    internal sealed class GesBuild_Compile : IEquatable<GesBuild_Compile>, IGesBuild_StepCommon, IGesBuild_Imports, IGesBuild_Files, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Compile</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0xe59590a3e2acd60cUL;
+        public const ulong SchemaHash = 0x08cacffcd556420cUL;
 
         /// <summary>The name of the schema <c>:GesBuild_Compile</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Compile";
@@ -207,19 +207,23 @@ namespace GameEventScript.Tool.Build
         /// <param name="after">The field <c>after</c>.</param>
         /// <param name="systems">The field <c>systems</c>.</param>
         /// <param name="set">The field <c>set</c>.</param>
+        /// <param name="imports">The field <c>imports</c>.</param>
+        /// <param name="open">The field <c>open</c>.</param>
         /// <param name="files">The field <c>files</c>.</param>
         /// <param name="exclude">The field <c>exclude</c>.</param>
         /// <param name="together">The field <c>together</c>.</param>
         /// <param name="debug">The field <c>debug</c>.</param>
         /// <param name="output">The field <c>output</c>.</param>
         /// <param name="folder">The field <c>folder</c>.</param>
-        public GesBuild_Compile(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<GesBuild_Input> files, List<string>? exclude, bool together, bool debug, string? output, string? folder)
+        public GesBuild_Compile(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<string>? imports, List<string>? open, List<GesBuild_Input> files, List<string>? exclude, bool together, bool debug, string? output, string? folder)
         {
             Name = name;
             Kind = kind;
             After = after;
             Systems = systems;
             Set = set;
+            Imports = imports;
+            Open = open;
             Files = files;
             Exclude = exclude;
             Together = together;
@@ -242,6 +246,12 @@ namespace GameEventScript.Tool.Build
 
         /// <summary><c>set: :Tag max 32 name in sets optional</c></summary>
         public string? Set { get; set; }
+
+        /// <summary><c>imports: :List(:Text max 1024) max 64 optional</c></summary>
+        public List<string>? Imports { get; set; }
+
+        /// <summary><c>open: :List(:Text max 1024) max 64 optional</c></summary>
+        public List<string>? Open { get; set; }
 
         /// <summary><c>files: :List(:Text max 256 | :GesBuild_Optional) max 64</c></summary>
         public List<GesBuild_Input> Files { get; set; }
@@ -273,6 +283,8 @@ namespace GameEventScript.Tool.Build
                 && __GesModels93ea4b826a97615a.ListEquals(After, other.After, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Systems, other.Systems, (x0, y0) => EqualityComparer<GesBuild_System>.Default.Equals(x0, y0))
                 && EqualityComparer<string?>.Default.Equals(Set, other.Set)
+                && __GesModels93ea4b826a97615a.ListEquals(Imports, other.Imports, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && __GesModels93ea4b826a97615a.ListEquals(Open, other.Open, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Files, other.Files, (x0, y0) => EqualityComparer<GesBuild_Input>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Exclude, other.Exclude, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && EqualityComparer<bool>.Default.Equals(Together, other.Together)
@@ -295,6 +307,8 @@ namespace GameEventScript.Tool.Build
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(After, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Systems, x0 => x0.GetHashCode());
                 hash = (hash * 31) + (Set?.GetHashCode() ?? 0);
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Imports, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Open, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Files, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Exclude, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + Together.GetHashCode();
@@ -2575,10 +2589,10 @@ namespace GameEventScript.Tool.Build
     }
 
     /// <summary>The model of the schema <c>:GesBuild_Scripts</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class GesBuild_Scripts : IEquatable<GesBuild_Scripts>, IGesBuild_StepCommon, IGesBuild_Files, IGesModel
+    internal sealed class GesBuild_Scripts : IEquatable<GesBuild_Scripts>, IGesBuild_StepCommon, IGesBuild_Imports, IGesBuild_Files, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Scripts</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0xd1965c974bea075fUL;
+        public const ulong SchemaHash = 0x2eea6ef1fa26b8e7UL;
 
         /// <summary>The name of the schema <c>:GesBuild_Scripts</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Scripts";
@@ -2613,16 +2627,20 @@ namespace GameEventScript.Tool.Build
         /// <param name="after">The field <c>after</c>.</param>
         /// <param name="systems">The field <c>systems</c>.</param>
         /// <param name="set">The field <c>set</c>.</param>
+        /// <param name="imports">The field <c>imports</c>.</param>
+        /// <param name="open">The field <c>open</c>.</param>
         /// <param name="files">The field <c>files</c>.</param>
         /// <param name="exclude">The field <c>exclude</c>.</param>
         /// <param name="together">The field <c>together</c>.</param>
-        public GesBuild_Scripts(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<GesBuild_Input> files, List<string>? exclude, bool together = false)
+        public GesBuild_Scripts(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<string>? imports, List<string>? open, List<GesBuild_Input> files, List<string>? exclude, bool together = false)
         {
             Name = name;
             Kind = kind;
             After = after;
             Systems = systems;
             Set = set;
+            Imports = imports;
+            Open = open;
             Files = files;
             Exclude = exclude;
             Together = together;
@@ -2642,6 +2660,12 @@ namespace GameEventScript.Tool.Build
 
         /// <summary><c>set: :Tag max 32 name in sets optional</c></summary>
         public string? Set { get; set; }
+
+        /// <summary><c>imports: :List(:Text max 1024) max 64 optional</c></summary>
+        public List<string>? Imports { get; set; }
+
+        /// <summary><c>open: :List(:Text max 1024) max 64 optional</c></summary>
+        public List<string>? Open { get; set; }
 
         /// <summary><c>files: :List(:Text max 256 | :GesBuild_Optional) max 64</c></summary>
         public List<GesBuild_Input> Files { get; set; }
@@ -2664,6 +2688,8 @@ namespace GameEventScript.Tool.Build
                 && __GesModels93ea4b826a97615a.ListEquals(After, other.After, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Systems, other.Systems, (x0, y0) => EqualityComparer<GesBuild_System>.Default.Equals(x0, y0))
                 && EqualityComparer<string?>.Default.Equals(Set, other.Set)
+                && __GesModels93ea4b826a97615a.ListEquals(Imports, other.Imports, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && __GesModels93ea4b826a97615a.ListEquals(Open, other.Open, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Files, other.Files, (x0, y0) => EqualityComparer<GesBuild_Input>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Exclude, other.Exclude, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && EqualityComparer<bool>.Default.Equals(Together, other.Together);
@@ -2683,6 +2709,8 @@ namespace GameEventScript.Tool.Build
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(After, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Systems, x0 => x0.GetHashCode());
                 hash = (hash * 31) + (Set?.GetHashCode() ?? 0);
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Imports, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Open, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Files, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Exclude, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + Together.GetHashCode();
@@ -3131,6 +3159,16 @@ namespace GameEventScript.Tool.Build
 
         /// <summary><c>exclude: :List(:Text max 256) max 32 optional</c></summary>
         List<string>? Exclude { get; }
+    }
+
+    /// <summary>The fields of the schema <c>:GesBuild_Imports</c>, which every model type that takes them unchanged with <c>with</c> has.</summary>
+    internal interface IGesBuild_Imports
+    {
+        /// <summary><c>imports: :List(:Text max 1024) max 64 optional</c></summary>
+        List<string>? Imports { get; }
+
+        /// <summary><c>open: :List(:Text max 1024) max 64 optional</c></summary>
+        List<string>? Open { get; }
     }
 
     /// <summary>The fields of the schema <c>:GesBuild_RootSelection</c>, which every model type that takes them unchanged with <c>with</c> has.</summary>

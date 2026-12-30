@@ -141,11 +141,11 @@ extension Build {
             return nil
         }
 
-        static let GesBuild_Compile__Fields = ["name", "kind", "after", "systems", "set", "files", "exclude", "together", "debug", "output", "folder"]
+        static let GesBuild_Compile__Fields = ["name", "kind", "after", "systems", "set", "imports", "open", "files", "exclude", "together", "debug", "output", "folder"]
 
-        static let GesBuild_Compile__Canonical = ["after", "debug", "exclude", "files", "folder", "kind", "name", "output", "set", "systems", "together"]
+        static let GesBuild_Compile__Canonical = ["after", "debug", "exclude", "files", "folder", "imports", "kind", "name", "open", "output", "set", "systems", "together"]
 
-        static let GesBuild_Compile__Absentable = [0, 2, 4, 7, 8, 9]
+        static let GesBuild_Compile__Absentable = [0, 2, 4, 5, 8, 9, 10, 11]
 
         static func value(_ record: GesBuild_Compile, stored: Bool) -> GesValue {
             present("GesBuild_Compile", GesBuild_Compile__Canonical, [
@@ -154,8 +154,10 @@ extension Build {
                 __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
                 .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 __GesModels14944b1632c0cea1.present(record.folder, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.tag(record.kind),
                 __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.`open`, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.output, { .text($0) }),
                 __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
                 __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
@@ -170,7 +172,7 @@ extension Build {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class GesBuild_Compile__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Compile", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Compile__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Compile", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Compile__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .nested, .nested, .plain, .plain, .plain, .plain])
 
             let record: GesBuild_Compile
             let presentFieldCount: Int
@@ -180,8 +182,10 @@ extension Build {
             let value4: GesValue
             let value5: GesValue
             let value6: GesValue
-            let value9: GesValue
-            let value10: GesValue
+            let value7: GesValue
+            let value8: GesValue
+            let value11: GesValue
+            let value12: GesValue
 
             init(_ record: GesBuild_Compile) {
                 self.record = record
@@ -189,10 +193,12 @@ extension Build {
                 value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
                 value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
                 value4 = __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) })
-                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
-                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
-                value9 = __GesModels14944b1632c0cea1.present(record.output, { .text($0) })
-                value10 = __GesModels14944b1632c0cea1.present(record.folder, { .text($0) })
+                value5 = __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) })
+                value6 = __GesModels14944b1632c0cea1.present(record.`open`, { .list($0.map { .text($0) }) })
+                value7 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value8 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                value11 = __GesModels14944b1632c0cea1.present(record.output, { .text($0) })
+                value12 = __GesModels14944b1632c0cea1.present(record.folder, { .text($0) })
                 var count = 3
                 if !value0.isNothing { count += 1 }
                 if !value2.isNothing { count += 1 }
@@ -200,8 +206,10 @@ extension Build {
                 if !value4.isNothing { count += 1 }
                 if !value5.isNothing { count += 1 }
                 if !value6.isNothing { count += 1 }
-                if !value9.isNothing { count += 1 }
-                if !value10.isNothing { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                if !value11.isNothing { count += 1 }
+                if !value12.isNothing { count += 1 }
                 presentFieldCount = count
             }
 
@@ -216,10 +224,12 @@ extension Build {
                 case 4: value4
                 case 5: value5
                 case 6: value6
-                case 7: .boolean(record.together)
-                case 8: .boolean(record.debug)
-                case 9: value9
-                case 10: value10
+                case 7: value7
+                case 8: value8
+                case 9: .boolean(record.together)
+                case 10: .boolean(record.debug)
+                case 11: value11
+                case 12: value12
                 default: .nothing
                 }
             }
@@ -238,19 +248,23 @@ extension Build {
             let field3 = try readOptional(value3, fieldPath(path, "systems")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.tag(x1).flatMap(GesBuild_System.init(rawValue:)), x1, p1) } }
             let value4 = fields.get("set") ?? .nothing
             guard let field4 = __GesModels14944b1632c0cea1.optional(value4, { __GesModels14944b1632c0cea1.tag($0) }) else { throw failure(value4, fieldPath(path, "set")) }
-            let value5 = try required(fields, "files", path)
-            let field5 = try readList(value5, fieldPath(path, "files")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValues14944b1632c0cea1.decodeGesBuild_Input(x0), x0, p0) }
-            let value6 = fields.get("exclude") ?? .nothing
-            let field6 = try readOptional(value6, fieldPath(path, "exclude")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
-            let value7 = fields.get("together") ?? .boolean(false)
-            guard let field7 = __GesModels14944b1632c0cea1.boolean(value7) else { throw failure(value7, fieldPath(path, "together")) }
-            let value8 = fields.get("debug") ?? .boolean(true)
-            guard let field8 = __GesModels14944b1632c0cea1.boolean(value8) else { throw failure(value8, fieldPath(path, "debug")) }
-            let value9 = fields.get("output") ?? .nothing
-            guard let field9 = __GesModels14944b1632c0cea1.optional(value9, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value9, fieldPath(path, "output")) }
-            let value10 = fields.get("folder") ?? .nothing
-            guard let field10 = __GesModels14944b1632c0cea1.optional(value10, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value10, fieldPath(path, "folder")) }
-            return GesBuild_Compile(name: field0, kind: field1, after: field2, systems: field3, set: field4, files: field5, exclude: field6, together: field7, debug: field8, output: field9, folder: field10)
+            let value5 = fields.get("imports") ?? .nothing
+            let field5 = try readOptional(value5, fieldPath(path, "imports")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value6 = fields.get("open") ?? .nothing
+            let field6 = try readOptional(value6, fieldPath(path, "open")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value7 = try required(fields, "files", path)
+            let field7 = try readList(value7, fieldPath(path, "files")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValues14944b1632c0cea1.decodeGesBuild_Input(x0), x0, p0) }
+            let value8 = fields.get("exclude") ?? .nothing
+            let field8 = try readOptional(value8, fieldPath(path, "exclude")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value9 = fields.get("together") ?? .boolean(false)
+            guard let field9 = __GesModels14944b1632c0cea1.boolean(value9) else { throw failure(value9, fieldPath(path, "together")) }
+            let value10 = fields.get("debug") ?? .boolean(true)
+            guard let field10 = __GesModels14944b1632c0cea1.boolean(value10) else { throw failure(value10, fieldPath(path, "debug")) }
+            let value11 = fields.get("output") ?? .nothing
+            guard let field11 = __GesModels14944b1632c0cea1.optional(value11, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value11, fieldPath(path, "output")) }
+            let value12 = fields.get("folder") ?? .nothing
+            guard let field12 = __GesModels14944b1632c0cea1.optional(value12, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value12, fieldPath(path, "folder")) }
+            return GesBuild_Compile(name: field0, kind: field1, after: field2, systems: field3, set: field4, imports: field5, open: field6, files: field7, exclude: field8, together: field9, debug: field10, output: field11, folder: field12)
         }
 
         static func decodeGesBuild_Compile(_ value: GesValue) -> GesBuild_Compile? {
@@ -262,14 +276,16 @@ extension Build {
                 let field2 = __GesModels14944b1632c0cea1.optional(fields.get("after") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0) }) }),
                 let field3 = __GesModels14944b1632c0cea1.optional(fields.get("systems") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_System.init(rawValue:)) }) }),
                 let field4 = __GesModels14944b1632c0cea1.optional(fields.get("set") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0) }),
-                let field5 = __GesModels14944b1632c0cea1.list(fields.get("files") ?? .nothing, { __GesModelValues14944b1632c0cea1.decodeGesBuild_Input($0) }),
-                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("exclude") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
-                let field7 = __GesModels14944b1632c0cea1.boolean(fields.get("together") ?? .boolean(false)),
-                let field8 = __GesModels14944b1632c0cea1.boolean(fields.get("debug") ?? .boolean(true)),
-                let field9 = __GesModels14944b1632c0cea1.optional(fields.get("output") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field10 = __GesModels14944b1632c0cea1.optional(fields.get("folder") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) })
+                let field5 = __GesModels14944b1632c0cea1.optional(fields.get("imports") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("open") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field7 = __GesModels14944b1632c0cea1.list(fields.get("files") ?? .nothing, { __GesModelValues14944b1632c0cea1.decodeGesBuild_Input($0) }),
+                let field8 = __GesModels14944b1632c0cea1.optional(fields.get("exclude") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field9 = __GesModels14944b1632c0cea1.boolean(fields.get("together") ?? .boolean(false)),
+                let field10 = __GesModels14944b1632c0cea1.boolean(fields.get("debug") ?? .boolean(true)),
+                let field11 = __GesModels14944b1632c0cea1.optional(fields.get("output") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field12 = __GesModels14944b1632c0cea1.optional(fields.get("folder") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) })
             else { return nil }
-            return GesBuild_Compile(name: field0, kind: field1, after: field2, systems: field3, set: field4, files: field5, exclude: field6, together: field7, debug: field8, output: field9, folder: field10)
+            return GesBuild_Compile(name: field0, kind: field1, after: field2, systems: field3, set: field4, imports: field5, open: field6, files: field7, exclude: field8, together: field9, debug: field10, output: field11, folder: field12)
         }
 
         static func value(_ value: GesBuild_Input, stored: Bool = false) -> GesValue {
@@ -1900,19 +1916,21 @@ extension Build {
             return GesBuild_Schemas(name: field0, kind: field1, after: field2, systems: field3, set: field4)
         }
 
-        static let GesBuild_Scripts__Fields = ["name", "kind", "after", "systems", "set", "files", "exclude", "together"]
+        static let GesBuild_Scripts__Fields = ["name", "kind", "after", "systems", "set", "imports", "open", "files", "exclude", "together"]
 
-        static let GesBuild_Scripts__Canonical = ["after", "exclude", "files", "kind", "name", "set", "systems", "together"]
+        static let GesBuild_Scripts__Canonical = ["after", "exclude", "files", "imports", "kind", "name", "open", "set", "systems", "together"]
 
-        static let GesBuild_Scripts__Absentable = [0, 1, 5, 6]
+        static let GesBuild_Scripts__Absentable = [0, 1, 3, 6, 7, 8]
 
         static func value(_ record: GesBuild_Scripts, stored: Bool) -> GesValue {
             present("GesBuild_Scripts", GesBuild_Scripts__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
                 .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.tag(record.kind),
                 __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.`open`, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
                 __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
                 .boolean(record.together),
@@ -1926,7 +1944,7 @@ extension Build {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class GesBuild_Scripts__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Scripts", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Scripts__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Scripts", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Scripts__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .nested, .nested, .plain])
 
             let record: GesBuild_Scripts
             let presentFieldCount: Int
@@ -1936,6 +1954,8 @@ extension Build {
             let value4: GesValue
             let value5: GesValue
             let value6: GesValue
+            let value7: GesValue
+            let value8: GesValue
 
             init(_ record: GesBuild_Scripts) {
                 self.record = record
@@ -1943,8 +1963,10 @@ extension Build {
                 value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
                 value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
                 value4 = __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) })
-                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
-                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                value5 = __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) })
+                value6 = __GesModels14944b1632c0cea1.present(record.`open`, { .list($0.map { .text($0) }) })
+                value7 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value8 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
                 var count = 2
                 if !value0.isNothing { count += 1 }
                 if !value2.isNothing { count += 1 }
@@ -1952,6 +1974,8 @@ extension Build {
                 if !value4.isNothing { count += 1 }
                 if !value5.isNothing { count += 1 }
                 if !value6.isNothing { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
                 presentFieldCount = count
             }
 
@@ -1966,7 +1990,9 @@ extension Build {
                 case 4: value4
                 case 5: value5
                 case 6: value6
-                case 7: .boolean(record.together)
+                case 7: value7
+                case 8: value8
+                case 9: .boolean(record.together)
                 default: .nothing
                 }
             }
@@ -1985,13 +2011,17 @@ extension Build {
             let field3 = try readOptional(value3, fieldPath(path, "systems")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.tag(x1).flatMap(GesBuild_System.init(rawValue:)), x1, p1) } }
             let value4 = fields.get("set") ?? .nothing
             guard let field4 = __GesModels14944b1632c0cea1.optional(value4, { __GesModels14944b1632c0cea1.tag($0) }) else { throw failure(value4, fieldPath(path, "set")) }
-            let value5 = try required(fields, "files", path)
-            let field5 = try readList(value5, fieldPath(path, "files")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValues14944b1632c0cea1.decodeGesBuild_Input(x0), x0, p0) }
-            let value6 = fields.get("exclude") ?? .nothing
-            let field6 = try readOptional(value6, fieldPath(path, "exclude")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
-            let value7 = fields.get("together") ?? .boolean(false)
-            guard let field7 = __GesModels14944b1632c0cea1.boolean(value7) else { throw failure(value7, fieldPath(path, "together")) }
-            return GesBuild_Scripts(name: field0, kind: field1, after: field2, systems: field3, set: field4, files: field5, exclude: field6, together: field7)
+            let value5 = fields.get("imports") ?? .nothing
+            let field5 = try readOptional(value5, fieldPath(path, "imports")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value6 = fields.get("open") ?? .nothing
+            let field6 = try readOptional(value6, fieldPath(path, "open")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value7 = try required(fields, "files", path)
+            let field7 = try readList(value7, fieldPath(path, "files")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValues14944b1632c0cea1.decodeGesBuild_Input(x0), x0, p0) }
+            let value8 = fields.get("exclude") ?? .nothing
+            let field8 = try readOptional(value8, fieldPath(path, "exclude")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value9 = fields.get("together") ?? .boolean(false)
+            guard let field9 = __GesModels14944b1632c0cea1.boolean(value9) else { throw failure(value9, fieldPath(path, "together")) }
+            return GesBuild_Scripts(name: field0, kind: field1, after: field2, systems: field3, set: field4, imports: field5, open: field6, files: field7, exclude: field8, together: field9)
         }
 
         static func decodeGesBuild_Scripts(_ value: GesValue) -> GesBuild_Scripts? {
@@ -2003,11 +2033,13 @@ extension Build {
                 let field2 = __GesModels14944b1632c0cea1.optional(fields.get("after") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0) }) }),
                 let field3 = __GesModels14944b1632c0cea1.optional(fields.get("systems") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_System.init(rawValue:)) }) }),
                 let field4 = __GesModels14944b1632c0cea1.optional(fields.get("set") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0) }),
-                let field5 = __GesModels14944b1632c0cea1.list(fields.get("files") ?? .nothing, { __GesModelValues14944b1632c0cea1.decodeGesBuild_Input($0) }),
-                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("exclude") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
-                let field7 = __GesModels14944b1632c0cea1.boolean(fields.get("together") ?? .boolean(false))
+                let field5 = __GesModels14944b1632c0cea1.optional(fields.get("imports") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("open") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field7 = __GesModels14944b1632c0cea1.list(fields.get("files") ?? .nothing, { __GesModelValues14944b1632c0cea1.decodeGesBuild_Input($0) }),
+                let field8 = __GesModels14944b1632c0cea1.optional(fields.get("exclude") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field9 = __GesModels14944b1632c0cea1.boolean(fields.get("together") ?? .boolean(false))
             else { return nil }
-            return GesBuild_Scripts(name: field0, kind: field1, after: field2, systems: field3, set: field4, files: field5, exclude: field6, together: field7)
+            return GesBuild_Scripts(name: field0, kind: field1, after: field2, systems: field3, set: field4, imports: field5, open: field6, files: field7, exclude: field8, together: field9)
         }
 
         static let GesBuild_Set__Fields = ["name", "kind", "files", "with", "parameters"]
@@ -2378,7 +2410,7 @@ extension Build {
         }
 
         /// The FNV-1a 64 hash over the embedded sources and the parameter values.
-        static let hash: UInt64 = 0x3a9419aae26a1cd5
+        static let hash: UInt64 = 0x04befb174dda6f13
 
         private static let __set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(builtinSources: [
@@ -2477,6 +2509,14 @@ extension Build {
                     "  exclude: :List(:GesBuild_Path) max 32 optional",
                     "}",
                     "",
+                    "// What the sources of a check or compilation import from the declarations of `set`, each entry spelled as after the word",
+                    "// `import` (specs/Language.md#imports): `imports` for every source, all handle types of the set without it, and `open`, what a source",
+                    "// may import itself, everything without it. An empty list imports or opens nothing. Both need `set`.",
+                    "abstract schema :GesBuild_Imports as {",
+                    "  imports: :List(:GesBuild_Text) max 64 optional",
+                    "  open: :List(:GesBuild_Text) max 64 optional",
+                    "}",
+                    "",
                     "schema :GesBuild_Defaults as {",
                     "  generate: :GesBuild_GenerateDefaults optional",
                     "}",
@@ -2549,6 +2589,7 @@ extension Build {
                     "  kind: :Tag(#scripts) block word",
                     "  with :GesBuild_StepCommon",
                     "  set: :GesBuild_SetRef optional",
+                    "  with :GesBuild_Imports",
                     "  with :GesBuild_Files",
                     "  together: :Boolean default false",
                     "}",
@@ -2559,6 +2600,7 @@ extension Build {
                     "  kind: :Tag(#compile) block word",
                     "  with :GesBuild_StepCommon",
                     "  set: :GesBuild_SetRef optional",
+                    "  with :GesBuild_Imports",
                     "  with :GesBuild_Files",
                     "  together: :Boolean default false",
                     "  debug: :Boolean default true",

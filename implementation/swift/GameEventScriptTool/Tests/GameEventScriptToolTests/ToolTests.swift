@@ -1079,6 +1079,11 @@ final class ToolTests: XCTestCase {
             XCTAssertTrue(closed.error.contains("(2,16): error validate.importNotOpen"), closed.error)
             let none = run([command, imports, "--schema", schema, "--open", ""])
             XCTAssertEqual(none.error.components(separatedBy: "validate.importNotOpen").count, 3, none.error)
+            // An empty import imports nothing, not even the handle types; sources still import themselves.
+            let empty = run([command, pass, "--schema", schema, "--import", ""])
+            XCTAssertTrue(empty.error.contains("validate.unknownHandleType"), empty.error)
+            XCTAssertEqual(run([command, imports, "--schema", schema, "--import", "", "--quiet"]).code, 0)
+            XCTAssertEqual(run([command, imports, "--import", ""]).code, 2)
             for option in ["--import", "--open"] {
                 for arguments in [[command, pass, option, "@Target"], [command, pass, "--schema", schema, option]] {
                     let usage = run(arguments)

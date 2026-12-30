@@ -10,7 +10,7 @@ extension Build {
     /// The model of the schema `:GesBuild`: a plain value that is never encoded.
     struct GesBuild: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:GesBuild`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0x7342cd4c80cb8d88
+        static let schemaHash: UInt64 = 0x672607027838e97c
         /// The name of the schema `:GesBuild`, which a resolver that answers this model names.
         static let schemaName = "GesBuild"
 
@@ -78,9 +78,9 @@ extension Build {
     }
 
     /// The model of the schema `:GesBuild_Compile`: a plain value that is never encoded.
-    struct GesBuild_Compile: Hashable, Sendable, Codable, Identifiable, GesBuild_StepCommon, GesBuild_Files, GesModel {
+    struct GesBuild_Compile: Hashable, Sendable, Codable, Identifiable, GesBuild_StepCommon, GesBuild_Imports, GesBuild_Files, GesModel {
         /// The hash of the schema `:GesBuild_Compile`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0xe59590a3e2acd60c
+        static let schemaHash: UInt64 = 0x08cacffcd556420c
         /// The name of the schema `:GesBuild_Compile`, which a resolver that answers this model names.
         static let schemaName = "GesBuild_Compile"
 
@@ -98,6 +98,12 @@ extension Build {
 
         /// `set: :Tag max 32 name in sets optional`.
         var set: String?
+
+        /// `imports: :List(:Text max 1024) max 64 optional`.
+        var imports: [String]?
+
+        /// `open: :List(:Text max 1024) max 64 optional`.
+        var `open`: [String]?
 
         /// `files: :List(:Text max 256 | :GesBuild_Optional) max 64`.
         var files: [GesBuild_Input]
@@ -121,12 +127,14 @@ extension Build {
         var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, together: Bool = false, debug: Bool = true, output: String? = nil, folder: String? = nil) {
+        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, imports: [String]? = nil, open: [String]? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, together: Bool = false, debug: Bool = true, output: String? = nil, folder: String? = nil) {
             self.name = name
             self.kind = kind
             self.after = after
             self.systems = systems
             self.set = set
+            self.imports = imports
+            self.`open` = `open`
             self.files = files
             self.exclude = exclude
             self.together = together
@@ -1243,9 +1251,9 @@ extension Build {
     }
 
     /// The model of the schema `:GesBuild_Scripts`: a plain value that is never encoded.
-    struct GesBuild_Scripts: Hashable, Sendable, Codable, Identifiable, GesBuild_StepCommon, GesBuild_Files, GesModel {
+    struct GesBuild_Scripts: Hashable, Sendable, Codable, Identifiable, GesBuild_StepCommon, GesBuild_Imports, GesBuild_Files, GesModel {
         /// The hash of the schema `:GesBuild_Scripts`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0xd1965c974bea075f
+        static let schemaHash: UInt64 = 0x2eea6ef1fa26b8e7
         /// The name of the schema `:GesBuild_Scripts`, which a resolver that answers this model names.
         static let schemaName = "GesBuild_Scripts"
 
@@ -1264,6 +1272,12 @@ extension Build {
         /// `set: :Tag max 32 name in sets optional`.
         var set: String?
 
+        /// `imports: :List(:Text max 1024) max 64 optional`.
+        var imports: [String]?
+
+        /// `open: :List(:Text max 1024) max 64 optional`.
+        var `open`: [String]?
+
         /// `files: :List(:Text max 256 | :GesBuild_Optional) max 64`.
         var files: [GesBuild_Input]
 
@@ -1277,12 +1291,14 @@ extension Build {
         var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, together: Bool = false) {
+        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, imports: [String]? = nil, open: [String]? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, together: Bool = false) {
             self.name = name
             self.kind = kind
             self.after = after
             self.systems = systems
             self.set = set
+            self.imports = imports
+            self.`open` = `open`
             self.files = files
             self.exclude = exclude
             self.together = together
@@ -1525,6 +1541,15 @@ extension Build {
 
         /// `exclude: :List(:Text max 256) max 32 optional`.
         var exclude: [String]? { get }
+    }
+
+    /// The fields of the schema `:GesBuild_Imports`, which every model type that takes them unchanged with `with` has.
+    protocol GesBuild_Imports {
+        /// `imports: :List(:Text max 1024) max 64 optional`.
+        var imports: [String]? { get }
+
+        /// `open: :List(:Text max 1024) max 64 optional`.
+        var `open`: [String]? { get }
     }
 
     /// The fields of the schema `:GesBuild_RootSelection`, which every model type that takes them unchanged with `with` has.

@@ -997,6 +997,10 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var files = inputs.ConvertAll(input => Show(input.Path));
             var schemas = new List<string>();
             foreach (var source in setFiles) schemas.AddRange(["--schema", source]);
+            // The declarations of the set that a check or compilation gives its sources; an empty text says that a list is empty.
+            var declarations = new List<string>(schemas);
+            AddImports(declarations, "--import", step.Imports);
+            AddImports(declarations, "--open", step.Open);
             var invocations = new List<Invocation>();
             switch (step.Model)
             {
@@ -1028,12 +1032,12 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     invocations.Add(new Invocation(["document", "check", .. files, .. schemas, .. SetParameters(step, schemas), .. Stores(documents.Stores), "-q"]));
                     break;
                 case GesBuild_Step.GesBuild_Scripts { Value: var scripts }:
-                    if (scripts.Together) invocations.Add(new Invocation(["check", .. files, .. schemas, "-q"]));
-                    else foreach (var source in files) invocations.Add(new Invocation(["check", source, .. schemas, "-q"]));
+                    if (scripts.Together) invocations.Add(new Invocation(["check", .. files, .. declarations, "-q"]));
+                    else foreach (var source in files) invocations.Add(new Invocation(["check", source, .. declarations, "-q"]));
                     break;
                 case GesBuild_Step.GesBuild_Compile { Value: var compile }:
                 {
-                    var options = new List<string>(schemas);
+                    var options = new List<string>(declarations);
                     if (!compile.Debug) options.Add("--no-debug");
                     options.Add("-q");
                     if (compile.Together) invocations.Add(new Invocation(["compile", .. files, .. options], step.OutputPath));
@@ -1051,6 +1055,13 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     break;
             }
             return invocations;
+        }
+
+        private static void AddImports(List<string> arguments, string option, List<BuildFile.Text>? entries)
+        {
+            if (entries is null) return;
+            if (entries.Count == 0) arguments.AddRange([option, ""]);
+            foreach (var entry in entries) arguments.AddRange([option, entry.Value]);
         }
 
         // Every parameter value of the step's set, which its documents are checked with; none without schemas.
@@ -1174,6 +1185,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 before = Snapshot(folder);
             }
             var outputs = new HashSet<string>(StringComparer.Ordinal);
+            var listErrors = new HashSet<string>(StringComparer.Ordinal);
             foreach (var invocation in invocations)
             {
                 if (invocation.Output is { } duplicate && !outputs.Add(duplicate))
@@ -1198,7 +1210,10 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         outdated.AddRange(error.Split('\n', StringSplitOptions.RemoveEmptyEntries));
                     else
                     {
-                        failures.Append(error);
+                        // An error in imports or open is one of the step, which every file it checks reports again.
+                        foreach (var line in error.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                            if (!(line.StartsWith("imports(", StringComparison.Ordinal) || line.StartsWith("open(", StringComparison.Ordinal)) || listErrors.Add(line))
+                                failures.Append(line).Append('\n');
                         failed = true;
                     }
                     continue;

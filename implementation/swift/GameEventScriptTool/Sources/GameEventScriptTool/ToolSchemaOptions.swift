@@ -5,18 +5,18 @@ import Foundation
 @_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptRuntime
 
-// The schema set of `--schema` with what the sources of a command import from it: every handle type, or with `--import` just what
-// that names, and what `--open` lets them import themselves; nil opens everything.
+// The schema set of `--schema` with what the sources of a command import from it: every handle type (nil), or with `--import` just
+// what that names, and what `--open` lets them import themselves; nil opens everything.
 struct ToolSchemaSet {
     let set: GesSchemaSet
-    var imports: [String] = []
+    var imports: [String]?
     var open: [String]?
 
     func handleType(_ name: String) -> GesHandleType? { set.handleTypes.first { $0.name == name } }
 
     func apply(to builder: GesProgramBuilder) {
         builder.withSchemas(set, open: open)
-        if imports.isEmpty { builder.withHandleTypes(set.handleTypes) } else { builder.withImports(imports) }
+        if let imports { builder.withImports(imports) } else { builder.withHandleTypes(set.handleTypes) }
     }
 }
 
@@ -24,7 +24,7 @@ struct ToolSchemaSet {
 // set. The CLI registers no resolver, so only programs that do not read handle state can load.
 struct ToolSchemaOptions {
     private var schemas: [String] = []
-    private var imports: [String] = []
+    private var imports: [String]?
     private var open: [String]?
 
     // Reads one of the options at `index` and its value; false for any other argument.
@@ -33,7 +33,7 @@ struct ToolSchemaOptions {
         guard ["--schema", "--import", "--open"].contains(option) else { return false }
         let value = index + 1 < arguments.count ? arguments[index + 1] : "-"
         let isBlank = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard !value.hasPrefix("-"), option == "--open" || !isBlank else {
+        guard !value.hasPrefix("-"), option != "--schema" || !isBlank else {
             throw ToolError.usage(
                 option == "--schema"
                     ? "Specify a schema path after --schema; prefix a path starting with '-' with './'."
@@ -43,18 +43,17 @@ struct ToolSchemaOptions {
         index += 1
         switch option {
         case "--schema": schemas.append(value)
-        case "--import": imports.append(value)
-        default:
-            // An empty text opens nothing, which only a list without entries says.
-            open = (open ?? []) + (isBlank ? [] : [value])
+        // An empty text imports or opens nothing, which only a list without entries says.
+        case "--import": imports = (imports ?? []) + (isBlank ? [] : [value])
+        default: open = (open ?? []) + (isBlank ? [] : [value])
         }
         return true
     }
 
     // Fails when an option needs another one.
     func check() throws {
-        guard schemas.isEmpty, !imports.isEmpty || open != nil else { return }
-        throw ToolError.usage("\(imports.isEmpty ? "--open" : "--import") needs the schemas of --schema.")
+        guard schemas.isEmpty, imports != nil || open != nil else { return }
+        throw ToolError.usage("\(imports == nil ? "--open" : "--import") needs the schemas of --schema.")
     }
 
     // The schemas, or nil without `--schema`.

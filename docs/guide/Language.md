@@ -527,6 +527,8 @@ build:
 ges check carrier.ges --schema contract.gess --import '@Target'
 ```
 
+A [build file](Build.md#check-scripts-against-your-schemas) gives the same lists to all scripts of a step.
+
 What is imported also tells the compiler what can happen, so it warns about what cannot:
 
 ```text

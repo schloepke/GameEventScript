@@ -81,6 +81,16 @@ final class BuiltinSchemaTests: XCTestCase {
         XCTAssertEqual(result.code, 1)
         XCTAssertTrue(result.error.hasPrefix("\(broken)(3,43): error document.unknownName:"), result.error)
 
+        // The imports of scripts are lists of texts, whose spelling the build checks.
+        let imports =
+            ":Schema(:GesBuild)\nsets: [set #all, files: ['*.gess']]\nsteps: [\n  scripts #a, set: all, files: ['*.ges'], imports: ['@Unit', 'inbound Hit'], open: []\n"
+            + "  compile #b, set: all, files: ['*.ges'], folder: 'out', imports: [], open: ['engine.damage']\n]\n"
+        let lists = tool.run(["document", "check", try tool.file("build.gesd", imports)])
+        XCTAssertEqual(lists.code, 0, lists.error)
+        let text = tool.run(["document", "check", try tool.file("build.gesd", imports.replacingOccurrences(of: "imports: []", with: "imports: '@Unit'"))])
+        XCTAssertEqual(text.code, 1)
+        XCTAssertTrue(text.error.hasPrefix("\(broken)(5,67): error document.fieldType:"), text.error)
+
         // A schema of --schema of the same name comes first; without it, a header that names no built-in schema leaves the
         // document only read.
         let own = try tool.file("own.gess", "schema :Build as { steps: :List(:Text max 8) max 4 }\n")

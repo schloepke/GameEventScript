@@ -72,6 +72,11 @@ internal sealed class BuildFile
 
         internal int FilesOffset { get; set; }
 
+        // What a scripts or compile step imports for every source and lets its sources import, or null without the field.
+        internal List<Text>? Imports { get; set; }
+
+        internal List<Text>? Open { get; set; }
+
         internal List<Output> Outputs { get; } = [];
 
         internal List<Edge> Dependencies { get; } = [];
@@ -394,10 +399,12 @@ internal sealed class BuildFile
                     break;
                 case GesBuild_Step.GesBuild_Scripts { Value: var value }:
                     SetOf(step, value.Set);
+                    ImportsOf(step, value);
                     FilesOf(step, value);
                     break;
                 case GesBuild_Step.GesBuild_Compile { Value: var value }:
                     SetOf(step, value.Set);
+                    ImportsOf(step, value);
                     FilesOf(step, value);
                     OutputOf(step, value.Output);
                     FolderOf(step, value.Folder);
@@ -452,6 +459,12 @@ internal sealed class BuildFile
         {
             step.Set = set;
             step.SetOffset = Start(Field(step.Node, "set"), step.Node);
+        }
+
+        void ImportsOf(Step step, IGesBuild_Imports imports)
+        {
+            if (imports.Imports is not null) step.Imports = Texts(imports.Imports, Field(step.Node, "imports"), step.Node, step.Missing);
+            if (imports.Open is not null) step.Open = Texts(imports.Open, Field(step.Node, "open"), step.Node, step.Missing);
         }
 
         void FilesOf(Step step, IGesBuild_Files files)
@@ -650,6 +663,8 @@ internal sealed class BuildFile
         var node = step.Node;
         var after = Field(node, "after");
         for (var index = 0; index < (step.Common.After?.Count ?? 0); index++) Depend(step, step.Common.After![index], Start(Item(after, index), node));
+        ImportList(step, "imports", step.Imports);
+        ImportList(step, "open", step.Open);
         switch (step.Model)
         {
             case GesBuild_Step.GesBuild_Generate { Value: var generate }:
@@ -715,6 +730,17 @@ internal sealed class BuildFile
             else if (models.Language != generate.Language) Error(offset, "build.invalidReference", $"useModels names {other.Title}, which generates {Language(models.Language)}, not {Language(generate.Language)}.");
             Depend(step, other.Name, offset);
         }
+    }
+
+    // `imports` and `open` name declarations of a set. Their spelling is the compiler's to check, except for texts that the options
+    // of the commands would not take as an import.
+    private void ImportList(Step step, string field, List<Text>? entries)
+    {
+        if (entries is null) return;
+        if (step.Set is null) Error(Start(Field(step.Node, field), step.Node), "build.invalidStep", $"{step.Title}: {field} names declarations of a set and needs set.");
+        foreach (var entry in entries)
+            if (string.IsNullOrWhiteSpace(entry.Value) || entry.Value.StartsWith('-'))
+                Error(entry.Offset, "build.invalidStep", $"{step.Title}: the {field} entry '{entry.Value}' is no import.");
     }
 
     // An environment entry is written NAME=value.

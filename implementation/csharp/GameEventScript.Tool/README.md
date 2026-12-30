@@ -142,7 +142,7 @@ dotnet ges check drones/*.ges --schema contract.gess --open engine.perception --
 ```
 
 - `--import` imports what it names for every source. Without it, `--schema` imports every handle type of the set; with it, only what the
-  options name.
+  options name. `--import ''` imports nothing, handle types neither, so the sources know what they import themselves.
 - `--open` lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open.
   `--open ''` opens nothing. What `--schema` or `--import` imports is known to the sources whatever is open.
 
@@ -885,7 +885,9 @@ to date`); the keys live in `.ges-build/state.json` beside the build file, which
 as they were before the step ran, so an input saved while it runs runs it again; each record rereads the state and
 changes only its step, so concurrent builds of one file keep each other's steps. A `run` step runs every
 time unless it declares `inputs`, and a step whose commands printed warnings runs again with every build until they are
-repaired (Since: Unreleased); `--force` runs every step; `--check` and `--plan` ignore the keys
+repaired (Since: Unreleased). `imports` and `open` of a `scripts` or `compile` step are the options `--import` and `--open` of
+[its commands](../../../specs/Build.md#imports-of-scripts) (Since: Unreleased); an error in one is printed once per step.
+`--force` runs every step; `--check` and `--plan` ignore the keys
 ([Incremental builds](../../../specs/Build.md#incremental-builds)).
 
 ```text

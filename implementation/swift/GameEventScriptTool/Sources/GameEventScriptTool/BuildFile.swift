@@ -80,6 +80,9 @@ final class BuildFile {
         var files: [Input] = []
         var exclude: [String] = []
         var filesOffset = 0
+        // What a scripts or compile step imports for every source and lets its sources import, or nil without the field.
+        var imports: [Text]?
+        var open: [Text]?
         var outputs: [Output] = []
         var dependencies: [Edge] = []
         // The variables without a value that the step's texts name.
@@ -402,6 +405,11 @@ final class BuildFile {
                 step.setOffset = Self.start(Self.field(node, "set"), node)
             }
 
+            func importsOf(_ value: any Build.GesBuild_Imports) {
+                if let imports = value.imports { step.imports = texts(imports, Self.field(node, "imports"), node, &step.missing) }
+                if let open = value.open { step.open = texts(open, Self.field(node, "open"), node, &step.missing) }
+            }
+
             func filesOf(_ files: any Build.GesBuild_Files) {
                 let list = Self.field(node, "files")
                 step.filesOffset = Self.start(list, node)
@@ -435,9 +443,11 @@ final class BuildFile {
                 filesOf(value)
             case .gesBuild_Scripts(let value):
                 setOf(value.set)
+                importsOf(value)
                 filesOf(value)
             case .gesBuild_Compile(let value):
                 setOf(value.set)
+                importsOf(value)
                 filesOf(value)
                 output(value.output, "output")
                 output(value.folder, "folder", folder: true)
@@ -655,6 +665,8 @@ final class BuildFile {
         let node = step.node
         let after = Self.field(node, "after")
         for (index, name) in (step.common.after ?? []).enumerated() { depend(step, name, Self.start(Self.item(after, index), node)) }
+        importList(step, "imports", step.imports)
+        importList(step, "open", step.open)
         switch step.model {
         case .gesBuild_Generate(let generate):
             validateGenerate(step, generate)
@@ -735,6 +747,16 @@ final class BuildFile {
                 error(offset, "build.invalidReference", "useModels names \(other.title), which is no generate step.")
             }
             depend(step, other.name, offset)
+        }
+    }
+
+    // `imports` and `open` name declarations of a set. Their spelling is the compiler's to check, except for texts that the options
+    // of the commands would not take as an import.
+    private func importList(_ step: Step, _ field: String, _ entries: [Text]?) {
+        guard let entries else { return }
+        if step.set == nil { error(Self.start(Self.field(step.node, field), step.node), "build.invalidStep", "\(step.title): \(field) names declarations of a set and needs set.") }
+        for entry in entries where entry.value.hasPrefix("-") || entry.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            error(entry.offset, "build.invalidStep", "\(step.title): the \(field) entry '\(entry.value)' is no import.")
         }
     }
 

@@ -18,7 +18,8 @@ Usage:
 Options:
   --schema <file.gess> Load a schema set and import its handle types. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
-                      '@Target' or 'inbound DamageEvents leading (drone)'. Repeatable.
+                      '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
+                      nothing. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                       Without it everything is open. Repeatable. Both need --schema.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
@@ -40,7 +41,8 @@ Options:
   -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
   --schema <file.gess> Load a schema set and import its handle types. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
-                      '@Target' or 'inbound DamageEvents leading (drone)'. Repeatable.
+                      '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
+                      nothing. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                       Without it everything is open. Repeatable. Both need --schema.
   --no-debug          Omit debug symbols, source map, and source archive.

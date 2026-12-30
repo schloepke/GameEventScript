@@ -163,7 +163,8 @@ file as GES's own when its text is a source it embeds. See [Built-in schemas](..
 (Since: 0.7.0): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
 kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
 `--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
-`.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)), but not one that printed warnings (Since: Unreleased); it prints the same text as
+`.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)), but not one that printed warnings (Since: Unreleased); `imports` and `open` of its `scripts` and `compile` steps
+are the options `--import` and `--open` ([imports of scripts](../../../specs/Build.md#imports-of-scripts), Since: Unreleased); it prints the same text as
 `dotnet ges build` apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/packages/debug/ges` checks it against the
 shared expectations. See the C# CLI README.
 
@@ -197,7 +198,7 @@ handle state fails to load with `link.missingHandleResolver`.
 
 Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`. `--import '<import>'` gives standard imports and
 `--open '<import>'` limits what sources import, for `compile`, `check` and `run`, as the
-[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe:
+[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe; an empty text imports or opens nothing:
 
 ```sh
 ges check drones/*.ges --schema contract.gess --import '@Target' --import 'inbound DamageEvents leading (drone)'

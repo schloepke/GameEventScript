@@ -73,6 +73,10 @@ public sealed class GameEventScriptSchemaOptionTests
         StringAssert.Contains(closed.StandardError, "(2,16): error validate.importNotOpen");
         // The handle types of --schema stay imported whatever is open.
         Assert.HasCount(3, Run(command, "imports.ges", "--schema", "contract.gess", "--open", "").StandardError.Split("validate.importNotOpen"));
+        // An empty import imports nothing, not even the handle types; sources still import themselves.
+        StringAssert.Contains(Run(command, "pass.ges", "--schema", "contract.gess", "--import", "").StandardError, "validate.unknownHandleType");
+        Assert.AreEqual(0, Run(command, "imports.ges", "--schema", "contract.gess", "--import", "", "--quiet").ExitCode);
+        Assert.AreEqual(2, Run(command, "imports.ges", "--import", "").ExitCode);
         foreach (var option in new[] { "--import", "--open" })
         {
             Assert.AreEqual(2, Run(command, "pass.ges", option, "@Target").ExitCode);

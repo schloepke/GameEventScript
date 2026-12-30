@@ -219,6 +219,80 @@ WARNED_FILES = {"build.gesd": WARNED, "Changes.ges": CHANGES, "Quiet.ges": BOT,
 
 WARNING = "Changes.ges(7,3): warning validate.unreachableStatement: No path reaches this statement after 'accept'.\n"
 
+# Imports: `imports` and `open` of a check and a compilation, in the spelling of --import and --open. The handler of scout.ges
+# misses the argument `force`, so its step warns and repeats until it is repaired; an error in a list is reported once
+# however many files the step checks; an empty list imports or opens nothing.
+IMPORTS = HEADER + """:Schema(:GesBuild)
+variables: [variable #first, default: 'drone']
+sets: [set #contract, files: ['Perception.gess', 'Damage.gess']]
+steps: [
+  scripts #drones, set: contract, files: ['drones/*.ges'],
+    imports: ['@Target', 'inbound DamageEvents leading ({first})', 'outbound Ping'], open: ['inbound Seen']
+  compile #guard, set: contract, files: ['drones/guard.ges'], folder: 'out', imports: [], open: []
+]
+targets: [target #default { drones, guard }]
+launches: [
+  launch #play, build: default {
+    process #shown, program: 'python3', arguments: ['-c', 'print("played")']
+  }
+]
+"""
+
+IMPORTS_WRONG = HEADER + """:Schema(:GesBuild)
+sets: [set #contract, files: ['Perception.gess', 'Damage.gess']]
+steps: [
+  scripts #lists, set: contract, files: ['drones/*.ges'], imports: ['@Target', ':Nothere'], open: ['Seen']
+  scripts #none, set: contract, files: ['named/*.ges'], imports: []
+  scripts #all, set: contract, files: ['named/*.ges']
+  scripts #closed, set: contract, files: ['drones/scout.ges'], imports: ['@Target'], open: []
+]
+"""
+
+IMPORTS_INVALID = HEADER + """:Schema(:GesBuild)
+variables: [variable #blank, default: ' ', variable #unset]
+sets: [set #contract, files: ['Perception.gess']]
+steps: [
+  scripts #a, files: ['drones/*.ges'], imports: ['@Target'], open: []
+  compile #b, set: contract, files: ['drones/*.ges'], folder: 'out', imports: ['{blank}', '-q'], open: ['{other}']
+  scripts #c, set: contract, files: ['drones/*.ges'], open: ['{unset}']
+]
+"""
+
+IMPORTS_SCOUT = HEADER + """module scout
+import inbound Seen
+
+on Hit(drone, part) {
+  publish Ping(bearing: 3)
+}
+
+on Seen(target) {
+  publish Ping()
+}
+"""
+
+IMPORTS_FILES = {
+    "build.gesd": IMPORTS,
+    "Perception.gess": HEADER + """module engine.perception
+schema :Contact as { label: :Text max 16 }
+handle @Target of :Contact with id :Number integer between 0 and 9
+message Seen(target: @Target)
+message Ping(bearing: :Number optional)
+""",
+    "Damage.gess": HEADER + """module engine.damage
+message Hit(part: :Text, force: :Number)
+messages DamageEvents as (Hit)
+""",
+    "drones/scout.ges": IMPORTS_SCOUT,
+    "drones/guard.ges": HEADER + "module guard\n\non Hit(drone, part, force) {\n  publish Ping(bearing: force)\n}\n",
+    "named/named.ges": HEADER + "module named\n\non Look(at as @Target) {\n  emit ConsoleOut(at)\n}\n",
+}
+
+IMPORT_WARNING = ("drones/scout.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part). "
+                  "The closest is Hit(drone, part, force).\n")
+
+IMPORT_OPTIONS = ("--schema Perception.gess --schema Damage.gess --import @Target --import 'inbound DamageEvents leading (drone)' "
+                  "--import 'outbound Ping' --open 'inbound Seen' -q")
+
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)
 steps: [
@@ -419,8 +493,8 @@ ges schema generate schemas/World.gess --root Pose --param worldWidth=500m --lan
 ges schema layout schemas/World.gess --model view -o out/types.json
 ges schema hash schemas/World.gess --root Pose --param worldWidth=500m > out/pose.hash
 ges document check data/crew.gesd data/status.gesd --schema schemas/World.gess --schema schemas/Crew.gess --param worldWidth=500m -q
-ges check scripts/bots/guard.ges -q
-ges check scripts/bots/scout.ges -q
+ges check scripts/bots/guard.ges --schema schemas/World.gess --schema schemas/Crew.gess --import @Crew --open '' -q
+ges check scripts/bots/scout.ges --schema schemas/World.gess --schema schemas/Crew.gess --import @Crew --open '' -q
 ges compile scripts/bots/guard.ges --no-debug -q -o out/programs/bots/guard.gesb
 ges compile scripts/bots/scout.ges --no-debug -q -o out/programs/bots/scout.gesb
 ges store export data/crew.gesd --schema schemas/World.gess --schema schemas/Crew.gess -o out/crew.json
@@ -992,6 +1066,100 @@ process shown: python3 -c 'print(open("dist/bundle.txt").read().strip())'
 shown | debug 1171
 process shown: ended with exit code 0.
 """, ""),
+    ]),
+    ("imports", IMPORTS_FILES, ".", [
+        (["--plan"], 0, f"""ges check drones/guard.ges {IMPORT_OPTIONS}
+ges check drones/scout.ges {IMPORT_OPTIONS}
+ges compile drones/guard.ges --schema Perception.gess --schema Damage.gess --import '' --open '' -q -o out/guard.gesb
+""", ""),
+        ([], 0, """Build build.gesd, target default: 2 steps.
+scripts drones: 2 programs checked.
+compile guard: 1 file written to out.
+Built target default: 2 steps done (T).
+""", IMPORT_WARNING),
+        ([], 0, """Build build.gesd, target default: 2 steps.
+scripts drones: 2 programs checked.
+compile guard: up to date.
+Built target default: 1 step done, 1 up to date (T).
+""", IMPORT_WARNING),
+        (["--check"], 0, """Check build.gesd, target default: 2 steps.
+scripts drones: 2 programs checked.
+compile guard: out unchanged (1 file).
+Checked target default: 2 steps done (T).
+""", IMPORT_WARNING),
+        ("write", "drones/scout.ges", IMPORTS_SCOUT.replace("(drone, part)", "(drone, part, force)")),
+        ([], 0, """Build build.gesd, target default: 2 steps.
+scripts drones: 2 programs checked.
+compile guard: up to date.
+Built target default: 1 step done, 1 up to date (T).
+""", ""),
+        ([], 0, """Build build.gesd, target default: 2 steps.
+scripts drones: up to date.
+compile guard: up to date.
+Built target default: 0 steps done, 2 up to date (T).
+""", ""),
+        # Another value of a variable, another `open` and another `imports` each make a key of their own.
+        (["drones", "--set", "first=unit"], 0, """Build build.gesd, step drones: 1 step.
+scripts drones: 2 programs checked.
+Built step drones: 1 step done (T).
+""", """drones/guard.ges(5,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part, force). The closest is Hit(unit, part, force).
+drones/scout.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part, force). The closest is Hit(unit, part, force).
+"""),
+        (["drones"], 0, """Build build.gesd, step drones: 1 step.
+scripts drones: 2 programs checked.
+Built step drones: 1 step done (T).
+""", ""),
+        ("write", "build.gesd", IMPORTS.replace("open: ['inbound Seen']", "open: ['inbound Seen', ':Contact']").replace("imports: []", "imports: ['@Target']")),
+        ([], 0, """Build build.gesd, target default: 2 steps.
+scripts drones: 2 programs checked.
+compile guard: out unchanged (1 file).
+Built target default: 2 steps done (T).
+""", ""),
+        (["launch", "play"], 0, """Build build.gesd, target default: 2 steps.
+scripts drones: up to date.
+compile guard: up to date.
+Built target default: 0 steps done, 2 up to date (T).
+Launch build.gesd, play: 1 process.
+process shown: python3 -c 'print("played")'
+shown | played
+process shown: ended with exit code 0.
+""", ""),
+        ("watch", ["drones", "--watch"], [("wait", "watch: waiting for changes."),
+                                          ("write", "build.gesd", IMPORTS.replace("'outbound Ping'", "'outbound Ping', ':Contact'")),
+                                          ("wait", "watch: waiting for changes.", 2)], """Build build.gesd, step drones: 1 step.
+scripts drones: up to date.
+Built step drones: 0 steps done, 1 up to date (T).
+watch: waiting for changes.
+watch: build.gesd changed, reloading.
+Build build.gesd, step drones: 1 step.
+scripts drones: 2 programs checked.
+Built step drones: 1 step done (T).
+watch: waiting for changes.
+""", ""),
+    ]),
+    ("import-errors", {**IMPORTS_FILES, "build.gesd": IMPORTS_WRONG}, ".", [
+        (["--keep-going"], 1, """Build build.gesd, all steps: 4 steps.
+scripts all: 1 program checked.
+""", """open(1,1): error validate.invalidImport: A message is imported with its direction: 'inbound Seen' or 'outbound Seen'.
+imports(2,1): error validate.unknownImport: The schemas have no type :Nothere.
+drones/scout.ges(4,16): error validate.importNotOpen: The host does not open 'inbound Seen' to scripts.
+scripts lists: failed.
+named/named.ges(5,9): error validate.unknownHandleType: Handle type '@Target' is not declared.
+scripts none: failed.
+drones/scout.ges(4,16): error validate.importNotOpen: The host does not open 'inbound Seen' to scripts.
+scripts closed: failed.
+build.gesd: error build.stepFailed: Build failed: 3 steps failed (scripts lists, scripts none, scripts closed).
+"""),
+        ("write", "build.gesd", IMPORTS_INVALID),
+        ([], 1, "", """build.gesd(7,49): error build.invalidStep: scripts a: imports names declarations of a set and needs set.
+build.gesd(7,68): error build.invalidStep: scripts a: open names declarations of a set and needs set.
+build.gesd(8,80): error build.invalidStep: compile b: the imports entry ' ' is no import.
+build.gesd(8,91): error build.invalidStep: compile b: the imports entry '-q' is no import.
+build.gesd(8,105): error build.unknownVariable: 'other' names no variable; declare it under variables.
+"""),
+        ("write", "build.gesd", IMPORTS_INVALID.replace("  scripts #a,", "  scripts #a, set: contract,").replace("'{blank}', '-q'", "").replace("'{other}'", "")),
+        (["c"], 1, "", """build.gesd(9,62): error build.missingVariable: 'unset' has no value on <system>; add it to build.local.gesd or pass --set unset=….
+"""),
     ]),
     ("warnings", WARNED_FILES, ".", [
         ([], 0, """Build build.gesd, all steps: 3 steps.

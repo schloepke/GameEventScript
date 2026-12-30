@@ -14,6 +14,8 @@ final class ToolIO {
     let outputTerminal: Bool
     let errorTerminal: Bool
     var colorErrors = false
+    // Whether errors end with the program, handler and symbol they concern; a build prints the text both CLIs share, without them.
+    var errorContext = true
     let noColor: Bool
     private(set) var outputError: (any Error)?
 
@@ -50,7 +52,7 @@ final class ToolIO {
         var prefix = diagnostic.sourceLocation?.sourceName ?? fallback
         if let line = diagnostic.sourceLocation?.line { prefix += "(\(line),\(diagnostic.sourceLocation?.column ?? 1))" }
         let context = [diagnostic.programName.flatMap { $0.isEmpty ? nil : "program=" + $0 }, diagnostic.handlerName.map { "handler=" + $0 }, diagnostic.symbol.map { "symbol=" + $0 }].compactMap { $0 }
-        let suffix = context.isEmpty ? "" : " [" + context.joined(separator: ", ") + "]"
+        let suffix = context.isEmpty || !errorContext ? "" : " [" + context.joined(separator: ", ") + "]"
         line("\(prefix): error \(diagnostic.code): \(diagnostic.message)\(suffix)", toError: true)
     }
 

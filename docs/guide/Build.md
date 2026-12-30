@@ -81,6 +81,39 @@ After a failed step the build stops, unless you pass `--keep-going`; steps that 
 problem in the build file itself, such as a step that writes where another writes or a cycle of `after`, is reported
 with its line and column before any step runs.
 
+## Check scripts against your schemas
+
+> **Since: Unreleased**
+
+A `scripts` or `compile` step with a `set` knows the declarations of its schemas. Give in `imports` what every script of the
+step may name, and in `open` what a script may [import](Language.md#import-from-schemas) itself, each written like an import
+without the word `import`:
+
+```gesd
+sets: [set #contract, files: ['Contract/**/*.gess']]
+steps: [
+  scripts #drones, set: contract, files: ['Drones/**/*.ges'],
+    imports: ['@Target', 'inbound DamageEvents leading (drone)', 'outbound LocomotionCommands'],
+    open: ['engine.perception', ':navigation.core']
+]
+```
+
+Use the same lists as the host that runs the scripts, and the build finds what would never arrive there:
+
+```text
+$ ges build drones
+Build build.gesd, step drones: 1 step.
+Drones/scout.ges(3,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part). The closest is Hit(drone, part, force).
+scripts drones: 1 program checked.
+Built step drones: 1 step done (0.1 s).
+```
+
+A warning does not fail the build, but the step runs again and repeats it until you repair the script. An error in a list
+names the list and the place in it, such as `imports(2,1)`, above the line `scripts drones: failed.`
+
+Without `imports` the scripts know every handle type of the set, without `open` they may import everything. An empty list means
+none: with `imports: []` a script knows only what it imports itself, and with `open: []` it can import nothing.
+
 ## File lists
 
 `files` entries are paths relative to the build file. `*` and `?` match within one name, `**` matches any number of

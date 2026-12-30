@@ -29,7 +29,7 @@ Compilation:
                         expand as for sources. Binary programs must import matching handle types.
                         :reload reads the schema files again.
   --import '<import>'   Import what the text names, as 'import' does in a source, instead of every
-                        handle type, for all compilations. Repeatable; needs --schema.
+                        handle type, for all compilations; '' imports nothing. Repeatable; needs --schema.
   --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
                         Without it everything is open. Repeatable; needs --schema.
 

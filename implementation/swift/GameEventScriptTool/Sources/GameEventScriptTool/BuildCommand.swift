@@ -863,6 +863,8 @@ final class BuildContext {
         schemaCount = setFiles.count
         let files = inputs.map { show($0.path) }
         let schemas = setFiles.flatMap { ["--schema", $0] }
+        // The declarations of the set that a check or compilation gives its sources; an empty text says that a list is empty.
+        let declarations = schemas + Self.imports("--import", step.imports) + Self.imports("--open", step.open)
         var invocations: [Invocation] = []
         switch step.model {
         case .gesBuild_Generate(let generate):
@@ -882,12 +884,12 @@ final class BuildContext {
             invocations.append(Invocation(arguments: ["document", "check"] + files + schemas + setParameters(step, schemas) + Self.stores(documents.stores) + ["-q"]))
         case .gesBuild_Scripts(let scripts):
             if scripts.together {
-                invocations.append(Invocation(arguments: ["check"] + files + schemas + ["-q"]))
+                invocations.append(Invocation(arguments: ["check"] + files + declarations + ["-q"]))
             } else {
-                for source in files { invocations.append(Invocation(arguments: ["check", source] + schemas + ["-q"])) }
+                for source in files { invocations.append(Invocation(arguments: ["check", source] + declarations + ["-q"])) }
             }
         case .gesBuild_Compile(let compile):
-            let options = schemas + (compile.debug ? [] : ["--no-debug"]) + ["-q"]
+            let options = declarations + (compile.debug ? [] : ["--no-debug"]) + ["-q"]
             if compile.together {
                 invocations.append(Invocation(arguments: ["compile"] + files + options, output: step.outputPath))
             } else {
@@ -904,6 +906,11 @@ final class BuildContext {
             break
         }
         return invocations
+    }
+
+    private static func imports(_ option: String, _ entries: [BuildFile.Text]?) -> [String] {
+        guard let entries else { return [] }
+        return entries.isEmpty ? [option, ""] : entries.flatMap { [option, $0.value] }
     }
 
     // Every parameter value of the step's set, which its documents are checked with; none without schemas.
@@ -1010,6 +1017,7 @@ final class BuildContext {
             before = Self.snapshot(folder!)
         }
         var outputs: [String] = []
+        var listErrors = Set<String>()
         for invocation in invocations {
             if let duplicate = invocation.output {
                 if outputs.contains(where: { BuildGlob.same($0, duplicate) }) {
@@ -1036,7 +1044,8 @@ final class BuildContext {
                 if folder != nil && check && !lines.isEmpty && lines.allSatisfy({ $0.hasPrefix("error cli.outdated: ") }) {
                     outdated += lines
                 } else {
-                    failures += error
+                    // An error in imports or open is one of the step, which every file it checks reports again.
+                    for line in lines where !(line.hasPrefix("imports(") || line.hasPrefix("open(")) || listErrors.insert(line).inserted { failures += line + "\n" }
                     failed = true
                 }
                 continue
@@ -1401,6 +1410,7 @@ final class BuildContext {
             errorTerminal: false,
             noColor: true
         )
+        captured.errorContext = false
         let code = Tool(io: captured).run(arguments)
         return (code, output, error)
     }

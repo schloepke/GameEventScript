@@ -204,26 +204,28 @@ namespace GameEventScript.Tool.Build
             return false;
         }
 
-        private static readonly string[] GesBuild_CompileFields = { "name", "kind", "after", "systems", "set", "files", "exclude", "together", "debug", "output", "folder" };
+        private static readonly string[] GesBuild_CompileFields = { "name", "kind", "after", "systems", "set", "imports", "open", "files", "exclude", "together", "debug", "output", "folder" };
 
-        private static readonly string[] GesBuild_Compile__Canonical = { "after", "debug", "exclude", "files", "folder", "kind", "name", "output", "set", "systems", "together" };
+        private static readonly string[] GesBuild_Compile__Canonical = { "after", "debug", "exclude", "files", "folder", "imports", "kind", "name", "open", "output", "set", "systems", "together" };
 
-        private static readonly int[] GesBuild_CompileAbsentable = { 0, 2, 4, 7, 8, 9 };
+        private static readonly int[] GesBuild_CompileAbsentable = { 0, 2, 4, 5, 8, 9, 10, 11 };
 
         internal static GesValue Value(global::GameEventScript.Tool.Build.GesBuild_Compile record, bool stored)
         {
-            var values = new GesValue[11];
+            var values = new GesValue[13];
             values[0] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[1] = GesValue.GesBoolean(record.Debug);
-            values[2] = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[2] = record.Exclude is { } value8_0 ? __GesModels93ea4b826a97615a.List(value8_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[3] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
-            values[4] = record.Folder is { } value10_0 ? GesValue.GesText(value10_0) : GesValue.GesNothing();
-            values[5] = __GesModels93ea4b826a97615a.Tag(record.Kind);
-            values[6] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[7] = record.Output is { } value9_0 ? GesValue.GesText(value9_0) : GesValue.GesNothing();
-            values[8] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
-            values[9] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[10] = GesValue.GesBoolean(record.Together);
+            values[4] = record.Folder is { } value12_0 ? GesValue.GesText(value12_0) : GesValue.GesNothing();
+            values[5] = record.Imports is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[6] = __GesModels93ea4b826a97615a.Tag(record.Kind);
+            values[7] = __GesModels93ea4b826a97615a.Tag(record.Name);
+            values[8] = record.Open is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[9] = record.Output is { } value11_0 ? GesValue.GesText(value11_0) : GesValue.GesNothing();
+            values[10] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
+            values[11] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
+            values[12] = GesValue.GesBoolean(record.Together);
             return Present("GesBuild_Compile", GesBuild_Compile__Canonical, values, GesBuild_CompileAbsentable);
         }
 
@@ -233,7 +235,7 @@ namespace GameEventScript.Tool.Build
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         private sealed class GesBuild_Compile__Source : IGesRecordSource
         {
-            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_Compile", GesBuild_CompileFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_Compile", GesBuild_CompileFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
 
             internal readonly GesValue Value0;
             internal readonly global::GameEventScript.Tool.Build.GesBuild_Compile.KindTag Field1;
@@ -242,10 +244,12 @@ namespace GameEventScript.Tool.Build
             internal readonly GesValue Value4;
             internal readonly GesValue Value5;
             internal readonly GesValue Value6;
-            internal readonly bool Field7;
-            internal readonly bool Field8;
-            internal readonly GesValue Value9;
-            internal readonly GesValue Value10;
+            internal readonly GesValue Value7;
+            internal readonly GesValue Value8;
+            internal readonly bool Field9;
+            internal readonly bool Field10;
+            internal readonly GesValue Value11;
+            internal readonly GesValue Value12;
 
             internal GesBuild_Compile__Source(global::GameEventScript.Tool.Build.GesBuild_Compile record)
             {
@@ -254,13 +258,15 @@ namespace GameEventScript.Tool.Build
                 Value2 = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
                 Value3 = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
                 Value4 = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
-                Value5 = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, false));
-                Value6 = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
-                Field7 = record.Together;
-                Field8 = record.Debug;
-                Value9 = record.Output is { } value9_0 ? GesValue.GesText(value9_0) : GesValue.GesNothing();
-                Value10 = record.Folder is { } value10_0 ? GesValue.GesText(value10_0) : GesValue.GesNothing();
-                PresentFieldCount = 3 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value9.IsNothing ? 0 : 1) + (Value10.IsNothing ? 0 : 1);
+                Value5 = record.Imports is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Value6 = record.Open is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Value7 = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, false));
+                Value8 = record.Exclude is { } value8_0 ? __GesModels93ea4b826a97615a.List(value8_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Field9 = record.Together;
+                Field10 = record.Debug;
+                Value11 = record.Output is { } value11_0 ? GesValue.GesText(value11_0) : GesValue.GesNothing();
+                Value12 = record.Folder is { } value12_0 ? GesValue.GesText(value12_0) : GesValue.GesNothing();
+                PresentFieldCount = 3 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value7.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1) + (Value11.IsNothing ? 0 : 1) + (Value12.IsNothing ? 0 : 1);
             }
 
             public GesRecordShape Shape => RecordShape;
@@ -276,10 +282,12 @@ namespace GameEventScript.Tool.Build
                 4 => Value4,
                 5 => Value5,
                 6 => Value6,
-                7 => GesValue.GesBoolean(Field7),
-                8 => GesValue.GesBoolean(Field8),
-                9 => Value9,
-                10 => Value10,
+                7 => Value7,
+                8 => Value8,
+                9 => GesValue.GesBoolean(Field9),
+                10 => GesValue.GesBoolean(Field10),
+                11 => Value11,
+                12 => Value12,
                 _ => GesValue.GesNothing(),
             };
         }
@@ -298,19 +306,23 @@ namespace GameEventScript.Tool.Build
             var field3 = ReadOptional(value3, Path(path, "systems"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => DecodeGesBuild_System(x1, out var y1) ? y1 : throw Failure(x1, p1)));
             var value4 = __GesModels93ea4b826a97615a.Field(fields, "set");
             if (!__GesModels93ea4b826a97615a.OptionalObject(value4, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field4)) throw Failure(value4, Path(path, "set"));
-            var value5 = Required(fields, "files", path);
-            var field5 = ReadList(value5, Path(path, "files"), (in GesValue x0, string p0) => DecodeGesBuild_Input(x0, out var y0) ? y0 : throw Failure(x0, p0));
-            var value6 = __GesModels93ea4b826a97615a.Field(fields, "exclude");
-            var field6 = ReadOptional(value6, Path(path, "exclude"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
-            var value7 = fields.Get("together") ?? GesValue.GesBoolean(false);
-            if (!__GesModels93ea4b826a97615a.Boolean(value7, out var field7)) throw Failure(value7, Path(path, "together"));
-            var value8 = fields.Get("debug") ?? GesValue.GesBoolean(true);
-            if (!__GesModels93ea4b826a97615a.Boolean(value8, out var field8)) throw Failure(value8, Path(path, "debug"));
-            var value9 = __GesModels93ea4b826a97615a.Field(fields, "output");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value9, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field9)) throw Failure(value9, Path(path, "output"));
-            var value10 = __GesModels93ea4b826a97615a.Field(fields, "folder");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value10, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field10)) throw Failure(value10, Path(path, "folder"));
-            return new global::GameEventScript.Tool.Build.GesBuild_Compile(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10);
+            var value5 = __GesModels93ea4b826a97615a.Field(fields, "imports");
+            var field5 = ReadOptional(value5, Path(path, "imports"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value6 = __GesModels93ea4b826a97615a.Field(fields, "open");
+            var field6 = ReadOptional(value6, Path(path, "open"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value7 = Required(fields, "files", path);
+            var field7 = ReadList(value7, Path(path, "files"), (in GesValue x0, string p0) => DecodeGesBuild_Input(x0, out var y0) ? y0 : throw Failure(x0, p0));
+            var value8 = __GesModels93ea4b826a97615a.Field(fields, "exclude");
+            var field8 = ReadOptional(value8, Path(path, "exclude"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value9 = fields.Get("together") ?? GesValue.GesBoolean(false);
+            if (!__GesModels93ea4b826a97615a.Boolean(value9, out var field9)) throw Failure(value9, Path(path, "together"));
+            var value10 = fields.Get("debug") ?? GesValue.GesBoolean(true);
+            if (!__GesModels93ea4b826a97615a.Boolean(value10, out var field10)) throw Failure(value10, Path(path, "debug"));
+            var value11 = __GesModels93ea4b826a97615a.Field(fields, "output");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value11, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field11)) throw Failure(value11, Path(path, "output"));
+            var value12 = __GesModels93ea4b826a97615a.Field(fields, "folder");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value12, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field12)) throw Failure(value12, Path(path, "folder"));
+            return new global::GameEventScript.Tool.Build.GesBuild_Compile(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12);
         }
 
         private static bool DecodeGesBuild_Compile(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Compile result)
@@ -324,13 +336,15 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "after"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field2)
                 || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "systems"), (in GesValue x0, out List<global::GameEventScript.Tool.Build.GesBuild_System> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out global::GameEventScript.Tool.Build.GesBuild_System y1) => DecodeGesBuild_System(x1, out y1), out y0), out var field3)
                 || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "set"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field4)
-                || !__GesModels93ea4b826a97615a.List(__GesModels93ea4b826a97615a.Field(fields, "files"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field5)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "exclude"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)
-                || !__GesModels93ea4b826a97615a.Boolean(fields.Get("together") ?? GesValue.GesBoolean(false), out var field7)
-                || !__GesModels93ea4b826a97615a.Boolean(fields.Get("debug") ?? GesValue.GesBoolean(true), out var field8)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "output"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field9)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "folder"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field10)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_Compile(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10);
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "imports"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field5)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "open"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)
+                || !__GesModels93ea4b826a97615a.List(__GesModels93ea4b826a97615a.Field(fields, "files"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field7)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "exclude"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field8)
+                || !__GesModels93ea4b826a97615a.Boolean(fields.Get("together") ?? GesValue.GesBoolean(false), out var field9)
+                || !__GesModels93ea4b826a97615a.Boolean(fields.Get("debug") ?? GesValue.GesBoolean(true), out var field10)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "output"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field11)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "folder"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field12)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_Compile(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12);
             return true;
         }
 
@@ -341,11 +355,13 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value2, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field2)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value3, (in GesValue x0, out List<global::GameEventScript.Tool.Build.GesBuild_System> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out global::GameEventScript.Tool.Build.GesBuild_System y1) => DecodeGesBuild_System(x1, out y1), out y0), out var field3)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value4, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field4)
-                || !__GesModels93ea4b826a97615a.List(source.Value5, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field5)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value5, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field5)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value6, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value9, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field9)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value10, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field10)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_Compile(field0, source.Field1, field2, field3, field4, field5, field6, source.Field7, source.Field8, field9, field10);
+                || !__GesModels93ea4b826a97615a.List(source.Value7, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field7)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value8, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field8)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value11, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field11)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value12, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field12)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_Compile(field0, source.Field1, field2, field3, field4, field5, field6, field7, field8, source.Field9, source.Field10, field11, field12);
             return true;
         }
 
@@ -2338,23 +2354,25 @@ namespace GameEventScript.Tool.Build
             }
         }
 
-        private static readonly string[] GesBuild_ScriptsFields = { "name", "kind", "after", "systems", "set", "files", "exclude", "together" };
+        private static readonly string[] GesBuild_ScriptsFields = { "name", "kind", "after", "systems", "set", "imports", "open", "files", "exclude", "together" };
 
-        private static readonly string[] GesBuild_Scripts__Canonical = { "after", "exclude", "files", "kind", "name", "set", "systems", "together" };
+        private static readonly string[] GesBuild_Scripts__Canonical = { "after", "exclude", "files", "imports", "kind", "name", "open", "set", "systems", "together" };
 
-        private static readonly int[] GesBuild_ScriptsAbsentable = { 0, 1, 5, 6 };
+        private static readonly int[] GesBuild_ScriptsAbsentable = { 0, 1, 3, 6, 7, 8 };
 
         internal static GesValue Value(global::GameEventScript.Tool.Build.GesBuild_Scripts record, bool stored)
         {
-            var values = new GesValue[8];
+            var values = new GesValue[10];
             values[0] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[1] = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[1] = record.Exclude is { } value8_0 ? __GesModels93ea4b826a97615a.List(value8_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[2] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
-            values[3] = __GesModels93ea4b826a97615a.Tag(record.Kind);
-            values[4] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[5] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
-            values[6] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[7] = GesValue.GesBoolean(record.Together);
+            values[3] = record.Imports is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[4] = __GesModels93ea4b826a97615a.Tag(record.Kind);
+            values[5] = __GesModels93ea4b826a97615a.Tag(record.Name);
+            values[6] = record.Open is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[7] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
+            values[8] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
+            values[9] = GesValue.GesBoolean(record.Together);
             return Present("GesBuild_Scripts", GesBuild_Scripts__Canonical, values, GesBuild_ScriptsAbsentable);
         }
 
@@ -2364,7 +2382,7 @@ namespace GameEventScript.Tool.Build
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         private sealed class GesBuild_Scripts__Source : IGesRecordSource
         {
-            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_Scripts", GesBuild_ScriptsFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain });
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_Scripts", GesBuild_ScriptsFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain });
 
             internal readonly GesValue Value0;
             internal readonly global::GameEventScript.Tool.Build.GesBuild_Scripts.KindTag Field1;
@@ -2373,7 +2391,9 @@ namespace GameEventScript.Tool.Build
             internal readonly GesValue Value4;
             internal readonly GesValue Value5;
             internal readonly GesValue Value6;
-            internal readonly bool Field7;
+            internal readonly GesValue Value7;
+            internal readonly GesValue Value8;
+            internal readonly bool Field9;
 
             internal GesBuild_Scripts__Source(global::GameEventScript.Tool.Build.GesBuild_Scripts record)
             {
@@ -2382,10 +2402,12 @@ namespace GameEventScript.Tool.Build
                 Value2 = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
                 Value3 = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
                 Value4 = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
-                Value5 = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, false));
-                Value6 = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
-                Field7 = record.Together;
-                PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1);
+                Value5 = record.Imports is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Value6 = record.Open is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Value7 = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, false));
+                Value8 = record.Exclude is { } value8_0 ? __GesModels93ea4b826a97615a.List(value8_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Field9 = record.Together;
+                PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value7.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1);
             }
 
             public GesRecordShape Shape => RecordShape;
@@ -2401,7 +2423,9 @@ namespace GameEventScript.Tool.Build
                 4 => Value4,
                 5 => Value5,
                 6 => Value6,
-                7 => GesValue.GesBoolean(Field7),
+                7 => Value7,
+                8 => Value8,
+                9 => GesValue.GesBoolean(Field9),
                 _ => GesValue.GesNothing(),
             };
         }
@@ -2420,13 +2444,17 @@ namespace GameEventScript.Tool.Build
             var field3 = ReadOptional(value3, Path(path, "systems"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => DecodeGesBuild_System(x1, out var y1) ? y1 : throw Failure(x1, p1)));
             var value4 = __GesModels93ea4b826a97615a.Field(fields, "set");
             if (!__GesModels93ea4b826a97615a.OptionalObject(value4, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field4)) throw Failure(value4, Path(path, "set"));
-            var value5 = Required(fields, "files", path);
-            var field5 = ReadList(value5, Path(path, "files"), (in GesValue x0, string p0) => DecodeGesBuild_Input(x0, out var y0) ? y0 : throw Failure(x0, p0));
-            var value6 = __GesModels93ea4b826a97615a.Field(fields, "exclude");
-            var field6 = ReadOptional(value6, Path(path, "exclude"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
-            var value7 = fields.Get("together") ?? GesValue.GesBoolean(false);
-            if (!__GesModels93ea4b826a97615a.Boolean(value7, out var field7)) throw Failure(value7, Path(path, "together"));
-            return new global::GameEventScript.Tool.Build.GesBuild_Scripts(field0, field1, field2, field3, field4, field5, field6, field7);
+            var value5 = __GesModels93ea4b826a97615a.Field(fields, "imports");
+            var field5 = ReadOptional(value5, Path(path, "imports"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value6 = __GesModels93ea4b826a97615a.Field(fields, "open");
+            var field6 = ReadOptional(value6, Path(path, "open"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value7 = Required(fields, "files", path);
+            var field7 = ReadList(value7, Path(path, "files"), (in GesValue x0, string p0) => DecodeGesBuild_Input(x0, out var y0) ? y0 : throw Failure(x0, p0));
+            var value8 = __GesModels93ea4b826a97615a.Field(fields, "exclude");
+            var field8 = ReadOptional(value8, Path(path, "exclude"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value9 = fields.Get("together") ?? GesValue.GesBoolean(false);
+            if (!__GesModels93ea4b826a97615a.Boolean(value9, out var field9)) throw Failure(value9, Path(path, "together"));
+            return new global::GameEventScript.Tool.Build.GesBuild_Scripts(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9);
         }
 
         private static bool DecodeGesBuild_Scripts(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Scripts result)
@@ -2440,10 +2468,12 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "after"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field2)
                 || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "systems"), (in GesValue x0, out List<global::GameEventScript.Tool.Build.GesBuild_System> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out global::GameEventScript.Tool.Build.GesBuild_System y1) => DecodeGesBuild_System(x1, out y1), out y0), out var field3)
                 || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "set"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field4)
-                || !__GesModels93ea4b826a97615a.List(__GesModels93ea4b826a97615a.Field(fields, "files"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field5)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "exclude"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)
-                || !__GesModels93ea4b826a97615a.Boolean(fields.Get("together") ?? GesValue.GesBoolean(false), out var field7)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_Scripts(field0, field1, field2, field3, field4, field5, field6, field7);
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "imports"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field5)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "open"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)
+                || !__GesModels93ea4b826a97615a.List(__GesModels93ea4b826a97615a.Field(fields, "files"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field7)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "exclude"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field8)
+                || !__GesModels93ea4b826a97615a.Boolean(fields.Get("together") ?? GesValue.GesBoolean(false), out var field9)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_Scripts(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9);
             return true;
         }
 
@@ -2454,9 +2484,11 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value2, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field2)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value3, (in GesValue x0, out List<global::GameEventScript.Tool.Build.GesBuild_System> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out global::GameEventScript.Tool.Build.GesBuild_System y1) => DecodeGesBuild_System(x1, out y1), out y0), out var field3)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value4, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field4)
-                || !__GesModels93ea4b826a97615a.List(source.Value5, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field5)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value6, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_Scripts(field0, source.Field1, field2, field3, field4, field5, field6, source.Field7);
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value5, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field5)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value6, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field6)
+                || !__GesModels93ea4b826a97615a.List(source.Value7, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Input y0) => DecodeGesBuild_Input(x0, out y0), out var field7)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value8, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field8)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_Scripts(field0, source.Field1, field2, field3, field4, field5, field6, field7, field8, source.Field9);
             return true;
         }
 
@@ -2928,7 +2960,7 @@ namespace GameEventScript.Tool.Build
         private static GesSchemaSet? __set;
 
         /// <summary>Gets the FNV-1a 64 hash over the embedded sources and the parameter values.</summary>
-        public static ulong Hash => 0x3a9419aae26a1cd5UL;
+        public static ulong Hash => 0x04befb174dda6f13UL;
 
         /// <summary>Gets the embedded schema sources, parsed on first access.</summary>
         /// <exception cref="GesSchemaException">The runtime no longer parses the sources.</exception>
@@ -3029,6 +3061,14 @@ namespace GameEventScript.Tool.Build
                 "  exclude: :List(:GesBuild_Path) max 32 optional",
                 "}",
                 "",
+                "// What the sources of a check or compilation import from the declarations of `set`, each entry spelled as after the word",
+                "// `import` (specs/Language.md#imports): `imports` for every source, all handle types of the set without it, and `open`, what a source",
+                "// may import itself, everything without it. An empty list imports or opens nothing. Both need `set`.",
+                "abstract schema :GesBuild_Imports as {",
+                "  imports: :List(:GesBuild_Text) max 64 optional",
+                "  open: :List(:GesBuild_Text) max 64 optional",
+                "}",
+                "",
                 "schema :GesBuild_Defaults as {",
                 "  generate: :GesBuild_GenerateDefaults optional",
                 "}",
@@ -3101,6 +3141,7 @@ namespace GameEventScript.Tool.Build
                 "  kind: :Tag(#scripts) block word",
                 "  with :GesBuild_StepCommon",
                 "  set: :GesBuild_SetRef optional",
+                "  with :GesBuild_Imports",
                 "  with :GesBuild_Files",
                 "  together: :Boolean default false",
                 "}",
@@ -3111,6 +3152,7 @@ namespace GameEventScript.Tool.Build
                 "  kind: :Tag(#compile) block word",
                 "  with :GesBuild_StepCommon",
                 "  set: :GesBuild_SetRef optional",
+                "  with :GesBuild_Imports",
                 "  with :GesBuild_Files",
                 "  together: :Boolean default false",
                 "  debug: :Boolean default true",

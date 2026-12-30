@@ -91,6 +91,17 @@ public sealed class GameEventScriptBuiltinSchemaTests
         Assert.AreEqual(1, broken.ExitCode);
         StringAssert.StartsWith(broken.StandardError, "build.gesd(3,43): error document.unknownName:");
 
+        // The imports of scripts are lists of texts, whose spelling the build checks.
+        const string imports = ":Schema(:GesBuild)\nsets: [set #all, files: ['*.gess']]\nsteps: [\n  scripts #a, set: all, files: ['*.ges'], imports: ['@Unit', 'inbound Hit'], open: []\n"
+            + "  compile #b, set: all, files: ['*.ges'], folder: 'out', imports: [], open: ['engine.damage']\n]\n";
+        File.WriteAllText(Path.Combine(_directory, "build.gesd"), imports);
+        var lists = Run("document", "check", "build.gesd");
+        Assert.AreEqual(0, lists.ExitCode, lists.StandardError);
+        File.WriteAllText(Path.Combine(_directory, "build.gesd"), imports.Replace("imports: []", "imports: '@Unit'", StringComparison.Ordinal));
+        var text = Run("document", "check", "build.gesd");
+        Assert.AreEqual(1, text.ExitCode);
+        StringAssert.StartsWith(text.StandardError, "build.gesd(5,67): error document.fieldType:");
+
         // A schema of --schema of the same name comes first.
         File.WriteAllText(Path.Combine(_directory, "own.gess"), "schema :Build as { steps: :List(:Text max 8) max 4 }\n");
         File.WriteAllText(Path.Combine(_directory, "own.gesd"), ":Schema(:Build)\nsteps: ['a']\n");

@@ -33,9 +33,10 @@ public final class GesSchemaSet: @unchecked Sendable {
     private var declarations: [String: GesResolvedDeclaration] = [:]
     private var messages: [String: GesResolvedDeclaration] = [:]
     private var ordered: [GesResolvedDeclaration] = []
-    private var tagSetSources: [String: String] = [:]
+    // The sources, with their modules, that declare the tag sets and named types, which have no public description, and the networks.
+    private var tagSetSources: [String: (name: String, module: String)] = [:]
     private var unionNames: Set<String> = []
-    private var networkSources: [String: String] = [:]
+    private var networkSources: [String: (name: String, module: String)] = [:]
     private var networksByName: [String: GesNetwork] = [:]
     // Handle types, always written with `@`, have a namespace of their own.
     private var handles: [String: GesResolvedHandle] = [:]
@@ -133,6 +134,7 @@ public final class GesSchemaSet: @unchecked Sendable {
             if let error = syntax.error { throw GesSchemaError(code: error.code, sourceName: source.name, line: error.line, column: error.column, message: error.message) }
             files.append(GesFileScope(source, syntax))
         }
+        for file in files where !file.module.isEmpty && !modules.contains(file.module) { modules.append(file.module) }
         var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
         var networkNames: Set<String> = []
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
@@ -141,7 +143,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         for (index, file) in files.enumerated() {
             if index >= builtinCount { try file.checkReservedNames() }
             try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions)
-            for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
+            for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = (file.sourceName, file.module) }
         }
         for (name, declaration) in tagSets where declaration.kind == .union { unionNames.insert(name) }
         for file in files { file.shareNames(tagSets, unions) }
@@ -222,7 +224,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         for file in files {
             let start = networks.count
             try file.resolveNetworks(declarations, messages, names, &networks)
-            for network in networks[start...] { networkSources[network.name] = file.sourceName }
+            for network in networks[start...] { networkSources[network.name] = (file.sourceName, file.module) }
         }
         for network in networks { networksByName[network.name] = network }
         self.networks = networks
@@ -393,6 +395,10 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// - Throws: `GesSchemaError` for the first rule the source breaks.
     public convenience init(parsing text: String) throws { try self.init(sources: [GesSchemaSource(name: "schema.gess", text: text)]) }
 
+    /// The names of the modules the sources name with `module`, each once, in order of appearance; empty when none does. A module
+    /// says where a declaration comes from and changes nothing else (specs/Schemas.md#schema-modules).
+    public private(set) var modules: [String] = []
+
     /// The schemas, messages and message sets, in source order.
     public private(set) var schemas: [GesSchema] = []
 
@@ -550,7 +556,13 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// The name of the source that declares a schema, tag set, network or message set, which places its generated code in
     /// split output. The name must be declared.
     @_spi(Generator) public func sourceName(of name: String) -> String {
-        declarations[name]?.scope.sourceName ?? networkSources[name] ?? tagSetSources[name] ?? messageSourceName(of: name)
+        declarations[name]?.scope.sourceName ?? networkSources[name]?.name ?? tagSetSources[name]?.name ?? messageSourceName(of: name)
+    }
+
+    /// The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type or network,
+    /// without `:`; empty when its source names none and nil when nothing declares it.
+    @_spi(Compiler) public func typeModule(of name: String) -> String? {
+        declarations[name]?.scope.module ?? networkSources[name]?.module ?? tagSetSources[name]?.module
     }
 
     /// The name of the source that declares a message or message set. The name must be declared.
@@ -1108,6 +1120,8 @@ final class GesFileScope {
     private var records: [(record: GesResolvedRecord, schema: GesResolvedDeclaration, syntax: GesSchemaDefaultSyntax)] = []
     private(set) var parameters: [String: GesSchemaTypeSyntax] = [:]
     var sourceName: String { source.name }
+    /// The module the source names, or empty.
+    var module: String { syntax.module }
 
     init(_ source: GesSchemaSource, _ syntax: GesSchemaSourceSyntax) {
         self.source = source
@@ -1141,6 +1155,7 @@ final class GesFileScope {
     /// Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
     /// takes the name of a built-in schema or of a runtime type that generated code uses.
     func checkReservedNames() throws {
+        if module == "ges" || module.hasPrefix("ges.") { throw error(Code.reservedName, syntax.moduleOffset, "The module '\(module)' belongs to GES.") }
         for declaration in syntax.declarations {
             if declaration.kind == .extension {
                 if GesHostLibrary.owns(declaration.name) { throw error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") }

@@ -45,10 +45,11 @@ public sealed partial class GesSchemaSet
     private readonly Dictionary<string, GesResolvedDeclaration> _declarations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesResolvedDeclaration> _messages = new(StringComparer.Ordinal);
     private readonly List<GesResolvedDeclaration> _ordered = [];
-    private readonly Dictionary<string, string> _tagSetSources = new(StringComparer.Ordinal);
+    // The sources that declare the tag sets and named types, which have no public description, and the networks.
+    private readonly Dictionary<string, GesFileScope> _tagSetSources = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unionNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesNetwork> _networks = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _networkSources = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GesFileScope> _networkSources = new(StringComparer.Ordinal);
     // Handle types, always written with `@`, have a namespace of their own.
     private readonly Dictionary<string, GesResolvedHandle> _handles = new(StringComparer.Ordinal);
     private readonly List<GesResolvedHandle> _orderedHandles = [];
@@ -196,6 +197,10 @@ public sealed partial class GesSchemaSet
     /// <returns>The validated set.</returns>
     /// <exception cref="GesSchemaException">The source breaks a rule; the first error is reported.</exception>
     public static GesSchemaSet Parse(string text) => Parse(new GesSchemaSource("schema.gess", text));
+
+    /// <summary>Gets the names of the modules the sources name with <c>module</c>, each once, in order of appearance; empty when none
+    /// does. A module says where a declaration comes from and changes nothing else (specs/Schemas.md#schema-modules).</summary>
+    public GesReadOnlyArray<string> Modules { get; private set; }
 
     /// <summary>Gets the schemas, messages and message sets, in source order.</summary>
     public GesReadOnlyArray<GesSchema> Schemas { get; private set; }
@@ -384,8 +389,15 @@ public sealed partial class GesSchemaSet
     // The name of the source that declares a schema, tag set or network, which places its generated code in split output.
     internal string SourceName(string name)
         => _declarations.TryGetValue(name, out var declaration) ? declaration.Scope.SourceName
-            : _networkSources.TryGetValue(name, out var network) ? network
-            : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet : MessageSourceName(name);
+            : _networkSources.TryGetValue(name, out var network) ? network.SourceName
+            : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet.SourceName : MessageSourceName(name);
+
+    // The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type or network, without
+    // `:`; empty when its source names none and null when nothing declares it.
+    internal string? TypeModule(string name)
+        => _declarations.TryGetValue(name, out var declaration) ? declaration.Scope.Module
+            : _networkSources.TryGetValue(name, out var network) ? network.Module
+            : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet.Module : null;
 
     // The name of the source that declares a message or message set.
     internal string MessageSourceName(string name) => _messages[name].Scope.SourceName;
@@ -415,6 +427,10 @@ public sealed partial class GesSchemaSet
             files.Add(new GesFileScope(source, syntax));
         }
 
+        var modules = new List<string>();
+        foreach (var file in files)
+            if (file.Module.Length > 0 && !modules.Contains(file.Module)) modules.Add(file.Module);
+        Modules = new GesReadOnlyArray<string>(modules);
         var tagSets = new Dictionary<string, GesSchemaDeclarationSyntax>(StringComparer.Ordinal);
         var networkNames = new HashSet<string>(StringComparer.Ordinal);
         var shared = new Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)>(StringComparer.Ordinal);
@@ -424,7 +440,7 @@ public sealed partial class GesSchemaSet
             var file = files[index];
             if (index >= _builtinCount) file.CheckReservedNames();
             file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions);
-            foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
+            foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file);
         }
         foreach (var (name, declaration) in tagSets)
             if (declaration.Kind == GesSchemaDeclarationKind.Union) _unionNames.Add(name);
@@ -501,7 +517,7 @@ public sealed partial class GesSchemaSet
         {
             var start = networks.Count;
             file.ResolveNetworks(_declarations, _messages, networks);
-            for (var index = start; index < networks.Count; index++) _networkSources.Add(networks[index].Name, file.SourceName);
+            for (var index = start; index < networks.Count; index++) _networkSources.Add(networks[index].Name, file);
         }
 
         foreach (var network in networks) _networks.Add(network.Name, network);
@@ -1143,6 +1159,9 @@ internal sealed partial class GesFileScope
 
     internal string SourceName => _source.Name;
 
+    // The module the source names, or empty.
+    internal string Module => _syntax.Module;
+
     internal GesSchemaException Error(string code, int offset, string message, GesSourceLocation? other = null)
     {
         var (line, column) = GesDocumentSyntax.Location(_syntax.Text, offset);
@@ -1210,6 +1229,7 @@ internal sealed partial class GesFileScope
     // takes the name of a built-in schema or of a runtime type that generated code uses.
     internal void CheckReservedNames()
     {
+        if (Module == "ges" || Module.StartsWith("ges.", StringComparison.Ordinal)) throw Error(Code.ReservedName, _syntax.ModuleOffset, $"The module '{Module}' belongs to GES.");
         foreach (var declaration in _syntax.Declarations)
         {
             if (declaration.Kind == GesSchemaDeclarationKind.Extension && GesHostLibrary.Owns(declaration.Name))

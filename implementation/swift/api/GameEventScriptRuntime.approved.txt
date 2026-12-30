@@ -2068,6 +2068,10 @@ symbol {"access":"public","declaration":"let min: GesPoint","kind":"swift.proper
 symbol {"access":"public","declaration":"let minimum: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleKey.minimum"}
 symbol {"access":"public","declaration":"let modelGroup: String?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.modelGroup"}
 symbol {"access":"public","declaration":"let modifiers: UInt8","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.modifiers"}
+symbol {"access":"public","declaration":"let module: String","kind":"swift.property","path":"GameEventScriptRuntime.GesExtensionDeclaration.module"}
+symbol {"access":"public","declaration":"let module: String","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleType.module"}
+symbol {"access":"public","declaration":"let module: String","kind":"swift.property","path":"GameEventScriptRuntime.GesNetwork.module"}
+symbol {"access":"public","declaration":"let module: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.module"}
 symbol {"access":"public","declaration":"let moduleName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramMetadataSegment.moduleName"}
 symbol {"access":"public","declaration":"let moduleName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSourceLocation.moduleName"}
 symbol {"access":"public","declaration":"let monthCount: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.monthCount"}
@@ -3098,6 +3102,7 @@ symbol {"access":"public","declaration":"var minY: Double { get }","kind":"swift
 symbol {"access":"public","declaration":"var minZ: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.minZ"}
 symbol {"access":"public","declaration":"var minute: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.minute"}
 symbol {"access":"public","declaration":"var moduleName: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.moduleName"}
+symbol {"access":"public","declaration":"var modules: [String] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaSet.modules"}
 symbol {"access":"public","declaration":"var month: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.month"}
 symbol {"access":"public","declaration":"var month: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.month"}
 symbol {"access":"public","declaration":"var name: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptMessage.name"}

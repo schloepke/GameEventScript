@@ -41,6 +41,21 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
 
+    def test_modules_are_compared(self):
+        case = self.cases['module-every-kind']
+        modules = case.expected['schema']['modules']
+        self.assertTrue(prepare(case)['modules'])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'modules': modules}})[0])
+        first = next(iter(modules['declarations']))
+        for wrong in (None, {**modules, 'names': []}, {**modules, 'declarations': {}}, {**modules, 'declarations': {**modules['declarations'], first: ''}}):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'modules': wrong}})[0])
+        # A flag without its result and a flag other than true are no valid case.
+        for changes in ({'modules': 1}, {'modules': False}):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('module-every-kind', **changes))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('extension-format', modules=True))
+
     def test_extensions_and_formatted_texts_are_compared(self):
         case = self.cases['extension-model']
         listed = case.expected['schema']['extensions']

@@ -31,19 +31,43 @@
         }
         var reader = Self(bytes)
         var declarations: [GesSchemaDeclarationSyntax] = []
+        var module = ""
+        var moduleOffset = 0
         do {
             if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { reader.position = 3 }
             reader.skipTrivia()
+            moduleOffset = reader.position
+            if reader.atWord("module") {
+                module = try reader.moduleName()
+                reader.skipTrivia()
+            }
             while reader.position < bytes.count {
                 declarations.append(try reader.declaration())
                 reader.skipTrivia()
             }
         } catch let failure as Failure {
-            return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: Code(failure.code, bytes, failure.offset, failure.message))
+            return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: Code(failure.code, bytes, failure.offset, failure.message), module: module, moduleOffset: moduleOffset)
         } catch {
-            return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: Code(Code.syntax, bytes, reader.position, "Invalid schema source."))
+            return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: Code(Code.syntax, bytes, reader.position, "Invalid schema source."), module: module, moduleOffset: moduleOffset)
         }
-        return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: nil)
+        return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: nil, module: module, moduleOffset: moduleOffset)
+    }
+
+    /// `module engine.damage`, which only stands before every other declaration. The name is contiguous and one a script's
+    /// `module` takes too, so no segment is a GES keyword.
+    private mutating func moduleName() throws -> String {
+        _ = word()
+        skipSpaces()
+        var written = try moduleSegment()
+        while consume(46) { written += "." + (try moduleSegment()) }
+        return written
+    }
+
+    private mutating func moduleSegment() throws -> String {
+        let start = position
+        let segment = try name(GesNames.module, "module name of lowercase letters and digits")
+        if !Self.isPlainName(segment) { throw Failure(offset: start, message: "'\(segment)' is a GES keyword or constant and no part of a module name.") }
+        return segment
     }
 
     private mutating func declaration() throws -> GesSchemaDeclarationSyntax {
@@ -68,6 +92,7 @@
             wordOffset = position
             written = word()
         }
+        if written == "module" { throw Failure(offset: wordOffset, message: "A module declaration stands before all other declarations and only once.") }
         // `shared constant` makes a constant visible in every source of the schema set.
         var isShared = false
         if written == "shared" && position < bytes.count && (bytes[position] == 32 || bytes[position] == 9) {

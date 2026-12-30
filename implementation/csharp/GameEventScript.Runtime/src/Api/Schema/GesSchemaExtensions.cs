@@ -16,6 +16,7 @@ public sealed class GesExtensionDeclaration
 {
     internal GesExtensionDeclaration(GesResolvedExtension extension)
     {
+        Module = extension.Scope.Module;
         Namespace = extension.Namespace;
         Name = extension.Syntax.Name;
         IsPredicate = extension.Syntax.IsPredicate;
@@ -24,6 +25,10 @@ public sealed class GesExtensionDeclaration
         IsResultOptional = IsPredicate || extension.Syntax.ResultOptional;
         Reference = new GesExtensionReference(Namespace, Name, GesFileScope.Labels(extension.Syntax));
     }
+
+    /// <summary>Gets the module of the source whose block declares it; empty when that source names none. Blocks of one namespace may
+    /// stand in several modules (specs/Schemas.md#schema-modules).</summary>
+    public string Module { get; }
 
     /// <summary>Gets the namespace without the leading <c>:</c>, its segments joined by dots, such as <c>navigation.core</c>.</summary>
     public string Namespace { get; }

@@ -496,6 +496,9 @@ public final class GesSchema: @unchecked Sendable {
     let names: GesSchemaSet.Names
     /// The name.
     public let name: String
+    /// The module of the source that declares it, such as `engine.damage`; empty when that source names none. It is not part of the
+    /// canonical form or any hash (specs/Schemas.md#schema-modules).
+    public let module: String
     /// The kind of declaration.
     public let kind: GesSchemaKind
     /// The tags of a message, in declared order.
@@ -575,6 +578,7 @@ public final class GesSchema: @unchecked Sendable {
         self.declaration = declaration
         self.names = names
         name = declaration.name
+        module = declaration.scope.module
         kind = declaration.kind
         tags = declaration.tags
         wireGroup = declaration.syntax.wireGroup

@@ -26,6 +26,10 @@
 		</dict>
 		<dict>
 			<key>include</key>
+			<string>#module</string>
+		</dict>
+		<dict>
+			<key>include</key>
 			<string>#extensions</string>
 		</dict>
 		<dict>
@@ -63,6 +67,33 @@
 	</array>
 	<key>repository</key>
 	<dict>
+		<key>module</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>The module declaration, which stands on a line of its own before every other declaration.</string>
+					<key>match</key>
+					<string>^[ \t]*(module)[ \t]+([a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*)(?![A-Za-z0-9])</string>
+					<key>name</key>
+					<string>meta.module.gameeventscript.schema</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.gameeventscript.schema</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.namespace.gameeventscript.schema</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
 		<key>extensions</key>
 		<dict>
 			<key>patterns</key>

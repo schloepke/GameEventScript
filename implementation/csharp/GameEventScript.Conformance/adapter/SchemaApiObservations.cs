@@ -37,6 +37,7 @@ internal static class SchemaApiObservations
             "deltaDecode",
             "describe",
             "extensions",
+            "modules",
             "checkExtensions",
             "format",
             "document",
@@ -97,6 +98,7 @@ internal static class SchemaApiObservations
             var sources = input.GetProperty("sources").EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray();
             var set = GesSchemaSet.Parse(sources);
             if (input.GetProperty("extensions").GetBoolean()) result["extensions"] = set.Extensions.Select(Describe).ToArray();
+            if (input.GetProperty("modules").GetBoolean()) result["modules"] = Modules(set);
             if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks) result["extensionIssues"] = checks.EnumerateArray().Select(check => CheckExtensions(set, check)).ToArray();
             if (input.GetProperty("format").GetBoolean()) result["formatted"] = sources.Select(source => GesSchemaFormatter.Print(GesSchemaSourceReader.Read(source.Text))).ToArray();
             var parameters = new GesSchemaParameters();
@@ -185,6 +187,17 @@ internal static class SchemaApiObservations
         }
 
         return new { status = "ok", schema = result };
+    }
+
+    // The modules of the set and that of each declaration with a public description, by the name it is written with.
+    private static object Modules(GesSchemaSet set)
+    {
+        var declared = new Dictionary<string, string>();
+        foreach (var schema in set.Schemas) declared.Add(schema.Kind == GesSchemaKind.Schema ? ":" + schema.Name : schema.Name + "()", schema.Module);
+        foreach (var handle in set.HandleTypes) declared.Add("@" + handle.Name, handle.Module);
+        foreach (var network in set.Networks) declared.Add(":" + network.Name, network.Module);
+        foreach (var extension in set.Extensions) declared.Add(":" + extension.Reference.SignatureId, extension.Module);
+        return new { names = set.Modules.ToArray(), declarations = declared };
     }
 
     // The id each value gives a handle, and the value each text stands for as an id; null for one the type refuses.

@@ -41,10 +41,19 @@ internal sealed partial class GesSchemaSourceReader
             return new GesSchemaSourceSyntax(text, [], new Code(Code.TooLarge, text, 0, "The schema source is too long."));
         var reader = new GesSchemaSourceReader(text);
         var declarations = new List<GesSchemaDeclarationSyntax>();
+        var module = "";
+        var moduleOffset = 0;
         try
         {
             if (text.Length > 0 && text[0] == '﻿') reader._position = 1;
             reader.SkipTrivia();
+            moduleOffset = reader._position;
+            if (reader.AtWord("module"))
+            {
+                module = reader.ReadModule();
+                reader.SkipTrivia();
+            }
+
             while (reader._position < text.Length)
             {
                 declarations.Add(reader.ReadDeclaration());
@@ -53,10 +62,29 @@ internal sealed partial class GesSchemaSourceReader
         }
         catch (SyntaxFailure failure)
         {
-            return new GesSchemaSourceSyntax(text, declarations.ToArray(), new Code(failure.Code, text, failure.Offset, failure.Message));
+            return new GesSchemaSourceSyntax(text, declarations.ToArray(), new Code(failure.Code, text, failure.Offset, failure.Message)) { Module = module, ModuleOffset = moduleOffset };
         }
 
-        return new GesSchemaSourceSyntax(text, declarations.ToArray(), null);
+        return new GesSchemaSourceSyntax(text, declarations.ToArray(), null) { Module = module, ModuleOffset = moduleOffset };
+    }
+
+    // `module engine.damage`, which only stands before every other declaration. The name is contiguous and one a script's
+    // `module` takes too, so no segment is a GES keyword.
+    private string ReadModule()
+    {
+        ReadWord();
+        SkipSpaces();
+        var name = ReadSegment();
+        while (Consume('.')) name += "." + ReadSegment();
+        return name;
+
+        string ReadSegment()
+        {
+            var start = _position;
+            var segment = ReadName(GesText.IsModuleName, "module name of lowercase letters and digits");
+            if (!IsPlainName(segment)) throw new SyntaxFailure(start, $"'{segment}' is a GES keyword or constant and no part of a module name.");
+            return segment;
+        }
     }
 
     private GesSchemaDeclarationSyntax ReadDeclaration()
@@ -84,6 +112,8 @@ internal sealed partial class GesSchemaSourceReader
             wordOffset = _position;
             word = ReadWord();
         }
+
+        if (word == "module") throw new SyntaxFailure(wordOffset, "A module declaration stands before all other declarations and only once.");
 
         // `shared constant` makes a constant visible in every source of the schema set.
         var shared = false;

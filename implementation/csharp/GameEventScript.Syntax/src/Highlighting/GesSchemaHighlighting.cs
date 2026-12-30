@@ -40,9 +40,20 @@ internal static class GesSchemaHighlighting
         // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
         var member = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
+        // Where the first word of the source stands, whose `module` declares the module before a name on its line.
+        var first = FirstWord(text, position);
         while (position < text.Length)
         {
             var start = position;
+            if (start == first && ModuleNameStart(text, start) is var name and > 0)
+            {
+                spans.Add(start, 6, GesSyntaxKind.Keyword);
+                spans.Add(start + 6, name - start - 6, GesSyntaxKind.Plain);
+                position = PathEnd(text, name);
+                spans.Add(name, position - name, GesSyntaxKind.Module);
+                continue;
+            }
+
             var c = text[position];
             GesSyntaxKind kind;
             if (c == '/' && position + 1 < text.Length && text[position + 1] == '/')
@@ -247,9 +258,38 @@ internal static class GesSchemaHighlighting
     private static int NamespaceEnd(string text, int position)
     {
         if (position + 1 >= text.Length || text[position] != ':' || !GesText.IsAsciiLower(text[position + 1])) return 0;
-        var end = WordEnd(text, position + 1);
+        return PathEnd(text, position + 1);
+    }
+
+    // The end of the lowercase names joined by dots that start at `position`.
+    private static int PathEnd(string text, int position)
+    {
+        var end = WordEnd(text, position);
         while (end + 1 < text.Length && text[end] == '.' && GesText.IsAsciiLower(text[end + 1])) end = WordEnd(text, end + 1);
         return end;
+    }
+
+    // Where the first token after whitespace and comments stands.
+    private static int FirstWord(string text, int position)
+    {
+        while (position < text.Length)
+        {
+            if (text[position] is ' ' or '\t' or '\r' or '\n') position++;
+            else if (text[position] == '/' && position + 1 < text.Length && text[position + 1] == '/')
+                while (position < text.Length && text[position] is not ('\r' or '\n')) position++;
+            else break;
+        }
+
+        return position;
+    }
+
+    // Where the name after `module` and spaces starts, if that word stands at `position` and a lowercase name follows it, or 0.
+    private static int ModuleNameStart(string text, int position)
+    {
+        if (string.CompareOrdinal(text, position, "module", 0, 6) != 0) return 0;
+        var at = position + 6;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at > position + 6 && at < text.Length && GesText.IsAsciiLower(text[at]) ? at : 0;
     }
 
     // Whether a namespace follows, after optional spaces, the word that ends at `position`; a field's label has a colon of its own.

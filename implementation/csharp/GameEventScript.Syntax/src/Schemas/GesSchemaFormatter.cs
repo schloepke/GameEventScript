@@ -14,6 +14,7 @@ internal static class GesSchemaFormatter
     {
         var builder = new StringBuilder();
         GesSchemaDeclarationKind? previous = null;
+        if (source.Module.Length > 0) builder.Append("module ").Append(source.Module).Append(source.Declarations.Length > 0 ? "\n\n" : "\n");
         foreach (var declaration in source.Declarations)
         {
             var simple = declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.TagSet or GesSchemaDeclarationKind.Union;

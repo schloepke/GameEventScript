@@ -872,4 +872,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public let bytes: [UInt8]
     @_spi(Syntax) public let declarations: [GesSchemaDeclarationSyntax]
     @_spi(Syntax) public let error: GesSchemaDiagnostic?
+    /// The module the source names (specs/Schemas.md#schema-modules), or empty.
+    @_spi(Syntax) public var module = ""
+    /// Where the module declaration starts.
+    @_spi(Syntax) public var moduleOffset = 0
 }

@@ -90,6 +90,7 @@ Consequences:
   A linked extension binding is two or more `LowerName` joined by `.`.
 - Module declarations use `ModuleName`; every dot-separated component is
   entirely lowercase apart from optional digits after its first letter.
+- A [schema source](../Schemas.md#schema-modules) names its module by the same `ModuleName`. *Since: Unreleased.*
 - API normalization trims ASCII space and tab only. It does not reinterpret
   Unicode whitespace.
 

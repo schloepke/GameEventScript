@@ -151,6 +151,10 @@ its line, as in `default "17:00"`. *Since: 0.7.0 — text defaults.*
 
 `open` and `extend` are Keyword directly before `schema`. *Since: Unreleased.*
 
+`module` is Keyword where it is the first token after a BOM, whitespace, line breaks and comments and spaces and a lowercase letter
+follow it on its line; the dotted path of lowercase names from that letter is one Module, as in
+[`module engine.damage`](Schemas.md#schema-modules). Everywhere else it is Identifier. *Since: Unreleased.*
+
 An [extension block](Schemas.md#extensions) has words of its own. `extension` is Keyword before spaces and a `:` that directly starts a
 dotted path of lowercase names, unless another `:` follows that path; the path with its first `:` is Builtin, as in a
 script. From there to the next `}`, `function` and `predicate` are Keyword before spaces, a lowercase name and `(`; that name is
@@ -180,7 +184,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | Comment | `//` comments | comments, `@` addresses, region lines | `//` comments | `//` comments |
 | Symbol | punctuation, `_` | punctuation | brackets, parentheses, commas, colons | — |
 | Function | function and predicate names where declared, called or tested | — | — | names of declared functions and predicates |
-| Module | the module name of a module declaration | — | — | — |
+| Module | the module name of a module declaration | — | — | the module name of a module declaration |
 | Label | inline-assembly labels | label definitions and references, symbolic register names | — | — |
 | Register | — | registers such as `r1` | — | — |
 

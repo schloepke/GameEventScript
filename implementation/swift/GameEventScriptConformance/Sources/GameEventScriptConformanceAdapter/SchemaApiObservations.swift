@@ -22,6 +22,7 @@ enum SchemaApiObservations {
             let sources = (input["sources"]?.arrayValue ?? []).enumerated().map { GesSchemaSource(name: "schema\($0.offset).gess", text: $0.element.stringValue ?? "") }
             let set = try GesSchemaSet(sources: sources)
             if input["extensions"]?.boolValue == true { result["extensions"] = set.extensions.map(describe) }
+            if input["modules"]?.boolValue == true { result["modules"] = modules(set) }
             if let checks = input["checkExtensions"]?.arrayValue { result["extensionIssues"] = try checks.map { try checkExtensions(set, $0) } }
             if input["format"]?.boolValue == true { result["formatted"] = sources.map { GesSchemaFormatter.print(GesSchemaSourceReader.read($0.text)) } }
             let parameters = GesSchemaParameters()
@@ -93,6 +94,16 @@ enum SchemaApiObservations {
             return ["status": "ok", "schema": ["error": reported]]
         }
         return ["status": "ok", "schema": result]
+    }
+
+    // The modules of the set and that of each declaration with a public description, by the name it is written with.
+    private static func modules(_ set: GesSchemaSet) -> [String: Any] {
+        var declared: [String: String] = [:]
+        for schema in set.schemas { declared[schema.kind == .schema ? ":" + schema.name : schema.name + "()"] = schema.module }
+        for handle in set.handleTypes { declared["@" + handle.name] = handle.module }
+        for network in set.networks { declared[":" + network.name] = network.module }
+        for declaration in set.extensions { declared[":" + declaration.reference.signatureID] = declaration.module }
+        return ["names": set.modules, "declarations": declared]
     }
 
     // A registry of the given signatures, which lists others where a case says so and none where it cannot list.

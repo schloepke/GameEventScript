@@ -34,8 +34,17 @@ enum GesSchemaHighlighting {
             spans.add(0, 3, .plain)
             position = 3
         }
+        // Where the first word of the source stands, whose `module` declares the module before a name on its line.
+        let first = firstWord(bytes, position)
         while position < bytes.count {
             let start = position
+            if start == first, let name = moduleNameStart(bytes, start) {
+                spans.add(start, start + 6, .keyword)
+                spans.add(start + 6, name, .plain)
+                position = pathEnd(bytes, name)
+                spans.add(name, position, .module)
+                continue
+            }
             let byte = bytes[position]
             let next = position + 1 < bytes.count ? bytes[position + 1] : 0
             var kind = GesSyntaxKind.plain
@@ -128,7 +137,7 @@ enum GesSchemaHighlighting {
                     word == "visible" && nextWord(bytes, position) == "where" || (word == "self" || word == "party") && !followedByColon(bytes, position) && !afterDot
                 let policy: Bool = word == "keep" || word == "cascade" || word == "restrict"
                 let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
-                let first: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
+                let chosen: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
                 let leases: Bool = word == "leases" && handleFollows(bytes, position) || lease && (word == "idle" || word == "grace")
                 let extends: Bool = (word == "open" || word == "extend") && nextWord(bytes, position) == "schema"
                 let trim: Bool = word == "trim" && nextWord(bytes, position) == "text" || previous == "trim" && word == "text" || previous == "trim text" && word == "from"
@@ -149,7 +158,7 @@ enum GesSchemaHighlighting {
                     || opens
                     || member
                     || removal
-                    || first
+                    || chosen
                     || leases
                     || extends
                     || trim
@@ -223,9 +232,37 @@ enum GesSchemaHighlighting {
     // The end of an extension's namespace `:a.b` that starts at `position`, or nil where none does.
     private static func namespaceEnd(_ bytes: [UInt8], _ position: Int) -> Int? {
         if position + 1 >= bytes.count || bytes[position] != 58 || !GesNames.lower(bytes[position + 1]) { return nil }
-        var end = wordEnd(bytes, position + 1)
+        return pathEnd(bytes, position + 1)
+    }
+
+    // The end of the lowercase names joined by dots that start at `position`.
+    private static func pathEnd(_ bytes: [UInt8], _ position: Int) -> Int {
+        var end = wordEnd(bytes, position)
         while end + 1 < bytes.count && bytes[end] == 46 && GesNames.lower(bytes[end + 1]) { end = wordEnd(bytes, end + 1) }
         return end
+    }
+
+    // Where the first token after whitespace and comments stands.
+    private static func firstWord(_ bytes: [UInt8], _ position: Int) -> Int {
+        var at = position
+        while at < bytes.count {
+            if bytes[at] == 32 || bytes[at] == 9 || bytes[at] == 13 || bytes[at] == 10 {
+                at += 1
+            } else if bytes[at] == 47 && at + 1 < bytes.count && bytes[at + 1] == 47 {
+                while at < bytes.count && bytes[at] != 13 && bytes[at] != 10 { at += 1 }
+            } else {
+                break
+            }
+        }
+        return at
+    }
+
+    // Where the name after `module` and spaces starts, if that word stands at `position` and a lowercase name follows it, or nil.
+    private static func moduleNameStart(_ bytes: [UInt8], _ position: Int) -> Int? {
+        if !bytes[position...].starts(with: "module".utf8) { return nil }
+        var at = position + 6
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at > position + 6 && at < bytes.count && GesNames.lower(bytes[at]) ? at : nil
     }
 
     // Whether a namespace follows, after optional spaces, the word that ends at `position`; a field's label has a colon of its own.

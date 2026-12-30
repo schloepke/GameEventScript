@@ -1362,6 +1362,10 @@ declare; its expectation `extensions` lists them in order, each a mapping with i
 `predicate`, `optional`, `arguments` and `result`, the last two as in a `description`. `format: true` prints every source in the
 recommended layout, and its expectation `formatted` lists the exact texts.
 
+*Since: Unreleased —* modules. `modules: true` observes the [modules](../Schemas.md#schema-modules) of the set. Its expectation
+`modules` has `names`, the modules in order, and `declarations`, the module or an empty text for each schema `:Name`, message or
+message set `Name()`, handle type `@Name`, network `:Name` and extension signature `:namespace.name(labels)`.
+
 *Since: Unreleased —* `checkExtensions` lists [registry checks](../PublicApi.md#registry-check) of the set and requires the optional
 capability `extension-check`. Each check is a mapping: `resolves` holds the signatures a scripted registry resolves, such as
 `navigation.core.bearing(from,_)`, and `lists` those it lists; without `lists` it cannot list. `behind` names the libraries of GES

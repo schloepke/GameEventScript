@@ -62,6 +62,24 @@ public sealed class GesSchemaSetGenerateTests
     }
 
     [TestMethod]
+    public void AModuleShowsOnlyInTheEmbeddedSources()
+    {
+        const string source = "module engine.damage\n" + Source;
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+            Assert.AreEqual(Generate(new() { Language = language }), Generate(new() { Language = language }, source: source));
+        foreach (var language in Languages)
+        {
+            var plain = Generate(new() { Language = language, SchemaSet = "GameSchemas" });
+            var named = Generate(new() { Language = language, SchemaSet = "GameSchemas" }, source: source);
+            Assert.AreNotEqual(Hash(plain), Hash(named));
+            Assert.AreEqual(plain, Regex.Replace(named.Replace(Hash(named), Hash(plain)), " *\"module engine\\.damage\",\n", ""));
+        }
+
+        var parameters = new GesSchemaParameters().With("size", "64m");
+        Assert.AreEqual(GesSchemaGenerator.Layout(GesSchemaSet.Parse(Source), ["S"], parameters), GesSchemaGenerator.Layout(GesSchemaSet.Parse(source), ["S"], parameters));
+    }
+
+    [TestMethod]
     public void UsingASetDeclaresNone()
     {
         foreach (var language in Languages)

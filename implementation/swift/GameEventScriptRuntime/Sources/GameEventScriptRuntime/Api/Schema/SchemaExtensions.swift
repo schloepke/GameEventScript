@@ -8,6 +8,9 @@ private typealias Code = GesSchemaDiagnostic
 /// A function or predicate that an `extension` block of a schema source declares: the arguments a script calls it with and the
 /// types of its result. A declaration describes; no Program, Host or registry reads it (specs/Schemas.md#extensions).
 public final class GesExtensionDeclaration: Sendable {
+    /// The module of the source whose block declares it; empty when that source names none. Blocks of one namespace may stand in
+    /// several modules (specs/Schemas.md#schema-modules).
+    public let module: String
     /// The namespace without the leading `:`, its segments joined by dots, such as `navigation.core`.
     public let namespace: String
     /// The name of the function or predicate.
@@ -26,6 +29,7 @@ public final class GesExtensionDeclaration: Sendable {
 
     init(_ declaration: GesResolvedExtension) throws {
         let syntax = declaration.syntax
+        module = declaration.scope.module
         namespace = declaration.namespace
         name = syntax.name
         isPredicate = syntax.isPredicate

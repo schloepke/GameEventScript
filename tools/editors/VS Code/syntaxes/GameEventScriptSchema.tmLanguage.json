@@ -13,6 +13,9 @@
       "include": "#strings"
     },
     {
+      "include": "#module"
+    },
+    {
       "include": "#extensions"
     },
     {
@@ -41,6 +44,23 @@
     }
   ],
   "repository": {
+    "module": {
+      "patterns": [
+        {
+          "comment": "The module declaration, which stands on a line of its own before every other declaration.",
+          "match": "^[ \\t]*(module)[ \\t]+([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)(?![A-Za-z0-9])",
+          "name": "meta.module.gameeventscript.schema",
+          "captures": {
+            "1": {
+              "name": "keyword.other.gameeventscript.schema"
+            },
+            "2": {
+              "name": "entity.name.namespace.gameeventscript.schema"
+            }
+          }
+        }
+      ]
+    },
     "extensions": {
       "patterns": [
         {

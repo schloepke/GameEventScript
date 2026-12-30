@@ -46,6 +46,9 @@ public final class GesHandleType: @unchecked Sendable {
     let names: GesSchemaSet.Names
     /// The name, without the leading `@`.
     public let name: String
+    /// The module of the source that declares the type; empty when that source names none and for a type a script declares. It is
+    /// not part of the canonical form or any hash (specs/Schemas.md#schema-modules).
+    public let module: String
     /// The name of the state schema, without the leading `:`; empty for a type without state.
     public let stateName: String
     /// Whether the type has a state schema; a type without one only names objects and their versions.
@@ -103,6 +106,7 @@ public final class GesHandleType: @unchecked Sendable {
         self.declarations = declarations
         self.names = names
         name = handle.name
+        module = handle.scope.module
         stateName = handle.state?.name ?? ""
         isKeyed = handle.isKeyed
         let key = Self.key(handle.id)
@@ -130,6 +134,7 @@ public final class GesHandleType: @unchecked Sendable {
         isInternal = true
         idForm = nil
         self.name = name
+        module = ""
         self.stateName = stateName
         self.root = root
         isKeyed = root != nil

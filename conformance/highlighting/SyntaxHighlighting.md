@@ -542,6 +542,26 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema module","language":"gess","source":"﻿// The engine.\n\n  module\tengine.damage2 // here\nschema :A as { module: :Boolean, engine: :Tag }\nprojection :B of :A as { module }\n","expect":[{"text":"module","kind":"keyword","occurrence":0},{"text":"engine.damage2","kind":"module"},{"text":"// here","kind":"comment"},{"text":"module","kind":"identifier","occurrence":1},{"text":"engine","kind":"identifier","occurrence":2},{"text":"module","kind":"identifier","occurrence":2}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema module only before a name","language":"gess","source":"module\nengine\n","expect":[{"text":"module","kind":"identifier"},{"text":"engine","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"\n","length":1}]}
+```
+
+```highlight
+{"name":"schema module late","language":"gess","source":"message Hit()\nmodule engine.damage\n","expect":[{"text":"module","kind":"identifier"},{"text":"engine","kind":"identifier"},{"text":"damage","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"module","length":1}]}
+```
+
+```highlight
+{"name":"schema module with an invalid name","language":"gess","source":"module engine.Damage\n","expect":[{"text":"module","kind":"keyword"},{"text":"engine","kind":"module"},{"text":"Damage","kind":"message"}],"diagnostics":[{"code":"schema.syntax","text":"D","length":1}]}
+```
+
+```highlight
+{"name":"schema module behind a name","language":"gess","source":"modules engine\n","expect":[{"text":"modules","kind":"identifier"},{"text":"engine","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"m","length":1}]}
+```
+
+```highlight
 {"name":"schema extension blocks","language":"gess","source":"extension :chart.sea {\n  function find(_ at: :Point(m), key: near: :Text | far: :Number integer) -> :List(:Boat) optional\n  predicate max(function: @Dock) // near\n}\nschema :Boat as { id: :Text max 8 key }\n","expect":[{"text":"extension","kind":"keyword"},{"text":":chart.sea","kind":"builtin"},{"text":"function","kind":"keyword","occurrence":0},{"text":"find","kind":"function"},{"text":"at","kind":"identifier"},{"text":"key","kind":"identifier","occurrence":0},{"text":"near","kind":"identifier","occurrence":0},{"text":"far","kind":"identifier"},{"text":"integer","kind":"keyword"},{"text":"optional","kind":"keyword"},{"text":"predicate","kind":"keyword"},{"text":"max","kind":"function","occurrence":0},{"text":"function","kind":"identifier","occurrence":1},{"text":"@Dock","kind":"type"},{"text":"max","kind":"keyword","occurrence":1},{"text":"key","kind":"keyword","occurrence":1}],"diagnostics":[]}
 ```
 

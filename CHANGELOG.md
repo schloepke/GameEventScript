@@ -116,6 +116,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   for a test of the game: it lists missing functions, and undeclared ones where the registry lists its members with the new
   `IGesExtensionRegistry.References` (Swift `references`). The Bridge registries do; others compile unchanged
   (specs/PublicApi.md#registry-check).
+- Schema sources name their module: `module engine.damage` as the first declaration of a `.gess` file says where its declarations come from
+  (specs/Schemas.md#schema-modules), with the names of script modules; `ges` and the modules below it are reserved. `GesSchemaSet.Modules` lists the
+  modules, and `Module` of schemas, handle types, networks and extension declarations names theirs. Names stay unique over the set, and no hash,
+  encoding, document or generated type changes; only the `Hash` of a generated schema set follows the text. `ges schema format`, highlighting and
+  the editors know the line.
 - `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
   sources of another set, such as the generated one of a game, and further sources whose schemas may refer to it
   (specs/Schemas.md#building-on-a-set). The other set stays as it is.

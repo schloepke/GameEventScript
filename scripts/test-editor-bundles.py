@@ -291,6 +291,13 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(1, tokens.count(('extension', 'keyword.other')))
         self.assertEqual(1, tokens.count(('function', 'keyword.other')))
 
+    def test_schema_module_scopes_like_the_highlighter(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
+        text = '// The engine.\nmodule engine.damage2 // here\nschema :A as {\n  module: :Boolean\n  other: :Boolean\n}\nmessage B(module: :Text)\n'
+        tokens = [(token, scope.removesuffix('.gameeventscript.schema')) for token, scope in tokenize(grammar, text)]
+        self.assertEqual(1, tokens.count(('module', 'keyword.other')))
+        self.assertIn(('engine.damage2', 'entity.name.namespace'), tokens)
+
     def test_schema_added_fields_scope_like_the_highlighter(self):
         grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
         text = 'open schema :A as { open: :Boolean, extend: :Number }\nextend schema :A with { b: :Number optional }\n'

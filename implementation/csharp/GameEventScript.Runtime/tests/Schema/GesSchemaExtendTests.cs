@@ -61,6 +61,34 @@ public sealed class GesSchemaExtendTests
     }
 
     [TestMethod]
+    public void EachDeclarationKeepsTheModuleOfItsSource()
+    {
+        var set = GesSchemaSet.Parse(
+            new GesSchemaSource("contract.gess", "module engine.world\ntags :Side as (#red, #blue)\ntype :Range_Limit as :Quantity(m)\n" + Contract),
+            new GesSchemaSource("free.gess", "tags :Mood as (#calm, #angry)\nprojection :UnitName of :Unit as { name }"));
+        var extended = GesSchemaSet.Extend(set, new GesSchemaSource("repair.gess", "module mods.repair\ntype :Kit_Name as :Text max 8\nextension :kit { function find() -> :Kit_Name }\n" + Repair),
+            new GesSchemaSource("more.gess", "module engine.world\nschema :More as { x: :Boolean }"));
+        CollectionAssert.AreEqual(new[] { "engine.world" }, set.Modules.ToArray());
+        CollectionAssert.AreEqual(new[] { "engine.world", "mods.repair" }, extended.Modules.ToArray());
+
+        // Tag sets and named types have no public description; the compiler asks for the module of every name of the data namespace.
+        foreach (var (name, module) in new[] { ("Unit", "engine.world"), ("Side", "engine.world"), ("Range_Limit", "engine.world"), ("Game", "engine.world"), ("Mood", ""), ("UnitName", "") })
+        {
+            Assert.AreEqual(module, set.TypeModule(name), name);
+            Assert.AreEqual(module, extended.TypeModule(name), name);
+        }
+
+        Assert.IsNull(set.TypeModule("Kit_Name"));
+        Assert.AreEqual("mods.repair", extended.TypeModule("Kit_Name"));
+        Assert.AreEqual("engine.world", extended.TypeModule("More"));
+        Assert.AreEqual("engine.world", extended.Schema("Move()").Module);
+        Assert.AreEqual("engine.world", extended.HandleType("Unit").Module);
+        Assert.AreEqual("mods.repair", extended.HandleType("RepairLease").Module);
+        Assert.AreEqual("engine.world", extended.Networks.Single().Module);
+        Assert.AreEqual("mods.repair", extended.Extensions.Single().Module);
+    }
+
+    [TestMethod]
     public void TheHashesOfTheBaseStay()
     {
         var set = Base();
@@ -176,6 +204,15 @@ public sealed class GesSchemaExtendTests
 
         // The same block in the same set, or a second one with the same field, is an error at the field.
         Assert.AreEqual("again.gess(1,28) schema.duplicateName", Place(Failure(extended, new GesSchemaSource("again.gess", "extend schema :Heat with { kit: :Boolean optional }"))));
+    }
+
+    [TestMethod]
+    public void OnlyBuiltinSourcesNameTheModuleOfGes()
+    {
+        var builtin = GesSchemaSet.ParseBuiltin(new GesSchemaSource("GesThing.gess", "module ges.build\nschema :GesThing as { active: :Boolean }"));
+        Assert.AreEqual("ges.build", builtin.Schema("GesThing").Module);
+        var own = new GesSchemaSource("own.gess", "module ges.build\nschema :Own as { thing: :GesThing }");
+        Assert.AreEqual("own.gess(1,1) schema.reservedName", Place(Failure(builtin, own)));
     }
 
     [TestMethod]

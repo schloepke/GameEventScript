@@ -569,6 +569,7 @@ public sealed class GesSchema
     {
         _declaration = declaration;
         Name = declaration.Name;
+        Module = declaration.Scope.Module;
         Kind = declaration.Kind;
         Tags = new GesReadOnlyArray<string>(declaration.Tags);
         WireGroup = declaration.Syntax.WireGroup;
@@ -582,6 +583,10 @@ public sealed class GesSchema
     /// <summary>Gets the declared name without the leading <c>:</c>, such as <c>Ship</c>; <see cref="GesSchemaSet.Schema"/>
     /// finds the declaration by it.</summary>
     public string Name { get; }
+
+    /// <summary>Gets the module of the source that declares it, such as <c>engine.damage</c>; empty when that source names none. It is not
+    /// part of the canonical form or any hash (specs/Schemas.md#schema-modules).</summary>
+    public string Module { get; }
 
     /// <summary>Gets the kind of declaration.</summary>
     public GesSchemaKind Kind { get; }

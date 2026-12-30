@@ -6,6 +6,7 @@
     @_spi(Syntax) public static func print(_ source: GesSchemaSourceSyntax) -> String {
         var output = ""
         var previous: GesSchemaDeclarationKind?
+        if !source.module.isEmpty { output += "module \(source.module)" + (source.declarations.isEmpty ? "\n" : "\n\n") }
         for declaration in source.declarations {
             let simple = declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .tagSet || declaration.kind == .union
             if let last = previous, !(simple && last == declaration.kind) { output += "\n" }

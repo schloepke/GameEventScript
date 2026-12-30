@@ -181,6 +181,9 @@ final class GesResolvedParty {
 public final class GesNetwork: @unchecked Sendable {
     /// The declared name without the leading `:`.
     public let name: String
+    /// The module of the source that declares the network; empty when that source names none. It is not part of the canonical form
+    /// or the hash (specs/Schemas.md#schema-modules).
+    public let module: String
     /// Whether the network says `trim text from client`: the Texts its client sends are input, whose white space at both ends
     /// does not count unless their type is untrimmed (specs/Network.md#trimmed-text).
     public let trimsText: Bool
@@ -238,6 +241,7 @@ public final class GesNetwork: @unchecked Sendable {
 
     init(
         name: String,
+        module: String,
         routes: [GesNetworkRoute],
         owners: [GesNetworkOwner],
         attached: [GesNetworkAttached],
@@ -252,6 +256,7 @@ public final class GesNetwork: @unchecked Sendable {
         self.attached = attached
         self.parties = parties
         self.name = name
+        self.module = module
         self.routes = routes
         self.owners = owners
         self.subscriptions = subscriptions
@@ -773,7 +778,7 @@ extension GesFileScope {
             // The schemas the stores encode their entries with.
             for view in owners.compactMap(\.view) + attachedStores.compactMap(\.state) { try GesSchemaBinder.refuseAddedFields(view) }
             networks.append(
-                GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores, names: names)
+                GesNetwork(name: syntax.name, module: module, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores, names: names)
             )
         }
     }

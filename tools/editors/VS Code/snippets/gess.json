@@ -1,4 +1,11 @@
 {
+  "Module declaration": {
+    "prefix": "gess-module",
+    "body": [
+      "module ${1:name}$0"
+    ],
+    "description": "Module declaration"
+  },
   "Block head word": {
     "prefix": "gess-block-word",
     "body": [

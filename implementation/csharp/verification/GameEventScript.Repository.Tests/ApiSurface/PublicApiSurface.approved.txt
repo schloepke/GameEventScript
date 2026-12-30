@@ -1026,6 +1026,7 @@ sealed class GameEventScript.Api.GesExtensionDeclaration
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaType> Result { get }
   property System.Boolean IsPredicate { get }
   property System.Boolean IsResultOptional { get }
+  property System.String Module { get }
   property System.String Name { get }
   property System.String Namespace { get }
 sealed class GameEventScript.Api.GesExtensionFaultException
@@ -1230,6 +1231,7 @@ sealed class GameEventScript.Api.GesHandleType
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesSchema> Projections { get }
   property System.Int32 MaxConflicts { get }
   property System.String CanonicalForm { get }
+  property System.String Module { get }
   property System.String Name { get }
   property System.String StateName { get }
   property System.UInt64 ExtensionHash { get }
@@ -1455,6 +1457,7 @@ sealed class GameEventScript.Api.GesNetwork
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkRoute> Routes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkSubscription> Subscriptions { get }
   property System.Boolean TrimsText { get }
+  property System.String Module { get }
   property System.String Name { get }
 enum GameEventScript.Api.GesNetworkClass
   enum-field Reliable = 0
@@ -1786,6 +1789,7 @@ sealed class GameEventScript.Api.GesSchema
   property System.Int32 PackedWidth { get }
   property System.String CanonicalForm { get }
   property System.String ModelGroup { get }
+  property System.String Module { get }
   property System.String Name { get }
   property System.String WireGroup { get }
   property System.UInt64 ExtensionHash { get }
@@ -1934,6 +1938,7 @@ sealed class GameEventScript.Api.GesSchemaSet
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> HandleTypes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetwork> Networks { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Schemas { get }
+  property GameEventScript.Api.GesReadOnlyArray<System.String> Modules { get }
 struct GameEventScript.Api.GesSchemaSource
   ctor GesSchemaSource(System.String name, System.String text)
   property System.String Name { get }

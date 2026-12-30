@@ -796,4 +796,9 @@ internal sealed class GesSchemaSourceSyntax
     internal GesSchemaDeclarationSyntax[] Declarations { get; }
 
     internal GesSchemaDiagnostic? Error { get; }
+
+    // The module the source names (specs/Schemas.md#schema-modules), or empty, and where its declaration starts.
+    internal string Module { get; init; } = "";
+
+    internal int ModuleOffset { get; init; }
 }

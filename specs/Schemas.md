@@ -71,7 +71,8 @@ messages Combat as (Hit, Died)
 ### Grammar
 
 ```text
-source      = { constant | parameter | tagsdecl | typedecl | network | handle | extension | extend | "abstract" schema | [ roles ] ( [ packed | "open" ] schema | projection | message | messages ) }
+source      = [ module ] { constant | parameter | tagsdecl | typedecl | network | handle | extension | extend | "abstract" schema | [ roles ] ( [ packed | "open" ] schema | projection | message | messages ) }
+module      = "module" ModuleName
 packed      = "packed" [ "(" ( "8" | "16" | "32" | "64" ) ")" ]
 tagsdecl    = "tags" ":" TypeName "as" tagset
 typedecl    = "type" ":" TypeName "as" union
@@ -262,7 +263,8 @@ declaration.
 
 ### Declarations
 
-A source is a sequence of declarations in any order; a reference may come before what it names.
+A source is an optional [module declaration](#schema-modules) *(Since: Unreleased)* and then a sequence of declarations in any order; a
+reference may come before what it names.
 
 - **`constant $name be literal`** names one value of this file. It is replaced where it is used
   and leaves no trace in the [canonical form](#canonical-form).
@@ -390,7 +392,8 @@ option of the API or the CLI lifts the rule (the [CLI reads](Build.md#built-in-s
 text is one that it embeds). The error stands at the declaration. *Since: 0.7.0.* An [extension](#extensions) block of the
 namespace `host` or one below it, such as `:host.time`, is `schema.reservedName` as well; `:hosts` is free. *Since:
 Unreleased.* A block that [adds fields](#added-fields) names a schema and declares none, so `extend schema :GesName` is no reserved
-name; it needs an `open` schema like every other. *Since: Unreleased.*
+name; it needs an `open` schema like every other. The [module](#schema-modules) `ges` and every module below it, such as `ges.build`, are
+`schema.reservedName` at the module declaration; `gesture` and `engine.ges` are free. *Since: Unreleased.*
 
 A union alternative may carry a label, as in `units: :List(:Text max 64 | bind: :Loadout_UnitBind)`. Generated code
 names the alternative after its label instead of its type (`.bind`, C# `Bind`); the label changes no bytes, values,
@@ -402,6 +405,36 @@ by unit.* A label stands only in a union
 of two or more alternatives and not on `:Nothing`, which has no value, or it is `schema.invalidUnion`; labels and the
 type names of unlabeled alternatives, with a label's first letter capitalized, differ within a union, or it is
 `schema.duplicateName`. *Since: 0.5.0.*
+
+### Schema modules
+
+> **Since: Unreleased**
+
+The first declaration of a source may name the module it belongs to:
+
+```gess
+module engine.damage
+
+constant $most be 1000
+
+schema :Damage_Report as { amount: :Number integer between 0 and $most }
+```
+
+- The name is a [`ModuleName`](Semantics/Text.md#portable-name-grammars), as in a script: lowercase segments with optional digits joined by
+  `.`, written without spaces on the line of `module`. No segment is a GES keyword or constant such as `on` or `record`, which no
+  script could write there.
+- It stands before every other declaration; only a BOM, comments and line breaks may precede it. A later or repeated `module`,
+  also behind a role, is `schema.syntax` at that word, a missing or invalid name `schema.syntax` at the offending part.
+- `module` is a contextual word: fields, arguments, labels, constants, parameters and groups may be named so.
+- Several sources may name the same module, and a source without `module` belongs to none. Segments form no hierarchy: `engine` does
+  not include `engine.damage`.
+- A module says where a declaration comes from, nothing more. It is no namespace: names stay unique over the whole set, every source
+  sees every declaration of the set, and a file constant stays private to its source. A block that [adds fields](#added-fields) may
+  stand in another module than the schema, to whose module the fields then belong.
+- It is no part of any canonical form, hash, encoding, document, [layout](#generation-layout) or generated type. Only the
+  [schema set](#schema-sets) that generated code embeds holds the text of the sources, so its `Hash` changes with the line.
+
+The [description](#description) lists the modules of a set and names the module of each declaration.
 
 ### Roles
 
@@ -2403,7 +2436,7 @@ the other declaration.*
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (both *Since: Unreleased*) |
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: 0.7.0*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
-| `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host` or one below it *Since: Unreleased.* |
+| `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host` or one below it, or a source the [module](#schema-modules) `ges` or one below it (both *Since: Unreleased*) |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, a [computed field](#computed-field-order) needs itself through a recursive List, or an [added field](#added-fields) closes a cycle or nests too deep, then at that field (*Since: Unreleased*) |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
@@ -3573,6 +3606,11 @@ not use it:
   [parameters](#set-parameters);
 - `Bind` and `CheckDocument`.
 
+`GesSchemaSet.Modules` lists the names of the [modules](#schema-modules) of the sources, each once, in order of appearance, also that of
+a source without declarations. `Module` of a `GesSchema`, `GesHandleType`, `GesNetwork` and `GesExtensionDeclaration` names that of the
+source which declares it, or is empty where the source names none; a handle type that a script declares has none. A set
+[built on another](#building-on-a-set) keeps the modules of its sources. *Since: Unreleased.*
+
 `GesSchemaSet.Extensions` lists the functions and predicates of all [extension](#extensions) blocks in source order, which
 `Schemas` does not. A `GesExtensionDeclaration` has `Namespace`, `Name`, `IsPredicate`, `Arguments` (as `Fields` above), `Result`, the
 alternatives of its result, `IsResultOptional` and `Reference`, the
@@ -3650,7 +3688,8 @@ ges schema generate world.gess panels.gess --model view --language swift --names
 ```
 
 `format` prints the recommended layout and, like document formatting, drops comments; input
-and output must differ. A schema field or a named type stays on one line while that fits 100 Unicode scalars and holds no axis
+and output must differ. A [module declaration](#schema-modules) stands first, followed by an empty line before the next declaration.
+*Since: Unreleased — modules.* A schema field or a named type stays on one line while that fits 100 Unicode scalars and holds no axis
 block; otherwise each further alternative of its union takes a line of its own, starting with `| ` and indented one level beyond the
 field, with the marker after the last alternative. A line that is still wider ends with its type, and its
 [clauses](#clauses-across-lines) follow in groups, each on a line of its own: size with `untrimmed` and number constraints, the anchor, the marker, `block`,

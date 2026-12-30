@@ -179,13 +179,14 @@ internal sealed class GesResolvedParty
 /// <summary>A network declaration: the routes of one client–server pair. Immutable; it can be bound any number of times.</summary>
 public sealed class GesNetwork
 {
-    internal GesNetwork(string name, GesNetworkRoute[] routes, GesNetworkOwner[] owners, GesNetworkAttached[] attached, GesNetworkSubscription[] subscriptions, GesResolvedParty[] parties,
+    internal GesNetwork(string name, string module, GesNetworkRoute[] routes, GesNetworkOwner[] owners, GesNetworkAttached[] attached, GesNetworkSubscription[] subscriptions, GesResolvedParty[] parties,
         bool trimsText)
     {
         TrimsText = trimsText;
         Attached = attached;
         Parties = parties;
         Name = name;
+        Module = module;
         Routes = new GesReadOnlyArray<GesNetworkRoute>(routes);
         Owners = new GesReadOnlyArray<GesNetworkOwner>(owners);
         Subscriptions = new GesReadOnlyArray<GesNetworkSubscription>(subscriptions);
@@ -193,6 +194,10 @@ public sealed class GesNetwork
 
     /// <summary>Gets the declared name without the leading <c>:</c>.</summary>
     public string Name { get; }
+
+    /// <summary>Gets the module of the source that declares the network; empty when that source names none. It is not part of the
+    /// canonical form or the hash (specs/Schemas.md#schema-modules).</summary>
+    public string Module { get; }
 
     /// <summary>Gets whether the network says <c>trim text from client</c>: the Texts its client sends are input, whose white
     /// space at both ends does not count unless their type is untrimmed (specs/Network.md#trimmed-text).</summary>
@@ -783,7 +788,7 @@ internal sealed partial class GesFileScope
             CheckLeases(syntax, owners);
             foreach (var (route, root) in carried) CheckHandles(root, route, owners, attached, new HashSet<GesResolvedDeclaration>());
             var subscriptions = Subscriptions(syntax, all, owners, attached);
-            var network = new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray(), attached.ToArray(), subscriptions, parties, syntax.TrimIndex is not null);
+            var network = new GesNetwork(syntax.Name, Module, routes.ToArray(), owners.ToArray(), attached.ToArray(), subscriptions, parties, syntax.TrimIndex is not null);
             // Without a block an attached store follows its root's route, whose rules cannot read the attached state.
             foreach (var handle in GesNetworkStore.Attached(network))
                 foreach (var route in syntax.Routes)

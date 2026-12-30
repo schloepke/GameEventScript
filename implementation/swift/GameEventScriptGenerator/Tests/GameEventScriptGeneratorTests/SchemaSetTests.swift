@@ -75,6 +75,26 @@ final class SchemaSetTests: XCTestCase {
         XCTAssertEqual(hash(csharp), hash(try generate(GesSchemaGenerateOptions(language: .csharp, schemaSet: "GameSchemas"))))
     }
 
+    func testAModuleShowsOnlyInTheEmbeddedSources() throws {
+        let source = "module engine.damage\n" + Self.source
+        for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+            XCTAssertEqual(try generate(GesSchemaGenerateOptions(language: language)), try generate(GesSchemaGenerateOptions(language: language), source: source))
+        }
+        for language in [GesSchemaLanguage.csharp, .swift] {
+            let plain = try generate(GesSchemaGenerateOptions(language: language, schemaSet: "GameSchemas"))
+            let named = try generate(GesSchemaGenerateOptions(language: language, schemaSet: "GameSchemas"), source: source)
+            XCTAssertNotEqual(hash(plain), hash(named))
+            let stripped = named.replacingOccurrences(of: hash(named), with: hash(plain))
+                .replacingOccurrences(of: " *\"module engine\\.damage\",\n", with: "", options: .regularExpression)
+            XCTAssertEqual(stripped, plain)
+        }
+        let parameters = try GesSchemaParameters().with("size", literal: "64m")
+        XCTAssertEqual(
+            try GesSchemaGenerator.layout(try GesSchemaSet(parsing: source), roots: ["S"], parameters: parameters),
+            try GesSchemaGenerator.layout(try GesSchemaSet(parsing: Self.source), roots: ["S"], parameters: parameters)
+        )
+    }
+
     func testUsingASetDeclaresNone() throws {
         for language in [GesSchemaLanguage.csharp, .swift] {
             XCTAssertFalse(try generate(GesSchemaGenerateOptions(language: language, useSchemaSet: "Shared.GameSchemas")).contains("GameSchemas\n"))

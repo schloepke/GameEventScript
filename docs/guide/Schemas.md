@@ -342,6 +342,25 @@ arithmetic of scripts: `origin + size`, `size / 2`, `size * 50%`. `abs` of a vec
 `size` as a `GesVector` and `bounds` as a `GesBox`, so neither a server nor a client builds them by hand. See
 [computed spatial values](../../specs/Schemas.md#computed-spatial-values).
 
+### Name the module of a file
+
+> **Since: Unreleased**
+
+With many files it helps to say which part of the game each belongs to. The first declaration of a file may name its module:
+
+```gess
+module engine.damage
+
+message Hit(target: :Number integer between 0 and 65535, _ damage: :Number integer between 0 and 1000)
+```
+
+The name follows the rules of `module` in scripts, and several files may share one. It changes nothing about the
+declarations: no hash, no byte and no generated type, and every name still exists only once in the whole set. Tools and hosts
+read it as `Module` of a declaration and list all with `GesSchemaSet.Modules` (Swift `modules`).
+
+The word means something else in a [store document](Handles.md): there `module` groups Text ids and `import` splits a store
+into files. See [schema modules](../../specs/Schemas.md#schema-modules).
+
 ## 5. Find the object with a key
 
 `key` marks the first field of a schema as the identity of the object, like `id` of `Player`. It

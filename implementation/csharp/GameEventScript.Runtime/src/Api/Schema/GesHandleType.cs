@@ -58,6 +58,7 @@ public sealed partial class GesHandleType
         _handle = handle;
         _declarations = declarations;
         Name = handle.Name;
+        Module = handle.Scope.Module;
         StateName = handle.State?.Name ?? "";
         IsKeyed = handle.IsKeyed;
         var key = Key(handle.Id);
@@ -130,6 +131,10 @@ public sealed partial class GesHandleType
 
     /// <summary>Gets the name, without the leading <c>@</c>.</summary>
     public string Name { get; }
+
+    /// <summary>Gets the module of the source that declares the type; empty when that source names none and for a type a script declares.
+    /// It is not part of the canonical form or any hash (specs/Schemas.md#schema-modules).</summary>
+    public string Module { get; } = "";
 
     /// <summary>Gets the name of the state schema, without the leading <c>:</c>; empty for a type without state.</summary>
     public string StateName { get; }

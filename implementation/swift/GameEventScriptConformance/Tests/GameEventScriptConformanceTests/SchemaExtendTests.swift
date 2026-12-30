@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Builtin) @_spi(Generator) import GameEventScriptRuntime
+@_spi(Builtin) @_spi(Compiler) @_spi(Generator) import GameEventScriptRuntime
 import XCTest
 
 /// Checks sets built on another set, which the corpus, whose cases read all sources at once, does not reach.
@@ -64,6 +64,41 @@ final class SchemaExtendTests: XCTestCase {
         XCTAssertEqual(names(set), before)
         XCTAssertEqual(try failure(try set.schema("RepairKit")).code, "schema.unknownName")
         XCTAssertFalse(try set.schema("Unit") === extended.schema("Unit"))
+    }
+
+    func testEachDeclarationKeepsTheModuleOfItsSource() throws {
+        let set = try GesSchemaSet(sources: [
+            GesSchemaSource(name: "contract.gess", text: "module engine.world\ntags :Side as (#red, #blue)\ntype :Range_Limit as :Quantity(m)\n" + Self.contract),
+            GesSchemaSource(name: "free.gess", text: "tags :Mood as (#calm, #angry)\nprojection :UnitName of :Unit as { name }"),
+        ])
+        let extended = try extend(
+            set,
+            [
+                "repair.gess": "module mods.repair\ntype :Kit_Name as :Text max 8\nextension :kit { function find() -> :Kit_Name }\n" + Self.repair,
+                "more.gess": "module engine.world\nschema :More as { x: :Boolean }",
+            ]
+        )
+        XCTAssertEqual(set.modules, ["engine.world"])
+        XCTAssertEqual(extended.modules, ["engine.world", "mods.repair"])
+        // Tag sets and named types have no public description; the compiler asks for the module of every name of the data namespace.
+        for (name, module) in ["Unit": "engine.world", "Side": "engine.world", "Range_Limit": "engine.world", "Game": "engine.world", "Mood": "", "UnitName": ""] {
+            XCTAssertEqual(set.typeModule(of: name), module, name)
+            XCTAssertEqual(extended.typeModule(of: name), module, name)
+        }
+        XCTAssertNil(set.typeModule(of: "Kit_Name"))
+        XCTAssertEqual(extended.typeModule(of: "Kit_Name"), "mods.repair")
+        XCTAssertEqual(extended.typeModule(of: "More"), "engine.world")
+        XCTAssertEqual(try extended.schema("Move()").module, "engine.world")
+        XCTAssertEqual(try extended.handleType("Unit").module, "engine.world")
+        XCTAssertEqual(try extended.handleType("RepairLease").module, "mods.repair")
+        XCTAssertEqual(extended.networks.map(\.module), ["engine.world"])
+        XCTAssertEqual(extended.extensions.map(\.module), ["mods.repair"])
+    }
+
+    func testOnlyBuiltinSourcesNameTheModuleOfGes() throws {
+        let builtin = try GesSchemaSet(builtinSources: [GesSchemaSource(name: "GesThing.gess", text: "module ges.build\nschema :GesThing as { active: :Boolean }")])
+        XCTAssertEqual(try builtin.schema("GesThing").module, "ges.build")
+        XCTAssertEqual(place(try failure(try extend(builtin, ["own.gess": "module ges.build\nschema :Own as { thing: :GesThing }"]))), "own.gess(1,1) schema.reservedName")
     }
 
     func testTheHashesOfTheBaseStay() throws {

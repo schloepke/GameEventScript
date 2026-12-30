@@ -324,6 +324,17 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   adds seeded broken variants of the corpus sources (`test-swift.sh` uses 3000).
 - Module identifiers are dot-separated lowercase components with optional
   digits.
+- `import` (specs/Language.md#imports) names schema declarations of the one set of `WithSchemas`; `GesImportResolver` (Swift `ImportResolver.swift`)
+  resolves the `open` list, the standard imports, then the sources into validator tables. Only handle types and the fields of schema types reach
+  lowering, handle types in the order of the set, so every route to the same types gives the same bytes. A diagnostic of a script's import never names
+  a declaration that is not open: anything it lists goes through `IsVisible`. A case's `schemas`, `imports` and `open` have to reach every consumer of
+  the corpus: runner, both adapters, `compare-compiler-output.py` and the C# fixture exporter (`prepare-runtime-fixtures.py`). `compile/imports.md`
+  owns the behavior; `GesImportTests` and `ImportTests` own what only the API shows.
+- Import warnings (specs/Language.md#import-warnings): the binder notes every message and handler literal, send and extension call in
+  `GesExchangeNotes` while binding, only when a compilation has imports; `GesImportCheck` (Swift `ImportCheck.swift`) judges them after validation. A
+  new form that builds or sends a message must note its literal or call `HideMessages`, because a wrong warning is worse than a missing one. Sends use
+  `GesSchemaValues.CompletesLabels`, the rule of the lenient read. `run` alone passes its host messages. `compare-compiler-output.py` compares
+  warnings with their texts.
 - `constant $name be LITERAL` declares a program-wide compile-time scalar.
   Constants are inlined and do not enter Program segments or runtime state.
 - `if let name be expression; condition; let other be expression` short-circuits left to right;
@@ -529,6 +540,12 @@ The server's connection trims client messages after the protocol is done with th
 operands when it reads them, over `GesSchemaTrim` for bytes and `GesChangeTrim` for values: a scan without allocation or exceptions looks for white
 space, and only a hit is written again by validated copies; an invalid payload stays unchanged. The scan skips nodes by the binder's
 `Trimmed` marks, so a new node kind has to set them.
+
+`module engine.damage` as the first declaration of a `.gess` source (specs/Schemas.md#schema-modules) says where its declarations come from and is no
+namespace: it enters no canonical form, hash, layout or generated type, only the text a generated schema set embeds. `Module` of schemas, handle
+types, networks and extension declarations is public; the internal `GesSchemaSet.TypeModule` (Swift `typeModule(of:)`) also answers for tag sets and
+named types. Names follow the script's `module`, so no segment is a GES keyword; `ges` and everything below it is reserved. A new kind of declaration
+has to name its module too.
 
 Names that begin with `Ges` and an uppercase letter belong to GES's own schemas (`schema.reservedName` elsewhere,
 specs/Schemas.md#reserved-names); only the internal C# `GesSchemaSet.ParseBuiltin` and Swift `@_spi(Builtin)
@@ -926,7 +943,8 @@ start positions for rejected programs, checks that checked-in `examples/**/*.ges
 fresh C# compilation without debug information, and ratchets the remaining differences
 against `scripts/compiler-output-baseline.txt` (`--update-baseline` after a deliberate
 change); `--mutants N` also compiles seeded broken variants of single-source programs, which must agree without a
-baseline (`test-swift.sh` uses 1500); `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits); its controls are `python3 scripts/test-compiler-output-controls.py`. The full
+baseline (`test-swift.sh` uses 1500); `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits)
+and compares the dumps of two of them; its controls are `python3 scripts/test-compiler-output-controls.py`. The full
 Swift test script runs both. `python3 scripts/test-constructor-forms.py` runs a matrix of
 type-constructor forms through both CLIs as source, `parse`, `parse strict` and document
 and requires equal values, codes and first positions; the corpus owns the expected
@@ -1087,8 +1105,14 @@ when one ends or on SIGINT/SIGTERM (SIGINT, SIGTERM after 5 s, SIGKILL after ano
 (specs/Build.md#watching) polls the selected steps' inputs and the build file every 250 ms (C# `BuildWatch.cs`, Swift
 `BuildWatch.swift`; no file-system events), rebuilds the affected steps 200 ms after the last change, reloads a changed
 build file (keeping the previous one while it has errors) and, for a launch, restarts the processes whose `restart`
-steps changed their output; the same script checks it with timed file edits. `check` uses the complete compiler pipeline without writing a binary or executing
-handlers. `document check` reads `.gesd` files and reports the first error of each
+steps changed their output; the same script checks it with timed file edits.
+`imports` and `open` of `scripts` and `compile` steps (specs/Build.md#imports-of-scripts) become `--import` and `--open` of the step's commands, which
+puts them into `--plan` and the key; an empty List is the option with an empty text. `BuildFile` checks only `set` and unusable entries, the compiler
+the rest. A build prints compile errors without the context Swift's `check` appends (`ToolIO.errorContext`).
+`check` uses the complete compiler pipeline without writing a binary or executing
+handlers.
+`check`, `compile` and `run` print compiler warnings to stderr, also with `--quiet`; a build step that printed warnings is not recorded as up to date.
+`document check` reads `.gesd` files and reports the first error of each
 as `path(line,column): error document.code: message`, with `--schema` also against
 the schema each header names (`--param name=literal` binds its parameters, checked like `build --param`); a document
 of the state of a type the check reads as a store is read after the stores with `GesStore.ReadState`, its references

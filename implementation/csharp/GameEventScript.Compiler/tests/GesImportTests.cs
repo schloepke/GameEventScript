@@ -83,6 +83,79 @@ public sealed class GesImportTests
         CollectionAssert.AreEqual(plain.Encode(), written.Encode());
     }
 
+    // Conformance compares codes and places only. Each step that finds the closest declaration, with its text.
+    [TestMethod]
+    public void WarningsNameTheClosestDeclaration()
+    {
+        var warnings = Warnings(["inbound Hit partial leading (drone)", "outbound Fire, Orders", ":engine.math"], """
+            module main
+            on Hit(part, damage) { emit Hit(part: #a) }
+            on Hot() { emit Fire() }
+            on Miss(x) { emit Orders(unit: 1, message: Fire(charge: #a)) }
+            on Go(value) { emit Orders(units: 1) }
+            on Hit as message { emit Miss() }
+            on Far as message { emit Go(value: :engine.math.near(a: 1)) }
+            on initialization { emit Go(value: [:engine.maths.near(a: 1, b: 2), :other.near(a: 1), :other.nope()]) }
+            """);
+        CollectionAssert.AreEqual(new[]
+        {
+            "(2,1) No message reaches the handler Hit(part, damage). The closest is Hit(drone, part, _).",
+            "(3,1) No message reaches the handler Hot(). The closest is Hit(drone, part, _).",
+            "(3,17) Nothing takes the message Fire(). The closest is Fire(charge).",
+            "(4,1) No message reaches the handler Miss(x). engine.damage declares Miss, but it is not imported inbound.",
+            "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
+            "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
+            "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
+            "(7,36) No declaration has the extension :engine.math.near(a). The closest is :engine.math.near(a, b).",
+            "(8,37) No declaration has the extension :engine.maths.near(a, b). The closest is :engine.math.near(a, b).",
+            "(8,69) No declaration has the extension :other.near(a). The closest is :engine.math.near(a, b).",
+            "(8,88) No declaration has the extension :other.nope()."
+        }, warnings);
+    }
+
+    // What the host does not open is never named, not even as the closest one; what is open but not imported is.
+    [TestMethod]
+    public void WarningsNameNothingClosed()
+    {
+        const string source = """
+            module main
+            import inbound Miss
+            import outbound Miss
+            import :engine.math
+            on Hit(part) { }
+            on Hot(part) { emit Fire(charge: #a) }
+            """;
+        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part).", "(6,21) Nothing takes the message Fire(charge)."];
+        Assert.AreEqual(string.Join("\n", texts[0] + " The closest is Miss().", texts[1], texts[2] + " The closest is Miss()."), string.Join("\n", Warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"])));
+        Assert.AreEqual(string.Join("\n", new[]
+        {
+            texts[0] + " engine.damage declares Hit, but it is not imported inbound.", texts[1], texts[2] + " engine.damage declares Fire, but it is not imported outbound."
+        }), string.Join("\n", Warnings([], source, open: ["inbound DamageEvents", "outbound DamageEvents, Fire", ":engine.math"])));
+    }
+
+    // The standard libraries need no declaration, and an error leaves no warning of an import.
+    [TestMethod]
+    public void WarningsKnowTheStandardLibraries()
+    {
+        var catalog = GesHostLibrary.Catalog(GesGeometryLibrary.Catalog());
+        const string source = "on Go(a) { emit Out(all: [:host.now(), :geometry.area(a), :geometry.area(a, by: 1)]) }\n";
+        CollectionAssert.AreEqual(new[] { "(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)." }, Warnings([":engine.math"], source, catalog));
+        Assert.HasCount(0, Warnings([], source, catalog));
+        var plain = Warnings([":engine.math"], source.Replace(":host.now(), ", ""));
+        CollectionAssert.AreEqual(new[] { "(1,27) No declaration has the extension :geometry.area(_).", "(1,46) No declaration has the extension :geometry.area(_, by)." }, plain);
+        var failed = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound Hit").AddScript("on Never { emit Out(value: missing) }\n", "main.ges");
+        Assert.ThrowsExactly<GesCompileException>(() => failed.Compile());
+        Assert.HasCount(0, failed.Warnings);
+    }
+
+    private static string[] Warnings(string[] imports, string source, IGesExternalTypeCatalog? catalog = null, string[]? open = null)
+    {
+        var builder = new GesProgramBuilder().WithSchemas(Set, open).WithImports(imports).AddScript(source, "main.ges");
+        if (catalog is not null) builder.WithExternalTypeCatalog(catalog);
+        builder.Compile();
+        return builder.Warnings.Select(warning => $"({warning.SourceLocation?.Line},{warning.SourceLocation?.Column}) {warning.Message}").ToArray();
+    }
+
     // The builder has one set; a later one replaces it together with what is open.
     [TestMethod]
     public void ALaterSetReplacesTheFirst()

@@ -52,6 +52,17 @@ public static class GesGeometryLibrary
     /// <summary>Gets the declarations of <c>:Box</c>, <c>:Poly</c> and <c>:Disc</c>.</summary>
     public static IReadOnlyList<GesExternalTypeDefinition> Types { get; } = new[] { BoxDefinition, PolyDefinition, DiscDefinition };
 
+    // The functions, which a compiler knows where its catalog offers the types.
+    internal static IReadOnlyList<GesExtensionReference> Functions { get; } = new GesExtensionReference[]
+    {
+        new(Namespace, "size", ["_"]), new(Namespace, "center", ["_"]), new(Namespace, "bounds", ["_"]), new(Namespace, "area", ["_"]), new(Namespace, "centroid", ["_"]),
+        new(Namespace, "contains", ["_", "_"]), new(Namespace, "intersects", ["_", "_"]), new(Namespace, "union", ["_", "_"]), new(Namespace, "inset", ["_", "by"]),
+        new(Namespace, "nearest", ["_", "_"]), new(Namespace, "distance", ["_", "_"])
+    };
+
+    /// <summary>Whether a compiler catalog offers the library's types.</summary>
+    internal static bool IsOffered(IGesExternalTypeCatalog catalog) => ReferenceEquals(catalog.Resolve("Box"), BoxDefinition);
+
     /// <summary>Creates the compiler catalog of the library in front of another one.</summary>
     /// <param name="next">The catalog that resolves every other type, or null for none.</param>
     /// <returns>The catalog.</returns>
@@ -227,10 +238,13 @@ public static class GesGeometryLibrary
             return Offers(reference) ? new Function(reference.FunctionName) : next?.Resolve(reference);
         }
 
-        private static bool Offers(GesExtensionReference reference) => reference.ExtensionName == Namespace && reference.SignatureId is
-            "geometry.size(_)" or "geometry.center(_)" or "geometry.bounds(_)" or "geometry.area(_)" or "geometry.centroid(_)"
-            or "geometry.contains(_,_)" or "geometry.intersects(_,_)" or "geometry.union(_,_)" or "geometry.inset(_,by)"
-            or "geometry.nearest(_,_)" or "geometry.distance(_,_)";
+        private static bool Offers(GesExtensionReference reference)
+        {
+            if (reference.ExtensionName != Namespace) return false;
+            foreach (var function in Functions)
+                if (function.SignatureId == reference.SignatureId) return true;
+            return false;
+        }
     }
 
     private sealed class Function(string name) : IGesExtensionFunction

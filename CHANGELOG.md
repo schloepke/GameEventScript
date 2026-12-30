@@ -125,7 +125,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
   the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `Imported` tells what all of them brought (Swift
   `withSchemas(_:open:)`, `withImports(_:)`, `imported`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
-  known without a handle type, for `as :SensorContact`, `is` and checked field reads. Messages and extensions are recorded, and nothing is checked against them. An
+  known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages and extensions give three warnings in `Warnings`
+  (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches, `validate.undeliverableSend` for a
+  send nothing takes and `validate.undeclaredExtension` for an extension call without a declaration. An
   import changes no bytes of a Program but its embedded source text; `WithHandleTypes` stays and counts as an import. New errors:
   `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`. `compile`, `check` and `run` of both CLIs take
   `--import` and `--open` beside `--schema`; highlighting, the editors and their completion know the form, and `ges-import` is its snippet.

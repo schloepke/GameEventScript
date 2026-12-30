@@ -197,8 +197,8 @@ The declarations of an import are known by their name alone, and the module play
 
 **What an import does.** Types and handle types become names of the script. How a script uses a schema type is defined in
 [schema types in scripts](Schemas.md#schema-types-in-scripts), a handle type under [handles](#handles). Messages and extension
-declarations are recorded as what the compilation may exchange with its host; handlers, sends and calls compile with and without them, and
-nothing is checked against them. An imported name clashes with a script's own: a record or catalog type with the name of an imported schema type is
+declarations say what the compilation may exchange with its host; handlers, sends and calls compile with and without them, and
+[warnings](#import-warnings) tell what does not fit them. An imported name clashes with a script's own: a record or catalog type with the name of an imported schema type is
 `validate.duplicateType`, located at the record or, for a catalog type, at the import, and an internal store `handle @X` beside an imported `@X` is
 `validate.invalidHandleDeclaration`. Handlers of imported messages, and functions that are called like a declared extension function, do not clash.
 
@@ -263,6 +263,50 @@ is no protection, since linking decides what a Program can reach.
 
 Each is located at the item, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
 still brings the others.
+
+#### Import warnings
+
+What is imported is what the program can exchange with its host, so a compilation without validation errors judges its handlers, sends and calls
+against it. A finding is a warning and changes nothing in the Program. Each of the three is judged only when the imports, those of the host included, bring
+something of its kind: an inbound message, an outbound message, an extension declaration. Joint sources are one program: an import or a message of
+one counts for all.
+
+| Code | When | Located at, with the symbol |
+| --- | --- | --- |
+| `validate.unreachableHandler` | no message reaches a handler | the handler, its signature, or its name with `as` |
+| `validate.undeliverableSend` | nothing takes a message the program sends | the message, its signature |
+| `validate.undeclaredExtension` | no declaration has an extension the program calls | the call, its signature, such as `navigation.core.distance(_,to)` |
+
+**A handler** `on Hit(labels)` is reached when an inbound message has this signature, its `leading` labels in front, or is `partial` and has each label the
+handler names, or when a message or handler literal of the program has this signature. `on Hit as message` is reached by any of these with the name.
+Every literal counts, wherever it stands and whether or not it is sent: in a handler, a function, an exported function, a list, an argument, `:Message(...)`,
+`:Handler(...)`, `:HandlerSet(...)` and inline assembly. A test such as `message is Hit(part)` is none. Two kinds are never judged: `initialization` and
+`undeliverable`, and [change request handlers](#change-requests).
+
+No handler is judged in a program where a message may arise that stands nowhere in its sources, since a wrong warning is worse than a missing one. That is a
+program that
+
+- contains `parse` or `parse strict`, or `ParseLiteral` in inline assembly, whatever the text is, or
+- sends anything but a message literal or a followed name: a parameter, the result of a call, a choice, a read, `:Message(value, tags)`, or a register in inline
+  assembly. A name is followed when the handler or routine binds it exactly once, by `let` to a message literal or as the message of an `on Name as name` or `on undeliverable as name` handler.
+
+**A send** is judged where `emit` or `publish` stands before a message literal, delayed, repeated, named, on a condition and in inline assembly alike. Something takes it
+when a handler of the program has exactly its signature or takes its name with `as`, or when an outbound message accepts its labels by the rule of the
+[lenient read](Schemas.md#lenient-read): they stand in the declared order, and only optional arguments and those with a default are left out. `undeliverable` takes nothing, and tags
+play no part. For a message set with parameters the arguments of its envelope message are judged, not the message it carries. Other sends are not judged.
+
+**An extension** is known when an imported declaration has its namespace, name and argument labels, called or tested with `is`, in inline assembly too. Function
+or predicate makes no difference. Functions of the [geometry library](PublicApi.md#geometry-library) are known where the compiler's catalog offers its types; `:host` and the namespaces below
+it have an [error](#standard-host-library) of their own.
+
+The text names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
+handlers of the program after it: of the declarations with the same name the one whose labels need the fewest single insertions, removals and
+replacements; without one a declaration of exactly this name that a source could import, with its module; then, for an extension, the same function in another
+namespace; then the closest name with fewer than four changes. Of equal ones the first wins. No text names a declaration that is neither open nor imported.
+
+The warnings follow those of the validation, source by source and there by position. They cannot know a message from another Program of the host, or one that the
+host sends without declaring it or in another form than the import says; such a message belongs into the schemas or, as `partial` or `leading`, into the
+import.
 
 ### Functions and predicates
 
@@ -4265,11 +4309,12 @@ binding; use `(:board.top #discard).id` to access the result of that form.
 
 The compiler binds an extension by namespace, function name, and ordered
 argument labels. It has no catalog of the extensions a host registers, so it
-does not check that one with this signature exists. Loading resolves the same
+compiles a call whether or not one with this signature exists. Loading resolves the same
 identity against the registry of the host; no reflection or host-language
 callable is part of source semantics. A schema may
-[declare extensions](Schemas.md#extensions); the compiler does not read these
-declarations.
+[declare extensions](Schemas.md#extensions); where a compilation
+[imports](#imports) such declarations, a call that none of them has is the
+warning `validate.undeclaredExtension` ([import warnings](#import-warnings)).
 `value is :extension.predicate` is permitted only for a unary extension with one
 unlabeled argument, and its result is normalized to boolean or `nothing`.
 

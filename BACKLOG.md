@@ -54,11 +54,11 @@ here.
 - Compile Programs from schemas alone, without a host catalog, and bind only at
   `Host.Load`. Schemas are the source of all declarations; there is no
   declaration module in script source. Scripts import them
-  ([imports](specs/Language.md#imports)); the compiler records the imported
-  messages and [extension declarations](specs/Schemas.md#extensions) but checks
-  no handler, send or call against them. Open steps:
-  - warn about a handler no imported message reaches, a send nothing takes and a
-    call no declaration has, then check the types of arguments and results;
+  ([imports](specs/Language.md#imports)), and the compiler warns about
+  handlers, sends and extension calls that do not fit them
+  ([import warnings](specs/Language.md#import-warnings)). Open steps:
+  - check the types of arguments and results against imported messages and
+    [extension declarations](specs/Schemas.md#extensions);
   - give the imports of a build step in `build.gesd`;
   - replace `WithHandleTypes` by imports, with the access marks in a call of
     their own;

@@ -205,6 +205,7 @@ extension GesSyntaxBinder {
             let (ns, function) = try extensionSymbol(&c)
             // The call ranges from the subject to the function name.
             let call = combined(.extensionCall(ns, function, [.init(label: "_", value: input)]), input, nil, c.previous)
+            notes?.call(call)
             return ranged(.unary(.predicate, call), call)
         }
         if try c.matchWord("between") {
@@ -316,6 +317,7 @@ extension GesSyntaxBinder {
             if op == .keywordParse, c.current.line == c.previous.endLine { strict = try c.matchWord("strict") }
             let operation: GesUnaryOperator = op == .operatorMinus ? .negate : op == .keywordParse ? (strict ? .parseStrict : .parse) : op == .empty ? .empty : .not
             let value = try expression(&c)
+            if operation == .parse || operation == .parseStrict { notes?.hideMessages() }
             // From the operator to the last consumed token.
             return .init(.unary(operation, value), location(start, c.previous))
         }
@@ -409,7 +411,11 @@ extension GesSyntaxBinder {
         let (ns, function) = try extensionSymbol(&c)
         let name = c.previous
         try c.newlines()
-        if c.is(.leftParen) { return node(.extensionCall(ns, function, try arguments(&c)), start, c.previous) }
+        if c.is(.leftParen) {
+            let call = node(.extensionCall(ns, function, try arguments(&c)), start, c.previous)
+            notes?.call(call)
+            return call
+        }
         var operands: [GesArgument] = []
         if try c.match(.of) {
             operands = [.init(label: "_", value: try expression(&c))]
@@ -420,7 +426,9 @@ extension GesSyntaxBinder {
             operands = [.init(label: "_", value: try expression(&c))]
         }
         // Without arguments the call ends at its name, before a line break read in search of them.
-        return node(.extensionCall(ns, function, operands), start, operands.isEmpty ? name : c.previous)
+        let call = node(.extensionCall(ns, function, operands), start, operands.isEmpty ? name : c.previous)
+        notes?.call(call)
+        return call
     }
 
     func arguments(_ c: inout Cursor) throws -> [GesArgument] {
@@ -542,6 +550,7 @@ extension GesSyntaxBinder {
         try c.expect(.rightParen)
         try c.newlines()
         try c.expect(.rightParen)
+        notes?.literal(name.text, parameters.map(\.label))
         return node(.constructor(type, [.init(label: "_", value: unranged(.handler(name.text, parameters), name, c.previous))]), from: start, to: c.previousToken)
     }
 
@@ -726,6 +735,7 @@ extension GesSyntaxBinder {
         let name = try c.expect(.message)
         try c.newlines()
         let args = c.is(.leftParen) ? try arguments(&c) : []
+        notes?.literal(name.text, args.map(\.label))
         return node(.message(name.text, args), start ?? name, c.previous)
     }
 
@@ -740,7 +750,9 @@ extension GesSyntaxBinder {
         var c = cursor(handler)
         let start = try c.expect(.message)
         try c.newlines()
-        return node(.handler(start.text, try parameters(&c, allowType: false)), start, c.previous)
+        let parameters = try parameters(&c, allowType: false)
+        notes?.literal(start.text, parameters.map(\.label))
+        return node(.handler(start.text, parameters), start, c.previous)
     }
 
     // Parentheses leave no semantic node; the enclosed expression keeps its own range.
@@ -783,6 +795,7 @@ extension GesSyntaxBinder {
             if try c.matchWord("named") { name = try expression(&c) }
         }
         let message = try expression(&c)
+        notes?.send(message, message.location)
         var tags: [GesExpression] = []
         if c.isNode(.tagClause) {
             var t = cursor(try c.takeNode())
@@ -819,6 +832,7 @@ extension GesSyntaxBinder {
         var name: GesExpression?
         if try c.matchWord("named") { name = try expression(&c) }
         var message = try expression(&c)
+        notes?.send(message, message.location)
         var tags: [GesExpression] = []
         if c.isNode(.tagClause) {
             var t = cursor(try c.takeNode())

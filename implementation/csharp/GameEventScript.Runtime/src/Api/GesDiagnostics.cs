@@ -46,6 +46,12 @@ public static class GesDiagnosticCodes
     public const string ValidateInvalidImport = "validate.invalidImport";
     /// <summary>Two imports of one message differ in <c>partial</c> or <c>leading</c>, or two schema sets declare an imported handle type differently.</summary>
     public const string ValidateConflictingImport = "validate.conflictingImport";
+    /// <summary>Warning: no imported or known message and no message of the program reaches a handler.</summary>
+    public const string ValidateUnreachableHandler = "validate.unreachableHandler";
+    /// <summary>Warning: no handler of the program and no imported or known message takes a message the program sends.</summary>
+    public const string ValidateUndeliverableSend = "validate.undeliverableSend";
+    /// <summary>Warning: no imported or built-in declaration has an extension the program calls.</summary>
+    public const string ValidateUndeclaredExtension = "validate.undeclaredExtension";
     /// <summary>Two predicates share the same signature (name plus ordered argument labels).</summary>
     public const string ValidateDuplicatePredicate = "validate.duplicatePredicate";
     /// <summary>Two functions share the same signature (name plus ordered argument labels).</summary>

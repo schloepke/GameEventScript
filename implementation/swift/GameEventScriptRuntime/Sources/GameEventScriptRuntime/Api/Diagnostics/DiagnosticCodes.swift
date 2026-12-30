@@ -31,6 +31,15 @@ public enum GesDiagnosticCodes {
     /// Two imports of one message differ in `partial` or `leading`, or two schema sets declare an imported handle type differently.
     public static let validateConflictingImport = "validate.conflictingImport"
 
+    /// Warning: no imported or known message and no message of the program reaches a handler.
+    public static let validateUnreachableHandler = "validate.unreachableHandler"
+
+    /// Warning: no handler of the program and no imported or known message takes a message the program sends.
+    public static let validateUndeliverableSend = "validate.undeliverableSend"
+
+    /// Warning: no imported or built-in declaration has an extension the program calls.
+    public static let validateUndeclaredExtension = "validate.undeclaredExtension"
+
     /// Defines the validate duplicate predicate value.
     public static let validateDuplicatePredicate = "validate.duplicatePredicate"
 

@@ -175,6 +175,10 @@ source path, line, and column, for example `game.ges(2,10): error parse.syntax: 
 The warnings of a successful compilation go to stderr too, also with `--quiet`, as
 `path(line,column): warning code: message`; they change neither the exit code nor
 stdout (Since: Unreleased). `check` and `run` print them in the same form.
+With messages or extensions imported, by the sources or `--import`, they include
+the [import warnings](../../../specs/Language.md#import-warnings). `run` knows its
+own `Main(args)`, `ConsoleOut`, `ConsoleErr` and `ErrorCode`; `check` and `compile`
+judge a program by its imports alone.
 File failures use `cli.io`, invalid UTF-8 uses `cli.invalidEncoding`, and compile
 argument errors use `cli.usage`.
 

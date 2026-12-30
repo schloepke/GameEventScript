@@ -59,9 +59,10 @@ enum ToolFiles {
         return sources
     }
 
-    // The messages `run` itself delivers and takes, which programs handle and send without any import, are known to every builder.
-    static func builder(_ schemas: ToolSchemaSet?) -> GesProgramBuilder {
-        let builder = GesProgramBuilder().withHostMessages(received: [mainSignature], taken: ["ConsoleOut", "ConsoleErr", "ErrorCode"])
+    // With `isRun` the builder knows the messages `run` itself delivers and takes, which programs handle and send without any import.
+    static func builder(_ schemas: ToolSchemaSet?, isRun: Bool = false) -> GesProgramBuilder {
+        let builder = GesProgramBuilder()
+        if isRun { builder.withHostMessages(received: [mainSignature], taken: ["ConsoleOut", "ConsoleErr", "ErrorCode"]) }
         schemas?.apply(to: builder)
         return builder
     }
@@ -69,8 +70,8 @@ enum ToolFiles {
     private static let mainSignature = try! GesMessageSignature(name: "Main", parameters: ["args"])
 
     // The warnings of a successful compilation go to `warningsTo`, if given.
-    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, warningsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
-        let builder = builder(schemas).withDebugInfo(debug ? .all : .none)
+    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, isRun: Bool = false, warningsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
+        let builder = builder(schemas, isRun: isRun).withDebugInfo(debug ? .all : .none)
         for path in paths { builder.addScript(try source(path), sourceName: path) }
         let program = try builder.compile()
         io?.warnings(builder.warnings)

@@ -235,6 +235,7 @@ It owns snapshots of all inputs needed after an operation returns.
 | `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, an empty list nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
 | `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`. *Since: Unreleased.* |
 | `Imported` | After `Compile`, what all imports brought together; see [imports](#imports). *Since: Unreleased.* |
+| `Warnings` | The warnings of the last `Compile`, in report order, which never fail it: `validate.handleTypeNotEnumerable` and `validate.unreachableStatement` (*Since: 0.7.0*), then the [import warnings](Language.md#import-warnings) (*Since: Unreleased*). |
 | `Compile(options)` | Parses all added sources as one compilation, validates, optimizes, materializes an immutable Program, and validates that Program before returning it. Sources retain their AddScript order and source IDs. |
 
 #### Imports
@@ -262,6 +263,8 @@ let builder = GameEventScriptProgram.makeBuilder()
   element or import, and an unpaired surrogate, as an argument error.
 - `Imported` is empty before the first `Compile` and replaced by each one. After a failed compilation it holds what the valid imports bring,
   those of a source with other errors included, so an editor can offer names while a source is written.
+- Imports of messages and extensions make `Compile` judge handlers, sends and extension calls and report what does not fit them in `Warnings`
+  ([import warnings](Language.md#import-warnings)). A compilation without imports does none of this work.
 
 | | C# | Swift |
 | --- | --- | --- |

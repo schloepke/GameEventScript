@@ -72,6 +72,35 @@ final class ToolTests: XCTestCase {
         XCTAssertFalse(failed.error.contains("warning"), failed.error)
     }
 
+    // `run` knows its own messages; check and compile judge a program by its imports alone. The console and scenarios print none.
+    func testImportWarningsKnowTheMessagesOfRun() throws {
+        let schema = try file("contract.gess", "module contract\nmessage Hit(part: :Text)\n")
+        let source = try file(
+            "a.ges",
+            "module m\nimport inbound Hit from contract\nimport outbound Hit from contract\non Main(args) { emit ConsoleOut('a')\n  emit ErrorCode(0)\n  emit Lost() }\non Main { emit ConsoleErr('b') }\n"
+        )
+        let scenario = try file("scenario.ges", "module scenario\non initialization { emit Main(args: []) }\n")
+        let options = ["--schema", schema, "--quiet"]
+        let lost = "\(source)(6,8): warning validate.undeliverableSend: Nothing takes the message Lost(). The closest is Hit(part).\n"
+        let main = "\(source)(7,1): warning validate.unreachableHandler: No message reaches the handler Main(). The closest is "
+        let ran = run(["run", source] + options)
+        XCTAssertEqual(ran.code, 0)
+        XCTAssertEqual(ran.output, "a\n")
+        XCTAssertEqual(ran.error, lost + main + "Main(args).\n")
+        for mode in [["--interactive"], ["--scenario", scenario]] { XCTAssertEqual(run(["run", source] + options + mode, input: [":quit"]).error, "") }
+        let checked = run(["check", source] + options)
+        XCTAssertEqual(checked.code, 0)
+        let codes = checked.error.split(separator: "\n").map { $0.dropFirst(source.count).split(separator: ".")[0...1].joined(separator: ".") }
+        XCTAssertEqual(
+            codes,
+            [
+                "(4,1): warning validate.unreachableHandler: No message reaches the handler Main(args)", "(4,22): warning validate.undeliverableSend: Nothing takes the message ConsoleOut(_)",
+                "(5,8): warning validate.undeliverableSend: Nothing takes the message ErrorCode(_)", "(6,8): warning validate.undeliverableSend: Nothing takes the message Lost()",
+                "(7,1): warning validate.unreachableHandler: No message reaches the handler Main()", "(7,16): warning validate.undeliverableSend: Nothing takes the message ConsoleErr(_)",
+            ]
+        )
+    }
+
     func testNumericProgramSelectorsAndLegacyAliases() throws {
         let source = try file("numeric.ges", "module inspect.selection\non Start { emit ConsoleOut('active') }")
         for selector in ["1", "@1"] {

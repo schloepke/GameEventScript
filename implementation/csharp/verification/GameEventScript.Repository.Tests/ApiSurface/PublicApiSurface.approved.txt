@@ -854,8 +854,11 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateReturnOutsideFunction
   field static System.String ValidateShadowedVariable
   field static System.String ValidateUndecidedChangeRequest
+  field static System.String ValidateUndeclaredExtension
+  field static System.String ValidateUndeliverableSend
   field static System.String ValidateUnknownHandleType
   field static System.String ValidateUnknownImport
+  field static System.String ValidateUnreachableHandler
   field static System.String ValidateUnreachableStatement
   field static System.String ValidateUnresolvedVariable
   field static System.String ValidateVerbOutsideTransaction

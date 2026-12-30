@@ -8,10 +8,11 @@ Both compilers must produce byte-identical Programs for the same sources and deb
 BuildMetadata section differs by design, because it names the producing implementation; every other section
 is compared byte for byte. For programs that both compilers reject, the ordered diagnostic lists must match in
 source, start line and column, and code (specs/Diagnostics.md); both compilers report every diagnostic of a phase,
-so the lists cover recovery and collection as well. A rejection counts only when the CLI exits with 1 and reports
+so the lists cover recovery and collection as well. The warnings of a program that both compile must match in order,
+position, code and text. A rejection counts only when the CLI exits with 1 and reports
 compiler diagnostics; a crash, timeout, CLI error or silent failure is a process failure and always a difference.
-A program that only one compiler accepts, that compiles to different bytes or sections in a different order, or
-whose rejection reports different codes or positions, is a difference. Checked-in example binaries must also match
+A program that only one compiler accepts, that compiles to different bytes or sections in a different order,
+whose rejection reports different codes or positions, or whose warnings differ, is a difference. Checked-in example binaries must also match
 a fresh C# compilation of their source without debug information. Differences are ratcheted against
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
 with --update-baseline. --limits adds generated programs just below and just above each numeric limit of the format
@@ -122,12 +123,22 @@ def diagnostics(stderr):
     return [(Path(m["source"]).name, m["line"], m["column"], m["code"]) for m in DIAGNOSTIC.finditer(stderr)]
 
 
+# One CLI warning line. Both CLIs append context of their own to a text: the position in C#, the module in Swift.
+WARNING = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: warning (?P<code>[a-z]+\.[A-Za-z0-9.]+): (?P<text>.*?)"
+                     r"(?: \(line \d+, col \d+\)| \[program=[^\]]*\])?\r?$", re.M)
+
+
+def warnings(stderr):
+    """Ordered (source, line, column, code, text) of every printed warning; unlike that of an error, its text is compared."""
+    return [(Path(m["source"]).name, m["line"], m["column"], m["code"], m["text"]) for m in WARNING.finditer(stderr)]
+
+
 COMPILER_PHASES = ("parse.", "validate.", "compile.")
 TIMEOUT_SECONDS = 60
 
 
 def outcome(returncode, output, found):
-    """Classifies one compiler run: ("compiled", bytes), ("rejected", diagnostics) for a regular compiler rejection,
+    """Classifies one compiler run: ("compiled", output), ("rejected", diagnostics) for a regular compiler rejection,
     or ("failed", reason) for anything else, such as a crash, a CLI error or a rejection without compiler
     diagnostics, so that two failing processes never count as agreeing rejections."""
     if returncode == 0:
@@ -149,8 +160,9 @@ def compile_with(command, directory, program, label):
         result = subprocess.run(arguments, cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return "failed", f"timeout after {TIMEOUT_SECONDS}s"
-    found = diagnostics(result.stderr.decode("utf-8", errors="replace"))
-    return outcome(result.returncode, output.read_bytes() if output.exists() else None, found)
+    report = result.stderr.decode("utf-8", errors="replace")
+    compiled = (output.read_bytes(), warnings(report)) if output.exists() else None
+    return outcome(result.returncode, compiled, diagnostics(report))
 
 
 def compare(key, program, csharp, swift):
@@ -164,10 +176,11 @@ def compare(key, program, csharp, swift):
     verdict = run_verdict(left_kind, left, right_kind, right)
     if verdict in ("identical", "both-rejected"):
         shutil.rmtree(directory)
-    shown = {"csharp": None if left_kind == "compiled" else left, "swift": None if right_kind == "compiled" else right}
-    details = shown if verdict in ("diagnostics", "positions") or verdict.endswith("failed") else None
+    shown = {"csharp": left[1] if left_kind == "compiled" else left, "swift": right[1] if right_kind == "compiled" else right}
+    details = shown if verdict in ("diagnostics", "positions", "warnings") or verdict.endswith("failed") else None
     return {"case": program["case"], "program": program["program"], "debug": program["debug"], "verdict": verdict, "workspace": str(directory),
-            "diagnostics": details, "rejection": left if left_kind == "rejected" else []}
+            "diagnostics": details, "rejection": left if left_kind == "rejected" else [],
+            "warnings": len(left[1]) if left_kind == "compiled" else 0}
 
 
 def run_verdict(left_kind, left, right_kind, right):
@@ -178,8 +191,10 @@ def run_verdict(left_kind, left, right_kind, right):
         return rejection_verdict(left, right)
     if left_kind != right_kind:
         return "csharp-only" if right_kind == "rejected" else "swift-only"
-    differing = differing_sections(left, right)
-    return "different:" + ",".join(differing) if differing else "identical"
+    differing = differing_sections(left[0], right[0])
+    if differing:
+        return "different:" + ",".join(differing)
+    return "identical" if left[1] == right[1] else "warnings"
 
 
 def rejection_verdict(left, right):
@@ -210,6 +225,12 @@ def regressions(new, resolved):
     """New lines that are not a strict improvement of the resolved line for the same program."""
     previous = dict(differing(line) for line in resolved)
     return [line for line in new if not (lambda key, names: key in previous and names < previous[key])(*differing(line))]
+
+
+def warned(results):
+    """How many warnings of how many programs were compared."""
+    counts = [result["warnings"] for result in results if result["warnings"]]
+    return f"{sum(counts)} warnings in {len(counts)} compiled programs"
 
 
 def summarize(results):
@@ -284,7 +305,7 @@ def main(argv=None):
     (WORK / "report.json").write_text(json.dumps({"counts": counts, "results": results}, indent=1) + "\n", encoding="utf-8")
     identical = counts.get("identical", 0)
     rejected = counts.get("both-rejected", 0)
-    print(f"{len(results)} programs: identical {identical}, both rejected {rejected}, different {len(results) - identical - rejected}")
+    print(f"{len(results)} programs: identical {identical}, both rejected {rejected}, different {len(results) - identical - rejected}; {warned(results)}")
     lines = BASELINE.read_text(encoding="utf-8").splitlines() if BASELINE.exists() else []
     baseline = {line for line in lines if line and not line.startswith("#")}
     if args.update_baseline:
@@ -306,7 +327,7 @@ def main(argv=None):
     else:
         print(f"Compiler output verified ({len(baseline)} baselined differences remain).")
     examples = report_stale_examples(args)
-    mutants = compare_mutants(unique, args) if args.mutants else 0
+    mutants = compare_mutants(unique, results, args) if args.mutants else 0
     limits = compare_limits(args) if args.limits else 0
     return 1 if new or resolved or mutants or limits else examples
 
@@ -417,9 +438,10 @@ def compare_limits(args):
     return 1 if failures else 0
 
 
-def compare_mutants(unique, args):
-    """Seeded mutants of single-source programs, made by the syntax roundtrip's mutation, must compile to identical bytes
-    or be rejected with equal diagnostics in both ports. They are not baselined: a difference fails at once."""
+def compare_mutants(unique, results, args):
+    """Seeded mutants of single-source programs, made by the syntax roundtrip's mutation, must compile to identical bytes and warnings
+    or be rejected with equal diagnostics in both ports. A fifth more come from the programs with warnings, which few others keep.
+    They are not baselined: a difference fails at once."""
     import random
     spec = importlib.util.spec_from_file_location("syntax_roundtrip", ROOT / "scripts" / "test-syntax-roundtrip.py")
     roundtrip = importlib.util.module_from_spec(spec)
@@ -427,8 +449,10 @@ def compare_mutants(unique, args):
     rng = random.Random(roundtrip.MUTATION_SEED)
     originals = [program for _, program in sorted(unique.items()) if len(program["sources"]) == 1]
     mutants = {}
-    for index in range(args.mutants):
-        program = rng.choice(originals)
+    warned_cases = {(result["case"], result["program"], result["debug"]) for result in results if result["warnings"]}
+    warning = [program for program in originals if (program["case"], program["program"], program["debug"]) in warned_cases]
+    for index in range(args.mutants + (args.mutants // 5 if warning else 0)):
+        program = rng.choice(originals if index < args.mutants else warning)
         name, text = program["sources"][0]
         mutant = {"case": f"mutant/{index:05d}", "program": "main", "sources": [(name, roundtrip.mutate(text, rng))], "debug": program["debug"]}
         if "setup" in program:
@@ -439,7 +463,7 @@ def compare_mutants(unique, args):
     different = [result for result in results if result["verdict"] not in ("identical", "both-rejected")]
     for result in different[:40]:
         print(f"mutant difference: {result['case']} {result['verdict']} {result['workspace']}")
-    print(f"{len(results)} mutants: {len(results) - len(different)} agree, {len(different)} differ.")
+    print(f"{len(results)} mutants: {len(results) - len(different)} agree, {len(different)} differ; {warned(results)}.")
     return 1 if different else 0
 
 

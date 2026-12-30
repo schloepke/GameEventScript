@@ -154,6 +154,37 @@ internal sealed class GesImportResolver
     internal GesSourceLocation? PlaceOf(string typeName)
         => _set?.ImportableType(typeName).Schema is { } schema && Imported.Schemas.TryGetValue(schema, out var place) ? place : null;
 
+    // What is imported of a kind, in the order of the set.
+    internal IEnumerable<GesImportedMessage> Messages(bool inbound)
+    {
+        var messages = Imported.Messages(inbound);
+        if (messages.Count == 0) yield break;
+        foreach (var schema in _set!.Schemas)
+            if (messages.TryGetValue(schema, out var form)) yield return new GesImportedMessage(schema, form.IsPartial, form.Leading);
+    }
+
+    internal IEnumerable<GesExtensionReference> Extensions()
+    {
+        if (!HasExtensions) yield break;
+        foreach (var extension in _set!.Extensions)
+            if (Imported.Extensions.Contains(extension)) yield return extension.Reference;
+    }
+
+    // The module of a message of exactly this name that a script may import in a direction, empty for one of a source without a
+    // module, or null. A set that stands for its messages is none.
+    internal string? OpenMessage(string name, bool inbound)
+        => _set?.FindMessage(name) is { } message && (message.Kind != GesSchemaKind.Messages || message.Fields.Count > 0) && IsVisible(message, inbound ? Direction.Inbound : Direction.Outbound)
+            ? message.Module
+            : null;
+
+    // The same for the extension functions of a namespace.
+    internal string? OpenExtension(string extensionName, string functionName)
+    {
+        foreach (var extension in _set?.Extensions ?? [])
+            if (extension.Name == functionName && extension.Namespace == extensionName && IsVisible(extension)) return extension.Module;
+        return null;
+    }
+
     internal GesImports Describe()
     {
         var schemas = new HashSet<GesSchema>(Imported.Schemas.Keys);
@@ -170,9 +201,10 @@ internal sealed class GesImportResolver
             foreach (var schema in _set.Schemas)
             {
                 if (schemas.Remove(schema)) orderedSchemas.Add(schema);
-                if (Imported.Inbound.TryGetValue(schema, out var form)) inbound.Add(new GesImportedMessage(schema, form.IsPartial, form.Leading));
-                if (Imported.Outbound.ContainsKey(schema)) outbound.Add(new GesImportedMessage(schema, false, []));
             }
+
+            inbound.AddRange(Messages(true));
+            outbound.AddRange(Messages(false));
 
             foreach (var type in _set.HandleTypes)
                 if (handles.Remove(type)) orderedHandles.Add(type);

@@ -53,7 +53,23 @@ class CompilerOutputTests(unittest.TestCase):
         self.assertEqual("both-failed", compare.run_verdict("failed", "exit 70", "failed", "exit 70"))
         self.assertEqual("swift-failed", compare.run_verdict("rejected", rejection, "failed", "timeout"))
         self.assertEqual("both-rejected", compare.run_verdict("rejected", rejection, "rejected", list(rejection)))
-        self.assertEqual("csharp-only", compare.run_verdict("compiled", b"x", "rejected", rejection))
+        self.assertEqual("csharp-only", compare.run_verdict("compiled", (b"x", []), "rejected", rejection))
+
+    def test_warnings_compare_position_code_and_text(self):
+        csharp = "/w/a.ges(4,3): warning validate.unreachableHandler: No message reaches the handler Hit(a). (line 4, col 3)\na.ges(5,1): error parse.syntax: x\n"
+        swift = "a.ges(4,3): warning validate.unreachableHandler: No message reaches the handler Hit(a). [program=main]\r\n"
+        found = [("a.ges", "4", "3", "validate.unreachableHandler", "No message reaches the handler Hit(a).")]
+        self.assertEqual(found, compare.warnings(csharp))
+        self.assertEqual(found, compare.warnings(swift))
+        self.assertEqual([("a.ges", "5", "1", "parse.syntax")], compare.diagnostics(csharp))
+        code = program((0x10, b"code"))
+        self.assertEqual("identical", compare.run_verdict("compiled", (code, found), "compiled", (code, list(found))))
+        for other in ([], [(*found[0][:4], "No message reaches the handler Hit(b).")], [("a.ges", "4", "2", *found[0][3:])], found * 2):
+            self.assertEqual("warnings", compare.run_verdict("compiled", (code, found), "compiled", (code, other)))
+        self.assertEqual("different:code", compare.run_verdict("compiled", (code, found), "compiled", (program((0x10, b"edoc")), [])))
+        result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "warnings", "warnings": 1}
+        self.assertEqual(([compare.baseline_line(result)], []), compare.ratchet([result], set()))
+        self.assertEqual("1 warnings in 1 compiled programs", compare.warned([result, dict(result, warnings=0)]))
 
     def test_ratchet_reports_new_and_resolved_differences(self):
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "different:code"}

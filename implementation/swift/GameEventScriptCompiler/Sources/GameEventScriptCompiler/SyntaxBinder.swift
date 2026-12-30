@@ -140,6 +140,8 @@ final class GesSyntaxBinder {
     let tree: GesSyntaxTree
     let tokens: [GesToken]
     let source: GesSource
+    // What the warnings of imports read; nil for a compilation without imports.
+    let notes: GesExchangeNotes?
     var module = ""
 
     static let builtinTypeNames: Set<String> = [
@@ -153,20 +155,21 @@ final class GesSyntaxBinder {
 
     static let combinedSelectors: Set<String> = [":cartesian", ":lockstep", ":zip", ":union", ":intersect", ":difference"]
 
-    init(tree: GesSyntaxTree, source: GesSource) {
+    init(tree: GesSyntaxTree, source: GesSource, notes: GesExchangeNotes?) {
         self.tree = tree
+        self.notes = notes
         tokens = tree.tokens
         self.source = source
     }
 
-    // Parses one source and binds its syntax tree; syntax errors fail the parse phase with their diagnostics. The readable imports, also
-    // those of a source that fails, go to `imports`.
-    static func parse(_ source: GesSource, validation: inout [GesDiagnostic], imports: inout [GesImportSyntax]) throws -> GesModule {
+    // Parses one source; syntax errors fail the parse phase with their diagnostics. The readable imports, also those of a source that
+    // fails, go to `imports`.
+    static func parse(_ source: GesSource, validation: inout [GesDiagnostic], imports: inout [GesImportSyntax]) throws -> GesSyntaxTree {
         let tree = GesSyntaxParser.parse(source.text)
         imports = GesImportSyntax.readAll(tree)
         guard tree.diagnostics.isEmpty else { throw GesCompileError(diagnostics: tree.diagnostics.map { convert($0, .parse, source) }) }
         validation += GesSyntaxValidator.validate(tree).map { convert($0, .validate, source) }
-        return try bind(tree, source)
+        return tree
     }
 
     static func convert(_ diagnostic: GesSyntaxDiagnostic, _ phase: GesDiagnosticPhase, _ source: GesSource) -> GesDiagnostic {
@@ -194,7 +197,7 @@ final class GesSyntaxBinder {
     }
 
     // The tree must come from a source without syntax errors.
-    static func bind(_ tree: GesSyntaxTree, _ source: GesSource) throws -> GesModule { try GesSyntaxBinder(tree: tree, source: source).bindModule() }
+    static func bind(_ tree: GesSyntaxTree, _ source: GesSource, notes: GesExchangeNotes?) throws -> GesModule { try GesSyntaxBinder(tree: tree, source: source, notes: notes).bindModule() }
 
     func cursor(_ node: GesSyntaxNode) -> Cursor { Cursor(tokens, node) }
 
@@ -256,6 +259,7 @@ final class GesSyntaxBinder {
             case .changeRequestHandler: definitions.append(try bindChangeRequestHandler(declaration))
             default: throw Mismatch(token: declaration.firstToken)
             }
+            notes?.endDeclaration(tree, declaration)
             try c.separators()
         }
         guard c.is(.endOfFile) else { throw Mismatch(token: c.position) }
@@ -468,6 +472,7 @@ final class GesSyntaxBinder {
             let token = p.current
             let local = try p.identifier()
             kind = "messageNameHandler"
+            notes?.known(local)
             parameters = [.init(label: "message", name: local, type: "message", location: location(token))]
         } else if c.isNode(.parameterList) {
             var list = cursor(try c.takeNode())
@@ -867,7 +872,9 @@ final class GesSyntaxBinder {
             var t = cursor(try c.takeNode())
             return try transactionStatement(&t, name)
         }
-        return .letBinding(name, try assemblyOrExpression(&c, name))
+        let value = try assemblyOrExpression(&c, name)
+        if case .message = value.kind { notes?.known(name) }
+        return .letBinding(name, value)
     }
 
     func ifStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
@@ -895,7 +902,11 @@ final class GesSyntaxBinder {
         let publish = try c.advance().kind == .publish
         try c.newlines()
         // A message literal of a send statement starts at the emit or publish keyword, as in the parser.
-        let message = c.isNode(.messageExpression) ? try messageLiteral(c.takeNode(), start: start) : try expression(&c)
+        let first = c.current
+        let isLiteral = c.isNode(.messageExpression)
+        let message = isLiteral ? try messageLiteral(c.takeNode(), start: start) : try expression(&c)
+        // Its warnings point at the message alone.
+        notes?.send(message, isLiteral ? location(first, c.previous) : message.location)
         var tags: [GesExpression] = []
         if c.isNode(.tagClause) {
             var t = cursor(try c.takeNode())
@@ -1024,6 +1035,7 @@ final class GesSyntaxBinder {
                         }
                     } while try c.match(.comma)
                 }
+                notes?.assemblyLine(name, operands)
                 lines.append(.init(name: name, label: false, operands: operands, location: location(token, c.previous)))
             }
             try c.separators()

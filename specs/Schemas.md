@@ -1734,7 +1734,7 @@ extension :navigation.core {
 ```
 
 A declaration describes. Tools list it, an embedding reads it with [`GesSchemaSet.Extensions`](#description), and a script
-[imports](Language.md#imports) it by its namespace or module. The compiler records what is imported and checks no call against it; no Program
+[imports](Language.md#imports) it by its namespace or module. The compiler [warns](Language.md#import-warnings) about a call that no imported declaration has; types of arguments and results are not checked, and no Program
 holds it and no host reads it, and an extension works without a declaration. Whether a registry implements what a set
 declares is the [registry check](PublicApi.md#registry-check), which an embedding runs in its tests.
 A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no

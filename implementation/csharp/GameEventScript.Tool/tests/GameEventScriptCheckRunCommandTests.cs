@@ -112,6 +112,29 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.IsFalse(failed.StandardError.Contains("warning", StringComparison.Ordinal), failed.StandardError);
     }
 
+    /// <summary>Verifies that run knows its own messages, that check judges a program by its imports alone, and that the console and scenarios print no warning.</summary>
+    [TestMethod]
+    public void ImportWarningsKnowTheMessagesOfRun()
+    {
+        Write("contract.gess", "module contract\nmessage Hit(part: :Text)\n");
+        Write("a.ges", "module m\nimport inbound Hit from contract\nimport outbound Hit from contract\non Main(args) { emit ConsoleOut('a')\n  emit ErrorCode(0)\n  emit Lost() }\non Main { emit ConsoleErr('b') }\n");
+        Write("scenario.ges", "module scenario\non initialization { emit Main(args: []) }\n");
+        string[] options = ["a.ges", "--schema", "contract.gess", "--quiet"];
+        const string lost = "a.ges(6,8): warning validate.undeliverableSend: Nothing takes the message Lost(). The closest is Hit(part).";
+        const string main = "a.ges(7,1): warning validate.unreachableHandler: No message reaches the handler Main(). The closest is Main(args).";
+        var ran = Run(["run", .. options]);
+        Assert.AreEqual((0, "a" + Environment.NewLine, lost + Environment.NewLine + main + Environment.NewLine), (ran.ExitCode, ran.StandardOutput, ran.StandardError));
+        foreach (var mode in new[] { new[] { "--interactive" }, ["--scenario", "scenario.ges"] }) Assert.AreEqual(string.Empty, ToolProcess.ExecuteWithInput(_directory, ":quit\n", ["run", .. options, .. mode]).StandardError);
+        var check = Run(["check", .. options]);
+        Assert.AreEqual(0, check.ExitCode);
+        CollectionAssert.AreEqual(new[]
+        {
+            "a.ges(4,1): warning validate.unreachableHandler: No message reaches the handler Main(args)", "a.ges(4,22): warning validate.undeliverableSend: Nothing takes the message ConsoleOut(_)",
+            "a.ges(5,8): warning validate.undeliverableSend: Nothing takes the message ErrorCode(_)", "a.ges(6,8): warning validate.undeliverableSend: Nothing takes the message Lost()",
+            "a.ges(7,1): warning validate.unreachableHandler: No message reaches the handler Main()", "a.ges(7,16): warning validate.undeliverableSend: Nothing takes the message ConsoleErr(_)"
+        }, check.StandardError.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line[..(line.IndexOf(").", StringComparison.Ordinal) + 1)]).ToArray());
+    }
+
     /// <summary>Verifies source and precompiled execution through a separately compiled scenario.</summary>
     /// <param name="binary">Whether the main program is precompiled.</param>
     /// <param name="debug">Whether a precompiled input includes debug metadata.</param>

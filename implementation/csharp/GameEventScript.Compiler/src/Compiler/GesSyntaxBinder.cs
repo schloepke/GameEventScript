@@ -21,23 +21,25 @@ internal sealed partial class GesSyntaxBinder
     private readonly IReadOnlyList<GesToken> _tokens;
     private readonly string _sourceName;
     private readonly uint? _sourceId;
+    // What the warnings of imports read; null for a compilation without imports.
+    private readonly GesExchangeNotes? _notes;
     private string _moduleName = string.Empty;
 
-    private GesSyntaxBinder(GesSyntaxTree tree, string? sourceName, uint? sourceId)
+    private GesSyntaxBinder(GesSyntaxTree tree, string? sourceName, uint? sourceId, GesExchangeNotes? notes)
     {
+        _notes = notes;
         _tree = tree;
         _tokens = tree.Tokens;
         _sourceName = string.IsNullOrWhiteSpace(sourceName) ? "UnknownSource" : sourceName!;
         _sourceId = sourceId;
     }
 
-    // Parses one source and binds its syntax tree; syntax errors fail the parse phase with their diagnostics. The
-    // source's own validation diagnostics are added to `validation` and its readable imports, also those of a source that fails, to
-    // `imports`.
-    internal static GesParsedScript Parse(string text, string? sourceName = null, uint? sourceId = null, List<GesDiagnostic>? validation = null, List<GesImportSyntax>? imports = null)
+    // Parses one source; syntax errors fail the parse phase with their diagnostics. The source's own validation diagnostics are
+    // added to `validation` and its readable imports, also those of a source that fails, to `imports`.
+    internal static GesSyntaxTree Parse(string text, string? sourceName, uint? sourceId, List<GesDiagnostic> validation, List<GesImportSyntax> imports)
     {
         var tree = GesSyntaxParser.Parse(text);
-        imports?.AddRange(GesImportSyntax.ReadAll(tree));
+        imports.AddRange(GesImportSyntax.ReadAll(tree));
         var name = string.IsNullOrWhiteSpace(sourceName) ? "UnknownSource" : sourceName!;
         if (tree.Diagnostics.Count != 0)
         {
@@ -46,9 +48,8 @@ internal sealed partial class GesSyntaxBinder
             throw new GesCompileException(diagnostics);
         }
 
-        if (validation is not null)
-            foreach (var diagnostic in GesSyntaxValidator.Validate(tree)) validation.Add(Convert(diagnostic, GesDiagnosticPhase.Validate, name, sourceId));
-        return Bind(tree, sourceName, sourceId);
+        foreach (var diagnostic in GesSyntaxValidator.Validate(tree)) validation.Add(Convert(diagnostic, GesDiagnosticPhase.Validate, name, sourceId));
+        return tree;
     }
 
     internal static GesDiagnostic Convert(GesSyntaxDiagnostic diagnostic, GesDiagnosticPhase phase, string sourceName, uint? sourceId)
@@ -76,8 +77,8 @@ internal sealed partial class GesSyntaxBinder
     }
 
     // The tree must come from a source without syntax errors.
-    internal static GesParsedScript Bind(GesSyntaxTree tree, string? sourceName = null, uint? sourceId = null)
-        => new GesSyntaxBinder(tree ?? throw new ArgumentNullException(nameof(tree)), sourceName, sourceId).BindScript();
+    internal static GesParsedScript Bind(GesSyntaxTree tree, string? sourceName = null, uint? sourceId = null, GesExchangeNotes? notes = null)
+        => new GesSyntaxBinder(tree ?? throw new ArgumentNullException(nameof(tree)), sourceName, sourceId, notes).BindScript();
 
     // Reads the elements of one node: its own tokens and its children, in source order.
     private struct Cursor
@@ -260,6 +261,7 @@ internal sealed partial class GesSyntaxBinder
                 default: throw Mismatch(node.FirstToken);
             }
 
+            _notes?.EndDeclaration(_tree, node);
             c.SkipSeparators();
         }
 
@@ -524,6 +526,7 @@ internal sealed partial class GesSyntaxBinder
             var messageToken = p.Current;
             var localName = p.Expect(Identifier).Text;
             dispatchKind = GesEventHandlerDispatchKind.MessageName;
+            _notes?.Known(localName);
             parameters.Add(Set(new GesParameterNode(GesSystemEndpoints.MessageArgumentName, localName, "message"), messageToken, p.Previous));
         }
         else if (c.IsNode(NodeKind.ParameterList))
@@ -822,6 +825,7 @@ internal sealed partial class GesSyntaxBinder
                 }
 
                 var message = Expression(ref c);
+                _notes?.Send(message);
                 var tags = OptionalTags(ref c);
                 return Set(new GesPublishStatementNode(kind, message, tags), start, c.Previous);
             }
@@ -893,6 +897,7 @@ internal sealed partial class GesSyntaxBinder
                 }
 
                 var expression = AssemblyOrExpression(ref c, identifier);
+                if (expression is GesMessageLiteralExpressionNode) _notes?.Known(identifier);
                 return Set(new GesLetStatementNode(identifier, expression), start, c.Previous);
             }
             case NodeKind.IfStatement: return BindIf(node);

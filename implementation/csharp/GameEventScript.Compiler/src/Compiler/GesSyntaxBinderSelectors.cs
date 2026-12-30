@@ -462,6 +462,7 @@ internal sealed partial class GesSyntaxBinder
                 var name = c.Advance().Kind == Emit ? "emit" : "publish";
                 var operands = new List<GesExpressionNode> { NormalizeAssemblyOperand(Expression(ref c)) };
                 operands.AddRange(OptionalTags(ref c).Select(NormalizeAssemblyOperand));
+                _notes?.Send(operands[0]);
                 lines.Add(Set(new GesAssemblyLine(name, false, operands), token, c.Previous));
             }
             else if (c.Is(Identifier))
@@ -479,6 +480,7 @@ internal sealed partial class GesSyntaxBinder
                     do operands.Add(BindAssemblyOperand(ref c)); while (c.Match(Comma));
                 }
 
+                _notes?.AssemblyLine(name, operands);
                 lines.Add(Set(new GesAssemblyLine(name, false, operands), token, c.Previous));
             }
 

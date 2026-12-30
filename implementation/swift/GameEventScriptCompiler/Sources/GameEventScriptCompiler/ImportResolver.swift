@@ -122,6 +122,25 @@ final class GesImportResolver {
     // The place of the first import that brought a schema of this name, or nil.
     func place(of typeName: String) -> GesSourceLocation? { set?.importableType(typeName).schema.flatMap { imported.schemas[ObjectIdentifier($0)] } }
 
+    // What is imported of a kind, in the order of the set.
+    func messages(_ inbound: Bool) -> [GesImportedMessage] {
+        let messages = imported.messages(inbound)
+        if messages.isEmpty { return [] }
+        return set?.schemas.compactMap { schema in messages[ObjectIdentifier(schema)].map { .init(schema, isPartial: $0.isPartial, leading: $0.leading) } } ?? []
+    }
+
+    var extensions: [GesExtensionReference] { hasExtensions ? set?.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) }.map(\.reference) ?? [] : [] }
+
+    // The module of a message of exactly this name that a script may import in a direction, empty for one of a source without a
+    // module, or nil. A set that stands for its messages is none.
+    func openMessage(_ name: String, inbound: Bool) -> String? {
+        guard let message = set?.findMessage(name), message.kind != .messages || !message.fields.isEmpty, isVisible(message, inbound ? .inbound : .outbound) else { return nil }
+        return message.module
+    }
+
+    // The same for the extension functions of a namespace.
+    func openExtension(_ namespace: String, _ name: String) -> String? { set?.extensions.first { $0.name == name && $0.namespace == namespace && isVisible($0) }?.module }
+
     func describe() -> GesImports {
         var known: [ObjectIdentifier: GesSchema] = [:]
         for type in given.values {
@@ -130,19 +149,15 @@ final class GesImportResolver {
         var handles = Dictionary(given.values.map { (ObjectIdentifier($0), $0) }, uniquingKeysWith: { first, _ in first })
         var schemas: [GesSchema] = []
         var handleTypes: [GesHandleType] = []
-        var inbound: [GesImportedMessage] = []
-        var outbound: [GesImportedMessage] = []
         for schema in set?.schemas ?? [] {
             let id = ObjectIdentifier(schema)
             if known.removeValue(forKey: id) != nil || imported.schemas[id] != nil { schemas.append(schema) }
-            if let form = imported.inbound[id] { inbound.append(.init(schema, isPartial: form.isPartial, leading: form.leading)) }
-            if imported.outbound[id] != nil { outbound.append(.init(schema, isPartial: false, leading: [])) }
         }
         for type in set?.handleTypes ?? [] where handles.removeValue(forKey: ObjectIdentifier(type)) != nil || imported.handles.contains(ObjectIdentifier(type)) { handleTypes.append(type) }
         schemas += known.values.sorted { GesText.scalarLess($0.name, $1.name) }
         handleTypes += handles.values.sorted { GesText.scalarLess($0.name, $1.name) }
         let extensions = set?.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) } ?? []
-        return GesImports(schemas: schemas, handleTypes: handleTypes, extensions: extensions, inbound: inbound, outbound: outbound)
+        return GesImports(schemas: schemas, handleTypes: handleTypes, extensions: extensions, inbound: messages(true), outbound: messages(false))
     }
 
     // What one item brings.

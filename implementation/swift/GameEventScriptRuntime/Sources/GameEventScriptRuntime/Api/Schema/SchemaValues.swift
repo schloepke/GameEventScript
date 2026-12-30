@@ -268,6 +268,47 @@ public enum GesSchemaValues {
     /// The label of an argument; an unlabeled one has the label `_`.
     private static func label(_ field: GesResolvedField) -> String { field.unlabeled ? "_" : field.name }
 
+    /// What a declared argument gets from the given ones: the next of them, its default, nothing because it is optional, or a fault.
+    private enum Filling {
+        case given
+        case fallback(GesResolvedDefault)
+        case nothing
+        case missing
+        case unknown
+    }
+
+    /// The label rule of the lenient read for one declared argument; `next` is the label of the next given one, nil after the last.
+    /// An unknown label names its own argument (the message itself), as a label left over at the end does.
+    private static func fill(_ fields: [GesResolvedField], _ argument: Int, _ next: String?) -> Filling {
+        let field = fields[argument]
+        if let next, next == label(field) { return .given }
+        if let fallback = field.defaultValue { return .fallback(fallback) }
+        if field.marker == .optional { return .nothing }
+        if let next, !fields[argument...].contains(where: { label($0) == next }) { return .unknown }
+        return .missing
+    }
+
+    /// Whether ``completeMessage(_:_:)`` finds no fault with these labels. The message that the envelope of a set with parameters
+    /// carries is not judged.
+    @_spi(Compiler)
+    public static func completesLabels(_ schema: GesSchema, _ labels: [String]) -> Bool {
+        let declaration = schema.declaration
+        var count = labels.count
+        if declaration.kind == .messages {
+            guard labels.last == messageLabel else { return false }
+            count -= 1
+        }
+        var position = 0
+        for argument in declaration.fields.indices {
+            switch fill(declaration.fields, argument, position < count ? labels[position] : nil) {
+            case .given: position += 1
+            case .fallback, .nothing: break
+            case .missing, .unknown: return false
+            }
+        }
+        return position == count
+    }
+
     /// The arguments with every declared label, or nil when none is missing.
     private static func complete(_ current: GesResolvedDeclaration, _ given: [GesMessageArgument]) throws -> [GesMessageArgument]? {
         let fields = current.fields
@@ -277,18 +318,14 @@ public enum GesSchemaValues {
         for argument in fields.indices {
             let field = fields[argument]
             let name = label(field)
-            if position < given.count && given[position].name == name {
+            switch fill(fields, argument, position < given.count ? given[position].name : nil) {
+            case .given:
                 completed.append(given[position])
                 position += 1
-            } else if let fallback = field.defaultValue {
-                completed.append(try GesMessageArgument(name: name, value: literal(field, fallback)))
-            } else if field.marker == .optional {
-                completed.append(try GesMessageArgument(name: name, value: .nothing))
-            } else if position < given.count && !fields[argument...].contains(where: { label($0) == given[position].name }) {
-                // An unknown label names its own argument (the message itself), as a label left over at the end does.
-                throw GesWireError(code: GesWireError.typeMismatch, path: argumentPath(current, given[position].name))
-            } else {
-                throw GesWireError(code: GesWireError.missingField, path: field.name)
+            case .fallback(let fallback): completed.append(try GesMessageArgument(name: name, value: literal(field, fallback)))
+            case .nothing: completed.append(try GesMessageArgument(name: name, value: .nothing))
+            case .unknown: throw GesWireError(code: GesWireError.typeMismatch, path: argumentPath(current, given[position].name))
+            case .missing: throw GesWireError(code: GesWireError.missingField, path: field.name)
             }
         }
         if position < given.count { throw GesWireError(code: GesWireError.typeMismatch, path: argumentPath(current, given[position].name)) }

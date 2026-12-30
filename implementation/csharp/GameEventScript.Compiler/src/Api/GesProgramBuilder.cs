@@ -116,8 +116,8 @@ public sealed class GesProgramBuilder
         return this;
     }
 
-    // The messages a host without schemas delivers and takes, such as those of `ges run`; they are known, not imported, so they turn no
-    // check on. Those it takes are known by name, with any arguments.
+    // The messages a host without schemas delivers and takes, such as those of `ges run`; the warnings of imports know them, but they
+    // turn no check on. Those it takes are known by name, with any arguments.
     internal GesProgramBuilder WithHostMessages(IReadOnlyList<GesMessageSignature> received, IReadOnlyList<string> taken)
     {
         HostReceived = received;
@@ -240,6 +240,7 @@ public sealed class GesProgramBuilder
         var compileOptions = options ?? _options;
         _warnings = [];
         _imported = GesImports.Empty;
+        var trees = new GesSyntaxTree[_sources.Count];
         var modules = new GesParsedScript[_sources.Count];
         // The lists of the host come before every source; then each source's own rules report, in source order, and the
         // program-wide rules follow.
@@ -256,13 +257,23 @@ public sealed class GesProgramBuilder
             sourceImports[index] = (string.Empty, string.Empty, imports);
             try
             {
-                modules[index] = GesSyntaxBinder.Parse(source.Text, source.SourceName, checked((uint)index), sourceDiagnostics, imports);
-                sourceImports[index] = (modules[index].SourceName, modules[index].ModuleName, imports);
+                trees[index] = GesSyntaxBinder.Parse(source.Text, source.SourceName, checked((uint)index), sourceDiagnostics, imports);
             }
             catch (GesCompileException exception)
             {
                 failure ??= exception;
             }
+        }
+
+        // The warnings of imports read what the binder notes; without an import it notes nothing.
+        var hasImports = standardImports.Count > 0 || Array.Exists(sourceImports, static source => source.Imports.Count > 0);
+        var notes = failure is null && hasImports ? new GesExchangeNotes[_sources.Count] : null;
+        for (var index = 0; index < _sources.Count; index++)
+        {
+            if (trees[index] is not { } tree) continue;
+            if (notes is not null) notes[index] = new GesExchangeNotes();
+            modules[index] = GesSyntaxBinder.Bind(tree, _sources[index].SourceName, checked((uint)index), notes?[index]);
+            sourceImports[index] = (modules[index].SourceName, modules[index].ModuleName, sourceImports[index].Imports);
         }
 
         if (failure is not null)
@@ -320,6 +331,12 @@ public sealed class GesProgramBuilder
             ImportedSchemas = importedSchemas
         };
         errors.ThrowIfAny();
+        if (notes is not null)
+        {
+            GesImportCheck.Warn(resolved, _externalTypeCatalog, HostReceived, HostTaken, modules, notes, errors);
+            if (errors.Warnings.Count > _warnings.Count) _warnings = [.. errors.Warnings];
+        }
+
         return GesAstOptimizer.Optimize(moduleResult);
     }
 

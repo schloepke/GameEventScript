@@ -2689,8 +2689,11 @@ symbol {"access":"public","declaration":"static let validatePredicateFunctionCon
 symbol {"access":"public","declaration":"static let validateReturnOutsideFunction: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateReturnOutsideFunction"}
 symbol {"access":"public","declaration":"static let validateShadowedVariable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateShadowedVariable"}
 symbol {"access":"public","declaration":"static let validateUndecidedChangeRequest: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUndecidedChangeRequest"}
+symbol {"access":"public","declaration":"static let validateUndeclaredExtension: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUndeclaredExtension"}
+symbol {"access":"public","declaration":"static let validateUndeliverableSend: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUndeliverableSend"}
 symbol {"access":"public","declaration":"static let validateUnknownHandleType: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUnknownHandleType"}
 symbol {"access":"public","declaration":"static let validateUnknownImport: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUnknownImport"}
+symbol {"access":"public","declaration":"static let validateUnreachableHandler: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUnreachableHandler"}
 symbol {"access":"public","declaration":"static let validateUnreachableStatement: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUnreachableStatement"}
 symbol {"access":"public","declaration":"static let validateUnresolvedVariable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateUnresolvedVariable"}
 symbol {"access":"public","declaration":"static let validateVerbOutsideTransaction: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateVerbOutsideTransaction"}

@@ -1217,8 +1217,8 @@ foreach (var extension in schemas.Extensions)
     Console.WriteLine($"{extension.Reference.SignatureId}, {extension.Arguments.Count} arguments");
 ```
 
-Swift reads `schemas.extensions` in the same way. The compiler does not check a script's calls against it yet, and schema hashes and
-bytes stay the same with or without it. Code generated with values, documents or `--schemas` carries its source texts, so keep
+Swift reads `schemas.extensions` in the same way. A script that [imports](Language.md#import-from-schemas) the namespace
+gets a warning for a call the block does not declare; the types of arguments are not checked. Schema hashes and bytes stay the same with or without it. Code generated with values, documents or `--schemas` carries its source texts, so keep
 declarations that a client should not ship in a file of their own.
 
 Nothing keeps the block and your game in step by itself, so let a test compare them. `CheckExtensions` lists what a schema

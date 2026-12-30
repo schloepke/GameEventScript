@@ -265,7 +265,9 @@ internal sealed partial class GesSyntaxBinder
         {
             var (extensionName, functionName) = ExtensionSymbol(ref c);
             // The call ranges from the subject to the function name.
-            return Set(new GesExtensionPredicateExpressionNode(subject, extensionName, functionName), MergeRanges(subject.SourceRange, Range(c.Previous)));
+            var test = Set(new GesExtensionPredicateExpressionNode(subject, extensionName, functionName), MergeRanges(subject.SourceRange, Range(c.Previous)));
+            _notes?.Call(extensionName, functionName, null, test);
+            return test;
         }
 
         if (c.Match(Numeric)) return Merge(new GesTypeCheckExpressionNode(subject, "numeric"), subject);
@@ -398,6 +400,7 @@ internal sealed partial class GesSyntaxBinder
             if (operation == GesUnaryOperator.Parse && c.Current.Line == c.Previous.EndLine && c.MatchWord("strict")) operation = GesUnaryOperator.ParseStrict;
             if (operation is not (GesUnaryOperator.Parse or GesUnaryOperator.ParseStrict)) c.SkipNewLines();
             var operand = Operand(ref c);
+            if (operation is GesUnaryOperator.Parse or GesUnaryOperator.ParseStrict) _notes?.HideMessages();
             return Set(new GesUnaryExpressionNode(operation, operand), start, c.Previous);
         }
 
@@ -582,6 +585,7 @@ internal sealed partial class GesSyntaxBinder
         var (extensionName, functionName) = ExtensionSymbol(ref c);
         var name = c.Previous;
         c.SkipNewLines();
+        var isBare = c.AtEnd;
         GesArgumentListNode arguments;
         if (c.Match(LeftParen)) arguments = ArgumentsAfterLeftParen(ref c);
         else if (c.Match(Of))
@@ -603,10 +607,13 @@ internal sealed partial class GesSyntaxBinder
             do list.Add(BindArgument(c.TakeNode())); while (c.IsNode(NodeKind.Argument));
             arguments = new GesArgumentListNode(list);
         }
-        else if (!c.AtEnd) arguments = new GesArgumentListNode([new GesArgumentNode(null, Operand(ref c))]);
-        else return Set(new GesExtensionCallExpressionNode(extensionName, functionName, GesArgumentListNode.Empty), start, name); // Before a line break read in search of arguments.
+        else if (!isBare) arguments = new GesArgumentListNode([new GesArgumentNode(null, Operand(ref c))]);
+        else arguments = GesArgumentListNode.Empty;
 
-        return Set(new GesExtensionCallExpressionNode(extensionName, functionName, arguments), start, c.Previous);
+        // Without arguments the call ends at its name, before a line break read in search of them.
+        var call = Set(new GesExtensionCallExpressionNode(extensionName, functionName, arguments), start, isBare ? name : c.Previous);
+        _notes?.Call(extensionName, functionName, arguments, call);
+        return call;
     }
 
     private GesArgumentListNode ArgumentsAfterLeftParen(ref Cursor c)
@@ -728,6 +735,7 @@ internal sealed partial class GesSyntaxBinder
             c.Expect(RightParen);
             c.SkipNewLines();
             c.Expect(RightParen);
+            _notes?.Literal(name, parameters);
             return Set(new GesTypeConstructorExpressionNode(typeName, new GesArgumentListNode([new GesArgumentNode(null, new GesHandlerLiteralExpressionNode(name, parameters))])), start, c.Previous);
         }
 
@@ -969,6 +977,7 @@ internal sealed partial class GesSyntaxBinder
         var c = new Cursor(this, node);
         var start = c.Expect(Message);
         var arguments = c.Match(LeftParen) ? ArgumentsAfterLeftParen(ref c) : GesArgumentListNode.Empty;
+        _notes?.Literal(start.Text, arguments);
         return Set(new GesMessageLiteralExpressionNode(start.Text, arguments), start, c.Previous);
     }
 
@@ -1017,7 +1026,11 @@ internal sealed partial class GesSyntaxBinder
         var start = c.Expect(Message);
         c.Expect(LeftParen);
         c.SkipNewLines();
-        if (c.Match(RightParen)) return Set(new GesHandlerLiteralExpressionNode(start.Text, Array.Empty<GesParameterNode>()), start, c.Previous);
+        if (c.Match(RightParen))
+        {
+            _notes?.Literal(start.Text, Array.Empty<GesParameterNode>());
+            return Set(new GesHandlerLiteralExpressionNode(start.Text, Array.Empty<GesParameterNode>()), start, c.Previous);
+        }
 
         var parameters = new List<GesParameterNode> { BindParameter(c.TakeNode(NodeKind.Parameter), allowDeclaredType: false) };
         while (c.Match(Comma))
@@ -1028,6 +1041,7 @@ internal sealed partial class GesSyntaxBinder
 
         c.SkipNewLines();
         c.Expect(RightParen);
+        _notes?.Literal(start.Text, parameters);
         return Set(new GesHandlerLiteralExpressionNode(start.Text, parameters), start, c.Previous);
     }
 
@@ -1109,6 +1123,7 @@ internal sealed partial class GesSyntaxBinder
             if (c.MatchWord("named")) name = Operand(ref c);
         }
         var message = Operand(ref c);
+        _notes?.Send(message);
         var tags = OptionalTags(ref c);
         var boundIndex = -1;
         // The syntax validator placed the bound name as the whole value of one argument; the host fills that one in.

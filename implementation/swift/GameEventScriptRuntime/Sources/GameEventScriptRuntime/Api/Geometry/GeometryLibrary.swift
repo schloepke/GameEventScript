@@ -207,10 +207,23 @@ public enum GesGeometryLibrary {
         }
     }
 
-    private static let signatures: Set<String> = [
-        "geometry.size(_)", "geometry.center(_)", "geometry.bounds(_)", "geometry.area(_)", "geometry.centroid(_)", "geometry.contains(_,_)",
-        "geometry.intersects(_,_)", "geometry.union(_,_)", "geometry.inset(_,by)", "geometry.nearest(_,_)", "geometry.distance(_,_)",
-    ]
+    /// The functions, which a compiler knows where its catalog offers the types.
+    @_spi(Compiler)
+    public static let functions: [GesExtensionReference] = [
+        ("size", ["_"]), ("center", ["_"]), ("bounds", ["_"]), ("area", ["_"]), ("centroid", ["_"]), ("contains", ["_", "_"]), ("intersects", ["_", "_"]), ("union", ["_", "_"]),
+        ("inset", ["_", "by"]), ("nearest", ["_", "_"]), ("distance", ["_", "_"]),
+    ].map { try! GesExtensionReference(extensionName: namespace, functionName: $0.0, argumentLabels: $0.1) }
+
+    private static let signatures = Set(functions.map(\.signatureID))
+
+    /// Whether a compiler catalog offers the library's types. Definitions are values in Swift, so the declaration of `:Box` is
+    /// compared by its fields and constructors.
+    @_spi(Compiler)
+    public static func isOffered(_ catalog: any GesExternalTypeCatalog) -> Bool {
+        guard let resolved = try? catalog.resolve("Box") else { return false }
+        return resolved.name == boxDefinition.name && resolved.constructors.map(\.signatureID) == boxDefinition.constructors.map(\.signatureID)
+            && resolved.fields.map(\.name) == boxDefinition.fields.map(\.name) && resolved.fields.map(\.kind) == boxDefinition.fields.map(\.kind)
+    }
 
     private struct ExtensionOverlay: GesExtensionRegistry {
         let next: (any GesExtensionRegistry)?

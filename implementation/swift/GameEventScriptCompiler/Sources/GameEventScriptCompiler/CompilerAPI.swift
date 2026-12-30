@@ -173,16 +173,27 @@ public final class GesProgramBuilder {
         var failure: (any Error)? = listErrors.isEmpty ? nil : GesCompileError(diagnostics: listErrors)
         var sourceImports: [GesImportResolver.SourceImports] = []
         var sourceDiagnostics: [GesDiagnostic] = []
-        var modules: [GesModule] = []
+        var trees: [(tree: GesSyntaxTree?, imports: [GesImportSyntax])] = []
         for source in sources {
             var imports: [GesImportSyntax] = []
+            var tree: GesSyntaxTree?
+            do { tree = try GesSyntaxBinder.parse(source, validation: &sourceDiagnostics, imports: &imports) } catch { failure = failure ?? error }
+            trees.append((tree, imports))
+        }
+        // The warnings of imports read what the binder notes; without an import it notes nothing.
+        let hasImports = !standardImports.isEmpty || trees.contains { !$0.imports.isEmpty }
+        let notes: [GesExchangeNotes]? = failure == nil && hasImports ? sources.map { _ in GesExchangeNotes() } : nil
+        var modules: [GesModule] = []
+        for (index, source) in sources.enumerated() {
             var name = ""
-            do {
-                let module = try GesSyntaxBinder.parse(source, validation: &sourceDiagnostics, imports: &imports)
-                name = module.name
-                modules.append(module)
-            } catch { failure = failure ?? error }
-            sourceImports.append(.init(source: source, module: name, imports: imports))
+            if let tree = trees[index].tree {
+                do {
+                    let module = try GesSyntaxBinder.bind(tree, source, notes: notes?[index])
+                    name = module.name
+                    modules.append(module)
+                } catch { failure = failure ?? error }
+            }
+            sourceImports.append(.init(source: source, module: name, imports: trees[index].imports))
         }
         let resolver = GesImportResolver(schemas, given: handleTypes, givenOrder: handleTypeOrder, open: openImports, standard: standardImports, sources: sourceImports)
         imported = resolver.describe()
@@ -200,8 +211,9 @@ public final class GesProgramBuilder {
             hostLibrary: catalog.map(GesHostLibrary.isOffered) ?? false,
             diagnostics: sourceDiagnostics
         )
-        defer { warnings = validator.warnings }
+        defer { warnings = validator.warnings + warnings }
         try validator.validate()
+        if let notes { warnings = GesImportCheck.warnings(resolver, catalog: catalog, received: hostReceived, taken: hostTaken, modules: modules, notes: notes) }
         return try GesCompiler(validator, sources: sources, options: configuration).compile()
     }
 

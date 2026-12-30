@@ -90,6 +90,78 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(try plain.encode(), try written.encode())
     }
 
+    // Conformance compares codes and places only. Each step that finds the closest declaration, with its text.
+    func testWarningsNameTheClosestDeclaration() throws {
+        let warnings = try warnings(
+            ["inbound Hit partial leading (drone)", "outbound Fire, Orders", ":engine.math"],
+            """
+            module main
+            on Hit(part, damage) { emit Hit(part: #a) }
+            on Hot() { emit Fire() }
+            on Miss(x) { emit Orders(unit: 1, message: Fire(charge: #a)) }
+            on Go(value) { emit Orders(units: 1) }
+            on Hit as message { emit Miss() }
+            on Far as message { emit Go(value: :engine.math.near(a: 1)) }
+            on initialization { emit Go(value: [:engine.maths.near(a: 1, b: 2), :other.near(a: 1), :other.nope()]) }
+            """
+        )
+        XCTAssertEqual(
+            warnings,
+            [
+                "(2,1) No message reaches the handler Hit(part, damage). The closest is Hit(drone, part, _).",
+                "(3,1) No message reaches the handler Hot(). The closest is Hit(drone, part, _).",
+                "(3,17) Nothing takes the message Fire(). The closest is Fire(charge).",
+                "(4,1) No message reaches the handler Miss(x). engine.damage declares Miss, but it is not imported inbound.",
+                "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
+                "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
+                "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
+                "(7,36) No declaration has the extension :engine.math.near(a). The closest is :engine.math.near(a, b).",
+                "(8,37) No declaration has the extension :engine.maths.near(a, b). The closest is :engine.math.near(a, b).",
+                "(8,69) No declaration has the extension :other.near(a). The closest is :engine.math.near(a, b).",
+                "(8,88) No declaration has the extension :other.nope().",
+            ]
+        )
+    }
+
+    // What the host does not open is never named, not even as the closest one; what is open but not imported is.
+    func testWarningsNameNothingClosed() throws {
+        let source = """
+            module main
+            import inbound Miss
+            import outbound Miss
+            import :engine.math
+            on Hit(part) { }
+            on Hot(part) { emit Fire(charge: #a) }
+            """
+        let texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part).", "(6,21) Nothing takes the message Fire(charge)."]
+        XCTAssertEqual(try warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"]), [texts[0] + " The closest is Miss().", texts[1], texts[2] + " The closest is Miss()."])
+        XCTAssertEqual(
+            try warnings([], source, open: ["inbound DamageEvents", "outbound DamageEvents, Fire", ":engine.math"]),
+            [texts[0] + " engine.damage declares Hit, but it is not imported inbound.", texts[1], texts[2] + " engine.damage declares Fire, but it is not imported outbound."]
+        )
+    }
+
+    // The standard libraries need no declaration, and an error leaves no warning of an import.
+    func testWarningsKnowTheStandardLibraries() throws {
+        let catalog = GesHostLibrary.catalog(next: GesGeometryLibrary.catalog())
+        let source = "on Go(a) { emit Out(all: [:host.now(), :geometry.area(a), :geometry.area(a, by: 1)]) }\n"
+        XCTAssertEqual(try warnings([":engine.math"], source, catalog: catalog), ["(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)."])
+        XCTAssertEqual(try warnings([], source, catalog: catalog), [])
+        let plain = try warnings([":engine.math"], "on Go(a) { emit Out(all: [:geometry.area(a), :geometry.area(a, by: 1)]) }\n")
+        XCTAssertEqual(plain, ["(1,27) No declaration has the extension :geometry.area(_).", "(1,46) No declaration has the extension :geometry.area(_, by)."])
+        let failed = GesProgramBuilder().withSchemas(try set()).withImports("inbound Hit").addScript("on Never { emit Out(value: missing) }\n", sourceName: "main.ges")
+        XCTAssertThrowsError(try failed.compile())
+        XCTAssertTrue(failed.warnings.isEmpty)
+    }
+
+    private func warnings(_ imports: [String], _ source: String, catalog: (any GesExternalTypeCatalog)? = nil, open: [String]? = nil) throws -> [String] {
+        let builder = GesProgramBuilder().withSchemas(try set(), open: open).addScript(source, sourceName: "main.ges")
+        for text in imports { builder.withImports(text) }
+        if let catalog { builder.withExternalTypeCatalog(catalog) }
+        _ = try builder.compile()
+        return builder.warnings.map { "(\($0.sourceLocation?.line ?? 0),\($0.sourceLocation?.column ?? 0)) \($0.message)" }
+    }
+
     // The builder has one set; a later one replaces it together with what is open.
     func testALaterSetReplacesTheFirst() throws {
         let builder = GesProgramBuilder().withSchemas(try set(), open: []).addScript("import :Report\n", sourceName: "main.ges")

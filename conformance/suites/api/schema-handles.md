@@ -3108,3 +3108,99 @@ schemaApi:
 gesBlock: expect
 schema: {"error": {"code": "schema.invalidHandle", "line": 3, "column": 78}}
 ```
+
+---
+
+## Test: a handle Map beside another alternative
+
+A Map with handle keys selects the handle Map of a union by its kind; the entries follow the index of the alternative.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-handle-map-encode
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nwire schema :Memory as { held: :Map(@Target → :Number integer between 0 and 100) max 4 | :Boolean }\n"]
+  root: "Memory"
+  encode: {"type": ":Memory", "entries": [{"key": "held", "value": {"type": ":Map", "entries": [{"handle": "@Target:9", "value": {"type": ":Number.int64", "value": "5"}}, {"handle": "@Target:2", "value": {"type": ":Number.int64", "value": "7"}}]}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "24007048002800"}}
+```
+
+---
+
+## Test: decoding a handle Map beside another alternative
+
+The index selects the handle Map, whose entries come back with handle keys.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-handle-map-decode
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nwire schema :Memory as { held: :Map(@Target → :Number integer between 0 and 100) max 4 | :Boolean }\n"]
+  root: "Memory"
+  decode: "24007048002800"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"decoded": {"value": {"type": ":Memory", "entries": [{"key": "held", "value": {"type": ":Map", "entries": [{"handle": "@Target:2", "value": {"type": ":Number.int64", "value": "7"}}, {"handle": "@Target:9", "value": {"type": ":Number.int64", "value": "5"}}]}}]}, "byteCount": 7}}
+```
+
+---
+
+## Test: a number beside a handle Map alternative
+
+A Number selects no handle Map.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-handle-map-number
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nwire schema :Memory as { held: :Map(@Target → :Number integer between 0 and 100) max 4 | :Boolean }\n"]
+  root: "Memory"
+  encode: {"type": ":Memory", "entries": [{"key": "held", "value": {"type": ":Number.int64", "value": "5"}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.typeMismatch", "path": "held"}}}
+```
+
+---
+
+## Test: a Map that no schema beside a handle holds
+
+A Map is tried against schemas only, so the error is that of the last schema and not of the handle behind it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-map-beside-handle
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nwire schema :Pick as { what: :Contact | @Target }\n"]
+  root: "Pick"
+  encode: {"type": ":Pick", "entries": [{"key": "what", "value": {"type": ":Map", "entries": [{"key": "label", "value": {"type": ":Text", "value": "a"}}, {"key": "strength", "value": {"type": ":Number.int64", "value": "200"}}]}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.outOfRange", "path": "what:Contact.strength"}}}
+```

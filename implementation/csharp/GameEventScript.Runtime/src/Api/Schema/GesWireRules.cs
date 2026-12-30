@@ -4,6 +4,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
@@ -484,7 +485,15 @@ public static class GesWireRules
     private static long Steps(double value, double tenPower, double numerator, string path)
     {
         var quotient = value * tenPower / numerator;
-        if (quotient > LargestSteps || quotient < -LargestSteps) throw new GesWireException(GesWireException.OutOfRange, path);
+        if (IsBeyondSteps(quotient)) throw new GesWireException(GesWireException.OutOfRange, path);
         return (long)Math.Round(quotient, MidpointRounding.ToEven);
     }
+
+    private static bool IsBeyondSteps(double quotient) => quotient > LargestSteps || quotient < -LargestSteps;
+
+    // Whether a finite value is at most 2^50 steps from zero, for the step p · 10^-k that the binder reads from the decimal.
+    internal static bool IsWithinSteps(double value, GesSchemaDecimal step)
+        => step.Exponent < 0
+            ? !IsBeyondSteps(value * GesSchemaRules.Binary(new GesSchemaDecimal(1, -step.Exponent)) / step.Significand)
+            : !IsBeyondSteps(value * 1d / GesSchemaRules.Binary(step));
 }

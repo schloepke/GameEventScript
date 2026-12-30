@@ -1,6 +1,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 import copy
+import re
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
@@ -87,6 +88,32 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(changed)
         self.assertEqual(['extension-check'], requests([case])['cases'][0]['requires']['optional'])
+        undeclared = copy.deepcopy(case)
+        del undeclared.metadata['requires']
+        with self.assertRaises(InvalidDocument):
+            requests([undeclared])
+
+    def test_message_checks_are_compared_and_need_their_capability(self):
+        case = self.cases['places']
+        self.assertEqual({':Message'}, {message['type'] for message in prepare(case)['checkMessages']})
+        # An observation always has the path, which an expectation leaves out where it is the place without its numbers.
+        full = [[{'path': re.sub(r'\[[0-9]+\]', '[]', issue['place']), **issue} for issue in issues] for issues in case.expected['schema']['messageIssues']]
+        self.assertEqual('entries[].level', full[1][0]['path'])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'messageIssues': full}})[0])
+        first = full[1][0]
+        for wrong in ({**first, 'code': 'wire.tooLong'}, {**first, 'place': 'entries[1].level'}, {**first, 'path': 'entries[2].level'}):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'messageIssues': [full[0], [wrong, *full[1][1:]], *full[2:]]}})[0])
+        for wrong in (None, full[:-1], [full[0], full[1][::-1], *full[2:]], [[], [], [], []]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'messageIssues': wrong}})[0])
+        for wrong in ([], {}, [{'type': ':Number.int64', 'value': '1'}]):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('places', checkMessages=wrong))
+        for wrong in ({'code': 'wire.tooLong'}, {'code': 'runtime.x', 'place': 'a'}, {'code': 'wire.tooLong', 'place': 'a', 'detail': 'at most 3'}):
+            changed = copy.deepcopy(case)
+            changed.expected['schema']['messageIssues'][0] = [wrong]
+            with self.assertRaises(InvalidDocument):
+                prepare(changed)
+        self.assertEqual(['message-check'], requests([case])['cases'][0]['requires']['optional'])
         undeclared = copy.deepcopy(case)
         del undeclared.metadata['requires']
         with self.assertRaises(InvalidDocument):
@@ -421,8 +448,8 @@ class SchemaValuesCodecTests(unittest.TestCase):
     def test_a_codec_environment_is_compared_on_encoding_and_decoding_and_skips_the_rest(self):
         # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.
         codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:20]
-        # A registry check names an optional capability of its own, which would be reported in place of schema-api.
-        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case) and 'checkExtensions' not in case.metadata['schemaApi']][:20]
+        # A registry or message check names an optional capability of its own, which would be reported in place of schema-api.
+        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case) and not {'checkExtensions', 'checkMessages'} & set(case.metadata['schemaApi'])][:20]
         cases = codec + other
         def observe(case):
             schema = {key: case.expected['schema'][key] for key in ('encoded', 'decoded') if key in case.expected['schema']}

@@ -1916,6 +1916,12 @@ sealed class GameEventScript.Api.GesSchemaFieldInfo
   property System.Boolean IsOptional { get }
   property System.Boolean IsUnlabeled { get }
   property System.String Name { get }
+struct GameEventScript.Api.GesSchemaIssue
+  method System.String ToString()
+  property System.String Code { get }
+  property System.String Detail { get }
+  property System.String Path { get }
+  property System.String Place { get }
 enum GameEventScript.Api.GesSchemaKind
   enum-field Schema = 0
   enum-field Message = 1
@@ -2053,6 +2059,7 @@ static class GameEventScript.Api.GesSchemaValues
   method static GameEventScript.Api.GesSchemaDecoded Decode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data, System.Int64 byteLimit)
   method static GameEventScript.Runtime.Values.GesValue Project(GameEventScript.Api.GesSchema projection, GameEventScript.Runtime.Values.GesValue state)
   method static System.Boolean IsVisible(GameEventScript.Api.GesNetworkStore store, GameEventScript.Runtime.Values.GesValue state, GameEventScript.Api.GesHandle handle, GameEventScript.Runtime.Values.GesValue partyValues)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesSchemaIssue> CheckMessage(GameEventScript.Api.GesSchema schema, GameEventScript.Api.GameEventScriptMessage message, GameEventScript.Api.GesSchemaParameters parameters)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Runtime.Values.GesValue value, GameEventScript.Runtime.Values.GesValue baseline, System.Span<System.Byte> buffer)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Runtime.Values.GesValue value, System.Span<System.Byte> buffer)
   method static System.Int64 ReadKey(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data)

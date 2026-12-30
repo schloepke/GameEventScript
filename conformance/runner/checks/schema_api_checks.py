@@ -178,12 +178,31 @@ def extension_checks(raw):
     return checks
 
 
+def message_checks(raw):
+    """The messages, all of the root, whose issues the message check lists."""
+    messages = raw['checkMessages']
+    if 'root' not in raw or not isinstance(messages, list) or not messages:
+        raise InvalidDocument('A message check requires a root and messages')
+    prepared = [input_value(message) for message in messages]
+    if any(message.get('type') != ':Message' for message in prepared):
+        raise InvalidDocument('A message check takes messages')
+    return prepared
+
+
+def message_issue(raw):
+    """An issue with its wire path, which an expectation leaves out where it is the place without its indexes."""
+    if not isinstance(raw, dict) or not {'code', 'place'} <= set(raw) <= {'code', 'place', 'path'} or not all(isinstance(entry, str) for entry in raw.values()) \
+            or not WIRE_CODE.fullmatch(raw['code']):
+        raise InvalidDocument('A message issue has a wire code, a place and optionally its path')
+    return {'path': re.sub(r'\[[0-9]+\]', '[]', raw['place']), **raw}
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'modules', 'checkExtensions', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'modules', 'checkExtensions', 'checkMessages', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -243,6 +262,7 @@ def prepare(case):
         'extensions': raw.get('extensions', False),
         'modules': raw.get('modules', False),
         'checkExtensions': extension_checks(raw['checkExtensions']) if 'checkExtensions' in raw else None,
+        'checkMessages': message_checks(raw) if 'checkMessages' in raw else None,
         'format': raw.get('format', False),
         'document': text(raw['document'], 'document') if 'document' in raw else None,
         'readDocument': read_document(raw['readDocument']) if 'readDocument' in raw else None,
@@ -257,7 +277,7 @@ def prepare(case):
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'modules', 'extensionIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'modules', 'extensionIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -410,6 +430,15 @@ def prepare(case):
             raise InvalidDocument('Every extension check has its issues')
         if any(entry != 'invalidArgument' and not (isinstance(entry, list) and all(isinstance(issue, str) and EXTENSION_ISSUE.fullmatch(issue) for issue in entry)) for entry in issues):
             raise InvalidDocument('An extension check gives a list of missing or undeclared signatures, or invalidArgument')
+    if 'error' not in expected and ('messageIssues' in expected) != (request['checkMessages'] is not None):
+        raise InvalidDocument('Message checks expect exactly their issues')
+    if 'messageIssues' in expected:
+        lists = expected['messageIssues']
+        if not isinstance(lists, list) or len(lists) != len(request['checkMessages']) or any(not isinstance(issues, list) for issues in lists):
+            raise InvalidDocument('Every checked message has its issues')
+        for issues in lists:
+            for issue in issues:
+                message_issue(issue)
     if 'formatted' in expected and (not isinstance(expected['formatted'], list) or [type(item) for item in expected['formatted']] != [str] * len(sources)):
         raise InvalidDocument('Every source has its formatted text')
     if 'dump' in expected:
@@ -781,7 +810,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'modules', 'extensionIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'modules', 'extensionIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -803,6 +832,11 @@ def compare(case, observed, codec=False):
         seen = actual.get('extensions')
         if not isinstance(seen, list) or len(seen) != len(expected['extensions']) or not all(contains(wanted, item) for wanted, item in zip(expected['extensions'], seen)):
             differ('extensions', expected['extensions'], seen)
+    if 'messageIssues' in expected:
+        seen = actual.get('messageIssues')
+        wanted = [[message_issue(issue) for issue in issues] for issues in expected['messageIssues']]
+        if seen != wanted:
+            differ('messageIssues', wanted, seen)
     if 'contentHash' in expected:
         seen = actual.get('contentHash')
         wanted = expected['contentHash']

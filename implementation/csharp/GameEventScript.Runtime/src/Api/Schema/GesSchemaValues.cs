@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
@@ -208,7 +209,8 @@ public static class GesSchemaValues
     /// Completes a Message whose arguments are a subsequence of the declared labels in declared order: a missing argument
     /// takes its default, or Nothing when it is optional. The result has every declared argument and encodes strictly. This
     /// lenient read belongs to in-process receivers and to the typing step before encoding, never to a decoder; it checks
-    /// labels only, so kinds and ranges are checked when the result is encoded or read.
+    /// labels only. Encoding the result checks kinds and ranges, reading it into a generated model only kinds;
+    /// <see cref="CheckMessage"/> checks both and lists every issue.
     /// </summary>
     /// <param name="schema">The bound message or message set; a set selects its member by the message name.</param>
     /// <param name="message">The message.</param>
@@ -241,6 +243,30 @@ public static class GesSchemaValues
         if (schema is null) throw new ArgumentNullException(nameof(schema));
         if (message is null) throw new ArgumentNullException(nameof(message));
         return Complete(schema.Declaration, message);
+    }
+
+    /// <summary>
+    /// Checks a Message as it was sent against its declaration and lists everything that does not fit, without encoding it
+    /// (specs/Schemas.md#message-check). It takes left-out arguments as the lenient read does, checks kinds, units, ranges, lengths and
+    /// tags at every depth, and also takes messages whose arguments have no wire form. A host that hands a message to a generated model
+    /// calls it first, since a model checks no ranges.
+    /// </summary>
+    /// <param name="schema">The message or message set; a set selects its member by the message name.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="parameters">Parameter values; a bound whose parameter has no value is not checked.</param>
+    /// <returns>The issues, those of the declared arguments in declared order, then the labels that fit nowhere in message order; empty when
+    /// the message fits. At most 100 are listed, so a list of 100 may be cut off.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="schema"/> or <paramref name="message"/> is null.</exception>
+    /// <exception cref="ArgumentException">The schema is neither a message nor a message set.</exception>
+    /// <exception cref="GesSchemaException"><c>schema.unitMismatch</c> when a parameter value has another kind or unit than its parameter.</exception>
+    /// <exception cref="GesFatalRuntimeException">An external field getter of a value failed.</exception>
+    public static IReadOnlyList<GesSchemaIssue> CheckMessage(GesSchema schema, GameEventScriptMessage message, GesSchemaParameters? parameters = null)
+    {
+        if (schema is null) throw new ArgumentNullException(nameof(schema));
+        if (message is null) throw new ArgumentNullException(nameof(message));
+        if (schema.Kind == GesSchemaKind.Schema) throw new ArgumentException($"'{schema.Name}' is neither a message nor a message set.", nameof(schema));
+        if (parameters is not null) GesSchemaBinder.CheckParameters(schema, parameters);
+        return GesSchemaMessageCheck.Check(schema.Declaration, message, parameters);
     }
 
     private static GameEventScriptMessage Complete(GesResolvedDeclaration schema, GameEventScriptMessage message)
@@ -292,7 +318,7 @@ public static class GesSchemaValues
     }
 
     // The label of an argument; an unlabeled one has the label _.
-    private static string Label(GesResolvedField field) => field.Unlabeled ? "_" : field.Name;
+    internal static string Label(GesResolvedField field) => field.Unlabeled ? "_" : field.Name;
 
     // What a declared argument gets from the given ones: the next of them, its default, nothing because it is optional, or a fault.
     private enum Filling : byte
@@ -363,7 +389,7 @@ public static class GesSchemaValues
 
     // The value of an argument's literal default; the kind, unit and integer form come from its only type, as when it binds,
     // and an empty default is the empty Map of a Map and the empty List otherwise.
-    private static GesValue Literal(GesResolvedField field, GesResolvedDefault fallback)
+    internal static GesValue Literal(GesResolvedField field, GesResolvedDefault fallback)
     {
         if (field.Alternatives.Length != 1) return Literal(fallback, false, false, default);
         var type = field.Alternatives[0];
@@ -518,14 +544,14 @@ public static class GesSchemaValues
 
     // A flag Map sets a member for true and leaves it unset for false or an absent key. Returns the wire code that
     // rejects the value, or null; a union alternative holds exactly the Maps that encoding accepts.
-    private static string? FlagMask(in GesSchemaNode node, GesValue value, out ulong mask)
+    internal static string? FlagMask(string[] members, GesValue value, out ulong mask)
     {
         mask = 0;
         if (value.ValueKind != GesBytecodeTypeKind.Map || value.CustomTypeName is not null || value.MaterializedMap() is not { } map)
             return GesWireException.TypeMismatch;
         for (var entry = 0; entry < map.Length; entry++)
         {
-            var member = Array.IndexOf(node.Tags!, map.KeyAt(entry));
+            var member = Array.IndexOf(members, map.KeyAt(entry));
             if (member < 0) return GesWireException.UnknownTag;
             var set = map.ValueAt(entry);
             if (set.ValueKind != GesBytecodeTypeKind.Boolean) return GesWireException.TypeMismatch;
@@ -581,7 +607,7 @@ public static class GesSchemaValues
                 writer.WriteTag(field, tag);
                 break;
             case GesSchemaNodeKind.Flags:
-                if (FlagMask(in node, value, out var mask) is { } rejected) throw new GesWireException(rejected, node.Path);
+                if (FlagMask(node.Tags!, value, out var mask) is { } rejected) throw new GesWireException(rejected, node.Path);
                 writer.WriteFlags(field, mask);
                 break;
             case GesSchemaNodeKind.Text when node.IsBytes:
@@ -652,7 +678,7 @@ public static class GesSchemaValues
         for (var alternative = index + 1; alternative < node.Next; alternative = schema.Nodes[alternative].Next, position++)
         {
             ref readonly var candidate = ref schema.Nodes[alternative];
-            if (candidate.Kind == GesSchemaNodeKind.Group && candidate.SchemaName.Length > 0 && value.ValueKind == GesBytecodeTypeKind.Map && value.CustomTypeName is null)
+            if (candidate.ValueKind == GesSchemaTypeKind.Reference && value.ValueKind == GesBytecodeTypeKind.Map && value.CustomTypeName is null)
             {
                 var attempt = writer;
                 try
@@ -668,7 +694,7 @@ public static class GesSchemaValues
                     failure = exception;
                 }
             }
-            else if (Selects(in candidate, value))
+            else if (Selects(candidate.ValueKind, candidate.Unit, candidate.SchemaName, candidate.Tags, value))
             {
                 writer.SelectAlternative(field, position);
                 if (candidate.Kind != GesSchemaNodeKind.Nothing) EncodeNode(ref writer, schema, alternative, value, strict);
@@ -705,9 +731,11 @@ public static class GesSchemaValues
         if (hasDetails) EncodeNode(ref writer, schema, reasons + 1, value.FailureDetails, strict);
     }
 
-    private static bool Selects(in GesSchemaNode candidate, GesValue value)
+    // Whether the kind, unit or type name of a value selects the alternative of a union, which encoding and the message check
+    // (GesSchemaMessageCheck) both ask; a Map is tried against a schema instead.
+    internal static bool Selects(GesSchemaTypeKind candidate, GesQuantityUnit unit, string name, string[]? tags, in GesValue value)
     {
-        switch (candidate.ValueKind)
+        switch (candidate)
         {
             case GesSchemaTypeKind.Nothing: return value.IsNothing;
             case GesSchemaTypeKind.Failure: return false;
@@ -715,7 +743,7 @@ public static class GesSchemaValues
             case GesSchemaTypeKind.Tag: return value.ValueKind == GesBytecodeTypeKind.Tag;
             case GesSchemaTypeKind.Text: return value.ValueKind == GesBytecodeTypeKind.Text;
             case GesSchemaTypeKind.Bytes: return value.ValueKind == GesBytecodeTypeKind.Bytes;
-            case GesSchemaTypeKind.Flags: return FlagMask(in candidate, value, out _) is null;
+            case GesSchemaTypeKind.Flags: return FlagMask(tags!, value, out _) is null;
             case GesSchemaTypeKind.List: return value.ValueKind == GesBytecodeTypeKind.List;
             case GesSchemaTypeKind.Dice: return value.ValueKind == GesBytecodeTypeKind.Dice;
             case GesSchemaTypeKind.Point: return value.ValueKind == GesBytecodeTypeKind.Point;
@@ -724,10 +752,11 @@ public static class GesSchemaValues
             case GesSchemaTypeKind.Poly: return value.ExternalValue is GesGeometryLibrary.PolyValue;
             case GesSchemaTypeKind.Disc: return value.ExternalValue is GesGeometryLibrary.DiscValue;
             case GesSchemaTypeKind.Percentage: return value.ValueKind == GesBytecodeTypeKind.Percentage;
-            case GesSchemaTypeKind.Reference: return value.CustomTypeName == candidate.SchemaName;
-            case GesSchemaTypeKind.Handle: return value.Handle?.TypeName == candidate.SchemaName;
+            case GesSchemaTypeKind.Reference: return value.CustomTypeName == name;
+            case GesSchemaTypeKind.Handle: return value.Handle?.TypeName == name;
+            case GesSchemaTypeKind.Map: return value.ValueKind == GesBytecodeTypeKind.Map && value.CustomTypeName is null && value.AsMap() is { TextKeyCount: 0 };
             case var temporal when GesSchemaTypeNames.IsTemporal(temporal): return value.ValueKind == BytecodeKind(temporal);
-            default: return value.ValueKind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float && value.ValueUnit == candidate.Unit;
+            default: return value.ValueKind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float && value.ValueUnit == unit;
         }
     }
 

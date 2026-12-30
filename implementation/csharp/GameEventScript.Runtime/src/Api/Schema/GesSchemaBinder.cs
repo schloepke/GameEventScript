@@ -512,10 +512,23 @@ internal static class GesSchemaBinder
             if (parameters.TryGet(parameter.Key, out var value)) CheckKind(root, parameter.Key, parameter.Value, value);
     }
 
-    private static void CheckKind(GesResolvedDeclaration root, string name, GesSchemaTypeSyntax declared, GesSchemaParameters.Value value)
+    // The same from the description, which holds the reached parameters already, so that checking a message allocates nothing.
+    internal static void CheckParameters(GesSchema root, GesSchemaParameters parameters)
     {
-        var percentage = declared.Kind == GesSchemaTypeKind.Percentage;
-        if (value.Unit != declared.Unit || (value.IsLiteral && value.IsPercent != percentage))
+        for (var index = 0; index < root.Parameters.Count; index++)
+        {
+            var parameter = root.Parameters[index];
+            if (parameters.TryGet(parameter.Name, out var value)) CheckKind(root.Declaration, parameter.Name, parameter.Kind, parameter.Unit, value);
+        }
+    }
+
+    private static void CheckKind(GesResolvedDeclaration root, string name, GesSchemaTypeSyntax declared, GesSchemaParameters.Value value)
+        => CheckKind(root, name, declared.Kind, declared.Unit, value);
+
+    private static void CheckKind(GesResolvedDeclaration root, string name, GesSchemaTypeKind kind, GesQuantityUnit unit, GesSchemaParameters.Value value)
+    {
+        var percentage = kind == GesSchemaTypeKind.Percentage;
+        if (value.Unit != unit || (value.IsLiteral && value.IsPercent != percentage))
             throw root.Scope.Error(Code.UnitMismatch, root.Offset, $"Parameter '{name}' has another kind or unit.");
     }
 

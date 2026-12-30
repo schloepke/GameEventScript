@@ -98,7 +98,7 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "extensions", "modules", "checkExtensions", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "deltaDecode", "describe", "extensions", "modules", "checkExtensions", "checkMessages", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
                             "store", "visible", "leases", "ids",
                         ]
                     )
@@ -120,6 +120,7 @@ enum Validation {
                             _ = try strings(check.required("namespaces"))
                         }
                     }
+                    if let messages = api["checkMessages"], messages != .null { for message in try array(messages) { try value(message) } }
                     if let leases = api["leases"], leases != .null { try LeaseObservations.validate(leases) }
                     if let visible = api["visible"], visible != .null {
                         try Self.fields(visible, ["store", "state", "self", "party"])

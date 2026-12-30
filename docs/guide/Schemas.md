@@ -1009,6 +1009,20 @@ defaults too: Swift `Fire(count: Int64 = 1, mode: FireMode = .aimed, loud: Bool 
 arguments come last. A script's own `emit Fire(mode: #snap)` stays as written; the compiler fills nothing in. See
 [Argument defaults](../../specs/Schemas.md#argument-defaults) and [Lenient read](../../specs/Schemas.md#lenient-read).
 
+> **Since: Unreleased** — message check
+
+The lenient read checks labels, and a model checks kinds, but neither checks a range: a model holds `Fire(count: 5000)`. A host that
+takes scripts' messages into models asks the *message check* first. It takes the message as the script sent it and lists all that
+does not fit at once:
+
+```csharp
+foreach (var issue in GesSchemaValues.CheckMessage(schemas.Schema("Fire"), message))
+    Console.Error.WriteLine($"{issue.Place}: {issue.Detail} ({issue.Code})"); // count: between 1 and 1024 (wire.outOfRange)
+```
+
+An empty list means that the message fits. `Place` leads into Records and Lists, such as `entries[3].level`. Swift spells it
+`GesSchemaValues.checkMessage(_:_:parameters:)`. See [Message check](../../specs/Schemas.md#message-check).
+
 ## 17. Carry values with every message of a set
 
 > **Since: 0.7.0**

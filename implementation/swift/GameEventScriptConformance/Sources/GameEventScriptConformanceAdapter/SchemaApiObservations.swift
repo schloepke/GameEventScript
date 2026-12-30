@@ -45,6 +45,7 @@ enum SchemaApiObservations {
                 result["canonical"] = schema.canonicalForm
                 result["hash"] = hex(schema.hash)
                 if input["describe"]?.boolValue == true { result["description"] = describe(schema) }
+                if let messages = input["checkMessages"]?.arrayValue { result["messageIssues"] = try messages.map { try checkMessage(schema, $0, parameters) } }
             }
             if let name = input["network"]?.stringValue {
                 let network = try set.network(name).bind(parameters: parameters)
@@ -580,6 +581,12 @@ enum SchemaApiObservations {
         } catch {
             return ["error": ["code": "\(error)", "path": ""]]
         }
+    }
+
+    // The issues of a message as it was sent, without their details, whose wording is no portable result.
+    private static func checkMessage(_ schema: GesSchema, _ input: Input, _ parameters: GesSchemaParameters) throws -> [[String: String]] {
+        guard let message = try RuntimeValues.decode(input).messageValue else { throw ConformanceExecutionError.invalidInput("checkMessages requires messages") }
+        return try GesSchemaValues.checkMessage(schema, message, parameters: parameters).map { ["code": $0.code, "place": $0.place, "path": $0.path] }
     }
 
     // The lenient read of a message, then the strict encoding of the completed message.

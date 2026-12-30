@@ -202,7 +202,8 @@ public enum GesSchemaValues {
     /// Completes a Message whose arguments are a subsequence of the declared labels in declared order: a missing argument
     /// takes its default, or nothing when it is optional. The result has every declared argument and encodes strictly. This
     /// lenient read belongs to in-process receivers and to the typing step before encoding, never to a decoder; it checks
-    /// labels only, so kinds and ranges are checked when the result is encoded or read.
+    /// labels only. Encoding the result checks kinds and ranges, reading it into a generated model only kinds;
+    /// ``checkMessage(_:_:parameters:)`` checks both and lists every issue.
     /// - Parameters:
     ///   - schema: The bound message or message set; a set selects its member by the message name.
     ///   - message: The message.
@@ -226,6 +227,25 @@ public enum GesSchemaValues {
     ///   out of order.
     public static func completeMessage(_ schema: GesSchema, _ message: GameEventScriptMessage) throws -> GameEventScriptMessage {
         try complete(schema.declaration, message)
+    }
+
+    /// Checks a Message as it was sent against its declaration and lists everything that does not fit, without encoding it
+    /// (specs/Schemas.md#message-check). It takes left-out arguments as the lenient read does, checks kinds, units, ranges, lengths
+    /// and tags at every depth, and also takes messages whose arguments have no wire form. A host that hands a message to a
+    /// generated model calls it first, since a model checks no ranges.
+    /// - Parameters:
+    ///   - schema: The message or message set; a set selects its member by the message name.
+    ///   - message: The message.
+    ///   - parameters: Parameter values; a bound whose parameter has no value is not checked.
+    /// - Returns: The issues, those of the declared arguments in declared order, then the labels that fit nowhere in message
+    ///   order; empty when the message fits. At most 100 are listed, so a list of 100 may be cut off.
+    /// - Throws: `GesWireError` `wire.typeMismatch` when the schema is neither a message nor a message set, `GesSchemaError`
+    ///   `schema.unitMismatch` when a parameter value has another kind or unit than its parameter, or the error of an external
+    ///   field getter of a value. What does not fit never throws.
+    public static func checkMessage(_ schema: GesSchema, _ message: GameEventScriptMessage, parameters: GesSchemaParameters? = nil) throws -> [GesSchemaIssue] {
+        if schema.kind == .schema { throw GesWireError(code: GesWireError.typeMismatch, path: "", detail: "'\(schema.name)' is neither a message nor a message set") }
+        if let parameters { try GesSchemaBinder.checkParameters(schema, parameters) }
+        return try GesSchemaMessageCheck.check(schema.declaration, message, parameters, schema.names)
     }
 
     private static func complete(_ schema: GesResolvedDeclaration, _ message: GameEventScriptMessage) throws -> GameEventScriptMessage {
@@ -266,7 +286,7 @@ public enum GesSchemaValues {
     }
 
     /// The label of an argument; an unlabeled one has the label `_`.
-    private static func label(_ field: GesResolvedField) -> String { field.unlabeled ? "_" : field.name }
+    static func label(_ field: GesResolvedField) -> String { field.unlabeled ? "_" : field.name }
 
     /// What a declared argument gets from the given ones: the next of them, its default, nothing because it is optional, or a fault.
     private enum Filling {
@@ -489,7 +509,7 @@ public enum GesSchemaValues {
             guard let tag = value.tagIndex(in: schema.infos[index].tags) else { throw GesWireError(code: GesWireError.unknownTag, path: schema.infos[index].path) }
             try writer.writeTag(field, tag)
         case .flags:
-            let flags = flagMask(schema.infos[index], value)
+            let flags = flagMask(schema.infos[index].tags, value)
             if let rejected = flags.rejected { throw GesWireError(code: rejected, path: schema.infos[index].path) }
             try writer.writeFlags(field, flags.mask)
         case .text where node.isBytes:
@@ -554,7 +574,7 @@ public enum GesSchemaValues {
         var alternative = index + 1
         while alternative < node.next {
             let candidate = schema.nodes[alternative]
-            if candidate.kind == .group && !schema.infos[alternative].schemaName.isEmpty && value.valueKind == .map && value.customTypeName == nil {
+            if schema.infos[alternative].valueKind == .reference && value.valueKind == .map && value.customTypeName == nil {
                 var attempt = writer
                 do {
                     try attempt.selectAlternative(field, position)
@@ -565,7 +585,7 @@ public enum GesSchemaValues {
                     // The next schema may hold; otherwise the last one reports why not.
                     failure = error
                 }
-            } else if selects(schema.infos[alternative], value) {
+            } else if selects(schema.infos[alternative].valueKind, schema.infos[alternative].unit, schema.infos[alternative].schemaName, schema.infos[alternative].tags, value) {
                 try writer.selectAlternative(field, position)
                 if candidate.kind != .nothing { try encodeNode(&writer, schema, alternative, value, strict: strict) }
                 return
@@ -606,11 +626,11 @@ public enum GesSchemaValues {
 
     // A flag Map sets a member for true and leaves it unset for false or an absent key. Returns the mask, or the wire
     // code that rejects the value; a union alternative holds exactly the Maps that encoding accepts.
-    private static func flagMask(_ info: GesSchemaNodeInfo, _ value: GesValue) -> (mask: UInt64, rejected: String?) {
+    static func flagMask(_ members: [String], _ value: GesValue) -> (mask: UInt64, rejected: String?) {
         guard value.valueKind == .map, let map = value.asMap else { return (0, GesWireError.typeMismatch) }
         var mask: UInt64 = 0
         for entry in 0..<map.length {
-            guard let member = info.tags.firstIndex(where: { GesText.scalarEqual($0, map.key(at: entry)) }) else { return (0, GesWireError.unknownTag) }
+            guard let member = members.firstIndex(where: { GesText.scalarEqual($0, map.key(at: entry)) }) else { return (0, GesWireError.unknownTag) }
             let set = map.value(at: entry)
             if set.valueKind != .boolean { return (0, GesWireError.typeMismatch) }
             if set.asBoolean { mask |= 1 << UInt64(member) }
@@ -624,15 +644,17 @@ public enum GesSchemaValues {
         return .map(keys: keys, values: keys.map { _ in .boolean(true) })
     }
 
-    private static func selects(_ candidate: GesSchemaNodeInfo, _ value: GesValue) -> Bool {
-        switch candidate.valueKind {
+    // Whether the kind, unit or type name of a value selects the alternative of a union, which encoding and the message check
+    // (GesSchemaMessageCheck) both ask; a Map is tried against a schema instead.
+    static func selects(_ candidate: GesSchemaTypeKind, _ unit: GesQuantityUnit, _ name: String, _ tags: [String], _ value: GesValue) -> Bool {
+        switch candidate {
         case .nothing: value.isNothing
         case .failure: false
         case .boolean: value.valueKind == .boolean
         case .tag: value.valueKind == .tag
         case .text: value.valueKind == .text
         case .bytes: value.valueKind == .bytes
-        case .flags: flagMask(candidate, value).rejected == nil
+        case .flags: flagMask(tags, value).rejected == nil
         case .list: value.valueKind == .list
         case .dice: value.valueKind == .dice
         case .point: value.valueKind == .point
@@ -641,10 +663,11 @@ public enum GesSchemaValues {
         case .poly: value.externalValue is GesGeometryLibrary.PolyValue
         case .disc: value.externalValue is GesGeometryLibrary.DiscValue
         case .percentage: value.valueKind == .percentage
-        case .reference: value.customTypeName == candidate.schemaName
-        case .handle: value.handleValue?.typeName == candidate.schemaName
+        case .reference: value.customTypeName == name
+        case .handle: value.handleValue?.typeName == name
+        case .map: value.valueKind == .map && value.customTypeName == nil && value.asMap?.textCount == 0
         case let temporal where temporal.isTemporal: value.kind == valueKind(temporal)
-        default: (value.valueKind == .integer || value.valueKind == .float) && value.unit == candidate.unit
+        default: (value.valueKind == .integer || value.valueKind == .float) && value.unit == unit
         }
     }
 

@@ -3643,11 +3643,67 @@ carried message alike: `message` is never left out, and a left-out argument of t
 below it, as `message.count`.
 
 Labels are matched in declared order, so the first error in that order counts: a label given before an earlier declared
-argument without a default leaves that argument missing. It checks labels only; kinds and ranges are checked as in a strict read when the completed message is encoded or read. A
-lenient read belongs to in-process receivers and to the typing step before encoding, such as a host that hands a script's
+argument without a default leaves that argument missing. It checks labels only. Kinds, ranges and lengths are checked when the
+completed message is encoded or a generated wire record reads it. A [model](#model-types) reads kinds but holds numbers outside their
+range and texts over their length: a host that hands a message to a model calls the [message check](#message-check) first. A lenient
+read belongs to in-process receivers and to the typing step before encoding, such as a host that hands a script's
 message to generated code. It never belongs in a decoder: the wire carries every argument, and decoding stays strict.
 Runtime offers it as `GesSchemaValues.CompleteMessage(schema, message)` (Swift `completeMessage(_:_:)`) for a
 `GesSchema` and for a bound schema alike, which returns the message itself when nothing is missing; generated code with values offers it as [`ReadMessageLenient`](#tools).
+
+### Message check
+
+> **Since: Unreleased**
+
+The message check compares a Message with its schema before anything reads or encodes it, such as a script's command that a host
+hands to a [model](#model-types), and gives every issue at once. Runtime offers it as
+`GesSchemaValues.CheckMessage(schema, message, parameters)` (Swift `checkMessage(_:_:parameters:)`) for a `GesSchema` that is a message or a
+message set, which needs no binding. Existing reads do not call it.
+
+- The Message is taken as it was sent, by the rules of the [lenient read](#lenient-read): a left-out argument with a default or the word
+  `optional` is no issue. The completed message has the same issues. No message is returned.
+- The parameters are optional. A bound whose parameter has no value is not checked; every other one is.
+- For a message that has a [wire form](#encodable-and-document-only-types) and values for all parameters, there is no issue exactly when the
+  completed message encodes; otherwise the first issue has the code and path of the error with which encoding refuses it. A message
+  that the lenient read refuses has at least one issue.
+- A range counts before a number is rounded: `100.4` is outside `between 0 and 100 step 1`. Rounding to a `step` or to the precision of the
+  wire is no issue. `wire.notRepresentable` stays for what encoding refuses, such as a fraction in an `integer` field.
+- A field without a wire form, such as a `:Map` or a List without `max`, is checked as in a [document](#document-checking), with the
+  code of the same meaning from the table of [encoding errors](#decoding-untrusted-data). A [dependent field](#dependent-fields) needs a value; what
+  it depends on is not compared.
+
+An issue is a `GesSchemaIssue` with four texts:
+
+| Part | Content |
+| --- | --- |
+| `Code` | the code of encoding, or of the lenient read for a label |
+| `Place` | where the value stands, with numbers counted from 1: `entries[3].level`, in a List of Lists `rows[2][5]`. An entry of a handle Map counts in ascending key order, `seen[2].value.level` and `seen[2].key.id` |
+| `Path` | the field path of a wire error, which is the place without its numbers: `entries[].level` |
+| `Detail` | what the schema allows, such as `between 0 and 100`, `at most 32 bytes` or `one of #low, #high`. It never contains a value of the message, so an issue can be logged like a wire error. It is informative English text for the author of a script; an application compares and translates by code and place |
+
+Both paths name the chosen alternative of a union after a colon, as wire errors do: `what:Wait.time`. The place is empty for the
+message itself.
+
+- A message that is neither the schema's nor a member of its set has the one issue `wire.typeMismatch` at the empty place.
+- Tags that the message does not declare are one `wire.unknownTag` at the empty place, before the issues of the arguments.
+- The arguments follow in declared order. A left-out one without a default that is not optional is `wire.missingField` at its name.
+- The labels that fit nowhere follow in the order of the message, each `wire.typeMismatch` at the label: an unknown one, a further `_`
+  and one that stands before an argument declared earlier, for which the declared argument counts as left out. A value under a declared label is
+  checked there all the same.
+- Inside a value, issues stand in the order of encoding: fields in declared order, elements in their order. A List that is
+  too long or too short has that issue and those of all its elements. A value of another kind has one issue and nothing below it.
+- Every wrong element has an issue of its own. A field that takes the value of a [sibling](#defaults) by default has the issues of that value too.
+- In a union, a value that selects no alternative has the one issue of encoding. Inside the alternative its kind or type name
+  selects, all issues count. A Map without a type name that fits none of several schemas has the first issue of the last of them, which is
+  the error of encoding.
+- For a set with [parameters](#set-parameters), the issues of the carried message stand below `message`, as `message.target`.
+- At most 100 issues are given, the first in this order. A list of 100 may be cut off.
+
+A Message of any size and depth can be checked: the time grows with what it holds, also where parts share their storage. A message without
+issues allocates nothing in the check when its fields are ordinary ones.
+
+The check throws only for a wrong call: a schema that is neither a message nor a message set, and a parameter value of another kind or unit
+than the parameter's. A failing getter of an external value propagates as in the [value path](#value-path).
 
 ### Value path
 

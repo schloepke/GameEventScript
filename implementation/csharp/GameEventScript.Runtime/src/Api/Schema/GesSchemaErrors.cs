@@ -149,3 +149,37 @@ public sealed class GesWireException : Exception
     /// <summary>Gets what the data breaks, such as <c>deeper than depth 3</c>, or an empty string; informative text, not a portable comparison value.</summary>
     public string Detail { get; } = "";
 }
+
+/// <summary>
+/// One place of a message that does not fit its declaration, as <see cref="GesSchemaValues.CheckMessage"/> lists it
+/// (specs/Schemas.md#message-check). It holds no value of the message, so it can be logged safely.
+/// </summary>
+public readonly struct GesSchemaIssue
+{
+    internal GesSchemaIssue(string code, string place, string path, string detail)
+    {
+        Code = code;
+        Place = place;
+        Path = path;
+        Detail = detail;
+    }
+
+    /// <summary>Gets the stable <c>wire.*</c> code, one of the constants of <see cref="GesWireException"/>, with which encoding refuses the
+    /// value.</summary>
+    public string Code { get; }
+
+    /// <summary>Gets the place in the message, the <see cref="Path"/> with the 1-based index of each element, such as
+    /// <c>entries[3].level</c>; empty for the message as a whole.</summary>
+    public string Place { get; }
+
+    /// <summary>Gets the path of the field as encoding names it, such as <c>entries[].level</c>; empty for the message as a whole.</summary>
+    public string Path { get; }
+
+    /// <summary>Gets what the schema allows there, such as <c>between 0 and 100</c>; informative English text, not a portable comparison
+    /// value.</summary>
+    public string Detail { get; }
+
+    /// <summary>Returns the code, the place and the detail, such as <c>wire.outOfRange at 'entries[3].level': between 0 and 100</c>.</summary>
+    /// <returns>The text.</returns>
+    public override string ToString() => $"{Code} at '{Place}': {Detail}";
+}

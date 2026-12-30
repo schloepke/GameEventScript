@@ -1396,6 +1396,12 @@ in front of it, `host` and `geometry`, the outermost first; without `resolves` t
 those given to the check, by default none. The expectation `extensionIssues` has one entry per check: the list of its issues in
 order, each `missing` or `undeclared` with a space and the signature, or `invalidArgument`.
 
+*Since: Unreleased —* `checkMessages` lists messages in the `valueApi.value` transport, which the [message
+check](../Schemas.md#message-check) compares with the message or message set `root` under the case's `parameters`; it requires the
+optional capability `message-check` and no binding. The expectation `messageIssues` has one list per message: its issues in order,
+each with `code` and `place`, and with `path` only where that is not the place without its indexes. Details are not observed, as
+their wording is no portable result.
+
 *Since: Unreleased —* added fields. A `description` has `open: true` for an open schema, `extensionHash` where it is not 0, and
 `addedBy` (`source`, `line` and `column`) on each [added field](../Schemas.md#added-fields); the expectation `handle` has the
 `extensionHash` of the state in the same way.

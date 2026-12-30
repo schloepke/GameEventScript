@@ -377,7 +377,7 @@ function encodeUnion(writer: GesBitWriter, nodes: readonly SchemaNode[], index: 
     let failure: GesWireError | undefined;
     for (let alternative = index + 1, position = 0; alternative < node.next; alternative = nodes[alternative]!.next, position++) {
         const candidate = nodes[alternative]!;
-        if (candidate.kind === NodeKind.Group && candidate.schemaName !== "" && value.k === Kind.Map) {
+        if (isRecord(candidate) && value.k === Kind.Map) {
             const mark = writer.bitPosition;
             try {
                 writer.write(position, node.width);
@@ -413,6 +413,7 @@ function selects(candidate: SchemaNode, value: GesValue): boolean {
         case NodeKind.Flags:
             return typeof flagMask(candidate, value) !== "string";
         case NodeKind.List:
+            if (candidate.shape === NodeShape.HandleMap) return kind === Kind.Map && value.asMap?.textCount === 0;
             return candidate.shape === NodeShape.Plain ? kind === Kind.List : candidate.shape === NodeShape.Dice && kind === Kind.Dice;
         case NodeKind.Group:
             switch (candidate.shape) {

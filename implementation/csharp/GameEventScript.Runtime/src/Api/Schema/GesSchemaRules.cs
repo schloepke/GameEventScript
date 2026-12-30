@@ -177,9 +177,49 @@ internal static class GesSchemaRules
         }
 
         if (constraints.Wrapping) return !isInteger && (double.IsNaN(number) || double.IsInfinity(number)) ? OutOfRange : null;
-        if (Bound(constraints.Lower, parameters) is { } lower && Below(isInteger, integer, number, lower)) return OutOfRange;
-        if (Bound(constraints.Upper, parameters) is { } upper && Above(isInteger, integer, number, upper)) return OutOfRange;
-        return null;
+        return InRange(constraints, parameters, isInteger, integer, number) ? null : OutOfRange;
+    }
+
+    // Whether a number lies within the bounds that have a value: an integer compares exactly, any other in binary64.
+    private static bool InRange(GesResolvedConstraints constraints, GesSchemaParameters? parameters, bool isInteger, long integer, double number)
+        => !(Bound(constraints.Lower, parameters) is { } lower && Below(isInteger, integer, number, lower))
+            && !(Bound(constraints.Upper, parameters) is { } upper && Above(isInteger, integer, number, upper));
+
+    // The wire code with which encoding refuses a number, or null (specs/Schemas.md#message-check). A number that encoding rounds,
+    // to a step or to binary64, is none; only its range counts, which holds before it is rounded.
+    internal static string? WireNumber(GesResolvedConstraints constraints, GesSchemaParameters? parameters, bool isInteger, long integer, double number)
+    {
+        if (constraints.Step is { } step)
+        {
+            if (isInteger && integer is >= (1L << 53) or <= -(1L << 53)) return GesWireException.OutOfRange;
+            if (isInteger) number = integer;
+            if (double.IsNaN(number) || double.IsInfinity(number) || !GesWireRules.IsWithinSteps(number, step.Value)) return GesWireException.OutOfRange;
+            isInteger = false;
+        }
+        else if (constraints.Integer)
+        {
+            if (!isInteger)
+            {
+                if (double.IsNaN(number) || number != Math.Floor(number) || number is >= 9223372036854775808d or < -9223372036854775808d) return GesWireException.NotRepresentable;
+                integer = (long)number;
+                isInteger = true;
+            }
+        }
+        else
+        {
+            if (isInteger)
+            {
+                number = integer;
+                if (number >= 9223372036854775808d || (long)number != integer) return GesWireException.NotRepresentable;
+                isInteger = false;
+            }
+
+            if (double.IsNaN(number)) return GesWireException.NotRepresentable;
+            // Only documents have a wrapping field without a step or integer, which no infinity fits.
+            if (constraints.Wrapping && double.IsInfinity(number)) return GesWireException.OutOfRange;
+        }
+
+        return constraints.Wrapping || InRange(constraints, parameters, isInteger, integer, number) ? null : GesWireException.OutOfRange;
     }
 
     private static bool Below(bool isInteger, long integer, double number, GesSchemaDecimal bound)
@@ -188,9 +228,20 @@ internal static class GesSchemaRules
     private static bool Above(bool isInteger, long integer, double number, GesSchemaDecimal bound)
         => isInteger ? GesSchemaBinder.Compare(new GesSchemaDecimal(integer, 0), bound) > 0 : number > Binary(bound);
 
-    private static double Binary(GesSchemaDecimal value) => double.Parse(value.Canonical, CultureInfo.InvariantCulture);
+    // The binary64 of an exact decimal. When the digits and the power of ten are exact in binary64, as those of nearly every bound,
+    // one division or multiplication rounds correctly, so no text is read.
+    internal static double Binary(GesSchemaDecimal value)
+    {
+        if (value.Significand is < -(1L << 53) or > (1L << 53) || value.Exponent is < -22 or > 22) return double.Parse(value.Canonical, CultureInfo.InvariantCulture);
+        return value.Exponent < 0 ? value.Significand / PowersOfTen[-value.Exponent] : value.Significand * PowersOfTen[value.Exponent];
+    }
 
-    private static GesSchemaDecimal? Bound(GesResolvedValue? value, GesSchemaParameters? parameters)
+    private static readonly double[] PowersOfTen =
+    [
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+    ];
+
+    internal static GesSchemaDecimal? Bound(GesResolvedValue? value, GesSchemaParameters? parameters)
     {
         if (value is null) return null;
         if (!value.IsParameter) return value.Value;

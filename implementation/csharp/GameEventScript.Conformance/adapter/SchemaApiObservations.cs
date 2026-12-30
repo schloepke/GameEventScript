@@ -39,6 +39,7 @@ internal static class SchemaApiObservations
             "extensions",
             "modules",
             "checkExtensions",
+            "checkMessages",
             "format",
             "document",
             "readDocument",
@@ -73,6 +74,11 @@ internal static class SchemaApiObservations
                 RuntimeValues.Fields(check, "resolves", "lists", "behind", "namespaces");
                 if (check.GetProperty("lists").ValueKind != JsonValueKind.Null) _ = Texts(check.GetProperty("lists")).Select(Reference).ToArray();
             }
+        }
+
+        if (input.GetProperty("checkMessages") is { ValueKind: JsonValueKind.Array } messages)
+        {
+            foreach (var message in messages.EnumerateArray()) _ = ValueApiObservations.Construct(message);
         }
 
         if (input.GetProperty("ids") is { ValueKind: JsonValueKind.Object } ids)
@@ -122,6 +128,7 @@ internal static class SchemaApiObservations
                 result["canonical"] = schema.CanonicalForm;
                 result["hash"] = schema.Hash.ToString("x16");
                 if (input.GetProperty("describe").GetBoolean()) result["description"] = Describe(schema);
+                if (input.GetProperty("checkMessages") is { ValueKind: JsonValueKind.Array } messages) result["messageIssues"] = messages.EnumerateArray().Select(message => CheckMessage(schema, message, parameters)).ToArray();
             }
 
             if (input.GetProperty("network").GetString() is { } networkName)
@@ -722,6 +729,13 @@ internal static class SchemaApiObservations
         {
             return new { error = new { code = exception.Code, path = exception.Path } };
         }
+    }
+
+    // The issues of a message as it was sent, without their details, whose wording is no portable result.
+    private static object CheckMessage(GesSchema schema, JsonElement input, GesSchemaParameters parameters)
+    {
+        var message = ValueApiObservations.Construct(input).Message ?? throw new InvalidOperationException("checkMessages requires messages");
+        return GesSchemaValues.CheckMessage(schema, message, parameters).Select(issue => new { code = issue.Code, place = issue.Place, path = issue.Path }).ToArray();
     }
 
     // The lenient read of a message, then the strict encoding of the completed message.

@@ -110,3 +110,27 @@ public struct GesWireError: Error, Sendable, Equatable {
     // A recursive List at its deepest level holds nothing; data that goes on is deeper than the depth.
     static func tooDeep(_ path: String, _ depth: Int) -> GesWireError { GesWireError(code: tooDeep, path: path, detail: "deeper than depth \(depth)") }
 }
+
+/// One place of a message that does not fit its declaration, as ``GesSchemaValues/checkMessage(_:_:parameters:)`` lists it
+/// (specs/Schemas.md#message-check). It holds no value of the message, so it can be logged safely.
+public struct GesSchemaIssue: Hashable, Sendable, CustomStringConvertible {
+    /// The stable `wire.*` code, one of the constants of ``GesWireError``, with which encoding refuses the value.
+    public let code: String
+    /// The place in the message, the ``path`` with the 1-based index of each element, such as `entries[3].level`; empty for the
+    /// message as a whole.
+    public let place: String
+    /// The path of the field as encoding names it, such as `entries[].level`; empty for the message as a whole.
+    public let path: String
+    /// What the schema allows there, such as `between 0 and 100`; informative English text, not a portable comparison value.
+    public let detail: String
+
+    init(code: String, place: String, path: String, detail: String) {
+        self.code = code
+        self.place = place
+        self.path = path
+        self.detail = detail
+    }
+
+    /// The code, the place and the detail, such as `wire.outOfRange at 'entries[3].level': between 0 and 100`.
+    public var description: String { "\(code) at '\(place)': \(detail)" }
+}

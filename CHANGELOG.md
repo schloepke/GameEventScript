@@ -63,6 +63,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   minutes in Swift. The text is unchanged.
 
 ### Added
+- `GesSchemaValues.CheckMessage(schema, message, parameters)` (Swift `checkMessage(_:_:parameters:)`) checks a message as it was sent against its
+  schema and lists every issue at once: labels, kinds, units, ranges, lengths, tags and what stands inside Records and Lists
+  (specs/Schemas.md#message-check). Each `GesSchemaIssue` has the code of encoding, the place, such as `entries[3].level`, its wire path
+  and what the schema allows, such as `between 0 and 100`. A host that hands scripts' messages to generated models, which check no ranges,
+  calls it first; a message that fits allocates nothing. It needs no binding and also takes messages without a wire form.
 - Exported functions: `export function damage(base, armor) { ... }` is a function the application calls and gets a result from, without a message
   (specs/Language.md#exported-functions). It may contain what a handler may, and no script calls it (`validate.exportedCall`). `GesFunctionCaller`
   prepares and calls the functions of a Program without a host (specs/HostRuntime.md#function-calls): the result says `Completed`, `Failed`,
@@ -243,6 +248,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   printed warnings is no longer recorded as up to date (specs/Build.md#incremental-builds).
 
 ### Fixed
+- A value of a union with a handle Map, such as `:Map(@Target → :Number) max 4 | :Boolean`, encodes in all three runtimes. Encoding refused
+  every such Map with `wire.typeMismatch`, and a Number without a unit was taken for one. A Map that fits no schema of a union with a
+  handle type, such as `:Contact | @Target`, reports the error of the last schema instead of one about the handle, as specified.
 - A source that passes a [numeric limit of the program format](specs/BinaryFormat.md#numeric-limits), such as 65,535 instructions, is
   `compile.numericLimitExceeded` in both compilers, at the declaration that passes it. The C# compiler ended with an unhandled
   exception, or reported `compile.invalidResourceMetadata` for too many registers; the Swift compiler refused programs of 65,535

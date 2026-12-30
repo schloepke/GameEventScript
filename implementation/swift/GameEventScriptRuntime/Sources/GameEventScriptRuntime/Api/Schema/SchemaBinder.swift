@@ -529,8 +529,19 @@ enum GesSchemaBinder {
         }
     }
 
+    // The same from the description, which holds the reached parameters already, so that checking a message allocates nothing.
+    static func checkParameters(_ root: GesSchema, _ parameters: GesSchemaParameters) throws {
+        for parameter in root.parameters {
+            if let value = parameters.value(parameter.name) { try checkKind(root.declaration, parameter.name, parameter.kind, parameter.unit, value) }
+        }
+    }
+
     private static func checkKind(_ root: GesResolvedDeclaration, _ name: String, _ declared: GesSchemaTypeSyntax, _ value: GesSchemaParameters.Value) throws {
-        if value.unit != declared.unit || (value.isLiteral && value.isPercent != (declared.kind == .percentage)) {
+        try checkKind(root, name, declared.kind, declared.unit, value)
+    }
+
+    private static func checkKind(_ root: GesResolvedDeclaration, _ name: String, _ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit, _ value: GesSchemaParameters.Value) throws {
+        if value.unit != unit || (value.isLiteral && value.isPercent != (kind == .percentage)) {
             throw root.scope.error(Code.unitMismatch, root.offset, "Parameter '\(name)' has another kind or unit.")
         }
     }

@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// The value rules of the schema wire format over plain operands: Text and tag validity, the exact quantization of a step
 /// `p / 10^k` and wrapping. Generated schema code calls them with constant operands, and the interpreted writer and reader
 /// use the same rules, so both encode identical bytes.
@@ -345,7 +347,16 @@ public enum GesWireRules {
 
     private static func steps(_ value: Double, _ tenPower: Double, _ numerator: Double, _ path: @autoclosure () -> String) throws(GesWireError) -> Int64 {
         let quotient = value * tenPower / numerator
-        if quotient > largestSteps || quotient < -largestSteps { throw GesWireError(GesWireError.outOfRange, path()) }
+        if isBeyondSteps(quotient) { throw GesWireError(GesWireError.outOfRange, path()) }
         return Int64(quotient.rounded(.toNearestOrEven))
+    }
+
+    private static func isBeyondSteps(_ quotient: Double) -> Bool { quotient > largestSteps || quotient < -largestSteps }
+
+    // Whether a finite value is at most 2^50 steps from zero, for the step p · 10^-k that the binder reads from the decimal.
+    static func isWithinSteps(_ value: Double, _ step: GesSchemaDecimal) -> Bool {
+        step.exponent < 0
+            ? !isBeyondSteps(value * GesSchemaRules.binary(GesSchemaDecimal(1, -step.exponent)) / Double(step.significand))
+            : !isBeyondSteps(value * 1 / GesSchemaRules.binary(step))
     }
 }

@@ -170,16 +170,60 @@ enum GesSchemaRules {
             isInteger = true
         }
         if constraints.wrapping { return !isInteger && !number.isFinite ? outOfRange : nil }
-        if let lower = bound(constraints.lower, parameters), isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), lower) < 0 : number < Double(lower.canonical)! {
-            return outOfRange
-        }
-        if let upper = bound(constraints.upper, parameters), isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), upper) > 0 : number > Double(upper.canonical)! {
-            return outOfRange
-        }
-        return nil
+        return inRange(constraints, parameters, isInteger, integer, number) ? nil : outOfRange
     }
 
-    private static func bound(_ value: GesResolvedValue?, _ parameters: GesSchemaParameters?) -> GesSchemaDecimal? {
+    // Whether a number lies within the bounds that have a value: an integer compares exactly, any other in binary64.
+    private static func inRange(_ constraints: GesResolvedConstraints, _ parameters: GesSchemaParameters?, _ isInteger: Bool, _ integer: Int64, _ number: Double) -> Bool {
+        if let lower = bound(constraints.lower, parameters) {
+            if isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), lower) < 0 : number < binary(lower) { return false }
+        }
+        if let upper = bound(constraints.upper, parameters) {
+            if isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), upper) > 0 : number > binary(upper) { return false }
+        }
+        return true
+    }
+
+    // The wire code with which encoding refuses a number, or nil (specs/Schemas.md#message-check). A number that encoding rounds,
+    // to a step or to binary64, is none; only its range counts, which holds before it is rounded.
+    static func wireNumber(_ constraints: GesResolvedConstraints, _ parameters: GesSchemaParameters?, _ written: Bool, _ writtenInteger: Int64, _ writtenNumber: Double) -> String? {
+        var isInteger = written
+        var integer = writtenInteger
+        var number = writtenNumber
+        if let step = constraints.step {
+            if isInteger && integer.magnitude >= UInt64(1) << 53 { return GesWireError.outOfRange }
+            if isInteger { number = Double(integer) }
+            if !number.isFinite || !GesWireRules.isWithinSteps(number, step.value) { return GesWireError.outOfRange }
+            isInteger = false
+        } else if constraints.integer {
+            if !isInteger {
+                guard number == number.rounded(.down), number < 9_223_372_036_854_775_808, number >= -9_223_372_036_854_775_808 else { return GesWireError.notRepresentable }
+                integer = Int64(number)
+                isInteger = true
+            }
+        } else {
+            if isInteger {
+                guard let exact = Double(exactly: integer) else { return GesWireError.notRepresentable }
+                number = exact
+                isInteger = false
+            }
+            if number.isNaN { return GesWireError.notRepresentable }
+            // Only documents have a wrapping field without a step or integer, which no infinity fits.
+            if constraints.wrapping && number.isInfinite { return GesWireError.outOfRange }
+        }
+        return constraints.wrapping || inRange(constraints, parameters, isInteger, integer, number) ? nil : GesWireError.outOfRange
+    }
+
+    // The binary64 of an exact decimal. When the digits and the power of ten are exact in binary64, as those of nearly every bound,
+    // one division or multiplication rounds correctly, so no text is read.
+    static func binary(_ value: GesSchemaDecimal) -> Double {
+        guard value.significand.magnitude <= UInt64(1) << 53, value.exponent.magnitude <= 22 else { return Double(value.canonical)! }
+        return value.exponent < 0 ? Double(value.significand) / powersOfTen[-value.exponent] : Double(value.significand) * powersOfTen[value.exponent]
+    }
+
+    private static let powersOfTen: [Double] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22]
+
+    static func bound(_ value: GesResolvedValue?, _ parameters: GesSchemaParameters?) -> GesSchemaDecimal? {
         guard let value else { return nil }
         return value.isParameter ? parameters?.value(value.parameter)?.number : value.value
     }

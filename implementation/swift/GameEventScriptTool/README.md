@@ -199,7 +199,8 @@ handle state fails to load with `link.missingHandleResolver`.
 
 Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`. `--import '<import>'` gives standard imports and
 `--open '<import>'` limits what sources import, for `compile`, `check` and `run`, as the
-[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe; an empty text imports or opens nothing. The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`,
+[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe; an empty text imports or opens nothing, and the name of a
+[set of imports](../../../specs/Schemas.md#sets-of-imports), as in `--import DroneScripts`, stands for its block in the schemas. The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`,
 need no `--schema`, and `run` and `bench` register the libraries behind them:
 
 ```sh

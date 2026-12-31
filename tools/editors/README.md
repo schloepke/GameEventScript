@@ -148,7 +148,7 @@ All three editors provide the same Tab-triggered snippets: `ges-import`, `ges-on
 `ges-fold`, `ges-reduce`, `ges-after`, `ges-handle`, `ges-transaction` and
 `ges-change-request` for `.ges`, and `gess-block-body`, `gess-block-value`,
 `gess-block-word`, `gess-constructor`, `gess-extend`, `gess-extension`, `gess-external`,
-`gess-function`, `gess-module`, `gess-predicate` and `gess-trim-text` for `.gess`. Tab moves between placeholders.
+`gess-function`, `gess-imports`, `gess-module`, `gess-predicate` and `gess-trim-text` for `.gess`. Tab moves between placeholders.
 
 ## Repository sources
 

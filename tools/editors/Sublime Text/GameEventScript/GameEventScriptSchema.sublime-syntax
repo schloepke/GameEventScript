@@ -212,6 +212,67 @@
       "captures":
         1: "keyword.other.gameeventscript.schema"
         2: "support.type.gameeventscript.schema"
+    -
+      "match": "\\b(imports)[ \\t]+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)"
+      "push":
+        -
+          "match": "\\}"
+          "pop": true
+          "captures":
+            0: "punctuation.separator.gameeventscript.schema"
+        -
+          "include": "comments"
+        -
+          "match": "\\b(leading)[ \\t]*(\\()"
+          "push":
+            -
+              "match": "\\)"
+              "pop": true
+              "captures":
+                0: "punctuation.separator.gameeventscript.schema"
+            -
+              "include": "comments"
+            -
+              "match": "\\b[a-z][A-Za-z0-9]*\\b"
+              "scope": "variable.parameter.gameeventscript.schema"
+            -
+              "include": "punctuation"
+          "captures":
+            1: "keyword.other.gameeventscript.schema"
+            2: "punctuation.separator.gameeventscript.schema"
+        -
+          "match": "\\b(from)[ \\t]+([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)"
+          "captures":
+            1: "keyword.other.gameeventscript.schema"
+            2: "entity.name.namespace.gameeventscript.schema"
+        -
+          "match": "(?:^|(?<=[{,]))[ \\t]*(open)[ \\t]+(?!(?:inbound|outbound)[ \\t]*[A-Z:@])([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)"
+          "captures":
+            1: "keyword.other.gameeventscript.schema"
+            2: "entity.name.namespace.gameeventscript.schema"
+        -
+          "match": "(?:^|(?<=[{,]))[ \\t]*(open)(?=[ \\t]+[A-Za-z:@])"
+          "captures":
+            1: "keyword.other.gameeventscript.schema"
+        -
+          "match": "(?:^|(?<=[{,]))[ \\t]*(?!(?:inbound|outbound)[ \\t]*[A-Z:@])([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)"
+          "captures":
+            1: "entity.name.namespace.gameeventscript.schema"
+        -
+          "match": "\\b(?:inbound|outbound|partial)\\b"
+          "scope": "keyword.other.gameeventscript.schema"
+        -
+          "match": ":[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*"
+          "scope": "support.function.extension.gameeventscript.schema"
+        -
+          "include": "types"
+        -
+          "include": "messages"
+        -
+          "include": "punctuation"
+      "captures":
+        1: "keyword.other.gameeventscript.schema"
+        2: "entity.name.type.message.gameeventscript.schema"
   "comments":
     -
       "match": "//.*$"

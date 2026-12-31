@@ -114,6 +114,8 @@ names the list and the place in it, such as `imports(2,1)`, above the line `scri
 Without `imports` the scripts know every handle type, external type and extension of the set, without `open` they may import everything. An empty list means
 none: with `imports: []` a script knows only what it imports itself, and with `open: []` it can import nothing.
 
+If the schemas have a [set of imports](Language.md#import-from-schemas), its name replaces both lists: `imports: ['CarrierScripts']`.
+
 ## File lists
 
 `files` entries are paths relative to the build file. `*` and `?` match within one name, `**` matches any number of

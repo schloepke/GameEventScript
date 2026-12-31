@@ -162,13 +162,13 @@
             if written == "handle" {
                 throw Failure(offset: offset, message: "A handle type takes no role; the schemas that name it reach it.", code: Code.invalidHandle)
             }
-            if ["constant", "parameter", "tags", "type", "network", "extension", "external", "extend"].contains(written) {
+            if ["constant", "parameter", "tags", "type", "network", "extension", "external", "extend", "imports"].contains(written) {
                 throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
             }
             if model != nil && written == "message" {
                 throw Failure(offset: offset, message: "A model root is a schema or message set.", code: Code.invalidRole)
             }
-        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension", "external", "extend"].contains(written) && atRoleEnd() {
+        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension", "external", "extend", "imports"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
@@ -360,8 +360,10 @@
             return try externalBlock(offset)
         case "extend":
             return try extendBlock(offset)
+        case "imports":
+            return try importsBlock(offset)
         default:
-            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external or extend.")
+            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external, extend or imports.")
         }
         return result
     }
@@ -453,6 +455,108 @@
         }
         inInterface = false
         return result
+    }
+
+    /// `imports Name { import, open import }` with any number of entries. An entry is the text of an import of the host and goes on over a
+    /// comma as an import does. `open` holds for the entries after it up to the end of its line.
+    private mutating func importsBlock(_ offset: Int) throws -> GesSchemaDeclarationSyntax {
+        var result = GesSchemaDeclarationSyntax()
+        result.kind = .imports
+        result.offset = offset
+        skipSpaces()
+        result.name = try name(GesNames.type, "name of a set of imports")
+        skipTrivia()
+        try expect(123)
+        var place = GesDocumentLines.start(bytes)
+        var open = false
+        var start = position
+        skipSeparators()
+        while !consume(125) {
+            if bytes[start..<position].contains(where: { $0 == 10 || $0 == 13 }) { open = false }
+            start = position
+            if atOpen {
+                open = true
+                _ = word()
+                skipSpaces()
+            }
+            let first = position
+            GesDocumentLines.walk(bytes, to: first, &place)
+            position = importEnd()
+            let (syntax, error) = GesImportSyntax.parse(String(decoding: bytes[first..<position], as: UTF8.self), line: place.line, column: place.column)
+            guard let syntax else {
+                let (line, column) = (error?.line ?? place.line, error?.column ?? place.column)
+                var failed = place
+                while failed.index < position && (failed.line < line || failed.line == line && failed.column < column) { GesDocumentLines.walk(bytes, to: failed.index + 1, &failed) }
+                // The rest of a character belongs to it.
+                while failed.index < position && bytes[failed.index] & 0xC0 == 0x80 { failed.index += 1 }
+                throw Failure(offset: failed.index, message: "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.")
+            }
+            result.importEntries.append(.init(syntax: syntax, isOpen: open))
+            try endEntry(125)
+            skipSeparators()
+        }
+        return result
+    }
+
+    /// `open` is a word only before an import on its line; otherwise it is the module of that name.
+    private var atOpen: Bool {
+        if !atWord("open") { return false }
+        let end = position + "open".utf8.count
+        var at = end
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at > end && at < bytes.count && (GesNames.lower(bytes[at]) || Self.startsName(bytes[at]))
+    }
+
+    // An uppercase letter, `:` or `@`, with which every name in a list of an import starts.
+    private static func startsName(_ byte: UInt8) -> Bool { GesNames.upper(byte) || byte == 58 || byte == 64 }
+
+    /// Where the import that starts here ends: with its line, unless parentheses are open, or before a comma or brace. A comma goes on
+    /// with a list of names, whatever the line, where another name follows and the list has neither `from` nor a form yet.
+    private func importEnd() -> Int {
+        var reader = self
+        var end = position
+        var depth = 0
+        var isList = false
+        var isFirst = true
+        while reader.position < bytes.count {
+            let byte = bytes[reader.position]
+            if byte == 32 || byte == 9 || byte == 47 && reader.position + 1 < bytes.count && bytes[reader.position + 1] == 47 {
+                reader.skipSpacesAndComments()
+                continue
+            }
+            if byte == 10 || byte == 13 {
+                if depth == 0 { break }
+                reader.position += 1
+                continue
+            }
+            if byte == 125 { break }
+            if byte == 44 && depth == 0 {
+                if !isList { break }
+                reader.position += 1
+                reader.skipTrivia()
+                if reader.position == bytes.count || !Self.startsName(bytes[reader.position]) { break }
+                continue
+            }
+            let start = reader.position
+            let word = reader.word()
+            if !word.isEmpty {
+                // A list starts with a name, or with a direction before one.
+                if isFirst {
+                    var next = reader
+                    next.skipSpaces()
+                    isList = GesNames.upper(byte) || (word == "inbound" || word == "outbound") && next.position < bytes.count && Self.startsName(bytes[next.position])
+                } else if (word == "from" || word == "partial" || word == "leading") && bytes[start - 1] != 58 && bytes[start - 1] != 46 {
+                    isList = false
+                }
+            } else {
+                if isFirst { isList = byte == 58 || byte == 64 }
+                if byte == 40 { depth += 1 } else if byte == 41 && depth > 0 { depth -= 1 }
+                reader.position += 1
+            }
+            isFirst = false
+            end = reader.position
+        }
+        return end
     }
 
     /// `constructor` is a word only before `(`; before `:` it names a field.

@@ -115,7 +115,8 @@ Validation uses the following semantic codes:
   [declares](Language.md#undeclared-extensions), located at the call); **Since: Unreleased** — imports.
 - `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport` and `validate.conflictingImport` (an
   [import](Language.md#import-errors) that brings nothing, located at the item or word that is wrong). An error in a list of the host has the
-  source `imports` or `open` and the place in the list as its line; so has a `parse.syntax` in one; **Since: Unreleased** — imports.
+  source `imports` or `open` and the place in the list as its line; so has a `parse.syntax` in one. One in a
+  [set of imports](Language.md#sets-of-imports) stands at the entry in the schema source; **Since: Unreleased** — imports.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
@@ -171,7 +172,8 @@ stops at the end of that phase.
   name before each parameter's name and label, these before repeated parameters;
   a call's or literal's name before repeated labels, these before each
   argument's label; a variable's spelling before its resolution). Then the
-  imports (**Since: Unreleased**): those of the host's `open` list, its standard imports, and those of each source in input order. Then the
+  imports (**Since: Unreleased**): those of the host's `open` list, its standard imports, and those of each source in input order; the errors in a
+  [set of imports](Language.md#sets-of-imports) stand where the list first names it, in the order of its entries. Then the
   program-wide rules: repeated constants, repeated record types, record types
   that an external type also declares and types that two imports bring, repeated predicate signatures, repeated
   function signatures and predicate/function name conflicts, each group in source

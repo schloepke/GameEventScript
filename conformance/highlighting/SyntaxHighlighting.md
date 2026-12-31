@@ -602,6 +602,18 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema sets of imports","language":"gess","source":"imports Drones {\n  Common, engine.world // all\n  inbound Hit, Gone leading (from, unit) from engine.damage\n  :Size, @Unit, :navigation.core\n  open outbound Ping partial, engine.open\n}\nschema :A as { open: :Text }\n","expect":[{"text":"imports","kind":"keyword"},{"text":"Drones","kind":"message"},{"text":"Common","kind":"message"},{"text":"engine.world","kind":"module"},{"text":"// all","kind":"comment"},{"text":"inbound","kind":"keyword"},{"text":"Hit","kind":"message"},{"text":"Gone","kind":"message"},{"text":"leading","kind":"keyword"},{"text":"from","kind":"identifier","occurrence":0},{"text":"unit","kind":"identifier"},{"text":"from","kind":"keyword","occurrence":1},{"text":"engine.damage","kind":"module"},{"text":":Size","kind":"type"},{"text":"@Unit","kind":"type"},{"text":":navigation.core","kind":"builtin"},{"text":"open","kind":"keyword","occurrence":0},{"text":"outbound","kind":"keyword"},{"text":"Ping","kind":"message"},{"text":"partial","kind":"keyword"},{"text":"engine.open","kind":"module"},{"text":"open","kind":"identifier","occurrence":2}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema words of imports as names","language":"gess","source":"imports A {\n  open\n  open.core\n  open open.core\n}\nschema :B as { imports: :Text, inbound: :Text, leading: :Tag }\nmessage C(imports: :Text)\n","expect":[{"text":"imports","kind":"keyword","occurrence":0},{"text":"open","kind":"module","occurrence":0},{"text":"open.core","kind":"module","occurrence":0},{"text":"open","kind":"keyword","occurrence":2},{"text":"open.core","kind":"module","occurrence":1},{"text":"imports","kind":"identifier","occurrence":1},{"text":"inbound","kind":"identifier"},{"text":"leading","kind":"identifier"},{"text":"imports","kind":"identifier","occurrence":2}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema import error","language":"gess","source":"imports A {\n  :Size frm world\n}\n","expect":[{"text":"imports","kind":"keyword"},{"text":":Size","kind":"type"}],"diagnostics":[{"code":"schema.syntax","text":"frm","length":1}]}
+```
+
+```highlight
 {"name":"document underscore names","language":"gesd","source":":Schema(:Unit_Weapon)\ndone: :Message(Unit_Fire(v: 1))\non: :Handler(Unit_Fire(v))\n","expect":[{"text":":Unit_Weapon","kind":"type"},{"text":"Unit_Fire","occurrence":0,"kind":"message"},{"text":"Unit_Fire","occurrence":1,"kind":"message"}],"diagnostics":[]}
 ```
 

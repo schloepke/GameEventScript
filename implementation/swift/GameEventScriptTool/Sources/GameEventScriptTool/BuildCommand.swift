@@ -1043,8 +1043,10 @@ final class BuildContext {
                 if folder != nil && check && !lines.isEmpty && lines.allSatisfy({ $0.hasPrefix("error cli.outdated: ") }) {
                     outdated += lines
                 } else {
-                    // An error in imports or open is one of the step, which every file it checks reports again.
-                    for line in lines where !(line.hasPrefix("imports(") || line.hasPrefix("open(")) || listErrors.insert(line).inserted { failures += line + "\n" }
+                    // An error in imports, open or a schema is one of the step, which every file it checks reports again.
+                    let sources = arguments.indices.dropFirst().filter { arguments[$0 - 1] == "--schema" }.map { arguments[$0] }
+                    let shared = (sources + ["imports", "open"]).map { $0 + "(" }
+                    for line in lines where !shared.contains(where: { line.hasPrefix($0) }) || listErrors.insert(line).inserted { failures += line + "\n" }
                     failed = true
                 }
                 continue

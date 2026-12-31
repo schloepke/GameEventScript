@@ -135,8 +135,21 @@ internal sealed class GesImportSyntax
         }
     }
 
-    // Reads an import of the host: the text of one import without the word `import`. Lines and columns count in that text.
-    internal static GesImportSyntax? Parse(string text, out GesSyntaxDiagnostic? error)
+    // The import as the host writes it, in one spelling.
+    public override string ToString()
+    {
+        var builder = new StringBuilder(Direction switch { GesImportDirection.Inbound => "inbound ", GesImportDirection.Outbound => "outbound ", _ => "" });
+        for (var index = 0; index < Items.Count; index++) builder.Append(index > 0 ? ", " : "").Append(Items[index].Place.Text);
+        if (Partial is not null) builder.Append(" partial");
+        for (var index = 0; index < (Leading?.Count ?? 0); index++) builder.Append(index > 0 ? ", " : " leading (").Append(Leading![index].Text);
+        if (Leading is not null) builder.Append(')');
+        if (Origin is { } origin) builder.Append(" from ").Append(origin.Text);
+        return builder.ToString();
+    }
+
+    // Reads an import of the host: the text of one import without the word `import`. Lines and columns count from the given place, where
+    // the text stands in its source.
+    internal static GesImportSyntax? Parse(string text, out GesSyntaxDiagnostic? error, int firstLine = 1, int firstColumn = 1)
     {
         const string word = "import ";
         var tree = GesSyntaxParser.Parse(word + text);
@@ -152,7 +165,7 @@ internal sealed class GesImportSyntax
         {
             // The parser's messages end with a position, which counts the added word.
             var suffix = error.Message.LastIndexOf(" (line ", System.StringComparison.Ordinal);
-            error = error with { Message = suffix < 0 ? error.Message : error.Message.Substring(0, suffix), Column = Shifted(error.Line, error.Column), EndColumn = Shifted(error.EndLine, error.EndColumn), ModuleName = string.Empty };
+            error = error with { Message = suffix < 0 ? error.Message : error.Message.Substring(0, suffix), Line = error.Line + firstLine - 1, Column = Shifted(error.Line, error.Column), EndLine = error.EndLine + firstLine - 1, EndColumn = Shifted(error.EndLine, error.EndColumn), ModuleName = string.Empty };
             return null;
         }
 
@@ -163,7 +176,9 @@ internal sealed class GesImportSyntax
         if (result.Origin is { } origin) result.Origin = Moved(origin);
         return result;
 
-        static int Shifted(int line, int column) => line == 1 ? System.Math.Max(1, column - word.Length) : column;
-        static GesImportName Moved(GesImportName name) => name with { Column = Shifted(name.Line, name.Column), EndColumn = Shifted(name.EndLine, name.EndColumn) };
+        int Shifted(int line, int column) => line == 1 ? System.Math.Max(1, column - word.Length) + firstColumn - 1 : column;
+
+        GesImportName Moved(GesImportName name)
+            => name with { Line = name.Line + firstLine - 1, Column = Shifted(name.Line, name.Column), EndLine = name.EndLine + firstLine - 1, EndColumn = Shifted(name.EndLine, name.EndColumn) };
     }
 }

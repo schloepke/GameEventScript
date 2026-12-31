@@ -31,7 +31,7 @@ Usage:
   dotnet ges schema builtin [<Name>]
 
 Commands:
-  check      Read schemas and report the first error with its line and column.
+  check      Read schemas and report the first error with its line and column, or all errors in their sets of imports.
   format     Print a schema source in the recommended layout. Comments are dropped.
   hash       Print the schema hash and, with parameters, the binding hash.
   canonical  Print the canonical form that the schema hash runs over.
@@ -261,6 +261,7 @@ Options:
             switch (command)
             {
                 case "check":
+                    if (!CheckImportSets(set)) return 1;
                     if (!quiet) Console.WriteLine(paths.Count == 1 ? $"Checked {paths[0]}." : $"Checked {paths.Count} schemas.");
                     return 0;
                 case "canonical":
@@ -478,6 +479,25 @@ Options:
             ToolSchemas.Report(exception);
             return 1;
         }
+    }
+
+    // Resolves each set of imports as a host that names it does and prints the errors in all of them, each once.
+    private static bool CheckImportSets(GesSchemaSet set)
+    {
+        var printed = new HashSet<(string, GesSourceLocation?)>();
+        foreach (var importSet in set.ImportSets)
+            try
+            {
+                new GesProgramBuilder().WithSchemas(set).WithImports(importSet.Name).Compile();
+            }
+            catch (GesCompileException exception)
+            {
+                foreach (var diagnostic in exception.Diagnostics)
+                    if (printed.Add((diagnostic.Code, diagnostic.SourceLocation)) && diagnostic.SourceLocation is { } place)
+                        Console.Error.WriteLine($"{place.SourceName}({place.Line},{place.Column}): error {diagnostic.Code}: {diagnostic.Message}");
+            }
+
+        return printed.Count == 0;
     }
 
     private static int UsageError(string message)

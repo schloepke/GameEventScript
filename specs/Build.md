@@ -93,8 +93,9 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
 | Field | Absent | `[]` | With entries |
 | --- | --- | --- | --- |
 | `imports`, the [standard imports](Language.md#imports-of-the-host) of every source | every handle type, external type and extension namespace of the set, without its messages | nothing | just what the entries name |
-| `open`, what a source may [import itself](Language.md#what-is-open) | everything | nothing | just what the entries name |
+| `open`, what a source may [import itself](Language.md#what-is-open) | everything, or what the [sets of imports](Language.md#sets-of-imports) in `imports` open | nothing | just what the entries name |
 
+- An entry may name a [set of imports](Schemas.md#sets-of-imports) of the schemas, as in `imports: ['DroneScripts']`; without `open` the set says what is open.
 - They are the options `--import` and `--open` of `ges check` and `ges compile`, one per entry in their order; an empty List is the option with
   an empty text, `--import ''` or `--open ''`.
 - `imports` without `set` names the modules of GES, such as `'ges.geometry'`. `open` without `set`, and an entry that is blank or begins with `-`, is `build.invalidStep`. Entries are `:GesBuild_Text`, so they may name
@@ -106,6 +107,8 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
   imports(2,1): error validate.unknownImport: The schemas have no type :Nothere.
   scripts drones: failed.
   ```
+
+  One in an entry of a set of imports names the schema source instead, such as `Contract/Scripts.gess(4,3)`.
 
 - A call of an extension that no import brings is the error [`validate.undeclaredExtension`](Language.md#undeclared-extensions).
 - With messages imported, the [import warnings](Language.md#import-warnings) apply, and the step runs again with every build until

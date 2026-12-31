@@ -181,10 +181,10 @@ internal sealed partial class GesSchemaSourceReader
         if (wire is not null || model is not null)
         {
             if (word == "handle") throw new SyntaxFailure(offset, "A handle type takes no role; the schemas that name it reach it.", Code.InvalidHandle);
-            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension" or "external" or "extend") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension" or "external" or "extend" or "imports") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
             if (model is not null && word is "message") throw new SyntaxFailure(offset, "A model root is a schema or message set.", Code.InvalidRole);
         }
-        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection" or "extension" or "external" or "extend") && AtRoleEnd())
+        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection" or "extension" or "external" or "extend" or "imports") && AtRoleEnd())
             throw new SyntaxFailure(offset, $"'{word}' is no role; a root is marked wire or model.", Code.InvalidRole);
 
         var declaration = ReadDeclaration(offset, wordOffset, word);
@@ -424,8 +424,10 @@ internal sealed partial class GesSchemaSourceReader
                 return ReadExternal(offset);
             case "extend":
                 return ReadExtend(offset);
+            case "imports":
+                return ReadImports(offset);
             default:
-                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external or extend.");
+                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external, extend or imports.");
         }
     }
 
@@ -512,6 +514,127 @@ internal sealed partial class GesSchemaSourceReader
 
         _inInterface = false;
         return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.External, Name = name, Offset = offset, Fields = fields.ToArray(), Constructors = constructors.ToArray() };
+    }
+
+    // `imports Name { import, open import }` with any number of entries. An entry is the text of an import of the host and goes on over a
+    // comma as an import does. `open` holds for the entries after it up to the end of its line.
+    private GesSchemaDeclarationSyntax ReadImports(int offset)
+    {
+        SkipSpaces();
+        var name = ReadName(GesText.IsTypeName, "name of a set of imports");
+        SkipTrivia();
+        Expect('{');
+        var entries = new List<GesSchemaImportEntrySyntax>();
+        var place = (Index: GesDocumentLines.Start(_text), Line: 1, Column: 1);
+        var open = false;
+        var start = _position;
+        SkipSeparators();
+        while (!Consume('}'))
+        {
+            open &= _text.IndexOfAny(['\r', '\n'], start, _position - start) < 0;
+            start = _position;
+            if (AtOpen())
+            {
+                open = true;
+                ReadWord();
+                SkipSpaces();
+            }
+
+            var first = _position;
+            GesDocumentLines.Walk(_text, first, ref place.Index, ref place.Line, ref place.Column);
+            _position = ImportEnd();
+            if (GesImportSyntax.Parse(_text.Substring(first, _position - first), out var error, place.Line, place.Column) is not { } import)
+            {
+                var (index, line, column) = place;
+                while (index < _position && (line < error!.Line || line == error.Line && column < error.Column)) GesDocumentLines.Walk(_text, index + 1, ref index, ref line, ref column);
+                throw new SyntaxFailure(index, "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.");
+            }
+
+            entries.Add(new GesSchemaImportEntrySyntax(import, open));
+            EndEntry('}');
+            SkipSeparators();
+        }
+
+        return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Imports, Name = name, Offset = offset, ImportEntries = entries.ToArray() };
+    }
+
+    // `open` is a word only before an import on its line; otherwise it is the module of that name.
+    private bool AtOpen()
+    {
+        if (!AtWord("open")) return false;
+        var at = _position + "open".Length;
+        while (at < _text.Length && _text[at] is ' ' or '\t') at++;
+        return at > _position + "open".Length && at < _text.Length && (GesText.IsAsciiLetter(_text[at]) || _text[at] is ':' or '@');
+    }
+
+    // Where the import that starts here ends: with its line, unless parentheses are open, or before a comma or brace. A comma goes on with
+    // a list of names, whatever the line, where another name follows and the list has neither `from` nor a form yet.
+    private int ImportEnd()
+    {
+        var start = _position;
+        var end = start;
+        var depth = 0;
+        var isList = false;
+        var isFirst = true;
+        try
+        {
+            while (_position < _text.Length)
+            {
+                var c = _text[_position];
+                if (c is ' ' or '\t' || AtComment)
+                {
+                    SkipSpacesAndComments();
+                    continue;
+                }
+
+                if (c is '\r' or '\n')
+                {
+                    if (depth == 0) break;
+                    _position++;
+                    continue;
+                }
+
+                if (c == '}') break;
+                if (c == ',' && depth == 0)
+                {
+                    if (!isList) break;
+                    _position++;
+                    SkipTrivia();
+                    if (_position == _text.Length || !(GesText.IsAsciiUpper(_text[_position]) || _text[_position] is ':' or '@')) break;
+                    continue;
+                }
+
+                if (IsNameCharacter(c))
+                {
+                    var word = ReadWord();
+                    // A list starts with a name, or with a direction before one.
+                    if (isFirst) isList = GesText.IsAsciiUpper(c) || word is "inbound" or "outbound" && ItemFollows();
+                    else if (word is "from" or "partial" or "leading" && _text[_position - word.Length - 1] is not (':' or '.')) isList = false;
+                }
+                else
+                {
+                    if (isFirst) isList = c is ':' or '@';
+                    depth += c switch { '(' => 1, ')' when depth > 0 => -1, _ => 0 };
+                    _position++;
+                }
+
+                isFirst = false;
+                end = _position;
+            }
+
+            return end;
+        }
+        finally
+        {
+            _position = start;
+        }
+
+        bool ItemFollows()
+        {
+            var at = _position;
+            while (at < _text.Length && _text[at] is ' ' or '\t') at++;
+            return at < _text.Length && (GesText.IsAsciiUpper(_text[at]) || _text[at] is ':' or '@');
+        }
     }
 
     // `constructor` is a word only before `(`; before `:` it names a field.

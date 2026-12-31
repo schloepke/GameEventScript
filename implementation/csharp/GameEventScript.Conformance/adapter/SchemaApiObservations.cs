@@ -38,6 +38,7 @@ internal static class SchemaApiObservations
             "describe",
             "extensions",
             "externals",
+            "importSets",
             "modules",
             "checkExtensions",
             "checkExternalTypes",
@@ -116,6 +117,7 @@ internal static class SchemaApiObservations
             var set = GesSchemaSet.Parse(sources);
             if (input.GetProperty("extensions").GetBoolean()) result["extensions"] = set.Extensions.Select(Describe).ToArray();
             if (input.GetProperty("externals").GetBoolean()) result["externals"] = set.ExternalTypes.Select(Describe).ToArray();
+            if (input.GetProperty("importSets").GetBoolean()) result["importSets"] = set.ImportSets.Select(static imports => new { module = imports.Module, name = imports.Name, imports = imports.Imports.ToArray(), open = imports.Open.ToArray() }).ToArray();
             if (input.GetProperty("modules").GetBoolean()) result["modules"] = Modules(set);
             if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks) result["extensionIssues"] = checks.EnumerateArray().Select(check => CheckExtensions(set, check)).ToArray();
             if (input.GetProperty("checkExternalTypes") is { ValueKind: JsonValueKind.Array } types) result["externalIssues"] = types.EnumerateArray().Select(check => CheckExternalTypes(set, check)).ToArray();
@@ -218,6 +220,7 @@ internal static class SchemaApiObservations
         foreach (var network in set.Networks) declared.Add(":" + network.Name, network.Module);
         foreach (var extension in set.Extensions) declared.Add(":" + extension.Reference.SignatureId, extension.Module);
         foreach (var external in set.ExternalTypes) declared.Add(":" + external.Name, external.Module);
+        foreach (var imports in set.ImportSets) declared.Add("imports " + imports.Name, imports.Module);
         return new { names = set.Modules.ToArray(), declarations = declared };
     }
 

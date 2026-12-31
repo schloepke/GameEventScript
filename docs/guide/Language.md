@@ -550,6 +550,24 @@ ges check carrier.ges --schema contract.gess --import '@Target'
 
 A [build file](Build.md#check-scripts-against-your-schemas) gives the same lists to all scripts of a step.
 
+When the game, its build and your editor need the same lists, write them once, in a schema:
+
+```gess
+module game.scripts
+
+imports CarrierScripts {
+  @Target
+  open engine.damage
+  open engine.perception
+  open inbound DamageEvents leading (drone)
+  open outbound LocomotionCommands
+}
+```
+
+Then the name is enough: `.WithSchemas(contract).WithImports("CarrierScripts")`, or `--import CarrierScripts`. What stands behind `open` a script may import
+itself; everything else is closed. A set may include another by its name. `ges schema check` tells whether everything in it exists. A
+script cannot name a set. See [Sets of imports](../../specs/Schemas.md#sets-of-imports).
+
 What is imported also tells the compiler what can happen, so it warns about what cannot:
 
 ```text

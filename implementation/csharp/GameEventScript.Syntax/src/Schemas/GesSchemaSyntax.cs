@@ -37,7 +37,8 @@ internal enum GesSchemaDeclarationKind : byte
     Union,
     Extension,
     External,
-    Extend
+    Extend,
+    Imports
 }
 
 internal enum GesSchemaRouteClass : byte
@@ -606,6 +607,10 @@ internal sealed class GesSchemaConstructorSyntax
     internal int Offset { get; init; }
 }
 
+// One entry of an `imports` block, a standard import of the host or, after the word `open`, one that scripts may write themselves. The
+// places of the import count in the schema source.
+internal sealed record GesSchemaImportEntrySyntax(GesImportSyntax Import, bool IsOpen);
+
 internal sealed class GesSchemaDeclarationSyntax
 {
     internal GesSchemaDeclarationKind Kind { get; init; }
@@ -654,6 +659,9 @@ internal sealed class GesSchemaDeclarationSyntax
 
     // The constructors of an `external` declaration, whose fields are Fields.
     internal GesSchemaConstructorSyntax[] Constructors { get; init; } = [];
+
+    // The entries of an `imports` block.
+    internal GesSchemaImportEntrySyntax[] ImportEntries { get; init; } = [];
 
     // The alternatives of a named type, `type :Name as :A | :B`, one or more.
     internal GesSchemaTypeSyntax[] Union { get; init; } = [];

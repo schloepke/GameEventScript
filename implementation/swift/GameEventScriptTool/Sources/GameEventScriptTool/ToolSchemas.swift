@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import GameEventScriptCompiler
 import GameEventScriptGenerator
 @_spi(Tool) @_spi(Generator) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
@@ -26,7 +27,7 @@ extension ToolHelp {
           ges schema builtin [<Name>]
 
         Commands:
-          check      Read schemas and report the first error with its line and column.
+          check      Read schemas and report the first error with its line and column, or all errors in their sets of imports.
           format     Print a schema source in the recommended layout. Comments are dropped.
           hash       Print the schema hash and, with parameters, the binding hash.
           canonical  Print the canonical form that the schema hash runs over.
@@ -267,6 +268,7 @@ extension Tool {
             let set = try ToolBuiltinSchemas.parse(try paths.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) })
             switch command {
             case "check":
+                if !(try checkImportSets(set)) { return 1 }
                 if !quiet { io.line(paths.count == 1 ? "Checked \(paths[0])." : "Checked \(paths.count) schemas.") }
                 return 0
             case "canonical":
@@ -412,6 +414,27 @@ extension Tool {
     }
 
     // Reports the warnings of a generation that succeeded; they leave the exit code alone.
+    // Resolves each set of imports as a host that names it does and prints the errors in all of them, each once.
+    private func checkImportSets(_ set: GesSchemaSet) throws -> Bool {
+        struct Printed: Hashable {
+            let code: String
+            let place: GesSourceLocation?
+        }
+
+        var printed: Set<Printed> = []
+        for importSet in set.importSets {
+            do {
+                _ = try GesProgramBuilder().withSchemas(set).withImports(importSet.name).compile()
+            } catch let error as GesCompileError {
+                for diagnostic in error.diagnostics where printed.insert(.init(code: diagnostic.code, place: diagnostic.sourceLocation)).inserted {
+                    guard let place = diagnostic.sourceLocation else { continue }
+                    io.line("\(place.sourceName)(\(place.line ?? 1),\(place.column ?? 1)): error \(diagnostic.code): \(diagnostic.message)", toError: true)
+                }
+            }
+        }
+        return printed.isEmpty
+    }
+
     private func warn(_ warnings: [GesGeneratorWarning]) {
         for warning in warnings { io.line("schema: warning \(warning.code): \(warning.message)", toError: true) }
     }

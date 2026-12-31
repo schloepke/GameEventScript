@@ -82,5 +82,15 @@
       "constructor (${1:field})$0"
     ],
     "description": "External type constructor"
+  },
+  "Set of imports": {
+    "prefix": "gess-imports",
+    "body": [
+      "imports ${1:Name} {",
+      "  ${2:module}",
+      "  open ${3:module}",
+      "}$0"
+    ],
+    "description": "Set of imports"
   }
 }

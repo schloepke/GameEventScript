@@ -154,6 +154,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   schemas. And the `scripts` and `compile` steps of a build file have the fields `imports` and `open` for the same lists
   (specs/Build.md#imports-of-scripts); an empty text or List means none. Highlighting, the editors and their completion know the form, and `ges-import` is
   its snippet.
+- Schemas name what a host imports and opens: `imports DroneScripts { Common, @Target` … `open engine.perception }`
+  (specs/Schemas.md#sets-of-imports). A host gives the name in place of the lists, `WithImports("DroneScripts")`, `--import DroneScripts` or `imports` of a build
+  step; a list of what is open that it gives itself replaces what the set says. The Program has the same bytes as with the imports written out.
+  Errors in a set are located in the schema, and `ges schema check` finds them without a script. `GesSchemaSet.ImportSets` (Swift
+  `importSets`) lists the sets, which enter no hash and no generated code. Formatting, highlighting and the editors know the block, whose snippet is `gess-imports`.
 - `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
   sources of another set, such as the generated one of a game, and further sources whose schemas may refer to it
   (specs/Schemas.md#building-on-a-set). The other set stays as it is.

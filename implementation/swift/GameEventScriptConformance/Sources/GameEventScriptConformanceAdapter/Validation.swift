@@ -95,7 +95,8 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "extensions", "modules", "checkExtensions", "externals", "checkExternalTypes", "checkMessages", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "deltaDecode", "describe", "extensions", "importSets", "modules", "checkExtensions", "externals", "checkExternalTypes", "checkMessages", "format", "document", "readDocument", "network", "handle", "contentHash",
+                            "changeBase",
                             "store", "visible", "leases", "ids",
                         ]
                     )

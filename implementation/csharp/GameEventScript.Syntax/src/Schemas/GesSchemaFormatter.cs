@@ -234,6 +234,11 @@ internal static class GesSchemaFormatter
                     foreach (var constructor in declaration.Constructors) Constructor(constructor, builder);
                     builder.Append("}\n");
                     break;
+                case GesSchemaDeclarationKind.Imports:
+                    builder.Append("imports ").Append(declaration.Name).Append(" {\n");
+                    foreach (var entry in declaration.ImportEntries) builder.Append(entry.IsOpen ? "  open " : "  ").Append(entry.Import).Append('\n');
+                    builder.Append("}\n");
+                    break;
                 case GesSchemaDeclarationKind.Extend:
                     builder.Append("extend schema :").Append(declaration.Name).Append(" with {\n");
                     foreach (var added in declaration.Fields)

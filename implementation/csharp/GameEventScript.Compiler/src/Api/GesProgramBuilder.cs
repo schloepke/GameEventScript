@@ -72,8 +72,9 @@ public sealed class GesProgramBuilder
     /// <param name="schemas">The schema set.</param>
     /// <param name="open">What the sources may import themselves, each entry spelled as an import without the word <c>import</c>, such as
     /// <c>engine.damage</c>, <c>@Target</c> or <c>inbound DamageEvents leading (drone)</c>. An entry opens exactly what the same import
-    /// brings. <see langword="null"/> opens everything, the modules that GES ships included, an empty list nothing. An entry with an error is reported by <see cref="Compile"/> at source
-    /// <c>open</c>, its line being the place in the list.</param>
+    /// brings. <see langword="null"/> opens everything, the modules that GES ships included, unless a standard import names a set of imports
+    /// (<see cref="GesSchemaSet.ImportSets"/>): then the sets say what is open. A list, also an empty one that opens nothing, replaces what they
+    /// say. An entry with an error is reported by <see cref="Compile"/> at source <c>open</c>, its line being the place in the list.</param>
     /// <returns>The current builder instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="schemas"/> or an element of <paramref name="open"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">An element of <paramref name="open"/> contains an unpaired surrogate.</exception>
@@ -90,8 +91,9 @@ public sealed class GesProgramBuilder
     /// <summary>
     /// Adds standard imports, which count as if every source had written them (specs/Language.md#imports). Each is spelled as an import without
     /// the word <c>import</c>: <c>engine.damage</c>, <c>:SensorContact, @Target from engine.perception</c> or
-    /// <c>inbound DamageEvents leading (drone)</c>. They are not bound by the open list of <see cref="WithSchemas"/>. An error in one is reported by
-    /// <see cref="Compile"/> at source <c>imports</c>, its line being the place among all standard imports.
+    /// <c>inbound DamageEvents leading (drone)</c>. The name of a set of imports, such as <c>DroneScripts</c>, stands for what its block in the
+    /// schemas lists (specs/Schemas.md#sets-of-imports); errors in it are located there. They are not bound by the open list of
+    /// <see cref="WithSchemas"/>. An error in one is reported by <see cref="Compile"/> at source <c>imports</c>, its line being the place among all standard imports.
     /// </summary>
     /// <param name="imports">The imports, added to those of earlier calls.</param>
     /// <returns>The current builder instance.</returns>

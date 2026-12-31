@@ -1209,9 +1209,10 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         outdated.AddRange(error.Split('\n', StringSplitOptions.RemoveEmptyEntries));
                     else
                     {
-                        // An error in imports or open is one of the step, which every file it checks reports again.
+                        // An error in imports, open or a schema is one of the step, which every file it checks reports again.
+                        var shared = arguments.Where((_, index) => index > 0 && arguments[index - 1] == "--schema").Append("imports").Append("open").Select(source => source + "(").ToArray();
                         foreach (var line in error.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                            if (!(line.StartsWith("imports(", StringComparison.Ordinal) || line.StartsWith("open(", StringComparison.Ordinal)) || listErrors.Add(line))
+                            if (!shared.Any(source => line.StartsWith(source, StringComparison.Ordinal)) || listErrors.Add(line))
                                 failures.Append(line).Append('\n');
                         failed = true;
                     }

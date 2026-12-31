@@ -942,7 +942,7 @@ def suite(cases):
         wanted = block({'ids': {name: [None] * len(items) for name, items in ids.items()}}, 2) if ids else '\n  canonical: ""\n'
         requires = 'requires:\n  optional: [external-declarations]\n' if 'externals' in api else ''
         if 'format' in api:
-            wanted = block({**{key: [] for key in ('extensions', 'externals') if key in api}, **({'modules': {'names': [], 'declarations': {}}} if 'modules' in api else {}), 'formatted': [''] * len(api['sources'])}, 2)
+            wanted = block({**{key: [] for key in ('extensions', 'externals', 'importSets') if key in api}, **({'modules': {'names': [], 'declarations': {}}} if 'modules' in api else {}), 'formatted': [''] * len(api['sources'])}, 2)
         body += f'\n---\n\n## Test: {identifier}\n\nExchange.\n\n### Case description\n\n```yaml\ngesBlock: case\nid: {identifier}\n{requires}schemaApi:{block(api, 2)}```\n\n### Expectation\n\n```yaml\ngesBlock: expect\nschema:{wanted}```\n'
     return head + body
 
@@ -1151,6 +1151,7 @@ def id_failures(observed, expected):
 # The corpus sources whose broken variants both ports must refuse or describe alike.
 EXTENSIONS = ROOT / 'conformance/suites/api/schema-extensions.md'
 EXTERNALS = ROOT / 'conformance/suites/api/schema-externals.md'
+IMPORT_SETS = ROOT / 'conformance/suites/api/schema-import-sets.md'
 MODULES = ROOT / 'conformance/suites/api/schema-modules.md'
 ADDED_FIELDS = ROOT / 'conformance/suites/api/schema-added-fields.md'
 
@@ -1300,6 +1301,7 @@ def main():
     identity_cases, identities = id_cases(rng, options.count)
     extension_requests = variant_cases(rng, options.count, EXTENSIONS, 'extension', lambda _: {'extensions': True})
     external_requests = variant_cases(rng, options.count, EXTERNALS, 'external', lambda _: {'extensions': True, 'externals': True})
+    import_set_requests = variant_cases(rng, options.count, IMPORT_SETS, 'import-set', lambda _: {'importSets': True})
     module_requests = variant_cases(rng, options.count, MODULES, 'module', lambda _: {'modules': True})
     added_requests = variant_cases(rng, options.count, ADDED_FIELDS, 'added', described_target)
     respelled = ('schema :Force as { force: :Quantity(N) between 0kN and 50kN step 0.01kN }\n', '// other\n\nschema :Force as {\n  force: :Quantity(N) between 0N and 50000N step 10N // comment\n}\n')
@@ -1326,8 +1328,10 @@ def main():
         module_corpus.write_text(suite(module_requests))
         external_corpus = temporary / 'externals.md'
         external_corpus.write_text(suite(external_requests))
+        import_set_corpus = temporary / 'import-sets.md'
+        import_set_corpus.write_text(suite(import_set_requests))
         observations = {}
-        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (temporal_corpus, 'temporal'), (extension_corpus, 'extensions'), (external_corpus, 'externals'), (added_corpus, 'added'), (module_corpus, 'modules'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
+        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (temporal_corpus, 'temporal'), (extension_corpus, 'extensions'), (external_corpus, 'externals'), (import_set_corpus, 'import-sets'), (added_corpus, 'added'), (module_corpus, 'modules'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
             requests = temporary / f'{name}-requests.json'
             subprocess.run([sys.executable, 'conformance/runner/main.py', 'requests', '--corpus', str(source), '--output', str(requests)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
             for port, adapter in adapters.items():
@@ -1345,7 +1349,7 @@ def main():
         if 'TypeScript' in lines and lines['TypeScript'][position] != lines['C#'][position]:
             failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, TypeScript {lines["TypeScript"][position]}')
     generated_accepted = sum(line.startswith('ok') for (_, wanted), line in zip(generated, lines['C#']) if wanted is None)
-    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'temporal', 'extensions', 'externals', 'added', 'modules', 'corpus'):
+    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'temporal', 'extensions', 'externals', 'import-sets', 'added', 'modules', 'corpus'):
         different = compare(observations[('csharp', name)], observations[('swift', name)])
         if different:
             failures.append(f'{name}: {len(different)} observations differ, first {different[0]}: ' + difference(normalized(observations[("csharp", name)][different[0]]), normalized(observations[("swift", name)][different[0]])))
@@ -1417,6 +1421,11 @@ def main():
     declared = sum(bool(answer.get('externals')) for answer in external_answers)
     if not declared or not {'schema.invalidExternal', 'schema.invalidExtension', 'schema.duplicateName', 'schema.syntax'} <= external_codes:
         failures.append(f'The variants of external types give only {declared} descriptions and the codes {sorted(external_codes)}.')
+    set_answers = [value['schema'] for value in observations[('csharp', 'import-sets')].values()]
+    set_codes = {answer['error']['code'] for answer in set_answers if 'error' in answer}
+    listed = sum(bool(answer.get('importSets')) for answer in set_answers)
+    if not listed or not {'schema.cycle', 'schema.duplicateName', 'schema.syntax'} <= set_codes:
+        failures.append(f'The variants of sets of imports give only {listed} descriptions and the codes {sorted(set_codes)}.')
     added_answers = [value['schema'] for value in observations[('csharp', 'added')].values()]
     added_codes = {answer['error']['code'] for answer in added_answers if 'error' in answer}
     extended = sum('extensionHash' in answer.get('description', {}) for answer in added_answers)

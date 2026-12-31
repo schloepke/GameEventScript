@@ -40,6 +40,8 @@ public final class GesSchemaSet: @unchecked Sendable {
     private var networksByName: [String: GesNetwork] = [:]
     // The external types, whose resolved fields a compiler reads.
     private(set) var externals = GesExternalNames()
+    // Sets of imports share the namespace of messages.
+    private var importNames = GesImportSet.Names()
     // Handle types, always written with `@`, have a namespace of their own.
     private var handles: [String: GesResolvedHandle] = [:]
     // The names the set declares, which document checking looks up.
@@ -143,11 +145,14 @@ public final class GesSchemaSet: @unchecked Sendable {
         let unions = GesNamedUnions()
         var extensions = GesExtensionNames()
         let externals = GesExternalNames()
+        var importNames = GesImportSet.Names()
         for (index, file) in files.enumerated() {
             if index >= builtinCount { try file.checkReservedNames() }
-            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions, externals)
+            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions, externals, &importNames)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = (file.sourceName, file.module) }
         }
+        self.importNames = importNames
+        try importNames.check()
         for (name, declaration) in tagSets where declaration.kind == .union { unionNames.insert(name) }
         for file in files { file.shareNames(tagSets, unions) }
         for file in files { try file.shareConstants(shared) }
@@ -450,6 +455,13 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// not list them, and no hash or generated code contains them.
     public private(set) var externalTypes: [GesExternalDeclaration] = []
 
+    /// The named sets of imports that the `imports` blocks of all sources declare, in source order. They are no schemas: ``schemas`` does
+    /// not list them, and no hash or generated code contains them.
+    public var importSets: [GesImportSet] { importNames.ordered }
+
+    /// A set of imports by its name, or nil.
+    @_spi(Compiler) public func findImportSet(_ name: String) -> GesImportSet? { importNames.byName[name] }
+
     /// A handle type by its exact name, compared by Unicode scalars.
     /// - Parameter name: The handle type's name, with or without the leading `@`.
     /// - Throws: `GesSchemaError` with `schema.unknownName` when no handle type has that name.
@@ -659,6 +671,8 @@ public final class GesSchemaSet: @unchecked Sendable {
             message = "'\(written)' is a tag set, not a schema."
         } else if networkSources[name] != nil {
             message = "'\(written)' is a network, not a schema."
+        } else if importNames.byName[name] != nil {
+            message = "'\(written)' is a set of imports, not a schema."
         } else if written.hasPrefix(":"), let sent = messages[name] {
             message = "'\(written)' is not declared; a \(sent.kind == .message ? "message" : "message set") is named without ':', as '\(name)' or '\(name)()'."
         } else {
@@ -1210,7 +1224,8 @@ final class GesFileScope {
                 continue
             }
             if declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .extend || !Self.isReservedName(declaration.name) { continue }
-            let written = declaration.kind == .handle ? "@" + declaration.name : declaration.kind == .message || declaration.kind == .messages ? declaration.name : ":" + declaration.name
+            let isPlain = declaration.kind == .message || declaration.kind == .messages || declaration.kind == .imports
+            let written = declaration.kind == .handle ? "@" + declaration.name : isPlain ? declaration.name : ":" + declaration.name
             throw error(Code.reservedName, declaration.offset, "'\(written)' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.")
         }
     }
@@ -1231,7 +1246,8 @@ final class GesFileScope {
         _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)],
         _ unions: GesNamedUnions,
         _ extensions: inout GesExtensionNames,
-        _ externals: GesExternalNames
+        _ externals: GesExternalNames,
+        _ importSets: inout GesImportSet.Names
     ) throws {
         self.externals = externals
         for declaration in syntax.declarations {
@@ -1275,6 +1291,12 @@ final class GesFileScope {
             case .extension: try declareExtension(declaration, &extensions)
             case .external:
                 try declareExternal(declaration, all[declaration.name] != nil || tagSets[declaration.name] != nil || networks.contains(declaration.name))
+            case .imports:
+                if GesSchemaTypeNames.isBuiltIn(declaration.name) { throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.") }
+                if messages[declaration.name] != nil || importSets.byName[declaration.name] != nil {
+                    throw error(Code.duplicateName, declaration.offset, "Message, message set or set of imports '\(declaration.name)' is declared twice.")
+                }
+                importSets.add(GesImportSet(declaration, module: module, sourceName: sourceName))
             // Declares no name; its fields join their schema once all of them are known.
             case .extend: break
             case .constant:
@@ -1298,9 +1320,9 @@ final class GesFileScope {
                 if GesSchemaTypeNames.isBuiltIn(declaration.name) {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
                 }
-                // Messages and message sets share one namespace; schemas, tag sets and networks the other.
+                // Messages, message sets and sets of imports share one namespace; schemas, tag sets and networks the other.
                 if kind != .schema {
-                    if messages[declaration.name] != nil {
+                    if messages[declaration.name] != nil || importSets.byName[declaration.name] != nil {
                         throw error(Code.duplicateName, declaration.offset, "Message or message set '\(declaration.name)' is declared twice.")
                     }
                     messages[declaration.name] = resolved

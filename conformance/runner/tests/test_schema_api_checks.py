@@ -57,6 +57,17 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(self.case('extension-format', modules=True))
 
+    def test_import_sets_are_compared(self):
+        case = next(case for case in self.cases.values() if case.expected['schema'].get('importSets'))
+        sets = case.expected['schema']['importSets']
+        self.assertTrue(prepare(case)['importSets'])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {**case.expected['schema'], 'importSets': sets}})[0])
+        for wrong in (None, [], [{**sets[0], 'open': ['engine.nowhere']}, *sets[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {**case.expected['schema'], 'importSets': wrong}})[0])
+        for flag in (1, False):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case(case.metadata['id'], importSets=flag))
+
     def test_extensions_and_formatted_texts_are_compared(self):
         case = self.cases['extension-model']
         listed = case.expected['schema']['extensions']

@@ -84,8 +84,9 @@ public final class GesProgramBuilder {
     ///   - schemas: The schema set.
     ///   - open: What the sources may import themselves, each entry spelled as an import without the word `import`, such as `engine.damage`,
     ///     `@Target` or `inbound DamageEvents leading (drone)`. An entry opens exactly what the same import brings. nil opens everything,
-    ///     the modules that GES ships included, an empty list nothing. An entry with an error is reported by `compile(options:)` at source `open`, its line being the place in the
-    ///     list.
+    ///     the modules that GES ships included, unless a standard import names a set of imports (`GesSchemaSet.importSets`): then the
+    ///     sets say what is open. A list, also an empty one that opens nothing, replaces what they say. An entry with an error is reported
+    ///     by `compile(options:)` at source `open`, its line being the place in the list.
     /// - Returns: This builder.
     @discardableResult public func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self {
         self.schemas = schemas
@@ -95,8 +96,9 @@ public final class GesProgramBuilder {
 
     /// Adds standard imports, which count as if every source had written them (specs/Language.md#imports). Each is spelled as an import
     /// without the word `import`: `engine.damage`, `:SensorContact, @Target from engine.perception` or
-    /// `inbound DamageEvents leading (drone)`. They are not bound by the open list of `withSchemas(_:open:)`. An error in one is reported
-    /// by `compile(options:)` at source `imports`, its line being the place among all standard imports. Returns this builder.
+    /// `inbound DamageEvents leading (drone)`. The name of a set of imports, such as `DroneScripts`, stands for what its block in the
+    /// schemas lists (specs/Schemas.md#sets-of-imports); errors in it are located there. They are not bound by the open list of
+    /// `withSchemas(_:open:)`. An error in one is reported by `compile(options:)` at source `imports`, its line being the place among all standard imports. Returns this builder.
     @discardableResult public func withImports(_ imports: String...) -> Self { withImports(imports) }
 
     /// Adds standard imports as `withImports(_:)` with single arguments does. Returns this builder.

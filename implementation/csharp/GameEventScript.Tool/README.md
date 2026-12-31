@@ -148,7 +148,10 @@ dotnet ges run shapes.ges --import ges.geometry
   options name. `--import ''` imports nothing, so the sources know what they import themselves.
 - The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`, need no `--schema`, whether a source or `--import` names them.
   Without an import, also without `--schema`, the sources do not know `:Box`, `:HostStorage`, `:geometry.area` or `:host.now()`.
-- `--open` needs `--schema` and lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open.
+- `--import` and `--open` take the name of a [set of imports](../../../specs/Schemas.md#sets-of-imports) of the schemas too: `--import DroneScripts` imports and opens
+  what its `imports` block says, unless `--open` replaces the latter. An error in the block is reported in the schema file; `schema check` finds it without a script.
+- `--open` needs `--schema` and lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open, or
+  what the sets of `--import` open.
   `--open ''` opens nothing. What `--schema` or `--import` imports is known to the sources whatever is open.
 
 An error in one is reported at `imports(N,column)` or `open(N,column)`, `N` being its place among the options of that name. No registry is

@@ -383,6 +383,7 @@ public sealed partial class GesSchemaSet
             : new(Code.UnknownName, "", 0, 0, _unionNames.Contains(name) ? $"'{written}' is a named type, not a schema."
             : _tagSetSources.ContainsKey(name) ? $"'{written}' is a tag set, not a schema."
             : _networkSources.ContainsKey(name) ? $"'{written}' is a network, not a schema."
+            : _importSets.ContainsKey(name) ? $"'{written}' is a set of imports, not a schema."
             : written.StartsWith(":", StringComparison.Ordinal) && _messages.TryGetValue(name, out var sent)
                 ? $"'{written}' is not declared; a {(sent.Kind == GesSchemaKind.Message ? "message" : "message set")} is named without ':', as '{name}' or '{name}()'."
             : $"'{written}' is not declared.");
@@ -446,13 +447,16 @@ public sealed partial class GesSchemaSet
         var networkNames = new HashSet<string>(StringComparer.Ordinal);
         var shared = new Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)>(StringComparer.Ordinal);
         var unions = new GesNamedUnions();
+        var importSets = new List<GesImportSet>();
         for (var index = 0; index < files.Count; index++)
         {
             var file = files[index];
             if (index >= _builtinCount) file.CheckReservedNames();
-            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions, _externals);
+            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions, _externals, _importSets, importSets);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file);
         }
+        ImportSets = new GesReadOnlyArray<GesImportSet>(importSets);
+        CheckImportSets();
         foreach (var (name, declaration) in tagSets)
             if (declaration.Kind == GesSchemaDeclarationKind.Union) _unionNames.Add(name);
         foreach (var file in files) file.ShareConstants(shared);
@@ -1268,7 +1272,7 @@ internal sealed partial class GesFileScope
                 throw Error(Code.ReservedName, declaration.Offset, $"The namespace ':{declaration.Name}' belongs to GES.");
             if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.Extend || !IsReservedName(declaration.Name)) continue;
             var written = declaration.Kind == GesSchemaDeclarationKind.Handle ? "@" + declaration.Name
-                : declaration.Kind is GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages ? declaration.Name
+                : declaration.Kind is GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages or GesSchemaDeclarationKind.Imports ? declaration.Name
                 : ":" + declaration.Name;
             throw Error(Code.ReservedName, declaration.Offset, $"'{written}' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.");
         }
@@ -1287,7 +1291,9 @@ internal sealed partial class GesFileScope
         Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared,
         GesNamedUnions unions,
         GesExtensionNames extensions,
-        GesExternalNames externals)
+        GesExternalNames externals,
+        Dictionary<string, GesImportSet> importSets,
+        List<GesImportSet> orderedImportSets)
     {
         _externals = externals;
         _tagSets = tagSets;
@@ -1339,6 +1345,15 @@ internal sealed partial class GesFileScope
                 case GesSchemaDeclarationKind.External:
                     DeclareExternal(declaration, all.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name));
                     break;
+                case GesSchemaDeclarationKind.Imports:
+                {
+                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name)) throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
+                    var set = new GesImportSet(this, declaration);
+                    if (messages.ContainsKey(declaration.Name) || !importSets.TryAdd(declaration.Name, set))
+                        throw Error(Code.DuplicateName, declaration.Offset, $"Message, message set or set of imports '{declaration.Name}' is declared twice.");
+                    orderedImportSets.Add(set);
+                    break;
+                }
                 case GesSchemaDeclarationKind.Extend:
                     // Declares no name; its fields join their schema once all of them are known.
                     break;
@@ -1379,9 +1394,9 @@ internal sealed partial class GesFileScope
                     };
                     if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    // Messages and message sets share one namespace; schemas, tag sets and networks the other.
+                    // Messages, message sets and sets of imports share one namespace; schemas, tag sets and networks the other.
                     if (resolved.Kind != GesSchemaKind.Schema
-                            ? !messages.TryAdd(declaration.Name, resolved)
+                            ? importSets.ContainsKey(declaration.Name) || !messages.TryAdd(declaration.Name, resolved)
                             : externals.ByName.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !all.TryAdd(declaration.Name, resolved))
                         throw Error(Code.DuplicateName, declaration.Offset, resolved.Kind == GesSchemaKind.Schema ? $"'{declaration.Name}' is declared twice." : $"Message or message set '{declaration.Name}' is declared twice.");
                     ordered.Add(resolved);

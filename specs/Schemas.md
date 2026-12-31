@@ -387,7 +387,7 @@ otherwise `:Name` selects the schema or network, `Name()` the message or message
 
 #### Reserved names
 
-A schema, [external type](#external-types), named type, tag set, network, message, message set or handle type whose name begins with `Ges` followed by an
+A schema, [external type](#external-types), named type, tag set, network, message, message set, [set of imports](#sets-of-imports) or handle type whose name begins with `Ges` followed by an
 uppercase letter, such as `:GesBuild` or `@GesUnit`, is `schema.reservedName`: these names belong to GES's own schemas,
 such as the [build schema](Build.md#schema), and to the runtime types that generated code names. `Ges` alone and `Ges`
 followed by a lowercase letter, a digit or `_`, as in `:Gesture` or `:Ges_Port`, stay free; constants, parameters, lets
@@ -1906,6 +1906,54 @@ on Placed(at) {
   do so in every run.
 - The sources stand in `implementation/schemas/library`; [`ges schema builtin`](Build.md#built-in-schemas) prints them.
 
+### Sets of imports
+
+> **Since: Unreleased**
+
+An `imports` block names what a host [imports for its scripts](Language.md#imports-of-the-host) and what it
+[opens](Language.md#what-is-open) to them, so that every host and tool gives one name instead of repeating the lists:
+
+```gess
+module game.scripts
+
+imports Common {
+  engine.world
+  :navigation.core
+}
+
+imports DroneScripts {
+  Common
+  @Target
+  inbound DamageEvents leading (drone), outbound LocomotionCommands
+  open engine.perception
+  open outbound Ping
+}
+```
+
+`WithImports("DroneScripts")`, `--import DroneScripts` and `imports: ['DroneScripts']` of a [build step](Build.md#imports-of-scripts) then stand for
+the block. [Sets of imports](Language.md#sets-of-imports) of the language says what a compilation makes of one.
+
+- **Entries.** Each is written like a standard import, without the word `import`. Entries stand on lines of their own or behind commas; an empty
+  block imports nothing. An entry ends with its line, unless a parenthesis is open, or before a comma. As in an import a comma goes on with a
+  list, also on the next line, where a name that starts with an uppercase letter, `:` or `@` follows it and the list has neither
+  `from`, `partial` nor `leading` yet: `inbound Hit, Gone` is one entry, `Common, engine.world` are two. A set therefore stands behind a list of
+  messages on a line of its own.
+- **`open`** makes the entries that start after it on its line something scripts may import, instead of an import. It is this word only before
+  spaces and an import on its line, and names the module `open` elsewhere, also in `open.core`. `open open` opens that module.
+- **Other sets.** An entry that is the name of a set, without a direction and optionally `from` its module, includes it. A set that leads back to
+  itself, through `open` too, is `schema.cycle` at the name that does, and so are more than 32 sets that include one another in a row.
+- **Names.** A set is named like a message and shares the names of messages and message sets (`schema.duplicateName`), also for
+  [reserved names](#reserved-names). A schema, handle type or network may have the same name. A set belongs to the
+  [module](#schema-modules) of its source, takes no [role](#roles) (`schema.invalidRole`) and is no root (`schema.unknownName`).
+- **Errors.** An entry that is no import is `schema.syntax` at the place where it stops being one. What an entry names is looked up when a
+  compilation uses the set: a name the schemas do not declare is an [import error](Language.md#import-errors) located at the entry. `ges schema check`
+  resolves every set of its files, as a host that names it alone would, and reports these errors, each once.
+- `imports` is a word only before the name of a set; fields, arguments and modules may be named `imports` and `open`.
+
+A set is no part of a [canonical form](#canonical-form), hash, [layout](#generation-layout) or generated code. As for an extension
+block, only the text of a [schema set type](#schema-sets) and its `Hash` contain it. The set names what others declare, so it may stand in a source of its own,
+also in one that [builds on another set](#building-on-a-set).
+
 ### Added fields
 
 > **Since: Unreleased**
@@ -2558,11 +2606,11 @@ the other declaration.*
 | Code | Condition |
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
-| `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [external type](#external-types) a field, an argument or a set of labels, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (all *Since: Unreleased*) |
+| `schema.duplicateName` | a name repeats within its namespace, two of message, message set and [set of imports](#sets-of-imports) (*Since: Unreleased*) share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [external type](#external-types) a field, an argument or a set of labels, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (all *Since: Unreleased*) |
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: 0.7.0*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.reservedName` | a schema, external type, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host`, `geometry` or one below them, or a source the [module](#schema-modules) `ges` or one below it (both *Since: Unreleased*) |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
-| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, a [computed field](#computed-field-order) needs itself through a recursive List, or an [added field](#added-fields) closes a cycle or nests too deep, then at that field (*Since: Unreleased*) |
+| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, a [computed field](#computed-field-order) needs itself through a recursive List, an [added field](#added-fields) closes a cycle or nests too deep, then at that field, or a [set of imports](#sets-of-imports) includes itself or nests too deep (both *Since: Unreleased*) |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
 | `schema.invalidRange` | a lower bound is not below its upper bound |
 | `schema.invalidStep` | a step is not positive, not exact, or a bound or delta range is no multiple of it |
@@ -3747,6 +3795,10 @@ result `Boolean` and is always optional, a function without a value the result `
 their own described like their field, and `Reference`, the
 [`GesExternalTypeConstructorReference`](PublicApi.md#runtime-bindings) that a call and a registry use. *Since: Unreleased.*
 
+`GesSchemaSet.ImportSets` lists the [sets of imports](#sets-of-imports) of all sources in source order. A `GesImportSet` has `Module`, `Name`,
+`Imports` and `Open`: the texts of its entries without the word `open`, each in one spelling, with one space between words and without
+comments. A compiler reads them as it reads the texts of a host. *Since: Unreleased.*
+
 An alternative is a `GesSchemaType` with `Kind`, `Unit`, `IsInteger`, `IsWrapping`, `Lower`,
 `Upper`, `Step`, `Delta`, `Tags`, `Max`, `Element`, `Depth`, 0 except for a [recursive List](#recursion), `Axes` and,
 for a reference or the details of a [failure](#failures), `Schema`. A type with [the word `unit`](#the-unit-word) has `HasFreeUnit` and the
@@ -3886,7 +3938,8 @@ field. A polygon keeps its `max` before its axis block, and a group is never bro
 Message arguments stay on the line of their message. The members of an [extension](#extensions) block stand on lines of their own,
 indented by two spaces, with the arrow `→`; one wider than 100 Unicode scalars gives each argument a line of its own, indented
 by four. Those of an [external type](#external-types) follow the same layout, the fields first and then the constructors.
-*Since: Unreleased — extensions and external types.* An option a command does not use is a usage error.
+A [set of imports](#sets-of-imports) has one entry on each line, those to open each with its own `open`.
+*Since: Unreleased — extensions, external types and sets of imports.* An option a command does not use is a usage error.
 `hash` prints the schema hash and, with parameters, the binding hash. A `--param` of `hash`
 or `dump` for a parameter the root does not reach fails with `schema.unknownName`, so that a
 misspelled name cannot go unnoticed; naming a parameter twice is a usage error. `dump` makes binary

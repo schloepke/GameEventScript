@@ -58,6 +58,89 @@ public sealed class GesImportTests
         Assert.IsFalse(imported.Outbound[0].IsPartial);
     }
 
+    private const string Sets = """
+        module engine.scripts
+        imports Common { @Unit from engine.world }
+        imports Drones {
+          Common
+          :engine.math
+          inbound DamageEvents partial leading (drone)
+          open outbound Orders
+        }
+        imports Hidden { engine.world }
+        """;
+
+    // A set of imports gives the same Program, debug sections included, and the same description as its entries written out, also from a
+    // source that builds on another set.
+    [TestMethod]
+    public void ASetOfImportsGivesTheBytesOfItsEntries()
+    {
+        const string source = """
+            module main
+            import outbound Orders
+            on Hit(drone, part) { emit Orders(unit: 1, message: Fire(charge: #high)) }
+            on Go(unit as @Unit) { emit Out(name: (unit as :UnitDisplay).name, near: :engine.math.near(a: 1, b: 2)) }
+            """;
+        var extended = GesSchemaSet.Extend(Set, new GesSchemaSource("scripts.gess", Sets));
+        CollectionAssert.AreEqual(new[] { "Common", "Drones", "Hidden" }, extended.ImportSets.Select(set => set.Name).ToArray());
+        Assert.IsEmpty(Set.ImportSets);
+        CollectionAssert.AreEqual(Set.Schemas.Select(schema => schema.Hash).ToArray(), extended.Schemas.Select(schema => schema.Hash).ToArray());
+        var written = Compiled(new GesProgramBuilder().WithSchemas(Set, ["outbound Orders"]).WithImports("@Unit from engine.world", ":engine.math", "inbound DamageEvents partial leading (drone)"));
+        foreach (var name in new[] { "Drones", "Drones from engine.scripts" })
+        {
+            var named = Compiled(new GesProgramBuilder().WithSchemas(extended).WithImports(name));
+            CollectionAssert.AreEqual(written.Bytes, named.Bytes);
+            Assert.AreEqual(written.Imported, named.Imported);
+        }
+
+        static (byte[] Bytes, string Imported) Compiled(GesProgramBuilder builder)
+        {
+            var bytes = builder.AddScript(source, "main.ges").Compile().Encode();
+            var imported = builder.Imported;
+            return (bytes, string.Join(";", imported.Schemas.Select(schema => schema.Name).Concat(imported.HandleTypes.Select(type => type.Name))
+                .Concat(imported.Extensions.Select(extension => extension.Name)).Concat(imported.Inbound.Select(message => message.ToString())).Concat(imported.Outbound.Select(message => message.ToString()))));
+        }
+    }
+
+    // At most 32 sets include one another in a row, whichever stands first in the source.
+    [TestMethod]
+    public void SetsOfImportsNestUpTo32Levels()
+    {
+        foreach (var reversed in new[] { false, true })
+        {
+            Assert.HasCount(32, Chain(32, reversed).ImportSets);
+            foreach (var count in new[] { 33, 34, 5_000 })
+                Assert.AreEqual("schema.cycle", Assert.ThrowsExactly<GesSchemaException>(() => Chain(count, reversed)).Code);
+        }
+
+        static GesSchemaSet Chain(int count, bool reversed)
+        {
+            var blocks = Enumerable.Range(0, count).Select(index => $"imports S{index} {{ {(index + 1 < count ? $"S{index + 1}" : "")} }}\n");
+            return GesSchemaSet.Parse(string.Concat(reversed ? blocks.Reverse() : blocks));
+        }
+    }
+
+    // What a script learns about sets: that they are for the host where one is in use, and otherwise no more than for a name nobody declares.
+    [TestMethod]
+    public void TextsAboutSetsRevealNoOther()
+    {
+        var set = GesSchemaSet.Extend(Set, new GesSchemaSource("scripts.gess", Sets));
+        Assert.AreEqual("A set of imports is for the host.", Text(["Drones"], null, "import Common\n"));
+        Assert.AreEqual("A set of imports is for the host.", Text([], null, "import Hidden\n"));
+        foreach (var (imports, open) in new (string[], string[]?)[] { (["Drones"], null), ([], []), (["engine.world"], ["engine.world"]) })
+        {
+            foreach (var form in new[] { "import {0}\n", "import inbound {0}\n", "import {0} from engine.scripts\n", "import inbound {0} from engine.scripts\n" })
+                Assert.AreEqual(Text(imports, open, form.Replace("{0}", "Nobody")), Text(imports, open, form.Replace("{0}", "Hidden")).Replace("Hidden", "Nobody"));
+        }
+
+        Assert.AreEqual("A message is imported with its direction: 'inbound Drone' or 'outbound Drone'. The closest set of imports is Drones.", Text(["Drone"], null, ""));
+        Assert.AreEqual("'Drones' is a set of imports, which has no direction.", Text(["inbound Drones"], null, ""));
+        Assert.AreEqual("engine.world has no set of imports Drones; engine.scripts has it.", Text(["Drones from engine.world"], null, ""));
+
+        string Text(string[] imports, string[]? open, string source)
+            => string.Join("\n", Diagnostics(new GesProgramBuilder().WithSchemas(set, open).WithImports(imports), source).Select(item => item.Message));
+    }
+
     // An editor still learns what the valid imports bring, those of a source that fails to parse included.
     [TestMethod]
     public void ImportedRemainsAfterAFailure()

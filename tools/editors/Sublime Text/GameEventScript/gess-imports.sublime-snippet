@@ -1,0 +1,11 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<snippet>
+<content>imports ${1:Name} {
+  ${2:module}
+  open ${3:module}
+}$0</content>
+<tabTrigger>gess-imports</tabTrigger>
+<scope>source.gameeventscript.schema - comment - string</scope>
+<description>Set of imports</description>
+</snippet>

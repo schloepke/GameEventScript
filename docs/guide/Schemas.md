@@ -1344,6 +1344,9 @@ GES itself declares its shapes and host functions this way. `import ges.geometry
 `import ges.host` brings `:host.now()` and `:host.storage()`; neither needs a schema. Print the declarations with
 `ges schema builtin ges.geometry`.
 
+An [`imports` block](../../specs/Schemas.md#sets-of-imports) names what your scripts get and may import, once for the game, its tools and the build:
+see [Import from schemas](Language.md#import-from-schemas).
+
 See [Extensions](../../specs/Schemas.md#extensions), [External types](../../specs/Schemas.md#external-types) and the
 [registry check](../../specs/PublicApi.md#registry-check).
 

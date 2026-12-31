@@ -293,6 +293,27 @@ IMPORT_WARNING = ("drones/scout.ges(6,1): warning validate.unreachableHandler: N
 IMPORT_OPTIONS = ("--schema Perception.gess --schema Damage.gess --import @Target --import 'inbound DamageEvents leading (drone)' "
                   "--import 'outbound Ping' --open 'inbound Seen' -q")
 
+# A set of imports of the schemas in place of the lists: it gives the same bytes, opens what it says and is checked with the schemas.
+IMPORT_SETS = HEADER + """:Schema(:GesBuild)
+sets: [set #contract, files: ['Perception.gess', 'Damage.gess', 'Scripts.gess']]
+steps: [
+  schemas #contracts, set: contract
+  scripts #drones, set: contract, files: ['drones/*.ges'], imports: ['DroneScripts']
+  compile #guard, set: contract, files: ['drones/guard.ges'], folder: 'out', imports: ['DroneScripts']
+]
+"""
+
+SCRIPT_SETS = HEADER + """module engine.scripts
+imports Common { @Target from engine.perception }
+imports DroneScripts {
+  Common
+  inbound DamageEvents leading (drone), outbound Ping
+  open inbound Seen
+}
+"""
+
+IMPORTS_WRITTEN_OUT = "imports: ['@Target', 'inbound DamageEvents leading (drone)', 'outbound Ping'], open: ['inbound Seen']"
+
 # `imports` without `set` names the modules that GES ships. A step with a set and without `imports` imports its handle types, external
 # types and extension namespaces.
 SHIPPED = HEADER + """:Schema(:GesBuild)
@@ -1177,6 +1198,42 @@ build.gesd(8,105): error build.unknownVariable: 'other' names no variable; decla
 """),
         ("write", "build.gesd", IMPORTS_INVALID.replace("  scripts #a,", "  scripts #a, set: contract,").replace("'{blank}', '-q'", "").replace("'{other}'", "")),
         (["c"], 1, "", """build.gesd(9,62): error build.missingVariable: 'unset' has no value on <system>; add it to build.local.gesd or pass --set unset=….
+"""),
+    ]),
+    ("import-sets", {**IMPORTS_FILES, "Scripts.gess": SCRIPT_SETS, "build.gesd": IMPORT_SETS.replace("imports: ['DroneScripts']", IMPORTS_WRITTEN_OUT)}, ".", [
+        ([], 0, """Build build.gesd, all steps: 3 steps.
+schemas contracts: 3 schemas checked.
+scripts drones: 2 programs checked.
+compile guard: 1 file written to out.
+Built all steps: 3 steps done (T).
+""", IMPORT_WARNING),
+        ("write", "build.gesd", IMPORT_SETS),
+        (["--plan", "guard"], 0, "ges compile drones/guard.ges --schema Perception.gess --schema Damage.gess --schema Scripts.gess --import DroneScripts -q -o out/guard.gesb\n", ""),
+        ([], 0, """Build build.gesd, all steps: 3 steps.
+schemas contracts: up to date.
+scripts drones: 2 programs checked.
+compile guard: out unchanged (1 file).
+Built all steps: 2 steps done, 1 up to date (T).
+""", IMPORT_WARNING),
+        # An `open` of the step replaces what the set opens.
+        ("write", "build.gesd", IMPORT_SETS.replace("imports: ['DroneScripts']", "imports: ['DroneScripts'], open: []")),
+        (["drones"], 1, "Build build.gesd, step drones: 1 step.\n", """drones/scout.ges(4,16): error validate.importNotOpen: The host does not open 'inbound Seen' to scripts.
+scripts drones: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (scripts drones).
+"""),
+        ("write", "build.gesd", IMPORT_SETS),
+        ("write", "Scripts.gess", SCRIPT_SETS.replace("@Target", "@Targe").replace("inbound Seen", "engine.nowhere")),
+        (["--keep-going"], 1, "Build build.gesd, all steps: 3 steps.\n", """Scripts.gess(4,18): error validate.unknownImport: engine.perception has no handle type @Targe. The closest is @Target.
+Scripts.gess(8,8): error validate.unknownImport: The schemas have no module engine.nowhere.
+schemas contracts: failed.
+Scripts.gess(4,18): error validate.unknownImport: engine.perception has no handle type @Targe. The closest is @Target.
+Scripts.gess(8,8): error validate.unknownImport: The schemas have no module engine.nowhere.
+drones/scout.ges(4,16): error validate.importNotOpen: The host does not open 'inbound Seen' to scripts.
+scripts drones: failed.
+Scripts.gess(4,18): error validate.unknownImport: engine.perception has no handle type @Targe. The closest is @Target.
+Scripts.gess(8,8): error validate.unknownImport: The schemas have no module engine.nowhere.
+compile guard: failed.
+build.gesd: error build.stepFailed: Build failed: 3 steps failed (schemas contracts, scripts drones, compile guard).
 """),
     ]),
     ("shipped-modules", SHIPPED_FILES, ".", [

@@ -358,6 +358,113 @@
               "include": "#punctuation"
             }
           ]
+        },
+        {
+          "comment": "A set of imports, whose entries are the texts of imports. The word open stands before an import on its line; elsewhere it names a module.",
+          "begin": "\\b(imports)[ \\t]+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.gameeventscript.schema"
+            },
+            "2": {
+              "name": "entity.name.type.message.gameeventscript.schema"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.separator.gameeventscript.schema"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "begin": "\\b(leading)[ \\t]*(\\()",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                }
+              },
+              "end": "\\)",
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#comments"
+                },
+                {
+                  "match": "\\b[a-z][A-Za-z0-9]*\\b",
+                  "name": "variable.parameter.gameeventscript.schema"
+                },
+                {
+                  "include": "#punctuation"
+                }
+              ]
+            },
+            {
+              "match": "\\b(from)[ \\t]+([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "entity.name.namespace.gameeventscript.schema"
+                }
+              }
+            },
+            {
+              "match": "(?:^|(?<=[{,]))[ \\t]*(open)[ \\t]+(?!(?:inbound|outbound)[ \\t]*[A-Z:@])([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "entity.name.namespace.gameeventscript.schema"
+                }
+              }
+            },
+            {
+              "match": "(?:^|(?<=[{,]))[ \\t]*(open)(?=[ \\t]+[A-Za-z:@])",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.gameeventscript.schema"
+                }
+              }
+            },
+            {
+              "match": "(?:^|(?<=[{,]))[ \\t]*(?!(?:inbound|outbound)[ \\t]*[A-Z:@])([a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*)",
+              "captures": {
+                "1": {
+                  "name": "entity.name.namespace.gameeventscript.schema"
+                }
+              }
+            },
+            {
+              "match": "\\b(?:inbound|outbound|partial)\\b",
+              "name": "keyword.other.gameeventscript.schema"
+            },
+            {
+              "match": ":[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*",
+              "name": "support.function.extension.gameeventscript.schema"
+            },
+            {
+              "include": "#types"
+            },
+            {
+              "include": "#messages"
+            },
+            {
+              "include": "#punctuation"
+            }
+          ]
         }
       ]
     },

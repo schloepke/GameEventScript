@@ -163,6 +163,10 @@
                 }
                 for item in declaration.constructors { constructor(item, &output) }
                 output += "}\n"
+            case .imports:
+                output += "imports \(declaration.name) {\n"
+                for entry in declaration.importEntries { output += (entry.isOpen ? "  open " : "  ") + entry.syntax.text + "\n" }
+                output += "}\n"
             case .handle:
                 output += "handle @\(declaration.name)"
                 if !declaration.state.isEmpty { output += " of :\(declaration.state)" }

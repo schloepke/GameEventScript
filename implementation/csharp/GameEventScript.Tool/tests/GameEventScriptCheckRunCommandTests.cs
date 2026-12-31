@@ -832,6 +832,25 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(shared.StandardError, "error generate.usage: Two used generations live in the namespace 'Game.View'");
     }
 
+    /// <summary>Verifies that schema check resolves every set of imports and reports each error in one once, at its entry.</summary>
+    [TestMethod]
+    public void SchemaCheckResolvesSetsOfImports()
+    {
+        Write("world.gess", "module engine.world\nschema :Size as { width: :Boolean }\nmessage Ping()\nimports Good {\n  :Size, inbound Ping\n  open engine.world\n}\n");
+        Write("scripts.gess", "module engine.scripts\n// both\nimports Broken {\n  Good, :Siz\n  open inbound Ping leading (a), engine.worlds\n}\nimports Second {\n  Broken\n  Ping\n}\n");
+        var good = Run("schema", "check", "world.gess");
+        Assert.AreEqual(0, good.ExitCode, good.StandardError);
+        Assert.AreEqual("Checked world.gess." + Environment.NewLine, good.StandardOutput);
+        var bad = Run("schema", "check", "world.gess", "scripts.gess");
+        Assert.AreEqual(1, bad.ExitCode);
+        Assert.AreEqual(string.Empty, bad.StandardOutput);
+        Assert.AreEqual(string.Join(Environment.NewLine,
+            "scripts.gess(4,9): error validate.unknownImport: The schemas have no type :Siz. The closest is :Size.",
+            "scripts.gess(5,34): error validate.unknownImport: The schemas have no module engine.worlds. The closest is engine.world.",
+            "scripts.gess(9,3): error validate.invalidImport: A message is imported with its direction: 'inbound Ping' or 'outbound Ping'.",
+            ""), bad.StandardError);
+    }
+
     /// <summary>Verifies the schema commands: check, canonical form, hash, formatting, dump and error reports.</summary>
     [TestMethod]
     public void SchemaCommandsCheckHashFormatAndDump()

@@ -246,6 +246,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case `extension`
     case external
     case extend
+    case imports
 }
 
 @_spi(Syntax) public enum GesSchemaRouteClass: Sendable, Equatable {
@@ -737,6 +738,13 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var offset = 0
 }
 
+/// One entry of an `imports` block, a standard import of the host or, after the word `open`, one that scripts may write themselves. The
+/// places of the import count in the schema source.
+@_spi(Syntax) public struct GesSchemaImportEntrySyntax: Sendable {
+    @_spi(Syntax) public let syntax: GesImportSyntax
+    @_spi(Syntax) public let isOpen: Bool
+}
+
 @_spi(Syntax) public struct GesSchemaDeclarationSyntax: Sendable {
     @_spi(Syntax) public var kind = GesSchemaDeclarationKind.constant
     @_spi(Syntax) public var name = ""
@@ -768,6 +776,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var extensionMembers: [GesSchemaExtensionMemberSyntax] = []
     /// The constructors of an `external` declaration, whose fields are `fields`.
     @_spi(Syntax) public var constructors: [GesSchemaConstructorSyntax] = []
+    /// The entries of an `imports` block.
+    @_spi(Syntax) public var importEntries: [GesSchemaImportEntrySyntax] = []
     /// The alternatives of a named type, `type :Name as :A | :B`, one or more.
     @_spi(Syntax) public var union: [GesSchemaTypeSyntax] = []
     @_spi(Syntax) public var members: [String] = []

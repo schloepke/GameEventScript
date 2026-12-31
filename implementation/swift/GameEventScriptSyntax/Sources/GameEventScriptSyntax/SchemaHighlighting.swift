@@ -38,6 +38,11 @@ enum GesSchemaHighlighting {
         var argument = false
         // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
         var member = false
+        // Whether the current token stands behind `imports Name` (1) or in the block that follows (2), whether an import may start there,
+        // and whether the labels of `leading (...)` stand there.
+        var imports = 0
+        var entry = false
+        var labels = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -63,15 +68,17 @@ enum GesSchemaHighlighting {
                 position = GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1))
                 spans.add(start, position, .type)
                 typeEnd = position
+                entry = false
                 previous = ""
                 names = false
                 afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
                 afterType = bytes[start..<position].elementsEqual(":Type".utf8)
                 afterDuration = bytes[start..<position].elementsEqual(":Duration".utf8)
                 continue
-            } else if inExtension, previous == "extension", byte == 58, let end = namespaceEnd(bytes, position) {
+            } else if inExtension && previous == "extension" || imports == 2, byte == 58, let end = namespaceEnd(bytes, position) {
                 // The namespace of an extension with its colon, as a script writes it in a call.
                 position = end
+                entry = false
                 kind = .builtin
             } else if byte == 64 && GesNames.upper(next) {
                 // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
@@ -80,6 +87,7 @@ enum GesSchemaHighlighting {
                 spans.add(start, position, .type)
                 previous = ""
                 afterHandler = true
+                entry = false
                 afterType = false
                 afterDuration = false
                 continue
@@ -105,6 +113,18 @@ enum GesSchemaHighlighting {
                 // A name in backticks is a name, also where its word is a keyword.
                 position = quoted
                 kind = .identifier
+            } else if imports == 2 && GesNames.lower(byte) {
+                // The words of an import are keywords where an import has them; every other one is a label or starts a module.
+                position = wordEnd(bytes, position)
+                let word = String(decoding: bytes[start..<position], as: UTF8.self)
+                let opens: Bool = entry && word == "open" && importFollows(bytes, position, module: true)
+                let directs: Bool = (word == "inbound" || word == "outbound") && importFollows(bytes, position, module: false)
+                let form: Bool = !entry && (word == "from" || word == "partial" || word == "leading")
+                let keyword: Bool = !labels && (opens || directs || form)
+                if !keyword && !labels { position = pathEnd(bytes, start) }
+                spans.add(start, position, keyword ? .keyword : labels ? .identifier : .module)
+                entry = keyword && (word == "open" || word == "from")
+                continue
             } else if GesNames.lower(byte) || GesNames.upper(byte) {
                 position = wordEnd(bytes, position)
                 if GesNames.upper(byte) { position = GesNames.upperNameEnd(bytes, position) }
@@ -129,7 +149,10 @@ enum GesSchemaHighlighting {
                 let constructs: Bool = inExternal && word == "constructor" && nextIs(bytes, position, 40)
                 if constructs { constructor = 0 }
                 let unit: Bool = (inExtension || inExternal) && word == "unit" && isUnit(bytes, start, position, typeEnd)
-                let external: Bool = declares || constructs || unit
+                let collects: Bool = word == "imports" && messageFollows(bytes, position)
+                if collects { imports = 1 }
+                entry = false
+                let external: Bool = declares || constructs || unit || collects
                 member = inExtension && (word == "function" || word == "predicate") && memberFollows(bytes, position)
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
@@ -143,7 +166,7 @@ enum GesSchemaHighlighting {
                 // `named` only after `:Type`, `exact` and `calendar` only after `:Duration`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
-                // `open` and `extend` only before `schema`;
+                // `open` and `extend` only before `schema`, `imports` only before a name with an uppercase letter;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
                 // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
@@ -197,7 +220,13 @@ enum GesSchemaHighlighting {
             } else {
                 position += 1
                 while position < bytes.count && bytes[position] & 0xC0 == 0x80 { position += 1 }
+                if imports > 0 {
+                    if byte == 123 { imports = 2 }
+                    labels = byte == 40 || labels && byte != 41
+                    entry = byte == 123 || byte == 44 || byte == 13 || byte == 10 || entry && (byte == 32 || byte == 9)
+                }
                 if byte == 125 {
+                    imports = 0
                     inExtension = false
                     inExternal = false
                     constructor = -1
@@ -326,6 +355,21 @@ enum GesSchemaHighlighting {
         var at = position
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
         return at == position ? "" : String(decoding: bytes[at..<wordEnd(bytes, at)], as: UTF8.self)
+    }
+
+    // Whether an import follows, after spaces, the word that ends at `position`: one that starts with a name or, where that is allowed, a module.
+    private static func importFollows(_ bytes: [UInt8], _ position: Int, module: Bool) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        if at == bytes.count || module && at == position { return false }
+        return GesNames.upper(bytes[at]) || bytes[at] == 58 || bytes[at] == 64 || module && GesNames.lower(bytes[at])
+    }
+
+    // Whether the name of a message or a set follows, after spaces, the word that ends at `position`.
+    private static func messageFollows(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at > position && at < bytes.count && GesNames.upper(bytes[at])
     }
 
     // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.

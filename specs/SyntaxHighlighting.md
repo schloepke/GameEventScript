@@ -166,6 +166,11 @@ dotted path of lowercase names, unless another `:` follows that path; the path w
 script. From there to the next `}`, `function` and `predicate` are Keyword before spaces, a lowercase name and `(`; that name is
 Function; and a word before `:` is Identifier, also where it is a keyword elsewhere, as in `key: :Text`. *Since: Unreleased.*
 
+A [set of imports](Schemas.md#sets-of-imports) has the words of imports. `imports` is Keyword before spaces and an uppercase letter. In the
+braces that follow, `open` is Keyword at the start of an entry before spaces and a letter, `:` or `@`; `inbound` and `outbound` before an uppercase
+letter, `:` or `@`; `from`, `partial` and `leading` where no entry starts. The words in the parentheses of `leading` are Identifier. Any
+other lowercase word starts a dotted path that is one Module, and with a `:` before it one Builtin. *Since: Unreleased.*
+
 The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.
 Its range covers the scalar at the position, both UTF-16 units of one outside the BMP, or has length zero at the end
 of the text. Binding and generation errors need parameters or roots and are not reported.

@@ -47,6 +47,11 @@ internal static class GesSchemaHighlighting
         var argument = false;
         // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
         var member = false;
+        // Whether the current token stands behind `imports Name` (1) or in the block that follows (2), whether an import may start there,
+        // and whether the labels of `leading (...)` stand there.
+        var imports = 0;
+        var entry = false;
+        var labels = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         // Where the first word of the source stands, whose `module` declares the module before a name on its line.
         var first = FirstWord(text, position);
@@ -75,6 +80,7 @@ internal static class GesSchemaHighlighting
                 kind = GesSyntaxKind.Type;
                 spans.Add(start, position - start, kind);
                 typeEnd = position;
+                entry = false;
                 previous = "";
                 names = false;
                 afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
@@ -82,10 +88,11 @@ internal static class GesSchemaHighlighting
                 afterDuration = string.CompareOrdinal(text, start, ":Duration", 0, position - start) == 0 && position - start == 9;
                 continue;
             }
-            else if (extension && previous == "extension" && c == ':' && NamespaceEnd(text, position) is var end and > 0)
+            else if ((extension && previous == "extension" || imports == 2) && c == ':' && NamespaceEnd(text, position) is var end and > 0)
             {
                 // The namespace of an extension with its colon, as a script writes it in a call.
                 position = end;
+                entry = false;
                 kind = GesSyntaxKind.Builtin;
             }
             else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
@@ -97,6 +104,7 @@ internal static class GesSchemaHighlighting
                 spans.Add(start, position - start, kind);
                 previous = "";
                 afterHandler = true;
+                entry = false;
                 afterType = false;
                 afterDuration = false;
                 continue;
@@ -135,6 +143,18 @@ internal static class GesSchemaHighlighting
                 position = quoted;
                 kind = GesSyntaxKind.Identifier;
             }
+            else if (imports == 2 && GesText.IsAsciiLower(c))
+            {
+                // The words of an import are keywords where an import has them; every other one is a label or starts a module.
+                position = WordEnd(text, position);
+                var word = text.Substring(start, position - start);
+                var keyword = !labels && (entry && word == "open" && ImportFollows(text, position, true) || word is "inbound" or "outbound" && ImportFollows(text, position, false)
+                    || !entry && word is "from" or "partial" or "leading");
+                if (!keyword && !labels) position = PathEnd(text, start);
+                spans.Add(start, position - start, keyword ? GesSyntaxKind.Keyword : labels ? GesSyntaxKind.Identifier : GesSyntaxKind.Module);
+                entry = keyword && word is "open" or "from";
+                continue;
+            }
             else if (GesText.IsAsciiLetter(c))
             {
                 position = WordEnd(text, position);
@@ -159,6 +179,9 @@ internal static class GesSchemaHighlighting
                 extension |= opens;
                 var declares = word == "external" && DeclaresName(text, position);
                 external |= declares;
+                var collects = word == "imports" && MessageFollows(text, position);
+                if (collects) imports = 1;
+                entry = false;
                 var constructs = external && word == "constructor" && NextIs(text, position, '(');
                 if (constructs) constructor = 0;
                 var unit = (extension || external) && word == "unit" && IsUnitOf(text, start, position, typeEnd);
@@ -177,7 +200,7 @@ internal static class GesSchemaHighlighting
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
                 // `all` is none as the list selector `[:all item where …]`, whose siblings are no keywords either;
-                // `open` and `extend` only before `schema`;
+                // `open` and `extend` only before `schema`, `imports` only before a name with an uppercase letter;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member.
                 var leases = word == "leases" && HandleFollows(text, position) || lease && word is "idle" or "grace";
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
@@ -195,7 +218,7 @@ internal static class GesSchemaHighlighting
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
                     || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
                     || leases
-                    || opens || member || declares || constructs || unit
+                    || opens || member || declares || constructs || unit || collects
                     || word is "open" or "extend" && NextWord(text, position) == "schema"
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
@@ -214,8 +237,16 @@ internal static class GesSchemaHighlighting
             {
                 position += char.IsHighSurrogate(c) && position + 1 < text.Length ? 2 : 1;
                 kind = GesSyntaxKind.Plain;
+                if (imports > 0)
+                {
+                    if (c == '{') imports = 2;
+                    labels = c == '(' || labels && c != ')';
+                    entry = c is '{' or ',' or '\r' or '\n' || entry && c is ' ' or '\t';
+                }
+
                 if (c == '}')
                 {
+                    imports = 0;
                     extension = external = false;
                     constructor = -1;
                 }
@@ -343,6 +374,23 @@ internal static class GesSchemaHighlighting
         var at = position;
         while (at < text.Length && text[at] is ' ' or '\t') at++;
         return at + 1 < text.Length && text[at] == '@' && GesText.IsAsciiUpper(text[at + 1]);
+    }
+
+    // Whether an import follows, after spaces, the word that ends at `position`: one that starts with a name or, where that is allowed, a module.
+    private static bool ImportFollows(string text, int position, bool module)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        if (at == text.Length || module && at == position) return false;
+        return GesText.IsAsciiUpper(text[at]) || text[at] is ':' or '@' || module && GesText.IsAsciiLower(text[at]);
+    }
+
+    // Whether the name of a message or a set follows, after spaces, the word that ends at `position`.
+    private static bool MessageFollows(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at > position && at < text.Length && GesText.IsAsciiUpper(text[at]);
     }
 
     // The word after spaces that follows the word ending at `position`, or empty.

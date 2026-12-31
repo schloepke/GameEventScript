@@ -113,12 +113,28 @@
         }
     }
 
-    /// Reads an import of the host: the text of one import without the word `import`. Lines and columns count in that text.
-    @_spi(Syntax) public static func parse(_ text: String) -> (GesImportSyntax?, GesSyntaxDiagnostic?) {
+    /// The import as the host writes it, in one spelling.
+    @_spi(Syntax) public var text: String {
+        var result =
+            switch direction {
+            case .none: ""
+            case .inbound: "inbound "
+            case .outbound: "outbound "
+            }
+        result += items.map(\.place.text).joined(separator: ", ")
+        if partial != nil { result += " partial" }
+        if let leading { result += " leading (" + leading.map(\.text).joined(separator: ", ") + ")" }
+        if let origin { result += " from " + origin.text }
+        return result
+    }
+
+    /// Reads an import of the host: the text of one import without the word `import`. Lines and columns count from the given place, where
+    /// the text stands in its source.
+    @_spi(Syntax) public static func parse(_ text: String, line: Int = 1, column: Int = 1) -> (GesImportSyntax?, GesSyntaxDiagnostic?) {
         let tree = GesSyntaxParser.parse(word + text)
         var error = tree.diagnostics.first
         if error == nil {
-            if tree.root.children.count == 1 && tree.root.children[0].kind == .importDeclaration { return (GesImportSyntax(tree, tree.root.children[0]).shifted(), nil) }
+            if tree.root.children.count == 1 && tree.root.children[0].kind == .importDeclaration { return (GesImportSyntax(tree, tree.root.children[0]).shifted(line, column), nil) }
             let second = tree.tokens[tree.root.children.count > 1 ? tree.root.children[1].firstToken : 0]
             error = .init(
                 code: GesSyntaxDiagnostic.syntax,
@@ -133,13 +149,13 @@
         return (
             nil,
             error.map {
-                let moved = moved(.init(text: "", line: $0.line ?? 1, column: $0.column ?? 1, endLine: $0.endLine ?? 1, endColumn: $0.endColumn ?? 1))
+                let moved = moved(.init(text: "", line: $0.line ?? 1, column: $0.column ?? 1, endLine: $0.endLine ?? 1, endColumn: $0.endColumn ?? 1), line, column)
                 return .init(
                     code: $0.code,
                     message: $0.message,
-                    line: $0.line,
+                    line: moved.line,
                     column: moved.column,
-                    endLine: $0.endLine,
+                    endLine: moved.endLine,
                     endColumn: moved.endColumn,
                     moduleName: "",
                     symbol: $0.symbol
@@ -150,19 +166,26 @@
 
     private static let word = "import "
 
-    private static func shifted(_ line: Int?, _ column: Int) -> Int { line == 1 ? max(1, column - word.utf8.count) : column }
+    // Moves a place of the text with the added word to where the text starts.
+    private static func moved(_ name: GesImportName, _ firstLine: Int, _ firstColumn: Int) -> GesImportName {
+        func shifted(_ line: Int, _ column: Int) -> Int { line == 1 ? max(1, column - word.utf8.count) + firstColumn - 1 : column }
 
-    private static func moved(_ name: GesImportName) -> GesImportName {
-        .init(text: name.text, line: name.line, column: shifted(name.line, name.column), endLine: name.endLine, endColumn: shifted(name.endLine, name.endColumn))
+        return .init(
+            text: name.text,
+            line: name.line + firstLine - 1,
+            column: shifted(name.line, name.column),
+            endLine: name.endLine + firstLine - 1,
+            endColumn: shifted(name.endLine, name.endColumn)
+        )
     }
 
-    private func shifted() -> GesImportSyntax {
+    private func shifted(_ line: Int, _ column: Int) -> GesImportSyntax {
         var result = self
-        for index in items.indices { result.items[index].place = Self.moved(items[index].place) }
-        result.partial = partial.map(Self.moved)
-        result.leading = leading?.map(Self.moved)
-        result.leadingWord = leadingWord.map(Self.moved)
-        result.origin = origin.map(Self.moved)
+        for index in items.indices { result.items[index].place = Self.moved(items[index].place, line, column) }
+        result.partial = partial.map { Self.moved($0, line, column) }
+        result.leading = leading?.map { Self.moved($0, line, column) }
+        result.leadingWord = leadingWord.map { Self.moved($0, line, column) }
+        result.origin = origin.map { Self.moved($0, line, column) }
         return result
     }
 }

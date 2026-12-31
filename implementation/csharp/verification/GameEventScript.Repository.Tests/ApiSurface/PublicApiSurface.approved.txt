@@ -1322,6 +1322,11 @@ static class GameEventScript.Api.GesHostLibrary
   field static System.String Namespace
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
+sealed class GameEventScript.Api.GesImportSet
+  property GameEventScript.Api.GesReadOnlyArray<System.String> Imports { get }
+  property GameEventScript.Api.GesReadOnlyArray<System.String> Open { get }
+  property System.String Module { get }
+  property System.String Name { get }
 sealed class GameEventScript.Api.GesImportedMessage
   method System.String ToString()
   property GameEventScript.Api.GesMessageSignature Signature { get }
@@ -1976,6 +1981,7 @@ sealed class GameEventScript.Api.GesSchemaSet
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExtensionDeclaration> Extensions { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExternalDeclaration> ExternalTypes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> HandleTypes { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesImportSet> ImportSets { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetwork> Networks { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Schemas { get }
   property GameEventScript.Api.GesReadOnlyArray<System.String> Modules { get }

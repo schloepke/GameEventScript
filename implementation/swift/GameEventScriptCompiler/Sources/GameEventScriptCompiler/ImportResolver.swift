@@ -52,11 +52,14 @@ final class GesImportResolver {
     }
 
     private let set: GesSchemaSet?
-    private let hasOpenList: Bool
+    // Whether the host gives a list of what is open, which replaces what the sets of imports say, and whether any list decides: a set
+    // among the standard imports closes whatever it does not open.
+    private let isOpenFinal: Bool
+    private var hasOpenList: Bool
     private let unread: (open: Bool, standard: Bool)
 
     private(set) var imported = GesImportReach()
-    // What the host opens; meaningless without its list, when everything is open.
+    // What the host or a set of imports opens; meaningless without either, when everything is open.
     private(set) var opened = GesImportReach()
     private(set) var diagnostics: [GesDiagnostic] = []
 
@@ -66,6 +69,21 @@ final class GesImportResolver {
     private var moduleName = ""
     private var sourceID: UInt32?
     private var line = 0
+
+    private struct TakenSet: Hashable {
+        let set: ObjectIdentifier
+        let isOpen: Bool
+    }
+
+    private struct ReportedError: Hashable {
+        let code: String
+        let place: GesSourceLocation
+    }
+
+    // The named sets of imports taken so far, by what they were taken for, and the errors reported in them, since a set may be reached
+    // several times.
+    private var taken: Set<TakenSet> = []
+    private var reported: Set<ReportedError> = []
 
     // Whether everything the set and GES declare is open to scripts.
     var opensEverything: Bool { !hasOpenList }
@@ -78,7 +96,8 @@ final class GesImportResolver {
     init(_ set: GesSchemaSet?, open: [HostImport]?, standard: [HostImport], sources: [SourceImports], unread: (open: Bool, standard: Bool)) {
         self.set = set
         self.unread = unread
-        hasOpenList = open != nil
+        isOpenFinal = open != nil
+        hasOpenList = isOpenFinal
         for item in open ?? [] { resolve(item, .open, Self.openSource) }
         for item in standard { resolve(item, .standard, Self.importsSource) }
         side = .script
@@ -261,8 +280,12 @@ final class GesImportResolver {
     }
 
     private func resolve(_ syntax: GesImportSyntax, _ item: GesImportItem, _ form: GesImportForm) {
+        if item.kind == .message, let importSet = importSet(item.name) {
+            resolveSet(syntax, item, importSet)
+            return
+        }
         if item.kind == .message && syntax.direction == .none {
-            fail(GesDiagnosticCodes.validateInvalidImport, item, "A message is imported with its direction: 'inbound \(item.name)' or 'outbound \(item.name)'.")
+            fail(GesDiagnosticCodes.validateInvalidImport, item, "A message is imported with its direction: 'inbound \(item.name)' or 'outbound \(item.name)'." + closestSet(item.name))
             return
         }
         if item.kind != .message && syntax.direction != .none {
@@ -333,6 +356,52 @@ final class GesImportResolver {
         let inbound = syntax.direction == .inbound
         guard let messages = forms(brought.messages, item, form, inbound) else { return }
         add(brought, messages, inbound, location(item.place))
+    }
+
+    // The set of imports of this name, or nil; for a script's import only one that the host has named, or any when nothing is closed.
+    private func importSet(_ name: String) -> GesImportSet? {
+        guard let found = sets.lazy.compactMap({ $0.findImportSet(name) }).first(where: { _ in true }) else { return nil }
+        let id = ObjectIdentifier(found)
+        return seesEverything || taken.contains(.init(set: id, isOpen: false)) || taken.contains(.init(set: id, isOpen: true)) ? found : nil
+    }
+
+    // For a name of the host that is no message, the closest set of imports.
+    private func closestSet(_ name: String) -> String {
+        if side == .script || set?.findMessage(name) != nil { return "" }
+        return GesNameDistance.closest(name, sets.flatMap { $0.importSets.map(\.name) }).map { " The closest set of imports is \($0)." } ?? ""
+    }
+
+    // Takes the entries of a named set in place of its name (specs/Language.md#sets-of-imports). Their errors are located in the schema. What
+    // it opens counts only among the standard imports and without a list of the host; in an open list a set stands for what it imports.
+    private func resolveSet(_ syntax: GesImportSyntax, _ item: GesImportItem, _ importSet: GesImportSet) {
+        if side == .script {
+            fail(GesDiagnosticCodes.validateInvalidImport, item, "A set of imports is for the host.")
+            return
+        }
+        if syntax.direction != .none {
+            fail(GesDiagnosticCodes.validateInvalidImport, item, "'\(item.name)' is a set of imports, which has no direction.")
+            return
+        }
+        if let from = syntax.origin?.text, from != importSet.module {
+            let owner = importSet.module.isEmpty ? "a source without a module" : importSet.module
+            fail(GesDiagnosticCodes.validateUnknownImport, item, "\(from) has no set of imports \(item.name); \(owner) has it.")
+            return
+        }
+        let isOpen = side == .open
+        if !isOpen { hasOpenList = true }
+        if !taken.insert(.init(set: ObjectIdentifier(importSet), isOpen: isOpen)).inserted { return }
+        let place = (side, sourceName, moduleName, sourceID, line)
+        (sourceName, moduleName, sourceID, line) = (importSet.sourceName, importSet.module, nil, 0)
+        for entry in importSet.entries {
+            if !entry.isOpen {
+                resolve(entry.syntax)
+            } else if !isOpen && !isOpenFinal {
+                side = .open
+                resolve(entry.syntax)
+                side = .standard
+            }
+        }
+        (side, sourceName, moduleName, sourceID, line) = place
     }
 
     // The form of each message, or nil after an error.
@@ -519,6 +588,8 @@ final class GesImportResolver {
         // A text of the host that could not be read may open this import, and one of its open list may give it its form.
         if side == .script && (code == GesDiagnosticCodes.validateImportNotOpen && (unread.open || unread.standard) || code == GesDiagnosticCodes.validateConflictingImport && unread.open) { return }
         let location = location(place)
+        // Only the entry of a set has a line of its own among the imports of the host.
+        if side != .script && line == 0 && !reported.insert(.init(code: code, place: location)).inserted { return }
         diagnostics.append(.init(phase: .validate, code: code, message: message, symbol: place.text, symbolKind: kind, sourceLocation: location, programName: location.moduleName))
     }
 

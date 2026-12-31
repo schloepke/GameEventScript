@@ -23,6 +23,9 @@ enum SchemaApiObservations {
             let set = try GesSchemaSet(sources: sources)
             if input["extensions"]?.boolValue == true { result["extensions"] = set.extensions.map(describe) }
             if input["externals"]?.boolValue == true { result["externals"] = set.externalTypes.map(describe) }
+            if input["importSets"]?.boolValue == true {
+                result["importSets"] = set.importSets.map { ["module": $0.module, "name": $0.name, "imports": $0.imports, "open": $0.open] as [String: Any] }
+            }
             if input["modules"]?.boolValue == true { result["modules"] = modules(set) }
             if let checks = input["checkExtensions"]?.arrayValue { result["extensionIssues"] = try checks.map { try checkExtensions(set, $0) } }
             if let checks = input["checkExternalTypes"]?.arrayValue { result["externalIssues"] = try checks.map { try checkExternalTypes(set, $0) } }
@@ -107,6 +110,7 @@ enum SchemaApiObservations {
         for network in set.networks { declared[":" + network.name] = network.module }
         for declaration in set.extensions { declared[":" + declaration.reference.signatureID] = declaration.module }
         for external in set.externalTypes { declared[":" + external.name] = external.module }
+        for imports in set.importSets { declared["imports " + imports.name] = imports.module }
         return ["names": set.modules, "declarations": declared]
     }
 

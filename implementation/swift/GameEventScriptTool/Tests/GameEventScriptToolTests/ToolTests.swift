@@ -678,6 +678,27 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(check.error, "")
     }
 
+    // Each error in a set of imports is reported once, at its entry.
+    func testSchemaCheckResolvesSetsOfImports() throws {
+        let world = try file("world.gess", "module engine.world\nschema :Size as { width: :Boolean }\nmessage Ping()\nimports Good {\n  :Size, inbound Ping\n  open engine.world\n}\n")
+        let scripts = try file("scripts.gess", "module engine.scripts\n// both\nimports Broken {\n  Good, :Siz\n  open inbound Ping leading (a), engine.worlds\n}\nimports Second {\n  Broken\n  Ping\n}\n")
+        let good = run(["schema", "check", world])
+        XCTAssertEqual(good.code, 0, good.error)
+        XCTAssertEqual(good.output, "Checked \(world).\n")
+        let bad = run(["schema", "check", world, scripts])
+        XCTAssertEqual(bad.code, 1)
+        XCTAssertEqual(bad.output, "")
+        XCTAssertEqual(
+            bad.error,
+            """
+            \(scripts)(4,9): error validate.unknownImport: The schemas have no type :Siz. The closest is :Size.
+            \(scripts)(5,34): error validate.unknownImport: The schemas have no module engine.worlds. The closest is engine.world.
+            \(scripts)(9,3): error validate.invalidImport: A message is imported with its direction: 'inbound Ping' or 'outbound Ping'.
+
+            """
+        )
+    }
+
     func testSchemaCommandsCheckHashFormatAndDump() throws {
         let source = try file("drone.gess", "// note\nschema :Drone as {\n  id: :Number integer between 0 and 255 key\n  x: :Quantity(m) between 0m and 2km step 1cm\n}\n")
         XCTAssertEqual(run(["schema", "check", source, "--quiet"]).code, 0)

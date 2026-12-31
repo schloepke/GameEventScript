@@ -69,6 +69,87 @@ final class ImportTests: XCTestCase {
         XCTAssertFalse(imported.outbound[0].isPartial)
     }
 
+    private static let sets = """
+        module engine.scripts
+        imports Common { @Unit from engine.world }
+        imports Drones {
+          Common
+          :engine.math
+          inbound DamageEvents partial leading (drone)
+          open outbound Orders
+        }
+        imports Hidden { engine.world }
+        """
+
+    // A set of imports gives the same Program, debug sections included, and the same description as its entries written out, also from a
+    // source that builds on another set.
+    func testASetOfImportsGivesTheBytesOfItsEntries() throws {
+        let source = """
+            module main
+            import outbound Orders
+            on Hit(drone, part) { emit Orders(unit: 1, message: Fire(charge: #high)) }
+            on Go(unit as @Unit) { emit Out(name: (unit as :UnitDisplay).name, near: :engine.math.near(a: 1, b: 2)) }
+            """
+
+        func compiled(_ builder: GesProgramBuilder) throws -> (bytes: [UInt8], imported: [String]) {
+            let bytes = [UInt8](try builder.addScript(source, sourceName: "main.ges").compile().encode())
+            let imported = builder.imported
+            let declared = imported.schemas.map(\.name) + imported.handleTypes.map(\.name) + imported.extensions.map(\.name)
+            return (bytes, declared + imported.inbound.map(\.description) + imported.outbound.map(\.description))
+        }
+
+        let base = try set()
+        let extended = try GesSchemaSet(extending: base, sources: [.init(name: "scripts.gess", text: Self.sets)])
+        XCTAssertEqual(extended.importSets.map(\.name), ["Common", "Drones", "Hidden"])
+        XCTAssertTrue(base.importSets.isEmpty)
+        XCTAssertEqual(base.schemas.map(\.hash), extended.schemas.map(\.hash))
+        let written = try compiled(
+            GesProgramBuilder().withSchemas(base, open: ["outbound Orders"]).withImports("@Unit from engine.world", ":engine.math", "inbound DamageEvents partial leading (drone)")
+        )
+        for name in ["Drones", "Drones from engine.scripts"] {
+            let named = try compiled(GesProgramBuilder().withSchemas(extended).withImports(name))
+            XCTAssertTrue(written.bytes == named.bytes, name)
+            XCTAssertEqual(written.imported, named.imported)
+        }
+    }
+
+    // At most 32 sets include one another in a row, whichever stands first in the source.
+    func testSetsOfImportsNestUpTo32Levels() throws {
+        func chain(_ count: Int, _ reversed: Bool) throws -> GesSchemaSet {
+            let blocks = (0..<count).map { index in "imports S\(index) { \(index + 1 < count ? "S\(index + 1)" : "") }\n" }
+            return try GesSchemaSet(sources: [.init(name: "chain.gess", text: (reversed ? blocks.reversed() : blocks).joined())])
+        }
+
+        for reversed in [false, true] {
+            XCTAssertEqual(try chain(32, reversed).importSets.count, 32)
+            for count in [33, 34, 5_000] {
+                XCTAssertThrowsError(try chain(count, reversed)) { XCTAssertEqual(($0 as? GesSchemaError)?.code, "schema.cycle") }
+            }
+        }
+    }
+
+    // What a script learns about sets: that they are for the host where one is in use, and otherwise no more than for a name nobody declares.
+    func testTextsAboutSetsRevealNoOther() throws {
+        let set = try GesSchemaSet(extending: try set(), sources: [.init(name: "scripts.gess", text: Self.sets)])
+
+        func text(_ imports: [String], _ open: [String]?, _ source: String) -> String {
+            diagnostics(GesProgramBuilder().withSchemas(set, open: open).withImports(imports).addScript(source, sourceName: "main.ges")).map(\.message).joined(separator: "\n")
+        }
+
+        XCTAssertEqual(text(["Drones"], nil, "import Common\n"), "A set of imports is for the host.")
+        XCTAssertEqual(text([], nil, "import Hidden\n"), "A set of imports is for the host.")
+        let hosts: [(imports: [String], open: [String]?)] = [(["Drones"], nil), ([], []), (["engine.world"], ["engine.world"])]
+        for (imports, open) in hosts {
+            for form in ["import NAME\n", "import inbound NAME\n", "import NAME from engine.scripts\n", "import inbound NAME from engine.scripts\n"] {
+                let hidden = text(imports, open, form.replacingOccurrences(of: "NAME", with: "Hidden"))
+                XCTAssertEqual(text(imports, open, form.replacingOccurrences(of: "NAME", with: "Nobody")), hidden.replacingOccurrences(of: "Hidden", with: "Nobody"))
+            }
+        }
+        XCTAssertEqual(text(["Drone"], nil, ""), "A message is imported with its direction: 'inbound Drone' or 'outbound Drone'. The closest set of imports is Drones.")
+        XCTAssertEqual(text(["inbound Drones"], nil, ""), "'Drones' is a set of imports, which has no direction.")
+        XCTAssertEqual(text(["Drones from engine.world"], nil, ""), "engine.world has no set of imports Drones; engine.scripts has it.")
+    }
+
     // An editor still learns what the valid imports bring, those of a source that fails to parse included.
     func testImportedRemainsAfterAFailure() throws {
         let builder = GesProgramBuilder().withSchemas(try set()).withImports("inbound Hit").addScript("import :Report, :Nowhere\non Go { emit }\n", sourceName: "broken.ges")

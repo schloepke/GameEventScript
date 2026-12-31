@@ -237,12 +237,12 @@ message of its exact [signature](#messages-and-dispatch). Outside an inbound imp
 #### Imports of the host
 
 The host may give *standard imports*, spelled like an import without the word `import`. They count as if every source had written them. An error in
-one is reported at source `imports`, its line being the place in the list.
+one is reported at source `imports`, its line being the place in the list. An entry may be the name of a [set of imports](#sets-of-imports).
 
 #### What is open
 
-The host may also list what sources import themselves, in the same spelling. Without a list everything in the set is open, and the modules of GES are; an empty list opens
-nothing. Standard imports are not bound by the list.
+The host may also list what sources import themselves, in the same spelling. Without a list everything in the set is open, and the modules of GES are,
+unless a standard import names a [set of imports](#sets-of-imports), which then says what is open; an empty list opens nothing. Standard imports are not bound by the list.
 
 - An entry opens exactly what the same import brings: a module its types, handle types and extensions, not its messages; `:X`, `@X` or a
   namespace that alone, with what it reaches. An import is open when everything it brings is open or imported by the host.
@@ -255,16 +255,34 @@ An import of something closed is `validate.importNotOpen`. Its text repeats what
 source names a declaration that is neither open nor imported: suggestions choose among the others. The list keeps scripts within what a host offers them; it
 is no protection, since linking decides what a Program can reach.
 
+#### Sets of imports
+
+The schemas may name what a host imports and opens, in an [`imports` block](Schemas.md#sets-of-imports). Wherever the host gives an import, a name
+without a direction that is such a set means the set, also with `from` its module: `DroneScripts` or `DroneScripts from game.scripts`.
+
+- A set among the standard imports stands for its entries, those of the sets it includes too. The Program is the one of the same imports
+  written out.
+- **What is open** follows from the first of these that applies:
+  1. The host gives a list. It alone counts, also an empty one, and what the sets open is not even read.
+  2. Standard imports name one or more sets. Together the sets open what their entries after `open` name, and everything else is closed, all of it when
+     none has such an entry.
+  3. Otherwise everything is open.
+- In a list of the host, and after `open` in a set, the name of a set opens what that set imports; what it opens itself does not count there.
+- Errors in the entries of a set have the codes below and stand in the schema, at source, line and column of the entry, once however often the set is used.
+- A script cannot name a set. That is `validate.invalidImport`, and only where the host names the set or everything is open its text says that a set is for the
+  host; otherwise the error is that of an unknown name.
+- A set has no direction (`validate.invalidImport`), and `from` another module than its own is `validate.unknownImport`.
+
 #### Import errors
 
 | Code | When |
 | --- | --- |
 | `validate.unknownImport` | the set has no such module or name, `from` names another module than the one that has it, or neither the set nor, without one, a module of GES has it |
 | `validate.importNotOpen` | the set has it, and the host does not open it |
-| `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, `partial` or `leading` outside an inbound import, or a wrong `leading` label |
+| `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, a [set of imports](#sets-of-imports) with a direction or in a script, `partial` or `leading` outside an inbound import, or a wrong `leading` label |
 | `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial` |
 
-Each is located at the item, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
+Each is located at the item, one in a set of imports in its schema, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
 still brings the others.
 
 #### Undeclared extensions

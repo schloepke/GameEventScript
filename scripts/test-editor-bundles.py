@@ -305,6 +305,21 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(1, tokens.count(('external', 'keyword.other')))
         self.assertEqual(1, tokens.count(('constructor', 'keyword.other')))
 
+    def test_schema_import_sets_scope_like_the_highlighter(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
+        text = ('imports Drones {\n  Common, engine.world // all\n  inbound Hit leading (from, unit) from engine.damage\n  :Size, @Unit, :navigation.core\n  open outbound Ping partial\n'
+                '  open engine.maps\n  open.core\n}\nschema :A as { imports: :Text max 8, open: :Boolean, inbound: :Boolean }\n')
+        tokens = [(token, scope.removesuffix('.gameeventscript.schema')) for token, scope in tokenize(grammar, text)]
+        for expected in (('imports', 'keyword.other'), ('Drones', 'entity.name.type.message'), ('engine.world', 'entity.name.namespace'), ('inbound', 'keyword.other'), ('leading', 'keyword.other'),
+                         ('from', 'variable.parameter'), ('unit', 'variable.parameter'), ('from', 'keyword.other'), ('engine.damage', 'entity.name.namespace'), (':Size', 'support.type'),
+                         ('@Unit', 'support.type.handle'), (':navigation.core', 'support.function.extension'), ('outbound', 'keyword.other'), ('partial', 'keyword.other'),
+                         ('engine.maps', 'entity.name.namespace'), ('open.core', 'entity.name.namespace')):
+            self.assertIn(expected, tokens)
+        # Outside a block the words are ordinary field names.
+        self.assertEqual(1, tokens.count(('imports', 'keyword.other')))
+        self.assertEqual(2, tokens.count(('open', 'keyword.other')))
+        self.assertEqual(1, tokens.count(('inbound', 'keyword.other')))
+
     def test_schema_module_scopes_like_the_highlighter(self):
         grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
         text = '// The engine.\nmodule engine.damage2 // here\nschema :A as {\n  module: :Boolean\n  other: :Boolean\n}\nmessage B(module: :Text)\n'

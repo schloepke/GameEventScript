@@ -66,7 +66,10 @@ internal sealed class GesImportResolver
 
     private readonly GesSchemaSet? _set;
     private readonly GesValidationErrors _errors;
-    private readonly bool _hasOpenList;
+    // Whether the host gives a list of what is open, which replaces what the sets of imports say, and whether any list decides: a set
+    // among the standard imports closes whatever it does not open.
+    private readonly bool _isOpenFinal;
+    private bool _hasOpenList;
     private readonly (bool Open, bool Standard) _unread;
 
     // The side and place of the import being resolved.
@@ -76,17 +79,22 @@ internal sealed class GesImportResolver
     private uint? _sourceId;
     private int _line;
 
+    // The named sets of imports taken so far, by what they were taken for, and the errors reported in them, since a set may be reached
+    // several times.
+    private readonly HashSet<(GesImportSet Set, bool IsOpen)> _taken = [];
+    private readonly HashSet<(string Code, GesSourceLocation Place)> _reported = [];
+
     private GesImportResolver(GesSchemaSet? set, bool hasOpenList, GesValidationErrors errors, (bool Open, bool Standard) unread)
     {
         _unread = unread;
         _set = set;
-        _hasOpenList = hasOpenList;
+        _isOpenFinal = _hasOpenList = hasOpenList;
         _errors = errors;
     }
 
     internal GesImportReach Imported { get; } = new();
 
-    // What the host opens; meaningless without its list, when everything is open.
+    // What the host or a set of imports opens; meaningless without either, when everything is open.
     internal GesImportReach Opened { get; } = new();
 
     // Whether everything the set and GES declare is open to scripts.
@@ -360,9 +368,15 @@ internal sealed class GesImportResolver
 
     private void ResolveItem(GesImportSyntax import, GesImportItem item, GesImportForm form, GesImportReach target)
     {
+        if (item.Kind == ItemKind.Message && ImportSet(item.Name) is { } importSet)
+        {
+            ResolveSet(import, item, importSet, target);
+            return;
+        }
+
         if (item.Kind == ItemKind.Message && import.Direction == Direction.None)
         {
-            Fail(ValidateInvalidImport, item, $"A message is imported with its direction: 'inbound {item.Name}' or 'outbound {item.Name}'.");
+            Fail(ValidateInvalidImport, item, $"A message is imported with its direction: 'inbound {item.Name}' or 'outbound {item.Name}'." + ClosestSet(item.Name));
             return;
         }
 
@@ -483,6 +497,65 @@ internal sealed class GesImportResolver
         foreach (var type in brought.Handles) target.Handles.Add(type);
         foreach (var extension in brought.Extensions) target.Extensions.Add(extension);
         foreach (var (schema, effective) in messages) target.Messages(inbound).TryAdd(schema, effective);
+    }
+
+    // The set of imports of this name, or null; for a script's import only one that the host has named, or any when nothing is closed.
+    private GesImportSet? ImportSet(string name)
+    {
+        foreach (var set in Sets())
+            if (set.FindImportSet(name) is { } found) return SeesEverything || _taken.Contains((found, false)) || _taken.Contains((found, true)) ? found : null;
+        return null;
+    }
+
+    // For a name of the host that is no message, the closest set of imports.
+    private string ClosestSet(string name)
+    {
+        if (_side == Side.Script || _set?.FindMessage(name) is not null) return string.Empty;
+        var names = new List<string>();
+        foreach (var set in Sets())
+            foreach (var importSet in set.ImportSets) names.Add(importSet.Name);
+        return GesNameDistance.Closest(name, names) is { } closest ? $" The closest set of imports is {closest}." : string.Empty;
+    }
+
+    // Takes the entries of a named set in place of its name (specs/Language.md#sets-of-imports). Their errors are located in the schema. What
+    // it opens counts only among the standard imports and without a list of the host; in an open list a set stands for what it imports.
+    private void ResolveSet(GesImportSyntax import, GesImportItem item, GesImportSet importSet, GesImportReach target)
+    {
+        if (_side == Side.Script)
+        {
+            Fail(ValidateInvalidImport, item, "A set of imports is for the host.");
+            return;
+        }
+
+        if (import.Direction != Direction.None)
+        {
+            Fail(ValidateInvalidImport, item, $"'{item.Name}' is a set of imports, which has no direction.");
+            return;
+        }
+
+        if (import.Origin?.Text is { } from && from != importSet.Module)
+        {
+            Fail(ValidateUnknownImport, item, $"{from} has no set of imports {item.Name}; {(importSet.Module.Length == 0 ? "a source without a module" : importSet.Module)} has it.");
+            return;
+        }
+
+        var isOpen = _side == Side.Open;
+        if (!isOpen) _hasOpenList = true;
+        if (!_taken.Add((importSet, isOpen))) return;
+        var place = (_side, _sourceName, _moduleName, _sourceId, _line);
+        (_sourceName, _moduleName, _sourceId, _line) = (importSet.SourceName, importSet.Module, null, 0);
+        foreach (var entry in importSet.Entries)
+        {
+            if (!entry.IsOpen) Resolve(entry.Import, target);
+            else if (!isOpen && !_isOpenFinal)
+            {
+                _side = Side.Open;
+                Resolve(entry.Import, Opened);
+                _side = Side.Standard;
+            }
+        }
+
+        (_side, _sourceName, _moduleName, _sourceId, _line) = place;
     }
 
     private static bool IsFrom(string? module, string? from) => module is not null && (from is null || module == from);
@@ -661,6 +734,8 @@ internal sealed class GesImportResolver
         // A text of the host that could not be read may open this import, and one of its open list may give it its form.
         if (_side == Side.Script && (code == ValidateImportNotOpen && (_unread.Open || _unread.Standard) || code == ValidateConflictingImport && _unread.Open)) return;
         var location = Location(place);
+        // Only the entry of a set has a line of its own among the imports of the host.
+        if (_side != Side.Script && _line == 0 && !_reported.Add((code, location))) return;
         _errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, place.Text, symbolKind, location, location.ModuleName));
     }
 

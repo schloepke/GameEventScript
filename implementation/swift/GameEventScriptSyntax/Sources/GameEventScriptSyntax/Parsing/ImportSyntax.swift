@@ -52,6 +52,8 @@
     @_spi(Syntax) public private(set) var leading: [GesImportName]?
     /// The word `leading`, if it is written.
     @_spi(Syntax) public private(set) var leadingWord: GesImportName?
+    /// The words `by name`, if they are written.
+    @_spi(Syntax) public private(set) var byName: GesImportName?
     /// The module after `from`, if one is named.
     @_spi(Syntax) public private(set) var origin: GesImportName?
 
@@ -91,6 +93,10 @@
                     }
                     leading = labels
                     position += 1
+                case "by":
+                    let (first, last) = (tokens[position], tokens[position + 1])
+                    byName = .init(text: "by name", line: first.line, column: first.column, endLine: last.endLine, endColumn: last.endColumn)
+                    position += 2
                 default:
                     origin = name(position + 1, node.endToken)
                     position = node.endToken
@@ -124,6 +130,7 @@
         result += items.map(\.place.text).joined(separator: ", ")
         if partial != nil { result += " partial" }
         if let leading { result += " leading (" + leading.map(\.text).joined(separator: ", ") + ")" }
+        if byName != nil { result += " by name" }
         if let origin { result += " from " + origin.text }
         return result
     }
@@ -185,6 +192,7 @@
         result.partial = partial.map { Self.moved($0, line, column) }
         result.leading = leading?.map { Self.moved($0, line, column) }
         result.leadingWord = leadingWord.map { Self.moved($0, line, column) }
+        result.byName = byName.map { Self.moved($0, line, column) }
         result.origin = origin.map { Self.moved($0, line, column) }
         return result
     }

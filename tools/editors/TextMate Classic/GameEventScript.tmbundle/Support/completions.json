@@ -11,6 +11,7 @@
   "snippets": [
     {"name": "Message handler", "trigger": "ges-on", "body": "on ${1:Main}(${2:args}) {\n\t$0\n}"},
     {"name": "Import", "trigger": "ges-import", "body": "import ${1:@Unit} from ${2:module}$0"},
+    {"name": "Import of messages with any arguments", "trigger": "ges-import-by-name", "body": "import outbound ${1:ConsoleOut} by name$0"},
     {"name": "Conditional binding", "trigger": "ges-iflet", "body": "if let ${1:value} be ${2:expression} {\n\t$0\n}"},
     {"name": "Exported function", "trigger": "ges-export", "body": "export function ${1:name}(${2:value}) {\n\t$0\n\treturn ${3:value}\n}"},
     {"name": "Function with a block", "trigger": "ges-function", "body": "function ${1:name}(${2:value}) {\n\t$0\n\treturn ${3:value}\n}"},

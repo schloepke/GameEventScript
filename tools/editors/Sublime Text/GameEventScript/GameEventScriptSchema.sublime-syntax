@@ -259,7 +259,7 @@
           "captures":
             1: "entity.name.namespace.gameeventscript.schema"
         -
-          "match": "\\b(?:inbound|outbound|partial)\\b"
+          "match": "\\b(?:inbound|outbound|partial|by[ \\t]+name)\\b"
           "scope": "keyword.other.gameeventscript.schema"
         -
           "match": ":[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*"

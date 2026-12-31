@@ -11,13 +11,14 @@ using ItemKind = GameEventScript.Syntax.GesImportItemKind;
 
 namespace GameEventScript.Compiler;
 
-// How the host delivers an imported message, as its import writes it.
-internal sealed record GesImportForm(bool IsPartial, IReadOnlyList<string> Leading)
+// How the host delivers an imported message, or that it takes one with any arguments, as its import writes it.
+internal sealed record GesImportForm(bool IsPartial, IReadOnlyList<string> Leading, bool IsByName)
 {
-    internal static readonly GesImportForm None = new(false, []);
+    internal static readonly GesImportForm None = new(false, [], false);
 
-    internal bool IsWritten => IsPartial || Leading.Count > 0;
+    internal bool IsWritten => IsPartial || Leading.Count > 0 || IsByName;
 
+    // Whether both can hold for one message. One import `by name` and one without do: the message is taken by name then.
     internal bool Matches(GesImportForm other)
     {
         if (IsPartial != other.IsPartial || Leading.Count != other.Leading.Count) return false;
@@ -54,6 +55,10 @@ internal sealed class GesImportResolver
     // A text of a host list with its position in the list, from one.
     internal readonly record struct HostImport(GesImportSyntax Syntax, int Line);
 
+    // How often a compilation looks for the closest name, in report order: each time compares a name with all others, so without a limit the
+    // work would grow with the square of a source full of unknown names.
+    private const int MaximumSearches = 100;
+
     internal const string ImportsSource = "imports";
     internal const string OpenSource = "open";
 
@@ -71,6 +76,7 @@ internal sealed class GesImportResolver
     private readonly bool _isOpenFinal;
     private bool _hasOpenList;
     private readonly (bool Open, bool Standard) _unread;
+    private int _searches;
 
     // The side and place of the import being resolved.
     private Side _side;
@@ -99,6 +105,9 @@ internal sealed class GesImportResolver
 
     // Whether everything the set and GES declare is open to scripts.
     internal bool OpensEverything => !_hasOpenList;
+
+    // Whether one more finding may look for the closest name.
+    internal bool MaySearch() => _searches < MaximumSearches && ++_searches > 0;
 
     internal bool HasInbound => Imported.Inbound.Count > 0;
 
@@ -176,7 +185,7 @@ internal sealed class GesImportResolver
         var messages = Imported.Messages(inbound);
         if (messages.Count == 0) yield break;
         foreach (var schema in _set!.Schemas)
-            if (messages.TryGetValue(schema, out var form)) yield return new GesImportedMessage(schema, form.IsPartial, form.Leading);
+            if (messages.TryGetValue(schema, out var form)) yield return new GesImportedMessage(schema, form.IsPartial, form.Leading, form.IsByName);
     }
 
     internal IEnumerable<GesExtensionReference> Extensions()
@@ -339,8 +348,14 @@ internal sealed class GesImportResolver
             return;
         }
 
+        if (import.Direction != Direction.Outbound && import.ByName is { } byName)
+        {
+            Fail(ValidateInvalidImport, byName, GesDiagnosticSymbolKind.GlobalDefinition, "'by name' says that the host takes a message with any arguments and stands only in an outbound import.");
+            return;
+        }
+
         var form = GesImportForm.None;
-        if (import.Partial is not null || import.Leading is not null)
+        if (import.Partial is not null || import.Leading is not null || import.ByName is not null)
         {
             var labels = new List<string>();
             foreach (var label in import.Leading ?? [])
@@ -354,7 +369,7 @@ internal sealed class GesImportResolver
                 labels.Add(label.Text);
             }
 
-            form = new GesImportForm(import.Partial is not null, labels);
+            form = new GesImportForm(import.Partial is not null, labels, import.ByName is not null);
         }
 
         if (_set is not null && import.Origin is { } origin && SetOf(origin.Text) is null)
@@ -475,7 +490,7 @@ internal sealed class GesImportResolver
             {
                 if (form.IsWritten && !form.Matches(opened))
                 {
-                    Fail(ValidateConflictingImport, item, $"The host opens the message {message.Name} as '{GesImportedMessage.Text(inbound, message.Name, opened.IsPartial, opened.Leading)}'.");
+                    Fail(ValidateConflictingImport, item, $"The host opens the message {message.Name} as '{GesImportedMessage.Text(inbound, message.Name, opened.IsPartial, opened.Leading, opened.IsByName)}'.");
                     return;
                 }
 
@@ -484,7 +499,7 @@ internal sealed class GesImportResolver
 
             if (target.Messages(inbound).TryGetValue(message, out var known) && !known.Matches(effective))
             {
-                Fail(ValidateConflictingImport, item, $"The message {message.Name} is imported as '{GesImportedMessage.Text(inbound, message.Name, known.IsPartial, known.Leading)}' already.");
+                Fail(ValidateConflictingImport, item, $"The message {message.Name} is imported as '{GesImportedMessage.Text(inbound, message.Name, known.IsPartial, known.Leading, known.IsByName)}' already.");
                 return;
             }
 
@@ -496,7 +511,8 @@ internal sealed class GesImportResolver
         foreach (var external in brought.Externals) target.Externals.TryAdd(external, place);
         foreach (var type in brought.Handles) target.Handles.Add(type);
         foreach (var extension in brought.Extensions) target.Extensions.Add(extension);
-        foreach (var (schema, effective) in messages) target.Messages(inbound).TryAdd(schema, effective);
+        foreach (var (schema, effective) in messages)
+            if (!target.Messages(inbound).TryAdd(schema, effective) && effective.IsByName) target.Messages(inbound)[schema] = effective;
     }
 
     // The set of imports of this name, or null; for a script's import only one that the host has named, or any when nothing is closed.
@@ -510,7 +526,7 @@ internal sealed class GesImportResolver
     // For a name of the host that is no message, the closest set of imports.
     private string ClosestSet(string name)
     {
-        if (_side == Side.Script || _set?.FindMessage(name) is not null) return string.Empty;
+        if (_side == Side.Script || _set?.FindMessage(name) is not null || !MaySearch()) return string.Empty;
         var names = new List<string>();
         foreach (var set in Sets())
             foreach (var importSet in set.ImportSets) names.Add(importSet.Name);
@@ -657,7 +673,7 @@ internal sealed class GesImportResolver
     }
 
     private string Closest(string name, ItemKind kind, Direction direction, string? from)
-        => GesNameDistance.Closest(name, VisibleNames(kind, direction, from)) is { } closest ? $" The closest is {Written(kind, closest)}." : string.Empty;
+        => MaySearch() && GesNameDistance.Closest(name, VisibleNames(kind, direction, from)) is { } closest ? $" The closest is {Written(kind, closest)}." : string.Empty;
 
     private static string Written(ItemKind kind, string name) => kind switch
     {

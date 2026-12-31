@@ -45,6 +45,9 @@ internal sealed class GesImportSyntax
     // The word `leading`, if it is written.
     internal GesImportName? LeadingWord { get; private set; }
 
+    // The words `by name`, if they are written.
+    internal GesImportName? ByName { get; private set; }
+
     // The module after `from`, if one is named.
     internal GesImportName? Origin { get; private set; }
 
@@ -91,6 +94,10 @@ internal sealed class GesImportSyntax
                         for (position++; tree.Tokens[position].Kind != GesTokenKind.RightParen; position++)
                             if (tree.Roles[position] == GesSyntaxRole.Parameter) result.Leading.Add(Name(position, position + 1));
                         position++;
+                        break;
+                    case "by":
+                        result.ByName = Name(position, position + 2) with { Text = "by name" };
+                        position += 2;
                         break;
                     default:
                         result.Origin = Name(position + 1, node.EndToken);
@@ -143,6 +150,7 @@ internal sealed class GesImportSyntax
         if (Partial is not null) builder.Append(" partial");
         for (var index = 0; index < (Leading?.Count ?? 0); index++) builder.Append(index > 0 ? ", " : " leading (").Append(Leading![index].Text);
         if (Leading is not null) builder.Append(')');
+        if (ByName is not null) builder.Append(" by name");
         if (Origin is { } origin) builder.Append(" from ").Append(origin.Text);
         return builder.ToString();
     }
@@ -173,6 +181,7 @@ internal sealed class GesImportSyntax
         for (var index = 0; index < (result.Leading?.Count ?? 0); index++) result.Leading![index] = Moved(result.Leading[index]);
         if (result.Partial is { } partial) result.Partial = Moved(partial);
         if (result.LeadingWord is { } leading) result.LeadingWord = Moved(leading);
+        if (result.ByName is { } byName) result.ByName = Moved(byName);
         if (result.Origin is { } origin) result.Origin = Moved(origin);
         return result;
 

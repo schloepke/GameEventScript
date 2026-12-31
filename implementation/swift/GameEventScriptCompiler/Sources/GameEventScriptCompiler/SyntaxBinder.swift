@@ -474,7 +474,7 @@ final class GesSyntaxBinder {
             let token = p.current
             let local = try p.identifier()
             kind = "messageNameHandler"
-            notes?.known(local)
+            notes?.received(local)
             parameters = [.init(label: "message", name: local, type: "message", location: location(token))]
         } else if c.isNode(.parameterList) {
             var list = cursor(try c.takeNode())
@@ -875,7 +875,7 @@ final class GesSyntaxBinder {
             return try transactionStatement(&t, name)
         }
         let value = try assemblyOrExpression(&c, name)
-        if case .message = value.kind { notes?.known(name) }
+        notes?.known(name, value)
         return .letBinding(name, value)
     }
 
@@ -926,7 +926,9 @@ final class GesSyntaxBinder {
             conditions.append(try ifCondition(c.takeNode(.ifCondition)))
             try c.newlines()
         } while try c.match(.semicolon)
+        notes?.enterGuard(conditions)
         let then = try body(&c)
+        notes?.leaveGuard()
         let otherwise = try elseBody(&c)
         return .condition(conditions, then, otherwise)
     }
@@ -940,6 +942,7 @@ final class GesSyntaxBinder {
             try condition.expect(.be)
         }
         let value = try expression(&condition)
+        if let binding { notes?.known(binding, value) }
         return (binding, value, location(from: start, to: condition.previousToken))
     }
 

@@ -190,7 +190,7 @@ decides what a name means:
 - [Added fields](Schemas.md#added-fields) belong to what is brought.
 - Networks, abstract schemas, tag sets, named types and constants cannot be imported. A module import skips them.
 
-`import`, `inbound`, `outbound`, `partial` and `leading` are contextual words: they are keywords in an import only, and names elsewhere. `inbound`
+`import`, `inbound`, `outbound`, `partial`, `leading` and `by name` are contextual words: they are keywords in an import only, and names elsewhere. `inbound`
 and `outbound` are a direction only before a message name or a sigil, so a module may be called `inbound.core`. An import after another declaration is
 `parse.syntax` at that `import`.
 
@@ -234,6 +234,19 @@ import inbound PartEvents partial leading (entity, part)
 Both hold for every message of the import and stand in this order. They describe the host and change no dispatch: a handler still gets only a
 message of its exact [signature](#messages-and-dispatch). Outside an inbound import they are `validate.invalidImport`.
 
+#### A message with any arguments
+
+`by name` behind the names of an outbound import says that the host takes these messages by their name alone, with whatever arguments, as a
+handler `on ConsoleOut as message` does. A schema cannot declare that, because each message lists its arguments:
+
+```ges
+import outbound ConsoleOut, ConsoleErr by name
+```
+
+It holds for every message of the import, stands before `from`, and only turns off the check of the labels of a [send](#import-warnings). A message
+imported with it and without it is taken by name; the two do not conflict. In another import than an outbound one it is
+`validate.invalidImport`.
+
 #### Imports of the host
 
 The host may give *standard imports*, spelled like an import without the word `import`. They count as if every source had written them. An error in
@@ -247,8 +260,8 @@ unless a standard import names a [set of imports](#sets-of-imports), which then 
 - An entry opens exactly what the same import brings: a module its types, handle types and extensions, not its messages; `:X`, `@X` or a
   namespace that alone, with what it reaches. An import is open when everything it brings is open or imported by the host.
 - Messages are opened with their direction, `inbound DamageEvents`. An entry without one is `validate.invalidImport`, as an import is.
-- Where an entry says `partial` or `leading (...)`, an import of the message takes that without writing it. One that writes something else is
-  `validate.conflictingImport`. Where the entry says neither, the import decides.
+- Where an entry says `partial`, `leading (...)` or `by name`, an import of the message takes that without writing it. One that writes another
+  `partial` or `leading` is `validate.conflictingImport`. Where the entry says none of them, the import decides.
 - An error in an entry is reported at source `open`, its line being the place in the list.
 
 An import of something closed is `validate.importNotOpen`. Its text repeats what the source wrote and nothing more. No diagnostic of an import in a
@@ -279,10 +292,10 @@ without a direction that is such a set means the set, also with `from` its modul
 | --- | --- |
 | `validate.unknownImport` | the set has no such module or name, `from` names another module than the one that has it, or neither the set nor, without one, a module of GES has it |
 | `validate.importNotOpen` | the set has it, and the host does not open it |
-| `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, a [set of imports](#sets-of-imports) with a direction or in a script, `partial` or `leading` outside an inbound import, or a wrong `leading` label |
+| `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, a [set of imports](#sets-of-imports) with a direction or in a script, `partial` or `leading` outside an inbound import, `by name` outside an outbound one, or a wrong `leading` label |
 | `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial` |
 
-Each is located at the item, one in a set of imports in its schema, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
+Each is located at the item, one in a set of imports in its schema, a wrong module of `from` and a misplaced `partial`, `leading` or `by name` at these words. An import with an error in one item
 still brings the others.
 
 #### Undeclared extensions
@@ -319,27 +332,56 @@ one counts for all.
 **A handler** `on Hit(labels)` is reached when an inbound message has this signature, its `leading` labels in front, or is `partial` and has each label the
 handler names, or when a message or handler literal of the program has this signature. `on Hit as message` is reached by any of these with the name.
 Every literal counts, wherever it stands and whether or not it is sent: in a handler, a function, an exported function, a list, an argument, `:Message(...)`,
-`:Handler(...)`, `:HandlerSet(...)` and inline assembly. A test such as `message is Hit(part)` is none. Two kinds are never judged: `initialization` and
+`:Handler(...)`, `:HandlerSet(...)` and inline assembly. A test such as `message is Hit(part)` is none, unless it [guards a send](#guarded-sends). Two kinds are never judged: `initialization` and
 `undeliverable`, and [change request handlers](#change-requests).
 
 No handler is judged in a program where a message may arise that stands nowhere in its sources, since a wrong warning is worse than a missing one. That is a
 program that
 
 - contains `parse` or `parse strict`, or `ParseLiteral` in inline assembly, whatever the text is, or
-- sends anything but a message literal or a followed name: a parameter, the result of a call, a choice, a read, `:Message(value, tags)`, or a register in inline
-  assembly. A name is followed when the handler or routine binds it exactly once, by `let` to a message literal or as the message of an `on Name as name` or `on undeliverable as name` handler.
+- sends anything but a message literal, a followed name or a [guarded name](#guarded-sends): a parameter, the result of a call, a choice, a read, `:Message(value, tags)`, or a register in inline
+  assembly. A name is followed when the handler or routine binds it exactly once, by `let`, also in an `if`, to a message literal or as the message of an `on Name as name` or `on undeliverable as name` handler.
 
-**A send** is judged where `emit` or `publish` stands before a message literal, delayed, repeated, named, on a condition and in inline assembly alike. Something takes it
-when a handler of the program has exactly its signature or takes its name with `as`, or when an outbound message accepts its labels by the rule of the
+**A send** is judged where `emit` or `publish` stands before a message literal, delayed, repeated, named, on a condition and in inline assembly alike. A
+followed name is judged at the literal it is bound to, once however often it is sent: `let m be Hti(part: 1)` is the place of the mistake, not `emit m`. A guarded
+name is judged at the tests of its guard. Something takes a message
+when a handler of the program has exactly its signature or takes its name with `as`, or when an outbound message is imported [`by name`](#a-message-with-any-arguments) or accepts its labels by the rule of the
 [lenient read](Schemas.md#lenient-read): they stand in the declared order, and only optional arguments and those with a default are left out. `undeliverable` takes nothing, and tags
 play no part. For a message set with parameters the arguments of its envelope message are judged, not the message it carries. Other sends are not judged.
+
+##### Guarded sends
+
+A test tells which messages a name can hold, so a relay may check what it passes on:
+
+```ges
+on Relay(message) {
+  if message is Hit(part) or message is Gone(_) { emit message }
+}
+```
+
+A send of a plain name is guarded when an enclosing `if` proves signatures for this name in its first body. A condition proves
+
+- the signature of `name is Hit(labels)`, and of `name is Hit` the empty one;
+- with `or` those of both sides, when both sides prove one for the name;
+- with `and` those of the side that proves one, the left one's when both do.
+
+Parentheses change nothing, and conditions separated by `;` count like `and`. Of nested `if`s the innermost that proves something for the name counts. Nothing
+is proved by `is not` and `not`, in the `else` branch and its `else if`s, by `type of name in ...`, by a variable that holds the result of a test, by the condition of a choice, or for
+another name with the same message.
+
+Each proved signature then is a message the program sends: something has to take it, otherwise the warning stands at the test, once however often the body sends
+the name, and it reaches the handler of this signature. A test without such a send counts for neither.
 
 #### The closest declaration
 
 The text of an undeclared extension and of both warnings names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
 handlers of the program after it: of the declarations with the same name the one whose labels need the fewest single insertions, removals and
 replacements; without one a declaration of exactly this name that a source could import, with its module; then, for an extension, the same function in another
-namespace; then the closest name with fewer than four changes. Of equal ones the first wins. No text names a declaration that is neither open nor imported.
+namespace; then the closest name with fewer than four changes. Of equal ones the first wins. Without any the text
+of a warning says the way out: `A schema declares it, and an inbound import brings it.`, for a send `an outbound import`. No text names a declaration that is neither open nor imported.
+
+A compilation looks for a closest declaration, or for the closest name of an [import error](#import-errors), at most 100 times, in the order of its diagnostics. A
+later text says only what needs no comparison: the declaration that is not imported, or the way out.
 
 The import warnings follow those of the validation, source by source and there by position. They cannot know a message from another Program of the host, or one that the
 host sends without declaring it or in another form than the import says; such a message belongs into the schemas or, as `partial` or `leading`, into the
@@ -4619,7 +4661,7 @@ token separation is unambiguous.
 compilation_unit ::= separators [module_declaration separators] (import_declaration separators)* (top_level_declaration separators)* EOF
 separators ::= (NL | ';')*
 module_declaration ::= 'module' MODULE_NAME
-import_declaration ::= 'import' (MODULE_NAME | import_item (',' import_item)* [import_origin] | import_direction MESSAGE_NAME (',' MESSAGE_NAME)* ['partial'] [import_leading] [import_origin])
+import_declaration ::= 'import' (MODULE_NAME | import_item (',' import_item)* [import_origin] | import_direction MESSAGE_NAME (',' MESSAGE_NAME)* ['partial'] [import_leading] ['by' 'name'] [import_origin])
 import_item ::= custom_type_tag | HANDLE_TYPE | ':' MODULE_NAME
 import_direction ::= 'inbound' | 'outbound'
 import_leading ::= 'leading' '(' LOWER_NAME (',' LOWER_NAME)* ')'

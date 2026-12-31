@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Import of messages with any arguments</string>
+	<key>uuid</key>
+	<string>5163BE5A-8A3A-52A2-9991-538D70A7EE6E</string>
+	<key>scope</key>
+	<string>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</string>
+	<key>tabTrigger</key>
+	<string>ges-import-by-name</string>
+	<key>content</key>
+	<string>import outbound ${1:ConsoleOut} by name$0</string>
+</dict>
+</plist>

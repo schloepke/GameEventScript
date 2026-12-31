@@ -276,7 +276,7 @@ let builder = GameEventScriptProgram.makeBuilder()
 | handle types, roots included | `HandleTypes` (`IReadOnlyList<GesHandleType>`) | `handleTypes` |
 | functions and predicates | `Extensions` (`IReadOnlyList<GesExtensionDeclaration>`) | `extensions` |
 | messages by direction | `Inbound`, `Outbound` (`IReadOnlyList<GesImportedMessage>`) | `inbound`, `outbound` |
-| one message | `sealed class GesImportedMessage` with `Schema`, `Signature` (the `leading` labels, then the declared ones; for a set with parameters that of its envelope message), `IsPartial`, `Leading`, `ToString()` | `final class GesImportedMessage` with `schema`, `signature`, `isPartial`, `leading`, `description` |
+| one message | `sealed class GesImportedMessage` with `Schema`, `Signature` (the `leading` labels, then the declared ones; for a set with parameters that of its envelope message), `IsPartial`, `Leading`, `IsByName`, `ToString()` | `final class GesImportedMessage` with `schema`, `signature`, `isPartial`, `leading`, `isByName`, `description` |
 
 Every list follows the order of the declarations in the schema set, with those of the modules of GES behind it.
 

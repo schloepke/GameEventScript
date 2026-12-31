@@ -15,6 +15,13 @@
     ],
     "description": "Import"
   },
+  "Import of messages with any arguments": {
+    "prefix": "ges-import-by-name",
+    "body": [
+      "import outbound ${1:ConsoleOut} by name$0"
+    ],
+    "description": "Import of messages with any arguments"
+  },
   "Conditional binding": {
     "prefix": "ges-iflet",
     "body": [

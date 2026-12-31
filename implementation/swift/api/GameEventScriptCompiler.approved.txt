@@ -29,6 +29,7 @@ symbol {"access":"public","declaration":"let extensions: [GesExtensionDeclaratio
 symbol {"access":"public","declaration":"let externalTypes: [GesExternalDeclaration]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.externalTypes"}
 symbol {"access":"public","declaration":"let handleTypes: [GesHandleType]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.handleTypes"}
 symbol {"access":"public","declaration":"let inbound: [GesImportedMessage]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.inbound"}
+symbol {"access":"public","declaration":"let isByName: Bool","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.isByName"}
 symbol {"access":"public","declaration":"let isPartial: Bool","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.isPartial"}
 symbol {"access":"public","declaration":"let leading: [String]","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.leading"}
 symbol {"access":"public","declaration":"let outbound: [GesImportedMessage]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.outbound"}

@@ -124,7 +124,7 @@ same line; elsewhere the word keeps its meaning as a name.
 
 > **Since: Unreleased** — imports
 
-An [import](Language.md#imports) is an `ImportDeclaration` node without children. The tokens `import`, `inbound`, `outbound`, `partial`, `leading` and
+An [import](Language.md#imports) is an `ImportDeclaration` node without children. The tokens `import`, `inbound`, `outbound`, `partial`, `leading`, `by`, `name` and
 `from` have the contextual keyword role in it, and the labels in the parentheses of `leading` the role of parameters. `import` begins one at the start of a
 source or behind the `module` declaration and other imports; behind another declaration it does so at the top level only, and the node is an error node.
 Since a line ends an import, a broken one is one error node up to the end of its line or the next `import`, and an open parenthesis or bracket does not reach past an

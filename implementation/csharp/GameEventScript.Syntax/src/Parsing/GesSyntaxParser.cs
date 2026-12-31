@@ -405,8 +405,9 @@ internal sealed partial class GesSyntaxParser
             Expect(RightParen);
         }
 
+        if (MatchWord("by") && !MatchWord("name")) throw new ParseException($"Expected 'name' after 'by' but found {Current.Kind}", Current);
         if (MatchWord("from")) ParseImportModule();
-        if (!IsImportEnd()) throw new ParseException($"Expected the end of the import but found {Current.Kind}. After the names stand 'partial', 'leading (...)' and 'from', in this order.", Current);
+        if (!IsImportEnd()) throw new ParseException($"Expected the end of the import but found {Current.Kind}. After the names stand 'partial', 'leading (...)', 'by name' and 'from', in this order.", Current);
     }
 
     // Behind an unclosed parenthesis of an earlier declaration line ends are no tokens, so the line decides too.

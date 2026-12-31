@@ -50,6 +50,7 @@ final class ImportTests: XCTestCase {
             module main
             import @Unit from engine.world
             import outbound Orders, Miss
+            import outbound Fire by name
             on Hit(drone, part) { emit Miss() }
             on Go(unit as @Unit, report as :UnitDisplay) { emit Out(name: unit.name, near: :engine.math.near(a: 1, b: 2), other: report.name) }
             """,
@@ -64,7 +65,8 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(imported.inbound[0].signature.parameters, ["drone", "part", "_"])
         XCTAssertTrue(imported.inbound[0].isPartial)
         XCTAssertEqual(imported.inbound[0].leading, ["drone"])
-        XCTAssertEqual(Set(imported.outbound.map(\.schema.name)), ["Miss", "Orders"])
+        XCTAssertEqual(Set(imported.outbound.map(\.description)), ["Miss", "Orders", "Fire by name"])
+        XCTAssertEqual(imported.outbound.filter(\.isByName).map(\.schema.name), ["Fire"])
         XCTAssertEqual(imported.outbound.first { $0.schema.name == "Orders" }?.signature.parameters, ["unit", "message"])
         XCTAssertFalse(imported.outbound[0].isPartial)
     }
@@ -199,7 +201,7 @@ final class ImportTests: XCTestCase {
 
     // Conformance compares codes and places only. Each step that finds the closest declaration, with its text.
     func testWarningsNameTheClosestDeclaration() throws {
-        let warnings = try warnings(
+        var found = try warnings(
             ["inbound Hit partial leading (drone)", "outbound Fire, Orders"],
             """
             module main
@@ -212,7 +214,7 @@ final class ImportTests: XCTestCase {
             """
         )
         XCTAssertEqual(
-            warnings,
+            found,
             [
                 "(2,1) No message reaches the handler Hit(part, damage). The closest is Hit(drone, part, _).",
                 "(3,1) No message reaches the handler Hot(). The closest is Hit(drone, part, _).",
@@ -223,6 +225,43 @@ final class ImportTests: XCTestCase {
                 "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
             ]
         )
+        found = try warnings(
+            ["inbound Hit", "outbound Fire by name"],
+            """
+            module main
+            on Hit(message) { if message is Fier(a) or message is Xylophone() { emit message } }
+            on Somewhere() { }
+            """
+        )
+        XCTAssertEqual(
+            found,
+            [
+                "(2,1) No message reaches the handler Hit(message). The closest is Hit(part, _).",
+                "(2,22) Nothing takes the message Fier(a). The closest is Fire.",
+                "(2,44) Nothing takes the message Xylophone(). A schema declares it, and an outbound import brings it.",
+                "(3,1) No message reaches the handler Somewhere(). A schema declares it, and an inbound import brings it.",
+            ]
+        )
+    }
+
+    // Each search compares a name with all declarations, so only the first 100 of a compilation look, in the order of the diagnostics.
+    // What needs no search is still said.
+    func testOnlyTheFirstFindingsLookForTheClosestDeclaration() throws {
+        let handlers = (0..<60).map { "on Hit(a\($0)) { emit Fire(b\($0): 1) }\n" }.joined()
+        let warnings = try warnings(["inbound Hit", "outbound Fire"], handlers + "on Miss(x) { }\n")
+        XCTAssertEqual(warnings.count, 121)
+        for index in 0..<100 { XCTAssertTrue(warnings[index].hasSuffix(index % 2 == 0 ? " The closest is Hit(part, _)." : " The closest is Fire(charge)."), warnings[index]) }
+        for index in 100..<120 { XCTAssertTrue(warnings[index].hasSuffix(" A schema declares it, and an \(index % 2 == 0 ? "inbound" : "outbound") import brings it."), warnings[index]) }
+        XCTAssertTrue(warnings[120].hasSuffix(" engine.damage declares Miss, but it is not imported inbound."), warnings[120])
+        let values = (0..<101).map { ":engine.math.near(a\($0): 1)" }.joined(separator: ", ")
+        let calls = try errors([":engine.math"], "on Go(a) { emit Out(all: [\(values), :host.now()]) }\n")
+        XCTAssertEqual(calls.count, 102)
+        for index in 0..<100 { XCTAssertTrue(calls[index].hasSuffix(" The closest is :engine.math.near(a, b)."), calls[index]) }
+        XCTAssertTrue(calls[100].hasSuffix(" A schema declares it, and an import brings it."), calls[100])
+        XCTAssertTrue(calls[101].hasSuffix(" ges.host declares :host.now, but it is not imported."), calls[101])
+        let imports = found(GesProgramBuilder().withSchemas(try set()), String(repeating: "import :Reprot\n", count: 101))
+        XCTAssertEqual(imports.count, 101)
+        for index in 0..<101 { XCTAssertEqual(imports[index].message.hasSuffix(" The closest is :Report."), index < 100, imports[index].message) }
     }
 
     // The error of a call no declaration has: the step that finds the closest one, and the way out where none is close. A closed
@@ -270,7 +309,7 @@ final class ImportTests: XCTestCase {
             on Hit(part) { }
             on Hot(part) { emit Fire(charge: #a) }
             """
-        let texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part).", "(6,21) Nothing takes the message Fire(charge)."]
+        let texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). A schema declares it, and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."]
         XCTAssertEqual(try warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"]), [texts[0] + " The closest is Miss().", texts[1], texts[2] + " The closest is Miss()."])
         XCTAssertEqual(
             try warnings([], source, open: ["inbound DamageEvents", "outbound DamageEvents, Fire", ":engine.math"]),

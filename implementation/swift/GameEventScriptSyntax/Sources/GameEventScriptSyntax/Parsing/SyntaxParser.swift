@@ -635,8 +635,9 @@
             } while match(.comma)
             try expect(.rightParen)
         }
+        if matchWord("by") && !matchWord("name") { throw failure("Expected 'name' after 'by' but found \(currentKind).") }
         if matchWord("from") { try importModule() }
-        if !isImportEnd() { throw failure("Expected the end of the import but found \(currentKind). After the names stand 'partial', 'leading (...)' and 'from', in this order.") }
+        if !isImportEnd() { throw failure("Expected the end of the import but found \(currentKind). After the names stand 'partial', 'leading (...)', 'by name' and 'from', in this order.") }
     }
 
     // Behind an unclosed parenthesis of an earlier declaration line ends are no tokens, so the line decides too.

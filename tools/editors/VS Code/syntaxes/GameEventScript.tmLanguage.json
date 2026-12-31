@@ -1375,7 +1375,7 @@
               "name": "keyword.other.definition.gameeventscript"
             },
             {
-              "match": "(?<=[^.])\\b(?:from|partial|leading)\\b(?!\\.)",
+              "match": "(?<=[^.])\\b(?:from|partial|leading|by[ \\t]+name)\\b(?!\\.)",
               "name": "keyword.other.definition.gameeventscript"
             },
             {

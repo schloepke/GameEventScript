@@ -609,7 +609,7 @@ internal sealed partial class GesSchemaSourceReader
                     var word = ReadWord();
                     // A list starts with a name, or with a direction before one.
                     if (isFirst) isList = GesText.IsAsciiUpper(c) || word is "inbound" or "outbound" && ItemFollows();
-                    else if (word is "from" or "partial" or "leading" && _text[_position - word.Length - 1] is not (':' or '.')) isList = false;
+                    else if (word is "from" or "partial" or "leading" or "by" && _text[_position - word.Length - 1] is not (':' or '.')) isList = false;
                 }
                 else
                 {

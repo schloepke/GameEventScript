@@ -3283,3 +3283,190 @@ Go:					 // handler Go(value)
 // -------------------------------------------------------------------------------
 
 ```
+
+---
+
+## Test: `by name` stands behind the names of an outbound import
+
+In a script, in imports of the host and in what it opens. It compiles beside an import without it, and an opened message brings it to a plain import. `by` and `name` stay names elsewhere, also as module names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: by-name
+sources:
+  - name: by-name.ges
+    program: main
+schemas: ["module game\nmessage Relay(message: :Text max 8)\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Log(text: :Text max 8)\nmessages Events as (Hit, Gone)\n"]
+kind: bytecode
+imports: ["outbound Log by name from game", "outbound Events"]
+open: ["outbound Events by name", "outbound Log", "inbound Hit"]
+```
+
+### Source code under test
+
+```ges
+module main
+import outbound Log by name
+import outbound Hit, Gone by name from game
+import outbound Hit
+import outbound Events by name; import inbound Hit
+on Hit(by, name) { publish Log(by, name: name) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+opcodes:
+  contains: ["ReturnVoid"]
+warnings:
+  - phase: validate
+    code: validate.unreachableHandler
+    symbol: "Hit(by,name)"
+    symbolKind: handler
+    sourceName: by-name.ges
+    line: 6
+    column: 1
+    endLine: 6
+    endColumn: 49
+```
+
+---
+
+## Test: `by name` belongs to an outbound import
+
+An inbound import, one without a direction and every other kind of item refuse it where it stands; `partial` in an outbound import is refused as before.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: by-name-misplaced
+sources:
+  - name: by-name-misplaced.ges
+    program: main
+schemas: ["module game\nmessage Relay(message: :Text max 8)\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Log(text: :Text max 8)\nmessages Events as (Hit, Gone)\n"]
+```
+
+### Source code under test
+
+```ges
+module main
+import inbound Hit by name
+import Log by name
+import :Size by   name
+import outbound Log partial by name
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: validate
+    code: validate.invalidImport
+    symbol: "by name"
+    symbolKind: globalDefinition
+    sourceName: by-name-misplaced.ges
+    line: 2
+    column: 20
+    endLine: 2
+    endColumn: 27
+  - phase: validate
+    code: validate.invalidImport
+    symbol: "by name"
+    symbolKind: globalDefinition
+    sourceName: by-name-misplaced.ges
+    line: 3
+    column: 12
+    endLine: 3
+    endColumn: 19
+  - phase: validate
+    code: validate.invalidImport
+    symbol: "by name"
+    symbolKind: globalDefinition
+    sourceName: by-name-misplaced.ges
+    line: 4
+    column: 14
+    endLine: 4
+    endColumn: 23
+  - phase: validate
+    code: validate.invalidImport
+    symbol: "partial"
+    symbolKind: globalDefinition
+    sourceName: by-name-misplaced.ges
+    line: 5
+    column: 21
+    endLine: 5
+    endColumn: 28
+```
+
+---
+
+## Test: an incomplete `by name` is a syntax error
+
+`name` has to follow `by`, and nothing but `from` may follow `by name`. The other imports of the source are still read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: by-name-incomplete
+sources:
+  - name: by-name-incomplete.ges
+    program: main
+schemas: ["module game\nmessage Relay(message: :Text max 8)\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Log(text: :Text max 8)\nmessages Events as (Hit, Gone)\n"]
+```
+
+### Source code under test
+
+```ges
+module main
+import outbound Log by from game
+import outbound Log by name partial
+import outbound Log by name by name
+import outbound Log from game by name
+import game by name
+import outbound Lgo by name
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: parse
+    code: parse.syntax
+    sourceName: by-name-incomplete.ges
+    line: 2
+    column: 24
+  - phase: parse
+    code: parse.syntax
+    sourceName: by-name-incomplete.ges
+    line: 3
+    column: 29
+  - phase: parse
+    code: parse.syntax
+    sourceName: by-name-incomplete.ges
+    line: 4
+    column: 29
+  - phase: parse
+    code: parse.syntax
+    sourceName: by-name-incomplete.ges
+    line: 5
+    column: 31
+  - phase: parse
+    code: parse.syntax
+    sourceName: by-name-incomplete.ges
+    line: 6
+    column: 13
+  - phase: validate
+    code: validate.unknownImport
+    symbol: Lgo
+    symbolKind: message
+    sourceName: by-name-incomplete.ges
+    line: 7
+    column: 17
+```

@@ -41,6 +41,7 @@ public sealed class GesImportTests
             module main
             import @Unit from engine.world
             import outbound Orders, Miss
+            import outbound Fire by name
             on Hit(drone, part) { emit Miss() }
             on Go(unit as @Unit, report as :UnitDisplay) { emit Out(name: unit.name, near: :engine.math.near(a: 1, b: 2), other: report.name) }
             """, "main.ges");
@@ -53,7 +54,8 @@ public sealed class GesImportTests
         CollectionAssert.AreEqual(new[] { "drone", "part", "_" }, imported.Inbound[0].Signature.Parameters.ToArray());
         Assert.IsTrue(imported.Inbound[0].IsPartial);
         CollectionAssert.AreEqual(new[] { "drone" }, imported.Inbound[0].Leading.ToArray());
-        CollectionAssert.AreEquivalent(new[] { "Miss", "Orders" }, imported.Outbound.Select(message => message.Schema.Name).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "Miss", "Orders", "Fire by name" }, imported.Outbound.Select(message => message.ToString()).ToArray());
+        CollectionAssert.AreEqual(new[] { "Fire" }, imported.Outbound.Where(message => message.IsByName).Select(message => message.Schema.Name).ToArray());
         CollectionAssert.AreEqual(new[] { "unit", "message" }, imported.Outbound.Single(message => message.Schema.Name == "Orders").Signature.Parameters.ToArray());
         Assert.IsFalse(imported.Outbound[0].IsPartial);
     }
@@ -217,6 +219,39 @@ public sealed class GesImportTests
             "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
             "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
         }, warnings);
+        warnings = Warnings(["inbound Hit", "outbound Fire by name"], """
+            module main
+            on Hit(message) { if message is Fier(a) or message is Xylophone() { emit message } }
+            on Somewhere() { }
+            """);
+        CollectionAssert.AreEqual(new[]
+        {
+            "(2,1) No message reaches the handler Hit(message). The closest is Hit(part, _).",
+            "(2,22) Nothing takes the message Fier(a). The closest is Fire.",
+            "(2,44) Nothing takes the message Xylophone(). A schema declares it, and an outbound import brings it.",
+            "(3,1) No message reaches the handler Somewhere(). A schema declares it, and an inbound import brings it."
+        }, warnings);
+    }
+
+    // Each search compares a name with all declarations, so only the first 100 of a compilation look, in the order of the diagnostics.
+    // What needs no search is still said.
+    [TestMethod]
+    public void OnlyTheFirstFindingsLookForTheClosestDeclaration()
+    {
+        var handlers = string.Concat(Enumerable.Range(0, 60).Select(index => $"on Hit(a{index}) {{ emit Fire(b{index}: 1) }}\n"));
+        var warnings = Warnings(["inbound Hit", "outbound Fire"], handlers + "on Miss(x) { }\n");
+        Assert.HasCount(121, warnings);
+        for (var index = 0; index < 100; index++) StringAssert.EndsWith(warnings[index], index % 2 == 0 ? " The closest is Hit(part, _)." : " The closest is Fire(charge).");
+        for (var index = 100; index < 120; index++) StringAssert.EndsWith(warnings[index], $" A schema declares it, and an {(index % 2 == 0 ? "inbound" : "outbound")} import brings it.");
+        StringAssert.EndsWith(warnings[120], " engine.damage declares Miss, but it is not imported inbound.");
+        var calls = Errors([":engine.math"], $"on Go(a) {{ emit Out(all: [{string.Join(", ", Enumerable.Range(0, 101).Select(index => $":engine.math.near(a{index}: 1)"))}, :host.now()]) }}\n");
+        Assert.HasCount(102, calls);
+        for (var index = 0; index < 100; index++) StringAssert.EndsWith(calls[index], " The closest is :engine.math.near(a, b).");
+        StringAssert.EndsWith(calls[100], " A schema declares it, and an import brings it.");
+        StringAssert.EndsWith(calls[101], " ges.host declares :host.now, but it is not imported.");
+        var imports = Diagnostics(new GesProgramBuilder().WithSchemas(Set), string.Concat(Enumerable.Repeat("import :Reprot\n", 101)));
+        Assert.HasCount(101, imports);
+        for (var index = 0; index < 101; index++) Assert.AreEqual(index < 100, imports[index].Message.EndsWith(" The closest is :Report.", StringComparison.Ordinal), imports[index].Message);
     }
 
     // The error of a call no declaration has: the step that finds the closest one, and the way out where none is close. A closed
@@ -260,7 +295,7 @@ public sealed class GesImportTests
             on Hit(part) { }
             on Hot(part) { emit Fire(charge: #a) }
             """;
-        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part).", "(6,21) Nothing takes the message Fire(charge)."];
+        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). A schema declares it, and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."];
         Assert.AreEqual(string.Join("\n", texts[0] + " The closest is Miss().", texts[1], texts[2] + " The closest is Miss()."), string.Join("\n", Warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"])));
         Assert.AreEqual(string.Join("\n", new[]
         {

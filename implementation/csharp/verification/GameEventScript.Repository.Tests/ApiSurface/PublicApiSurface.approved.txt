@@ -1331,6 +1331,7 @@ sealed class GameEventScript.Api.GesImportedMessage
   method System.String ToString()
   property GameEventScript.Api.GesMessageSignature Signature { get }
   property GameEventScript.Api.GesSchema Schema { get }
+  property System.Boolean IsByName { get }
   property System.Boolean IsPartial { get }
   property System.Collections.Generic.IReadOnlyList<System.String> Leading { get }
 sealed class GameEventScript.Api.GesImports

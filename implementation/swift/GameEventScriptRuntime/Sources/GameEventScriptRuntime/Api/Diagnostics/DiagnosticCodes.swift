@@ -25,7 +25,7 @@ public enum GesDiagnosticCodes {
     /// An import of a script names a declaration the host does not open to scripts.
     public static let validateImportNotOpen = "validate.importNotOpen"
 
-    /// An import cannot bring what it names, or its direction, `partial` or `leading` does not fit.
+    /// An import cannot bring what it names, or its direction, `partial`, `leading` or `by name` does not fit.
     public static let validateInvalidImport = "validate.invalidImport"
 
     /// Two imports of one message differ in `partial` or `leading`, or two schema sets declare an imported handle type differently.

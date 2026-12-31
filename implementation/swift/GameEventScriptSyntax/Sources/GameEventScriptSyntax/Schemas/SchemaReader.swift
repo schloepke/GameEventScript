@@ -545,7 +545,7 @@
                     var next = reader
                     next.skipSpaces()
                     isList = GesNames.upper(byte) || (word == "inbound" || word == "outbound") && next.position < bytes.count && Self.startsName(bytes[next.position])
-                } else if (word == "from" || word == "partial" || word == "leading") && bytes[start - 1] != 58 && bytes[start - 1] != 46 {
+                } else if (word == "from" || word == "partial" || word == "leading" || word == "by") && bytes[start - 1] != 58 && bytes[start - 1] != 46 {
                     isList = false
                 }
             } else {

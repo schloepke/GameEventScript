@@ -897,7 +897,7 @@ internal sealed partial class GesSyntaxBinder
                 }
 
                 var expression = AssemblyOrExpression(ref c, identifier);
-                if (expression is GesMessageLiteralExpressionNode) _notes?.Known(identifier);
+                if (expression is GesMessageLiteralExpressionNode message) _notes?.Known(identifier, message);
                 return Set(new GesLetStatementNode(identifier, expression), start, c.Previous);
             }
             case NodeKind.IfStatement: return BindIf(node);
@@ -1029,12 +1029,16 @@ internal sealed partial class GesSyntaxBinder
                 condition.Expect(Be);
             }
 
-            conditions.Add(Set(new GesIfConditionNode(Expression(ref condition), binding), conditionStart, condition.Previous));
+            var value = Expression(ref condition);
+            if (binding is not null && value is GesMessageLiteralExpressionNode message) _notes?.Known(binding, message);
+            conditions.Add(Set(new GesIfConditionNode(value, binding), conditionStart, condition.Previous));
             c.SkipNewLines();
         }
         while (c.Match(Semicolon));
 
+        _notes?.EnterGuard(conditions);
         var thenBody = BindBody(ref c);
+        _notes?.LeaveGuard();
         GesStatementBodyNode? elseBody = null;
         c.SkipNewLines();
         if (c.IsNode(NodeKind.ElseClause))

@@ -4,12 +4,16 @@
 @_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
-// How the host delivers an imported message, as its import writes it.
+// How the host delivers an imported message, or that it takes one with any arguments, as its import writes it.
 struct GesImportForm: Equatable {
     var isPartial = false
     var leading: [String] = []
+    var isByName = false
 
-    var isWritten: Bool { isPartial || !leading.isEmpty }
+    var isWritten: Bool { isPartial || !leading.isEmpty || isByName }
+
+    // Whether both can hold for one message. One import `by name` and one without do: the message is taken by name then.
+    func matches(_ other: GesImportForm) -> Bool { isPartial == other.isPartial && leading == other.leading }
 }
 
 // What a list of imports brings, or what is open to scripts. Everything stands under its declaration, so the names of an import
@@ -42,6 +46,10 @@ final class GesImportResolver {
         let imports: [GesImportSyntax]
     }
 
+    // How often a compilation looks for the closest name, in report order: each time compares a name with all others, so without a limit the
+    // work would grow with the square of a source full of unknown names.
+    private static let maximumSearches = 100
+
     static let importsSource = "imports"
     static let openSource = "open"
 
@@ -57,6 +65,7 @@ final class GesImportResolver {
     private let isOpenFinal: Bool
     private var hasOpenList: Bool
     private let unread: (open: Bool, standard: Bool)
+    private var searches = 0
 
     private(set) var imported = GesImportReach()
     // What the host or a set of imports opens; meaningless without either, when everything is open.
@@ -87,6 +96,13 @@ final class GesImportResolver {
 
     // Whether everything the set and GES declare is open to scripts.
     var opensEverything: Bool { !hasOpenList }
+
+    // Whether one more finding may look for the closest name.
+    func maySearch() -> Bool {
+        if searches == Self.maximumSearches { return false }
+        searches += 1
+        return true
+    }
 
     var hasInbound: Bool { !imported.inbound.isEmpty }
 
@@ -162,7 +178,7 @@ final class GesImportResolver {
     func messages(_ inbound: Bool) -> [GesImportedMessage] {
         let messages = imported.messages(inbound)
         if messages.isEmpty { return [] }
-        return set?.schemas.compactMap { schema in messages[ObjectIdentifier(schema)].map { .init(schema, isPartial: $0.isPartial, leading: $0.leading) } } ?? []
+        return set?.schemas.compactMap { schema in messages[ObjectIdentifier(schema)].map { .init(schema, isPartial: $0.isPartial, leading: $0.leading, isByName: $0.isByName) } } ?? []
     }
 
     var extensions: [GesExtensionReference] { extensionDeclarations.map(\.reference) }
@@ -264,7 +280,11 @@ final class GesImportResolver {
             fail(GesDiagnosticCodes.validateInvalidImport, word, .globalDefinition, "'\(word.text)' says how the host delivers a message and stands only in an inbound import.")
             return
         }
-        var form = GesImportForm(isPartial: syntax.partial != nil)
+        if syntax.direction != .outbound, let byName = syntax.byName {
+            fail(GesDiagnosticCodes.validateInvalidImport, byName, .globalDefinition, "'by name' says that the host takes a message with any arguments and stands only in an outbound import.")
+            return
+        }
+        var form = GesImportForm(isPartial: syntax.partial != nil, isByName: syntax.byName != nil)
         for label in syntax.leading ?? [] {
             if form.leading.contains(label.text) {
                 fail(GesDiagnosticCodes.validateInvalidImport, label, .variable, "The argument '\(label.text)' leads the message twice.")
@@ -367,7 +387,7 @@ final class GesImportResolver {
 
     // For a name of the host that is no message, the closest set of imports.
     private func closestSet(_ name: String) -> String {
-        if side == .script || set?.findMessage(name) != nil { return "" }
+        if side == .script || set?.findMessage(name) != nil || !maySearch() { return "" }
         return GesNameDistance.closest(name, sets.flatMap { $0.importSets.map(\.name) }).map { " The closest set of imports is \($0)." } ?? ""
     }
 
@@ -416,15 +436,15 @@ final class GesImportResolver {
             var effective = form
             let id = ObjectIdentifier(message)
             if side == .script && hasOpenList, let opened = opened.messages(inbound)[id], opened.isWritten {
-                if form.isWritten && form != opened {
-                    let text = GesImportedMessage.text(inbound, message.name, opened.isPartial, opened.leading)
+                if form.isWritten && !form.matches(opened) {
+                    let text = GesImportedMessage.text(inbound, message.name, opened.isPartial, opened.leading, opened.isByName)
                     fail(GesDiagnosticCodes.validateConflictingImport, item, "The host opens the message \(message.name) as '\(text)'.")
                     return nil
                 }
                 effective = opened
             }
-            if let known = (side == .open ? opened : imported).messages(inbound)[id], known != effective {
-                let text = GesImportedMessage.text(inbound, message.name, known.isPartial, known.leading)
+            if let known = (side == .open ? opened : imported).messages(inbound)[id], !known.matches(effective) {
+                let text = GesImportedMessage.text(inbound, message.name, known.isPartial, known.leading, known.isByName)
                 fail(GesDiagnosticCodes.validateConflictingImport, item, "The message \(message.name) is imported as '\(text)' already.")
                 return nil
             }
@@ -440,7 +460,7 @@ final class GesImportResolver {
             for type in brought.handles { target.handles.insert(ObjectIdentifier(type)) }
             for declaration in brought.extensions { target.extensions.insert(ObjectIdentifier(declaration)) }
             for (id, form) in messages {
-                if inbound { target.inbound[id] = form } else { target.outbound[id] = form }
+                if inbound { target.inbound[id] = form } else if form.isByName || target.outbound[id] == nil { target.outbound[id] = form }
             }
         }
 
@@ -517,7 +537,8 @@ final class GesImportResolver {
     }
 
     private func closest(_ name: String, _ kind: GesImportItemKind, _ direction: GesImportDirection, _ from: String?) -> String {
-        GesNameDistance.closest(name, visibleNames(kind, direction, from)).map { " The closest is \(Self.written(kind, $0))." } ?? ""
+        guard maySearch() else { return "" }
+        return GesNameDistance.closest(name, visibleNames(kind, direction, from)).map { " The closest is \(Self.written(kind, $0))." } ?? ""
     }
 
     private static func written(_ kind: GesImportItemKind, _ name: String) -> String {

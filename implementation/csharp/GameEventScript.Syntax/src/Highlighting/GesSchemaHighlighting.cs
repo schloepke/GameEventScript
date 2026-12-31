@@ -52,6 +52,8 @@ internal static class GesSchemaHighlighting
         var imports = 0;
         var entry = false;
         var labels = false;
+        // Where the word `by` of an import ended, which `name` follows.
+        var by = -1;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         // Where the first word of the source stands, whose `module` declares the module before a name on its line.
         var first = FirstWord(text, position);
@@ -149,10 +151,11 @@ internal static class GesSchemaHighlighting
                 position = WordEnd(text, position);
                 var word = text.Substring(start, position - start);
                 var keyword = !labels && (entry && word == "open" && ImportFollows(text, position, true) || word is "inbound" or "outbound" && ImportFollows(text, position, false)
-                    || !entry && word is "from" or "partial" or "leading");
+                    || !entry && (word is "from" or "partial" or "leading" or "by" || word == "name" && by >= 0 && text.AsSpan(by, start - by).Trim(" \t").IsEmpty));
                 if (!keyword && !labels) position = PathEnd(text, start);
                 spans.Add(start, position - start, keyword ? GesSyntaxKind.Keyword : labels ? GesSyntaxKind.Identifier : GesSyntaxKind.Module);
                 entry = keyword && word is "open" or "from";
+                by = keyword && word == "by" ? position : -1;
                 continue;
             }
             else if (GesText.IsAsciiLetter(c))

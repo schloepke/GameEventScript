@@ -762,7 +762,7 @@
           "match": "\\b(?:inbound|outbound)\\b(?=[ \\t]+[A-Z])"
           "scope": "keyword.other.definition.gameeventscript"
         -
-          "match": "(?<=[^.])\\b(?:from|partial|leading)\\b(?!\\.)"
+          "match": "(?<=[^.])\\b(?:from|partial|leading|by[ \\t]+name)\\b(?!\\.)"
           "scope": "keyword.other.definition.gameeventscript"
         -
           "match": "\\("

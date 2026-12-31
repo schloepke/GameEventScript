@@ -1936,7 +1936,7 @@ the block. [Sets of imports](Language.md#sets-of-imports) of the language says w
 - **Entries.** Each is written like a standard import, without the word `import`. Entries stand on lines of their own or behind commas; an empty
   block imports nothing. An entry ends with its line, unless a parenthesis is open, or before a comma. As in an import a comma goes on with a
   list, also on the next line, where a name that starts with an uppercase letter, `:` or `@` follows it and the list has neither
-  `from`, `partial` nor `leading` yet: `inbound Hit, Gone` is one entry, `Common, engine.world` are two. A set therefore stands behind a list of
+  `from`, `partial`, `leading` nor `by name` yet: `inbound Hit, Gone` is one entry, `Common, engine.world` are two. A set therefore stands behind a list of
   messages on a line of its own.
 - **`open`** makes the entries that start after it on its line something scripts may import, instead of an import. It is this word only before
   spaces and an import on its line, and names the module `open` elsewhere, also in `open.core`. `open open` opens that module.

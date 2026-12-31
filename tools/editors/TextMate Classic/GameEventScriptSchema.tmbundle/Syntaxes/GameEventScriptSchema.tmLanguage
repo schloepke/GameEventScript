@@ -679,7 +679,7 @@
 						</dict>
 						<dict>
 							<key>match</key>
-							<string>\b(?:inbound|outbound|partial)\b</string>
+							<string>\b(?:inbound|outbound|partial|by[ \t]+name)\b</string>
 							<key>name</key>
 							<string>keyword.other.gameeventscript.schema</string>
 						</dict>

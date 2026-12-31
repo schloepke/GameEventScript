@@ -42,7 +42,7 @@ public static class GesDiagnosticCodes
     public const string ValidateUnknownImport = "validate.unknownImport";
     /// <summary>An import of a script names a declaration the host does not open to scripts.</summary>
     public const string ValidateImportNotOpen = "validate.importNotOpen";
-    /// <summary>An import cannot bring what it names, or its direction, <c>partial</c> or <c>leading</c> does not fit.</summary>
+    /// <summary>An import cannot bring what it names, or its direction, <c>partial</c>, <c>leading</c> or <c>by name</c> does not fit.</summary>
     public const string ValidateInvalidImport = "validate.invalidImport";
     /// <summary>Two imports of one message differ in <c>partial</c> or <c>leading</c>, or two schema sets declare an imported handle type differently.</summary>
     public const string ValidateConflictingImport = "validate.conflictingImport";

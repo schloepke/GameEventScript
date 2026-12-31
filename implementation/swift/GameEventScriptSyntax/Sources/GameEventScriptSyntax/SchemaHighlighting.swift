@@ -43,6 +43,8 @@ enum GesSchemaHighlighting {
         var imports = 0
         var entry = false
         var labels = false
+        // Where the word `by` of an import ended, which `name` follows.
+        var by: Int?
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -119,11 +121,13 @@ enum GesSchemaHighlighting {
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
                 let opens: Bool = entry && word == "open" && importFollows(bytes, position, module: true)
                 let directs: Bool = (word == "inbound" || word == "outbound") && importFollows(bytes, position, module: false)
-                let form: Bool = !entry && (word == "from" || word == "partial" || word == "leading")
+                let named: Bool = word == "name" && by.map { end in bytes[end..<start].allSatisfy { $0 == 32 || $0 == 9 } } == true
+                let form: Bool = !entry && (word == "from" || word == "partial" || word == "leading" || word == "by" || named)
                 let keyword: Bool = !labels && (opens || directs || form)
                 if !keyword && !labels { position = pathEnd(bytes, start) }
                 spans.add(start, position, keyword ? .keyword : labels ? .identifier : .module)
                 entry = keyword && (word == "open" || word == "from")
+                by = keyword && word == "by" ? position : nil
                 continue
             } else if GesNames.lower(byte) || GesNames.upper(byte) {
                 position = wordEnd(bytes, position)

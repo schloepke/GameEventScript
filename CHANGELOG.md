@@ -146,7 +146,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `withSchemas(_:open:)`, `withImports(_:)`, `imported`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
   known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages give two warnings in `Warnings`
   (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches and
-  `validate.undeliverableSend` for a send nothing takes. An
+  `validate.undeliverableSend` for a send nothing takes, or with the way out when none is close. They follow `let m be Hit(part: 1)` to `emit m`, and a
+  test that guards the send, `if m is Hit(part) or m is Gone(_) { emit m }` (specs/Language.md#guarded-sends). `import outbound ConsoleOut by name` says that
+  the host takes a message with any arguments. An
   import changes no bytes of a Program but its embedded source text. New errors:
   `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`, also reported
   beside syntax errors. `compile`, `check` and `run` of both CLIs take

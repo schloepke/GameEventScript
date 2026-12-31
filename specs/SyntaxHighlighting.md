@@ -58,9 +58,9 @@ statement, and Identifier where they name a variable, parameter or field, as in
 
 > **Since: Unreleased** — imports
 
-In an [import](Language.md#imports), `import`, `inbound`, `outbound`, `partial`, `leading` and `from` are Keyword, a module path is one Module and an extension
+In an [import](Language.md#imports), `import`, `inbound`, `outbound`, `partial`, `leading`, `by name` and `from` are Keyword, a module path is one Module and an extension
 namespace with its `:` Builtin, as in `import :navigation.core from engine.map`; message names, types, handle types and the labels of `leading` keep their
-categories. Elsewhere the first five words are Identifier.
+categories. Elsewhere these words but `by` and `from` are Identifier.
 
 Input is parsed as a fragment: besides declarations, it may hold statements
 outside a handler, as editor and console input does, and those are categorized
@@ -168,7 +168,7 @@ Function; and a word before `:` is Identifier, also where it is a keyword elsewh
 
 A [set of imports](Schemas.md#sets-of-imports) has the words of imports. `imports` is Keyword before spaces and an uppercase letter. In the
 braces that follow, `open` is Keyword at the start of an entry before spaces and a letter, `:` or `@`; `inbound` and `outbound` before an uppercase
-letter, `:` or `@`; `from`, `partial` and `leading` where no entry starts. The words in the parentheses of `leading` are Identifier. Any
+letter, `:` or `@`; `from`, `partial`, `leading` and `by` where no entry starts, and `name` behind such a `by` and spaces. The words in the parentheses of `leading` are Identifier. Any
 other lowercase word starts a dotted path that is one Module, and with a `:` before it one Builtin. *Since: Unreleased.*
 
 The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.

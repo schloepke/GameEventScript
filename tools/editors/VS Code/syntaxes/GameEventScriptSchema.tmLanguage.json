@@ -448,7 +448,7 @@
               }
             },
             {
-              "match": "\\b(?:inbound|outbound|partial)\\b",
+              "match": "\\b(?:inbound|outbound|partial|by[ \\t]+name)\\b",
               "name": "keyword.other.gameeventscript.schema"
             },
             {

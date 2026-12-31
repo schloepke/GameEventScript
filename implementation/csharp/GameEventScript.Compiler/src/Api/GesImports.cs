@@ -10,10 +10,11 @@ namespace GameEventScript.Api;
 /// <summary>A message that an import brings, in the direction the import names (specs/Language.md#imports).</summary>
 public sealed class GesImportedMessage
 {
-    internal GesImportedMessage(GesSchema schema, bool isPartial, IReadOnlyList<string> leading)
+    internal GesImportedMessage(GesSchema schema, bool isPartial, IReadOnlyList<string> leading, bool isByName)
     {
         Schema = schema;
         IsPartial = isPartial;
+        IsByName = isByName;
         Leading = new GesReadOnlyArray<string>(leading);
         var labels = new List<string>(leading);
         labels.AddRange(Labels(schema));
@@ -35,6 +36,9 @@ public sealed class GesImportedMessage
     /// message.</summary>
     public IReadOnlyList<string> Leading { get; }
 
+    /// <summary>Gets whether the host takes the message with any arguments, written <c>by name</c>; always false for an inbound message.</summary>
+    public bool IsByName { get; }
+
     // The labels of a declared message as its own signature has them.
     internal static List<string> Labels(GesSchema schema)
     {
@@ -45,17 +49,18 @@ public sealed class GesImportedMessage
     }
 
     // The import as a script writes it, such as `inbound Hit partial leading (drone)`.
-    internal static string Text(bool inbound, string name, bool isPartial, IReadOnlyList<string> leading)
+    internal static string Text(bool inbound, string name, bool isPartial, IReadOnlyList<string> leading, bool isByName)
     {
         var text = new StringBuilder(inbound ? "inbound " : "outbound ").Append(name);
         if (isPartial) text.Append(" partial");
         if (leading.Count > 0) text.Append(" leading (").Append(string.Join(", ", leading)).Append(')');
+        if (isByName) text.Append(" by name");
         return text.ToString();
     }
 
     /// <summary>Returns the import as a script writes it, such as <c>Hit partial leading (drone)</c>, without its direction.</summary>
-    /// <returns>The message name with <c>partial</c> and <c>leading (...)</c>, if they apply.</returns>
-    public override string ToString() => Text(true, Schema.Name, IsPartial, Leading).Substring("inbound ".Length);
+    /// <returns>The message name with <c>partial</c>, <c>leading (...)</c> and <c>by name</c>, if they apply.</returns>
+    public override string ToString() => Text(true, Schema.Name, IsPartial, Leading, IsByName).Substring("inbound ".Length);
 }
 
 /// <summary>

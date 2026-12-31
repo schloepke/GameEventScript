@@ -577,10 +577,20 @@ carrier.ges(9,11): warning validate.undeliverableSend: Nothing takes the message
 
 - A handler warns when no imported inbound message has its arguments and no message in the script has them. Either it misses an argument, as here, or the
   host delivers the message in another form: then say so in the import, with `partial` or `leading`.
-- A send warns when neither a handler of the script nor an imported outbound message takes it. Optional arguments may be left out.
+- A send warns when neither a handler of the script nor an imported outbound message takes it. Optional arguments may be left out. A host that takes a
+  message with any arguments is imported so: `import outbound ConsoleOut by name`.
 
 Each warning needs an import of its direction, so import both directions to have handlers and sends checked. The script compiles all the same, and a warning
-never stops a build. A script that uses `parse` or sends a message it got as a value gets no warnings for its handlers, because such a message could be anything.
+never stops a build. A script that uses `parse` or sends a message it got as a value gets no warnings for its handlers, because such a message could be anything. A script that
+passes on what it receives keeps them when it first tests what the value is; the compiler then checks each of these messages:
+
+```ges
+on Relay(message) {
+    if message is Hit(drone, part, damage) or message is Gone(_) { emit message }
+}
+```
+
+See [guarded sends](../../specs/Language.md#guarded-sends).
 
 An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.
 

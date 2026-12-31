@@ -15,11 +15,14 @@ public final class GesImportedMessage: CustomStringConvertible, Sendable {
     public let isPartial: Bool
     /// The labels of the arguments the host puts before the declared ones, written `leading (...)`; empty for an outbound message.
     public let leading: [String]
+    /// Whether the host takes the message with any arguments, written `by name`; always false for an inbound message.
+    public let isByName: Bool
 
-    init(_ schema: GesSchema, isPartial: Bool, leading: [String]) {
+    init(_ schema: GesSchema, isPartial: Bool, leading: [String], isByName: Bool) {
         self.schema = schema
         self.isPartial = isPartial
         self.leading = leading
+        self.isByName = isByName
         // The declared labels are distinct and those before them are not among them, which the resolver checked.
         signature = (try? GesMessageSignature(name: schema.name, parameters: leading + Self.labels(schema))) ?? .empty
     }
@@ -30,16 +33,16 @@ public final class GesImportedMessage: CustomStringConvertible, Sendable {
         return schema.kind == .messages ? labels + ["message"] : labels
     }
 
-    static func text(_ inbound: Bool, _ name: String, _ isPartial: Bool, _ leading: [String]) -> String {
-        (inbound ? "inbound " : "outbound ") + written(name, isPartial, leading)
+    static func text(_ inbound: Bool, _ name: String, _ isPartial: Bool, _ leading: [String], _ isByName: Bool) -> String {
+        (inbound ? "inbound " : "outbound ") + written(name, isPartial, leading, isByName)
     }
 
-    private static func written(_ name: String, _ isPartial: Bool, _ leading: [String]) -> String {
-        name + (isPartial ? " partial" : "") + (leading.isEmpty ? "" : " leading (" + leading.joined(separator: ", ") + ")")
+    private static func written(_ name: String, _ isPartial: Bool, _ leading: [String], _ isByName: Bool) -> String {
+        name + (isPartial ? " partial" : "") + (leading.isEmpty ? "" : " leading (" + leading.joined(separator: ", ") + ")") + (isByName ? " by name" : "")
     }
 
     /// The import as a script writes it, such as `Hit partial leading (drone)`, without its direction.
-    public var description: String { Self.written(schema.name, isPartial, leading) }
+    public var description: String { Self.written(schema.name, isPartial, leading, isByName) }
 }
 
 /// What the imports of a compilation bring, those written in its sources and those of the host together (specs/Language.md#imports).

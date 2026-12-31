@@ -12,15 +12,22 @@ namespace GameEventScript.Compiler;
 // extension call, wherever it stands. Noting while binding misses no form of the language, which a walk over the semantic tree could.
 internal sealed class GesExchangeNotes
 {
-    // The names a declaration binds once to a message that stands elsewhere, and those it sends.
-    private readonly HashSet<string> _known = new(StringComparer.Ordinal);
+    // A message the source sends, as a literal or as a signature that a test proves.
+    internal readonly record struct Sent(string Name, IReadOnlyList<string> Labels, GesScriptNode Node);
+
+    // The names a declaration binds once to a message that stands elsewhere, each with its literal if there is one, and those it sends.
+    private readonly Dictionary<string, GesMessageLiteralExpressionNode?> _known = new(StringComparer.Ordinal);
     private readonly HashSet<string> _sentNames = new(StringComparer.Ordinal);
+
+    // For each `if` around the current statement in whose first body it stands, the signatures its condition proves for a name, one of which
+    // that name has there. The tests of a name go when it is sent, because each is noted once.
+    private readonly Stack<Dictionary<string, List<GesSignatureCheckExpressionNode>>?> _guards = new();
 
     internal HashSet<string> Literals { get; } = new(StringComparer.Ordinal);
 
     internal HashSet<string> LiteralNames { get; } = new(StringComparer.Ordinal);
 
-    internal List<GesMessageLiteralExpressionNode> Sends { get; } = [];
+    internal List<Sent> Sends { get; } = [];
 
     internal List<(string Namespace, string Function, IReadOnlyList<string> Labels, GesScriptNode Node)> Calls { get; } = [];
 
@@ -42,12 +49,87 @@ internal sealed class GesExchangeNotes
     internal void Call(string extensionName, string functionName, GesArgumentListNode? arguments, GesScriptNode node)
         => Calls.Add((extensionName, functionName, arguments is null ? [GesMessageSignature.UnlabeledParameterName] : Labels(arguments), node));
 
-    // A send of a name is judged with its declaration; any other expression may give a message that stands nowhere.
+    // A send of a name is judged by the tests around it or else with its declaration; any other expression may give a message that stands
+    // nowhere.
     internal void Send(GesExpressionNode operand)
     {
-        if (operand is GesMessageLiteralExpressionNode message) Sends.Add(message);
-        else if (operand is GesIdentifierExpressionNode identifier) _sentNames.Add(identifier.Name);
-        else HidesMessages = true;
+        if (operand is GesMessageLiteralExpressionNode message) Send(message);
+        else if (operand is not GesIdentifierExpressionNode identifier) HidesMessages = true;
+        else if (!IsGuarded(identifier.Name)) _sentNames.Add(identifier.Name);
+    }
+
+    private void Send(GesMessageLiteralExpressionNode message) => Sends.Add(new Sent(message.Message, Labels(message.ArgumentList), message));
+
+    // Whether a condition around the send proves signatures for the name. They are what is sent then, those of the innermost one, and count
+    // like literals.
+    private bool IsGuarded(string name)
+    {
+        foreach (var guard in _guards)
+        {
+            if (guard is null || !guard.TryGetValue(name, out var tests)) continue;
+            foreach (var test in tests)
+            {
+                Sends.Add(new Sent(test.Message, test.Labels, test));
+                Literal(test.Message, test.Labels);
+            }
+
+            tests.Clear();
+            return true;
+        }
+
+        return false;
+    }
+
+    // Opens the first body of an `if`, whose conditions all hold there.
+    internal void EnterGuard(IReadOnlyList<GesIfConditionNode> conditions)
+    {
+        Dictionary<string, List<GesSignatureCheckExpressionNode>>? proved = null;
+        foreach (var condition in conditions)
+            if (condition.Binding is null) proved = OfBoth(proved, Proved(condition.Expression));
+        _guards.Push(proved);
+    }
+
+    internal void LeaveGuard() => _guards.Pop();
+
+    // The signatures of which a name has one when the condition holds, null when it proves nothing.
+    private static Dictionary<string, List<GesSignatureCheckExpressionNode>>? Proved(GesExpressionNode condition) => condition switch
+    {
+        GesSignatureCheckExpressionNode { Value: GesIdentifierExpressionNode identifier } test => new(StringComparer.Ordinal) { [identifier.Name] = [test] },
+        GesBinaryExpressionNode { Operator: GesBinaryOperator.And } both => OfBoth(Proved(both.Left), Proved(both.Right)),
+        GesBinaryExpressionNode { Operator: GesBinaryOperator.Or } either => OfEither(Proved(either.Left), Proved(either.Right)),
+        _ => null
+    };
+
+    // Where both sides hold, each proves what it names, the first one where both name the same. The smaller side moves, so that a long
+    // condition stays cheap.
+    private static Dictionary<string, List<GesSignatureCheckExpressionNode>>? OfBoth(Dictionary<string, List<GesSignatureCheckExpressionNode>>? left, Dictionary<string, List<GesSignatureCheckExpressionNode>>? right)
+    {
+        if (left is null || right is null) return left ?? right;
+        if (left.Count < right.Count)
+        {
+            foreach (var (name, tests) in left) right[name] = tests;
+            return right;
+        }
+
+        foreach (var (name, tests) in right) left.TryAdd(name, tests);
+        return left;
+    }
+
+    // Where one side holds, only a name that both name has one of the signatures of either.
+    private static Dictionary<string, List<GesSignatureCheckExpressionNode>>? OfEither(Dictionary<string, List<GesSignatureCheckExpressionNode>>? left, Dictionary<string, List<GesSignatureCheckExpressionNode>>? right)
+    {
+        if (left is null || right is null) return null;
+        var (smaller, larger) = left.Count < right.Count ? (left, right) : (right, left);
+        var result = new Dictionary<string, List<GesSignatureCheckExpressionNode>>(StringComparer.Ordinal);
+        foreach (var (name, tests) in smaller)
+        {
+            if (!larger.TryGetValue(name, out var others)) continue;
+            var (few, many) = tests.Count < others.Count ? (tests, others) : (others, tests);
+            many.AddRange(few);
+            result.Add(name, many);
+        }
+
+        return result.Count == 0 ? null : result;
     }
 
     internal void AssemblyLine(string opcode, IReadOnlyList<GesExpressionNode> operands)
@@ -57,30 +139,35 @@ internal sealed class GesExchangeNotes
         foreach (var operand in operands)
         {
             if (operand is not GesMessageLiteralExpressionNode message) continue;
-            Sends.Add(message);
+            Send(message);
             return;
         }
 
         HidesMessages = true;
     }
 
-    // A name bound by `let` to a message literal or by `on Name as name`, whose messages are known otherwise.
-    internal void Known(string name) => _known.Add(name);
+    // A name bound by `let` to a message literal or, without one, by `on Name as name`, whose messages are known otherwise.
+    internal void Known(string name, GesMessageLiteralExpressionNode? literal = null) => _known[name] = literal;
 
-    // A sent name gives a known message when that is the only binding of the name in the whole declaration.
+    // A sent name gives a known message when that is the only binding of the name in the whole declaration. Its literal is what is sent then,
+    // once.
     internal void EndDeclaration(GesSyntaxTree tree, GesSyntaxNode declaration)
     {
-        if (_sentNames.Count > 0 && !HidesMessages) HidesMessages = !_sentNames.IsSubsetOf(_known) || BindsOneTwice(tree, declaration);
+        if (_sentNames.Count > 0)
+        {
+            var bound = new HashSet<string>(StringComparer.Ordinal);
+            var rebound = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = declaration.FirstToken; index < declaration.EndToken; index++)
+                if (Binds(tree.Roles[index]) && _sentNames.Contains(tree.Tokens[index].Text) && !bound.Add(tree.Tokens[index].Text)) rebound.Add(tree.Tokens[index].Text);
+            foreach (var name in _sentNames)
+            {
+                if (!_known.TryGetValue(name, out var literal) || rebound.Contains(name)) HidesMessages = true;
+                else if (literal is not null) Send(literal);
+            }
+        }
+
         _sentNames.Clear();
         _known.Clear();
-    }
-
-    private bool BindsOneTwice(GesSyntaxTree tree, GesSyntaxNode declaration)
-    {
-        var bound = new HashSet<string>(StringComparer.Ordinal);
-        for (var index = declaration.FirstToken; index < declaration.EndToken; index++)
-            if (Binds(tree.Roles[index]) && _sentNames.Contains(tree.Tokens[index].Text) && !bound.Add(tree.Tokens[index].Text)) return true;
-        return false;
     }
 
     private static bool Binds(GesSyntaxRole role)
@@ -100,15 +187,23 @@ internal sealed class GesExchangeNotes
 // kind is imported, in a program without validation errors; the error always, with the other rules of its source.
 internal sealed class GesImportCheck
 {
-    // Something a warning may suggest. Without labels it takes a message of its name with any.
+    // Something a finding may suggest. Without labels it takes a message of its name with any.
     private readonly record struct Candidate(string Name, IReadOnlyList<string>? Labels, string Text);
 
-    private readonly record struct Finding(GesScriptNode Node, string Code, GesDiagnosticSymbolKind Kind, string Symbol, string Message, int Order);
+    // What a finding names. Its text is made in report order, because only the first ones look for what is closest.
+    private readonly record struct Finding(GesScriptNode Node, bool IsSend, string Name, IReadOnlyList<string>? Labels, string Symbol, int Order);
 
     private readonly GesImportResolver _imports;
     private readonly List<Finding> _findings = [];
+    private readonly Candidates _reaching;
+    private readonly Candidates _takers;
 
-    private GesImportCheck(GesImportResolver imports) => _imports = imports;
+    private GesImportCheck(GesImportResolver imports)
+    {
+        _imports = imports;
+        _reaching = new Candidates(imports, "imported inbound", "an inbound import");
+        _takers = new Candidates(imports, "imported outbound", "an outbound import");
+    }
 
     internal static void Warn(GesImportResolver imports, IReadOnlyList<GesMessageSignature> received, IReadOnlyList<string> taken,
         IReadOnlyList<GesParsedScript> modules, IReadOnlyList<GesExchangeNotes> notes, GesValidationErrors errors)
@@ -125,7 +220,16 @@ internal sealed class GesImportCheck
             if (sends is not null)
                 foreach (var send in notes[index].Sends) sends(send);
             check._findings.Sort(ByPosition);
-            foreach (var finding in check._findings) errors.AddWarning(modules[index], finding.Message, finding.Symbol, finding.Kind, finding.Code, finding.Node);
+            foreach (var finding in check._findings)
+            {
+                var (name, isSend) = (finding.Name, finding.IsSend);
+                var text = Text(name, finding.Labels);
+                var open = imports.OpenMessage(name, !isSend);
+                if (isSend)
+                    errors.AddWarning(modules[index], $"Nothing takes the message {text}." + check._takers.Suggestion(name, finding.Labels, open, name), finding.Symbol, GesDiagnosticSymbolKind.Message, GesDiagnosticCodes.ValidateUndeliverableSend, finding.Node);
+                else
+                    errors.AddWarning(modules[index], $"No message reaches the handler {text}." + check._reaching.Suggestion(name, finding.Labels, open, name), finding.Symbol, GesDiagnosticSymbolKind.Handler, GesDiagnosticCodes.ValidateUnreachableHandler, finding.Node);
+            }
         }
     }
 
@@ -135,9 +239,8 @@ internal sealed class GesImportCheck
         foreach (var note in notes)
             if (note.HidesMessages) return null;
         var inbound = new List<GesImportedMessage>(_imports.Messages(true));
-        var candidates = new List<Candidate>();
-        foreach (var message in inbound) candidates.Add(new Candidate(message.Signature.Name, message.Signature.Parameters, Text(message.Signature.Name, message.Signature.Parameters)));
-        foreach (var signature in received) candidates.Add(new Candidate(signature.Name, signature.Parameters, Text(signature.Name, signature.Parameters)));
+        foreach (var message in inbound) _reaching.Add(message.Signature.Name, message.Signature.Parameters);
+        foreach (var signature in received) _reaching.Add(signature.Name, signature.Parameters);
         return handler =>
         {
             var labels = handler.DispatchKind == GesEventHandlerDispatchKind.ExactSignature ? handler.SignatureLabels : null;
@@ -149,37 +252,36 @@ internal sealed class GesImportCheck
                 if (labels is null ? known.Name == handler.Message : known.SignatureId == signature) return;
             foreach (var message in inbound)
                 if (message.Signature.Name == handler.Message && (labels is null || (message.IsPartial ? HasEach(message.Signature.Parameters, labels) : message.Signature.SignatureId == signature))) return;
-            var text = $"No message reaches the handler {Text(handler.Message, labels)}." +
-                       Suggestion(handler.Message, labels, candidates, _imports.OpenMessage(handler.Message, true), handler.Message, "imported inbound");
-            Find(handler, GesDiagnosticCodes.ValidateUnreachableHandler, GesDiagnosticSymbolKind.Handler, signature, text);
+            _findings.Add(new Finding(handler, false, handler.Message, labels, signature, _findings.Count));
         };
     }
 
-    private Action<GesMessageLiteralExpressionNode> SendJudge(IReadOnlyList<string> taken, IReadOnlyList<GesParsedScript> modules)
+    private Action<GesExchangeNotes.Sent> SendJudge(IReadOnlyList<string> taken, IReadOnlyList<GesParsedScript> modules)
     {
         var outbound = new List<GesImportedMessage>(_imports.Messages(false));
-        var candidates = new List<Candidate>();
-        foreach (var message in outbound) candidates.Add(new Candidate(message.Signature.Name, message.Signature.Parameters, Text(message.Signature.Name, message.Signature.Parameters)));
-        foreach (var name in taken) candidates.Add(new Candidate(name, null, name));
         var receivers = new HashSet<string>(taken, StringComparer.Ordinal);
+        foreach (var message in outbound)
+        {
+            _takers.Add(message.Signature.Name, message.IsByName ? null : message.Signature.Parameters);
+            if (message.IsByName) receivers.Add(message.Signature.Name);
+        }
+
+        foreach (var name in taken) _takers.Add(name, null);
         foreach (var module in modules)
             foreach (var handler in module.Handlers)
             {
                 if (handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest || GameEventScript.Runtime.GesSystemEndpoints.IsSystemEndpointName(handler.Message)) continue;
                 var labels = handler.DispatchKind == GesEventHandlerDispatchKind.ExactSignature ? handler.SignatureLabels : null;
-                if (receivers.Add(labels is null ? handler.Message : GesMessageSignature.JoinSignatureId(handler.Message, labels))) candidates.Add(new Candidate(handler.Message, labels, Text(handler.Message, labels)));
+                if (receivers.Add(labels is null ? handler.Message : GesMessageSignature.JoinSignatureId(handler.Message, labels))) _takers.Add(handler.Message, labels);
             }
 
         return send =>
         {
-            var labels = new string[send.Arguments.Count];
-            for (var index = 0; index < labels.Length; index++) labels[index] = send.Arguments[index].Name;
-            var signature = GesMessageSignature.JoinSignatureId(send.Message, labels);
-            if (receivers.Contains(send.Message) || receivers.Contains(signature)) return;
+            var signature = GesMessageSignature.JoinSignatureId(send.Name, send.Labels);
+            if (receivers.Contains(send.Name) || receivers.Contains(signature)) return;
             foreach (var message in outbound)
-                if (message.Signature.Name == send.Message && GesSchemaValues.CompletesLabels(message.Schema, labels)) return;
-            var text = $"Nothing takes the message {Text(send.Message, labels)}." + Suggestion(send.Message, labels, candidates, _imports.OpenMessage(send.Message, false), send.Message, "imported outbound");
-            Find(send, GesDiagnosticCodes.ValidateUndeliverableSend, GesDiagnosticSymbolKind.Message, signature, text);
+                if (message.Signature.Name == send.Name && GesSchemaValues.CompletesLabels(message.Schema, send.Labels)) return;
+            _findings.Add(new Finding(send.Node, true, send.Name, send.Labels, signature, _findings.Count));
         };
     }
 
@@ -188,34 +290,37 @@ internal sealed class GesImportCheck
     {
         private readonly GesImportResolver _imports;
         private readonly HashSet<string> _declared = new(StringComparer.Ordinal);
-        private readonly List<Candidate> _candidates = [];
+        private readonly Candidates _candidates;
 
         internal CallJudge(GesImportResolver imports)
         {
             _imports = imports;
+            _candidates = new Candidates(imports, "imported", "an import");
             foreach (var reference in imports.Extensions())
             {
                 if (!_declared.Add(reference.SignatureId)) continue;
                 var path = reference.ExtensionName + "." + reference.FunctionName;
-                _candidates.Add(new Candidate(path, reference.ArgumentLabels, ":" + Text(path, reference.ArgumentLabels)));
+                _candidates.Add(path, reference.ArgumentLabels, ":");
             }
         }
 
         internal void Report(GesParsedScript module, GesExchangeNotes notes, GesValidationErrors errors)
         {
-            var findings = new List<Finding>();
+            var findings = new List<(Finding Finding, string Namespace, string Function)>();
             foreach (var (extensionName, functionName, labels, node) in notes.Calls)
             {
                 var path = extensionName + "." + functionName;
                 var signature = GesMessageSignature.JoinSignatureId(path, labels);
                 if (_declared.Contains(signature) || !CanBeDeclared(path, labels)) continue;
-                var suggestion = Suggestion(path, labels, _candidates, _imports.OpenExtension(extensionName, functionName), ":" + path, "imported", "." + functionName);
-                if (suggestion.Length == 0) suggestion = " A schema declares it, and an import brings it.";
-                findings.Add(new Finding(node, GesDiagnosticCodes.ValidateUndeclaredExtension, GesDiagnosticSymbolKind.Function, signature, $"No declaration has the extension :{Text(path, labels)}." + suggestion, findings.Count));
+                findings.Add((new Finding(node, false, path, labels, signature, findings.Count), extensionName, functionName));
             }
 
-            findings.Sort(ByPosition);
-            foreach (var finding in findings) errors.Add(module, finding.Message, finding.Symbol, finding.Kind, finding.Code, finding.Node);
+            findings.Sort((left, right) => ByPosition(left.Finding, right.Finding));
+            foreach (var (finding, extensionName, functionName) in findings)
+            {
+                var suggestion = _candidates.Suggestion(finding.Name, finding.Labels, _imports.OpenExtension(extensionName, functionName), ":" + finding.Name, "." + functionName);
+                errors.Add(module, $"No declaration has the extension :{Text(finding.Name, finding.Labels)}." + suggestion, finding.Symbol, GesDiagnosticSymbolKind.Function, GesDiagnosticCodes.ValidateUndeclaredExtension, finding.Node);
+            }
         }
 
         // A name or label no declaration can have, or a repeated label, is an error of its own.
@@ -233,8 +338,6 @@ internal sealed class GesImportCheck
             return true;
         }
     }
-
-    private void Find(GesScriptNode node, string code, GesDiagnosticSymbolKind kind, string symbol, string message) => _findings.Add(new Finding(node, code, kind, symbol, message, _findings.Count));
 
     // By start, then by end, then as found.
     private static int ByPosition(Finding left, Finding right)
@@ -261,21 +364,35 @@ internal sealed class GesImportCheck
 
     private static string Text(string name, IReadOnlyList<string>? labels) => labels is null ? name : $"{name}({string.Join(", ", labels)})";
 
-    // The second sentence of a finding, or none. A known declaration of the name comes first; then one that only its import lacks,
-    // whose module is `open`; then one whose path ends alike, for extensions; then the closest name.
-    private static string Suggestion(string name, IReadOnlyList<string>? labels, List<Candidate> candidates, string? open, string openText, string missing, string? ending = null)
+    // What the findings of one kind may suggest, with the words for what only its import lacks and for the import that brings it.
+    private sealed class Candidates(GesImportResolver imports, string missing, string import)
     {
-        var closest = Best(labels, candidates, candidate => candidate.Name == name);
-        if (closest is null && open is not null) return NotImported(open, openText, missing);
-        if (closest is null && ending is not null) closest = Best(labels, candidates, candidate => candidate.Name.EndsWith(ending, StringComparison.Ordinal));
-        if (closest is null)
+        private readonly List<Candidate> _all = [];
+        private readonly HashSet<string> _known = new(StringComparer.Ordinal);
+        private readonly List<string> _names = [];
+
+        internal void Add(string name, IReadOnlyList<string>? labels, string prefix = "")
         {
-            var names = new List<string>(candidates.Count);
-            foreach (var candidate in candidates) names.Add(candidate.Name);
-            if (GesNameDistance.Closest(name, names) is { } other) closest = Best(labels, candidates, candidate => candidate.Name == other);
+            _all.Add(new Candidate(name, labels, prefix + Text(name, labels)));
+            if (_known.Add(name)) _names.Add(name);
         }
 
-        return closest is null ? string.Empty : $" The closest is {closest}.";
+        // The second sentence of a finding. A known declaration of the name comes first; then one that only its import lacks, whose
+        // module is `open`; then one whose path ends alike, for extensions; then the closest name; and then the way out.
+        internal string Suggestion(string name, IReadOnlyList<string>? labels, string? open, string openText, string? ending = null)
+        {
+            var isKnown = _known.Contains(name);
+            if (!isKnown && open is not null) return NotImported(open, openText, missing);
+            string? closest = null;
+            if (_all.Count > 0 && imports.MaySearch())
+            {
+                if (isKnown) closest = Best(labels, _all, candidate => candidate.Name == name);
+                else if (ending is not null) closest = Best(labels, _all, candidate => candidate.Name.EndsWith(ending, StringComparison.Ordinal));
+                if (closest is null && GesNameDistance.Closest(name, _names) is { } other) closest = Best(labels, _all, candidate => candidate.Name == other);
+            }
+
+            return closest is null ? $" A schema declares it, and {import} brings it." : $" The closest is {closest}.";
+        }
     }
 
     // The sentence for what only its import lacks, whose module is `open`.

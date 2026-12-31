@@ -61,6 +61,13 @@
           "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)"
           "scope": "variable.parameter.gameeventscript.schema"
         -
+          "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))"
+          "captures":
+            1: "support.type.gameeventscript.schema"
+            2: "punctuation.separator.gameeventscript.schema"
+            3: "keyword.other.gameeventscript.schema"
+            4: "punctuation.separator.gameeventscript.schema"
+        -
           "match": "->|→"
           "scope": "keyword.operator.arrow.gameeventscript.schema"
         -
@@ -80,6 +87,131 @@
       "captures":
         1: "keyword.other.gameeventscript.schema"
         2: "support.function.extension.gameeventscript.schema"
+    -
+      "match": "\\b(external)[ \\t]*(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)"
+      "push":
+        -
+          "match": "\\}"
+          "pop": true
+          "captures":
+            0: "punctuation.separator.gameeventscript.schema"
+        -
+          "include": "comments"
+        -
+          "match": "\\b(constructor)[ \\t]*(\\()"
+          "push":
+            -
+              "match": "\\)"
+              "pop": true
+              "captures":
+                0: "punctuation.separator.gameeventscript.schema"
+            -
+              "include": "comments"
+            -
+              "match": "\\b([a-z][A-Za-z0-9]*)(?=[ \\t]*:)"
+              "push":
+                -
+                  "match": "(?=[,)])"
+                  "pop": true
+                -
+                  "include": "comments"
+                -
+                  "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)"
+                  "scope": "variable.parameter.gameeventscript.schema"
+                -
+                  "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))"
+                  "captures":
+                    1: "support.type.gameeventscript.schema"
+                    2: "punctuation.separator.gameeventscript.schema"
+                    3: "keyword.other.gameeventscript.schema"
+                    4: "punctuation.separator.gameeventscript.schema"
+                -
+                  "match": "\\("
+                  "push":
+                    -
+                      "match": "\\)"
+                      "pop": true
+                      "captures":
+                        0: "punctuation.separator.gameeventscript.schema"
+                    -
+                      "include": "comments"
+                    -
+                      "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)"
+                      "scope": "variable.parameter.gameeventscript.schema"
+                    -
+                      "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))"
+                      "captures":
+                        1: "support.type.gameeventscript.schema"
+                        2: "punctuation.separator.gameeventscript.schema"
+                        3: "keyword.other.gameeventscript.schema"
+                        4: "punctuation.separator.gameeventscript.schema"
+                    -
+                      "include": "strings"
+                    -
+                      "include": "types"
+                    -
+                      "include": "tags"
+                    -
+                      "include": "constants"
+                    -
+                      "include": "numbers"
+                    -
+                      "include": "keywords"
+                    -
+                      "include": "punctuation"
+                  "captures":
+                    0: "punctuation.separator.gameeventscript.schema"
+                -
+                  "include": "strings"
+                -
+                  "include": "types"
+                -
+                  "include": "tags"
+                -
+                  "include": "constants"
+                -
+                  "include": "numbers"
+                -
+                  "include": "keywords"
+                -
+                  "include": "punctuation"
+              "captures":
+                1: "variable.parameter.gameeventscript.schema"
+            -
+              "match": "\\b[a-z][A-Za-z0-9]*\\b"
+              "scope": "variable.parameter.gameeventscript.schema"
+            -
+              "include": "punctuation"
+          "captures":
+            1: "keyword.other.gameeventscript.schema"
+            2: "punctuation.separator.gameeventscript.schema"
+        -
+          "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)"
+          "scope": "variable.parameter.gameeventscript.schema"
+        -
+          "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))"
+          "captures":
+            1: "support.type.gameeventscript.schema"
+            2: "punctuation.separator.gameeventscript.schema"
+            3: "keyword.other.gameeventscript.schema"
+            4: "punctuation.separator.gameeventscript.schema"
+        -
+          "include": "strings"
+        -
+          "include": "types"
+        -
+          "include": "tags"
+        -
+          "include": "constants"
+        -
+          "include": "numbers"
+        -
+          "include": "keywords"
+        -
+          "include": "punctuation"
+      "captures":
+        1: "keyword.other.gameeventscript.schema"
+        2: "support.type.gameeventscript.schema"
   "comments":
     -
       "match": "//.*$"

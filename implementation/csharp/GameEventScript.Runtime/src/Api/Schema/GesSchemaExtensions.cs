@@ -192,6 +192,7 @@ internal sealed partial class GesFileScope
     internal void ResolveExtensions(Dictionary<string, GesResolvedDeclaration> all)
     {
         _lets.Clear();
+        _inInterface = true;
         foreach (var extension in _ownExtensions)
         {
             var syntax = extension.Syntax;
@@ -209,5 +210,7 @@ internal sealed partial class GesFileScope
             if (syntax.ResultOptional && extension.Result.Length > 1 && Array.Exists(extension.Result, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
                 throw Error(Code.InvalidUnion, syntax.ResultOffset, "A union with Nothing already holds an absent value; it is not optional as well.");
         }
+
+        _inInterface = false;
     }
 }

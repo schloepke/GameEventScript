@@ -31,6 +31,8 @@
     {"name": "Added fields", "trigger": "gess-extend", "body": "extend schema :${1:Name} with {\n  ${2:field}: :${3:Number} optional\n}$0"},
     {"name": "Extension block", "trigger": "gess-extension", "body": "extension :${1:namespace} {\n  function ${2:name}(${3:value}: :${4:Number}) -> :${5:Number}\n}$0"},
     {"name": "Extension function", "trigger": "gess-function", "body": "function ${1:name}(${2:value}: :${3:Number}) -> :${4:Number}$0"},
-    {"name": "Extension predicate", "trigger": "gess-predicate", "body": "predicate ${1:name}(${2:value}: :${3:Number})$0"}
+    {"name": "Extension predicate", "trigger": "gess-predicate", "body": "predicate ${1:name}(${2:value}: :${3:Number})$0"},
+    {"name": "External type", "trigger": "gess-external", "body": "external :${1:Name} as {\n  ${2:field}: :${3:Number}\n  constructor (${2:field})\n}$0"},
+    {"name": "External type constructor", "trigger": "gess-constructor", "body": "constructor (${1:field})$0"}
   ]
 }

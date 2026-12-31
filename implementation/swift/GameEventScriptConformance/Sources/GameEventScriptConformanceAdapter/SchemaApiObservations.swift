@@ -22,8 +22,10 @@ enum SchemaApiObservations {
             let sources = (input["sources"]?.arrayValue ?? []).enumerated().map { GesSchemaSource(name: "schema\($0.offset).gess", text: $0.element.stringValue ?? "") }
             let set = try GesSchemaSet(sources: sources)
             if input["extensions"]?.boolValue == true { result["extensions"] = set.extensions.map(describe) }
+            if input["externals"]?.boolValue == true { result["externals"] = set.externalTypes.map(describe) }
             if input["modules"]?.boolValue == true { result["modules"] = modules(set) }
             if let checks = input["checkExtensions"]?.arrayValue { result["extensionIssues"] = try checks.map { try checkExtensions(set, $0) } }
+            if let checks = input["checkExternalTypes"]?.arrayValue { result["externalIssues"] = try checks.map { try checkExternalTypes(set, $0) } }
             if input["format"]?.boolValue == true { result["formatted"] = sources.map { GesSchemaFormatter.print(GesSchemaSourceReader.read($0.text)) } }
             let parameters = GesSchemaParameters()
             for parameter in input["parameters"]?.arrayValue ?? [] {
@@ -104,6 +106,7 @@ enum SchemaApiObservations {
         for handle in set.handleTypes { declared["@" + handle.name] = handle.module }
         for network in set.networks { declared[":" + network.name] = network.module }
         for declaration in set.extensions { declared[":" + declaration.reference.signatureID] = declaration.module }
+        for external in set.externalTypes { declared[":" + external.name] = external.module }
         return ["names": set.modules, "declarations": declared]
     }
 
@@ -126,6 +129,68 @@ enum SchemaApiObservations {
         guard let registry else { throw ConformanceExecutionError.invalidInput("Only a library can stand without a registry.") }
         do {
             return try set.checkExtensions(registry, namespaces: Validation.strings(check.required("namespaces"))).map { ($0.kind == .missing ? "missing " : "undeclared ") + $0.reference.signatureID }
+        } catch GesApiError.invalidArgument {
+            return "invalidArgument"
+        }
+    }
+
+    // A registry of the given definitions, which resolves none of some constructors and lists none of some types, or cannot list.
+    private struct ScriptedTypes: GesExternalTypeRegistry {
+        let definitions: [GesExternalTypeDefinition]
+        let lists: Bool
+        let unresolved: Set<String>
+        let hidden: Set<String>
+
+        var types: [GesExternalTypeDefinition]? { lists ? definitions.filter { !hidden.contains($0.name) } : nil }
+
+        func resolve(_ reference: GesExternalTypeConstructorReference) -> (any GesExternalTypeConstructor)? {
+            if unresolved.contains(reference.signatureID) { return nil }
+            return definitions.lazy.flatMap(\.constructors).first { $0.signatureID == reference.signatureID }.map(ScriptedConstructor.init)
+        }
+    }
+
+    private struct ScriptedConstructor: GesExternalTypeConstructor {
+        let definition: GesExternalTypeConstructorDefinition
+
+        func invoke(_ call: GesExternalTypeConstructorCall) throws {}
+    }
+
+    /// A definition whose types are written as a registry names them, a Quantity, Point or Vector with its unit such as `Point(m)`.
+    static func definition(_ input: Input) throws -> GesExternalTypeDefinition {
+        try Validation.fields(input, ["name", "fields", "constructors"])
+        let name = try input.text("name")
+        return try GesExternalTypeDefinition(
+            name: name,
+            fields: (input.required("fields").objectValue ?? []).map { field in
+                let (type, kind, unit) = typed(field.value.stringValue ?? "")
+                return try kind.map { try .init(name: field.key, kind: $0, unit: unit) } ?? .init(name: field.key, typeName: type)
+            },
+            constructors: Validation.array(input.required("constructors")).map { constructor in
+                let parameters = (constructor.objectValue ?? []).map { ($0.key, typed($0.value.stringValue ?? "")) }
+                return try .init(typeName: name, parameters: parameters.map { label, given in try given.1.map { try .init(name: label, kind: $0, unit: given.2) } ?? .init(name: label, typeName: given.0) })
+            }
+        )
+    }
+
+    private static func typed(_ type: String) -> (type: String, kind: GesBytecodeTypeKind?, unit: GesQuantityUnit) {
+        guard let open = type.firstIndex(of: "(") else { return (type, nil, .none) }
+        let kinds: [String: GesBytecodeTypeKind] = ["Quantity": .float, "Point": .point, "Vector": .vector]
+        return ("", kinds[String(type[..<open])], GesQuantityUnit(quantityName: String(type[type.index(after: open)...].dropLast())) ?? .none)
+    }
+
+    private static func checkExternalTypes(_ set: GesSchemaSet, _ check: Input) throws -> Any {
+        var registry: any GesExternalTypeRegistry = try ScriptedTypes(
+            definitions: Validation.array(check.required("registry")).map(definition),
+            lists: check["lists"]?.boolValue == true,
+            unresolved: Set(Validation.strings(check.required("unresolved"))),
+            hidden: Set(Validation.strings(check.required("hidden")))
+        )
+        if check["behind"]?.boolValue == true { registry = GesGeometryLibrary.externalTypes(next: registry) }
+        do {
+            return try set.checkExternalTypes(registry, types: Validation.strings(check.required("types"))).map { issue in
+                let kind = issue.kind == .missing ? "missing " : issue.kind == .undeclared ? "undeclared " : "different "
+                return kind + (issue.constructor?.signatureID ?? issue.typeName) + (issue.fieldName.isEmpty ? "" : "." + issue.fieldName)
+            }
         } catch GesApiError.invalidArgument {
             return "invalidArgument"
         }
@@ -219,6 +284,15 @@ enum SchemaApiObservations {
         return result
     }
 
+    private static func describe(_ external: GesExternalDeclaration) -> [String: Any] {
+        var result: [String: Any] = ["name": external.name]
+        if !external.fields.isEmpty { result["fields"] = external.fields.map(describe) }
+        if !external.constructors.isEmpty {
+            result["constructors"] = external.constructors.map { ["signature": $0.reference.signatureID, "arguments": $0.arguments.map(describe)] as [String: Any] }
+        }
+        return result
+    }
+
     private static func describeDefault(_ fallback: GesSchemaDefaultInfo) -> [String: Any] {
         let kinds: [GesSchemaDefaultKind: String] = [.number: "Number", .boolean: "Boolean", .tag: "Tag", .field: "Field", .record: "Record", .empty: "Empty", .text: "Text"]
         var described: [String: Any] = ["kind": kinds[fallback.kind]!]
@@ -251,6 +325,8 @@ enum SchemaApiObservations {
                 return entry
             }
         }
+        if type.hasFreeUnit { result["freeUnit"] = true }
+        if !type.externalType.isEmpty { result["external"] = type.externalType }
         if let schema = type.schema { result["schema"] = schema.name }
         if type.kind == .type, let handle = type.handleType { result["handleType"] = handle.name }
         if let within = type.within { result["within"] = within.name }

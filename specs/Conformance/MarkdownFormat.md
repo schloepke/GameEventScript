@@ -1385,9 +1385,14 @@ declare; its expectation `extensions` lists them in order, each a mapping with i
 `predicate`, `optional`, `arguments` and `result`, the last two as in a `description`. `format: true` prints every source in the
 recommended layout, and its expectation `formatted` lists the exact texts.
 
+*Since: Unreleased —* external types. `externals: true` observes what the [`external` blocks](../Schemas.md#external-types) of all
+sources declare and requires the optional capability `external-declarations`. Its expectation `externals` lists them in order, each with
+its `name` and any of `fields` and `constructors`; a constructor has its `signature` and `arguments`, and fields and arguments are written as in a
+`description`. A type with the word `unit` has `freeUnit: true`, and one of the kind `External` its name in `external`.
+
 *Since: Unreleased —* modules. `modules: true` observes the [modules](../Schemas.md#schema-modules) of the set. Its expectation
 `modules` has `names`, the modules in order, and `declarations`, the module or an empty text for each schema `:Name`, message or
-message set `Name()`, handle type `@Name`, network `:Name` and extension signature `:namespace.name(labels)`.
+message set `Name()`, handle type `@Name`, network `:Name`, external type `:Name` and extension signature `:namespace.name(labels)`.
 
 *Since: Unreleased —* `checkExtensions` lists [registry checks](../PublicApi.md#registry-check) of the set and requires the optional
 capability `extension-check`. Each check is a mapping: `resolves` holds the signatures a scripted registry resolves, such as
@@ -1395,6 +1400,14 @@ capability `extension-check`. Each check is a mapping: `resolves` holds the sign
 in front of it, `host` and `geometry`, the outermost first; without `resolves` they have no registry behind them. `namespaces` are
 those given to the check, by default none. The expectation `extensionIssues` has one entry per check: the list of its issues in
 order, each `missing` or `undeclared` with a space and the signature, or `invalidArgument`.
+
+*Since: Unreleased —* `checkExternalTypes` lists checks of [external types](../PublicApi.md#registry-check) and requires
+`external-declarations`. Each check is a mapping: `registry` lists the definitions of a scripted registry, each with a `name`, `fields`, a
+mapping of field names to types such as `Number`, `Quantity(m)` or `Route`, and `constructors`, a list of such mappings of arguments. `lists: false`
+makes a registry that cannot list, `unresolved` names signatures it does not resolve and `hidden` types it does not list. `behind: true` puts it behind
+the geometry library of GES, and `types` are those given to the check, by default none. The expectation `externalIssues` has one entry per check: its
+issues in order, each `missing`, `undeclared` or `different` with a space and `Type`, `Type.field`, `Type(labels)` or
+`Type(labels).argument`, or `invalidArgument`.
 
 *Since: Unreleased —* `checkMessages` lists messages in the `valueApi.value` transport, which the [message
 check](../Schemas.md#message-check) compares with the message or message set `root` under the case's `parameters`; it requires the

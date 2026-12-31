@@ -123,9 +123,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/PublicApi.md#registry-check).
 - Schema sources name their module: `module engine.damage` as the first declaration of a `.gess` file says where its declarations come from
   (specs/Schemas.md#schema-modules), with the names of script modules; `ges` and the modules below it are reserved. `GesSchemaSet.Modules` lists the
-  modules, and `Module` of schemas, handle types, networks and extension declarations names theirs. Names stay unique over the set, and no hash,
+  modules, and `Module` of schemas, handle types, networks, extension declarations and external types names theirs. Names stay unique over the set, and no hash,
   encoding, document or generated type changes; only the `Hash` of a generated schema set follows the text. `ges schema format`, highlighting and
   the editors know the line.
+- Schemas declare the types an application adds to scripts, with their fields and constructors:
+  `external :Route as { length: :Quantity(m), stops: :List(:Point(m)), constructor (stops) }` (specs/Schemas.md#external-types). They stand only in
+  such blocks and in `extension` declarations, where arguments and results may name them; anywhere else they are the new error `schema.invalidExternal`.
+  In both blocks the word `unit` stands for any one unit, as in `:Point(unit)`, and `:Point(m) | :Point` are two alternatives.
+  `GesSchemaSet.ExternalTypes` (Swift `externalTypes`) lists the declarations, and `CheckExternalTypes(registry, types)` (Swift
+  `checkExternalTypes(_:types:)`) compares them with a registry, for a test of the game: missing and undeclared types, fields and constructors, and
+  kinds and units that differ. Registries list their types with the new `IGesExternalTypeRegistry.Types` (Swift `types`); the Bridge registries do,
+  others compile unchanged. `ges schema check` and `format`, the highlighters and the editors know the blocks. No schema, binding or network hash and no
+  generated code changes, and scripts still learn external types from the catalog given to the compiler.
 - Scripts import declarations of schemas: `import engine.damage`, `import :SensorContact, @Target from engine.perception`, `import :navigation.core`,
   `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
   the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `Imported` tells what all of them brought (Swift

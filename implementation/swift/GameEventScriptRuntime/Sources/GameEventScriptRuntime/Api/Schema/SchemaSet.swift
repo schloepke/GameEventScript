@@ -38,6 +38,8 @@ public final class GesSchemaSet: @unchecked Sendable {
     private var unionNames: Set<String> = []
     private var networkSources: [String: (name: String, module: String)] = [:]
     private var networksByName: [String: GesNetwork] = [:]
+    // The names of the external types with their modules.
+    private var externalModules: [String: String] = [:]
     // Handle types, always written with `@`, have a namespace of their own.
     private var handles: [String: GesResolvedHandle] = [:]
     // The names the set declares, which document checking looks up.
@@ -132,7 +134,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         for source in sources {
             let syntax = GesSchemaSourceReader.read(source.text)
             if let error = syntax.error { throw GesSchemaError(code: error.code, sourceName: source.name, line: error.line, column: error.column, message: error.message) }
-            files.append(GesFileScope(source, syntax))
+            files.append(GesFileScope(source, syntax, isBuiltin: files.count < builtinCount))
         }
         for file in files where !file.module.isEmpty && !modules.contains(file.module) { modules.append(file.module) }
         var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
@@ -140,9 +142,10 @@ public final class GesSchemaSet: @unchecked Sendable {
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
         let unions = GesNamedUnions()
         var extensions = GesExtensionNames()
+        let externals = GesExternalNames()
         for (index, file) in files.enumerated() {
             if index >= builtinCount { try file.checkReservedNames() }
-            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions)
+            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions, externals)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = (file.sourceName, file.module) }
         }
         for (name, declaration) in tagSets where declaration.kind == .union { unionNames.insert(name) }
@@ -164,7 +167,11 @@ public final class GesSchemaSet: @unchecked Sendable {
         if !isPlain {
             for file in files { try file.resolveExtends(declarations, &additions) }
         }
-        for file in files { try file.resolveExtensions(declarations) }
+        externalModules = externals.byName.mapValues(\.scope.module)
+        for file in files {
+            try file.resolveExternals(declarations)
+            try file.resolveExtensions(declarations)
+        }
         var composed: Set<ObjectIdentifier> = []
         for declaration in ordered where declaration.kind == .schema {
             var path: [GesResolvedDeclaration] = []
@@ -192,6 +199,9 @@ public final class GesSchemaSet: @unchecked Sendable {
             for argument in declared.arguments { try declared.scope.checkBlockUnion(argument.alternatives) }
             try declared.scope.checkBlockUnion(declared.result)
         }
+        for external in externals.ordered {
+            for field in external.fields + external.constructors.joined() { try external.scope.checkBlockUnion(field.alternatives) }
+        }
         var visited: [ObjectIdentifier: Int] = [:]
         for declaration in ordered {
             var path: [GesResolvedDeclaration] = []
@@ -212,6 +222,7 @@ public final class GesSchemaSet: @unchecked Sendable {
             return schema
         }
         self.extensions = try extensions.ordered.map(GesExtensionDeclaration.init)
+        externalTypes = try externals.ordered.map(GesExternalDeclaration.init)
         let cycles = Self.cycleLinks(ordered, orderedHandles)
         for schema in schemas { try schema.complete(cycles[ObjectIdentifier(schema.declaration)] ?? []) }
         for type in handleTypes {
@@ -362,6 +373,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         path.append(declaration)
         if declaration.isProjection {
             let syntax = declaration.syntax
+            try declaration.scope.refuseExternal(syntax.state, syntax.stateOffset)
             guard let source = declarations[syntax.state], source.kind == .schema else {
                 throw declaration.scope.error(Code.invalidProjection, syntax.stateOffset, "The source of '\(declaration.name)', ':\(syntax.state)', is no declared schema or projection.")
             }
@@ -378,6 +390,7 @@ public final class GesSchemaSet: @unchecked Sendable {
             return
         }
         for with in declaration.syntax.withs {
+            try declaration.scope.refuseExternal(with.name, with.offset)
             guard let source = declarations[with.name], source.kind == .schema else {
                 throw declaration.scope.error(Code.unknownName, with.offset, "Schema '\(with.name)' is not declared.")
             }
@@ -428,6 +441,10 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// The functions and predicates that the `extension` blocks of all sources declare, in source order. They are no schemas:
     /// `schemas` does not list them, and no hash or generated code contains them.
     public private(set) var extensions: [GesExtensionDeclaration] = []
+
+    /// The external types that the `external` blocks of all sources declare, in source order. They are no schemas: ``schemas`` does
+    /// not list them, and no hash or generated code contains them.
+    public private(set) var externalTypes: [GesExternalDeclaration] = []
 
     /// A handle type by its exact name, compared by Unicode scalars.
     /// - Parameter name: The handle type's name, with or without the leading `@`.
@@ -559,16 +576,17 @@ public final class GesSchemaSet: @unchecked Sendable {
         declarations[name]?.scope.sourceName ?? networkSources[name]?.name ?? tagSetSources[name]?.name ?? messageSourceName(of: name)
     }
 
-    /// The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type or network,
-    /// without `:`; empty when its source names none and nil when nothing declares it.
+    /// The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type, network or external
+    /// type, without `:`; empty when its source names none and nil when nothing declares it.
     @_spi(Compiler) public func typeModule(of name: String) -> String? {
-        declarations[name]?.scope.module ?? networkSources[name]?.module ?? tagSetSources[name]?.module
+        declarations[name]?.scope.module ?? networkSources[name]?.module ?? tagSetSources[name]?.module ?? externalModules[name]
     }
 
     /// What an import finds under a name of the data namespace: a concrete schema or projection, or the kind of another declaration,
     /// which no import brings (specs/Language.md#imports). Both are nil when nothing declares it.
     @_spi(Compiler) public func importableType(_ name: String) -> (schema: GesSchema?, otherKind: String?) {
         if let declaration = declarations[name] { return declaration.isAbstract ? (nil, "an abstract schema") : (declaration.schema, nil) }
+        if externalModules[name] != nil { return (nil, "an external type") }
         return (nil, networkSources[name] != nil ? "a network" : unionNames.contains(name) ? "a named type" : tagSetSources[name] != nil ? "a tag set" : nil)
     }
 
@@ -628,6 +646,9 @@ public final class GesSchemaSet: @unchecked Sendable {
     // The error of a root, written as `written`, that names no schema: a named union, tag set or network gets the kind it is,
     // which shares the namespace of schemas, and otherwise a message or message set named `:Name` a hint at its spelling.
     private func noSchema(_ written: String, _ name: String) -> GesSchemaError {
+        if externalModules[name] != nil {
+            return GesSchemaError(code: Code.invalidExternal, sourceName: "", line: 0, column: 0, message: "'\(written)' is an external type, not a schema.")
+        }
         let message: String
         if unionNames.contains(name) {
             message = "'\(written)' is a named type, not a schema."
@@ -793,6 +814,8 @@ struct GesResolvedTagStart {
 final class GesResolvedType {
     let kind: GesSchemaTypeKind
     let unit: GesQuantityUnit
+    // Whether the word `unit` stands in place of the unit, in an extension or external declaration.
+    var freeUnit = false
     let tags: [String]?
     let max: Int64?
     let element: [GesResolvedType]?
@@ -1122,6 +1145,14 @@ final class GesFileScope {
     private var ownHandles: [GesResolvedHandle] = []
     private var handles: [String: GesResolvedHandle] = [:]
     var ownExtensions: [GesResolvedExtension] = []
+    var ownExternals: [GesResolvedExternal] = []
+    /// The external types of the set, which name this scope until it lets go of them.
+    var externals = GesExternalNames()
+    /// Whether an `extension` or `external` block is being resolved, whose types may name external types and hold one type with
+    /// several units.
+    var inInterface = false
+    /// Whether the source is one of GES's own, which may declare the types of the geometry library under their built-in names.
+    let isBuiltin: Bool
     /// The network declarations of this source, resolved once every declaration has its public description.
     private(set) var networkSyntaxes: [GesSchemaDeclarationSyntax] = []
     /// The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
@@ -1136,9 +1167,10 @@ final class GesFileScope {
     /// The module the source names, or empty.
     var module: String { syntax.module }
 
-    init(_ source: GesSchemaSource, _ syntax: GesSchemaSourceSyntax) {
+    init(_ source: GesSchemaSource, _ syntax: GesSchemaSourceSyntax, isBuiltin: Bool) {
         self.source = source
         self.syntax = syntax
+        self.isBuiltin = isBuiltin
     }
 
     func error(_ code: String, _ offset: Int, _ message: String, other: GesSourceLocation? = nil) -> GesSchemaError {
@@ -1195,15 +1227,17 @@ final class GesFileScope {
         _ orderedHandles: inout [GesResolvedHandle],
         _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)],
         _ unions: GesNamedUnions,
-        _ extensions: inout GesExtensionNames
+        _ extensions: inout GesExtensionNames,
+        _ externals: GesExternalNames
     ) throws {
+        self.externals = externals
         for declaration in syntax.declarations {
             switch declaration.kind {
             case .tagSet:
                 if GesSchemaTypeNames.isBuiltIn(declaration.name) {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
                 }
-                if all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
+                if externals.byName[declaration.name] != nil || all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
                 }
                 tagSets[declaration.name] = declaration
@@ -1216,7 +1250,7 @@ final class GesFileScope {
                 if GesSchemaTypeNames.isBuiltIn(declaration.name) {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
                 }
-                if all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
+                if externals.byName[declaration.name] != nil || all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
                 }
                 tagSets[declaration.name] = declaration
@@ -1225,7 +1259,7 @@ final class GesFileScope {
                 if GesSchemaTypeNames.isBuiltIn(declaration.name) {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
                 }
-                if all[declaration.name] != nil || tagSets[declaration.name] != nil || !networks.insert(declaration.name).inserted {
+                if externals.byName[declaration.name] != nil || all[declaration.name] != nil || tagSets[declaration.name] != nil || !networks.insert(declaration.name).inserted {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
                 }
                 networkSyntaxes.append(declaration)
@@ -1236,6 +1270,8 @@ final class GesFileScope {
                 orderedHandles.append(handle)
                 ownHandles.append(handle)
             case .extension: try declareExtension(declaration, &extensions)
+            case .external:
+                try declareExternal(declaration, all[declaration.name] != nil || tagSets[declaration.name] != nil || networks.contains(declaration.name))
             // Declares no name; its fields join their schema once all of them are known.
             case .extend: break
             case .constant:
@@ -1266,7 +1302,7 @@ final class GesFileScope {
                     }
                     messages[declaration.name] = resolved
                 } else {
-                    if all[declaration.name] != nil || tagSets[declaration.name] != nil || networks.contains(declaration.name) {
+                    if externals.byName[declaration.name] != nil || all[declaration.name] != nil || tagSets[declaration.name] != nil || networks.contains(declaration.name) {
                         throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
                     }
                     all[declaration.name] = resolved
@@ -1290,6 +1326,7 @@ final class GesFileScope {
         lets.removeAll()
         for handle in ownHandles {
             let syntax = handle.syntax
+            try refuseExternal(syntax.state, syntax.stateOffset)
             if syntax.state.isEmpty {
                 handle.state = nil
             } else {
@@ -1368,6 +1405,7 @@ final class GesFileScope {
     // schema as well, whose form waits for the fields of every schema.
     private func resolveHandleKey(_ syntax: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration], _ role: String) throws -> GesResolvedType {
         if syntax.kind != .reference { return try resolveType(syntax, all) }
+        try refuseExternal(syntax.name, syntax.offset)
         if !isNamedType(syntax.name), role == "id", let schema = all[syntax.name], schema.kind == .schema {
             return GesResolvedType(
                 kind: .reference,
@@ -1437,9 +1475,19 @@ final class GesFileScope {
     // dependent alternatives select by the same name.
     static func alternativeKey(_ type: GesResolvedType) -> String {
         switch type.kind {
-        case .reference: ":" + type.referenceName
+        case .reference, .external: ":" + type.referenceName
         case .handle: "@" + type.referenceName
         default: GesSchemaType.alternativeTypeName(type.kind, "", type.unit, byUnit: true)
+        }
+    }
+
+    // The key of an alternative in an extension or external declaration, which nothing encodes: every type with a unit is told
+    // apart by it, and the word `unit` is one of its own.
+    private static func interfaceKey(_ type: GesResolvedType) -> String {
+        switch type.kind {
+        case .quantity, .point, .vector, .box, .poly, .disc:
+            type.freeUnit ? type.kind.rawValue + "(unit)" : type.unit == .none ? type.kind.rawValue : type.kind.rawValue + "(\(type.unit.rawValue))"
+        default: alternativeKey(type)
         }
     }
 
@@ -1504,11 +1552,14 @@ final class GesFileScope {
         }
         // A declaration holds its scope, so the scope lets go of them once they are resolved; the party values of a network
         // still name tag sets and named types, so a file that declares some keeps the names until its networks are
-        // resolved, and its extensions, which are resolved next, need them too.
+        // resolved, and its external types and extensions, which are resolved next, need them too.
         own = []
-        if !resolvesParties && ownExtensions.isEmpty && !extendsSchemas { releaseNames() }
+        if !resolvesParties && !declaresInterface && !extendsSchemas { releaseNames() }
         lets = [:]
     }
+
+    // Whether the file declares extensions or external types, whose types still name tag sets and named types.
+    var declaresInterface: Bool { !ownExtensions.isEmpty || !ownExternals.isEmpty }
 
     // Whether an `extend schema` block of the file adds fields, whose types still name tag sets and named types.
     private var extendsSchemas: Bool { syntax.declarations.contains { $0.kind == .extend } }
@@ -1517,6 +1568,7 @@ final class GesFileScope {
     /// extend.
     func resolveExtends(_ all: [String: GesResolvedDeclaration], _ additions: inout [GesFieldAddition]) throws {
         for syntax in syntax.declarations where syntax.kind == .extend {
+            try refuseExternal(syntax.name, syntax.targetOffset)
             guard let target = all[syntax.name] else { throw error(Code.unknownName, syntax.targetOffset, "Schema '\(syntax.name)' is not declared.") }
             if !target.syntax.isOpen {
                 let declared = target.scope.location(target.offset)
@@ -1538,7 +1590,7 @@ final class GesFileScope {
             }
             additions.append(GesFieldAddition(target: target, fields: fields, scope: self))
         }
-        if extendsSchemas && !resolvesParties && ownExtensions.isEmpty { releaseNames() }
+        if extendsSchemas && !resolvesParties && !declaresInterface { releaseNames() }
     }
 
     /// Adds the fields of a block to its complete schema: each name is new there, and the later of two blocks is wrong.
@@ -1571,6 +1623,8 @@ final class GesFileScope {
         ownHandles = []
         handles = [:]
         ownExtensions = []
+        ownExternals = []
+        externals = GesExternalNames()
         records = []
         lets = [:]
         releaseNames()
@@ -2092,7 +2146,7 @@ final class GesFileScope {
             if !union { continue }
             for index in start..<result.count {
                 let type = result[index]
-                if !seen.insert(Self.alternativeKey(type)).inserted {
+                if !seen.insert(inInterface ? Self.interfaceKey(type) : Self.alternativeKey(type)).inserted {
                     let projected =
                         type.kind == .handle
                         && result.contains { $0 !== type && $0.kind == .handle && $0.handle === type.handle && $0.projection !== type.projection }
@@ -2107,7 +2161,9 @@ final class GesFileScope {
                             )
                             : type.kind == .quantity
                                 ? error(Code.invalidUnion, type.offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
-                                : error(Code.invalidUnion, type.offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.")
+                                : inInterface
+                                    ? error(Code.invalidUnion, type.offset, "A union repeats a type name with the same unit.")
+                                    : error(Code.invalidUnion, type.offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.")
                 }
                 if type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
             }
@@ -2117,11 +2173,13 @@ final class GesFileScope {
             return result
         }
         // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
-        // must stay apart.
+        // must stay apart; in an extension or external declaration every unit does.
         let byUnit = result.count(where: { $0.kind == .quantity }) > 1
         for (index, type) in result.enumerated() {
-            let given = GesSchemaType.alternativeLabel(type.label, type.kind, type.unit, byUnit: byUnit)
-            var label = type.kind == .reference || type.kind == .handle ? type.referenceName : type.kind.rawValue
+            let given = inInterface ? type.label : GesSchemaType.alternativeLabel(type.label, type.kind, type.unit, byUnit: byUnit)
+            var label =
+                type.kind == .reference || type.kind == .handle || type.kind == .external
+                ? type.referenceName : inInterface ? Self.interfaceKey(type) : type.kind.rawValue
             if !given.isEmpty { label = given.prefix(1).uppercased() + given.dropFirst() }
             if !labels.insert(label).inserted {
                 throw error(Code.duplicateName, type.label.isEmpty ? type.offset : labelOffsets[index], "Two alternatives are both named '\(label)'.")
@@ -2241,6 +2299,7 @@ final class GesFileScope {
         guard let state = handle.state else {
             throw error(Code.invalidProjection, type.projectionOffset, "'@\(type.name)' has no state, which a projection could read.")
         }
+        try refuseExternal(type.projection, type.projectionOffset)
         guard let projection = all[type.projection], projection.isProjection else {
             throw error(Code.invalidProjection, type.projectionOffset, "':\(type.projection)' is no declared projection.")
         }
@@ -2258,6 +2317,7 @@ final class GesFileScope {
     // `@Name in :P` names a projection of the handle type that has a rule, its own or that of a projection it selects from. Like
     // the sources, the rules are read as written, since projections are composed only later.
     private func handleWithin(_ handle: GesResolvedHandle, _ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
+        try refuseExternal(type.within, type.withinOffset)
         if let projection = all[type.within], projection.kind == .schema {
             var filtered = false
             var source = projection
@@ -2378,6 +2438,21 @@ final class GesFileScope {
                 offset: type.offset
             )
         }
+        if type.kind == .reference && externals.byName[type.name] != nil {
+            if !inInterface { try refuseExternal(type.name, type.offset) }
+            return GesResolvedType(
+                kind: .external,
+                unit: .none,
+                tags: nil,
+                max: nil,
+                element: nil,
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: nil,
+                referenceName: type.name,
+                offset: type.offset
+            )
+        }
         var reference: GesResolvedDeclaration?
         if type.kind == .reference {
             guard let found = all[type.name], found.kind == .schema else { throw error(Code.unknownName, type.offset, "Schema '\(type.name)' is not declared.") }
@@ -2385,6 +2460,7 @@ final class GesFileScope {
             reference = found
         }
         if !type.details.isEmpty {
+            try refuseExternal(type.details, type.detailsOffset)
             guard let found = all[type.details], found.kind == .schema else {
                 throw error(Code.unknownName, type.detailsOffset, "Schema '\(type.details)' is not declared; the details of a :Failure are a schema.")
             }
@@ -2443,6 +2519,7 @@ final class GesFileScope {
             )
             resolved.details = [details]
         }
+        resolved.freeUnit = type.freeUnit
         resolved.depth = type.depth
         resolved.exact = type.exact
         resolved.untrimmed = type.untrimmed
@@ -2512,6 +2589,7 @@ final class GesFileScope {
 
     // The schema `:Type of :Name` names where it names no named type or tag set; a message or network is neither.
     private func boundSchema(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
+        try refuseExternal(type.boundName, type.boundOffset)
         guard let schema = all[type.boundName], schema.kind == .schema else {
             throw error(Code.unknownName, type.boundOffset, "Schema or named type '\(type.boundName)' is not declared.")
         }

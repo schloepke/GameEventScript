@@ -590,6 +590,18 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema external types","language":"gess","source":"external :Arc_Line as {\n  start: :Point(unit) // a corner\n  max: :Quantity( unit ) | :Number integer\n  constructor (max, step: near: :Point | :Point(m) optional, key)\n}\nextension :arcs { function longest(unit: :Vector(unit)) -> :Arc_Line }\nexternal :Ship as {}\n","expect":[{"text":"external","occurrence":0,"kind":"keyword"},{"text":":Arc_Line","occurrence":0,"kind":"type"},{"text":"start","kind":"identifier"},{"text":":Point","occurrence":0,"kind":"type"},{"text":"unit","occurrence":0,"kind":"keyword"},{"text":"max","occurrence":0,"kind":"identifier"},{"text":"unit","occurrence":1,"kind":"keyword"},{"text":"integer","kind":"keyword"},{"text":"constructor","kind":"keyword"},{"text":"max","occurrence":1,"kind":"identifier"},{"text":"step","kind":"identifier"},{"text":"near","kind":"identifier"},{"text":"optional","kind":"keyword"},{"text":"key","kind":"identifier"},{"text":"longest","kind":"function"},{"text":"unit","occurrence":2,"kind":"identifier"},{"text":"unit","occurrence":3,"kind":"keyword"},{"text":"external","occurrence":1,"kind":"keyword"},{"text":":Ship","kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema external words as names","language":"gess","source":"schema :A as { external: :Text, constructor: :Tag, unit: :Quantity(m) }\nexternal :B as { constructor: :Text, unit: :Point(unit), constructor (unit) }\nmessage C(unit: :Text)\n","expect":[{"text":"external","occurrence":0,"kind":"identifier"},{"text":"constructor","occurrence":0,"kind":"identifier"},{"text":"unit","occurrence":0,"kind":"identifier"},{"text":"external","occurrence":1,"kind":"keyword"},{"text":"constructor","occurrence":1,"kind":"identifier"},{"text":"unit","occurrence":1,"kind":"identifier"},{"text":"unit","occurrence":2,"kind":"keyword"},{"text":"constructor","occurrence":2,"kind":"keyword"},{"text":"unit","occurrence":3,"kind":"identifier"},{"text":"unit","occurrence":4,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema external type in a schema","language":"gess","source":"external :Arc as { }\nschema :A as { size: :Quantity(unit) }\n","expect":[{"text":"external","kind":"keyword"},{"text":"size","kind":"identifier"},{"text":"unit","kind":"identifier"}],"diagnostics":[{"code":"schema.invalidConstraint","text":"unit","length":1}]}
+```
+
+```highlight
 {"name":"document underscore names","language":"gesd","source":":Schema(:Unit_Weapon)\ndone: :Message(Unit_Fire(v: 1))\non: :Handler(Unit_Fire(v))\n","expect":[{"text":":Unit_Weapon","kind":"type"},{"text":"Unit_Fire","occurrence":0,"kind":"message"},{"text":"Unit_Fire","occurrence":1,"kind":"message"}],"diagnostics":[]}
 ```
 

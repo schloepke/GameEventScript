@@ -18,8 +18,8 @@
     let bytes: [UInt8]
     var position = 0
     private var typeNesting = 0
-    /// Whether an `extension` block is being read, whose types take no limits, anchors or field markers.
-    private var inExtension = false
+    /// Whether an `extension` or `external` block is being read, whose types take no limits, anchors or field markers.
+    private var inInterface = false
     var expressionNesting = 0
 
     private init(_ bytes: [UInt8]) { self.bytes = bytes }
@@ -162,13 +162,13 @@
             if written == "handle" {
                 throw Failure(offset: offset, message: "A handle type takes no role; the schemas that name it reach it.", code: Code.invalidHandle)
             }
-            if ["constant", "parameter", "tags", "type", "network", "extension", "extend"].contains(written) {
+            if ["constant", "parameter", "tags", "type", "network", "extension", "external", "extend"].contains(written) {
                 throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
             }
             if model != nil && written == "message" {
                 throw Failure(offset: offset, message: "A model root is a schema or message set.", code: Code.invalidRole)
             }
-        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension", "extend"].contains(written) && atRoleEnd() {
+        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension", "external", "extend"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
@@ -356,10 +356,12 @@
             return try projection(offset)
         case "extension":
             return try extensionBlock(offset)
+        case "external":
+            return try externalBlock(offset)
         case "extend":
             return try extendBlock(offset)
         default:
-            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension or extend.")
+            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external or extend.")
         }
         return result
     }
@@ -416,7 +418,7 @@
         while consume(46) { namespace += "." + (try name(GesNames.plain, "namespace segment")) }
         skipTrivia()
         try expect(123)
-        inExtension = true
+        inInterface = true
         var result = GesSchemaDeclarationSyntax()
         result.kind = .extension
         result.name = namespace
@@ -428,7 +430,61 @@
             try endEntry(125)
             skipSeparators()
         }
-        inExtension = false
+        inInterface = false
+        return result
+    }
+
+    /// `external :Name as { field, constructor (a, b: :Type) }` with any number of fields and constructors, also none.
+    private mutating func externalBlock(_ offset: Int) throws -> GesSchemaDeclarationSyntax {
+        var result = GesSchemaDeclarationSyntax()
+        result.kind = .external
+        result.offset = offset
+        result.name = try typeName()
+        skipSpaces()
+        try expectWord("as")
+        skipTrivia()
+        try expect(123)
+        inInterface = true
+        skipSeparators()
+        while !consume(125) {
+            if atConstructor { result.constructors.append(try constructor()) } else { result.fields.append(try field(message: false)) }
+            try endEntry(125)
+            skipSeparators()
+        }
+        inInterface = false
+        return result
+    }
+
+    /// `constructor` is a word only before `(`; before `:` it names a field.
+    private var atConstructor: Bool {
+        if !atWord("constructor") { return false }
+        var at = position + "constructor".utf8.count
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at < bytes.count && bytes[at] == 40
+    }
+
+    private mutating func constructor() throws -> GesSchemaConstructorSyntax {
+        var result = GesSchemaConstructorSyntax()
+        result.offset = position
+        _ = word()
+        skipSpaces()
+        try expect(40)
+        skipTrivia()
+        while !consume(41) {
+            if !result.arguments.isEmpty {
+                try expect(44)
+                skipTrivia()
+            }
+            let start = position
+            let label = try name(GesNames.plain, "field name")
+            if colonFollows(0) {
+                position = start
+                result.arguments.append(try field(message: false))
+            } else {
+                result.arguments.append(GesSchemaFieldSyntax(name: label, offset: start))
+            }
+            skipTrivia()
+        }
         return result
     }
 
@@ -477,16 +533,16 @@
     }
 
     /// The clauses and markers of a field that say how it is encoded, written or related to its record, which nothing around
-    /// an extension's value could keep (specs/Schemas.md#extensions). `integer`, `exact`, `calendar` and `optional` stay.
+    /// the value of an extension or external type could keep (specs/Schemas.md#extensions). `integer`, `exact`, `calendar` and `optional` stay.
     private static let refusedClauses = ["max", "exactly", "depth", "untrimmed", "covering", "between", "wrapping", "step", "delta", "key", "block", "default", "computed"]
 
     private func refusedClause(_ clause: String) -> Failure {
-        Failure(offset: position, message: "An extension names the kinds and units of its values; '\(clause)' belongs to a field or a named type.", code: Code.invalidExtension)
+        Failure(offset: position, message: "An extension or external type names the kinds and units of its values; '\(clause)' belongs to a field or a named type.", code: Code.invalidExtension)
     }
 
-    /// Refuses a clause after a complete type or `optional` in an extension; `atFieldClause` fails on each.
+    /// Refuses a clause after a complete type or `optional` in an extension or external type; `atFieldClause` fails on each.
     private mutating func refuseClauses() throws {
-        if !inExtension { return }
+        if !inInterface { return }
         for written in Self.refusedClauses { _ = try atFieldClause(written) }
         _ = try atFieldClause("path", "in")
         _ = try atFieldClause("name", "in")
@@ -790,7 +846,7 @@
         let start = position
         if !atClause(written) { return false }
         if (position == start || !colonFollows(written.utf8.count)) && (second == nil || atWords(written, second!)) {
-            if inExtension && written != "integer" && written != "exact" && written != "calendar" && written != "optional" {
+            if inInterface && written != "integer" && written != "exact" && written != "calendar" && written != "optional" {
                 throw refusedClause(second.map { written + " " + $0 } ?? written)
             }
             return true
@@ -1261,7 +1317,7 @@
         result.offset = position
         // `type at f` and `value of f`: a value whose type the anchor decides (specs/Schemas.md#dependent-fields).
         for (first, second, anchor) in [("type", "at", GesSchemaAnchorKind.typeAt), ("value", "of", GesSchemaAnchorKind.valueOf)] where atWords(first, second) {
-            if inExtension { throw refusedClause(first + " " + second) }
+            if inInterface { throw refusedClause(first + " " + second) }
             result.kind = .dependent
             result.anchor = anchor
             (result.anchorName, result.anchorOffset) = try anchorName(first, second)
@@ -1298,19 +1354,19 @@
             result.kind = .percentage
             result.constraints = try constraints()
         case .quantity:
-            guard let unit = try unit() else { throw failure("Expected a unit in parentheses.") }
+            guard let unit = try unit(&result.freeUnit) else { throw failure("Expected a unit in parentheses.") }
             skipSpaces()
             result.unit = unit
-            result.kind = unit == .none ? .number : .quantity
+            result.kind = unit == .none && !result.freeUnit ? .number : .quantity
             result.constraints = try constraints()
         case .point, .vector, .box, .poly, .disc:
             let kind = GesSchemaTypeNames.kind(written)!
             result.kind = kind
-            if position < bytes.count && bytes[position] == 40 { result.unit = try unit() ?? .none }
+            if position < bytes.count && bytes[position] == 40 { result.unit = try unit(&result.freeUnit) ?? .none }
             skipSpaces()
             // A polygon lies in the plane z = 0, so it has a count and only the axes x and y; a disc lies there too and has a radius.
             if kind == .poly { try maximum(&result) }
-            if inExtension && position < bytes.count && bytes[position] == 123 { throw refusedClause("{") }
+            if inInterface && position < bytes.count && bytes[position] == 123 { throw refusedClause("{") }
             if consume(123) {
                 var axes: [GesSchemaAxisSyntax] = []
                 skipSeparators()
@@ -1694,7 +1750,8 @@
         return at
     }
 
-    private mutating func unit() throws -> GesQuantityUnit? {
+    /// A unit in parentheses, or the word `unit` for any one unit, which only an extension or external type writes.
+    private mutating func unit(_ free: inout Bool) throws -> GesQuantityUnit? {
         if !consume(40) { return nil }
         let start = position
         // A unit such as `J/(kg·K)` nests parentheses; the closing one at depth zero ends it.
@@ -1723,6 +1780,13 @@
             index += 1
         }
         position = end + 1
+        if written.elementsEqual("unit".utf8) {
+            if !inInterface {
+                throw Failure(offset: start, message: "'unit' stands for any one unit only in an extension or external type; a field names its unit.", code: Code.invalidConstraint)
+            }
+            free = true
+            return GesQuantityUnit.none
+        }
         guard let unit = GesQuantityUnit(quantityName: String(decoding: written, as: UTF8.self)) else {
             throw Failure(offset: start, message: "A type names a base unit; a prefixed spelling such as kN is only for literals.")
         }

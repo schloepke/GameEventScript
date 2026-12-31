@@ -150,6 +150,8 @@ extension GesFileScope {
     // Resolves arguments and results like those of a message, without lets; what a named type or schema holds stays unchecked
     // here, also an anchor that looks for a record around it.
     func resolveExtensions(_ all: [String: GesResolvedDeclaration]) throws {
+        inInterface = true
+        defer { inInterface = false }
         for declared in ownExtensions {
             let syntax = declared.syntax
             var names: Set<String> = []
@@ -181,8 +183,9 @@ extension GesFileScope {
                 throw error(Code.invalidUnion, syntax.resultOffset, "A union with Nothing already holds an absent value; it is not optional as well.")
             }
         }
-        // The set holds the extensions while it loads; each holds this scope, which therefore lets go of them.
-        if !ownExtensions.isEmpty && !resolvesParties { releaseNames() }
+        // The set holds the extensions and external types while it loads; each holds this scope, which therefore lets go of them.
+        if declaresInterface && !resolvesParties { releaseNames() }
         ownExtensions = []
+        ownExternals = []
     }
 }

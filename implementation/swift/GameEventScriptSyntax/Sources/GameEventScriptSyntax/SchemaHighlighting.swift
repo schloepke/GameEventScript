@@ -26,8 +26,16 @@ enum GesSchemaHighlighting {
         var names = false
         // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
         var lease = false
-        // Whether the current token stands in an `extension` block, where a word before ':' is an argument or a label and never a keyword.
+        // Whether the current token stands in an `extension` or `external` block, where a word before ':' is an argument, a field or a
+        // label and never a keyword, and which of both it is.
         var inExtension = false
+        var inExternal = false
+        // Where the type before the current token ends, whose `(unit)` names any one unit in such a block.
+        var typeEnd = -1
+        // How deep the current token stands in the parentheses of a `constructor`, 0 before them and -1 elsewhere, and whether the
+        // name of an argument comes next, which is never a keyword.
+        var constructor = -1
+        var argument = false
         // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
         var member = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
@@ -54,6 +62,7 @@ enum GesSchemaHighlighting {
             } else if byte == 58 && GesNames.upper(next) {
                 position = GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1))
                 spans.add(start, position, .type)
+                typeEnd = position
                 previous = ""
                 names = false
                 afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
@@ -100,18 +109,27 @@ enum GesSchemaHighlighting {
                 position = wordEnd(bytes, position)
                 if GesNames.upper(byte) { position = GesNames.upperNameEnd(bytes, position) }
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
-                if member || inExtension && followedByColon(bytes, position) {
+                if member || argument || (inExtension || inExternal) && followedByColon(bytes, position) {
                     spans.add(start, position, member ? .function : .identifier)
                     member = false
+                    argument = false
                     previous = ""
                     afterHandler = false
                     afterType = false
                     afterDuration = false
                     continue
                 }
-                // `extension` is a keyword only before a namespace that is no label, `function` and `predicate` before a name and `(`.
+                // `extension` is a keyword only before a namespace that is no label, `function` and `predicate` before a name and `(`;
+                // `external` only before the name of a type, `constructor` in its block before `(`, and `unit` in both blocks as the
+                // whole of a type's parentheses.
                 let opens: Bool = word == "extension" && extensionFollows(bytes, position)
                 if opens { inExtension = true }
+                let declares: Bool = word == "external" && declaresName(bytes, position)
+                if declares { inExternal = true }
+                let constructs: Bool = inExternal && word == "constructor" && nextIs(bytes, position, 40)
+                if constructs { constructor = 0 }
+                let unit: Bool = (inExtension || inExternal) && word == "unit" && isUnit(bytes, start, position, typeEnd)
+                let external: Bool = declares || constructs || unit
                 member = inExtension && (word == "function" || word == "predicate") && memberFollows(bytes, position)
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
@@ -156,6 +174,7 @@ enum GesSchemaHighlighting {
                     || block
                     || visibility
                     || opens
+                    || external
                     || member
                     || removal
                     || chosen
@@ -178,7 +197,19 @@ enum GesSchemaHighlighting {
             } else {
                 position += 1
                 while position < bytes.count && bytes[position] & 0xC0 == 0x80 { position += 1 }
-                if byte == 125 { inExtension = false }
+                if byte == 125 {
+                    inExtension = false
+                    inExternal = false
+                    constructor = -1
+                } else if constructor >= 0 {
+                    if byte == 40 {
+                        constructor += 1
+                    } else if byte == 41 {
+                        constructor -= 1
+                        if constructor <= 0 { constructor = -1 }
+                    }
+                    if byte != 32 && byte != 9 && byte != 13 && byte != 10 { argument = constructor == 1 && (byte == 40 || byte == 44) }
+                }
             }
             if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) {
                 previous = ""
@@ -298,10 +329,24 @@ enum GesSchemaHighlighting {
     }
 
     // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.
-    private static func followedByColon(_ bytes: [UInt8], _ position: Int) -> Bool {
+    private static func followedByColon(_ bytes: [UInt8], _ position: Int) -> Bool { nextIs(bytes, position, 58) }
+
+    // Whether a character follows, after optional spaces, the word that ends at `position`.
+    private static func nextIs(_ bytes: [UInt8], _ position: Int, _ byte: UInt8) -> Bool {
         var at = position
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
-        return at < bytes.count && bytes[at] == 58
+        return at < bytes.count && bytes[at] == byte
+    }
+
+    // Whether the word from `start` to `end` stands alone in the parentheses after a type that ends at `typeEnd`.
+    private static func isUnit(_ bytes: [UInt8], _ start: Int, _ end: Int, _ typeEnd: Int) -> Bool {
+        if !nextIs(bytes, end, 41) { return false }
+        var at = start
+        while at > 0 && (bytes[at - 1] == 32 || bytes[at - 1] == 9) { at -= 1 }
+        if at == 0 || bytes[at - 1] != 40 { return false }
+        at -= 1
+        while at > 0 && (bytes[at - 1] == 32 || bytes[at - 1] == 9) { at -= 1 }
+        return at == typeEnd
     }
 
     private static func isNumberEnd(_ bytes: [UInt8], _ index: Int) -> Bool {

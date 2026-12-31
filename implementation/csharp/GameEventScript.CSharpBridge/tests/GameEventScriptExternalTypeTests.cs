@@ -273,6 +273,21 @@ public sealed class GameEventScriptExternalTypeTests
         public int? Weight { get; }
     }
 
+    [TestMethod]
+    public void TheCheckReadsTheAnnotatedTypes()
+    {
+        static string[] Check(string source, params Type[] types) => GesSchemaSet.Parse(source).CheckExternalTypes(GesGeometryLibrary.ExternalTypes(GesBridgeExternalTypeRegistry.Create(types)))
+            .Select(issue => $"{issue.Kind} {issue.Constructor?.SignatureId ?? issue.TypeName}.{issue.FieldName}").ToArray();
+
+        const string declared = "external :Crate as {\n  name: :Text\n  count: :Number integer\n  active: :Boolean\n  weight: :Number integer optional\n  constructor (name, count, active, weight)\n}\n"
+            + "external :Holder as { crate: :Crate optional }\n"
+            + "external :Shift as {\n  day: :Date\n  start: :Time\n  length: :Duration\n  begins: :DateTime optional\n  constructor (day, start, length)\n}\n";
+        CollectionAssert.AreEqual(Array.Empty<string>(), Check(declared, typeof(CrateValue), typeof(Holder), typeof(ShiftValue)));
+        CollectionAssert.AreEqual(new[] { "Different Holder.crate", "Different Shift.day", "Missing Shift.end", "Different Shift(day,length,start).day", "Undeclared Crate." },
+            Check("external :Holder as { crate: :Shift }\n" + declared.Substring(declared.IndexOf("external :Shift", StringComparison.Ordinal)).Replace("day: :Date", "day: :Text").Replace("begins", "end: :Time\n  begins"),
+                typeof(CrateValue), typeof(Holder), typeof(ShiftValue)));
+    }
+
     [GesType("DecimalField")]
     private sealed class DecimalField
     {

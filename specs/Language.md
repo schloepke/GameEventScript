@@ -186,7 +186,7 @@ decides what a name means:
   directions.
 - An import of a message brings no types: a script that names `:DamageKind` imports it or its module.
 - [Added fields](Schemas.md#added-fields) belong to what is brought.
-- Networks, abstract schemas, tag sets, named types and constants cannot be imported. A module import skips them.
+- Networks, abstract schemas, [external types](Schemas.md#external-types), tag sets, named types and constants cannot be imported. A module import skips them.
 
 `import`, `inbound`, `outbound`, `partial` and `leading` are contextual words: they are keywords in an import only, and names elsewhere. `inbound`
 and `outbound` are a direction only before a message name or a sigil, so a module may be called `inbound.core`. An import after another declaration is

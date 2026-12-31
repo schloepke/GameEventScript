@@ -100,8 +100,241 @@
               "name": "variable.parameter.gameeventscript.schema"
             },
             {
+              "comment": "The word unit alone in the parentheses of a type stands for any one unit.",
+              "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))",
+              "captures": {
+                "1": {
+                  "name": "support.type.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                },
+                "3": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "4": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                }
+              }
+            },
+            {
               "match": "->|→",
               "name": "keyword.operator.arrow.gameeventscript.schema"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#types"
+            },
+            {
+              "include": "#tags"
+            },
+            {
+              "include": "#constants"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#keywords"
+            },
+            {
+              "include": "#punctuation"
+            }
+          ]
+        },
+        {
+          "comment": "An external type: its fields and constructors, whose names and labels are never keywords.",
+          "begin": "\\b(external)[ \\t]*(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.gameeventscript.schema"
+            },
+            "2": {
+              "name": "support.type.gameeventscript.schema"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.separator.gameeventscript.schema"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "begin": "\\b(constructor)[ \\t]*(\\()",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                }
+              },
+              "end": "\\)",
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#comments"
+                },
+                {
+                  "comment": "An argument with types of its own, up to the next comma or the closing parenthesis.",
+                  "begin": "\\b([a-z][A-Za-z0-9]*)(?=[ \\t]*:)",
+                  "beginCaptures": {
+                    "1": {
+                      "name": "variable.parameter.gameeventscript.schema"
+                    }
+                  },
+                  "end": "(?=[,)])",
+                  "patterns": [
+                    {
+                      "include": "#comments"
+                    },
+                    {
+                      "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)",
+                      "name": "variable.parameter.gameeventscript.schema"
+                    },
+                    {
+                      "comment": "The word unit alone in the parentheses of a type stands for any one unit.",
+                      "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))",
+                      "captures": {
+                        "1": {
+                          "name": "support.type.gameeventscript.schema"
+                        },
+                        "2": {
+                          "name": "punctuation.separator.gameeventscript.schema"
+                        },
+                        "3": {
+                          "name": "keyword.other.gameeventscript.schema"
+                        },
+                        "4": {
+                          "name": "punctuation.separator.gameeventscript.schema"
+                        }
+                      }
+                    },
+                    {
+                      "begin": "\\(",
+                      "beginCaptures": {
+                        "0": {
+                          "name": "punctuation.separator.gameeventscript.schema"
+                        }
+                      },
+                      "end": "\\)",
+                      "endCaptures": {
+                        "0": {
+                          "name": "punctuation.separator.gameeventscript.schema"
+                        }
+                      },
+                      "patterns": [
+                        {
+                          "include": "#comments"
+                        },
+                        {
+                          "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)",
+                          "name": "variable.parameter.gameeventscript.schema"
+                        },
+                        {
+                          "comment": "The word unit alone in the parentheses of a type stands for any one unit.",
+                          "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))",
+                          "captures": {
+                            "1": {
+                              "name": "support.type.gameeventscript.schema"
+                            },
+                            "2": {
+                              "name": "punctuation.separator.gameeventscript.schema"
+                            },
+                            "3": {
+                              "name": "keyword.other.gameeventscript.schema"
+                            },
+                            "4": {
+                              "name": "punctuation.separator.gameeventscript.schema"
+                            }
+                          }
+                        },
+                        {
+                          "include": "#strings"
+                        },
+                        {
+                          "include": "#types"
+                        },
+                        {
+                          "include": "#tags"
+                        },
+                        {
+                          "include": "#constants"
+                        },
+                        {
+                          "include": "#numbers"
+                        },
+                        {
+                          "include": "#keywords"
+                        },
+                        {
+                          "include": "#punctuation"
+                        }
+                      ]
+                    },
+                    {
+                      "include": "#strings"
+                    },
+                    {
+                      "include": "#types"
+                    },
+                    {
+                      "include": "#tags"
+                    },
+                    {
+                      "include": "#constants"
+                    },
+                    {
+                      "include": "#numbers"
+                    },
+                    {
+                      "include": "#keywords"
+                    },
+                    {
+                      "include": "#punctuation"
+                    }
+                  ]
+                },
+                {
+                  "match": "\\b[a-z][A-Za-z0-9]*\\b",
+                  "name": "variable.parameter.gameeventscript.schema"
+                },
+                {
+                  "include": "#punctuation"
+                }
+              ]
+            },
+            {
+              "match": "\\b[a-z][A-Za-z0-9]*(?=[ \\t]*:)",
+              "name": "variable.parameter.gameeventscript.schema"
+            },
+            {
+              "comment": "The word unit alone in the parentheses of a type stands for any one unit.",
+              "match": "(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)[ \\t]*(\\()[ \\t]*(unit)[ \\t]*(\\))",
+              "captures": {
+                "1": {
+                  "name": "support.type.gameeventscript.schema"
+                },
+                "2": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                },
+                "3": {
+                  "name": "keyword.other.gameeventscript.schema"
+                },
+                "4": {
+                  "name": "punctuation.separator.gameeventscript.schema"
+                }
+              }
             },
             {
               "include": "#strings"

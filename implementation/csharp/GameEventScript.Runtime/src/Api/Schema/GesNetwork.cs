@@ -750,6 +750,7 @@ internal sealed partial class GesFileScope
 
                 var index = routes.Count;
                 // A route names a message or message set without a colon and a schema with one.
+                if (!route.IsMessage) RefuseExternal(route.Root, route.RootOffset);
                 if (!(route.IsMessage ? messages : all).TryGetValue(route.Root, out var root))
                     throw Error(Code.UnknownName, route.RootOffset, route.IsMessage ? $"Message or message set '{route.Root}' is not declared."
                         : messages.TryGetValue(route.Root, out var set) && set.Kind == GesSchemaKind.Messages
@@ -848,6 +849,7 @@ internal sealed partial class GesFileScope
             GesResolvedDeclaration? projection = null;
             if (line.Projection.Length > 0)
             {
+                RefuseExternal(line.Projection, line.NameOffset);
                 if (!all.TryGetValue(line.Projection, out projection))
                     throw Error(Code.UnknownName, line.NameOffset, $"':{line.Projection}' is no declared schema.");
                 if (handle.State is null || !projection.Narrows(handle.State))
@@ -932,6 +934,7 @@ internal sealed partial class GesFileScope
             GesSchema? projection = null;
             if (route.Projection.Length > 0)
             {
+                RefuseExternal(route.Projection, route.ProjectionOffset);
                 if (!all.TryGetValue(route.Projection, out var named))
                     throw Error(Code.UnknownName, route.ProjectionOffset, $"':{route.Projection}' is no declared schema.");
                 if (handle.Attached || !views.Exists(view => view.Projection == named.Public))

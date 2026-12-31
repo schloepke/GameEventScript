@@ -4,7 +4,7 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 /// Normalized external constructor identity used by the runtime linker.
-public struct GesExternalTypeConstructorReference {
+public struct GesExternalTypeConstructorReference: Sendable {
     /// Normalized external type name.
     public let typeName: String
     /// Normalized argument labels sorted for constructor identity.

@@ -36,6 +36,7 @@ internal enum GesSchemaDeclarationKind : byte
     Projection,
     Union,
     Extension,
+    External,
     Extend
 }
 
@@ -220,6 +221,10 @@ internal sealed class GesSchemaTypeSyntax
     internal GesSchemaTypeKind Kind { get; init; }
 
     internal GesQuantityUnit Unit { get; init; }
+
+    // Whether the word `unit` stands in place of a unit, which only extension and external declarations write: one unit or none,
+    // the same at every place of the declaration (specs/Schemas.md#the-unit-word).
+    internal bool FreeUnit { get; init; }
 
     // The referenced schema's name, a handle type's name without `@`, or for a Quantity and a spatial type whether a unit was written.
     internal string Name { get; init; } = "";
@@ -592,6 +597,15 @@ internal sealed class GesSchemaExtensionMemberSyntax
     internal int Offset { get; init; }
 }
 
+// One `constructor (a, b: :Type optional)` of an `external` declaration. An argument written without a type has no alternatives
+// and takes those of the field it names.
+internal sealed class GesSchemaConstructorSyntax
+{
+    internal GesSchemaFieldSyntax[] Arguments { get; init; } = [];
+
+    internal int Offset { get; init; }
+}
+
 internal sealed class GesSchemaDeclarationSyntax
 {
     internal GesSchemaDeclarationKind Kind { get; init; }
@@ -637,6 +651,9 @@ internal sealed class GesSchemaDeclarationSyntax
 
     // The members of an `extension` block, whose namespace without `:` is its name.
     internal GesSchemaExtensionMemberSyntax[] ExtensionMembers { get; init; } = [];
+
+    // The constructors of an `external` declaration, whose fields are Fields.
+    internal GesSchemaConstructorSyntax[] Constructors { get; init; } = [];
 
     // The alternatives of a named type, `type :Name as :A | :B`, one or more.
     internal GesSchemaTypeSyntax[] Union { get; init; } = [];
@@ -761,6 +778,7 @@ internal sealed class GesSchemaDiagnostic
     internal const string InvalidBlock = "schema.invalidBlock";
     internal const string ReservedName = "schema.reservedName";
     internal const string InvalidExtension = "schema.invalidExtension";
+    internal const string InvalidExternal = "schema.invalidExternal";
     internal const string InvalidExtend = "schema.invalidExtend";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)

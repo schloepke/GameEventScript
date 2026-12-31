@@ -188,6 +188,43 @@ final class AnnotationTests: XCTestCase {
         XCTAssertThrowsError(try constructor.invoke(.init(arguments: .init([.date(day), .date(day), .nothing]))))
     }
 
+    func testTheCheckReadsTheAnnotatedTypes() throws {
+        let registry = try GesBridgeExternalTypeRegistry([AnnotatedPlayer.createGesType().binding, AnnotatedThruster.createGesType().binding, ShiftData.createGesType().binding])
+        XCTAssertEqual((registry as any GesExternalTypeRegistry).types?.map(\.name), ["Player", "AnnotatedThruster", "Shift"])
+
+        func check(_ source: String) throws -> [String] {
+            try GesSchemaSet(parsing: source).checkExternalTypes(GesGeometryLibrary.externalTypes(next: registry)).map { "\($0.kind) \($0.constructor?.signatureID ?? $0.typeName).\($0.fieldName)" }
+        }
+
+        let player = "external :Player as {\n  name: :Text\n  score: :Number integer\n  doubled: :Number integer\n  constructor (score, name)\n}\n"
+        let thruster = "external :AnnotatedThruster as { speed: :Quantity(m/s), thrust: :Quantity(N), turnRate: :Quantity(°/s) }\n"
+        let shift = "external :Shift as {\n  day: :Date\n  start: :Time\n  length: :Duration optional\n  begins: :DateTime\n  constructor (day, start, length)\n}\n"
+        XCTAssertEqual(try check(player + thruster + shift), [])
+        XCTAssertEqual(
+            try check(thruster.replacingOccurrences(of: "m/s", with: "m") + shift.replacingOccurrences(of: "day: :Date", with: "day: :Text")),
+            ["different AnnotatedThruster.speed", "different Shift.day", "different Shift(day,length,start).day", "undeclared Player."]
+        )
+    }
+
+    // A generator the Bridge gives a function is no argument of a call, so neither a declaration nor the check names it; one
+    // namespace may come from several blocks and several registries.
+    func testTheCheckKnowsNoGeneratorAndJoinsBlocksAndRegistriesOfOneNamespace() throws {
+        let arena = try GesSchemaSet(
+            parsing: "extension :arena {\n  function first(count: :Number integer) → :Number integer\n  function middle(count: :Number integer, _ offset: :Number) → :Number\n}\n"
+                + "extension :arena {\n  function spawnSpots(count: :Number integer, margin: :Number, spacing: :Number) → :Number\n  function only() → :Number integer\n}"
+        )
+        XCTAssertEqual(try arena.checkExtensions(GesBridgeExtensionRegistry(RandomArena.gesExtensions())).map(\.reference.signatureID), [])
+
+        let core = try GesSchemaSet(sources: [
+            GesSchemaSource(name: "a.gess", text: "module engine.a\nextension :navigation.core { function half(_ value: :Number) → :Number }"),
+            GesSchemaSource(name: "b.gess", text: "module engine.b\nextension :navigation.core { predicate isFar(_ value: :Number) }\nextension :navigation.core { function third(value: :Number) → :Number }"),
+        ])
+        let third = try GesBridgeExtension(namespace: "navigation.core", name: "third", parameters: ["value"]) { _ in }
+        let nested = try GesBridgeExtensionRegistry(NestedNavigation.gesExtensions())
+        XCTAssertEqual(try core.checkExtensions(GesBridgeExtensionRegistry([third], fallback: nested)).map(\.reference.signatureID), [])
+        XCTAssertEqual(try core.checkExtensions(nested).map(\.reference.signatureID), ["navigation.core.third(value)"])
+    }
+
     func testPositionalNativeParameterUsesRenamedFieldAndChecksOverflow() throws {
         let type = try PositionalData.createGesType()
         let registry = try GesBridgeExternalTypeRegistry([type.binding])

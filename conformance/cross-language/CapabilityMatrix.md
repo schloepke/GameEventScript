@@ -46,6 +46,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `temporal` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `commit-writer` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `extension-check` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `external-declarations` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `function-calls` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `message-check` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 

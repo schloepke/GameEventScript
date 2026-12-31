@@ -319,6 +319,9 @@ final class GesSchemaValueCheck {
             try require(kind != .nothing && GesSchemaMessageCheck.isFreeData(value))
         case .nothing:
             try require(kind == .nothing)
+        // An external type never reaches a value check: no schema can name one.
+        case .external:
+            try require(false)
         }
     }
 

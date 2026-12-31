@@ -37,8 +37,10 @@ internal static class SchemaApiObservations
             "deltaDecode",
             "describe",
             "extensions",
+            "externals",
             "modules",
             "checkExtensions",
+            "checkExternalTypes",
             "checkMessages",
             "format",
             "document",
@@ -76,6 +78,15 @@ internal static class SchemaApiObservations
             }
         }
 
+        if (input.GetProperty("checkExternalTypes") is { ValueKind: JsonValueKind.Array } types)
+        {
+            foreach (var check in types.EnumerateArray())
+            {
+                RuntimeValues.Fields(check, "registry", "lists", "unresolved", "hidden", "behind", "types");
+                foreach (var definition in check.GetProperty("registry").EnumerateArray()) _ = Definition(definition);
+            }
+        }
+
         if (input.GetProperty("checkMessages") is { ValueKind: JsonValueKind.Array } messages)
         {
             foreach (var message in messages.EnumerateArray()) _ = ValueApiObservations.Construct(message);
@@ -104,8 +115,10 @@ internal static class SchemaApiObservations
             var sources = input.GetProperty("sources").EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray();
             var set = GesSchemaSet.Parse(sources);
             if (input.GetProperty("extensions").GetBoolean()) result["extensions"] = set.Extensions.Select(Describe).ToArray();
+            if (input.GetProperty("externals").GetBoolean()) result["externals"] = set.ExternalTypes.Select(Describe).ToArray();
             if (input.GetProperty("modules").GetBoolean()) result["modules"] = Modules(set);
             if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks) result["extensionIssues"] = checks.EnumerateArray().Select(check => CheckExtensions(set, check)).ToArray();
+            if (input.GetProperty("checkExternalTypes") is { ValueKind: JsonValueKind.Array } types) result["externalIssues"] = types.EnumerateArray().Select(check => CheckExternalTypes(set, check)).ToArray();
             if (input.GetProperty("format").GetBoolean()) result["formatted"] = sources.Select(source => GesSchemaFormatter.Print(GesSchemaSourceReader.Read(source.Text))).ToArray();
             var parameters = new GesSchemaParameters();
             foreach (var parameter in input.GetProperty("parameters").EnumerateArray())
@@ -204,6 +217,7 @@ internal static class SchemaApiObservations
         foreach (var handle in set.HandleTypes) declared.Add("@" + handle.Name, handle.Module);
         foreach (var network in set.Networks) declared.Add(":" + network.Name, network.Module);
         foreach (var extension in set.Extensions) declared.Add(":" + extension.Reference.SignatureId, extension.Module);
+        foreach (var external in set.ExternalTypes) declared.Add(":" + external.Name, external.Module);
         return new { names = set.Modules.ToArray(), declarations = declared };
     }
 
@@ -314,6 +328,59 @@ internal static class SchemaApiObservations
         }
     }
 
+    // A registry of the given definitions, which resolves none of some constructors and lists none of some types, or cannot list.
+    private sealed class ScriptedTypes(GesExternalTypeDefinition[] definitions, bool lists, string[] unresolved, string[] hidden) : IGesExternalTypeRegistry
+    {
+        public IReadOnlyList<GesExternalTypeDefinition>? Types => lists ? definitions.Where(definition => !hidden.Contains(definition.Name)).ToArray() : null;
+
+        public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)
+            => unresolved.Contains(reference.SignatureId) ? null
+                : definitions.SelectMany(definition => definition.Constructors).FirstOrDefault(constructor => constructor.SignatureId == reference.SignatureId) is { } found ? new ScriptedConstructor(found) : null;
+    }
+
+    private sealed class ScriptedConstructor(GesExternalTypeConstructorDefinition definition) : IGesExternalTypeConstructor
+    {
+        public GesExternalTypeConstructorDefinition Definition => definition;
+
+        public void Invoke(GesExternalTypeConstructorCall call)
+        {
+        }
+    }
+
+    // A definition whose types are written as a registry names them, a Quantity, Point or Vector with its unit such as Point(m).
+    private static GesExternalTypeDefinition Definition(JsonElement input)
+    {
+        RuntimeValues.Fields(input, "name", "fields", "constructors");
+        var name = input.GetProperty("name").GetString()!;
+        return new GesExternalTypeDefinition(name,
+            input.GetProperty("fields").EnumerateObject().Select(field => Typed(field.Value.GetString()!) is var (type, kind, unit) && kind is { } given
+                ? new GesExternalTypeFieldDefinition(field.Name, given, unit) : new GesExternalTypeFieldDefinition(field.Name, type)),
+            input.GetProperty("constructors").EnumerateArray().Select(constructor => new GesExternalTypeConstructorDefinition(name, constructor.EnumerateObject().Select(parameter =>
+                Typed(parameter.Value.GetString()!) is var (type, kind, unit) && kind is { } given ? new GesExternalTypeParameterDefinition(parameter.Name, given, unit) : new GesExternalTypeParameterDefinition(parameter.Name, type)))));
+
+        static (string Type, GesBytecodeTypeKind? Kind, GesQuantityUnit Unit) Typed(string type)
+        {
+            var open = type.IndexOf('(');
+            return open < 0 ? (type, null, GesQuantityUnit.UnitNone)
+                : ("", type[..open] switch { "Point" => GesBytecodeTypeKind.Point, "Vector" => GesBytecodeTypeKind.Vector, _ => GesBytecodeTypeKind.Float }, GesQuantityUnits.ParseQuantityName(type[(open + 1)..^1])!.Value);
+        }
+    }
+
+    private static object CheckExternalTypes(GesSchemaSet set, JsonElement check)
+    {
+        IGesExternalTypeRegistry registry = new ScriptedTypes(check.GetProperty("registry").EnumerateArray().Select(Definition).ToArray(), check.GetProperty("lists").GetBoolean(), Texts(check.GetProperty("unresolved")), Texts(check.GetProperty("hidden")));
+        if (check.GetProperty("behind").GetBoolean()) registry = GesGeometryLibrary.ExternalTypes(registry);
+        try
+        {
+            return set.CheckExternalTypes(registry, Texts(check.GetProperty("types")))
+                .Select(issue => issue.Kind.ToString().ToLowerInvariant() + " " + (issue.Constructor?.SignatureId ?? issue.TypeName) + (issue.FieldName.Length > 0 ? "." + issue.FieldName : "")).ToArray();
+        }
+        catch (ArgumentException exception) when (exception is not ArgumentNullException)
+        {
+            return "invalidArgument";
+        }
+    }
+
     private static string[] Texts(JsonElement list) => list.EnumerateArray().Select(text => text.GetString()!).ToArray();
 
     // The reference of a signature such as a.b.f(x,_).
@@ -351,6 +418,19 @@ internal static class SchemaApiObservations
         return result;
     }
 
+    private static Dictionary<string, object?> Describe(GesExternalDeclaration external)
+    {
+        var result = new Dictionary<string, object?> { ["name"] = external.Name };
+        if (external.Fields.Count > 0) result["fields"] = external.Fields.Select(Describe).ToArray();
+        if (external.Constructors.Count > 0)
+            result["constructors"] = external.Constructors.Select(constructor => new Dictionary<string, object?>
+            {
+                ["signature"] = constructor.Reference.SignatureId,
+                ["arguments"] = constructor.Arguments.Select(Describe).ToArray()
+            }).ToArray();
+        return result;
+    }
+
     private static Dictionary<string, object?> Describe(GesSchemaType type)
     {
         var result = Unit(new Dictionary<string, object?> { ["kind"] = type.Kind.ToString() }, type.Unit);
@@ -365,6 +445,8 @@ internal static class SchemaApiObservations
             Limits(entry, axis.IsInteger, axis.IsWrapping, axis.Lower, axis.Upper, axis.Step, axis.Delta);
             return entry;
         }).ToArray();
+        if (type.HasFreeUnit) result["freeUnit"] = true;
+        if (type.ExternalType.Length > 0) result["external"] = type.ExternalType;
         if (type.Schema is { } schema) result["schema"] = schema.Name;
         if (type.Kind == GesSchemaTypeKind.Type && type.HandleType is { } handle) result["handleType"] = handle.Name;
         if (type.Within is { } within) result["within"] = within.Name;

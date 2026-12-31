@@ -98,7 +98,7 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "extensions", "modules", "checkExtensions", "checkMessages", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "deltaDecode", "describe", "extensions", "modules", "checkExtensions", "externals", "checkExternalTypes", "checkMessages", "format", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
                             "store", "visible", "leases", "ids",
                         ]
                     )
@@ -118,6 +118,13 @@ enum Validation {
                             for key in ["resolves", "lists"] where check[key] != .null { for signature in try strings(check.required(key)) { _ = try SchemaApiObservations.reference(signature) } }
                             _ = try strings(check.required("behind"))
                             _ = try strings(check.required("namespaces"))
+                        }
+                    }
+                    if let checks = api["checkExternalTypes"], checks != .null {
+                        for check in try array(checks) {
+                            try Self.fields(check, ["registry", "lists", "unresolved", "hidden", "behind", "types"])
+                            for definition in try array(check.required("registry")) { _ = try SchemaApiObservations.definition(definition) }
+                            for key in ["unresolved", "hidden", "types"] { _ = try strings(check.required(key)) }
                         }
                     }
                     if let messages = api["checkMessages"], messages != .null { for message in try array(messages) { try value(message) } }

@@ -35,8 +35,16 @@ internal static class GesSchemaHighlighting
         var names = false;
         // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
         var lease = false;
-        // Whether the current token stands in an `extension` block, where a word before ':' is an argument or a label and never a keyword.
+        // Whether the current token stands in an `extension` or `external` block, where a word before ':' is an argument, a field or a
+        // label and never a keyword, and which of both it is.
         var extension = false;
+        var external = false;
+        // Where the type before the current token ends, whose `(unit)` names any one unit in such a block.
+        var typeEnd = -1;
+        // How deep the current token stands in the parentheses of a `constructor`, 0 before them and -1 elsewhere, and whether the
+        // name of an argument comes next, which is never a keyword.
+        var constructor = -1;
+        var argument = false;
         // Whether the token before the current one, spaces aside, is `function` or `predicate` at the start of a member of that block.
         var member = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
@@ -66,6 +74,7 @@ internal static class GesSchemaHighlighting
                 position = GesText.UpperNameEnd(text, WordEnd(text, position + 1));
                 kind = GesSyntaxKind.Type;
                 spans.Add(start, position - start, kind);
+                typeEnd = position;
                 previous = "";
                 names = false;
                 afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
@@ -131,10 +140,11 @@ internal static class GesSchemaHighlighting
                 position = WordEnd(text, position);
                 if (GesText.IsAsciiUpper(c)) position = GesText.UpperNameEnd(text, position);
                 var word = text.Substring(start, position - start);
-                if (member || extension && FollowedByColon(text, position))
+                if (member || (extension || external) && FollowedByColon(text, position) || argument)
                 {
                     spans.Add(start, position - start, member ? GesSyntaxKind.Function : GesSyntaxKind.Identifier);
                     member = false;
+                    argument = false;
                     previous = "";
                     afterHandler = false;
                     afterType = false;
@@ -142,9 +152,16 @@ internal static class GesSchemaHighlighting
                     continue;
                 }
 
-                // `extension` is a keyword only before a namespace that is no label, `function` and `predicate` before a name and `(`.
+                // `extension` is a keyword only before a namespace that is no label, `function` and `predicate` before a name and `(`;
+                // `external` only before the name of a type, `constructor` in its block before `(`, and `unit` in both blocks as the
+                // whole of a type's parentheses.
                 var opens = word == "extension" && ExtensionFollows(text, position);
                 extension |= opens;
+                var declares = word == "external" && DeclaresName(text, position);
+                external |= declares;
+                var constructs = external && word == "constructor" && NextIs(text, position, '(');
+                if (constructs) constructor = 0;
+                var unit = (extension || external) && word == "unit" && IsUnitOf(text, start, position, typeEnd);
                 member = extension && word is "function" or "predicate" && MemberFollows(text, position);
 
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
@@ -178,7 +195,7 @@ internal static class GesSchemaHighlighting
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
                     || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
                     || leases
-                    || opens || member
+                    || opens || member || declares || constructs || unit
                     || word is "open" or "extend" && NextWord(text, position) == "schema"
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
@@ -197,7 +214,17 @@ internal static class GesSchemaHighlighting
             {
                 position += char.IsHighSurrogate(c) && position + 1 < text.Length ? 2 : 1;
                 kind = GesSyntaxKind.Plain;
-                if (c == '}') extension = false;
+                if (c == '}')
+                {
+                    extension = external = false;
+                    constructor = -1;
+                }
+                else if (constructor >= 0)
+                {
+                    if (c == '(') constructor++;
+                    else if (c == ')' && --constructor <= 0) constructor = -1;
+                    if (c is not (' ' or '\t' or '\r' or '\n')) argument = constructor == 1 && c is '(' or ',';
+                }
             }
 
             if (kind != GesSyntaxKind.Plain || c is not (' ' or '\t' or '\r' or '\n'))
@@ -327,11 +354,23 @@ internal static class GesSchemaHighlighting
     }
 
     // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.
-    private static bool FollowedByColon(string text, int position)
+    private static bool FollowedByColon(string text, int position) => NextIs(text, position, ':');
+
+    // Whether a character follows, after optional spaces, the word that ends at `position`.
+    private static bool NextIs(string text, int position, char c)
     {
-        var at = position;
-        while (at < text.Length && text[at] is ' ' or '\t') at++;
-        return at < text.Length && text[at] == ':';
+        while (position < text.Length && text[position] is ' ' or '\t') position++;
+        return position < text.Length && text[position] == c;
+    }
+
+    // Whether the word from `start` to `end` stands alone in the parentheses after a type that ends at `typeEnd`.
+    private static bool IsUnitOf(string text, int start, int end, int typeEnd)
+    {
+        if (!NextIs(text, end, ')')) return false;
+        while (start > 0 && text[start - 1] is ' ' or '\t') start--;
+        if (start == 0 || text[--start] != '(') return false;
+        while (start > 0 && text[start - 1] is ' ' or '\t') start--;
+        return start == typeEnd;
     }
 
     private static bool IsNumberEnd(string text, int index)

@@ -65,5 +65,22 @@
       "predicate ${1:name}(${2:value}: :${3:Number})$0"
     ],
     "description": "Extension predicate"
+  },
+  "External type": {
+    "prefix": "gess-external",
+    "body": [
+      "external :${1:Name} as {",
+      "  ${2:field}: :${3:Number}",
+      "  constructor (${2:field})",
+      "}$0"
+    ],
+    "description": "External type"
+  },
+  "External type constructor": {
+    "prefix": "gess-constructor",
+    "body": [
+      "constructor (${1:field})$0"
+    ],
+    "description": "External type constructor"
   }
 }

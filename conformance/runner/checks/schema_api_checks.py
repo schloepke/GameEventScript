@@ -24,6 +24,10 @@ CHANGE_BASE = re.compile(r'absent|none|invalidArgument|bytes:(?:[0-9a-f]{2}){0,8
 EXTENSION_SIGNATURE = re.compile(r'[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+\((?:(?:_|[a-z][A-Za-z0-9]*)(?:,(?:_|[a-z][A-Za-z0-9]*))*)?\)')
 MODULE = re.compile(r'[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*')
 EXTENSION_ISSUE = re.compile(r'(?:missing|undeclared) ' + EXTENSION_SIGNATURE.pattern)
+# An external type or one of its constructors, and an issue of the check of a registry's types.
+EXTERNAL_TYPE = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
+EXTERNAL_CONSTRUCTOR = re.compile(EXTERNAL_TYPE.pattern + r'\((?:[a-z][A-Za-z0-9]*(?:,[a-z][A-Za-z0-9]*)*)?\)')
+EXTERNAL_ISSUE = re.compile(r'(?:missing|undeclared|different) (?:' + EXTERNAL_CONSTRUCTOR.pattern + '|' + EXTERNAL_TYPE.pattern + r')(?:\.[a-z][A-Za-z0-9]*)?')
 
 
 def text(raw, label):
@@ -197,12 +201,46 @@ def message_issue(raw):
     return {'path': re.sub(r'\[[0-9]+\]', '[]', raw['place']), **raw}
 
 
+def external_definition(raw):
+    closed(raw, {'name', 'fields', 'constructors'}, 'external definition')
+    fields = raw.get('fields', {})
+    constructors = raw.get('constructors', [])
+    if not isinstance(raw.get('name'), str) or not EXTERNAL_TYPE.fullmatch(raw['name']) or not isinstance(constructors, list):
+        raise InvalidDocument('An external definition has a type name, fields and constructors')
+    for group in (fields, *constructors):
+        if not isinstance(group, dict) or any(not isinstance(name, str) or not isinstance(kind, str) for name, kind in group.items()):
+            raise InvalidDocument('Fields and constructors of an external definition map names to types')
+    return {'name': raw['name'], 'fields': fields, 'constructors': constructors}
+
+
+def external_checks(raw):
+    """Scripted registries of external types that a set is checked against: their definitions, whether they can list, the constructors
+    they do not resolve, the types they do not list, whether the geometry library stands in front, and the checked types."""
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument('External type checks are a list')
+    checks = []
+    for entry in raw:
+        closed(entry, {'registry', 'lists', 'unresolved', 'hidden', 'behind', 'types'}, 'external type check')
+        if not isinstance(entry.get('registry'), list):
+            raise InvalidDocument('An external type check has a registry')
+        for key in ('lists', 'behind'):
+            if not isinstance(entry.get(key, False), bool):
+                raise InvalidDocument('lists and behind are flags')
+        for key, pattern in (('unresolved', EXTERNAL_CONSTRUCTOR), ('hidden', EXTERNAL_TYPE), ('types', None)):
+            values = entry.get(key, [])
+            if not isinstance(values, list) or any(not isinstance(value, str) or pattern is not None and not pattern.fullmatch(value) for value in values):
+                raise InvalidDocument(f'{key} of an external type check is a list of names')
+        checks.append({'registry': [external_definition(item) for item in entry['registry']], 'lists': entry.get('lists', True), 'unresolved': entry.get('unresolved', []),
+                       'hidden': entry.get('hidden', []), 'behind': entry.get('behind', False), 'types': entry.get('types', [])})
+    return checks
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'modules', 'checkExtensions', 'checkMessages', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'externals', 'modules', 'checkExtensions', 'checkExternalTypes', 'checkMessages', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -214,9 +252,9 @@ def prepare(case):
         raise InvalidDocument('Invalid bind flag')
     if 'describe' in raw and (raw['describe'] is not True or 'root' not in raw):
         raise InvalidDocument('A description requires a root')
-    for flag in ('extensions', 'modules', 'format'):
+    for flag in ('extensions', 'externals', 'modules', 'format'):
         if flag in raw and raw[flag] is not True:
-            raise InvalidDocument('The extensions, modules and format flags are true or absent')
+            raise InvalidDocument('The extensions, externals, modules and format flags are true or absent')
     if ('encode' in raw or 'decode' in raw or 'key' in raw or 'complete' in raw or 'dump' in raw or 'deltaEncode' in raw or 'deltaDecode' in raw) and 'root' not in raw:
         raise InvalidDocument('Encoding requires a root')
     external_inputs(raw)
@@ -260,8 +298,10 @@ def prepare(case):
         'deltaDecode': delta_input(raw['deltaDecode'], 'delta') if 'deltaDecode' in raw else None,
         'describe': raw.get('describe', False),
         'extensions': raw.get('extensions', False),
+        'externals': raw.get('externals', False),
         'modules': raw.get('modules', False),
         'checkExtensions': extension_checks(raw['checkExtensions']) if 'checkExtensions' in raw else None,
+        'checkExternalTypes': external_checks(raw['checkExternalTypes']) if 'checkExternalTypes' in raw else None,
         'checkMessages': message_checks(raw) if 'checkMessages' in raw else None,
         'format': raw.get('format', False),
         'document': text(raw['document'], 'document') if 'document' in raw else None,
@@ -277,7 +317,7 @@ def prepare(case):
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'modules', 'extensionIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -410,8 +450,8 @@ def prepare(case):
             hexadecimal(expected['completed']['bytes'])
     if 'description' in expected and not request['describe']:
         raise InvalidDocument('A description expectation requires describe')
-    if 'error' not in expected and (('extensions' in expected) != request['extensions'] or ('modules' in expected) != request['modules'] or ('formatted' in expected) != request['format']):
-        raise InvalidDocument('The extensions, modules and format flags expect exactly their results')
+    if 'error' not in expected and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('modules' in expected) != request['modules'] or ('formatted' in expected) != request['format']):
+        raise InvalidDocument('The extensions, externals, modules and format flags expect exactly their results')
     if 'modules' in expected:
         modules = expected['modules']
         closed(modules, {'names', 'declarations'}, 'modules')
@@ -422,6 +462,16 @@ def prepare(case):
             raise InvalidDocument('A declaration stands in one of the modules or in none')
     if 'extensions' in expected and (not isinstance(expected['extensions'], list) or not all(isinstance(entry, dict) and 'signature' in entry for entry in expected['extensions'])):
         raise InvalidDocument('Extensions are listed with at least their signature')
+    if 'externals' in expected and (not isinstance(expected['externals'], list) or not all(isinstance(entry, dict) and 'name' in entry for entry in expected['externals'])):
+        raise InvalidDocument('External types are listed with at least their name')
+    if 'error' not in expected and ('externalIssues' in expected) != (request['checkExternalTypes'] is not None):
+        raise InvalidDocument('External type checks expect exactly their issues')
+    if 'externalIssues' in expected:
+        issues = expected['externalIssues']
+        if not isinstance(issues, list) or len(issues) != len(request['checkExternalTypes']):
+            raise InvalidDocument('Every external type check has its issues')
+        if any(entry != 'invalidArgument' and not (isinstance(entry, list) and all(isinstance(issue, str) and EXTERNAL_ISSUE.fullmatch(issue) for issue in entry)) for entry in issues):
+            raise InvalidDocument('An external type check gives a list of missing, undeclared or different names, or invalidArgument')
     if 'error' not in expected and ('extensionIssues' in expected) != (request['checkExtensions'] is not None):
         raise InvalidDocument('Extension checks expect exactly their issues')
     if 'extensionIssues' in expected:
@@ -810,7 +860,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'modules', 'extensionIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -824,14 +874,16 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'modules', 'extensionIssues', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'modules', 'extensionIssues', 'externalIssues', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
-    # Each extension in declared order; an expectation may leave out keys of an entry, but no entry.
-    if 'extensions' in expected:
-        seen = actual.get('extensions')
-        if not isinstance(seen, list) or len(seen) != len(expected['extensions']) or not all(contains(wanted, item) for wanted, item in zip(expected['extensions'], seen)):
-            differ('extensions', expected['extensions'], seen)
+    # Each extension and external type in declared order; an expectation may leave out keys of an entry, but no entry.
+    for key in ('extensions', 'externals'):
+        if key not in expected:
+            continue
+        seen = actual.get(key)
+        if not isinstance(seen, list) or len(seen) != len(expected[key]) or not all(contains(wanted, item) for wanted, item in zip(expected[key], seen)):
+            differ(key, expected[key], seen)
     if 'messageIssues' in expected:
         seen = actual.get('messageIssues')
         wanted = [[message_issue(issue) for issue in issues] for issues in expected['messageIssues']]

@@ -95,6 +95,24 @@ final class SchemaSetTests: XCTestCase {
         )
     }
 
+    func testAnExternalTypeShowsOnlyInTheEmbeddedSources() throws {
+        let source = Self.source + "external :Arc as { from: :Point(unit) }\n"
+        for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+            XCTAssertEqual(try generate(GesSchemaGenerateOptions(language: language)), try generate(GesSchemaGenerateOptions(language: language), source: source))
+        }
+        for language in [GesSchemaLanguage.csharp, .swift] {
+            let plain = try generate(GesSchemaGenerateOptions(language: language, schemaSet: "GameSchemas"))
+            let declared = try generate(GesSchemaGenerateOptions(language: language, schemaSet: "GameSchemas"), source: source)
+            XCTAssertNotEqual(hash(plain), hash(declared))
+            XCTAssertTrue(declared.contains("external :Arc as { from: :Point(unit) }"))
+        }
+        let parameters = try GesSchemaParameters().with("size", literal: "64m")
+        XCTAssertEqual(
+            try GesSchemaGenerator.layout(try GesSchemaSet(parsing: source), roots: ["S"], parameters: parameters),
+            try GesSchemaGenerator.layout(try GesSchemaSet(parsing: Self.source), roots: ["S"], parameters: parameters)
+        )
+    }
+
     func testUsingASetDeclaresNone() throws {
         for language in [GesSchemaLanguage.csharp, .swift] {
             XCTAssertFalse(try generate(GesSchemaGenerateOptions(language: language, useSchemaSet: "Shared.GameSchemas")).contains("GameSchemas\n"))

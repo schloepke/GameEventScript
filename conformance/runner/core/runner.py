@@ -35,7 +35,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check', 'function-calls', 'message-check'}
+            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check', 'external-declarations', 'function-calls', 'message-check'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
@@ -156,6 +156,8 @@ def case_request(case, fixtures):
         raise InvalidDocument('A call of a function requires the optional capability function-calls')
     if case.kind == 'schemaApi' and api['checkExtensions'] is not None and 'extension-check' not in requirements['optional']:
         raise InvalidDocument('An extension check requires the optional capability extension-check')
+    if case.kind == 'schemaApi' and (api['externals'] or api['checkExternalTypes'] is not None) and 'external-declarations' not in requirements['optional']:
+        raise InvalidDocument('External types require the optional capability external-declarations')
     if case.kind == 'schemaApi' and api['checkMessages'] is not None and 'message-check' not in requirements['optional']:
         raise InvalidDocument('A message check requires the optional capability message-check')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:

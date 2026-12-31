@@ -70,6 +70,12 @@ public struct GesSchemaType: Sendable {
     public let kind: GesSchemaTypeKind
     /// The unit of a Quantity, Point, Vector, Box, Poly or Disc.
     public let unit: GesQuantityUnit
+    /// Whether the word `unit` stands in place of the unit: one unit or none, the same at every place of the extension function or
+    /// constructor (specs/Schemas.md#the-unit-word). ``unit`` is `.none` then.
+    public let hasFreeUnit: Bool
+    /// The name of the external type a ``GesSchemaTypeKind/external`` names, one of ``GesSchemaSet/externalTypes``, or an empty
+    /// string.
+    public let externalType: String
     /// Whether a number holds whole numbers.
     public let isInteger: Bool
     /// Whether the range wraps around.
@@ -208,6 +214,8 @@ public struct GesSchemaType: Sendable {
     init(_ type: GesResolvedType, _ cycles: Set<ObjectIdentifier> = []) {
         kind = type.kind
         unit = type.unit
+        hasFreeUnit = type.freeUnit
+        externalType = type.kind == .external ? type.referenceName : ""
         let constraints = type.constraints
         isInteger = constraints.integer
         isWrapping = constraints.wrapping

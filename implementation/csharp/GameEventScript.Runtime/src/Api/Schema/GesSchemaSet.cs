@@ -379,7 +379,8 @@ public sealed partial class GesSchemaSet
     // The error of a root, written as `written`, that names no schema: a named union, tag set or network gets the kind it is,
     // which shares the namespace of schemas, and otherwise a message or message set named `:Name` a hint at its spelling.
     private GesSchemaException NoSchema(string written, string name)
-        => new(Code.UnknownName, "", 0, 0, _unionNames.Contains(name) ? $"'{written}' is a named type, not a schema."
+        => _externals.ByName.ContainsKey(name) ? new(Code.InvalidExternal, "", 0, 0, $"'{written}' is an external type, not a schema.")
+            : new(Code.UnknownName, "", 0, 0, _unionNames.Contains(name) ? $"'{written}' is a named type, not a schema."
             : _tagSetSources.ContainsKey(name) ? $"'{written}' is a tag set, not a schema."
             : _networkSources.ContainsKey(name) ? $"'{written}' is a network, not a schema."
             : written.StartsWith(":", StringComparison.Ordinal) && _messages.TryGetValue(name, out var sent)
@@ -392,18 +393,20 @@ public sealed partial class GesSchemaSet
             : _networkSources.TryGetValue(name, out var network) ? network.SourceName
             : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet.SourceName : MessageSourceName(name);
 
-    // The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type or network, without
+    // The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type, network or external type, without
     // `:`; empty when its source names none and null when nothing declares it.
     internal string? TypeModule(string name)
         => _declarations.TryGetValue(name, out var declaration) ? declaration.Scope.Module
             : _networkSources.TryGetValue(name, out var network) ? network.Module
-            : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet.Module : null;
+            : _tagSetSources.TryGetValue(name, out var tagSet) ? tagSet.Module
+            : _externals.ByName.TryGetValue(name, out var external) ? external.Scope.Module : null;
 
     // What an import finds under a name of the data namespace: a concrete schema or projection, or the kind of another declaration,
     // which no import brings (specs/Language.md#imports). Both null when nothing declares it.
     internal (GesSchema? Schema, string? OtherKind) ImportableType(string name)
         => _declarations.TryGetValue(name, out var declaration) ? declaration.Abstract ? (null, "an abstract schema") : (declaration.Public, null)
-            : (null, _networkSources.ContainsKey(name) ? "a network" : _unionNames.Contains(name) ? "a named type" : _tagSetSources.ContainsKey(name) ? "a tag set" : null);
+            : (null, _networkSources.ContainsKey(name) ? "a network" : _unionNames.Contains(name) ? "a named type" : _tagSetSources.ContainsKey(name) ? "a tag set"
+                : _externals.ByName.ContainsKey(name) ? "an external type" : null);
 
     // A message or message set by its name without parentheses, or null.
     internal GesSchema? FindMessage(string name) => _messages.TryGetValue(name, out var declaration) ? declaration.Public : null;
@@ -433,7 +436,7 @@ public sealed partial class GesSchemaSet
         {
             var syntax = GesSchemaSourceReader.Read(source.Text);
             if (syntax.Error is { } error) throw new GesSchemaException(error.Code, source.Name, error.Line, error.Column, error.Message);
-            files.Add(new GesFileScope(source, syntax));
+            files.Add(new GesFileScope(source, syntax) { Builtin = files.Count < _builtinCount });
         }
 
         var modules = new List<string>();
@@ -448,7 +451,7 @@ public sealed partial class GesSchemaSet
         {
             var file = files[index];
             if (index >= _builtinCount) file.CheckReservedNames();
-            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions);
+            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions, _externals);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file);
         }
         foreach (var (name, declaration) in tagSets)
@@ -461,7 +464,12 @@ public sealed partial class GesSchemaSet
         var additions = new List<GesFieldAddition>();
         if (!_plain)
             foreach (var file in files) file.ResolveExtends(_declarations, additions);
-        foreach (var file in files) file.ResolveExtensions(_declarations);
+        foreach (var file in files)
+        {
+            file.ResolveExternals(_declarations);
+            file.ResolveExtensions(_declarations);
+        }
+
         var composed = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)
             if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
@@ -490,6 +498,13 @@ public sealed partial class GesSchemaSet
         {
             foreach (var argument in extension.Arguments) extension.Scope.CheckBlockUnion(argument.Alternatives);
             extension.Scope.CheckBlockUnion(extension.Result);
+        }
+
+        foreach (var external in _externals.Ordered)
+        {
+            foreach (var field in external.Fields) external.Scope.CheckBlockUnion(field.Alternatives);
+            foreach (var constructor in external.Constructors)
+                foreach (var argument in constructor) external.Scope.CheckBlockUnion(argument.Alternatives);
         }
 
         var visited = new Dictionary<GesResolvedDeclaration, int>();
@@ -521,6 +536,7 @@ public sealed partial class GesSchemaSet
 
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);
         Extensions = new GesReadOnlyArray<GesExtensionDeclaration>(_extensions.Ordered.ConvertAll(extension => new GesExtensionDeclaration(extension)));
+        ExternalTypes = new GesReadOnlyArray<GesExternalDeclaration>(_externals.Ordered.ConvertAll(external => new GesExternalDeclaration(external)));
         var networks = new List<GesNetwork>();
         foreach (var file in files)
         {
@@ -541,6 +557,7 @@ public sealed partial class GesSchemaSet
         if (declaration.IsProjection)
         {
             var syntax = declaration.Syntax;
+            declaration.Scope.RefuseExternal(syntax.State, syntax.StateOffset);
             if (!_declarations.TryGetValue(syntax.State, out var source) || source.Kind != GesSchemaKind.Schema)
                 throw declaration.Scope.Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{declaration.Name}', ':{syntax.State}', is no declared schema or projection.");
             if (source.Abstract) throw declaration.Scope.Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{declaration.Name}', ':{syntax.State}', is abstract.");
@@ -556,6 +573,7 @@ public sealed partial class GesSchemaSet
 
         foreach (var with in declaration.Syntax.Withs)
         {
+            declaration.Scope.RefuseExternal(with.Name, with.Offset);
             if (!_declarations.TryGetValue(with.Name, out var source) || source.Kind != GesSchemaKind.Schema)
                 throw declaration.Scope.Error(Code.UnknownName, with.Offset, $"Schema '{with.Name}' is not declared.");
             if (path.Contains(source)) throw declaration.Scope.Error(Code.Cycle, with.Offset, $"'{declaration.Name}' takes the fields of '{with.Name}', which takes its own.");
@@ -703,6 +721,9 @@ internal sealed class GesResolvedType
     internal GesSchemaTypeKind Kind { get; init; }
 
     internal GesQuantityUnit Unit { get; init; }
+
+    // Whether the word `unit` stands in place of the unit, in an extension or external declaration.
+    internal bool FreeUnit { get; init; }
 
     internal string[]? Tags { get; init; }
 
@@ -1263,8 +1284,10 @@ internal sealed partial class GesFileScope
         List<GesResolvedHandle> orderedHandles,
         Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared,
         GesNamedUnions unions,
-        GesExtensionNames extensions)
+        GesExtensionNames extensions,
+        GesExternalNames externals)
     {
+        _externals = externals;
         _tagSets = tagSets;
         _unions = unions;
         _handles = handles;
@@ -1278,7 +1301,7 @@ internal sealed partial class GesFileScope
                 {
                     if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    if (all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
+                    if (externals.ByName.ContainsKey(declaration.Name) || all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
                     var members = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var tag in declaration.Tags)
@@ -1289,14 +1312,14 @@ internal sealed partial class GesFileScope
                 case GesSchemaDeclarationKind.Union:
                     if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    if (all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
+                    if (externals.ByName.ContainsKey(declaration.Name) || all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
                     unions.Declare(declaration, this);
                     break;
                 case GesSchemaDeclarationKind.Network:
                     if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    if (all.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || !networks.Add(declaration.Name))
+                    if (externals.ByName.ContainsKey(declaration.Name) || all.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || !networks.Add(declaration.Name))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
                     _networks.Add(declaration);
                     break;
@@ -1310,6 +1333,9 @@ internal sealed partial class GesFileScope
                 }
                 case GesSchemaDeclarationKind.Extension:
                     DeclareExtension(declaration, extensions);
+                    break;
+                case GesSchemaDeclarationKind.External:
+                    DeclareExternal(declaration, all.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name));
                     break;
                 case GesSchemaDeclarationKind.Extend:
                     // Declares no name; its fields join their schema once all of them are known.
@@ -1354,7 +1380,7 @@ internal sealed partial class GesFileScope
                     // Messages and message sets share one namespace; schemas, tag sets and networks the other.
                     if (resolved.Kind != GesSchemaKind.Schema
                             ? !messages.TryAdd(declaration.Name, resolved)
-                            : tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !all.TryAdd(declaration.Name, resolved))
+                            : externals.ByName.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !all.TryAdd(declaration.Name, resolved))
                         throw Error(Code.DuplicateName, declaration.Offset, resolved.Kind == GesSchemaKind.Schema ? $"'{declaration.Name}' is declared twice." : $"Message or message set '{declaration.Name}' is declared twice.");
                     ordered.Add(resolved);
                     _own.Add(resolved);
@@ -1371,6 +1397,7 @@ internal sealed partial class GesFileScope
         foreach (var handle in _ownHandles)
         {
             var syntax = handle.Syntax;
+            RefuseExternal(syntax.State, syntax.StateOffset);
             if (syntax.State.Length == 0) handle.State = null;
             else if (!all.TryGetValue(syntax.State, out var state) || state.Kind != GesSchemaKind.Schema)
                 throw Error(Code.InvalidHandle, syntax.StateOffset, $"The state of '@{handle.Name}', ':{syntax.State}', is no declared schema.");
@@ -1438,6 +1465,7 @@ internal sealed partial class GesFileScope
     private GesResolvedType ResolveHandleKey(GesSchemaTypeSyntax syntax, Dictionary<string, GesResolvedDeclaration> all, string role)
     {
         if (syntax.Kind != GesSchemaTypeKind.Reference) return ResolveType(syntax, all);
+        RefuseExternal(syntax.Name, syntax.Offset);
         var named = IsNamedType(syntax.Name);
         if (named ? _unions.Resolve(syntax.Name, all, this, syntax.Offset) is not [var only] || !(IsHandleKey(only) || (role == "id" && HoldsValues(only)))
             : role != "id" || !all.TryGetValue(syntax.Name, out var schema) || schema.Kind != GesSchemaKind.Schema)
@@ -1543,6 +1571,7 @@ internal sealed partial class GesFileScope
         foreach (var syntax in _syntax.Declarations)
         {
             if (syntax.Kind != GesSchemaDeclarationKind.Extend) continue;
+            RefuseExternal(syntax.Name, syntax.TargetOffset);
             if (!all.TryGetValue(syntax.Name, out var target)) throw Error(Code.UnknownName, syntax.TargetOffset, $"Schema '{syntax.Name}' is not declared.");
             if (!target.Syntax.Open)
             {
@@ -2102,10 +2131,18 @@ internal sealed partial class GesFileScope
     // dependent alternatives select by the same name.
     internal static string AlternativeKey(GesResolvedType type) => type.Kind switch
     {
-        GesSchemaTypeKind.Reference => ":" + type.ReferenceName,
+        GesSchemaTypeKind.Reference or GesSchemaTypeKind.External => ":" + type.ReferenceName,
         GesSchemaTypeKind.Handle => "@" + type.ReferenceName,
         _ => GesSchemaType.AlternativeTypeName(type.Kind, "", type.Unit, true)
     };
+
+    // The key of an alternative in an extension or external declaration, which nothing encodes: every type with a unit is told
+    // apart by it, and the word `unit` is one of its own.
+    private static string InterfaceKey(GesResolvedType type)
+    {
+        if (type.Kind is not (GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Point or GesSchemaTypeKind.Vector or GesSchemaTypeKind.Box or GesSchemaTypeKind.Poly or GesSchemaTypeKind.Disc)) return AlternativeKey(type);
+        return type.FreeUnit ? type.Kind + "(unit)" : type.Unit == GesQuantityUnit.UnitNone ? type.Kind.ToString() : type.Kind + "(" + type.Unit.ToTypeName() + ")";
+    }
 
     // The declaration of a named union that a written alternative names, or null.
     private GesSchemaDeclarationSyntax? NamedUnion(GesSchemaTypeSyntax type)
@@ -2162,7 +2199,7 @@ internal sealed partial class GesFileScope
             for (var index = start; index < result.Count; index++)
             {
                 var type = result[index];
-                if (!seen.Add(AlternativeKey(type)))
+                if (!seen.Add(_inInterface ? InterfaceKey(type) : AlternativeKey(type)))
                     throw type.Kind == GesSchemaTypeKind.Handle
                         && result.Exists(other => other != type && other.Kind == GesSchemaTypeKind.Handle && other.Handle == type.Handle && other.Projection != type.Projection)
                         ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")
@@ -2170,6 +2207,7 @@ internal sealed partial class GesFileScope
                         ? Error(Code.InvalidUnion, type.Offset, $"A union repeats the type name {type.Kind}; to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text].")
                         : type.Kind == GesSchemaTypeKind.Quantity
                         ? Error(Code.InvalidUnion, type.Offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
+                        : _inInterface ? Error(Code.InvalidUnion, type.Offset, "A union repeats a type name with the same unit.")
                         : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.");
                 if (type.Constraints.Delta is not null) throw Error(Code.InvalidUnion, type.Offset, "A union alternative has no delta within.");
             }
@@ -2182,7 +2220,7 @@ internal sealed partial class GesFileScope
         }
 
         // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
-        // must stay apart.
+        // must stay apart; in an extension or external declaration every unit does.
         var quantities = 0;
         foreach (var alternative in result)
             if (alternative.Kind == GesSchemaTypeKind.Quantity) quantities++;
@@ -2190,9 +2228,10 @@ internal sealed partial class GesFileScope
         for (var index = 0; index < result.Count; index++)
         {
             var type = result[index];
-            var given = GesSchemaType.AlternativeLabel(type.Label, type.Kind, type.Unit, byUnit);
+            var given = _inInterface ? type.Label : GesSchemaType.AlternativeLabel(type.Label, type.Kind, type.Unit, byUnit);
             var label = given.Length > 0 ? char.ToUpperInvariant(given[0]) + given.Substring(1)
-                : type.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Handle ? type.ReferenceName : type.Kind.ToString();
+                : type.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Handle or GesSchemaTypeKind.External ? type.ReferenceName
+                : _inInterface ? InterfaceKey(type) : type.Kind.ToString();
             if (!labels.Add(label)) throw Error(Code.DuplicateName, type.Label.Length > 0 ? labelOffsets[index] : type.Offset, $"Two alternatives are both named '{label}'.");
         }
 
@@ -2317,6 +2356,7 @@ internal sealed partial class GesFileScope
             throw Error(Code.InvalidProjection, type.ProjectionOffset, $"'@{type.Name}' has a root; a projection reads a handle type without one.");
         if (handle.State is null)
             throw Error(Code.InvalidProjection, type.ProjectionOffset, $"'@{type.Name}' has no state, which a projection could read.");
+        RefuseExternal(type.Projection, type.ProjectionOffset);
         if (!all.TryGetValue(type.Projection, out var projection) || !projection.IsProjection)
             throw Error(Code.InvalidProjection, type.ProjectionOffset, $"':{type.Projection}' is no declared projection.");
         var source = projection;
@@ -2334,6 +2374,7 @@ internal sealed partial class GesFileScope
     // the sources, the rules are read as written, since projections are composed only later.
     private GesResolvedDeclaration HandleWithin(GesResolvedHandle handle, GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
     {
+        RefuseExternal(type.Within, type.WithinOffset);
         if (!all.TryGetValue(type.Within, out var projection) || projection.Kind != GesSchemaKind.Schema)
         {
             if (!_tagSets.ContainsKey(type.Within)) throw Error(Code.UnknownName, type.WithinOffset, $"Projection ':{type.Within}' is not declared.");
@@ -2387,12 +2428,19 @@ internal sealed partial class GesFileScope
                 // A named type of one alternative stands wherever that type does, one of several only where a union does.
                 : _unions.Resolve(type.Name, all, this, type.Offset) is { Length: 1 } single ? Named(Relocate(single[0], type.Offset), type.Name)
                 : throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named type of several alternatives, which stands only where a union does.");
+        if (type.Kind == GesSchemaTypeKind.Reference)
+        {
+            if (_inInterface && _externals.ByName.ContainsKey(type.Name)) return new GesResolvedType { Kind = GesSchemaTypeKind.External, ReferenceName = type.Name, Offset = type.Offset };
+            RefuseExternal(type.Name, type.Offset);
+        }
+
         GesResolvedDeclaration? reference = null;
         if (type.Kind == GesSchemaTypeKind.Reference && (!all.TryGetValue(type.Name, out reference) || reference.Kind != GesSchemaKind.Schema))
             throw Error(Code.UnknownName, type.Offset, $"Schema '{type.Name}' is not declared.");
         if (reference is { Abstract: true }) throw Error(Code.InvalidAbstract, type.Offset, $"'{type.Name}' is abstract; only 'with' takes its fields.");
         if (type.Details.Length > 0)
         {
+            RefuseExternal(type.Details, type.DetailsOffset);
             if (!all.TryGetValue(type.Details, out reference) || reference.Kind != GesSchemaKind.Schema)
                 throw Error(Code.UnknownName, type.DetailsOffset, $"Schema '{type.Details}' is not declared; the details of a :Failure are a schema.");
             if (reference.Abstract) throw Error(Code.InvalidAbstract, type.DetailsOffset, $"'{type.Details}' is abstract; only 'with' takes its fields.");
@@ -2436,6 +2484,7 @@ internal sealed partial class GesFileScope
         {
             Kind = type.Kind,
             Unit = type.Unit,
+            FreeUnit = type.FreeUnit,
             Tags = type.Tags,
             Max = max,
             Untrimmed = type.Untrimmed,
@@ -2535,8 +2584,11 @@ internal sealed partial class GesFileScope
 
     // The schema `:Type of :Name` names where it names no named type or tag set; a message or network is neither.
     private GesResolvedDeclaration BoundSchema(GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
-        => all.TryGetValue(type.BoundName, out var schema) && schema.Kind == GesSchemaKind.Schema ? schema
+    {
+        RefuseExternal(type.BoundName, type.BoundOffset);
+        return all.TryGetValue(type.BoundName, out var schema) && schema.Kind == GesSchemaKind.Schema ? schema
             : throw Error(Code.UnknownName, type.BoundOffset, $"Schema or named type '{type.BoundName}' is not declared.");
+    }
 
     // Whether a name is a named type, `type :Name as ...`, rather than a tag set or another declaration.
     private bool IsNamedType(string name) => name.Length > 0 && _tagSets.TryGetValue(name, out var named) && named.Kind == GesSchemaDeclarationKind.Union;

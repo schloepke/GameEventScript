@@ -118,13 +118,15 @@ V1 defines these optional IDs:
   handle setup, *Since: Unreleased*)
 - `extension-check`: the [registry check](../PublicApi.md#registry-check) of declared extensions (`schemaApi` cases with
   `checkExtensions`, *Since: Unreleased*)
+- `external-declarations`: [external types](../Schemas.md#external-types) of schema sources and their [registry
+  check](../PublicApi.md#registry-check) (`schemaApi` cases with `externals` or `checkExternalTypes`, *Since: Unreleased*)
 - `function-calls`: [calls of exported functions](../HostRuntime.md#function-calls) without a host (the kind `functionApi`) and
   through one (the action `callFunction`, *Since: Unreleased*)
 - `message-check`: the [message check](../Schemas.md#message-check) of a message against its schema (`schemaApi` cases with
   `checkMessages`, *Since: Unreleased*)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
-`external-values`, `lazy-records`, `message-derivation`, `commit-writer`, `extension-check`, `function-calls` and `message-check`; its network client without datagrams, GES encryption and stores of its own omits
+`external-values`, `lazy-records`, `message-derivation`, `commit-writer`, `extension-check`, `external-declarations`, `function-calls` and `message-check`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 

@@ -1050,6 +1050,14 @@ sealed class GameEventScript.Api.GesExtensionReference
   property System.String ExtensionName { get }
   property System.String FunctionName { get }
   property System.String SignatureId { get }
+sealed class GameEventScript.Api.GesExternalConstructorDeclaration
+  property GameEventScript.Api.GesExternalTypeConstructorReference Reference { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaFieldInfo> Arguments { get }
+sealed class GameEventScript.Api.GesExternalDeclaration
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExternalConstructorDeclaration> Constructors { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaFieldInfo> Fields { get }
+  property System.String Module { get }
+  property System.String Name { get }
 sealed class GameEventScript.Api.GesExternalTypeConstructorCall
   ctor GesExternalTypeConstructorCall()
   ctor GesExternalTypeConstructorCall(GameEventScript.Runtime.Values.GesValueArguments arguments)
@@ -1081,6 +1089,15 @@ sealed class GameEventScript.Api.GesExternalTypeFieldDefinition
   property GameEventScript.Api.GesQuantityUnit Unit { get }
   property System.String Name { get }
   property System.String TypeName { get }
+struct GameEventScript.Api.GesExternalTypeIssue
+  property GameEventScript.Api.GesExternalTypeConstructorReference Constructor { get }
+  property GameEventScript.Api.GesExternalTypeIssueKind Kind { get }
+  property System.String FieldName { get }
+  property System.String TypeName { get }
+enum GameEventScript.Api.GesExternalTypeIssueKind
+  enum-field Missing = 0
+  enum-field Undeclared = 1
+  enum-field Different = 2
 sealed class GameEventScript.Api.GesExternalTypeParameterDefinition
   ctor GesExternalTypeParameterDefinition(System.String name, GameEventScript.Api.GesBytecodeTypeKind kind)
   ctor GesExternalTypeParameterDefinition(System.String name, GameEventScript.Api.GesBytecodeTypeKind kind, GameEventScript.Api.GesQuantityUnit unit)
@@ -1957,11 +1974,13 @@ sealed class GameEventScript.Api.GesSchemaSet
   method GameEventScript.Api.GesNetwork Network(System.String name)
   method GameEventScript.Api.GesSchema Schema(System.String name)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionIssue> CheckExtensions(GameEventScript.Api.IGesExtensionRegistry registry, System.String[] namespaces)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeIssue> CheckExternalTypes(GameEventScript.Api.IGesExternalTypeRegistry registry, System.String[] types)
   method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   method static GameEventScript.Api.GesSchemaSet Extend(GameEventScript.Api.GesSchemaSet baseSet, GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExtensionDeclaration> Extensions { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesExternalDeclaration> ExternalTypes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> HandleTypes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetwork> Networks { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Schemas { get }
@@ -1993,6 +2012,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property GameEventScript.Api.GesSchemaDurationForm DurationForm { get }
   property GameEventScript.Api.GesSchemaTypeBound Bound { get }
   property GameEventScript.Api.GesSchemaTypeKind Kind { get }
+  property System.Boolean HasFreeUnit { get }
   property System.Boolean IsExact { get }
   property System.Boolean IsInteger { get }
   property System.Boolean IsRelative { get }
@@ -2004,6 +2024,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property System.String Anchor { get }
   property System.String AnchorList { get }
   property System.String BoundType { get }
+  property System.String ExternalType { get }
   property System.String Label { get }
   property System.String Named { get }
   property System.String RelativeTo { get }
@@ -2050,6 +2071,7 @@ enum GameEventScript.Api.GesSchemaTypeKind
   enum-field YearMonth = 31
   enum-field Duration = 32
   enum-field Failure = 33
+  enum-field External = 34
 static class GameEventScript.Api.GesSchemaValues
   method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Api.GameEventScriptMessage message)
   method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesSchema schema, GameEventScript.Api.GameEventScriptMessage message)
@@ -2558,6 +2580,7 @@ interface GameEventScript.Api.IGesExternalTypeConstructor
   property GameEventScript.Api.GesExternalTypeConstructorDefinition Definition { get }
 interface GameEventScript.Api.IGesExternalTypeRegistry
   method GameEventScript.Api.IGesExternalTypeConstructor Resolve(GameEventScript.Api.GesExternalTypeConstructorReference reference)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
 interface GameEventScript.Api.IGesExternalValue
   method GameEventScript.Runtime.Values.GesValue? GetField(System.String fieldName)
   property GameEventScript.Api.GesExternalTypeDefinition Definition { get }

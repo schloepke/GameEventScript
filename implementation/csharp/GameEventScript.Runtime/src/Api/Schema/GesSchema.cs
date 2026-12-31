@@ -191,6 +191,8 @@ public sealed class GesSchemaType
     {
         Kind = type.Kind;
         Unit = type.Unit;
+        HasFreeUnit = type.FreeUnit;
+        ExternalType = type.Kind == GesSchemaTypeKind.External ? type.ReferenceName : "";
         var constraints = type.Constraints;
         IsInteger = constraints.Integer;
         IsWrapping = constraints.Wrapping;
@@ -278,6 +280,14 @@ public sealed class GesSchemaType
 
     /// <summary>Gets the unit of a Quantity, Point, Vector, Box, Poly or Disc.</summary>
     public GesQuantityUnit Unit { get; }
+
+    /// <summary>Gets whether the word <c>unit</c> stands in place of the unit: one unit or none, the same at every place of the extension
+    /// function or constructor (specs/Schemas.md#the-unit-word). <see cref="Unit"/> is none then.</summary>
+    public bool HasFreeUnit { get; }
+
+    /// <summary>Gets the name of the external type a <see cref="GesSchemaTypeKind.External"/> names, one of
+    /// <see cref="GesSchemaSet.ExternalTypes"/>, or an empty string.</summary>
+    public string ExternalType { get; }
 
     /// <summary>Gets whether a number holds whole numbers.</summary>
     public bool IsInteger { get; }

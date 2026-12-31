@@ -1294,7 +1294,44 @@ Swift prints the kinds in lowercase. In a test, assert that the list is empty. N
 for, or none for all that the schemas declare. The check compares names and labels, not types, and a registry you wrote yourself
 shows undeclared functions only if it implements `References` (Swift `references`).
 
-See [Extensions](../../specs/Schemas.md#extensions) and the [registry check](../../specs/PublicApi.md#registry-check).
+Your game may also add types of its own, whose values it makes itself. An `external` block writes down their fields and how a script
+makes one, and extensions can then name them:
+
+```gess
+external :Route as {
+  length: :Quantity(m)
+  stops: :List(:Point(m))
+  constructor (stops)
+}
+
+extension :navigation {
+  function route(from: :Point(m), to: :Point(m)) → :Route optional
+  function middle(_ a: :Point(unit), _ b: :Point(unit)) → :Point(unit)
+}
+```
+
+An argument of a constructor names a field and has its type. `unit` stands for any one unit: `middle` of two points in metres gives a
+point in metres. A schema or message cannot have a field of an external type, because its values have no encoding.
+
+`CheckExternalTypes` compares these declarations with the registry of your types, their fields, constructors, kinds and units:
+
+```csharp
+var types = GesBridgeExternalTypeRegistry.Create(typeof(Route));
+foreach (var issue in schemas.CheckExternalTypes(types, "Route"))
+    Console.WriteLine($"{issue.Kind}: {issue.Constructor?.SignatureId ?? issue.TypeName} {issue.FieldName}");
+```
+
+```swift
+let types = try GesBridgeExternalTypeRegistry([Route.createGesType().binding])
+for issue in try schemas.checkExternalTypes(types, types: ["Route"]) {
+    print("\(issue.kind): \(issue.constructor?.signatureID ?? issue.typeName) \(issue.fieldName)")
+}
+```
+
+Scripts still learn such a type from the registry you give the compiler; the block does not replace it yet.
+
+See [Extensions](../../specs/Schemas.md#extensions), [External types](../../specs/Schemas.md#external-types) and the
+[registry check](../../specs/PublicApi.md#registry-check).
 
 ## 22. Let content add fields
 

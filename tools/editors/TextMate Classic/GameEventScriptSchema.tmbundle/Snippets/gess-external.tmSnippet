@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>External type</string>
+	<key>uuid</key>
+	<string>157A0936-D3DA-585B-BF21-17A5D158DF9B</string>
+	<key>scope</key>
+	<string>source.gameeventscript.schema - comment - string</string>
+	<key>tabTrigger</key>
+	<string>gess-external</string>
+	<key>content</key>
+	<string>external :${1:Name} as {
+  ${2:field}: :${3:Number}
+  constructor (${2:field})
+}$0</string>
+</dict>
+</plist>

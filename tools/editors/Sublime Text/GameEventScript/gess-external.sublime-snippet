@@ -1,0 +1,11 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<snippet>
+<content>external :${1:Name} as {
+  ${2:field}: :${3:Number}
+  constructor (${2:field})
+}$0</content>
+<tabTrigger>gess-external</tabTrigger>
+<scope>source.gameeventscript.schema - comment - string</scope>
+<description>External type</description>
+</snippet>

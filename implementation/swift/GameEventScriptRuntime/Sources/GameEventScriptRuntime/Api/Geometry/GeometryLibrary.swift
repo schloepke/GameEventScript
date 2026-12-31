@@ -79,6 +79,12 @@ public enum GesGeometryLibrary {
     private struct TypeOverlay: GesExternalTypeRegistry {
         let next: (any GesExternalTypeRegistry)?
 
+        // The types of the library stay out, since no project declares them.
+        var types: [GesExternalTypeDefinition]? {
+            guard let next else { return [] }
+            return next.types?.filter { $0.name != "Box" && $0.name != "Poly" && $0.name != "Disc" }
+        }
+
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
             for definition in [boxDefinition, polyDefinition, discDefinition] {
                 for constructor in definition.constructors where constructor.signatureID == reference.signatureID { return Constructor(definition: constructor) }

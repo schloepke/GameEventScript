@@ -106,7 +106,11 @@ public enum GesSchemaTypeKind : byte
     Duration,
 
     /// <summary>A failure, a <c>nothing</c> with a reason, as an alternative of a union: any reason, or one of a closed set.</summary>
-    Failure
+    Failure,
+
+    /// <summary><c>:Name</c> of an <c>external</c> declaration, a type of the application without an encoding, which only extension and
+    /// external declarations name (specs/Schemas.md#external-types).</summary>
+    External
 }
 
 /// <summary>The parts a <c>:Duration</c> field holds (specs/Schemas.md#date-and-time).</summary>

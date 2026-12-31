@@ -291,6 +291,20 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(1, tokens.count(('extension', 'keyword.other')))
         self.assertEqual(1, tokens.count(('function', 'keyword.other')))
 
+    def test_schema_external_blocks_scope_like_the_highlighter(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
+        text = ('external :Arc_Line as {\n  start: :Point(unit)\n  constructor: :Text\n  constructor (max, step: near: :Quantity( unit ) | :Number integer, key) // unit\n}\n'
+                'extension :a { function f(unit: :Quantity(unit)) -> :Arc_Line }\nschema :A as { external: :Text max 8, constructor: :Boolean, unit: :Quantity(m) }\n')
+        tokens = [(token, scope.removesuffix('.gameeventscript.schema')) for token, scope in tokenize(grammar, text)]
+        for expected in (('external', 'keyword.other'), (':Arc_Line', 'support.type'), ('start', 'variable.parameter'), ('constructor', 'variable.parameter'), ('constructor', 'keyword.other'),
+                         ('max', 'variable.parameter'), ('step', 'variable.parameter'), ('near', 'variable.parameter'), ('integer', 'keyword.other'), ('key', 'variable.parameter'),
+                         ('unit', 'variable.parameter'), ('max', 'keyword.other')):
+            self.assertIn(expected, tokens)
+        # The unit words of three types; outside a block the words are ordinary field names.
+        self.assertEqual(3, tokens.count(('unit', 'keyword.other')))
+        self.assertEqual(1, tokens.count(('external', 'keyword.other')))
+        self.assertEqual(1, tokens.count(('constructor', 'keyword.other')))
+
     def test_schema_module_scopes_like_the_highlighter(self):
         grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptSchema.tmbundle/Syntaxes/GameEventScriptSchema.tmLanguage.json').read_text())
         text = '// The engine.\nmodule engine.damage2 // here\nschema :A as {\n  module: :Boolean\n  other: :Boolean\n}\nmessage B(module: :Text)\n'

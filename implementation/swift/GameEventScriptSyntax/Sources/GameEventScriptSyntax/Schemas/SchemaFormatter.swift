@@ -154,6 +154,15 @@
                     expression(filter, 0, &output)
                 }
                 output += "\n"
+            case .external:
+                output += "external :\(declaration.name) as {\n"
+                for item in declaration.fields {
+                    output += "  "
+                    field(item, &output, "  ")
+                    output += "\n"
+                }
+                for item in declaration.constructors { constructor(item, &output) }
+                output += "}\n"
             case .handle:
                 output += "handle @\(declaration.name)"
                 if !declaration.state.isEmpty { output += " of :\(declaration.state)" }
@@ -217,6 +226,22 @@
 
         var text = line("", ", ", "")
         if text.unicodeScalars.count > lineWidth && !member.arguments.isEmpty { text = line("\n    ", ",\n    ", "\n  ") }
+        output += text + "\n"
+    }
+
+    // A constructor breaks like a member of an extension block.
+    private static func constructor(_ constructor: GesSchemaConstructorSyntax, _ output: inout String) {
+        func line(_ open: String, _ separator: String, _ close: String) -> String {
+            var text = "  constructor (\(open)"
+            for (index, argument) in constructor.arguments.enumerated() {
+                if index > 0 { text += separator }
+                if argument.alternatives.isEmpty { text += argument.name } else { field(argument, &text, "") }
+            }
+            return text + close + ")"
+        }
+
+        var text = line("", ", ", "")
+        if text.unicodeScalars.count > lineWidth { text = line("\n    ", ",\n    ", "\n  ") }
         output += text + "\n"
     }
 
@@ -525,10 +550,10 @@
     private static func type(_ type: GesSchemaTypeSyntax, _ output: inout String, _ indent: String, _ lead: String = " ") {
         var lead = lead
         switch type.kind {
-        case .quantity: output += ":Quantity(\(type.unit.suffix))"
+        case .quantity: output += ":Quantity(\(type.freeUnit ? "unit" : type.unit.suffix))"
         case .point, .vector, .box, .poly, .disc:
             output += ":" + type.kind.rawValue
-            if type.unit != .none { output += "(\(type.unit.suffix))" }
+            if type.freeUnit || type.unit != .none { output += "(\(type.freeUnit ? "unit" : type.unit.suffix))" }
             _ = size(type, &output, " ")
             if let axes = type.axes {
                 output += " {\n"

@@ -25,6 +25,12 @@ public interface IGesExternalTypeRegistry
     /// <see cref="IGesExternalTypeConstructor.Definition"/> does not match the import exactly, fails the link.
     /// </returns>
     IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference);
+
+    /// <summary>
+    /// Gets the definitions of the types whose constructors the registry offers, in no particular order; <see langword="null"/>, the
+    /// default, when it cannot list them. Only <see cref="GesSchemaSet.CheckExternalTypes"/> reads it, never a host.
+    /// </summary>
+    IReadOnlyList<GesExternalTypeDefinition>? Types => null;
 }
 
 /// <summary>
@@ -790,4 +796,6 @@ internal sealed class GesEmptyExternalTypeRegistry : IGesExternalTypeRegistry
     }
 
     public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference) => null;
+
+    public IReadOnlyList<GesExternalTypeDefinition>? Types => [];
 }

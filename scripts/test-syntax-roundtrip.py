@@ -16,7 +16,7 @@ GESA among them, join the corpus sources for this.
 
 With `--mutants N`, N seeded mutants of the GES corpus sources (deleted, duplicated or swapped words, a line break for a
 space, a truncation) join the comparison, so both ports must also reject, recover and highlight broken sources alike. A
-quarter as many mutants of the corpus schema sources with an `extension` block or a module join too.
+quarter as many mutants of the corpus schema sources with an `extension` or `external` block or a module join too.
 """
 
 import argparse
@@ -313,10 +313,10 @@ def add_mutants(request, template, count):
 
 
 def add_schema_mutants(request, template, texts, count):
-    """Seeded mutants of the schema sources with an `extension` or `extend schema` block or a module, which both ports must highlight alike."""
+    """Seeded mutants of the schema sources with an `extension`, `external` or `extend schema` block or a module, which both ports must highlight alike."""
     import random
     rng = random.Random(MUTATION_SEED)
-    originals = [text for text in texts if "extension :" in text or "extend schema :" in text or re.search(r"^\s*module ", text, re.MULTILINE)]
+    originals = [text for text in texts if "extension :" in text or "external :" in text or "extend schema :" in text or re.search(r"^\s*module ", text, re.MULTILINE)]
     for index in range(count):
         case = copy.deepcopy(template)
         case["id"] = f"syntax.schema-mutant/case-{index:05d}"

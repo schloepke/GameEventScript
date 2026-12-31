@@ -71,6 +71,9 @@ public enum GesSchemaTypeKind: String, Sendable, Equatable {
     case duration = "Duration"
     /// A failure, a `nothing` with a reason, as an alternative of a union: any reason, or one of a closed set.
     case failure = "Failure"
+    /// `:Name` of an `external` declaration, a type of the application without an encoding, which only extension and external
+    /// declarations name (specs/Schemas.md#external-types).
+    case external = "External"
 
     /// Whether the kind is one of the seven date and time types.
     @_spi(Syntax) public var isTemporal: Bool {
@@ -241,6 +244,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case projection
     case union
     case `extension`
+    case external
     case extend
 }
 
@@ -366,6 +370,9 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
 @_spi(Syntax) public struct GesSchemaTypeSyntax: Sendable {
     @_spi(Syntax) public var kind = GesSchemaTypeKind.nothing
     @_spi(Syntax) public var unit = GesQuantityUnit.none
+    /// Whether the word `unit` stands in place of a unit, which only extension and external declarations write: one unit or none,
+    /// the same at every place of the declaration (specs/Schemas.md#the-unit-word).
+    @_spi(Syntax) public var freeUnit = false
     /// The referenced schema's name, or a handle type's name without `@`.
     @_spi(Syntax) public var name = ""
     /// A handle type written `@Name~`, with its version.
@@ -723,6 +730,13 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var labels: [String] { arguments.map { $0.unlabeled ? "_" : $0.name } }
 }
 
+/// One `constructor (a, b: :Type optional)` of an `external` declaration. An argument written without a type has no alternatives
+/// and takes those of the field it names.
+@_spi(Syntax) public struct GesSchemaConstructorSyntax: Sendable {
+    @_spi(Syntax) public var arguments: [GesSchemaFieldSyntax] = []
+    @_spi(Syntax) public var offset = 0
+}
+
 @_spi(Syntax) public struct GesSchemaDeclarationSyntax: Sendable {
     @_spi(Syntax) public var kind = GesSchemaDeclarationKind.constant
     @_spi(Syntax) public var name = ""
@@ -752,6 +766,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var tags: [String] = []
     /// The members of an `extension` block, whose namespace without `:` is its name.
     @_spi(Syntax) public var extensionMembers: [GesSchemaExtensionMemberSyntax] = []
+    /// The constructors of an `external` declaration, whose fields are `fields`.
+    @_spi(Syntax) public var constructors: [GesSchemaConstructorSyntax] = []
     /// The alternatives of a named type, `type :Name as :A | :B`, one or more.
     @_spi(Syntax) public var union: [GesSchemaTypeSyntax] = []
     @_spi(Syntax) public var members: [String] = []
@@ -850,6 +866,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public static let invalidBlock = "schema.invalidBlock"
     @_spi(Syntax) public static let reservedName = "schema.reservedName"
     @_spi(Syntax) public static let invalidExtension = "schema.invalidExtension"
+    @_spi(Syntax) public static let invalidExternal = "schema.invalidExternal"
     @_spi(Syntax) public static let invalidExtend = "schema.invalidExtend"
 
     @_spi(Syntax) public let code: String

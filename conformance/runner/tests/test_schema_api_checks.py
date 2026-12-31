@@ -71,6 +71,45 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 prepare(self.case('extension-format', **changes))
 
+    def test_external_types_are_compared_and_need_their_capability(self):
+        case = self.cases['external-model']
+        listed = case.expected['schema']['externals']
+        self.assertTrue(prepare(case)['externals'])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {**case.expected['schema'], 'externals': listed}})[0])
+        for wrong in (None, listed[:-1], [*listed, listed[0]], [{**listed[0], 'name': 'Other'}, *listed[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {**case.expected['schema'], 'externals': wrong}})[0])
+        # A flag without its result and a flag other than true are no valid case.
+        for name, changes in (('extension-format', {'externals': True}), ('external-model', {'externals': 1}), ('external-model', {'externals': False})):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case(name, **changes))
+        self.assertEqual(['external-declarations'], requests([case])['cases'][0]['requires']['optional'])
+        undeclared = copy.deepcopy(case)
+        del undeclared.metadata['requires']
+        with self.assertRaises(InvalidDocument):
+            requests([undeclared])
+
+    def test_external_type_checks_are_compared(self):
+        case = self.cases['external-check-different']
+        issues = case.expected['schema']['externalIssues']
+        checks = prepare(case)['checkExternalTypes']
+        self.assertEqual({'registry', 'lists', 'unresolved', 'hidden', 'behind', 'types'}, set(checks[0]))
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'externalIssues': issues}})[0])
+        for wrong in (None, issues[:-1], [*issues, []], ['invalidArgument', *issues[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'externalIssues': wrong}})[0])
+        definition = {'name': 'Arc', 'fields': {'a': 'Text'}, 'constructors': [{'a': 'Text'}]}
+        for wrong in ([], [{}], [{'registry': [{**definition, 'name': 'arc'}]}], [{'registry': [{**definition, 'fields': ['a']}]}], [{'registry': [{**definition, 'other': 1}]}],
+                      [{'registry': [definition], 'lists': 1}], [{'registry': [definition], 'unresolved': ['Arc']}], [{'registry': [definition], 'hidden': 'Arc'}], [{'registry': [definition], 'types': [1]}]):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('external-check-different', checkExternalTypes=wrong))
+        changed = copy.deepcopy(case)
+        changed.expected['schema']['externalIssues'][0] = ['gone Arc']
+        with self.assertRaises(InvalidDocument):
+            prepare(changed)
+        undeclared = copy.deepcopy(case)
+        del undeclared.metadata['requires']
+        with self.assertRaises(InvalidDocument):
+            requests([undeclared])
+
     def test_registry_checks_are_compared_and_need_their_capability(self):
         case = self.cases['given-namespaces']
         issues = case.expected['schema']['extensionIssues']
@@ -449,7 +488,7 @@ class SchemaValuesCodecTests(unittest.TestCase):
         # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.
         codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:20]
         # A registry or message check names an optional capability of its own, which would be reported in place of schema-api.
-        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case) and not {'checkExtensions', 'checkMessages'} & set(case.metadata['schemaApi'])][:20]
+        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case) and not {'checkExtensions', 'checkExternalTypes', 'externals', 'checkMessages'} & set(case.metadata['schemaApi'])][:20]
         cases = codec + other
         def observe(case):
             schema = {key: case.expected['schema'][key] for key in ('encoded', 'decoded') if key in case.expected['schema']}

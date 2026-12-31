@@ -222,6 +222,18 @@ internal static class GesSchemaFormatter
                     foreach (var member in declaration.ExtensionMembers) ExtensionMember(member, builder);
                     builder.Append("}\n");
                     break;
+                case GesSchemaDeclarationKind.External:
+                    builder.Append("external :").Append(declaration.Name).Append(" as {\n");
+                    foreach (var field in declaration.Fields)
+                    {
+                        builder.Append("  ");
+                        Field(field, builder, "  ");
+                        builder.Append('\n');
+                    }
+
+                    foreach (var constructor in declaration.Constructors) Constructor(constructor, builder);
+                    builder.Append("}\n");
+                    break;
                 case GesSchemaDeclarationKind.Extend:
                     builder.Append("extend schema :").Append(declaration.Name).Append(" with {\n");
                     foreach (var added in declaration.Fields)
@@ -286,6 +298,27 @@ internal static class GesSchemaFormatter
             Union(member.Result, text, "");
             if (member.ResultOptional) text.Append(" optional");
             return text.ToString();
+        }
+    }
+
+    // A constructor breaks like a member of an extension block.
+    private static void Constructor(GesSchemaConstructorSyntax constructor, StringBuilder builder)
+    {
+        var line = Line("", ", ", "");
+        if (Scalars(line) > LineWidth) line = Line("\n    ", ",\n    ", "\n  ");
+        builder.Append(line).Append('\n');
+
+        string Line(string open, string separator, string close)
+        {
+            var text = new StringBuilder("  constructor (").Append(open);
+            for (var index = 0; index < constructor.Arguments.Length; index++)
+            {
+                if (index > 0) text.Append(separator);
+                if (constructor.Arguments[index].Alternatives.Length == 0) text.Append(constructor.Arguments[index].Name);
+                else Field(constructor.Arguments[index], text, "");
+            }
+
+            return text.Append(close).Append(')').ToString();
         }
     }
 
@@ -681,7 +714,7 @@ internal static class GesSchemaFormatter
         switch (type.Kind)
         {
             case GesSchemaTypeKind.Quantity:
-                builder.Append(":Quantity(").Append(type.Unit.ToSuffix()).Append(')');
+                builder.Append(":Quantity(").Append(type.FreeUnit ? "unit" : type.Unit.ToSuffix()).Append(')');
                 break;
             case GesSchemaTypeKind.Point:
             case GesSchemaTypeKind.Vector:
@@ -689,7 +722,7 @@ internal static class GesSchemaFormatter
             case GesSchemaTypeKind.Poly:
             case GesSchemaTypeKind.Disc:
                 builder.Append(':').Append(type.Kind.ToString());
-                if (type.Unit != GesQuantityUnit.UnitNone) builder.Append('(').Append(type.Unit.ToSuffix()).Append(')');
+                if (type.FreeUnit || type.Unit != GesQuantityUnit.UnitNone) builder.Append('(').Append(type.FreeUnit ? "unit" : type.Unit.ToSuffix()).Append(')');
                 Size(type, builder, " ");
                 if (type.Axes is { } axes)
                 {

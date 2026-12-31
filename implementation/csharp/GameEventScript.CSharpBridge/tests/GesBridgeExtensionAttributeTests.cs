@@ -391,6 +391,32 @@ public sealed class GesBridgeExtensionAttributeTests
         Assert.IsEmpty(schemas.CheckExtensions(GesBridgeExtensionRegistry.Create(typeof(NestedNavigationExtensions)), "navigation.core"));
     }
 
+    // A generator the Bridge gives a method is no argument of a call, so neither a declaration nor the check names it; one namespace
+    // may come from several blocks and several registries.
+    [TestMethod]
+    public void TheCheckKnowsNoGeneratorAndJoinsBlocksAndRegistriesOfOneNamespace()
+    {
+        var arena = GesSchemaSet.Parse("extension :arena {\n  function first(count: :Number integer) → :Text\n  function middle(count: :Number integer, _ offset: :Number) → :Text\n"
+            + "  function spawnSpots(count: :Number integer, margin: :Number, spacing: :Number) → :Text\n  function only() → :Number integer\n}\n"
+            + "extension :arena { function withCall(_ a: :Number, _ b: :Number, _ c: :Number, _ d: :Number) → :Boolean }");
+        var registry = GesBridgeExtensionRegistry.Create(typeof(ArenaExtensions));
+        CollectionAssert.AreEqual(Array.Empty<string>(), arena.CheckExtensions(registry).Select(issue => $"{issue.Kind} {issue.Reference.SignatureId}").ToArray());
+
+        var core = GesSchemaSet.Parse(new GesSchemaSource("a.gess", "module engine.a\nextension :navigation.core { function half(value: :Number) → :Number }\nextension :game { function twice(_ value: :Number) → :Number }"),
+            new GesSchemaSource("b.gess", "module engine.b\nextension :navigation.core { predicate isFar(_ value: :Number) }\nextension :navigation.core { function third(value: :Number) → :Number }"));
+        var joined = GesBridgeExtensionRegistry.CreateBuilder(GesBridgeExtensionRegistry.Create(typeof(NestedNavigationExtensions), typeof(GameExtensions))).Add(typeof(MoreNavigationExtensions)).Build();
+        CollectionAssert.AreEqual(Array.Empty<string>(), core.CheckExtensions(joined).Select(issue => $"{issue.Kind} {issue.Reference.SignatureId}").ToArray());
+        CollectionAssert.AreEqual(new[] { "Missing navigation.core.third(value)" },
+            core.CheckExtensions(GesBridgeExtensionRegistry.Create(typeof(NestedNavigationExtensions)), "navigation.core").Select(issue => $"{issue.Kind} {issue.Reference.SignatureId}").ToArray());
+    }
+
+    [GesExtension("navigation.core")]
+    private static class MoreNavigationExtensions
+    {
+        [GesFunction("third")]
+        public static double Third([GesParam("value", GesBytecodeTypeKind.Float)] double value) => value / 3;
+    }
+
     [TestMethod]
     public void ARegistryInFrontOfOneThatCannotListCannotListEither()
     {

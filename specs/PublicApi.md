@@ -1129,9 +1129,10 @@ GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, 
 | schema set | `sealed class GesSchemaSet` with `static Parse(params GesSchemaSource[])`, `static Parse(string)` | `final class GesSchemaSet` with `init(sources:) throws`, `init(parsing:) throws` |
 | further sources *(Since: Unreleased)* | `static Extend(GesSchemaSet baseSet, params GesSchemaSource[])`, a new set over the sources of `baseSet` and the given ones ([building on a set](Schemas.md#building-on-a-set)) | `init(extending:sources:) throws` |
 | declarations | `Schemas`, `Schema(name)` (a name written `Name`, `:Name` or `Name()`, [roots](Schemas.md#declarations)) | `schemas`, `schema(_:)` |
-| modules *(Since: Unreleased)* | `Modules`, the distinct names in order of appearance, and `Module` of `GesSchema`, `GesHandleType`, `GesNetwork` and `GesExtensionDeclaration`, empty without one ([schema modules](Schemas.md#schema-modules)) | `modules`, `module` |
+| modules *(Since: Unreleased)* | `Modules`, the distinct names in order of appearance, and `Module` of `GesSchema`, `GesHandleType`, `GesNetwork`, `GesExtensionDeclaration` and `GesExternalDeclaration`, empty without one ([schema modules](Schemas.md#schema-modules)) | `modules`, `module` |
 | extensions *(Since: Unreleased)* | `Extensions`, a list of `sealed class GesExtensionDeclaration` with `Namespace`, `Name`, `IsPredicate`, `Arguments` (`GesSchemaFieldInfo`), `Result` (`GesSchemaType`), `IsResultOptional`, `Reference` (`GesExtensionReference`), what the [`extension` blocks](Schemas.md#extensions) declare | `extensions`, an array of `final class GesExtensionDeclaration` with `namespace`, `name`, `isPredicate`, `arguments`, `result`, `isResultOptional`, `reference` |
-| registry check *(Since: Unreleased)* | `CheckExtensions(registry, params namespaces)`, `GesExtensionIssue`, `GesExtensionIssueKind` ([registry check](#registry-check)) | `checkExtensions(_:namespaces:)`, `GesExtensionIssue`, `GesExtensionIssueKind` |
+| external types *(Since: Unreleased)* | `ExternalTypes`, a list of `sealed class GesExternalDeclaration` with `Module`, `Name`, `Fields` (`GesSchemaFieldInfo`) and `Constructors`, each a `sealed class GesExternalConstructorDeclaration` with `Arguments` (`GesSchemaFieldInfo`) and `Reference` (`GesExternalTypeConstructorReference`), what the [`external` blocks](Schemas.md#external-types) declare; `HasFreeUnit` and `ExternalType` of `GesSchemaType` | `externalTypes`, an array of `final class GesExternalDeclaration` with `module`, `name`, `fields`, `constructors` (`final class GesExternalConstructorDeclaration` with `arguments`, `reference`); `hasFreeUnit`, `externalType` |
+| registry check *(Since: Unreleased)* | `CheckExtensions(registry, params namespaces)`, `GesExtensionIssue`, `GesExtensionIssueKind`; `CheckExternalTypes(registry, params types)`, `GesExternalTypeIssue`, `GesExternalTypeIssueKind` ([registry check](#registry-check)) | `checkExtensions(_:namespaces:)`, `GesExtensionIssue`, `GesExtensionIssueKind`; `checkExternalTypes(_:types:)`, `GesExternalTypeIssue`, `GesExternalTypeIssueKind` |
 | document check by header | `CheckDocument(text, parameters)` | `checkDocument(_:parameters:)` |
 | document read as a model reads it | `sealed class GesSchemaDocument` with `static Read(schemas, text, params expected)`, `Schema`, `Value`, `Locate(GesWireException)` and the constant `SchemaMismatch` | `struct GesSchemaDocument` with `init(_:schemas:expected:) throws(GesDocumentError)`, `schema`, `value`, `error(for:)` and the constant `schemaMismatch` |
 | document printed as a model prints it | `static string GesSchemaDocument.Print(schemas, record, GesDocumentFormat? format = null)` | `static func GesSchemaDocument.text(_:schemas:format:) throws(GesApiError) -> String` |
@@ -1837,13 +1838,41 @@ labels.
 - An exception or error of the registry propagates.
 
 Argument and result types are not compared, because a registry knows no types, nor whether a member
-is a predicate.
+is a predicate. What a Bridge gives a function by itself, such as the random generator, is no
+argument: neither the declaration nor the registry's list names it.
+
+`SchemaSet.CheckExternalTypes(registry, types)` compares the [external types a schema set
+declares](Schemas.md#external-types) with an [external-type registry](#runtime-bindings) in the same
+way. An issue names the type and, where it is about one, the constructor and the field or argument.
+
+- **`Missing`** is a declared constructor that `Resolve` does not find, or a declared field that the
+  listed definition of the type lacks. A type that the registry does not list and of which it resolves
+  no constructor is one issue without either.
+- **`Undeclared`** is a listed type, or a field or constructor of a listed type, that no declaration
+  has. A listed type outside `types` is undeclared as a whole.
+- **`Different`** is a listed field, or an argument of a resolved constructor, whose type fits no
+  alternative of its declaration. A definition that names a kind fits a type of that kind. Its unit
+  must be that of the declaration; a definition without a unit accepts every unit, so it fits all of
+  them and [`unit`](Schemas.md#the-unit-word), and one with a unit never fits `unit`. A definition
+  that names a type fits the external type, schema, tag set or named type of that name, the union of
+  a named type included, and the built-in type of that name. Flags are a Map. `optional`, `integer`,
+  the tags of a closed Tag and the elements of a List are not compared, since a definition has no word for them.
+- A registry that cannot list its types is checked for the declared constructors and their arguments only.
+  A type that is resolved but not listed, as those of `GesGeometryLibrary`, is too.
+- `types` names those the registry is to implement, with or without `:`; none means all that the
+  set declares. A name without an external type is an invalid argument.
+- The issues are the missing and different ones in source order, for each type its fields and then its
+  constructors, then the undeclared ones in ascending order of Unicode scalars of `Type`, `Type.field`
+  and `Type(labels)`. An exception or error of the registry propagates.
 
 | Concept | C# | Swift |
 | --- | --- | --- |
 | check | `IReadOnlyList<GesExtensionIssue> GesSchemaSet.CheckExtensions(IGesExtensionRegistry registry, params string[] namespaces)`, `ArgumentException` for an unknown namespace | `func checkExtensions(_ registry: any GesExtensionRegistry, namespaces: [String] = []) throws -> [GesExtensionIssue]` of `GesSchemaSet`, `GesApiError.invalidArgument` for an unknown namespace |
 | issue | `readonly struct GesExtensionIssue` with `Kind` and `Reference`; `enum GesExtensionIssueKind { Missing, Undeclared }` | `struct GesExtensionIssue` with `kind` and `reference`; `enum GesExtensionIssueKind` with `missing` and `undeclared` |
 | list | `IReadOnlyList<GesExtensionReference>? IGesExtensionRegistry.References`, a default interface member | `var references: [GesExtensionReference]? { get }` of `GesExtensionRegistry`, with a default |
+| check of types | `IReadOnlyList<GesExternalTypeIssue> GesSchemaSet.CheckExternalTypes(IGesExternalTypeRegistry registry, params string[] types)`, `ArgumentException` for an unknown type | `func checkExternalTypes(_ registry: any GesExternalTypeRegistry, types: [String] = []) throws -> [GesExternalTypeIssue]` of `GesSchemaSet`, `GesApiError.invalidArgument` for an unknown type |
+| issue of a type | `readonly struct GesExternalTypeIssue` with `Kind`, `TypeName`, `FieldName`, empty without one, and `Constructor` (`GesExternalTypeConstructorReference?`); `enum GesExternalTypeIssueKind { Missing, Undeclared, Different }` | `struct GesExternalTypeIssue` with `kind`, `typeName`, `fieldName`, `constructor`; `enum GesExternalTypeIssueKind` with `missing`, `undeclared` and `different` |
+| list of types | `IReadOnlyList<GesExternalTypeDefinition>? IGesExternalTypeRegistry.Types`, a default interface member | `var types: [GesExternalTypeDefinition]? { get }` of `GesExternalTypeRegistry`, with a default |
 
 ### ExtensionCall
 
@@ -1920,6 +1949,14 @@ a pure canonical formatter.
 `ExternalTypeRegistry.Resolve(reference) -> Optional<ExternalTypeConstructor>`
 runs during Host.Load. Absence or a returned constructor whose `Definition`
 does not exactly match the import causes a stable link failure.
+
+**Since: Unreleased:** `ExternalTypeRegistry.Types -> Optional<List<ExternalTypeDefinition>>` lists the
+types the registry offers, in no particular order, under the rules of `ExtensionRegistry.References`:
+its default is absence, which says that the registry cannot list them, and only the [registry
+check](#registry-check) reads it. A registry in front of another one lists the types of both, or
+gives absence when the other cannot. The Bridge registries list their types; in Swift a registry that
+is an `ExternalTypeCatalog` too lists that catalog's types by default. `GesGeometryLibrary` lists what
+the registry behind it lists, without the types it answers itself.
 
 `ExternalTypeConstructor.Invoke(call)` is synchronous. The call exposes borrowed
 ordered Arguments. `SetExternalValue(value)` accepts only the expected declared

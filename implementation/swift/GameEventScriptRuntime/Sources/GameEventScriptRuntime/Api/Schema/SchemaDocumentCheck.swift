@@ -578,8 +578,8 @@ struct GesSchemaDocumentCheck {
             if type.within != nil && (type.when.isEmpty || !attempts.frame!.foreign) { collect(type, start, text: text) }
         case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
             try temporal(type, value, start)
-        case .failure:
-            // Only a failure, which its union has checked before, is one.
+        case .failure, .external:
+            // Only a failure, which its union has checked before, is one; no schema can name an external type.
             try require(false)
         case .nothing:
             if case .nothing = value { return }

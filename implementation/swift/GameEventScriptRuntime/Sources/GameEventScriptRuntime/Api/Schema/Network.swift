@@ -707,6 +707,7 @@ extension GesFileScope {
                 }
                 let index = routes.count
                 // A route names a message or message set without a colon and a schema with one.
+                if !route.isMessage { try refuseExternal(route.root, route.rootOffset) }
                 guard let root = (route.isMessage ? messages : all)[route.root] else {
                     let message =
                         route.isMessage
@@ -819,6 +820,7 @@ extension GesFileScope {
             if !line.changesFrom.isEmpty && type.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to change.") }
             var projection: GesResolvedDeclaration?
             if !line.projection.isEmpty {
+                try refuseExternal(line.projection, line.nameOffset)
                 projection = all[line.projection]
                 guard let projection else { throw error(Code.unknownName, line.nameOffset, "':\(line.projection)' is no declared schema.") }
                 guard let state = handle.state, projection.narrows(state) else {
@@ -917,6 +919,7 @@ extension GesFileScope {
             }
             var projection: GesSchema?
             if !route.projection.isEmpty {
+                try refuseExternal(route.projection, route.projectionOffset)
                 guard let named = all[route.projection] else { throw error(Code.unknownName, route.projectionOffset, "':\(route.projection)' is no declared schema.") }
                 if handle.attached || !views.contains(where: { $0.projection === named.schema }) {
                     throw error(Code.invalidRoute, route.projectionOffset, "The network lists no view ':\(route.projection)' of '@\(route.root)'.")

@@ -80,6 +80,24 @@ public sealed class GesSchemaSetGenerateTests
     }
 
     [TestMethod]
+    public void AnExternalTypeShowsOnlyInTheEmbeddedSources()
+    {
+        const string source = Source + "external :Arc as { from: :Point(unit) }\n";
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+            Assert.AreEqual(Generate(new() { Language = language }), Generate(new() { Language = language }, source: source));
+        foreach (var language in Languages)
+        {
+            var plain = Generate(new() { Language = language, SchemaSet = "GameSchemas" });
+            var declared = Generate(new() { Language = language, SchemaSet = "GameSchemas" }, source: source);
+            Assert.AreNotEqual(Hash(plain), Hash(declared));
+            StringAssert.Contains(declared, "external :Arc as { from: :Point(unit) }");
+        }
+
+        var parameters = new GesSchemaParameters().With("size", "64m");
+        Assert.AreEqual(GesSchemaGenerator.Layout(GesSchemaSet.Parse(Source), ["S"], parameters), GesSchemaGenerator.Layout(GesSchemaSet.Parse(source), ["S"], parameters));
+    }
+
+    [TestMethod]
     public void UsingASetDeclaresNone()
     {
         foreach (var language in Languages)

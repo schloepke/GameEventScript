@@ -356,7 +356,8 @@ struct GesSchemaMessageCheck {
         case .type: return kind == .type && GesSchemaDocumentCheck.typeValueFailure(type, names, value.typeReference!.text) == nil || mismatch(type)
         // The names a dependent field reads belong to a record and its document; here it only needs a value.
         case .dependent: return Self.isFreeData(value) || mismatch(type)
-        case .nothing, .failure: return mismatch(type)
+        // An external type never reaches a value check: no schema can name one.
+        case .nothing, .failure, .external: return mismatch(type)
         }
     }
 

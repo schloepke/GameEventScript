@@ -112,6 +112,20 @@ public static class GesGeometryLibrary
                     if (constructor.SignatureId == reference.SignatureId) return new Constructor(constructor);
             return next?.Resolve(reference);
         }
+
+        // The types of the library stay out, since no project declares them.
+        public IReadOnlyList<GesExternalTypeDefinition>? Types
+        {
+            get
+            {
+                if (next is null) return [];
+                if (next.Types is not { } types) return null;
+                var visible = new List<GesExternalTypeDefinition>(types.Count);
+                foreach (var type in types)
+                    if (type.Name is not ("Box" or "Poly" or "Disc")) visible.Add(type);
+                return visible;
+            }
+        }
     }
 
     private sealed class Constructor(GesExternalTypeConstructorDefinition definition) : IGesExternalTypeConstructor

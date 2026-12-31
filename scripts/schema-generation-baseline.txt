@@ -693,6 +693,11 @@
 42095c72f4cdb6f7 generate/typescript ede2cbfe43c99400
 42095c72f4cdb6f7 layout 4a18174d0fbbb7fa
 42095c72f4cdb6f7 layout/--all-roots 7c3488a65d274ef1
+42198a5febf00d4c generate/csharp 46e3981b4a98a628
+42198a5febf00d4c generate/swift 261fcf89bb9aeb6a
+42198a5febf00d4c generate/typescript fc9dc2b3f9ea4e44
+42198a5febf00d4c layout c4b8b4f517a14789
+42198a5febf00d4c layout/--all-roots c23f944b01855d25
 425ce30021a00728 generate/csharp 06c0ada04869c56f
 425ce30021a00728 generate/swift 5ca1decf9964f2e3
 425ce30021a00728 generate/typescript 27c57ac1624bee2e
@@ -763,6 +768,11 @@
 49de87b296727a44 generate/typescript ffb628b1cf4eb911
 49de87b296727a44 layout 571483e030ca7ae5
 49de87b296727a44 layout/--all-roots fc9e182eb96ba55c
+4acc7cb5dafde27a generate/csharp c144c69ce9f8fd27
+4acc7cb5dafde27a generate/swift c144c69ce9f8fd27
+4acc7cb5dafde27a generate/typescript c144c69ce9f8fd27
+4acc7cb5dafde27a layout c144c69ce9f8fd27
+4acc7cb5dafde27a layout/--all-roots e5c870f46c6de74e
 4b2f4ab32a9a6dac generate/csharp fa8a239579f23ec9
 4b2f4ab32a9a6dac generate/swift 2f2e7d7d294b8621
 4b2f4ab32a9a6dac generate/typescript 7a4be4524d118951
@@ -1533,6 +1543,11 @@
 926a22570873e697 generate/typescript 1a25bc93215a4b1e
 926a22570873e697 layout 1a25bc93215a4b1e
 926a22570873e697 layout/--all-roots 1a25bc93215a4b1e
+940ff749d0885b4c generate/csharp efe1be10a3a890ae
+940ff749d0885b4c generate/swift d010969ecf6b6e96
+940ff749d0885b4c generate/typescript 79be8bf60aa524c4
+940ff749d0885b4c layout 5479dff4f2e6118d
+940ff749d0885b4c layout/--all-roots 5479dff4f2e6118d
 9441844263437688 generate/csharp 9a23761723d2fe37
 9441844263437688 generate/swift 9294d91272892e3b
 9441844263437688 generate/typescript bbf3e07e7da2c020
@@ -1558,6 +1573,11 @@
 9549d6908f19ba16 generate/typescript 1b2fa7e9797e689f
 9549d6908f19ba16 layout 97215e10ead515d0
 9549d6908f19ba16 layout/--all-roots 97215e10ead515d0
+9552eed6bd6bcde2 generate/csharp 2b04f718c331a56b
+9552eed6bd6bcde2 generate/swift cbde4ecb792d92aa
+9552eed6bd6bcde2 generate/typescript fc9dc2b3f9ea4e44
+9552eed6bd6bcde2 layout c4b8b4f517a14789
+9552eed6bd6bcde2 layout/--all-roots c23f944b01855d25
 9736a7b66c4b178b generate/csharp 48a4c7bec982a02b
 9736a7b66c4b178b generate/swift 8ca93acf54cdf06a
 9736a7b66c4b178b generate/typescript 6c6708490dc70536

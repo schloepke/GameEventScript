@@ -71,7 +71,7 @@ messages Combat as (Hit, Died)
 ### Grammar
 
 ```text
-source      = [ module ] { constant | parameter | tagsdecl | typedecl | network | handle | extension | extend | "abstract" schema | [ roles ] ( [ packed | "open" ] schema | projection | message | messages ) }
+source      = [ module ] { constant | parameter | tagsdecl | typedecl | network | handle | extension | external | extend | "abstract" schema | [ roles ] ( [ packed | "open" ] schema | projection | message | messages ) }
 module      = "module" ModuleName
 packed      = "packed" [ "(" ( "8" | "16" | "32" | "64" ) ")" ]
 tagsdecl    = "tags" ":" TypeName "as" tagset
@@ -98,6 +98,9 @@ namespace   = LowerName { "." LowerName }
 member      = "function" LowerName "(" [ typed { "," typed } ] ")" ( "→" | "->" ) union [ "optional" ]
               | "predicate" LowerName "(" [ typed { "," typed } ] ")"
 typed       = [ "_" ] LowerName ":" union [ "optional" ]
+external    = "external" ":" TypeName "as" "{" [ part { sep part } [ sep ] ] "}"
+part        = LowerName ":" union [ "optional" ] | "constructor" "(" [ given { "," given } ] ")"
+given       = LowerName [ ":" union [ "optional" ] ]
 
 union       = alternative { "|" alternative }
 alternative = [ LowerName ":" ] type
@@ -189,7 +192,8 @@ name        = LowerName | "`" LowerName "`"
 
 `LowerName`, `ConstantName`, `TypeName`, `MessageName` and `TagName` follow the
 [portable grammars](Semantics/Text.md#portable-name-grammars). `unit` accepts what
-[`:Quantity(unit)`](Language.md#records-and-custom-types) accepts. `literal` is one exact
+[`:Quantity(unit)`](Language.md#records-and-custom-types) accepts, and in `extension` and `external` declarations also
+[the word `unit`](#the-unit-word) (*Since: Unreleased*). `literal` is one exact
 finite number of the [number grammar](Semantics/Numbers.md#text-and-number-conversion) without comma grouping, with an
 optional `%` or unit suffix; a Text, a constant or a parameter is no literal. Its significant digits fit Int64 and its
 written exponent has at most four digits. A [hexadecimal](Semantics/Numbers.md#accepted-numeric-text) literal, such as
@@ -383,7 +387,7 @@ otherwise `:Name` selects the schema or network, `Name()` the message or message
 
 #### Reserved names
 
-A schema, named type, tag set, network, message, message set or handle type whose name begins with `Ges` followed by an
+A schema, [external type](#external-types), named type, tag set, network, message, message set or handle type whose name begins with `Ges` followed by an
 uppercase letter, such as `:GesBuild` or `@GesUnit`, is `schema.reservedName`: these names belong to GES's own schemas,
 such as the [build schema](Build.md#schema), and to the runtime types that generated code names. `Ges` alone and `Ges`
 followed by a lowercase letter, a digit or `_`, as in `:Gesture` or `:Ges_Port`, stay free; constants, parameters, lets
@@ -1734,8 +1738,8 @@ extension :navigation.core {
 ```
 
 A declaration describes. Tools list it, an embedding reads it with [`GesSchemaSet.Extensions`](#description), and a script
-[imports](Language.md#imports) it by its namespace or module. The compiler [warns](Language.md#import-warnings) about a call that no imported declaration has; types of arguments and results are not checked, and no Program
-holds it and no host reads it, and an extension works without a declaration. Whether a registry implements what a set
+[imports](Language.md#imports) it by its namespace or module. The compiler [warns](Language.md#import-warnings) about a call that no imported declaration has; the types of arguments and results are not checked.
+No Program holds a declaration and no host reads one, so an extension works without it. Whether a registry implements what a set
 declares is the [registry check](PublicApi.md#registry-check), which an embedding runs in its tests.
 A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no
 layout or generated code has a part for it. Generated code that embeds its sources, with values, documents or `--schemas`, does
@@ -1759,8 +1763,11 @@ declaring one is `schema.invalidExtension`.
   it gives a Boolean or `nothing`, as `is` reads it.
 - An argument or result takes every type of a [message argument](#declarations): the free forms of `:Tag`, `:Text`, `:Bytes`,
   `:List`, `:Map`, `:Dice` and `:Poly`, `integer`, a closed `:Tag(#a, #b)`, `:Duration exact` and `calendar`, `:Type handle` and its
-  siblings, handle types, schemas, tag sets and named types. The [rules](#rules) for unknown names, abstract schemas and unions
-  hold as for a message.
+  siblings, handle types, schemas, tag sets and named types, and [external types](#external-types) as well. A spatial type or a
+  `:Quantity` may name [any unit](#the-unit-word) with `unit`. The [rules](#rules) for unknown names, abstract schemas and unions
+  hold as for a message, except that spatial types of a union are told apart by their unit, as Quantities are:
+  `:Point(m) | :Point` and `:Box(m) | :Box(unit)` are two alternatives each, `:Point(m) | :Point(m)` is `schema.invalidUnion`. In a
+  schema, message or named type every second `:Point` of a union stays `schema.invalidUnion`, because it would have no encoding of its own.
 - What says how a field is encoded, written or related to its record is `schema.invalidExtension`, at the first word of the
   clause or at the `{` of an axis block: `between`, `wrapping`, `step`, `delta within`, `max`, `exactly`, `depth`, `untrimmed`,
   axis blocks, `path in`, `name in`, `argument of`, `type at`, `value of`, `covering`, `in` after `:Handler` or a handle type,
@@ -1779,6 +1786,76 @@ are overloads. It is `schema.duplicateName`, at the later declaration and with t
 
 An argument name that repeats within a signature is `schema.duplicateName` too, also behind `_`. These names meet no name of
 a schema, message or script. The namespace `host` and every namespace below it are [reserved](#reserved-names).
+
+#### The unit word
+
+`unit` in the place of a unit, as in `:Quantity(unit)`, `:Point(unit)`, `:Vector(unit)`, `:Box(unit)`, `:Poly(unit)` and `:Disc(unit)`,
+stands for one unit or none, the same at every place of one declaration: of one function or predicate, or of one external type
+in a single call of a constructor and the value it gives.
+
+```gess
+extension :area {
+  function distance(_ shape: :Poly(unit) | :Disc(unit), _ point: :Point(unit)) → :Quantity(unit) optional
+}
+```
+
+So `distance` of a shape and a point in metres gives metres, and of two without a unit a Number. Everything else means what it means in
+a schema: `:Point` and `:Number` have no unit, and `:Quantity(m)` is in metres. In a union `unit` counts as a unit of its own, so
+`:Point(unit) | :Point(m)` is allowed and `:Point(unit) | :Point(unit)` is not. In a schema, message or named type, whose fields need their
+unit for an encoding, it is `schema.invalidConstraint`. It is a word only there and no unit elsewhere.
+
+### External types
+
+> **Since: Unreleased**
+
+An `external` block declares a [type of the application](PublicApi.md#external-type-api) whose values the application makes and
+scripts only pass on: the fields a script reads and the constructors it calls.
+
+```gess
+module game.navigation
+
+external :Route as {
+  length: :Quantity(m)
+  stops: :List(:Point(m))
+  next: :Route optional
+  constructor (stops)
+  constructor (stops: :List(:Point(m) | :Nav_Mark), next)
+}
+
+schema :Nav_Mark as { name: :Text, position: :Point(m) }
+extension :navigation { function route(to: :Point(m)) → :Route optional }
+```
+
+Like an extension block, a declaration describes. Tools list it, and an embedding reads it with
+[`GesSchemaSet.ExternalTypes`](#description). The compiler and the host do not read it yet: a script still learns the type from the
+[catalog](PublicApi.md#declarative-catalog) that the embedding gives the compiler, and an [import](Language.md#imports) of it is
+`validate.invalidImport`. Whether a registry offers what a set declares is the [registry check](PublicApi.md#registry-check).
+
+**Form.** Members are fields and constructors in any order, separated like the fields of a schema. A type may have no constructor, when
+only the application makes its values, no field, when it is opaque to scripts, or neither: `external :Token as {}`. Parentheses
+and unions may span lines. `external` and `constructor` are words only in these places; a field may have either name, as `(` follows the
+word otherwise.
+
+- **Fields and arguments** take every type of an [extension's argument](#extensions), other external types and the type itself
+  included, with the same rule for unions and the same clauses that are `schema.invalidExtension`. `optional` says that a field may
+  give `nothing`, or that a call may pass it.
+- **A constructor's argument names a field**, `schema.invalidExternal` otherwise, and has the types of that field and its `optional`.
+  With a type of its own, `next: :Route`, only that type and its own `optional` count.
+- A call writes the label of every argument, in any order, and leaves none out. There is no default; a second constructor says the
+  same. Two constructors with the same set of labels are `schema.duplicateName`, as is a field or an argument that repeats.
+
+**Names.** An external type shares the names of schemas, tag sets, named types and networks and follows their rules, also for [reserved
+names](#reserved-names) and those of built-in types, so no project declares `:Box`, `:Poly` or `:Disc`. A name with several segments, such as
+`:Unit_Weapon`, is one flat name.
+
+**No encoding.** A value of the application has no bytes, so an external type stands in `external` and `extension` blocks only. As a
+type of a schema, message or named type, as the state, id or view of a handle type, in `with`, `of`, `extend schema` or `:Type of`, and in
+a network it is `schema.invalidExternal`, at the name, and so is a root of the API or a tool that names one. It takes no
+[role](#roles) (`schema.invalidRole`).
+
+A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no layout or generated
+code has a part for it. Generated code that embeds its sources carries the text, and the `Hash` of a [schema set type](#schema-sets)
+covers it, as for an extension block.
 
 ### Added fields
 
@@ -2432,20 +2509,20 @@ the other declaration.*
 | Code | Condition |
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
-| `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (both *Since: Unreleased*) |
+| `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [external type](#external-types) a field, an argument or a set of labels, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (all *Since: Unreleased*) |
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: 0.7.0*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
-| `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host` or one below it, or a source the [module](#schema-modules) `ges` or one below it (both *Since: Unreleased*) |
+| `schema.reservedName` | a schema, external type, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host` or one below it, or a source the [module](#schema-modules) `ges` or one below it (both *Since: Unreleased*) |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, a [computed field](#computed-field-order) needs itself through a recursive List, or an [added field](#added-fields) closes a cycle or nests too deep, then at that field (*Since: Unreleased*) |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
 | `schema.invalidRange` | a lower bound is not below its upper bound |
 | `schema.invalidStep` | a step is not positive, not exact, or a bound or delta range is no multiple of it |
-| `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
+| `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists), or [`unit`](#the-unit-word) as the unit of a type outside `extension` and `external` blocks *(Since: Unreleased)* |
 | `schema.notEncodable` | encoding reaches a document-only type, or a schema with [added fields](#added-fields), then at the block (*Since: Unreleased*), also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag, or a [name in another entry](#names-in-another-entry) whose handle, `by` or `unless` field does not fit *Since: 0.7.0.* |
 | `schema.invalidRoot` | a field that `name in`, or `l` of `h.l`, names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: 0.7.0.* |
-| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word, or a [`:Failure`](#failures) stands alone, twice or with a label |
+| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity, and in an [extension or external type](#extensions) for every type with a unit (*Since: Unreleased*), with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word, or a [`:Failure`](#failures) stands alone, twice or with a label |
 | `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: 0.7.0.* |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
@@ -2457,7 +2534,8 @@ the other declaration.*
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints other than `integer`, an [`integer`](#computed-integers) expression that is not whole or may leave Int64 (*Since: 0.7.0*), a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: 0.7.0)* |
-| `schema.invalidExtension` | an [extension](#extensions) gives an argument or result a limit, anchor or field marker, or its namespace begins with `integer` or `degree` *Since: Unreleased.* |
+| `schema.invalidExtension` | an [extension](#extensions) gives an argument or result, or an [external type](#external-types) a field or argument, a limit, anchor or field marker, or an extension's namespace begins with `integer` or `degree` *Since: Unreleased.* |
+| `schema.invalidExternal` | an [external type](#external-types) stands where a value needs an encoding or a description, outside the fields and arguments of `external` and `extension` blocks, or an argument of a constructor names no field *Since: Unreleased.* |
 | `schema.invalidExtend` | an `extend schema` block names a schema that is not `open` or a projection, an [added field](#added-fields) is not `optional`, has a key, default, expression, block marker or List with `depth`, or stands beside a `let` or `with`, or a declaration that cannot be `open` is *Since: Unreleased.* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
@@ -3605,7 +3683,7 @@ not use it:
 - `Bind` and `CheckDocument`.
 
 `GesSchemaSet.Modules` lists the names of the [modules](#schema-modules) of the sources, each once, in order of appearance, also that of
-a source without declarations. `Module` of a `GesSchema`, `GesHandleType`, `GesNetwork` and `GesExtensionDeclaration` names that of the
+a source without declarations. `Module` of a `GesSchema`, `GesHandleType`, `GesNetwork`, `GesExtensionDeclaration` and `GesExternalDeclaration` names that of the
 source which declares it, or is empty where the source names none; a handle type that a script declares has none. A set
 [built on another](#building-on-a-set) keeps the modules of its sources. *Since: Unreleased.*
 
@@ -3615,9 +3693,16 @@ alternatives of its result, `IsResultOptional` and `Reference`, the
 [`GesExtensionReference`](PublicApi.md#extensionregistry-and-references) that a call and a registry use. A predicate has the
 result `Boolean` and is always optional, a function without a value the result `Nothing`. *Since: Unreleased.*
 
+`GesSchemaSet.ExternalTypes` lists the [external types](#external-types) of all sources in source order, which `Schemas` does not. A
+`GesExternalDeclaration` has `Name`, `Module`, `Fields` (as above) and `Constructors`, each with its `Arguments`, those without a type of
+their own described like their field, and `Reference`, the
+[`GesExternalTypeConstructorReference`](PublicApi.md#runtime-bindings) that a call and a registry use. *Since: Unreleased.*
+
 An alternative is a `GesSchemaType` with `Kind`, `Unit`, `IsInteger`, `IsWrapping`, `Lower`,
 `Upper`, `Step`, `Delta`, `Tags`, `Max`, `Element`, `Depth`, 0 except for a [recursive List](#recursion), `Axes` and,
-for a reference or the details of a [failure](#failures), `Schema`. An axis
+for a reference or the details of a [failure](#failures), `Schema`. A type with [the word `unit`](#the-unit-word) has `HasFreeUnit` and the
+unit none, and one of the kind `External` names its declaration in `ExternalType`; both occur only in extensions and external types
+(*Since: Unreleased*). An axis
 has `Name` and the same limits. Absent limits are absent, and an empty `Tags`, `Element` or `Axes`
 means no closed set, no element type and no axis block. A limit is a `GesSchemaBound`: a parameter's
 name, or the exact decimal `Significand` and `Exponent` of the [canonical form](#schema-hash),
@@ -3751,7 +3836,8 @@ and `default` or `computed by`. Those of an alternative's type stand one level b
 field. A polygon keeps its `max` before its axis block, and a group is never broken, however wide it is. *Since: 0.7.0 — clauses on their own lines.*
 Message arguments stay on the line of their message. The members of an [extension](#extensions) block stand on lines of their own,
 indented by two spaces, with the arrow `→`; one wider than 100 Unicode scalars gives each argument a line of its own, indented
-by four. *Since: Unreleased — extensions.* An option a command does not use is a usage error.
+by four. Those of an [external type](#external-types) follow the same layout, the fields first and then the constructors.
+*Since: Unreleased — extensions and external types.* An option a command does not use is a usage error.
 `hash` prints the schema hash and, with parameters, the binding hash. A `--param` of `hash`
 or `dump` for a parameter the root does not reach fails with `schema.unknownName`, so that a
 misspelled name cannot go unnoticed; naming a parameter twice is a usage error. `dump` makes binary
@@ -3778,7 +3864,7 @@ console and the highlighter know `.gess`, and the editor bundles have a grammar 
 repeated; naming a root twice is a usage error. A `--root` may name a [network](Network.md#declaration): it follows the
 network with the roots of its routes in route order that are not roots yet, and generated code gets the
 [network constants and typed functions](#network-constants) beside their types. *Since: 0.6.0.* `--all-roots` makes every declaration of the files
-except networks and extensions a root, in declaration order, apart from those that cannot be a root: an abstract schema, and a schema
+except networks, extensions and external types a root, in declaration order, apart from those that cannot be a root: an abstract schema, and a schema
 whose [dependent fields](#dependent-fields) look up an anchor or root list that only an enclosing record holds, which
 the declarations that hold it reach (*Since: 0.7.0*). A root is written as in the [API](#declarations): plainly, or as `:Name` or
 `Name()` where a message shares its name. `--wire <group>` makes the [wire roots](#roles) of the group in the given files the roots,

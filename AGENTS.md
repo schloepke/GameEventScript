@@ -329,22 +329,40 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   bindings, shadowing, bare names without a visible binding or module
   declaration as `validate.unresolvedVariable`, system endpoints, removed
   types); the Compiler validator keeps the rules that need other sources, the
-  catalog or the runtime.
+  imports or the runtime.
   `--trees` checks token coverage, nesting and identical trees, roles and
   ranges, error nodes included, for every source in both ports; `--mutants N`
   adds seeded broken variants of the corpus sources (`test-swift.sh` uses 3000).
 - Module identifiers are dot-separated lowercase components with optional
   digits.
 - `import` (specs/Language.md#imports) names schema declarations of the one set of `WithSchemas`; `GesImportResolver` (Swift `ImportResolver.swift`)
-  resolves the `open` list, the standard imports, then the sources into validator tables. Only handle types and the fields of schema types reach
-  lowering, handle types in the order of the set, so every route to the same types gives the same bytes. A diagnostic of a script's import never names
+  resolves the `open` list, the standard imports, then the sources into validator tables. Only handle types, the fields of schema
+  types and the names of external types reach lowering, handle types in the order of the set, so every route to the same types gives the same bytes. A diagnostic of a script's import never names
   a declaration that is not open: anything it lists goes through `IsVisible`. A case's `schemas`, `imports` and `open` have to reach every consumer of
   the corpus: runner, both adapters, `compare-compiler-output.py` and the C# fixture exporter (`prepare-runtime-fixtures.py`). `compile/imports.md`
-  owns the behavior; `GesImportTests` and `ImportTests` own what only the API shows.
-  Handle types reach a compilation only through imports of its one schema set (`WithSchemas`, `WithImports` or a source's `import`).
+  owns the behavior; `GesImportTests` and `ImportTests` own what only the API shows. `GesSchemaSet.FindExternal` and `GesResolvedExternal` (Swift
+  `reachedTypes(from:)`, `scriptFields(of:_:)`) give the resolver what an external type reaches and its script fields.
+  Handle types, external types and extensions reach a compilation only through imports of its one schema set or the shipped modules (`WithSchemas`,
+  `WithImports` or a source's `import`). There is no catalog and no other source of declarations.
   `WithHandleAccess` marks them by name; a mark of a type that is not imported has no effect and must never show in a diagnostic.
+  With a syntax error only the imports are checked beside it, because schemas and the host's lists alone decide them. An import error that an
+  unreadable text of these lists could cause is left out (`unread` in `GesImportResolver`).
+- A set of imports (`imports Name { ... }` in a schema, specs/Schemas.md#sets-of-imports) is only a name for texts of the host: `GesImportResolver`
+  resolves its entries as standard or open imports, so calls, warnings and bytes see nothing new, and `ResolveSet` locates errors in the schema. A list
+  of the host for `open` is final (`_isOpenFinal`, Swift `isOpenFinal`); only without one do the sets decide. A script that names a set learns that it
+  is one only where the host uses it or everything is open.
+- Every compiler ships the schema modules `ges.geometry` and `ges.host` (specs/Schemas.md#modules-of-ges). Their sources stand in
+  `implementation/schemas/library`; the C# test `TheShippedModulesAreCurrent` writes them as constants into both Compilers with
+  `GES_UPDATE_BUILTIN_SCHEMAS=1`. `GesSchemaLibrary` parses them once, in a static initializer instead of a lock, and only when a name is not found in
+  the compilation's set or an import, hint or warning needs them. They are no part of the set and obey `open`. A change of `GesGeometryLibrary` or
+  `GesHostLibrary` changes them too: `GesSchemaLibraryTests` (Swift `SchemaLibraryTests`) compare names, fields, constructors, kinds and units.
+- An extension call, `x is :a.b` or `CallExternal` in inline assembly without an imported declaration is the error `validate.undeclaredExtension`
+  (specs/Language.md#undeclared-extensions), with or without imports. `GesImportCheck.CallJudge` finds them per source behind the other validation
+  errors of that source, from `GesExchangeNotes`; a new form that calls an extension must note it. The text names the closest declaration, and a
+  declaration that is not open reads like none. A malformed or repeated name or label is reported once, not also as undeclared.
 - Import warnings (specs/Language.md#import-warnings): the binder notes every message and handler literal, send and extension call in
-  `GesExchangeNotes` while binding, only when a compilation has imports; `GesImportCheck` (Swift `ImportCheck.swift`) judges them after validation. A
+  `GesExchangeNotes` while binding; `GesImportCheck` (Swift `ImportCheck.swift`) judges handlers and sends after validation, with the two warnings
+  `validate.unreachableHandler` and `validate.undeliverableSend`. A
   new form that builds or sends a message must note its literal or call `HideMessages`, because a wrong warning is worse than a missing one. Sends use
   `GesSchemaValues.CompletesLabels`, the rule of the lenient read. `run` alone passes its host messages. `compare-compiler-output.py` compares
   warnings with their texts.
@@ -480,6 +498,16 @@ folder uses neither `GesValue` nor the VM, which a repository test enforces;
 the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts there without a value, while its conversion of
 values stands outside (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
+`external :Name as { fields, constructor (...) }` (specs/Schemas.md#external-types; `GesSchemaExternals.cs`, Swift `SchemaExternals.swift`)
+describes types of the application. Like an `extension` block it enters no canonical form, hash, layout or generated code, and `Host.Load` does not
+read it. `external`, `constructor` and `unit` are contextual words. An external type stands only in these two kinds of blocks: a new place that names
+a type must call `RefuseExternal` (Swift `refuseExternal`). Only there `unit` is a unit and unions tell spatial types apart by unit. Only GES's own
+sources may declare `:Box`, `:Poly` and `:Disc`. `GesSchemaSet.CheckExternalTypes` (specs/PublicApi.md#registry-check, capability
+`external-declarations`, which the TypeScript client omits) compares them with a registry; one that wraps another passes on `Types` (Swift `types`),
+null when the other cannot list.
+`GesImportSyntax.Parse` also reads the entries of an `imports` block, with places in the schema, so an entry and a text of the host have one grammar;
+the schema reader (`ReadImports`, `ImportEnd`) only finds where an entry ends. `imports` and `open` are contextual words. A set of imports enters no
+canonical form, hash, layout or generated code; its cycles are found at load, its unknown names only when a compilation uses it.
 `open schema` and `extend schema :Name with { ... }` (specs/Schemas.md#added-fields): a resolved declaration has `Declared`, `Added` and
 `Fields` (both). Names in schema sources, canonical forms and hashes use `Declared`; values, documents and scripts use `Fields`;
 `ExtensionHash` covers the added ones. `GesSchemaBinder.RefuseAddedFields` is the only place that refuses a schema with them, `RefuseAdded` a
@@ -745,15 +773,15 @@ again what is already checked, and give exactly the ordinary message (specs/Publ
 
 Portable native handlers implement `IGesNativeMessageHandler`.
 Extension namespaces have one or more dotted segments: a call takes the longest dotted path, whose last segment is the function, and an import
-stores that path as one text. Only `GesExtensionReference.FromImport` (Swift `fromImport`) splits it, at the last dot; `host` and every namespace
-below it belong to GES (`GesHostLibrary.Owns`, Swift `owns`). `extension` blocks of schemas (specs/Schemas.md#extensions; `GesSchemaExtensions.cs`,
+stores that path as one text. Only `GesExtensionReference.FromImport` (Swift `fromImport`) splits it, at the last dot; `host`, `geometry`
+and every namespace below them belong to GES (`GesHostLibrary.Owns`, `GesGeometryLibrary.Owns`, Swift `owns`). `extension` blocks of schemas (specs/Schemas.md#extensions; `GesSchemaExtensions.cs`,
 Swift `SchemaExtensions.swift`) declare functions and predicates. `extension`, `function` and `predicate` are contextual words there. A block enters
-no canonical form, hash, layout or generated code; the generators skip it. The compiler and `Host.Load` do not read declarations, so calls stay
-unchecked until strict compilation (BACKLOG). An embedding's tests compare them with its registry through `GesSchemaSet.CheckExtensions`
+no canonical form, hash, layout or generated code; the generators skip it. The compiler accepts only calls of imported declarations, but checks no
+argument types; `Host.Load` does not read declarations. An embedding's tests compare them with its registry through `GesSchemaSet.CheckExtensions`
 (specs/PublicApi.md#registry-check, capability `extension-check`, which the TypeScript client omits). A registry that wraps another one must
 implement `References` (Swift `references`) for both, null when the other cannot list; without it the check finds missing functions only.
-Extensions receive the host's `GesContext`. External types use a
-declarative compiler catalog, a separate host runtime registry, and portable
+Extensions receive the host's `GesContext`. The compiler knows external types
+from `external` declarations of schemas, a host from its registry of `GesExternalTypeDefinition`s; values are portable
 `IGesExternalValue` instances. CLR objects and Reflection-backed
 implementations remain in `CSharpBridge`.
 The runtime keeps no external field values, because they may change between handlers: a
@@ -802,6 +830,13 @@ after building that adapter. Swift uses the same command with
 `--adapter artifacts/swift/conformance/release/ges-conformance-adapter`.
 The Swift development package contains executable adapters/probes and native tests,
 not a portable Conformance library.
+
+Cases without `schemas`, `imports`, `open` and `handles` import `conformance/fixtures/Environment/environment.gess`, `ges.geometry` and `ges.host`;
+cases with `handles` their handle types and the two modules; other cases exactly what they say
+(specs/Conformance/Environment.md#declarations-for-the-compiler). `compare-compiler-output.py` and the C# fixture exporter follow the same rule, so a
+new external type or extension of the environment is declared in this file and implemented in both registries.
+`examples/card-game/environment/board.gess` declares the functions of `:board`; `BoardSchema.source` holds the same text for the Wasm build, which
+reads no files, and a native test compares both and the registry.
 
 Conformance distinguishes exact numeric storage with `:Number.int64` and
 `:Number.binary64`, including corresponding Quantity and Range variants. These
@@ -963,7 +998,8 @@ start positions for rejected programs, checks that checked-in `examples/**/*.ges
 fresh C# compilation without debug information, and ratchets the remaining differences
 against `scripts/compiler-output-baseline.txt` (`--update-baseline` after a deliberate
 change); `--mutants N` also compiles seeded broken variants of single-source programs, which must agree without a
-baseline (`test-swift.sh` uses 1500); `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits)
+baseline (`test-swift.sh` uses 1500), a fifth as many of joint programs with every source mutated, and another fifth of variants that change only the
+name or first label of an extension, where the text of `validate.undeclaredExtension` is compared too; `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits)
 and compares the dumps of two of them; its controls are `python3 scripts/test-compiler-output-controls.py`. The full
 Swift test script runs both. `python3 scripts/test-constructor-forms.py` runs a matrix of
 type-constructor forms through both CLIs as source, `parse`, `parse strict` and document
@@ -1128,7 +1164,14 @@ build file (keeping the previous one while it has errors) and, for a launch, res
 steps changed their output; the same script checks it with timed file edits.
 `imports` and `open` of `scripts` and `compile` steps (specs/Build.md#imports-of-scripts) become `--import` and `--open` of the step's commands, which
 puts them into `--plan` and the key; an empty List is the option with an empty text. `BuildFile` checks only `set` and unusable entries, the compiler
-the rest. A build prints compile errors without the context Swift's `check` appends (`ToolIO.errorContext`).
+the rest. A build prints compile errors without the context Swift's `check` appends (`ToolIO.errorContext`), and an
+error at `imports`, `open` or a schema once however many files the step checks. `ges schema check` compiles an empty source per set of imports of its
+files and prints each error once.
+With `--schema` and without `--import`, `check`, `compile`, `run`, the console with `:load`, `:reload` and drafts, `--scenario` and build steps import
+all handle types, external types and extension namespaces of the set, but no messages, because their direction is unknown, and no set of imports.
+Without `--schema` nothing is imported; a script imports `ges.geometry` or `ges.host` itself, or `--import` does, which needs no `--schema` for the
+modules of GES; `--open` does. `bench` reads only `.gesb` files and compiles nothing. Hosts of the CLIs come from `ToolSchemas.HostBuilder` (Swift
+`ToolFiles.hostBuilder`), which registers the geometry and the host library, so that `run` loads what `check` accepts.
 `check` uses the complete compiler pipeline without writing a binary or executing
 handlers.
 `check`, `compile` and `run` print compiler warnings to stderr, also with `--quiet`; a build step that printed warnings is not recorded as up to date.
@@ -1155,7 +1198,7 @@ ErrorCode sets a final script exit code from 0 to 255;
 `nothing` resets it to 0. Last delivery wins; setting a code does not stop execution.
 CLI/runtime errors and limits override the script code with failure code 1.
 Diagnostics, status, and optional verbose event traces use stderr. No outbound
-publish sink or custom extension/type registry is configured.
+publish sink is configured, and no extension or type registry but those of the geometry and host libraries.
 
 `--color` opts into ANSI output and interactive input highlighting; `NO_COLOR`
 disables it. Interactive verbose event traces are yellow when color is enabled.

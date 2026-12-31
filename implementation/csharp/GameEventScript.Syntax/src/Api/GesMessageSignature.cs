@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using GameEventScript.Runtime;
-using GameEventScript.Runtime.Values;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
@@ -53,7 +51,7 @@ public sealed class GesMessageSignature : IEquatable<GesMessageSignature>
         GesText.RequireValidUnicode(name, nameof(name));
         var normalized = GesText.TrimAsciiWhitespace(name);
         if (normalized.Length == 0) return string.Empty;
-        if (!GesText.IsMessageName(normalized) && normalized is not ("initialization" or "undeliverable"))
+        if (!GesText.IsMessageName(normalized) && !GesText.IsSystemEndpointName(normalized))
             throw new ArgumentException("Message names must be segments of ASCII letters or digits that start with an upper-case letter, joined by single underscores.", nameof(name));
         return normalized;
     }
@@ -153,15 +151,6 @@ public sealed class GesMessageSignature : IEquatable<GesMessageSignature>
     /// </summary>
     public string SignatureId { get; }
 
-    /// <summary>
-    /// Determines whether the specified <see cref="GameEventScriptMessage"/> matches the current
-    /// <see cref="GesMessageSignature"/> based on the message name and, when enabled, the argument signature.
-    /// </summary>
-    /// <param name="message">The <see cref="GameEventScriptMessage"/> to check against the current signature.
-    /// The message must contain a name and a signature ID for comparison.</param>
-    /// <returns>True if the name and signature ID of the provided message match those of the current signature; otherwise, false.</returns>
-    public bool Matches(GameEventScriptMessage message) => string.Equals(Name, message.Name, StringComparison.Ordinal) && string.Equals(SignatureId, message.SignatureId, StringComparison.Ordinal);
-
     /// <inheritdoc />
     public bool Equals(GesMessageSignature? other)
         => other is not null && string.Equals(SignatureId, other.SignatureId, StringComparison.Ordinal);
@@ -174,77 +163,13 @@ public sealed class GesMessageSignature : IEquatable<GesMessageSignature>
     public override int GetHashCode()
         => StringComparer.Ordinal.GetHashCode(SignatureId);
 
-    /// <summary>
-    /// Creates a message by binding the provided values to this signature's parameters in declaration order.
-    /// Copies the values so later changes to the supplied array cannot modify the message.
-    /// </summary>
-    /// <param name="arguments">The ordered argument values to bind to the signature parameters.</param>
-    /// <returns>A message with this signature's name and parameter names.</returns>
-    public GameEventScriptMessage WithArguments(params GesValue[] arguments)
-    {
-        if (_isSystemEndpoint) throw new ArgumentException($"A message cannot name the system endpoint '{Name}', which only the host uses.", nameof(arguments));
-        var message = CreateMessage(arguments);
-        return message ?? throw new ArgumentException($"Message signature '{SignatureId}' expects {Parameters.Count} argument(s) but received {arguments.Length}.", nameof(arguments));
-    }
-
-    /// <summary>
-    /// Creates a message by binding ordered values to this signature's parameter names.
-    /// Copies the values so later changes to the supplied collection cannot modify the message.
-    /// </summary>
-    /// <param name="arguments">The ordered argument values to bind to the signature parameters.</param>
-    /// <returns>The created message when the argument count matches; otherwise <c>null</c>, also for a system endpoint.</returns>
-    public GameEventScriptMessage? CreateMessage(IReadOnlyList<GesValue> arguments) => CreateMessage(arguments, null);
-
-    /// <summary>
-    /// Creates a message with already checked delivery tags by binding ordered values to this signature's parameter names. Neither
-    /// the name, the labels nor the tags are checked again, so a signature and tags held for the life of a program, as generated
-    /// message types hold them, make each message cost only the copy of its values. The result equals, hashes and serializes
-    /// exactly like the message created with the same name, arguments and tags. Copies the values so later changes to the supplied
-    /// collection cannot modify the message.
-    /// </summary>
-    /// <param name="arguments">The ordered argument values to bind to the signature parameters; each is stored as given.</param>
-    /// <param name="tags">The checked delivery tags, or <see langword="null"/> for none.</param>
-    /// <returns>The created message when the argument count matches; otherwise <c>null</c>, also for <see cref="Empty"/> and a system
-    /// endpoint.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="arguments"/> is <see langword="null"/>.</exception>
-    public GameEventScriptMessage? CreateMessage(IReadOnlyList<GesValue> arguments, GesMessageTags? tags)
-    {
-        if (arguments is null) throw new ArgumentNullException(nameof(arguments));
-        if (Name.Length == 0 || _isSystemEndpoint) return null;
-        if (arguments.Count != Parameters.Count) return null;
-        if (arguments.Count == 0)
-        {
-            return GameEventScriptMessage.CreatePrecomputedWithCheckedTags(Name, GesMessageArguments.Empty, SignatureId, tags);
-        }
-
-        var values = new GesValue[arguments.Count];
-        for (var index = 0; index < values.Length; index++)
-        {
-            values[index] = arguments[index];
-        }
-
-        return GameEventScriptMessage.CreatePrecomputedWithCheckedTags(Name, GesMessageArguments.CreatePrecomputed(Parameters, values), SignatureId, tags);
-    }
-
-    internal GameEventScriptMessage? CreateMessageFromOwnedValues(GesValue[] arguments)
-    {
-        if (Name.Length == 0 || _isSystemEndpoint) return null;
-        if (arguments.Length != Parameters.Count) return null;
-        if (arguments.Length == 0)
-        {
-            return GameEventScriptMessage.CreatePrecomputed(Name, GesMessageArguments.Empty, SignatureId);
-        }
-
-        return GameEventScriptMessage.CreatePrecomputed(Name, GesMessageArguments.CreatePrecomputed(Parameters, arguments), SignatureId);
-    }
-
     // Computed once, as binding a handler value creates messages at run time.
-    private readonly bool _isSystemEndpoint;
+    internal bool IsSystemEndpoint { get; }
 
     private GesMessageSignature(string name, IEnumerable<string>? parameters)
     {
         Name = NormalizeMessageName(name);
-        _isSystemEndpoint = GesSystemEndpoints.IsSystemEndpointName(Name);
+        IsSystemEndpoint = GesText.IsSystemEndpointName(Name);
         Parameters = GesReadOnlyArray<string>.FromOwnedArray(NormalizeParameterNames(parameters));
         SignatureId = JoinSignatureId(Name, Parameters);
     }

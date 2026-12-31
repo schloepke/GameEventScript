@@ -1002,8 +1002,7 @@ final class BuildContext {
             io.line("\(step.title): failed.", toError: true)
             return .failed
         }
-        var warnings = ""
-        var failures = ""
+        var findings = ""
         var outdated: [String] = []
         var written = 0
         var failed = false
@@ -1020,7 +1019,7 @@ final class BuildContext {
         for invocation in invocations {
             if let duplicate = invocation.output {
                 if outputs.contains(where: { BuildGlob.same($0, duplicate) }) {
-                    failures += format(BuildFile.Diagnostic(offset: step.filesOffset, code: "build.outputConflict", message: "\(step.title) writes '\(duplicate)' for two of its files.")) + "\n"
+                    findings += format(BuildFile.Diagnostic(offset: step.filesOffset, code: "build.outputConflict", message: "\(step.title) writes '\(duplicate)' for two of its files.")) + "\n"
                     failed = true
                     continue
                 }
@@ -1046,18 +1045,18 @@ final class BuildContext {
                     // An error in imports, open or a schema is one of the step, which every file it checks reports again.
                     let sources = arguments.indices.dropFirst().filter { arguments[$0 - 1] == "--schema" }.map { arguments[$0] }
                     let shared = (sources + ["imports", "open"]).map { $0 + "(" }
-                    for line in lines where !shared.contains(where: { line.hasPrefix($0) }) || listErrors.insert(line).inserted { failures += line + "\n" }
+                    for line in lines where !shared.contains(where: { line.hasPrefix($0) }) || listErrors.insert(line).inserted { findings += line + "\n" }
                     failed = true
                 }
                 continue
             }
-            warnings += error
+            findings += error
             if !error.isEmpty { printedWarnings = true }
             guard let relative = invocation.output else { continue }
             let bytes: [UInt8]
             if let temporaryPath {
                 guard let data = FileManager.default.contents(atPath: temporaryPath) else {
-                    failures += "error cli.io: \(temporaryPath) was not written.\n"
+                    findings += "error cli.io: \(temporaryPath) was not written.\n"
                     failed = true
                     continue
                 }
@@ -1075,18 +1074,16 @@ final class BuildContext {
                     try ToolFiles.write(Data(bytes), to: target)
                     written += 1
                 } catch {
-                    failures += "error cli.io: \(error.localizedDescription)\n"
+                    findings += "error cli.io: \(error.localizedDescription)\n"
                     failed = true
                 }
             }
         }
+        io.write(findings, toError: true)
         if failed {
-            io.write(warnings, toError: true)
-            io.write(failures, toError: true)
             io.line("\(step.title): failed.", toError: true)
             return .failed
         }
-        io.write(warnings, toError: true)
         if !outdated.isEmpty {
             io.line("\(step.title): outdated (\(Self.count(outdated.count, "file"))).", toError: true)
             for line in outdated { io.line(line, toError: true) }

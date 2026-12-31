@@ -242,6 +242,7 @@ internal sealed partial class GesSyntaxBinder
             var negatedCall = c.Match(OperatorNot);
             c.SkipNewLines();
             var name = c.Expect(Identifier).Text;
+            _notes?.Call(GesRoutine.TestTarget(name, false));
             return IsNegation(Set(new GesPredicateCallExpressionNode(null, name), start, c.Previous), negatedCall);
         }
 
@@ -249,7 +250,9 @@ internal sealed partial class GesSyntaxBinder
         if (c.Match(As))
         {
             c.SkipNewLines();
-            return Merge(new GesTypeCastExpressionNode(subject, BindTypeName(c.TakeNode(NodeKind.TypeReference))), subject);
+            var typeName = BindTypeName(c.TakeNode(NodeKind.TypeReference));
+            _notes?.Type(typeName);
+            return Merge(new GesTypeCastExpressionNode(subject, typeName), subject);
         }
 
         c.Expect(GesTokenKind.Is);
@@ -304,7 +307,13 @@ internal sealed partial class GesSyntaxBinder
             return IsComparison(ref c, subject, operation);
         }
 
-        if (c.Is(Identifier)) return Merge(new GesPredicateCallExpressionNode(subject, c.Advance().Text), subject);
+        if (c.Is(Identifier))
+        {
+            var name = c.Advance().Text;
+            _notes?.Call(GesRoutine.TestTarget(name, true));
+            return Merge(new GesPredicateCallExpressionNode(subject, name), subject);
+        }
+
         if (c.Is(GesTokenKind.Message))
         {
             // `is Hit` is the empty signature, as `on Ready` is `on Ready()`.
@@ -327,7 +336,7 @@ internal sealed partial class GesSyntaxBinder
                 c.Expect(RightParen);
             }
 
-            return Merge(new GesSignatureCheckExpressionNode(subject, message, labels), subject);
+            return Merge(new GesSignatureCheckExpressionNode(subject, message, labels) { Place = MergeRanges(subject.SourceRange, Range(c.Previous)) }, subject);
         }
 
         // `is value`, `is value or less` and `is value or more`.
@@ -413,7 +422,8 @@ internal sealed partial class GesSyntaxBinder
             return Set(new GesBinaryExpressionNode(keywordOperand, GesBinaryOperator.Power, exponentNode), start, c.Previous);
         }
 
-        return Set(new GesUnaryExpressionNode(keywordOperator, keywordOperand), start, c.Previous);
+        var unary = Set(new GesUnaryExpressionNode(keywordOperator, keywordOperand), start, c.Previous);
+        return keywordOperator == GesUnaryOperator.Chance ? Drawing(unary) : unary;
     }
 
     // The statement and the expression `fail tag [with details]` have the same parts.
@@ -769,6 +779,7 @@ internal sealed partial class GesSyntaxBinder
         }
 
         var arguments = ArgumentsAfterLeftParen(ref c);
+        _notes?.Type(typeName);
         return Set(new GesTypeConstructorExpressionNode(typeName, arguments), start, c.Previous);
     }
 
@@ -837,7 +848,7 @@ internal sealed partial class GesSyntaxBinder
         c.Expect(To);
         c.SkipNewLines();
         var to = Operand(ref c);
-        return Set(new GesRandomExpressionNode(from, to), start, c.Previous);
+        return Drawing(Set(new GesRandomExpressionNode(from, to), start, c.Previous));
     }
 
     private GesExpressionNode BindSeededRandom(GesSyntaxNode node)
@@ -850,7 +861,7 @@ internal sealed partial class GesSyntaxBinder
         var seed = Expression(ref c);
         c.SkipNewLines();
         var body = Expression(ref c);
-        return Set(new GesSeededRandomExpressionNode(seed, body), start, c.Previous);
+        return Drawing(Set(new GesSeededRandomExpressionNode(seed, body), start, c.Previous));
     }
 
     private GesExpressionNode BindDice(GesSyntaxNode node)
@@ -870,7 +881,7 @@ internal sealed partial class GesSyntaxBinder
             sides = (compact with { Kind = GesTokenKind.Float, Text = compact.Text[1..] }).FloatValue;
         }
 
-        return Set(new GesDiceExpressionNode(diceCount, PositiveInteger(sides)), start, c.Previous);
+        return Drawing(Set(new GesDiceExpressionNode(diceCount, PositiveInteger(sides)), start, c.Previous));
     }
 
     private static int PositiveInteger(double value) => (int)value;
@@ -987,7 +998,7 @@ internal sealed partial class GesSyntaxBinder
         var start = c.Expect(Identifier);
         c.Expect(LeftParen);
         c.SkipNewLines();
-        if (c.Match(RightParen)) return Set(new GesCallExpressionNode(start.Text, GesArgumentListNode.Empty), start, c.Previous);
+        if (c.Match(RightParen)) return Noted(new GesCallExpressionNode(start.Text, GesArgumentListNode.Empty), start, c.Previous);
 
         var first = c.TakeNode(NodeKind.Argument);
         var probe = new Cursor(this, first);
@@ -995,7 +1006,7 @@ internal sealed partial class GesSyntaxBinder
         {
             var labeled = ArgumentsAfterFirst(ref c, BindArgument(first));
             c.Expect(RightParen);
-            return Set(new GesCallExpressionNode(start.Text, labeled), start, c.Previous);
+            return Noted(new GesCallExpressionNode(start.Text, labeled), start, c.Previous);
         }
 
         // Unlabeled call arguments carry no source range; labeled ones after them bind as in a labeled call.
@@ -1011,7 +1022,13 @@ internal sealed partial class GesSyntaxBinder
         }
 
         c.Expect(RightParen);
-        return Set(new GesCallExpressionNode(start.Text, new GesArgumentListNode(arguments)), start, c.Previous);
+        return Noted(new GesCallExpressionNode(start.Text, new GesArgumentListNode(arguments)), start, c.Previous);
+    }
+
+    private GesCallExpressionNode Noted(GesCallExpressionNode call, GesToken start, GesToken end)
+    {
+        _notes?.Call(GesCallableSignatures.Create(call.Name, call.ArgumentList.Arguments));
+        return Set(call, start, end);
     }
 
     private GesArgumentNode BindUnrangedArgument(GesSyntaxNode node)

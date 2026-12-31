@@ -50,8 +50,8 @@ on Start {
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.cyclicCallGraph"
+  phase: "validate"
+  code: "validate.cyclicCallGraph"
 ```
 
 ---
@@ -258,8 +258,8 @@ on Start {
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.unsupportedConstruct"
+  phase: "validate"
+  code: "validate.invalidTypeConstructor"
 ```
 
 ---
@@ -2161,7 +2161,7 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.numericLimitExceeded }
+error: { phase: validate, code: validate.numericLimitExceeded }
 ```
 
 ---
@@ -2194,7 +2194,7 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.numericLimitExceeded }
+error: { phase: validate, code: validate.numericLimitExceeded }
 ```
 
 ---
@@ -2227,7 +2227,7 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.numericLimitExceeded }
+error: { phase: validate, code: validate.numericLimitExceeded }
 ```
 
 ---
@@ -2260,7 +2260,7 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.numericLimitExceeded }
+error: { phase: validate, code: validate.numericLimitExceeded }
 ```
 
 ---
@@ -2293,7 +2293,7 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.numericLimitExceeded }
+error: { phase: validate, code: validate.numericLimitExceeded }
 ```
 
 ---
@@ -2326,7 +2326,7 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.numericLimitExceeded }
+error: { phase: validate, code: validate.numericLimitExceeded }
 ```
 
 ---
@@ -2562,8 +2562,8 @@ on Start() { emit Done(value: is ready) }
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.cyclicCallGraph"
+  phase: "validate"
+  code: "validate.cyclicCallGraph"
 ```
 
 ---
@@ -2594,8 +2594,8 @@ on Start() { emit Done(value: is ready) }
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.cyclicCallGraph"
+  phase: "validate"
+  code: "validate.cyclicCallGraph"
 ```
 
 ---
@@ -3683,8 +3683,8 @@ on A(x) {
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.numericLimitExceeded"
+  phase: "validate"
+  code: "validate.numericLimitExceeded"
   line: 6
   column: 5
 ```
@@ -3726,8 +3726,8 @@ on A(x) {
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.numericLimitExceeded"
+  phase: "validate"
+  code: "validate.numericLimitExceeded"
   line: 7
   column: 5
 ```
@@ -3798,8 +3798,8 @@ on A(x) {
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.numericLimitExceeded"
+  phase: "validate"
+  code: "validate.numericLimitExceeded"
   line: 5
   column: 3
 ```

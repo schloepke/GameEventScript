@@ -342,7 +342,7 @@ errors:
 
 ## Test: several calls beside other errors
 
-The other validation errors of a source come first, then its undeclared calls by position, then the next source.
+The undeclared calls of a source stand among its other errors by position, then the next source follows.
 
 ### Case description
 
@@ -377,20 +377,20 @@ on Out(a, b) { emit Done(a: :other.last(), b: nowhere(b)) }
 ```yaml
 gesBlock: expect
 errors:
-  - { phase: validate, code: validate.missingCallable, symbol: "missing", sourceName: beside-other-errors-1.ges, line: 3, column: 49 }
-  - { phase: validate, code: validate.invalidTypeConstructor, symbol: "Nowhere", sourceName: beside-other-errors-1.ges, line: 4, column: 34 }
   - { phase: validate, code: validate.undeclaredExtension, symbol: "other.second(_)", sourceName: beside-other-errors-1.ges, line: 3, column: 15 }
   - { phase: validate, code: validate.undeclaredExtension, symbol: "other.inner()", sourceName: beside-other-errors-1.ges, line: 3, column: 29 }
+  - { phase: validate, code: validate.missingCallable, symbol: "missing", sourceName: beside-other-errors-1.ges, line: 3, column: 49 }
   - { phase: validate, code: validate.undeclaredExtension, symbol: "other.third()", sourceName: beside-other-errors-1.ges, line: 4, column: 15 }
-  - { phase: validate, code: validate.missingCallable, symbol: "nowhere", sourceName: beside-other-errors-2.ges, line: 2, column: 47 }
+  - { phase: validate, code: validate.invalidTypeConstructor, symbol: "Nowhere", sourceName: beside-other-errors-1.ges, line: 4, column: 34 }
   - { phase: validate, code: validate.undeclaredExtension, symbol: "other.last()", sourceName: beside-other-errors-2.ges, line: 2, column: 29 }
+  - { phase: validate, code: validate.missingCallable, symbol: "nowhere", sourceName: beside-other-errors-2.ges, line: 2, column: 47 }
 ```
 
 ---
 
 ## Test: beside an import that fails
 
-What a failed import would have brought is undeclared.
+What a failed import could have brought is not reported again.
 
 ### Case description
 
@@ -417,7 +417,6 @@ on Go(a) { emit Out(a: a is :navigation.core.near) }
 gesBlock: expect
 errors:
   - { phase: validate, code: validate.unknownImport, symbol: ":navigation.cor", sourceName: beside-failed-import.ges, line: 2, column: 8 }
-  - { phase: validate, code: validate.undeclaredExtension, symbol: "navigation.core.near(_)", sourceName: beside-failed-import.ges, line: 3, column: 24 }
 ```
 
 ---

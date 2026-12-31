@@ -12,7 +12,7 @@ extension GesBinaryBuilder {
         BranchSimplificationPass(), JumpCleanupPass(),
     ]
 
-    func optimize(_ routine: GesRoutine, _ context: RewriteContext) {
+    func optimize(_ routine: GesRoutinePlan, _ context: RewriteContext) {
         if routine.hasAssembly { return }
         context.begin(routine)
         for pass in Self.defaultOptimizationPasses { _ = pass.rewrite(context) }

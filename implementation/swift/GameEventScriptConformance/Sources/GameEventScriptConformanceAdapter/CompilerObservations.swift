@@ -14,12 +14,13 @@ func title(_ value: Any) -> String {
 
 enum CompilerObservations {
     static func compile(_ test: Input, programID: String? = nil, version: UInt64 = 0) throws -> GameEventScriptProgram {
-        try compileWithWarnings(test, programID: programID, version: version).program
+        var findings: [GesDiagnostic] = []
+        return try compile(test, programID: programID, version: version, findings: &findings)
     }
 
-    // Also returns the warnings of a successful compilation, in report order.
-    static func compileWithWarnings(_ test: Input, programID: String? = nil, version: UInt64 = 0) throws -> (program: GameEventScriptProgram, warnings: [GesDiagnostic]) {
-        if ForeignPrograms.inputs != nil { return (try ForeignPrograms.read(test, group: programID), []) }
+    // Also gives the findings of the validation, in report order.
+    static func compile(_ test: Input, programID: String? = nil, version: UInt64 = 0, findings: inout [GesDiagnostic]) throws -> GameEventScriptProgram {
+        if ForeignPrograms.inputs != nil { return try ForeignPrograms.read(test, group: programID) }
         let builder = GesProgramBuilder()
         if let handles = AdapterHandles.from(test) {
             try handles.configure(builder)
@@ -46,8 +47,10 @@ enum CompilerObservations {
             default: throw ConformanceExecutionError.invalidInput("Unknown debug flag")
             }
         }
-        let program = try builder.compile(options: options)
-        return (test["compile"]?["binaryRoundTrip"]?.boolValue == true ? try GameEventScriptProgram.read(program.encode()) : program, builder.warnings)
+        let validation = builder.validate()
+        findings = validation.diagnostics
+        let program = try builder.compile(validation, options: options)
+        return test["compile"]?["binaryRoundTrip"]?.boolValue == true ? try GameEventScriptProgram.read(program.encode()) : program
     }
 
     // The texts of a list of the import setup, or nil without it.
@@ -62,6 +65,9 @@ enum CompilerObservations {
             "programName": nullable(value.programName), "handlerName": nullable(value.handlerName),
         ]
     }
+
+    // A diagnostic of a failed compilation, which reports errors and warnings in one list.
+    static func finding(_ value: GesDiagnostic) -> [String: Any] { diagnostic(value).merging(["severity": value.severity == .warning ? "warning" : "error"]) { $1 } }
 
     static func observe(_ kind: String, _ program: GameEventScriptProgram, warnings: [GesDiagnostic] = []) -> [String: Any] {
         let reported = warnings.map(diagnostic)

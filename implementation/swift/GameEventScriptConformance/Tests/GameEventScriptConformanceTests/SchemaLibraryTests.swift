@@ -48,8 +48,8 @@ final class SchemaLibraryTests: XCTestCase {
     func testImportedListsTheShippedDeclarations() throws {
         let builder = GesProgramBuilder().withImports("ges.host", ":Box").addScript("on Go(p) { emit Out(a: :Box(size: p, lower: p), b: :HostStorage()) }\n", sourceName: "main.ges")
         XCTAssertEqual(messages(builder).count, 2)
-        XCTAssertEqual(builder.imported.externalTypes.map(\.name), ["Box", "HostStorage"])
-        XCTAssertEqual(builder.imported.extensions.map(\.name), ["storage", "now"])
+        XCTAssertEqual(builder.validate().imports.externalTypes.map(\.name), ["Box", "HostStorage"])
+        XCTAssertEqual(builder.validate().imports.extensions.map(\.name), ["storage", "now"])
     }
 
     // The corpus compares codes and places. The texts name the way out, and never what is not open.
@@ -62,7 +62,10 @@ final class SchemaLibraryTests: XCTestCase {
         XCTAssertEqual(
             messages(GesProgramBuilder().withSchemas(schemas).addScript(script)),
             [
-                unknown("Route", "game.navigation"), unknown("Mark", "game.navigation"), unknown("Box", "ges.geometry"), unknown("Route", "game.navigation"), unknown("Disc", "ges.geometry"), unknown("Mark", ""),
+                "Field 'route' uses unknown type ':Route'. game.navigation declares :Route, but it is not imported.",
+                "Field 'mark' uses unknown type ':Mark'. game.navigation declares :Mark, but it is not imported.",
+                "Field 'shape' uses unknown type ':Box'. ges.geometry declares :Box, but it is not imported.",
+                unknown("Route", "game.navigation"), unknown("Disc", "ges.geometry"), unknown("Mark", ""),
                 "No declaration has the extension :host.now(). ges.host declares :host.now, but it is not imported.",
             ]
         )

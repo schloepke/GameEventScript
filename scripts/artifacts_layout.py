@@ -68,6 +68,7 @@ LAYOUT = (
     entry("generated-schemas-build", "cache", "scripts/test-generated-schemas.py",
           "C#, Swift and TypeScript builds of the generated schema code"),
     entry("compiler-comparison", "latest", "scripts/compare-compiler-output.py"),
+    entry("hidden-findings", "latest", "scripts/test-hidden-findings.py"),
     container(
         "swift-api", "Swift API gate (scripts/verify-swift-api.py); it builds in artifacts/swift/packages",
         entry("swift-api/symbolgraphs", "latest", "scripts/verify-swift-api.py"),

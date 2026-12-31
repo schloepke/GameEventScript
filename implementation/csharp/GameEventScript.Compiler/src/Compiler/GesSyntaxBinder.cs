@@ -24,6 +24,8 @@ internal sealed partial class GesSyntaxBinder
     // What the warnings of imports read; null for a compilation without imports.
     private readonly GesExchangeNotes? _notes;
     private string _moduleName = string.Empty;
+    // Whether the blocks of the current declaration may be other ones, because of a syntax error in or beside it.
+    private bool _isBroken;
 
     private GesSyntaxBinder(GesSyntaxTree tree, string? sourceName, uint? sourceId, GesExchangeNotes? notes)
     {
@@ -34,21 +36,15 @@ internal sealed partial class GesSyntaxBinder
         _sourceId = sourceId;
     }
 
-    // Parses one source; null with syntax errors, which are added to `errors`. The source's own validation diagnostics are added to
-    // `validation`. Its readable imports, added to `imports`, and its module name count also with syntax errors.
-    internal static GesSyntaxTree? Parse(string text, string? sourceName, uint? sourceId, List<GesDiagnostic> errors, List<GesDiagnostic> validation, List<GesImportSyntax> imports, out string moduleName)
+    // Parses one source and adds its syntax errors and the findings of its own rules. Its readable imports are added to `imports`.
+    internal static GesSyntaxTree Parse(string text, string? sourceName, uint? sourceId, GesFindings findings, List<GesImportSyntax> imports, Dictionary<(int Line, int Column), bool> unbound)
     {
         var tree = GesSyntaxParser.Parse(text);
         imports.AddRange(GesImportSyntax.ReadAll(tree));
-        moduleName = tree.ModuleName();
+        findings.Hidden.Add(tree);
         var name = string.IsNullOrWhiteSpace(sourceName) ? "UnknownSource" : sourceName!;
-        if (tree.Diagnostics.Count != 0)
-        {
-            foreach (var diagnostic in tree.Diagnostics) errors.Add(Convert(diagnostic, GesDiagnosticPhase.Parse, name, sourceId));
-            return null;
-        }
-
-        foreach (var diagnostic in GesSyntaxValidator.Validate(tree)) validation.Add(Convert(diagnostic, GesDiagnosticPhase.Validate, name, sourceId));
+        foreach (var diagnostic in tree.Diagnostics) findings.Add(Convert(diagnostic, GesDiagnosticPhase.Parse, name, sourceId));
+        foreach (var diagnostic in GesSyntaxValidator.Validate(tree, unbound)) findings.Add(Convert(diagnostic, GesDiagnosticPhase.Validate, name, sourceId));
         return tree;
     }
 
@@ -76,7 +72,7 @@ internal sealed partial class GesSyntaxBinder
         return new GesDiagnostic(phase, code, diagnostic.Message, diagnostic.Symbol, kind, location, diagnostic.ModuleName);
     }
 
-    // The tree must come from a source without syntax errors.
+    // Declarations with a syntax error are left out; a statement with one becomes a node that says nothing.
     internal static GesParsedScript Bind(GesSyntaxTree tree, string? sourceName = null, uint? sourceId = null, GesExchangeNotes? notes = null)
         => new GesSyntaxBinder(tree ?? throw new ArgumentNullException(nameof(tree)), sourceName, sourceId, notes).BindScript();
 
@@ -225,6 +221,13 @@ internal sealed partial class GesSyntaxBinder
 
     private T Set<T>(T node, GesToken start, GesToken end) where T : GesScriptNode => Set(node, Range(start, end));
 
+    // Notes a node that draws a random value.
+    private T Drawing<T>(T node) where T : GesScriptNode
+    {
+        _notes?.Draw(node);
+        return node;
+    }
+
     private T Merge<T>(T node, GesScriptNode? first, GesScriptNode? last = null) where T : GesScriptNode => Set(node, MergeRanges(first, last));
 
     private GesParsedScript BindScript()
@@ -237,18 +240,10 @@ internal sealed partial class GesSyntaxBinder
         var handleDefinitions = new List<GesHandleDefinitionNode>();
         var c = new Cursor(this, _tree.Root);
         c.SkipSeparators();
-        if (c.IsNode(NodeKind.ModuleDeclaration)) BindModule(c.TakeNode());
-        c.SkipSeparators();
-        // The imports are read apart, since they also count in a source with errors (GesImportSyntax).
-        while (c.IsNode(NodeKind.ImportDeclaration))
+        for (var index = 0; c.Node is { } node; index++)
         {
             c.TakeNode();
-            c.SkipSeparators();
-        }
-
-        while (c.Node is { } node)
-        {
-            c.TakeNode();
+            _isBroken = GesBrokenDeclaration.Of(_tree, index) is not null;
             switch (node.Kind)
             {
                 case NodeKind.ConstantDefinition: constants.Add(BindConstant(node)); break;
@@ -258,6 +253,9 @@ internal sealed partial class GesSyntaxBinder
                 case NodeKind.FunctionDefinition: functions.Add(BindFunction(node)); break;
                 case NodeKind.EventHandler: handlers.Add(BindHandler(node)); break;
                 case NodeKind.ChangeRequestHandler: handlers.Add(BindChangeRequestHandler(node)); break;
+                case NodeKind.ModuleDeclaration: BindModule(node); break;
+                // The imports are read apart (GesImportSyntax).
+                case NodeKind.ImportDeclaration or NodeKind.Error: break;
                 default: throw Mismatch(node.FirstToken);
             }
 
@@ -313,7 +311,9 @@ internal sealed partial class GesSyntaxBinder
         }
 
         c.Expect(RightBrace);
-        return Set(new GesTypeDefinitionNode(name, fields), start, c.Previous);
+        var definition = Set(new GesTypeDefinitionNode(name, fields), start, c.Previous);
+        _notes?.EndRoutine(_isBroken, GesRoutineKind.Record, name, GesRoutine.TypeTarget(name), definition);
+        return definition;
     }
 
     private GesHandleDefinitionNode BindHandleDefinition(GesSyntaxNode node)
@@ -391,6 +391,7 @@ internal sealed partial class GesSyntaxBinder
         c.Expect(Colon);
         c.SkipNewLines();
         var typeName = BindTypeName(c.TakeNode(NodeKind.TypeReference));
+        _notes?.Type(typeName);
         string? elementTypeName = null;
         long listBound = 0;
         var listExact = false;
@@ -398,6 +399,7 @@ internal sealed partial class GesSyntaxBinder
         {
             c.SkipNewLines();
             elementTypeName = BindTypeName(c.TakeNode(NodeKind.TypeReference));
+            _notes?.Type(elementTypeName);
             c.SkipNewLines();
             c.Expect(RightParen);
             listExact = c.MatchWord("exactly");
@@ -443,14 +445,16 @@ internal sealed partial class GesSyntaxBinder
         var name = c.Expect(Identifier).Text;
         var parameters = BindParameterList(c.TakeNode(NodeKind.ParameterList));
         var statements = BindCallableBody(ref c, name, start, predicate: true);
-        return Set(new GesPredicateDefinitionNode(name, parameters, statements), start, c.Previous);
+        var definition = Set(new GesPredicateDefinitionNode(name, parameters, statements), start, c.Previous);
+        _notes?.EndRoutine(_isBroken, GesRoutineKind.Predicate, name, GesCallableSignatures.Create(name, parameters), definition);
+        return definition;
     }
 
     // A block, or `be expression` as the one statement `return expression` with the range of the definition.
     private IReadOnlyList<GesStatementNode> BindCallableBody(ref Cursor c, string name, GesToken start, bool predicate)
     {
         c.SkipNewLines();
-        if (c.IsNode(NodeKind.Block)) return BindBlock(c.TakeNode());
+        if (c.IsNode(NodeKind.Block)) return BindBody(c.TakeNode());
         c.Expect(Be);
         c.SkipNewLines();
         var expression = AssemblyOrExpression(ref c, name, predicate);
@@ -467,7 +471,9 @@ internal sealed partial class GesSyntaxBinder
         var name = c.Expect(Identifier).Text;
         var parameters = BindParameterList(c.TakeNode(NodeKind.ParameterList));
         var statements = BindCallableBody(ref c, name, start, predicate: false);
-        return Set(new GesFunctionDefinitionNode(name, parameters, statements, exported), start, c.Previous);
+        var definition = Set(new GesFunctionDefinitionNode(name, parameters, statements, exported), start, c.Previous);
+        if (!exported) _notes?.EndRoutine(_isBroken, GesRoutineKind.Function, name, GesCallableSignatures.Create(name, parameters), definition);
+        return definition;
     }
 
     private List<GesParameterNode> BindParameterList(GesSyntaxNode node)
@@ -507,7 +513,9 @@ internal sealed partial class GesSyntaxBinder
         c.SkipNewLines();
         if (!c.Match(As)) return null;
         c.SkipNewLines();
-        return BindTypeName(c.TakeNode(NodeKind.TypeReference));
+        var typeName = BindTypeName(c.TakeNode(NodeKind.TypeReference));
+        _notes?.Type(typeName);
+        return typeName;
     }
 
     private GesEventHandlerNode BindHandler(GesSyntaxNode node)
@@ -546,7 +554,7 @@ internal sealed partial class GesSyntaxBinder
         }
 
         c.SkipNewLines();
-        var statements = BindBlock(c.TakeNode(NodeKind.Block));
+        var statements = BindBody(c.TakeNode(NodeKind.Block));
         return Set(new GesEventHandlerNode(message, dispatchKind, parameters, statements, requiredTags, excludedTags, ReduceTagAlternatives(requiredTags, alternatives)), start, c.Previous);
     }
 
@@ -563,8 +571,10 @@ internal sealed partial class GesSyntaxBinder
         c.SkipNewLines();
         var typeName = c.Expect(HandleTypeName).Text;
         c.SkipNewLines();
-        var statements = BindBlock(c.TakeNode(NodeKind.Block));
-        return Set(new GesEventHandlerNode(typeName, GesEventHandlerDispatchKind.ChangeRequest, parameters, statements), start, c.Previous);
+        var statements = BindBody(c.TakeNode(NodeKind.Block));
+        var handler = Set(new GesEventHandlerNode(typeName, GesEventHandlerDispatchKind.ChangeRequest, parameters, statements), start, c.Previous);
+        _notes?.EndRoutine(_isBroken, GesRoutineKind.ChangeRequestHandler, typeName, typeName, handler);
+        return handler;
     }
 
     // A `matching` filter is a conjunction of groups: a single tag is required, a `|` group needs one of its tags.
@@ -772,6 +782,14 @@ internal sealed partial class GesSyntaxBinder
         return $"quantity:{unit}";
     }
 
+    // The body of a declaration. One whose blocks may be other ones starts with a node that says so.
+    private List<GesStatementNode> BindBody(GesSyntaxNode node)
+    {
+        var statements = BindBlock(node);
+        if (_isBroken) statements.Insert(0, Set(new GesErrorStatementNode(), _tokens[node.FirstToken], _tokens[node.FirstToken]));
+        return statements;
+    }
+
     private List<GesStatementNode> BindBlock(GesSyntaxNode node)
     {
         var c = new Cursor(this, node);
@@ -786,7 +804,8 @@ internal sealed partial class GesSyntaxBinder
             c.SkipSeparators();
         }
 
-        c.Expect(RightBrace);
+        // A source that is nested too deeply ends in an error node, without the braces around it.
+        if (!c.Match(RightBrace) && _tree.Diagnostics.Count == 0) throw Mismatch(node.EndToken);
         return statements;
     }
 
@@ -795,6 +814,7 @@ internal sealed partial class GesSyntaxBinder
         var c = new Cursor(this, node);
         switch (node.Kind)
         {
+            case NodeKind.Error: return Set(new GesErrorStatementNode(), _tokens[node.FirstToken], _tokens[Math.Max(node.EndToken - 1, node.FirstToken)]);
             case NodeKind.AssemblyBlock:
             {
                 c.ExpectWord("asm");
@@ -809,7 +829,7 @@ internal sealed partial class GesSyntaxBinder
                 c.SkipNewLines();
                 var seed = Expression(ref c);
                 var body = BindBody(ref c);
-                return Set(new GesSeededRandomStatementNode(seed, body), start, c.Previous);
+                return Drawing(Set(new GesSeededRandomStatementNode(seed, body), start, c.Previous));
             }
             case NodeKind.EmitStatement or NodeKind.PublishStatement:
             {

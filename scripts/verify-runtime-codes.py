@@ -2,7 +2,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 
-"""Fail when a `runtime.*` diagnostic code literal of either Runtime is missing from the other port or from the stable
+"""Fail when a `runtime.*` diagnostic code literal of either Runtime, or of the code constants in Syntax, is missing from the other port or from the stable
 catalog in specs/Diagnostics.md. Defensive paths that validated Programs never reach are invisible to the Conformance
 corpus, so their codes are compared here. `--self-test` checks that the comparison detects drift."""
 import re
@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PORTS = {
-    "C#": (ROOT / "implementation/csharp/GameEventScript.Runtime/src", "*.cs"),
-    "Swift": (ROOT / "implementation/swift/GameEventScriptRuntime/Sources", "*.swift"),
+    "C#": ([ROOT / f"implementation/csharp/GameEventScript.{module}/src" for module in ("Runtime", "Syntax")], "*.cs"),
+    "Swift": ([ROOT / f"implementation/swift/GameEventScript{module}/Sources" for module in ("Runtime", "Syntax")], "*.swift"),
 }
 LITERAL = re.compile(r'"(runtime\.[A-Za-z0-9]+)"')
 CATALOG = re.compile(r"`(runtime\.[A-Za-z0-9]+)`")
@@ -48,7 +48,7 @@ def self_test():
 def main():
     if "--self-test" in sys.argv[1:]:
         return self_test()
-    ports = {name: codes(path.read_text(encoding="utf-8") for path in root.rglob(pattern)) for name, (root, pattern) in PORTS.items()}
+    ports = {name: codes(path.read_text(encoding="utf-8") for root in roots for path in root.rglob(pattern)) for name, (roots, pattern) in PORTS.items()}
     catalog = set(CATALOG.findall((ROOT / "specs/Diagnostics.md").read_text(encoding="utf-8")))
     found = differences(ports, catalog)
     for line in found:

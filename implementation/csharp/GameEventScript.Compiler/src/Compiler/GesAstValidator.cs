@@ -13,64 +13,53 @@ namespace GameEventScript.Compiler;
 
 internal static class GesAstValidator
 {
+    // The types that bindings and constants are known to have, a constant as `$name`. A scope sees those around it.
+    private sealed class DeclaredTypes(DeclaredTypes? parent = null)
+    {
+        private Dictionary<string, string>? _own;
+
+        public bool TryGetValue(string name, out string type)
+        {
+            for (var types = this; types is not null; types = types.Parent)
+                if (types._own is not null && types._own.TryGetValue(name, out type!)) return true;
+            type = string.Empty;
+            return false;
+        }
+
+        private DeclaredTypes? Parent { get; } = parent;
+
+        public void Add(string name, string type) => (_own ??= new Dictionary<string, string>(StringComparer.Ordinal))[name] = type;
+    }
+
+    // The type of a binding whose value names something that does not exist, which counts as any type.
+    private const string OpenType = "?";
+
     private sealed class ValidationScope
     {
-        private readonly HashSet<string> _variables;
-        private readonly Dictionary<string, string> _declaredTypes;
-        private readonly IReadOnlyDictionary<string, GesExpressionNode> _constants;
+        private readonly HashSet<string> _variables = new(StringComparer.Ordinal);
 
-        public ValidationScope(IReadOnlyDictionary<string, GesExpressionNode> constants)
+        private ValidationScope(DeclaredTypes parent) => DeclaredTypes = new DeclaredTypes(parent);
+
+        public static ValidationScope Create(IReadOnlyList<GesParameterNode> parameters, ValidationCallables callables, string? predicate = null)
         {
-            _variables = new HashSet<string>(StringComparer.Ordinal);
-            _declaredTypes = new Dictionary<string, string>(StringComparer.Ordinal);
-            _constants = constants;
-            foreach (var constant in constants)
-            {
-                var inferredType = ConstantTypeName(constant.Value, constants);
-                if (inferredType is not null) _declaredTypes["$" + constant.Key] = inferredType;
-            }
-        }
-
-        private ValidationScope(ValidationScope parent)
-        {
-            _variables = new HashSet<string>(StringComparer.Ordinal);
-            _declaredTypes = new Dictionary<string, string>(parent._declaredTypes, StringComparer.Ordinal);
-            _constants = parent._constants;
-            Predicate = parent.Predicate;
-        }
-
-        public static ValidationScope Create(IReadOnlyList<GesParameterNode> parameters, IReadOnlyDictionary<string, GesExpressionNode> constants, string? predicate = null)
-        {
-            var scope = new ValidationScope(constants) { Predicate = predicate };
-            for (var index = 0; index < parameters.Count; index++)
-            {
-                var parameter = parameters[index];
-                scope._variables.Add(parameter.LocalName);
-                scope.DeclareType(parameter.LocalName, parameter.DeclaredType);
-            }
-
+            var scope = new ValidationScope(callables.ConstantTypes) { Predicate = predicate };
+            foreach (var parameter in parameters) scope.Declare(parameter.LocalName, callables.DeclaredType(parameter.DeclaredType));
             return scope;
         }
 
-        public static ValidationScope CreateChild(ValidationScope parent) => new(parent);
+        public static ValidationScope CreateChild(ValidationScope parent) => new(parent.DeclaredTypes) { Predicate = parent.Predicate };
 
         // The predicate around the statements, whose returned values must be Boolean or nothing; null elsewhere.
         public string? Predicate { get; init; }
 
-        public IReadOnlyDictionary<string, string> DeclaredTypes => _declaredTypes;
-        public IReadOnlyDictionary<string, GesExpressionNode> Constants => _constants;
+        public DeclaredTypes DeclaredTypes { get; }
 
         public bool ContainsInCurrentScope(string name) => _variables.Contains(name);
 
         public void Declare(string name, string? declaredType = null)
         {
             _variables.Add(name);
-            DeclareType(name, declaredType);
-        }
-
-        private void DeclareType(string name, string? declaredType)
-        {
-            if (!string.IsNullOrWhiteSpace(declaredType)) _declaredTypes[name] = declaredType!;
+            if (!string.IsNullOrWhiteSpace(declaredType)) DeclaredTypes.Add(name, declaredType!);
         }
     }
 
@@ -79,9 +68,10 @@ internal static class GesAstValidator
     internal static void ValidateModules(IReadOnlyList<GesParsedScript> modules, IReadOnlyDictionary<string, GesCallableDefinition> definitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
-        GesImportResolver imports, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, IReadOnlyList<GesExchangeNotes> notes, GesValidationErrors errors)
+        GesImportResolver imports, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, IReadOnlyList<GesExchangeNotes> notes, IReadOnlyList<Dictionary<(int Line, int Column), bool>> unbound, GesFindings errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, imports, schemaTypeNames, recordDefinitions, constants);
+        var callables = new ValidationCallables(definitions, typeDefinitions, constants, handleTypes, enumerableHandleTypes, handleAccess, imports, schemaTypeNames, recordDefinitions, unbound);
+        ValidateCalls(modules, notes, errors);
         var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
         GesImportCheck.CallJudge? calls = null;
         for (var index = 0; index < modules.Count; index++)
@@ -92,9 +82,34 @@ internal static class GesAstValidator
         }
     }
 
+    // The calls between functions, predicates and records are acyclic, and a change request handler reaches no random value through
+    // them. The Syntax validator reports what its own body does.
+    private static void ValidateCalls(IReadOnlyList<GesParsedScript> modules, IReadOnlyList<GesExchangeNotes> notes, GesFindings errors)
+    {
+        var routines = new List<GesRoutine>();
+        foreach (var note in notes)
+            foreach (var routine in note.Routines)
+                // A record with the name of a type of GES is no target of its casts.
+                if (routine.Kind != GesRoutineKind.Record || !IsBuiltinConstructorType(routine.Name)) routines.Add(routine);
+        var graph = new GesCallGraph(routines);
+        foreach (var path in graph.Cycles())
+            errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, GesDiagnosticCodes.ValidateCyclicCallGraph,
+                "Recursive calls are not allowed. Cyclic call path: " + string.Join(" -> ", path.ConvertAll(static routine => routine.Name)) + ".", path[0].Name, SymbolKind(path[0].Kind), path[0].Place, path[0].Place.ModuleName));
+        foreach (var (handler, reached) in graph.Draws())
+            errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, GesDiagnosticCodes.ValidateForbiddenInChangeRequest,
+                $"The change request handler for '{handler.Name}' calls '{reached.Name}', which draws random values.", reached.Name, SymbolKind(reached.Kind), reached.Draw, reached.Place.ModuleName));
+    }
+
+    private static GesDiagnosticSymbolKind SymbolKind(GesRoutineKind kind) => kind switch
+    {
+        GesRoutineKind.Function => GesDiagnosticSymbolKind.Function,
+        GesRoutineKind.Predicate => GesDiagnosticSymbolKind.Predicate,
+        _ => GesDiagnosticSymbolKind.Type
+    };
+
     // A Program has at most one change request handler per type, for an external type this host may receive change requests
     // for (specs/Language.md#change-requests).
-    private static void ValidateChangeRequestHandlers(GesParsedScript parsedScript, ValidationCallables callables, HashSet<string> seen, GesValidationErrors errors)
+    private static void ValidateChangeRequestHandlers(GesParsedScript parsedScript, ValidationCallables callables, HashSet<string> seen, GesFindings errors)
     {
         for (var handlerIndex = 0; handlerIndex < parsedScript.Handlers.Count; handlerIndex++)
         {
@@ -103,7 +118,7 @@ internal static class GesAstValidator
             var typeName = handler.Message;
             var name = typeName.Substring(1);
             if (!callables.HandleTypes.TryGetValue(name, out var type))
-                errors.Add(parsedScript, $"Handle type '{typeName}' is not declared.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, handler);
+                UnknownHandleType(parsedScript, name, handler, errors);
             else if (type.IsInternal)
                 errors.Add(parsedScript, $"'{typeName}' is an internal type, which never leaves the host, so no change request reaches it.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidChangeRequestHandler, handler);
             else if (callables.HandleAccess(name) is GesHandleAccess.ReadOnly or GesHandleAccess.AcceptsChanges or GesHandleAccess.Cached)
@@ -117,7 +132,7 @@ internal static class GesAstValidator
     }
 
     // Each refusal's place names a place of the handler's type's state (specs/Language.md#refusing-at-places).
-    private static void ValidateRefusals(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesHandleType type, GesValidationErrors errors)
+    private static void ValidateRefusals(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesHandleType type, GesFindings errors)
     {
         foreach (var statement in statements)
         {
@@ -137,12 +152,15 @@ internal static class GesAstValidator
     }
 
     // A statement after accept or reject in the same block is unreachable.
-    private static void WarnUnreachable(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesValidationErrors errors)
+    private static void WarnUnreachable(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesFindings errors)
     {
         for (var index = 0; index < statements.Count; index++)
         {
             switch (statements[index])
             {
+                // Behind a statement that does not parse, nobody knows what belongs to which block.
+                case GesErrorStatementNode: return;
+                case GesDecisionStatementNode when index + 1 < statements.Count && statements[index + 1] is GesErrorStatementNode: return;
                 case GesDecisionStatementNode decision when index + 1 < statements.Count:
                     errors.AddWarning(parsedScript, $"No path reaches this statement after '{(decision.Accept ? "accept" : "reject")}'.", decision.Accept ? "accept" : "reject",
                         GesDiagnosticSymbolKind.Handler, GesDiagnosticCodes.ValidateUnreachableStatement, statements[index + 1]);
@@ -157,7 +175,7 @@ internal static class GesAstValidator
     }
 
     private static void ValidateModule(GesParsedScript parsedScript, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants, GesValidationErrors errors)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants, GesFindings errors)
     {
         for (var typeDefinitionIndex = 0; typeDefinitionIndex < parsedScript.TypeDefinitions.Count; typeDefinitionIndex++)
         {
@@ -168,18 +186,18 @@ internal static class GesAstValidator
                 if (GesHandleTypeNames.IsHandleType(field.TypeName))
                     ValidateHandleTypeName(parsedScript, field.TypeName, callables.HandleTypes, errors, field);
                 else if (!IsKnownType(field.TypeName, typeDefinitions))
-                    errors.Add(parsedScript, $"Field '{field.Name}' uses unknown type ':{field.TypeName}'" + callables.TypeHint(field.TypeName), field.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, field);
+                    UnknownType(parsedScript, $"Field '{field.Name}'", "type", field.TypeName, field, callables, errors);
 
                 if (field.ElementTypeName is { } element && !IsKnownType(element, typeDefinitions))
-                    errors.Add(parsedScript, $"Field '{field.Name}' uses unknown element type ':{element}'" + callables.TypeHint(element), element, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, field);
+                    UnknownType(parsedScript, $"Field '{field.Name}'", "element type", element, field, callables, errors);
 
-                if (field.MinimumExpression is not null) ValidateExpressionReferences(parsedScript, field.MinimumExpression, callables, typeDefinitions, errors, BuildDeclaredTypeMap([], constants));
+                if (field.MinimumExpression is not null) ValidateExpressionReferences(parsedScript, field.MinimumExpression, callables, typeDefinitions, errors, callables.ConstantTypes);
 
-                if (field.MaximumExpression is not null) ValidateExpressionReferences(parsedScript, field.MaximumExpression, callables, typeDefinitions, errors, BuildDeclaredTypeMap([], constants));
+                if (field.MaximumExpression is not null) ValidateExpressionReferences(parsedScript, field.MaximumExpression, callables, typeDefinitions, errors, callables.ConstantTypes);
 
-                if (field.ComputedExpression is not null) ValidateExpressionReferences(parsedScript, field.ComputedExpression, callables, typeDefinitions, errors, BuildDeclaredTypeMap([], constants));
+                if (field.ComputedExpression is not null) ValidateExpressionReferences(parsedScript, field.ComputedExpression, callables, typeDefinitions, errors, callables.ConstantTypes);
 
-                if (field.DefaultExpression is not null) ValidateExpressionReferences(parsedScript, field.DefaultExpression, callables, typeDefinitions, errors, BuildDeclaredTypeMap([], constants));
+                if (field.DefaultExpression is not null) ValidateExpressionReferences(parsedScript, field.DefaultExpression, callables, typeDefinitions, errors, callables.ConstantTypes);
             }
         }
 
@@ -187,7 +205,7 @@ internal static class GesAstValidator
         {
             var predicateDefinition = parsedScript.PredicateDefinitions[predicateIndex];
             ValidateParameterTypeHints(parsedScript, "Predicate", predicateDefinition.Name, predicateDefinition.ParameterList, typeDefinitions, callables, errors);
-            var predicateScope = ValidationScope.Create(predicateDefinition.ParameterList, constants, predicateDefinition.Name);
+            var predicateScope = ValidationScope.Create(predicateDefinition.ParameterList, callables, predicateDefinition.Name);
             foreach (var statement in predicateDefinition.Statements) ValidateStatementReferences(parsedScript, statement, callables, typeDefinitions, errors, predicateScope);
         }
 
@@ -195,7 +213,7 @@ internal static class GesAstValidator
         {
             var functionDefinition = parsedScript.FunctionDefinitions[functionIndex];
             ValidateParameterTypeHints(parsedScript, "Function", functionDefinition.Name, functionDefinition.ParameterList, typeDefinitions, callables, errors);
-            var functionScope = ValidationScope.Create(functionDefinition.ParameterList, constants);
+            var functionScope = ValidationScope.Create(functionDefinition.ParameterList, callables);
             foreach (var statement in functionDefinition.Statements) ValidateStatementReferences(parsedScript, statement, callables, typeDefinitions, errors, functionScope);
         }
 
@@ -203,7 +221,7 @@ internal static class GesAstValidator
         {
             var handler = parsedScript.Handlers[handlerIndex];
             if (handler.DispatchKind != GesEventHandlerDispatchKind.ChangeRequest) ValidateParameterTypeHints(parsedScript, "Handler", handler.Message, handler.ParameterList, typeDefinitions, callables, errors);
-            var handlerScope = ValidationScope.Create(handler.ParameterList, constants);
+            var handlerScope = ValidationScope.Create(handler.ParameterList, callables);
             for (var statementIndex = 0; statementIndex < handler.Statements.Count; statementIndex++)
             {
                 var statement = handler.Statements[statementIndex];
@@ -217,7 +235,7 @@ internal static class GesAstValidator
         GesStatementNode statement,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
+        GesFindings errors,
         ValidationScope scope)
     {
         switch (statement)
@@ -324,12 +342,12 @@ internal static class GesAstValidator
     // A published message leaves the host, so none of its arguments may be a handle of an internal type; a value the
     // compiler cannot type is checked by the host when it publishes (specs/Language.md#internal-stores).
     private static void ValidateInternalHandlesStayLocal(GesParsedScript parsedScriptContext, GesExpressionNode message, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesFindings errors, DeclaredTypes? declaredTypes)
     {
         if (message is not GesMessageLiteralExpressionNode literal) return;
         foreach (var argument in literal.Arguments)
         {
-            var type = ClassifyExpression(argument.Expression, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName;
+            var type = ClassifyExpression(argument.Expression, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults()).TypeName;
             if (!GesHandleTypeNames.IsHandleType(type)) continue;
             foreach (var alternative in type!.Split('|'))
             {
@@ -348,7 +366,7 @@ internal static class GesAstValidator
 
     // A verb changes a part of an internal store that its kind applies to (specs/Language.md#transactions).
     private static void ValidateVerb(GesParsedScript parsedScriptContext, GesVerbStatementNode verb, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, ValidationScope scope)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesFindings errors, ValidationScope scope)
     {
         // A path's keys and index are expressions; `@X` and `@X(root)` name a store only here, for `remove`.
         var path = verb.Path;
@@ -370,9 +388,30 @@ internal static class GesAstValidator
         }
         else ValidateExpressionReferences(parsedScriptContext, path, callables, typeDefinitions, errors, scope.DeclaredTypes);
         if (verb.Value is not null) ValidateExpressionReferences(parsedScriptContext, verb.Value, callables, typeDefinitions, errors, scope.DeclaredTypes);
-        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, callables.RecordDefinitions, out var error, callables.HandleAccess);
+        // A path that starts at an unknown type or value is reported there.
+        if (path is GesStoreExpressionNode named && callables.IsUnknownHandleType(named.TypeName))
+        {
+            UnknownHandleType(parsedScriptContext, GesHandleTypeNames.Split(named.TypeName).Name, verb, errors);
+            return;
+        }
+
+        var start = ClassifyExpression(path, callables, typeDefinitions, scope.DeclaredTypes, new CallableResults());
+        if (start.IsOpen) return;
+        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, callables.RecordDefinitions, out var error, callables.HandleAccess, type => !GesHandleTypeNames.IsHandleType(type) && callables.IsUnknownType(type));
         error ??= target is null ? null : VerbError(verb.Verb, target);
         if (error is not null) errors.Add(parsedScriptContext, error, VerbName(verb.Verb), GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidVerb, verb);
+        else if (target is not null) ValidateVerbLimits(parsedScriptContext, verb, target, errors);
+    }
+
+    // A verb of an internal store holds the position of its field and the bound of its List in a word.
+    private static void ValidateVerbLimits(GesParsedScript parsedScriptContext, GesVerbStatementNode verb, GesVerbTarget target, GesFindings errors)
+    {
+        if (target.Field is not { } field) return;
+        if (field.ListBound > ushort.MaxValue && (verb.Verb == GesVerbKind.Append || target.Steps is { Count: > 0 }))
+            errors.Add(parsedScriptContext, $"The List '{field.Name}' is bounded to {field.ListBound} elements, but a verb reaches only Lists of at most {ushort.MaxValue}.", field.Name, GesDiagnosticSymbolKind.Variable,
+                GesDiagnosticCodes.ValidateNumericLimitExceeded, verb);
+        else if (target.Path is null && target.FieldIndex >= ushort.MaxValue)
+            errors.Add(parsedScriptContext, $"A verb reaches only the first {ushort.MaxValue} fields of a record.", field.Name, GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateNumericLimitExceeded, verb);
     }
 
     private static string? VerbError(GesVerbKind verb, GesVerbTarget target)
@@ -423,7 +462,7 @@ internal static class GesAstValidator
         IReadOnlyList<GesParameterNode> parameters,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
         ValidationCallables callables,
-        GesValidationErrors errors)
+        GesFindings errors)
     {
         for (var index = 0; index < parameters.Count; index++)
         {
@@ -462,14 +501,34 @@ internal static class GesAstValidator
                 continue;
             }
 
-            errors.Add(
-                parsedScriptContext,
-                $"{declarationKind} '{declarationName}' parameter '{parameter.LocalName}' uses unknown type ':{parameter.DeclaredType}'" + callables.TypeHint(parameter.DeclaredType!),
-                parameter.DeclaredType!,
-                GesDiagnosticSymbolKind.Type,
-                GesDiagnosticCodes.ValidateInvalidTypeConstructor,
-                parameter);
+            UnknownType(parsedScriptContext, $"{declarationKind} '{declarationName}' parameter '{parameter.LocalName}'", "type", parameter.DeclaredType!, parameter, callables, errors);
         }
+    }
+
+    // Reports a type or unit that `user` names and nothing declares.
+    private static void UnknownType(GesParsedScript parsedScriptContext, string user, string what, string typeName, GesScriptNode node, ValidationCallables callables, GesFindings errors)
+    {
+        if (GesQuantityUnits.IsQuantityTypeName(typeName)) UnknownUnit(parsedScriptContext, user, typeName, node, errors);
+        else
+            errors.Add(parsedScriptContext, $"{user} uses unknown {what} ':{typeName}'" + callables.TypeHint(typeName), typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, node, GesMissing.Type);
+    }
+
+    private static void UnknownUnit(GesParsedScript parsedScriptContext, string user, string typeName, GesScriptNode node, GesFindings errors)
+    {
+        var unit = typeName.Substring("quantity:".Length);
+        errors.Add(parsedScriptContext, $"{user} uses unknown unit '{unit}' in ':Quantity({unit})'.", $"Quantity({unit})", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, node);
+    }
+
+    private static void UnknownHandleType(GesParsedScript parsedScriptContext, string name, GesScriptNode node, GesFindings errors)
+        => errors.Add(parsedScriptContext, $"Handle type '@{name}' is not declared.", "@" + name, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, node, GesMissing.HandleType, name);
+
+    private static bool IsUnknownUnit(string typeName) => GesQuantityUnits.IsQuantityTypeName(typeName) && GesQuantityUnits.ParseQuantityTypeName(typeName) is null;
+
+    // A count that an instruction holds in a signed word.
+    private static void ValidateCount(GesParsedScript parsedScriptContext, int count, string what, GesScriptNode node, GesFindings errors)
+    {
+        if (count > short.MaxValue)
+            errors.Add(parsedScriptContext, $"The {what} is at most {short.MaxValue}, and this one is {count}.", what, GesDiagnosticSymbolKind.Unknown, GesDiagnosticCodes.ValidateNumericLimitExceeded, node);
     }
 
     private static void ValidateStatementBodyReferences(
@@ -477,7 +536,7 @@ internal static class GesAstValidator
         GesStatementBodyNode body,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
+        GesFindings errors,
         ValidationScope parentScope)
     {
         // A body, braced or a single statement, opens a scope of its own.
@@ -503,12 +562,54 @@ internal static class GesAstValidator
     // callable has its result. A call of a callable still on the stack is a cycle and stays unknown.
     // The callables of one compilation with the result types of those whose classification met no cycle. Such a result depends
     // only on the callee, so every later classification reuses it instead of classifying the callee again.
-    private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
-        HashSet<string>? enumerableHandleTypes = null,
-        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, GesImportResolver? imports = null, HashSet<string>? schemaTypeNames = null,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null, IReadOnlyDictionary<string, GesExpressionNode>? constants = null)
+    private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
+        IReadOnlyDictionary<string, GesExpressionNode> constants, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
+        HashSet<string>? enumerableHandleTypes = null, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, GesImportResolver? imports = null, HashSet<string>? schemaTypeNames = null,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null, IReadOnlyList<Dictionary<(int Line, int Column), bool>>? unbound = null)
     {
-        public IReadOnlyDictionary<string, GesExpressionNode> Constants { get; } = constants ?? NoConstants;
+        private DeclaredTypes? _constantTypes;
+
+        public IReadOnlyDictionary<string, GesExpressionNode> Constants { get; } = constants;
+
+        // Every constant as `$name` with the type of its literal.
+        public DeclaredTypes ConstantTypes
+        {
+            get
+            {
+                if (_constantTypes is not null) return _constantTypes;
+                var types = new DeclaredTypes();
+                foreach (var constant in Constants)
+                    if (ConstantTypeName(constant.Value, Constants) is { } type) types.Add("$" + constant.Key, type);
+                return _constantTypes = types;
+            }
+        }
+
+        public GesCallableNames Names { get; } = new(definitions.Values);
+
+        // Whether nothing declares the type.
+        public bool IsUnknownType(string typeName) => GesHandleTypeNames.IsHandleType(typeName) ? IsUnknownHandleType(typeName) : !IsKnownType(typeName, typeDefinitions);
+
+        // Whether nothing declares the handle type, or one of the types of a union.
+        public bool IsUnknownHandleType(string typeName)
+        {
+            if (!GesHandleTypeNames.IsHandleType(typeName)) return false;
+            foreach (var name in GesHandleTypeNames.Names(typeName))
+                if (!HandleTypes.ContainsKey(name)) return true;
+            return false;
+        }
+
+        // The type a parameter or a field of the program declares; one that nothing declares is reported there and counts as any.
+        public string? DeclaredType(string? typeName) => string.IsNullOrEmpty(typeName) || !IsUnknownType(typeName!) ? typeName : OpenType;
+
+        // Whether a name at this place has no visible binding or may have another one, which the Syntax validator found.
+        public bool IsUnbound(GesScriptNode node) => IsUnbound(node, out _);
+
+        // `isHidden` tells that a syntax error may explain it.
+        public bool IsUnbound(GesScriptNode node, out bool isHidden)
+        {
+            isHidden = false;
+            return unbound is not null && node.SourceRange is { SourceId: { } source, Line: { } line, Column: { } column } && unbound[(int)source].TryGetValue((line, column), out isHidden);
+        }
 
         // The records the sources define, which a path goes through in an internal store because a constructor keeps their rules.
         public IReadOnlyDictionary<string, GesTypeDefinitionNode> RecordDefinitions { get; } = recordDefinitions ?? NoRecordDefinitions;
@@ -564,23 +665,30 @@ internal static class GesAstValidator
 
     private readonly struct StaticExpressionInfo
     {
-        private StaticExpressionInfo(StaticExpressionKind kind, string? typeName)
+        private StaticExpressionInfo(StaticExpressionKind kind, string? typeName, bool isOpen = false)
         {
             Kind = kind;
             TypeName = typeName;
+            IsOpen = isOpen;
         }
 
         public StaticExpressionKind Kind { get; }
 
         public string? TypeName { get; }
 
-        public bool IsPredicateCompatible => Kind is StaticExpressionKind.Boolean or StaticExpressionKind.Nothing;
+        // Whether the value depends on something that does not exist or does not parse. It counts as any value, because the error that
+        // is reported there explains everything else.
+        public bool IsOpen { get; }
+
+        public bool IsPredicateCompatible => IsOpen || Kind is StaticExpressionKind.Boolean or StaticExpressionKind.Nothing;
 
         public static StaticExpressionInfo Boolean { get; } = new(StaticExpressionKind.Boolean, "boolean");
 
         public static StaticExpressionInfo Nothing { get; } = new(StaticExpressionKind.Nothing, "nothing");
 
         public static StaticExpressionInfo Unknown { get; } = new(StaticExpressionKind.Unknown, null);
+
+        public static StaticExpressionInfo Open { get; } = new(StaticExpressionKind.Unknown, null, true);
 
         public static StaticExpressionInfo Other(string? typeName = null) => new(StaticExpressionKind.Other, typeName);
     }
@@ -591,8 +699,8 @@ internal static class GesAstValidator
         GesExpressionNode expression,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string> declaredTypes)
+        GesFindings errors,
+        DeclaredTypes declaredTypes)
     {
         var result = ClassifyExpression(expression, callables, typeDefinitions, declaredTypes, new CallableResults());
 
@@ -607,29 +715,12 @@ internal static class GesAstValidator
             expression);
     }
 
-    // Constants are recorded with the type of their literal, as callable bodies have no validation scope.
-    private static IReadOnlyDictionary<string, string> BuildDeclaredTypeMap(IReadOnlyList<GesParameterNode> parameters, IReadOnlyDictionary<string, GesExpressionNode>? constants = null)
+    // A callee sees its declared parameter types and the program's constants.
+    private static DeclaredTypes CalleeTypes(IReadOnlyList<GesParameterNode> parameters, ValidationCallables callables)
     {
-        var types = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var index = 0; index < parameters.Count; index++)
-        {
-            var parameter = parameters[index];
-            if (!string.IsNullOrWhiteSpace(parameter.DeclaredType)) types[parameter.LocalName] = parameter.DeclaredType!;
-        }
-
-        if (constants is not null)
-            foreach (var constant in constants)
-                if (ConstantTypeName(constant.Value, constants) is { } constantType) types["$" + constant.Key] = constantType;
-
-        return types;
-    }
-
-    // A callee sees its declared parameter types and the program's constants, which the caller's types carry as `$name`.
-    private static IReadOnlyDictionary<string, string> CalleeTypes(IReadOnlyList<GesParameterNode> parameters, IReadOnlyDictionary<string, string> callerTypes)
-    {
-        var types = new Dictionary<string, string>(BuildDeclaredTypeMap(parameters), StringComparer.Ordinal);
-        foreach (var entry in callerTypes)
-            if (entry.Key.StartsWith("$", StringComparison.Ordinal)) types[entry.Key] = entry.Value;
+        var types = new DeclaredTypes(callables.ConstantTypes);
+        foreach (var parameter in parameters)
+            if (callables.DeclaredType(parameter.DeclaredType) is { Length: > 0 } type) types.Add(parameter.LocalName, type);
         return types;
     }
 
@@ -647,7 +738,7 @@ internal static class GesAstValidator
         GesExpressionNode expression,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
         switch (expression)
@@ -684,16 +775,17 @@ internal static class GesAstValidator
 
             // A constant is replaced by its literal, so it has that literal's type (specs/Language.md#declared-constants-and-mathematical-constants).
             case GesConstantReferenceExpressionNode constant:
-                return declaredTypes.TryGetValue("$" + constant.Name, out var constantType) ? FromDeclaredType(constantType) : StaticExpressionInfo.Other();
+                return declaredTypes.TryGetValue("$" + constant.Name, out var constantType) ? FromDeclaredType(constantType) :
+                    callables.Constants.ContainsKey(constant.Name) ? StaticExpressionInfo.Other() : StaticExpressionInfo.Open;
 
             case GesIdentifierExpressionNode identifier:
-                return declaredTypes.TryGetValue(identifier.Name, out var declaredType)
-                    ? FromDeclaredType(declaredType)
-                    : StaticExpressionInfo.Unknown;
+                return callables.IsUnbound(identifier) ? StaticExpressionInfo.Open : declaredTypes.TryGetValue(identifier.Name, out var declaredType) ? FromDeclaredType(declaredType) : StaticExpressionInfo.Unknown;
 
             case GesMemberAccessExpressionNode memberAccess: return ClassifyMemberAccess(memberAccess, callables, typeDefinitions, declaredTypes, callableResults);
 
-            case GesCollectionAccessExpressionNode collectionAccess: return ClassifyCollectionAccess(collectionAccess);
+            case GesCollectionAccessExpressionNode { Selector: GesPredicateSelectorNode or GesContainsSelectorNode }: return StaticExpressionInfo.Boolean;
+
+            case GesCollectionAccessExpressionNode collectionAccess: return OpenOrUnknown(collectionAccess.Target);
 
             // A type that does not enumerate reads nothing, so a store read has no static type beyond its shape.
             case GesStoreReadExpressionNode: return StaticExpressionInfo.Unknown;
@@ -703,13 +795,16 @@ internal static class GesAstValidator
                                                                        (storeType.Part is null) == (store.Part is null):
                 return StaticExpressionInfo.Other(store.TypeName);
 
+            case GesStoreExpressionNode undeclared when callables.IsUnknownHandleType(undeclared.TypeName): return StaticExpressionInfo.Open;
+
             case GesCallExpressionNode call: return ClassifyCall(call, callables, typeDefinitions, declaredTypes, callableResults);
 
-            case GesTypeCastExpressionNode typeCast: return FromDeclaredType(typeCast.TypeName);
+            case GesTypeCastExpressionNode typeCast: return callables.IsUnknownHandleType(typeCast.TypeName) || IsUnknownUnit(typeCast.TypeName) ? StaticExpressionInfo.Open : FromDeclaredType(typeCast.TypeName);
 
             case GesTypeConstructorExpressionNode { TypeName: "number", Arguments.Count: 2 } numberWithUnit: return ClassifyNumberWithUnit(numberWithUnit);
 
-            case GesTypeConstructorExpressionNode typeConstructor: return FromDeclaredType(typeConstructor.TypeName);
+            case GesTypeConstructorExpressionNode typeConstructor:
+                return FromDeclaredType(typeConstructor.TypeName is "__split" or "__splitWhitespace" ? typeConstructor.TypeName : callables.DeclaredType(typeConstructor.TypeName));
 
             case GesBetweenExpressionNode:
             case GesSendExpressionNode:
@@ -733,6 +828,9 @@ internal static class GesAstValidator
 
             default: return StaticExpressionInfo.Other();
         }
+
+        StaticExpressionInfo OpenOrUnknown(GesExpressionNode source)
+            => ClassifyExpression(source, callables, typeDefinitions, declaredTypes, callableResults).IsOpen ? StaticExpressionInfo.Open : StaticExpressionInfo.Unknown;
     }
 
     // `:Number(value, unit)` has the quantity type of a literal unit text; an unknown unit name or a literal value with
@@ -769,6 +867,7 @@ internal static class GesAstValidator
             "boolean" => StaticExpressionInfo.Boolean,
             "nothing" or "failure" => StaticExpressionInfo.Nothing,
             null or "" => StaticExpressionInfo.Unknown,
+            OpenType => StaticExpressionInfo.Open,
             _ => StaticExpressionInfo.Other(typeName)
         };
 
@@ -777,19 +876,18 @@ internal static class GesAstValidator
         StaticExpressionKind.Boolean => "boolean",
         StaticExpressionKind.Nothing => "nothing",
         StaticExpressionKind.Other => info.TypeName,
-        _ => null
+        _ => info.IsOpen ? OpenType : null
     };
 
     private static readonly Dictionary<string, GesCallableDefinition> NoCallables = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, GesExpressionNode> NoConstants = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, GesTypeDefinitionNode> NoTypes = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, string> NoDeclaredTypes = new(StringComparer.Ordinal);
+    private static readonly DeclaredTypes NoDeclaredTypes = new();
 
     // A constant's literal, or nothing; a negated or cast literal keeps the static type of its operand.
     private static string? ConstantTypeName(GesExpressionNode value, IReadOnlyDictionary<string, GesExpressionNode> constants)
         => value is GesNothingLiteralExpressionNode
             ? "nothing"
-            : InferImmutableBindingType(value, constants) ?? StaticTypeName(ClassifyExpression(value, new ValidationCallables(NoCallables), NoTypes, NoDeclaredTypes, new CallableResults()));
+            : InferImmutableBindingType(value, constants) ?? StaticTypeName(ClassifyExpression(value, new ValidationCallables(NoCallables, NoTypes, constants), NoTypes, NoDeclaredTypes, new CallableResults()));
 
     private static string? InferImmutableBindingType(GesExpressionNode expression, IReadOnlyDictionary<string, GesExpressionNode> constants)
     {
@@ -810,7 +908,7 @@ internal static class GesAstValidator
     // A key is a Text or an integral unitless Number; another statically known type can never be one
     // (specs/Language.md#transaction-keys). The length and integrality of a computed value are checked at run time.
     private static void ValidateTransactionKey(GesParsedScript parsedScriptContext, GesExpressionNode key, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string> declaredTypes)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesFindings errors, DeclaredTypes declaredTypes)
     {
         var type = ClassifyExpression(key, callables, typeDefinitions, declaredTypes, new CallableResults()).TypeName;
         var valid = key switch
@@ -829,11 +927,11 @@ internal static class GesAstValidator
         GesExpressionNode seedExpression,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string> declaredTypes)
+        GesFindings errors,
+        DeclaredTypes declaredTypes)
     {
         var result = ClassifyExpression(seedExpression, callables, typeDefinitions, declaredTypes, new CallableResults());
-        if (result.TypeName is "integer" ||
+        if (result.IsOpen || result.TypeName is "integer" ||
             seedExpression is GesConstantReferenceExpressionNode constant && declaredTypes.TryGetValue("$" + constant.Name, out var constantType) && constantType == "integer" ||
             HasExplicitNumberSeedConversion(seedExpression, declaredTypes) ||
             seedExpression is GesFloatLiteralExpressionNode floatingPoint && GesNumber.CanRepresentAsInteger(floatingPoint.Value))
@@ -850,7 +948,7 @@ internal static class GesAstValidator
             seedExpression);
     }
 
-    private static bool HasExplicitNumberSeedConversion(GesExpressionNode expression, IReadOnlyDictionary<string, string> declaredTypes)
+    private static bool HasExplicitNumberSeedConversion(GesExpressionNode expression, DeclaredTypes declaredTypes)
     {
         return expression switch
         {
@@ -866,7 +964,7 @@ internal static class GesAstValidator
         GesMemberAccessExpressionNode memberAccess,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
         var target = ClassifyExpression(memberAccess.Target, callables, typeDefinitions, declaredTypes, callableResults);
@@ -877,30 +975,23 @@ internal static class GesAstValidator
         if (string.IsNullOrWhiteSpace(target.TypeName) ||
             !typeDefinitions.TryGetValue(target.TypeName!, out var typeDefinition))
         {
-            return StaticExpressionInfo.Unknown;
+            return target.IsOpen ? StaticExpressionInfo.Open : StaticExpressionInfo.Unknown;
         }
 
         var field = FindField(typeDefinition.Fields, memberAccess.Member);
-        return field is null ? StaticExpressionInfo.Unknown : FromDeclaredType(field.TypeName);
+        return field is null ? StaticExpressionInfo.Unknown : FromDeclaredType(callables.RecordDefinitions.ContainsKey(target.TypeName!) ? callables.DeclaredType(field.TypeName) : field.TypeName);
     }
-
-    private static StaticExpressionInfo ClassifyCollectionAccess(GesCollectionAccessExpressionNode collectionAccess)
-        => collectionAccess.Selector switch
-        {
-            GesPredicateSelectorNode => StaticExpressionInfo.Boolean,
-            GesContainsSelectorNode => StaticExpressionInfo.Boolean,
-            _ => StaticExpressionInfo.Unknown
-        };
 
     private static StaticExpressionInfo ClassifyCall(
         GesCallExpressionNode call,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
         var callable = GesCallableSignatures.Resolve(callables.Definitions, call);
-        if (callable is null) return StaticExpressionInfo.Unknown;
+        // A name that is a binding calls the handler it holds.
+        if (callable is null) return callables.Names.Has(call.Name) || callables.IsUnbound(call) ? StaticExpressionInfo.Open : StaticExpressionInfo.Unknown;
 
         if (callable.Kind == GesCallableKind.PredicateCall) return StaticExpressionInfo.Boolean;
 
@@ -909,7 +1000,7 @@ internal static class GesAstValidator
         if (callableResults.PendingKeys.Contains(callableKey))
         {
             callableResults.Cyclic = true;
-            return StaticExpressionInfo.Unknown;
+            return StaticExpressionInfo.Open;
         }
 
         if (callableResults.Pending.Count > 0)
@@ -924,7 +1015,7 @@ internal static class GesAstValidator
             var (current, currentKey) = callableResults.Pending[^1];
             callableResults.Missing = null;
             // A callee sees only its own parameters and the constants, so its result holds for every caller.
-            var result = ClassifyBody(current, callables, typeDefinitions, declaredTypes, callableResults);
+            var result = ClassifyBody(current, callables, typeDefinitions, callableResults);
             if (callableResults.Missing is { } missing)
             {
                 callableResults.Missing = null;
@@ -947,13 +1038,12 @@ internal static class GesAstValidator
         GesCallableDefinition callable,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> callerTypes,
         CallableResults callableResults)
     {
         if (callable.Statements.Count == 1 && callable.Statements[0] is GesReturnStatementNode { Expression: { } only })
-            return ClassifyExpression(only, callables, typeDefinitions, CalleeTypes(callable.ParameterList, callerTypes), callableResults);
+            return ClassifyExpression(only, callables, typeDefinitions, CalleeTypes(callable.ParameterList, callables), callableResults);
         StaticExpressionInfo? result = ReachesEnd(callable.Statements) ? StaticExpressionInfo.Nothing : null;
-        ClassifyReturns(callable.Statements, callables, typeDefinitions, ValidationScope.Create(callable.ParameterList, callables.Constants), callableResults, ref result);
+        ClassifyReturns(callable.Statements, callables, typeDefinitions, ValidationScope.Create(callable.ParameterList, callables), callableResults, ref result);
         return result ?? StaticExpressionInfo.Nothing;
     }
 
@@ -973,6 +1063,8 @@ internal static class GesAstValidator
                     var info = returned.Expression is { } value ? ClassifyExpression(value, callables, typeDefinitions, scope.DeclaredTypes, callableResults) : StaticExpressionInfo.Nothing;
                     result = result is { } earlier ? MergeReturnedResults(earlier, info) : info;
                     break;
+                // What does not parse may return anything.
+                case GesErrorStatementNode: result = StaticExpressionInfo.Open; break;
                 case GesLetStatementNode let:
                     if (!scope.ContainsInCurrentScope(let.Identifier)) scope.Declare(let.Identifier, BindingTypeName(let.Expression, callables, typeDefinitions, scope, callableResults));
                     break;
@@ -1006,18 +1098,22 @@ internal static class GesAstValidator
 
     private static StaticExpressionInfo MergeReturnedResults(StaticExpressionInfo left, StaticExpressionInfo right)
     {
+        if (left.IsOpen || right.IsOpen) return StaticExpressionInfo.Open;
         if (left.IsPredicateCompatible && right.IsPredicateCompatible) return MergePredicateCompatibleResults(left, right);
         return left.TypeName is { } name && name == right.TypeName ? left : StaticExpressionInfo.Unknown;
     }
 
     private static string? BindingTypeName(GesExpressionNode expression, ValidationCallables callables, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, ValidationScope scope, CallableResults callableResults)
-        => InferImmutableBindingType(expression, scope.Constants) ?? StaticTypeName(ClassifyExpression(expression, callables, typeDefinitions, scope.DeclaredTypes, callableResults));
+    {
+        var info = ClassifyExpression(expression, callables, typeDefinitions, scope.DeclaredTypes, callableResults);
+        return info.IsOpen ? OpenType : InferImmutableBindingType(expression, callables.Constants) ?? StaticTypeName(info);
+    }
 
     private static StaticExpressionInfo ClassifyUnary(
         GesUnaryExpressionNode unary,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
         return unary.Operator switch
@@ -1048,10 +1144,12 @@ internal static class GesAstValidator
         bool vectorMagnitude,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
-        var type = ClassifyExpression(operand, callables, typeDefinitions, declaredTypes, callableResults).TypeName;
+        var info = ClassifyExpression(operand, callables, typeDefinitions, declaredTypes, callableResults);
+        if (info.IsOpen) return info;
+        var type = info.TypeName;
         if (type?.StartsWith("quantity:", StringComparison.Ordinal) == true)
             return StaticExpressionInfo.Other(type);
         return type is null || vectorMagnitude && type == "vector" ? StaticExpressionInfo.Other() : StaticExpressionInfo.Other("number");
@@ -1061,7 +1159,7 @@ internal static class GesAstValidator
         GesBinaryExpressionNode binary,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
         return binary.Operator switch
@@ -1094,7 +1192,7 @@ internal static class GesAstValidator
         GesGuardedChoiceExpressionNode guardedChoice,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string> declaredTypes,
+        DeclaredTypes declaredTypes,
         CallableResults callableResults)
     {
         var result = StaticExpressionInfo.Nothing;
@@ -1117,6 +1215,7 @@ internal static class GesAstValidator
                 : StaticExpressionInfo.Other();
         }
 
+        if (left.IsOpen || right.IsOpen) return StaticExpressionInfo.Open;
         return left.Kind == StaticExpressionKind.Boolean || right.Kind == StaticExpressionKind.Boolean
             ? StaticExpressionInfo.Boolean
             : StaticExpressionInfo.Nothing;
@@ -1128,11 +1227,11 @@ internal static class GesAstValidator
         GesExpressionNode name,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string>? declaredTypes)
+        GesFindings errors,
+        DeclaredTypes? declaredTypes)
     {
         ValidateExpressionReferences(parsedScriptContext, name, callables, typeDefinitions, errors, declaredTypes);
-        var nameType = ClassifyExpression(name, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
+        var nameType = ClassifyExpression(name, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults());
         if (nameType.TypeName is not null && nameType.Kind is not (StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) && nameType.TypeName is not ("text" or "tag") &&
             !GesHandleTypeNames.IsHandleType(nameType.TypeName))
             errors.Add(parsedScriptContext, "Timer name requires Text, Tag or a handle", "Text", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, name);
@@ -1143,10 +1242,10 @@ internal static class GesAstValidator
         GesExpressionNode expression,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string>? declaredTypes = null)
+        GesFindings errors,
+        DeclaredTypes? declaredTypes = null)
     {
-        declaredTypes ??= new Dictionary<string, string>(StringComparer.Ordinal);
+        declaredTypes ??= NoDeclaredTypes;
         while (true)
         {
             switch (expression)
@@ -1156,8 +1255,17 @@ internal static class GesAstValidator
                         foreach (var operand in line.Operands) ValidateExpressionReferences(parsedScriptContext, operand, callables, typeDefinitions, errors, declaredTypes);
                     return;
 
-                case GesNothingLiteralExpressionNode:
-                case GesConstantReferenceExpressionNode: return;
+                case GesNothingLiteralExpressionNode: return;
+
+                case GesConstantReferenceExpressionNode constant:
+                    if (!callables.Constants.ContainsKey(constant.Name))
+                        errors.Add(parsedScriptContext, $"No constant named '${constant.Name}' exists", constant.Name, GesDiagnosticSymbolKind.GlobalDefinition, GesDiagnosticCodes.ValidateUnresolvedConstant, constant, GesMissing.Name);
+                    return;
+
+                case GesDiceExpressionNode dice:
+                    ValidateCount(parsedScriptContext, dice.DiceCount, "dice count", dice, errors);
+                    ValidateCount(parsedScriptContext, dice.SideCount, "dice side count", dice, errors);
+                    return;
 
                 case GesIdentifierExpressionNode:
                 case GesHandlerLiteralExpressionNode: return;
@@ -1190,7 +1298,7 @@ internal static class GesAstValidator
                 case GesTypeConstructorExpressionNode typeConstructor: ValidateTypeConstructorExpression(parsedScriptContext, typeConstructor, callables, typeDefinitions, errors, declaredTypes); return;
 
                 case GesPredicateCallExpressionNode predicateCall:
-                    if (GesCallableSignatures.ResolvePredicate(callables.Definitions, predicateCall.PredicateName, predicateCall.Value is null ? 0 : 1) is null)
+                    if (callables.Names.ResolvePredicate(predicateCall.PredicateName, predicateCall.Value is null ? 0 : 1) is null)
                     {
                         errors.Add(
                             parsedScriptContext,
@@ -1198,7 +1306,8 @@ internal static class GesAstValidator
                             predicateCall.PredicateName,
                             GesDiagnosticSymbolKind.Predicate,
                             GesDiagnosticCodes.ValidateInvalidPredicate,
-                            predicateCall);
+                            predicateCall,
+                            GesMissing.Name);
                     }
 
                     if (predicateCall.Value is null) return;
@@ -1215,7 +1324,7 @@ internal static class GesAstValidator
                     if (send.Delay is not null)
                     {
                         ValidateExpressionReferences(parsedScriptContext, send.Delay, callables, typeDefinitions, errors, declaredTypes);
-                        var delayType = ClassifyExpression(send.Delay, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
+                        var delayType = ClassifyExpression(send.Delay, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults());
                         // An exact Duration delays as its milliseconds; a calendar one has no fixed length (specs/Semantics/Time.md#exact-durations-and-time-quantities).
                         if (delayType.TypeName == "duration")
                         {
@@ -1226,6 +1335,9 @@ internal static class GesAstValidator
                             errors.Add(parsedScriptContext, "Send delay requires a time quantity or an exact Duration", "Quantity(s)", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, send.Delay);
                     }
                     if (send.Name is not null) ValidateTimerName(parsedScriptContext, send.Name, callables, typeDefinitions, errors, declaredTypes);
+                    if (send.BoundIndex >= byte.MaxValue)
+                        errors.Add(parsedScriptContext, $"The argument that takes the entry of a deferred send must be among the first {byte.MaxValue} arguments.", "bound argument", GesDiagnosticSymbolKind.Unknown,
+                            GesDiagnosticCodes.ValidateNumericLimitExceeded, send);
                     if (send is { Watch: { } watch, Watched: { } watched }) ValidateWatched(parsedScriptContext, watch, watched, callables, typeDefinitions, errors, declaredTypes);
                     foreach (var tag in send.Tags)
                     {
@@ -1259,6 +1371,9 @@ internal static class GesAstValidator
                     return;
 
                 case GesIntrinsicCallExpressionNode intrinsic:
+                    if (ExpectedArguments(intrinsic.Function, intrinsic.Arguments.Count) is { } expected)
+                        errors.Add(parsedScriptContext, $"Intrinsic '{intrinsic.Function.ToSourceText()}' expects {expected} arguments but got {intrinsic.Arguments.Count}.", intrinsic.Function.ToSourceText(), GesDiagnosticSymbolKind.Function,
+                            GesDiagnosticCodes.ValidateWrongFunctionArity, intrinsic);
                     for (var argumentIndex = 0; argumentIndex < intrinsic.Arguments.Count; argumentIndex++)
                         ValidateExpressionReferences(parsedScriptContext, intrinsic.Arguments[argumentIndex], callables, typeDefinitions, errors, declaredTypes);
                     return;
@@ -1293,7 +1408,7 @@ internal static class GesAstValidator
 
                 case GesSeededRandomExpressionNode seededRandom:
                     ValidateExpressionReferences(parsedScriptContext, seededRandom.SeedExpression, callables, typeDefinitions, errors, declaredTypes);
-                    ValidateSeedExpression(parsedScriptContext, seededRandom.SeedExpression, callables, typeDefinitions, errors, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal));
+                    ValidateSeedExpression(parsedScriptContext, seededRandom.SeedExpression, callables, typeDefinitions, errors, declaredTypes ?? NoDeclaredTypes);
                     expression = seededRandom.BodyExpression;
                     continue;
 
@@ -1323,6 +1438,7 @@ internal static class GesAstValidator
                 case GesTypeCheckExpressionNode typeCheck:
                     // A check may name a custom type bound only later, such as a record value that a message delivers.
                     if (GesHandleTypeNames.IsHandleType(typeCheck.TypeName)) ValidateHandleTypeName(parsedScriptContext, typeCheck.TypeName, callables.HandleTypes, errors, typeCheck);
+                    else if (IsUnknownUnit(typeCheck.TypeName)) UnknownUnit(parsedScriptContext, "'is'", typeCheck.TypeName, typeCheck, errors);
                     expression = typeCheck.Value;
                     continue;
 
@@ -1342,6 +1458,7 @@ internal static class GesAstValidator
                     if (GesDataConstruction.TemporalKind(typeCast.TypeName) is not null && ConstantTemporal(typeCast) is { IsNothing: true })
                         errors.Add(parsedScriptContext, $"The constant is no value of ':{GesValue.TemporalTypeName(GesDataConstruction.TemporalKind(typeCast.TypeName)!.Value)}'.", typeCast.TypeName,
                             GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
+                    if (IsUnknownUnit(typeCast.TypeName)) UnknownUnit(parsedScriptContext, "'as'", typeCast.TypeName, typeCast, errors);
                     if (typeCast.TypeName == "record")
                         errors.Add(parsedScriptContext, "':Record' is no cast target; use ':Record(type, fields)' to build a Record.", "record", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
                     // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
@@ -1353,7 +1470,7 @@ internal static class GesAstValidator
                             GesDiagnosticSymbolKind.Type,
                             GesDiagnosticCodes.ValidateInvalidHandleUse,
                             typeCast);
-                    else if (ClassifyExpression(typeCast.Value, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName is { } castSource &&
+                    else if (ClassifyExpression(typeCast.Value, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults()).TypeName is { } castSource &&
                              GesHandleTypeNames.IsHandleType(castSource))
                     {
                         if (!IsBuiltinConstructorType(typeCast.TypeName) && StatelessAlternative(castSource, callables.HandleTypes) is { } stateless)
@@ -1372,7 +1489,7 @@ internal static class GesAstValidator
 
                 case GesMemberAccessExpressionNode memberAccess:
                 {
-                    var targetType = ClassifyExpression(memberAccess.Target, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName;
+                    var targetType = ClassifyExpression(memberAccess.Target, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults()).TypeName;
                     var meta = IsHandleMetaMember(memberAccess.Member);
                     if (meta && !GesHandleTypeNames.IsKnownMetaMember(memberAccess.Member))
                         errors.Add(
@@ -1408,7 +1525,8 @@ internal static class GesAstValidator
                     continue;
 
                 case GesStoreExpressionNode store:
-                    if (store.Part is not null)
+                    if (store.Root is not null && callables.IsUnknownHandleType(store.TypeName)) UnknownHandleType(parsedScriptContext, GesHandleTypeNames.Split(store.TypeName).Name, store, errors);
+                    else if (store.Part is not null)
                         errors.Add(parsedScriptContext, $"'{store.TypeName}(root, part)' constructs a handle only of an internal type with a part.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, store);
                     else
                         errors.Add(
@@ -1461,8 +1579,8 @@ internal static class GesAstValidator
         GesIterationSourceNode source,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string>? declaredTypes = null)
+        GesFindings errors,
+        DeclaredTypes? declaredTypes = null)
     {
         switch (source)
         {
@@ -1476,8 +1594,8 @@ internal static class GesAstValidator
         GesCollectionSelectorNode selector,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string>? declaredTypes = null)
+        GesFindings errors,
+        DeclaredTypes? declaredTypes = null)
     {
         switch (selector)
         {
@@ -1485,7 +1603,13 @@ internal static class GesAstValidator
             case GesSeriesTermSelectorNode seriesTermSelector: Visit(seriesTermSelector.IndexExpression); return;
             case GesPredicateSelectorNode predicateSelector: Visit(predicateSelector.Predicate); return;
             case GesCountSelectorNode countSelector: Visit(countSelector.Predicate); return;
+            case GesDrawSelectorNode draw: ValidateCount(parsedScriptContext, draw.Count, "draw count", draw, errors); return;
+            case GesSequenceSliceSelectorNode slice: ValidateCount(parsedScriptContext, slice.Count, "slice count", slice, errors); return;
+            case GesPatternSelectorNode pattern: Pattern(pattern.Pattern); return;
+            case GesTakePatternSelectorNode pattern: Pattern(pattern.Pattern); return;
+            case GesObjectMatchSelectorNode match: Match(match.Pattern); return;
             case GesChooseSelectorNode chooseSelector:
+                ValidateCount(parsedScriptContext, chooseSelector.Count, "choose count", chooseSelector, errors);
                 Visit(chooseSelector.Predicate);
                 Visit(chooseSelector.WeightExpression);
                 return;
@@ -1515,58 +1639,60 @@ internal static class GesAstValidator
             case GesOrderBySelectorNode orderBySelector: Visit(orderBySelector.Projection); return;
         }
 
+        void Pattern(GesDicePatternNode pattern)
+        {
+            if (pattern is GesDiceCountPatternNode count) Visit(count.Face);
+        }
+
+        void Match(GesObjectMatchPatternNode pattern)
+        {
+            foreach (var entry in pattern.Entries)
+                if (entry.Value is GesObjectMatchExpressionValueNode value) Visit(value.Expression);
+                else if (entry.Value is GesObjectMatchNestedValueNode nested) Match(nested.Pattern);
+        }
+
         void Visit(GesExpressionNode? expression)
         {
             if (expression is not null) ValidateExpressionReferences(parsedScriptContext, expression, callables, typeDefinitions, errors, declaredTypes);
         }
     }
 
+    // The numbers of arguments an intrinsic takes when it does not take `count`.
+    private static string? ExpectedArguments(GesIntrinsicFunction function, int count) => function switch
+    {
+        GesIntrinsicFunction.Atan2 => count == 2 ? null : "2",
+        GesIntrinsicFunction.Hypot => count is 2 or 3 ? null : "2 or 3",
+        GesIntrinsicFunction.LengthSquared or GesIntrinsicFunction.Normalize => count is 1 or 2 or 3 ? null : "1, 2 or 3",
+        _ => count is 2 or 4 or 6 ? null : "2, 4 or 6"
+    };
+
     // A call must name a declared signature (name plus ordered labels); otherwise the name has another arity, or no
-    // callable exists when every argument is positional. A labeled call to an unknown name is a handler call.
-    private static void ValidateCallExpression(GesParsedScript parsedScriptContext, GesCallExpressionNode call, ValidationCallables callables, GesValidationErrors errors)
+    // callable exists. A labeled call of a binding gives the handler it holds these arguments.
+    private static void ValidateCallExpression(GesParsedScript parsedScriptContext, GesCallExpressionNode call, ValidationCallables callables, GesFindings errors)
     {
         var resolved = GesCallableSignatures.Resolve(callables.Definitions, call);
         if (resolved is { Exported: false }) return;
-        if (resolved is not null || HasOnlyExported(callables, call.Name))
+        if (resolved is not null || callables.Names.HasOnlyExported(call.Name))
         {
             errors.Add(parsedScriptContext, $"'{call.Name}' is exported and only the application calls it; put what both need into a plain function", call.Name, GesDiagnosticSymbolKind.Function,
-                GesDiagnosticCodes.ValidateExportedCall, call);
+                GesDiagnosticCodes.ValidateExportedCall, call, resolved is null ? GesMissing.Name : GesMissing.None);
         }
-        else if (GesCallableSignatures.HasName(callables.Definitions, call.Name))
+        else if (callables.Names.Has(call.Name))
         {
-            var predicate = FindCallableKind(callables, call.Name) == GesCallableKind.PredicateCall;
+            var predicate = callables.Names.IsPredicate(call.Name);
             errors.Add(
                 parsedScriptContext,
                 $"No overload of '{call.Name}' matches signature '{GesCallableSignatures.Create(call.Name, call.ArgumentList.Arguments)}'",
                 call.Name,
                 predicate ? GesDiagnosticSymbolKind.Predicate : GesDiagnosticSymbolKind.Function,
                 predicate ? GesDiagnosticCodes.ValidateWrongPredicateArity : GesDiagnosticCodes.ValidateWrongFunctionArity,
-                call);
+                call,
+                GesMissing.Name);
         }
-        else if (AllArgumentsUnlabeled(call.ArgumentList.Arguments))
+        else if (callables.IsUnbound(call, out var isHidden) ? !isHidden || AllArgumentsUnlabeled(call.ArgumentList.Arguments) : AllArgumentsUnlabeled(call.ArgumentList.Arguments))
         {
-            errors.Add(parsedScriptContext, $"No predicate or function named '{call.Name}' exists", call.Name, GesDiagnosticSymbolKind.GlobalDefinition, GesDiagnosticCodes.ValidateMissingCallable, call);
+            errors.Add(parsedScriptContext, $"No predicate or function named '{call.Name}' exists", call.Name, GesDiagnosticSymbolKind.GlobalDefinition, GesDiagnosticCodes.ValidateMissingCallable, call, GesMissing.Name);
         }
-    }
-
-    private static bool HasOnlyExported(ValidationCallables callables, string name)
-    {
-        var found = false;
-        foreach (var callable in callables.Definitions.Values)
-        {
-            if (!string.Equals(callable.Name, name, StringComparison.Ordinal)) continue;
-            if (!callable.Exported) return false;
-            found = true;
-        }
-
-        return found;
-    }
-
-    private static GesCallableKind FindCallableKind(ValidationCallables callables, string name)
-    {
-        foreach (var callable in callables.Definitions.Values)
-            if (string.Equals(callable.Name, name, StringComparison.Ordinal)) return callable.Kind;
-        return GesCallableKind.FunctionCall;
     }
 
     private static bool AllArgumentsUnlabeled(IReadOnlyList<GesArgumentNode> arguments)
@@ -1654,8 +1780,8 @@ internal static class GesAstValidator
         GesTypeConstructorExpressionNode constructor,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        GesValidationErrors errors,
-        IReadOnlyDictionary<string, string>? declaredTypes = null)
+        GesFindings errors,
+        DeclaredTypes? declaredTypes = null)
     {
         for (var argumentIndex = 0; argumentIndex < constructor.Arguments.Count; argumentIndex++)
             ValidateExpressionReferences(parsedScriptContext, constructor.Arguments[argumentIndex].Expression, callables, typeDefinitions, errors, declaredTypes);
@@ -1710,7 +1836,10 @@ internal static class GesAstValidator
 
         if (!typeDefinitions.TryGetValue(constructor.TypeName, out var typeDefinition))
         {
-            AddTypeConstructorError(parsedScriptContext, constructor, $"Unknown type constructor ':{constructor.TypeName}'" + callables.TypeHint(constructor.TypeName, true), errors);
+            if (IsUnknownUnit(constructor.TypeName)) UnknownUnit(parsedScriptContext, "A constructor", constructor.TypeName, constructor, errors);
+            else
+                errors.Add(parsedScriptContext, $"Unknown type constructor ':{constructor.TypeName}'" + callables.TypeHint(constructor.TypeName, true), constructor.TypeName, GesDiagnosticSymbolKind.Type,
+                    GesDiagnosticCodes.ValidateInvalidTypeConstructor, constructor, GesMissing.Type);
             return;
         }
 
@@ -1749,7 +1878,7 @@ internal static class GesAstValidator
         return $"External type ':{call.TypeName}' has no constructor ({string.Join(", ", call.Arguments.Select(static argument => argument.Name))}). It has {string.Join(", ", constructors.Select(static labels => $"({string.Join(", ", labels)})"))}.";
     }
 
-    private static void ValidateBuiltinTypeConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesValidationErrors errors)
+    private static void ValidateBuiltinTypeConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesFindings errors)
     {
         switch (constructor.TypeName)
         {
@@ -1765,7 +1894,7 @@ internal static class GesAstValidator
         }
     }
 
-    private static void ValidateVectorConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, IReadOnlyList<string> labels, GesValidationErrors errors)
+    private static void ValidateVectorConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, IReadOnlyList<string> labels, GesFindings errors)
     {
         foreach (var argument in constructor.Arguments)
         {
@@ -1798,7 +1927,7 @@ internal static class GesAstValidator
         if (constructor.Arguments.Count is < 1 or > 3) AddTypeConstructorError(parsedScriptContext, constructor, $"Type constructor ':{constructor.TypeName}' expects up to {labels.Count} component arguments", errors);
     }
 
-    private static void ValidateLabeledVectorConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, IReadOnlyList<string> labels, GesValidationErrors errors)
+    private static void ValidateLabeledVectorConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, IReadOnlyList<string> labels, GesFindings errors)
     {
         var previousIndex = -1;
         for (var argumentIndex = 0; argumentIndex < constructor.Arguments.Count; argumentIndex++)
@@ -1833,7 +1962,7 @@ internal static class GesAstValidator
 
     // A store is named by one declared handle type without version, optionally read through one of its projections; the
     // parts of one root need a type with a part (specs/Language.md#stores).
-    private static void ValidateStoreName(GesParsedScript parsedScriptContext, GesStoreReadExpressionNode storeRead, ValidationCallables callables, GesValidationErrors errors)
+    private static void ValidateStoreName(GesParsedScript parsedScriptContext, GesStoreReadExpressionNode storeRead, ValidationCallables callables, GesFindings errors)
     {
         var handleTypes = callables.HandleTypes;
         var typeName = storeRead.TypeName;
@@ -1846,7 +1975,7 @@ internal static class GesAstValidator
         var (name, _) = GesHandleTypeNames.Split(typeName);
         var projection = GesHandleTypeNames.Projection(typeName);
         if (!handleTypes.TryGetValue(name, out var type))
-            errors.Add(parsedScriptContext, $"Handle type '@{name}' is not declared.", "@" + name, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, storeRead);
+            UnknownHandleType(parsedScriptContext, name, storeRead, errors);
         else if (projection.Length > 0 && (!type.HasState || type.Root is not null || type.FindProjection(projection) is null))
             errors.Add(parsedScriptContext, $"':{projection}' is no projection of '@{name}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidProjection, storeRead);
         else if (projection.Length > 0 && storeRead.Selector is GesStoreSelector.Bytes or GesStoreSelector.EntryBytes)
@@ -1864,7 +1993,7 @@ internal static class GesAstValidator
     }
 
     // Each alternative of a handle type or union is a declared `@Name`, and `@Name~` names a type with versions.
-    private static void ValidateHandleTypeName(GesParsedScript parsedScriptContext, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesValidationErrors errors, GesScriptNode node)
+    private static void ValidateHandleTypeName(GesParsedScript parsedScriptContext, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesFindings errors, GesScriptNode node)
     {
         var alternatives = typeName.Split('|');
         for (var index = 0; index < alternatives.Length; index++)
@@ -1885,7 +2014,7 @@ internal static class GesAstValidator
             var (name, versioned) = GesHandleTypeNames.Split(alternative);
             var projection = GesHandleTypeNames.Projection(alternative);
             if (!handleTypes.TryGetValue(name, out var type))
-                errors.Add(parsedScriptContext, $"Handle type '@{name}' is not declared.", "@" + name, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, node);
+                UnknownHandleType(parsedScriptContext, name, node, errors);
             else if (versioned && type.Version == GesHandleVersionKind.None)
                 errors.Add(parsedScriptContext, $"'@{name}~' needs a handle type with versions.", alternative, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, node);
             else if (projection.Length > 0 && type.Root is not null)
@@ -1911,7 +2040,7 @@ internal static class GesAstValidator
     }
 
     // A member other than the identity of a projected handle must be a field of its projection (specs/Language.md#projections).
-    private static void ValidateProjectedMember(GesParsedScript parsedScriptContext, GesMemberAccessExpressionNode memberAccess, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesValidationErrors errors)
+    private static void ValidateProjectedMember(GesParsedScript parsedScriptContext, GesMemberAccessExpressionNode memberAccess, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesFindings errors)
     {
         foreach (var alternative in typeName.Split('|'))
         {
@@ -1933,7 +2062,7 @@ internal static class GesAstValidator
 
     // `h as :S` on a projected handle reads no more than its view: the state schema or a projection that does not narrow the
     // view is widening; any other target is an ordinary cast.
-    private static void ValidateProjectedStateCast(GesParsedScript parsedScriptContext, GesTypeCastExpressionNode cast, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesValidationErrors errors)
+    private static void ValidateProjectedStateCast(GesParsedScript parsedScriptContext, GesTypeCastExpressionNode cast, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesFindings errors)
     {
         // A union reads the view through every alternative that can, so only a cast none of them reads would widen.
         string? widening = null;
@@ -1961,11 +2090,11 @@ internal static class GesAstValidator
         string? declaredType,
         ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, string>? declaredTypes,
-        GesValidationErrors errors)
+        DeclaredTypes? declaredTypes,
+        GesFindings errors)
     {
         if (!GesHandleTypeNames.IsHandleType(declaredType)) return;
-        if (ClassifyExpression(value, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName is not { } sourceType ||
+        if (ClassifyExpression(value, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults()).TypeName is not { } sourceType ||
             !GesHandleTypeNames.IsHandleType(sourceType) || !GesHandleTypeNames.HasProjection(sourceType)) return;
         foreach (var alternative in sourceType.Split('|'))
         {
@@ -1997,7 +2126,7 @@ internal static class GesAstValidator
     // The watched operand of a deferred send (specs/Language.md#deferred-sends): a store expression of a declared store
     // keeps its forms (`@X`, `@X(root)` for its parts, `@X(key)`); any other operand is checked only where its type is known.
     private static void ValidateWatched(GesParsedScript parsedScriptContext, GesWatchCondition watch, GesExpressionNode watched, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesFindings errors, DeclaredTypes? declaredTypes)
     {
         var outcome = watch >= GesWatchCondition.Success;
         if (watched is GesStoreExpressionNode store)
@@ -2019,13 +2148,19 @@ internal static class GesAstValidator
                 return;
             }
 
+            if (!outcome && callables.IsUnknownHandleType(store.TypeName))
+            {
+                UnknownHandleType(parsedScriptContext, GesHandleTypeNames.Split(store.TypeName).Name, store, errors);
+                return;
+            }
+
             errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction, not '{store.TypeName}'." : $"'{store.TypeName}' is not a store the host may own.",
                 store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, store);
             return;
         }
 
         ValidateExpressionReferences(parsedScriptContext, watched, callables, typeDefinitions, errors, declaredTypes);
-        var info = ClassifyExpression(watched, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
+        var info = ClassifyExpression(watched, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults());
         if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
         var transaction = info.TypeName == "@" + GesHandleType.TransactionTypeName;
         var handle = info.TypeName is { Length: > 1 } name && name[0] == '@';
@@ -2038,7 +2173,7 @@ internal static class GesAstValidator
     // one of its projections, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
     // known, and an Unknown one compiles.
     private static void ValidateSubscription(GesParsedScript parsedScriptContext, GesExpressionNode target, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesFindings errors, DeclaredTypes? declaredTypes)
     {
         if (target is GesStoreExpressionNode { Part: null } store && (store.Root is null || IsRootSubscription(store, callables.HandleTypes)))
         {
@@ -2061,7 +2196,7 @@ internal static class GesAstValidator
         }
 
         ValidateExpressionReferences(parsedScriptContext, target, callables, typeDefinitions, errors, declaredTypes);
-        var info = ClassifyExpression(target, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
+        var info = ClassifyExpression(target, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults());
         if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
         if (GesHandleTypeNames.IsHandleType(info.TypeName) && Array.TrueForAll(GesHandleTypeNames.Names(info.TypeName!),
                 name => !IsLogType(name) && (!callables.HandleTypes.TryGetValue(name, out var type) || MayOwn(type))))
@@ -2097,7 +2232,7 @@ internal static class GesAstValidator
 
     // `h.@version` needs a type with versions, `h.@root` types with one root type and any state member types with state;
     // other alternatives are not declared and already reported.
-    private static void ValidateHandleMember(GesParsedScript parsedScriptContext, GesMemberAccessExpressionNode memberAccess, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesValidationErrors errors)
+    private static void ValidateHandleMember(GesParsedScript parsedScriptContext, GesMemberAccessExpressionNode memberAccess, string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes, GesFindings errors)
     {
         var known = false;
         var versioned = false;
@@ -2151,7 +2286,7 @@ internal static class GesAstValidator
 
     // `:HandlerSet(...)` takes unlabeled Handlers; a message literal or a repeated handler literal is an error here, while
     // other values that are no distinct Handlers make the set nothing at run time.
-    private static void ValidateHandlerSetConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesValidationErrors errors)
+    private static void ValidateHandlerSetConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesFindings errors)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var argument in constructor.Arguments)
@@ -2175,7 +2310,7 @@ internal static class GesAstValidator
     }
 
     // The date and time forms: their argument shape, and constant arguments that make no value (specs/Semantics/Time.md#binding-errors).
-    private static void ValidateTemporalConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesBytecodeTypeKind kind, GesValidationErrors errors)
+    private static void ValidateTemporalConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesBytecodeTypeKind kind, GesFindings errors)
     {
         var labels = new string[constructor.Arguments.Count];
         for (var i = 0; i < labels.Length; i++) labels[i] = constructor.Arguments[i].Name;
@@ -2230,7 +2365,7 @@ internal static class GesAstValidator
     // The details of a failure are a Map or a Record; an expression known to be anything else is an error, a value that turns
     // out to be something else at run time is left out (specs/Language.md#failures).
     private static void ValidateFailureDetails(GesParsedScript parsedScriptContext, GesExpressionNode details, ValidationCallables callables,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesFindings errors, DeclaredTypes? declaredTypes)
     {
         if (details is GesFailExpressionNode) return;
         var info = ClassifyExpression(details, callables, typeDefinitions, declaredTypes ?? NoDeclaredTypes, new CallableResults());
@@ -2249,9 +2384,9 @@ internal static class GesAstValidator
             GesQuantityUnits.ParseQuantityTypeName(typeName) is not null;
 
     private static bool IsKnownType(string typeName, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions)
-        => IsBuiltinConstructorType(typeName) || typeName.StartsWith("quantity:", StringComparison.Ordinal) || typeName is "record" or "numeric:integer" or "numeric:fractional" || typeDefinitions.ContainsKey(typeName);
+        => IsBuiltinConstructorType(typeName) || typeName is "record" or "numeric:integer" or "numeric:fractional" || typeDefinitions.ContainsKey(typeName);
 
-    private static void ValidateTagLiteral(GesParsedScript parsedScriptContext, GesExpressionNode tag, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+    private static void ValidateTagLiteral(GesParsedScript parsedScriptContext, GesExpressionNode tag, GesFindings errors, DeclaredTypes? declaredTypes)
     {
         if (tag is GesListLiteralExpressionNode list)
             foreach (var item in list.Items) ValidateTagLiteral(parsedScriptContext, item, errors, declaredTypes);
@@ -2259,7 +2394,7 @@ internal static class GesAstValidator
             errors.Add(parsedScriptContext, "The value nothing is no tag.", "nothing", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTag, tag);
     }
 
-    private static void AddTypeConstructorError(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, string message, GesValidationErrors errors)
+    private static void AddTypeConstructorError(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, string message, GesFindings errors)
         => errors.Add(parsedScriptContext, message, constructor.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, constructor);
 
 }

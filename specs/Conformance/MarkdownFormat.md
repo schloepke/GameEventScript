@@ -1160,6 +1160,10 @@ diagnostic list:
 the observed diagnostics must have the same count and order, and each must match
 its constraint. `error` and `errors` cannot be combined.
 
+Both describe the errors only. A `compileError` expectation may add [`warnings`](#bytecode), the ordered sequence of the warnings the compiler
+reports beside them (Since: Unreleased). The observation of a failed compilation is one list, whose diagnostics carry a `severity`, `error` or `warning`; the runner also checks that
+it follows the [order of the findings](../Diagnostics.md#order-of-the-findings).
+
 ### `messageApi`
 
 Requires `message-api` and no GES source. The `gesBlock: case` mapping contains:

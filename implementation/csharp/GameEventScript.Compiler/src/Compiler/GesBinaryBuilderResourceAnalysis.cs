@@ -9,7 +9,8 @@ namespace GameEventScript.Compiler;
 
 internal sealed partial class GesBinaryBuilder
 {
-    private static GesCompileException CompileFailure(string code, string message, string? symbol = null, GesSourceLocation? location = null) => new(new GesDiagnostic(GesDiagnosticPhase.Compile, code, message, symbol, SourceLocation: location));
+    // The validation has refused every source that could lead here, so this tells of a defect of the compiler.
+    private static GesCompileException Invariant(string message) => new(new GesDiagnostic(GesDiagnosticPhase.Compile, GesDiagnosticCodes.CompileInvariantViolation, message));
 
     private ProgramResourceAnalysis AnalyzeProgramResources(IReadOnlyList<PlanItem> items, RegisterAllocationResult registerAllocation)
     {
@@ -28,20 +29,12 @@ internal sealed partial class GesBinaryBuilder
         var maximumStageCounts = new int[_routines.Count];
         var currentStageCounts = new int[_routines.Count];
         for (var index = 0; index < calls.Length; index++) calls[index] = [];
-        // The first instruction of each routine that a change request handler must not reach, as a plan item index.
-        int[]? forbidden = null;
 
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
             if (items[itemIndex].Instruction is not { } instruction || instruction.RoutineId == NoRoutineId) continue;
 
             var routineId = instruction.RoutineId;
-            if (GesProgramCallGraphValidator.IsForbiddenInChangeRequest(instruction.OpCode))
-            {
-                if (forbidden is null) Array.Fill(forbidden = new int[_routines.Count], -1);
-                if (forbidden[routineId] < 0) forbidden[routineId] = itemIndex;
-            }
-
             if (IsStageOpcode(instruction.OpCode))
             {
                 var stageCount = ++currentStageCounts[routineId];
@@ -68,7 +61,6 @@ internal sealed partial class GesBinaryBuilder
         }
 
         var order = OrderRoutineDependencies(calls);
-        if (forbidden is not null) RejectForbiddenInChangeRequest(items, calls, forbidden);
         var routineRequirements = new RoutineResourceRequirement[_routines.Count];
         foreach (var routineId in order) routineRequirements[routineId] = CalculateRoutineRequirement(routineId, calls, maximumStageCounts, registerAllocation, routineRequirements);
         RequireResourceLimits(calls, routineRequirements);
@@ -88,50 +80,10 @@ internal sealed partial class GesBinaryBuilder
         return new ProgramResourceAnalysis(routineRequirements, bindRequirements, checked((ushort)requiredRegisterCount), checked((ushort)requiredCallStackDepth));
     }
 
-    // The Syntax validator reports what a change request handler's own body writes, sends or draws; this finds the same
-    // in the functions, predicates and record constructors it calls (specs/Language.md#change-requests).
-    private void RejectForbiddenInChangeRequest(IReadOnlyList<PlanItem> items, IReadOnlyList<List<int>> calls, int[] forbidden)
-    {
-        var visited = new bool[_routines.Count];
-        var pending = new Stack<int>();
-        foreach (var handler in _routines)
-        {
-            if (handler.Kind != GesBinaryBindKind.ChangeRequestHandler || visited[handler.Id]) continue;
-            visited[handler.Id] = true;
-            pending.Push(handler.Id);
-            while (pending.Count > 0)
-            {
-                var routineId = pending.Pop();
-                if (forbidden[routineId] >= 0)
-                {
-                    var opCode = items[forbidden[routineId]].Instruction!.OpCode;
-                    var what = opCode switch
-                    {
-                        >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.TransactionDefaults
-                            or GesBytecodeOpCode.TransactionPath => "writes stores",
-                        GesBytecodeOpCode.Chance or >= GesBytecodeOpCode.RandomTake and <= GesBytecodeOpCode.RandomPop or GesBytecodeOpCode.CreateDice or
-                            >= GesBytecodeOpCode.OneRandom and <= GesBytecodeOpCode.TakeWeighted or GesBytecodeOpCode.Shuffle => "draws random values",
-                        _ => "sends messages",
-                    };
-                    throw new GesCompileException(new GesDiagnostic(GesDiagnosticPhase.Validate, GesDiagnosticCodes.ValidateForbiddenInChangeRequest,
-                        $"The change request handler for '@{handler.Name}' calls '{_routines[routineId].Name}', which {what}.", _routines[routineId].Name,
-                        SourceLocation: items[forbidden[routineId]].SourceRange));
-                }
-
-                foreach (var callee in calls[routineId])
-                {
-                    if (visited[callee]) continue;
-                    visited[callee] = true;
-                    pending.Push(callee);
-                }
-            }
-        }
-    }
-
     private void AddCallByEntryLabel(List<int> calls, GesOperand operand, int[] routineByEntryLabel, string callerName)
     {
         if (operand.Kind != GesOperandKind.Label || operand.LabelRef.Id < 0 || operand.LabelRef.Id >= routineByEntryLabel.Length || routineByEntryLabel[operand.LabelRef.Id] == NoRoutineId)
-            throw CompileFailure(GesDiagnosticCodes.CompileInvalidResourceMetadata, $"Routine '{callerName}' calls an address that is not a routine entry point.");
+            throw Invariant($"Routine '{callerName}' calls an address that is not a routine entry point.");
 
         AddUniqueCall(calls, routineByEntryLabel[operand.LabelRef.Id]);
     }
@@ -140,7 +92,7 @@ internal sealed partial class GesBinaryBuilder
     {
         if (operand.Kind != GesOperandKind.Bind || operand.BindRef.Id < 0 || operand.BindRef.Id >= _binds.Count || _binds[operand.BindRef.Id] is not { Kind: GesBinaryBindKind.Record, EntryLabel: { } entryLabel } ||
             routineByEntryLabel[entryLabel.Id] == NoRoutineId)
-            throw CompileFailure(GesDiagnosticCodes.CompileInvalidResourceMetadata, $"Routine '{callerName}' references an invalid record-constructor call target.");
+            throw Invariant($"Routine '{callerName}' references an invalid record-constructor call target.");
 
         AddUniqueCall(calls, routineByEntryLabel[entryLabel.Id]);
     }
@@ -174,35 +126,13 @@ internal sealed partial class GesBinaryBuilder
                 pending[^1] = (routineId, nextCall + 1);
                 var callee = calls[routineId][nextCall];
                 if (visitStates[callee] == 2) continue;
-                if (visitStates[callee] == 1)
-                {
-                    var cycleStart = 0;
-                    while (pending[cycleStart].RoutineId != callee) cycleStart++;
-                    var names = new string[pending.Count - cycleStart + 1];
-                    for (var index = cycleStart; index < pending.Count; index++) names[index - cycleStart] = _routines[pending[index].RoutineId].Name;
-                    names[^1] = _routines[callee].Name;
-                    // At the declaration of the cycle's routine that comes first in the sources, independent of traversal order.
-                    GesSourceLocation? first = null;
-                    for (var index = cycleStart; index < pending.Count; index++)
-                        if (_routines[pending[index].RoutineId].SourceRange is { } range && (first is null || CompareSourcePositions(range, first) < 0))
-                            first = range;
-                    throw CompileFailure(GesDiagnosticCodes.CompileCyclicCallGraph, "Recursive calls are not allowed. Cyclic call path: " + string.Join(" -> ", names) + ".", location: first);
-                }
-
+                if (visitStates[callee] == 1) throw Invariant($"The compiler left a cyclic call of '{_routines[callee].Name}'.");
                 visitStates[callee] = 1;
                 pending.Add((callee, 0));
             }
         }
 
         return ordered;
-    }
-
-    private static int CompareSourcePositions(GesSourceLocation left, GesSourceLocation right)
-    {
-        var source = (left.SourceId ?? 0).CompareTo(right.SourceId ?? 0);
-        if (source != 0) return source;
-        var line = (left.Line ?? 0).CompareTo(right.Line ?? 0);
-        return line != 0 ? line : (left.Column ?? 0).CompareTo(right.Column ?? 0);
     }
 
     private RoutineResourceRequirement CalculateRoutineRequirement(int routineId, IReadOnlyList<List<int>> calls, int[] maximumStageCounts, RegisterAllocationResult registerAllocation, RoutineResourceRequirement[] requirements)

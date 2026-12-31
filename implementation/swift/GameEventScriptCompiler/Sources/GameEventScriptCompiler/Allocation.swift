@@ -4,7 +4,7 @@
 @_spi(Compiler) import GameEventScriptRuntime
 
 extension GesBinaryBuilder {
-    func allocate(_ routine: GesRoutine) {
+    func allocate(_ routine: GesRoutinePlan) {
         // Intervals use instruction ordinals; labels occupy no position.
         let instructions = routine.items.compactMap(\.instruction)
         var intervals: [Int: (Int, Int)] = [:]

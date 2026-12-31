@@ -43,13 +43,8 @@ public final class GesProgramBuilder {
     private(set) var hostReceived: [GesMessageSignature] = []
     private(set) var hostTaken: [String] = []
 
-    /// What the imports of the last `compile(options:)` call brought, the standard ones and those of all sources together; empty before
-    /// the first call. After a failed compilation it holds what the valid imports bring, which an editor can offer while a source has
-    /// errors.
-    public private(set) var imported = GesImports.empty
-
-    /// The warnings of the last `compile(options:)` call, in report order; empty before the first call. Warnings do not
-    /// fail a compilation, and a failed compilation reports them as of its validation.
+    /// The warnings of the last validation, that of `validate()` or `compile(options:)`, in the order of its findings and also when it found
+    /// errors; empty before the first one.
     public private(set) var warnings: [GesDiagnostic] = []
 
     /// Creates an empty source builder with default compile options. `GameEventScriptProgram.makeBuilder()` is
@@ -86,7 +81,7 @@ public final class GesProgramBuilder {
     ///     `@Target` or `inbound DamageEvents leading (drone)`. An entry opens exactly what the same import brings. nil opens everything,
     ///     the modules that GES ships included, unless a standard import names a set of imports (`GesSchemaSet.importSets`): then the
     ///     sets say what is open. A list, also an empty one that opens nothing, replaces what they say. An entry with an error is reported
-    ///     by `compile(options:)` at source `open`, its line being the place in the list.
+    ///     by `validate()` at source `open`, its line being the place in the list.
     /// - Returns: This builder.
     @discardableResult public func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self {
         self.schemas = schemas
@@ -98,7 +93,7 @@ public final class GesProgramBuilder {
     /// without the word `import`: `engine.damage`, `:SensorContact, @Target from engine.perception` or
     /// `inbound DamageEvents leading (drone)`. The name of a set of imports, such as `DroneScripts`, stands for what its block in the
     /// schemas lists (specs/Schemas.md#sets-of-imports); errors in it are located there. They are not bound by the open list of
-    /// `withSchemas(_:open:)`. An error in one is reported by `compile(options:)` at source `imports`, its line being the place among all standard imports. Returns this builder.
+    /// `withSchemas(_:open:)`. An error in one is reported by `validate()` at source `imports`, its line being the place among all standard imports. Returns this builder.
     @discardableResult public func withImports(_ imports: String...) -> Self { withImports(imports) }
 
     /// Adds standard imports as `withImports(_:)` with single arguments does. Returns this builder.
@@ -133,51 +128,71 @@ public final class GesProgramBuilder {
         return self
     }
 
-    /// Compiles all accumulated sources into one immutable, validated Program. Explicit options override builder
-    /// options for this call.
-    ///
-    /// - Throws: `GesCompileError` for source diagnostics, or an API error for unsupported debug option
-    /// bits.
-    public func compile(options: GesCompileOptions? = nil) throws -> GameEventScriptProgram {
-        let configuration = options ?? self.options
-        guard configuration.debugInfo.rawValue & ~GesDebugInfoOptions.all.rawValue == 0 else { throw GesApiError.invalidArgument("Unknown debug information option") }
-        warnings = []
-        imported = .empty
-        // The lists of the host come before every source; then each source's own rules report, in source order, and the program-wide
-        // rules follow.
-        var syntaxErrors: [GesDiagnostic] = []
-        let openImports = open.map { Self.readImports($0, GesImportResolver.openSource, &syntaxErrors) }
-        let standardImports = Self.readImports(imports, GesImportResolver.importsSource, &syntaxErrors)
-        let unread = (open: (openImports?.count ?? 0) < (open?.count ?? 0), standard: standardImports.count < imports.count)
-        var sourceDiagnostics: [GesDiagnostic] = []
-        let trees = sources.map { GesSyntaxBinder.parse($0, errors: &syntaxErrors, validation: &sourceDiagnostics) }
-        let sourceImports = zip(sources, trees).map { GesImportResolver.SourceImports(source: $0, module: $1.moduleName, imports: GesImportSyntax.readAll($1)) }
-        let resolver = GesImportResolver(schemas, open: openImports, standard: standardImports, sources: sourceImports, unread: unread)
-        imported = resolver.describe()
-        // With a syntax error the rest of the program is unknown. Only the imports are checked beside it, since the schemas alone decide them.
-        guard syntaxErrors.isEmpty else { throw GesCompileError(diagnostics: syntaxErrors + resolver.diagnostics) }
-        let notes = sources.map { _ in GesExchangeNotes() }
-        let modules = try sources.enumerated().map { try GesSyntaxBinder.bind(trees[$0.offset], $0.element, notes: notes[$0.offset]) }
-        sourceDiagnostics += resolver.diagnostics
-        let (importedTypes, importedOrder) = resolver.handleTypes()
-        let validator = GesAstValidator(
+    /// Checks the sources with their imports and gives every error and warning, also those beside syntax errors
+    /// (specs/Diagnostics.md#hidden-findings). It never fails: what a source, an import or an entry of the open list says wrong becomes a
+    /// diagnostic of the result.
+    public func validate() -> GesScriptValidation {
+        let findings = GesFindings()
+        // The lists of the host come before every source.
+        let openImports = readImports(open ?? [], GesImportResolver.openSource, isOpen: true, findings)
+        let standardImports = readImports(imports, GesImportResolver.importsSource, isOpen: false, findings)
+        var sourceImports: [GesImportResolver.SourceImports] = []
+        var modules: [GesModule] = []
+        var notes: [GesExchangeNotes] = []
+        var unbound: [[GesSyntaxValidator.Position: Bool]] = []
+        for source in sources {
+            var names: [GesSyntaxValidator.Position: Bool] = [:]
+            let tree = GesSyntaxBinder.parse(source, findings, unbound: &names)
+            let note = GesExchangeNotes()
+            sourceImports.append(.init(source: source, module: tree.moduleName, imports: GesImportSyntax.readAll(tree)))
+            modules.append(GesSyntaxBinder.bind(tree, source, notes: note, findings))
+            notes.append(note)
+            unbound.append(names)
+        }
+        let unread = (open: openImports.count < (open?.count ?? 0), standard: standardImports.count < imports.count)
+        let resolver = GesImportResolver(schemas, openCount: open?.count, open: openImports, standard: standardImports, sources: sourceImports, findings: findings, unread: unread)
+        let model = GesAstValidator(
             modules: modules,
             notes: notes,
-            handleTypes: importedTypes,
-            handleTypeOrder: importedOrder,
+            unbound: unbound,
             imports: resolver,
             enumerableHandleTypes: enumerableHandleTypes,
             handleAccess: handleAccess,
-            diagnostics: sourceDiagnostics
+            findings: findings
         )
-        defer { warnings = validator.warnings + warnings }
-        try validator.validate()
-        warnings = GesImportCheck.warnings(resolver, received: hostReceived, taken: hostTaken, modules: modules, notes: notes)
-        return try GesCompiler(validator, sources: sources, options: configuration).compile()
+        model.validate()
+        GesImportCheck.warn(resolver, received: hostReceived, taken: hostTaken, modules: modules, notes: notes, findings)
+        let diagnostics = findings.finish()
+        warnings = diagnostics.filter { $0.severity == .warning }
+        return .init(self, diagnostics, resolver.describe(), sources, warnings.count == diagnostics.count ? model : nil)
+    }
+
+    /// Validates and compiles all accumulated sources into one immutable, validated Program. Explicit options override builder options for
+    /// this call.
+    ///
+    /// - Throws: `GesCompileError` with every error that `validate()` finds, without its warnings, or as `compile(_:options:)` says.
+    public func compile(options: GesCompileOptions? = nil) throws -> GameEventScriptProgram { try compile(validate(), options: options) }
+
+    /// Compiles what `validate()` checked, without checking it again. Later changes of this builder, except for the options, have no effect
+    /// on it.
+    ///
+    /// - Parameters:
+    ///   - validation: A result of this builder's `validate()`.
+    ///   - options: Options that override those of the builder for this call.
+    /// - Throws: `GesCompileError` with the errors of `validation`, if it has any. A valid source fails only when the whole Program exceeds a
+    ///   limit of its format (`GesDiagnosticCodes.compileNumericLimitExceeded`) or its inline assembly is wrong
+    ///   (`GesDiagnosticCodes.compileInvalidAssembly`, `GesDiagnosticCodes.compileUnresolvedSymbol`). An API error reports unsupported debug
+    ///   option bits or the validation of another builder.
+    public func compile(_ validation: GesScriptValidation, options: GesCompileOptions? = nil) throws -> GameEventScriptProgram {
+        guard validation.builder === self else { throw GesApiError.invalidArgument("The validation comes from another builder.") }
+        let configuration = options ?? self.options
+        guard configuration.debugInfo.rawValue & ~GesDebugInfoOptions.all.rawValue == 0 else { throw GesApiError.invalidArgument("Unknown debug information option") }
+        guard let model = validation.model else { throw GesCompileError(diagnostics: validation.diagnostics.filter { $0.severity == .error }) }
+        return try GesCompiler(model, sources: validation.sources, options: configuration).compile()
     }
 
     // Reads the texts of a list of the host; those with a syntax error are reported and left out.
-    private static func readImports(_ texts: [String], _ sourceName: String, _ errors: inout [GesDiagnostic]) -> [GesImportResolver.HostImport] {
+    private func readImports(_ texts: [String], _ sourceName: String, isOpen: Bool, _ findings: GesFindings) -> [GesImportResolver.HostImport] {
         var result: [GesImportResolver.HostImport] = []
         for (index, text) in texts.enumerated() {
             switch GesImportSyntax.parse(text) {
@@ -191,7 +206,11 @@ public final class GesProgramBuilder {
                     endColumn: error.endColumn,
                     moduleName: error.moduleName
                 )
-                errors.append(GesDiagnostic(phase: .parse, code: error.code, message: error.message, symbol: error.symbol, sourceLocation: location, programName: error.moduleName))
+                findings.hidden.hideImports()
+                findings.add(
+                    GesDiagnostic(phase: .parse, code: error.code, message: error.message, symbol: error.symbol, sourceLocation: location, programName: error.moduleName),
+                    rank: GesImportResolver.rank(isOpen: isOpen, line: index + 1, openCount: open?.count ?? 0)
+                )
             case (nil, nil): break
             }
         }

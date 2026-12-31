@@ -20,7 +20,7 @@ final class ToolTests: XCTestCase {
         let cases = [
             ("on Main(args) { let x be 1; let x be 2 }", "validate.duplicateVariable", "already declared in the current scope"),
             ("on Main(args) { emit ConsoleOut(missing) }", "validate.unresolvedVariable", "Unknown variable"),
-            ("on Main(args) { emit ConsoleOut($missing) }", "compile.unresolvedSymbol", "Unknown symbol"),
+            ("on Main(args) { emit ConsoleOut($missing) }", "validate.unresolvedConstant", "No constant named"),
             ("on Main(args) { emit after 10 Tick() }", "validate.invalidTypeConstructor", "requires a time quantity"),
             ("record :Data as { input: :List }\non Main(args) { let y be :Data(wrong: []) }", "validate.invalidTypeConstructor", "argument count and labels"),
         ]
@@ -65,11 +65,14 @@ final class ToolTests: XCTestCase {
             XCTAssertTrue(result.error.hasPrefix(link), result.error)
         }
 
-        // An error of the same source hides the warning.
+        // Errors and warnings stand in one list by position; the script fails for its error.
         _ = try file("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut(missing) }\n")
-        let failed = run(["check", source, "--schema", schema])
+        let failed = run(["check", source, "--schema", schema, "--quiet"])
         XCTAssertEqual(failed.code, 1)
-        XCTAssertFalse(failed.error.contains("warning"), failed.error)
+        XCTAssertTrue(failed.error.hasPrefix(warning + "\(source)(6,33): error validate.unresolvedVariable: "), failed.error)
+        let ranges = run(["check", source, "--schema", schema, "--quiet", "--ranges"])
+        XCTAssertTrue(ranges.error.hasPrefix("\(source)(4,3,4,9): warning "), ranges.error)
+        XCTAssertTrue(ranges.error.contains("\(source)(6,33,6,40): error "), ranges.error)
     }
 
     // `run` knows its own messages; check and compile judge a program by its imports alone. The console and scenarios print none.

@@ -17,15 +17,15 @@ extension GesBinaryBuilder {
     final class RewriteContext {
         let builder: GesBinaryBuilder
         let effects: EffectAnalysis
-        private(set) var routine: GesRoutine
+        private(set) var routine: GesRoutinePlan
 
-        init(_ builder: GesBinaryBuilder, _ routine: GesRoutine, _ effects: EffectAnalysis) {
+        init(_ builder: GesBinaryBuilder, _ routine: GesRoutinePlan, _ effects: EffectAnalysis) {
             self.builder = builder
             self.routine = routine
             self.effects = effects
         }
 
-        func begin(_ routine: GesRoutine) { self.routine = routine }
+        func begin(_ routine: GesRoutinePlan) { self.routine = routine }
 
         var count: Int { routine.items.count }
 
@@ -43,7 +43,7 @@ extension GesBinaryBuilder {
             routine.items[index] = .instruction(instruction, location: location)
         }
 
-        func isRoutineEntryLabel(_ label: Int) -> Bool { label == GesRoutine.entryLabel }
+        func isRoutineEntryLabel(_ label: Int) -> Bool { label == GesRoutinePlan.entryLabel }
 
         func isTemporary(_ register: Int) -> Bool { !routine.pinned.contains(register) }
 

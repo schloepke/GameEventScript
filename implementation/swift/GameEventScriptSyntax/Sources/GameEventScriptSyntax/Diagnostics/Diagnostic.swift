@@ -21,6 +21,8 @@ public struct GesDiagnostic: Sendable {
     public var handlerName: String?
     /// Optional implementation-specific details for troubleshooting.
     public let technicalDetails: String?
+    /// Whether the diagnostic keeps a script from compiling.
+    public let severity: GesDiagnosticSeverity
 
     /// Creates a diagnostic from a stable phase/code pair and optional structured context.
     public init(
@@ -32,7 +34,8 @@ public struct GesDiagnostic: Sendable {
         sourceLocation: GesSourceLocation? = nil,
         programName: String? = nil,
         handlerName: String? = nil,
-        technicalDetails: String? = nil
+        technicalDetails: String? = nil,
+        severity: GesDiagnosticSeverity = .error
     ) {
         self.phase = phase
         self.code = code
@@ -43,5 +46,6 @@ public struct GesDiagnostic: Sendable {
         self.programName = programName
         self.handlerName = handlerName
         self.technicalDetails = technicalDetails
+        self.severity = severity
     }
 }

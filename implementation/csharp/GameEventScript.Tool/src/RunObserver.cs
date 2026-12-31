@@ -80,7 +80,7 @@ internal sealed class RunObserver(bool verbose, bool color, bool interactive, Ru
         if (diagnostic.HandlerName is { } handler) context.Add($"handler={handler}");
         if (diagnostic.Symbol is { } symbol) context.Add($"symbol={symbol}");
         var suffix = context.Count == 0 ? string.Empty : " [" + string.Join(", ", context) + "]";
-        Console.Error.WriteLine($"{prefix}: error {diagnostic.Code}: {diagnostic.Message}{suffix}");
+        Console.Error.WriteLine($"{prefix}: {CompileReport.Severity(diagnostic)} {diagnostic.Code}: {diagnostic.Message}{suffix}");
     }
 
     // Sends without an ID (0) show none.

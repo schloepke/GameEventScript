@@ -126,7 +126,7 @@ extension GesCompiler {
     }
 
     // `Failure d, tag[, details]` makes a failure; `Failure d, #test|#tag|#details, value` reads one.
-    func assemblyFailureInstruction(_ args: [GesExpression], _ regs: [Int], _ r: GesRoutine) throws {
+    func assemblyFailureInstruction(_ args: [GesExpression], _ regs: [Int], _ r: GesRoutinePlan) throws {
         var creates = args.count == 2
         if !creates, case .name = args[1].kind { creates = true }
         if creates { return createFailure(regs[0], regs[1], args.count == 3 ? regs[2] : nil, r) }
@@ -140,7 +140,7 @@ extension GesCompiler {
         r.emit(.failure, regs[0], regs[2], payload: .init(Int(mode.rawValue)))
     }
 
-    func assemblySymbolic(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutine, _ scope: GesScope) throws -> Bool {
+    func assemblySymbolic(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutinePlan, _ scope: GesScope) throws -> Bool {
         if let send = assemblyWatch(line) {
             let condition = try assemblyWatchCondition(line.operands[1], line)
             if send.every && condition.rawValue >= GesWatchCondition.success.rawValue { throw assemblyFailure(line.location, "Only change, creation and removal repeat.", line.name) }
@@ -188,7 +188,7 @@ extension GesCompiler {
         if ["Call", "CallExternal", "CreateList", "CreateMap", "CreateRecord", "CreateExternalType", "CreateVector", "CreatePoint", "LoadMessage", "LoadHandler", "LoadType", "BindHandler", "ConstructData"].contains(line.name) {
             if line.name == "Call", case .call(let name, let args) = line.operands[1].kind {
                 let key = callableSignature(name, args.map(\.label))
-                guard let definition = definitions[key] else { throw compileError("compile.unresolvedSymbol", line.location, symbol: name, phase: .compile) }
+                guard let definition = definitions[key] else { throw compileError(GesDiagnosticCodes.compileUnresolvedSymbol, line.location, symbol: name, phase: .compile) }
                 try stageExpressions(args.map(\.value), r, scope)
                 r.emit(.call, regs[0], 0, r.call(key), flags: definition.kind == "predicate" ? 0x20 : 0)
                 r.dependencies.insert(key)
@@ -246,7 +246,7 @@ extension GesCompiler {
         }
     }
 
-    func assemblySpecial(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutine) throws -> Bool {
+    func assemblySpecial(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutinePlan) throws -> Bool {
         let args = line.operands
         if let opcode = Self.assemblyStoreReads[line.name] {
             let parts = args.count == 3

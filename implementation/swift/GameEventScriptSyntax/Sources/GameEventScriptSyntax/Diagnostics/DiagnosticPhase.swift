@@ -7,7 +7,7 @@ public enum GesDiagnosticPhase: Int, Sendable {
     case parse = 1
     /// Source semantic validation.
     case validate = 2
-    /// Lowering or bytecode compilation.
+    /// Bytecode generation: limits of the whole Program and inline assembly.
     case compile = 3
     /// Portable binary decoding or validation.
     case decode = 4

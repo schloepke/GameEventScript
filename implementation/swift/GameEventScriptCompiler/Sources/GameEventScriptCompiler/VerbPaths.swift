@@ -53,7 +53,8 @@ enum GesVerbPaths {
         _ typeOf: (String) -> String?,
         _ handleTypes: [String: GesHandleType],
         _ types: [String: GesRecord],
-        _ accessOf: ((String) -> GesHandleAccess)? = nil
+        _ accessOf: ((String) -> GesHandleAccess)? = nil,
+        isUnknownType: ((String) -> Bool)? = nil
     ) -> Result<GesVerbTarget, GesVerbPathError> {
         // The fields of the path, each with its index, from the entry on.
         var steps: [(name: String, index: GesExpression?)] = []
@@ -132,7 +133,7 @@ enum GesVerbPaths {
         }
         if steps.count > 1 {
             if !type.isInternal { return nested(type, record, current, steps, viewed) }
-            if type !== GesHandleType.conflict { return nestedInternal(type, record, current, steps, types) }
+            if type !== GesHandleType.conflict { return nestedInternal(type, record, current, steps, types, isUnknownType) }
             return .failure(.init("'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."))
         }
 
@@ -199,7 +200,8 @@ enum GesVerbPaths {
         _ state: GesRecord,
         _ handle: GesExpression,
         _ steps: [(name: String, index: GesExpression?)],
-        _ types: [String: GesRecord]
+        _ types: [String: GesRecord],
+        _ isUnknownType: ((String) -> Bool)?
     ) -> Result<GesVerbTarget, GesVerbPathError> {
         var record = state
         var records: [GesVerbStep] = []
@@ -233,8 +235,10 @@ enum GesVerbPaths {
                 )
             }
             let next = steps[position + 1].name
+            let inner = types[field.elementType ?? field.type]
+            if inner == nil, let isUnknownType, isUnknownType(field.elementType ?? field.type) { return .failure(.reported) }
             if field.isTypedList && index == nil { return .failure(noElement(name, next)) }
-            guard let inner = types[field.elementType ?? field.type] else { return .failure(noRecord(name, next)) }
+            guard let inner else { return .failure(noRecord(name, next)) }
             records.append(GesVerbStep(field: name, inList: index != nil, record: inner))
             record = inner
         }
@@ -337,6 +341,9 @@ enum GesVerbPaths {
 
 // The message of a verb path that names no part of an internal store.
 struct GesVerbPathError: Error {
+    // The path goes through a type that nothing declares, which is reported at the field.
+    static let reported = GesVerbPathError("")
+
     let message: String
 
     init(_ message: String) { self.message = message }

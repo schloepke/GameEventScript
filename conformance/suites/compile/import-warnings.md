@@ -1509,9 +1509,9 @@ warnings: []
 
 ---
 
-## Test: warnings follow the existing ones, source by source and by position
+## Test: warnings stand source by source and by position
 
-The warnings that existed before come first. Then the first source gives its warnings in the order of their places, whatever their kind, and then the second. An import of the second source counts for the first.
+The first source gives its warnings in the order of their places, whatever their kind, and then the second. An import of the second source counts for the first.
 
 ### Case description
 
@@ -1557,15 +1557,6 @@ opcodes:
   contains: ["ReturnVoid"]
 warnings:
   - phase: validate
-    code: validate.unreachableStatement
-    symbol: "accept"
-    symbolKind: handler
-    sourceName: order-1.ges
-    line: 9
-    column: 3
-    endLine: 9
-    endColumn: 16
-  - phase: validate
     code: validate.unreachableHandler
     symbol: "Arrived(a)"
     symbolKind: handler
@@ -1583,6 +1574,15 @@ warnings:
     column: 11
     endLine: 5
     endColumn: 23
+  - phase: validate
+    code: validate.unreachableStatement
+    symbol: "accept"
+    symbolKind: handler
+    sourceName: order-1.ges
+    line: 9
+    column: 3
+    endLine: 9
+    endColumn: 16
   - phase: validate
     code: validate.unreachableHandler
     symbol: "Departed()"
@@ -1862,7 +1862,7 @@ warnings:
 
 ## Test: a guard tells what a sent name holds
 
-The relay sends only what its test names, so the handlers stay judged. `Hit` and `Gone` go out, `Lost` and `Bare` do not. Each is judged at its test, once however often and in whatever form the body sends the name, also in a loop.
+The relay sends only what its test names, so the handlers stay judged. `Hit` and `Gone` go out, `Lost` and `Bare` do not. Each is judged at its whole test, once however often and in whatever form the body sends the name, also in a loop.
 
 ### Case description
 
@@ -1909,7 +1909,7 @@ warnings:
     line: 5
     column: 53
     endLine: 5
-    endColumn: 60
+    endColumn: 71
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Bare()"
@@ -1918,7 +1918,7 @@ warnings:
     line: 12
     column: 7
     endLine: 12
-    endColumn: 14
+    endColumn: 22
   - phase: validate
     code: validate.unreachableHandler
     symbol: "Arrived()"
@@ -1984,7 +1984,7 @@ warnings:
     line: 6
     column: 15
     endLine: 6
-    endColumn: 22
+    endColumn: 33
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Semi1(a)"
@@ -1993,7 +1993,7 @@ warnings:
     line: 7
     column: 12
     endLine: 7
-    endColumn: 19
+    endColumn: 31
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Both1(a)"
@@ -2002,7 +2002,7 @@ warnings:
     line: 8
     column: 7
     endLine: 8
-    endColumn: 14
+    endColumn: 26
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Both2(a)"
@@ -2011,7 +2011,7 @@ warnings:
     line: 8
     column: 30
     endLine: 8
-    endColumn: 37
+    endColumn: 49
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Outer(a)"
@@ -2020,7 +2020,7 @@ warnings:
     line: 9
     column: 6
     endLine: 9
-    endColumn: 13
+    endColumn: 25
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Inner(a)"
@@ -2029,7 +2029,7 @@ warnings:
     line: 12
     column: 8
     endLine: 12
-    endColumn: 15
+    endColumn: 27
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Other(a)"
@@ -2038,7 +2038,7 @@ warnings:
     line: 13
     column: 30
     endLine: 13
-    endColumn: 35
+    endColumn: 47
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Second(a)"
@@ -2047,7 +2047,7 @@ warnings:
     line: 14
     column: 13
     endLine: 14
-    endColumn: 20
+    endColumn: 33
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Third(a)"
@@ -2056,7 +2056,7 @@ warnings:
     line: 15
     column: 40
     endLine: 15
-    endColumn: 47
+    endColumn: 59
   - phase: validate
     code: validate.unreachableHandler
     symbol: "Arrived()"
@@ -2573,7 +2573,7 @@ warnings:
     line: 10
     column: 27
     endLine: 10
-    endColumn: 34
+    endColumn: 45
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Gone(b)"

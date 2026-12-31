@@ -6,13 +6,12 @@
 
 Both compilers must produce byte-identical Programs for the same sources and debug options. Only the
 BuildMetadata section differs by design, because it names the producing implementation; every other section
-is compared byte for byte. For programs that both compilers reject, the ordered diagnostic lists must match in
-source, start line and column, and code (specs/Diagnostics.md); both compilers report every diagnostic of a phase,
-so the lists cover recovery and collection as well. The warnings of a program that both compile must match in order,
-position, code and text. A rejection counts only when the CLI exits with 1 and reports
-compiler diagnostics; a crash, timeout, CLI error or silent failure is a process failure and always a difference.
+is compared byte for byte. The findings of a program, errors and warnings in one list, must match in order, severity, source,
+start, end and code (specs/Diagnostics.md#order-of-the-findings), whether both compile or both reject it; the texts of warnings and
+of undeclared extensions must match too. A rejection counts only when the CLI exits with 1 and reports
+compiler errors; a crash, timeout, CLI error, silent failure or a violated invariant of the compiler is a process failure and always a difference.
 A program that only one compiler accepts, that compiles to different bytes or sections in a different order,
-whose rejection reports different codes or positions, or whose warnings differ, is a difference. Checked-in example binaries must also match
+or whose findings differ, is a difference. Checked-in example binaries must also match
 a fresh C# compilation of their source without debug information. Differences are ratcheted against
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
 with --update-baseline. The handle types and schemas of a case reach both CLIs as --schema, --import and --open. A case without
@@ -161,47 +160,42 @@ def import_arguments(program, directory):
     return arguments
 
 
-# One CLI diagnostic line: source, optional (line,column), then "error <code>:"; messages are implementation text, except that of
-# an undeclared extension, whose closest declaration both ports have to find. Both CLIs append context of their own to a text: the
-# position in C#, the program or symbol in Swift.
-CONTEXT = r"(?: \(line \d+, col \d+\)| \[[a-z]+=[^\]]*\])?\r?$"
-DIAGNOSTIC = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: error (?P<code>validate\.undeclaredExtension: .*?(?=" + CONTEXT + r")|[a-z]+\.[A-Za-z0-9.]+(?=:))", re.M)
+# One finding of the CLI with --ranges: source, (line,column,endLine,endColumn) where it has a place, severity, code and text. Both CLIs
+# append context of their own to a text: the position in C#, the program or symbol in Swift.
+FINDING = re.compile(r"^(?P<source>.*?)(?:\((?P<start>\d+,\d*),(?P<end>\d*,\d*)\))?: (?P<severity>error|warning) (?P<code>[a-z]+\.[A-Za-z0-9.]+): "
+                     r"(?P<text>.*?)(?: \(line \d+, col \d+\)| \[[a-z]+=[^\]]*\])?\r?$", re.M)
 
 
-def diagnostics(stderr):
-    """Ordered (source, line, column, code) of every reported diagnostic; the message text is compared for undeclared extensions only, behind the code."""
-    return [(Path(m["source"]).name, m["line"], m["column"], m["code"]) for m in DIAGNOSTIC.finditer(stderr)]
-
-
-# One CLI warning line.
-WARNING = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: warning (?P<code>[a-z]+\.[A-Za-z0-9.]+): (?P<text>.*?)" + CONTEXT, re.M)
-
-
-def warnings(stderr):
-    """Ordered (source, line, column, code, text) of every printed warning; unlike that of an error, its text is compared."""
-    return [(Path(m["source"]).name, m["line"], m["column"], m["code"], m["text"]) for m in WARNING.finditer(stderr)]
+def findings(stderr):
+    """Ordered (source, start, end, severity, code) of every reported finding. The texts are those of each implementation, except of a
+    warning and of an undeclared extension, whose closest declaration both ports have to find: these stand behind the code."""
+    return [(Path(m["source"]).name, m["start"], m["end"], m["severity"],
+             f"{m['code']}: {m['text']}" if m["severity"] == "warning" or m["code"] == "validate.undeclaredExtension" else m["code"])
+            for m in FINDING.finditer(stderr)]
 
 
 COMPILER_PHASES = ("parse.", "validate.", "compile.")
+INVARIANT = "compile.invariantViolation"
 TIMEOUT_SECONDS = 60
 
 
 def outcome(returncode, output, found):
-    """Classifies one compiler run: ("compiled", output), ("rejected", diagnostics) for a regular compiler rejection,
-    or ("failed", reason) for anything else, such as a crash, a CLI error or a rejection without compiler
-    diagnostics, so that two failing processes never count as agreeing rejections."""
+    """Classifies one compiler run: ("compiled", output), ("rejected", findings) for a regular compiler rejection,
+    or ("failed", reason) for anything else, such as a crash, a CLI error, a rejection without compiler errors or a
+    violated invariant, so that two failing processes never count as agreeing rejections."""
     if returncode == 0:
         return ("compiled", output) if output is not None else ("failed", "exit 0 without output")
-    if returncode == 1 and found and all(item[3].startswith(COMPILER_PHASES) for item in found):
+    errors = [item[4] for item in found if item[3] == "error"]
+    if returncode == 1 and errors and all(code.startswith(COMPILER_PHASES) and code != INVARIANT for code in errors):
         return "rejected", found
-    codes = ",".join(item[3] for item in found) or "no compiler diagnostics"
+    codes = ",".join(errors) or "no compiler errors"
     return "failed", f"exit {returncode}: {codes}"
 
 
 def compile_with(command, directory, program, label):
     """Compile one program and classify the run (see outcome)."""
     output = directory / f"{label}.gesb"
-    arguments = [*command, "compile", *[source for source, _ in program["sources"]], "-o", str(output), "-q"]
+    arguments = [*command, "compile", *[source for source, _ in program["sources"]], "-o", str(output), "-q", "--ranges"]
     if not program["debug"]:
         arguments.append("--no-debug")
     arguments += import_arguments(program, directory)
@@ -210,8 +204,8 @@ def compile_with(command, directory, program, label):
     except subprocess.TimeoutExpired:
         return "failed", f"timeout after {TIMEOUT_SECONDS}s"
     report = result.stderr.decode("utf-8", errors="replace")
-    compiled = (output.read_bytes(), warnings(report)) if output.exists() else None
-    return outcome(result.returncode, compiled, diagnostics(report))
+    found = findings(report)
+    return outcome(result.returncode, (output.read_bytes(), found) if output.exists() else None, found)
 
 
 def compare(key, program, csharp, swift):
@@ -247,10 +241,10 @@ def run_verdict(left_kind, left, right_kind, right):
 
 
 def rejection_verdict(left, right):
-    """Both compilers rejected the program: equal ordered diagnostics agree; otherwise codes or only positions differ."""
+    """Both compilers rejected the program: equal ordered findings agree; otherwise severities and codes or only positions differ."""
     if left == right:
         return "both-rejected"
-    return "diagnostics" if [item[3] for item in left] != [item[3] for item in right] else "positions"
+    return "diagnostics" if [item[3:] for item in left] != [item[3:] for item in right] else "positions"
 
 
 def baseline_line(result):
@@ -384,7 +378,7 @@ def main(argv=None):
 
 
 def limit_programs():
-    """(name, source, line and column of the expected compile.numericLimitExceeded or None) of programs on both sides of each limit.
+    """(name, source, line and column of the expected numericLimitExceeded or None) of programs on both sides of each limit.
     Every source starts with a small handler, whose code is the last in the Program: handlers stand in the order of their names."""
     start = "module limits\n\non First(x) {\n  emit B(x)\n}\n\n"  # 3 instructions
     program, last, here = (1, 1), (3, 1), (7, 1)
@@ -437,12 +431,18 @@ def limit_programs():
     return [(name, start + source, position) for name, source, position in cases]
 
 
-def limit_failure(position, result):
+# The limits that one declaration or statement alone passes, which the validation reports.
+VALIDATED_LIMITS = ("append-bound-above", "watch-argument-above")
+
+
+def limit_failure(name, position, result):
     """Why a limit program is wrong, or None: both compilers must agree, and on the expected outcome."""
     if result["verdict"] not in ("identical", "both-rejected"):
         return f"{result['verdict']} {result['workspace']}"
-    expected = [] if position is None else [("limit.ges", str(position[0]), str(position[1]), "compile.numericLimitExceeded")]
-    return None if result["rejection"] == expected else f"expected {expected or 'a Program'}, got {result['rejection'] or 'a Program'}"
+    code = ("validate" if name in VALIDATED_LIMITS else "compile") + ".numericLimitExceeded"
+    expected = [] if position is None else [("limit.ges", f"{position[0]},{position[1]}", "error", code)]
+    found = [(source, start, severity, code) for source, start, _, severity, code in result["rejection"]]
+    return None if found == expected else f"expected {expected or 'a Program'}, got {result['rejection'] or 'a Program'}"
 
 
 # The limit programs whose GESA text both CLIs must also print alike in time: many lines, locals and symbols.
@@ -478,7 +478,7 @@ def compare_limits(args):
         debug = not name.startswith("registers")
         result = compare(f"limit-{name}", {"case": f"limit/{name}", "program": "main", "sources": [("limit.ges", source)], "debug": debug},
                          ["dotnet", str(args.csharp)], [str(args.swift)])
-        return name, limit_failure(position, result) or (dump_failure(args, source) if name in DUMPED_LIMITS else None)
+        return name, limit_failure(name, position, result) or (dump_failure(args, source) if name in DUMPED_LIMITS else None)
 
     cases = limit_programs()
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
@@ -519,7 +519,7 @@ def mutate_extension(text, rng):
 
 def compare_mutants(unique, results, args):
     """Seeded mutants of single-source programs, made by the syntax roundtrip's mutation, must compile to identical bytes and warnings
-    or be rejected with equal diagnostics in both ports. A fifth more come from the programs with warnings, which few others keep,
+    or be rejected with the same complete list of findings in both ports. A fifth more come from the programs with warnings, which few others keep,
     and another fifth from the programs of several sources, each of which is mutated, so that several break at once. A last fifth changes
     only the name or a label of an extension.
     They are not baselined: a difference fails at once."""
@@ -555,7 +555,7 @@ def compare_mutants(unique, results, args):
     for result in different[:40]:
         print(f"mutant difference: {result['case']} {result['verdict']} {result['workspace']}")
     undeclared = sum(any(code.startswith("validate.undeclaredExtension") for *_, code in result["rejection"]) for result in results)
-    broken = sum(len({source for source, _, _, code in result["rejection"] if code.startswith("parse.")}) > 1 for result in results)
+    broken = sum(len({source for source, _, _, _, code in result["rejection"] if code.startswith("parse.")}) > 1 for result in results)
     print(f"{len(results)} mutants, {broken} with syntax errors in several sources, {undeclared} with undeclared extensions: {len(results) - len(different)} agree, {len(different)} differ; {warned(results)}.")
     return 1 if different else 0
 

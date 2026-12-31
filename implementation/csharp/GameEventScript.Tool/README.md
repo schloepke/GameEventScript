@@ -181,9 +181,10 @@ verbose cannot be combined. Verbosity and timing do not change the output bytes.
 
 Compiler diagnostics go to stderr with their stable code and, when available,
 source path, line, and column, for example `game.ges(2,10): error parse.syntax: …`.
-The warnings of a successful compilation go to stderr too, also with `--quiet`, as
-`path(line,column): warning code: message`; they change neither the exit code nor
-stdout (Since: Unreleased). `check` and `run` print them in the same form.
+Every error of all sources is reported, and the warnings among them in the same [order](../../../specs/Diagnostics.md#order-of-the-findings), also with `--quiet`, as
+`path(line,column): warning code: message`; warnings alone change neither the exit code nor
+stdout (Since: Unreleased). `check` and `run` print the same lines. `--ranges` of `compile` and `check` also prints where each
+finding ends, `game.ges(2,10,2,14): error …` (Since: Unreleased).
 With messages imported, by the sources or `--import`, they include
 the [import warnings](../../../specs/Language.md#import-warnings). `run` knows its
 own `Main(args)`, `ConsoleOut`, `ConsoleErr` and `ErrorCode`; `check` and `compile`
@@ -209,8 +210,8 @@ dotnet ges check game.ges --schema catalog.gess
 dotnet ges check --help
 ```
 
-`check` runs the same complete compiler pipeline as `compile`, including semantic
-validation, optimization, and Program validation. It does not encode or write a
+`check` runs the same complete compiler pipeline as `compile`: the validation that finds every error of the sources and,
+when it finds none, optimization and the validation of the Program, which find what passes a limit of the whole Program and wrong inline assembly. It does not encode or write a
 `.gesb` file, load a host, or execute initialization or other handlers. Existing
 files remain untouched. This command accepts source text, not `.gesb` input.
 

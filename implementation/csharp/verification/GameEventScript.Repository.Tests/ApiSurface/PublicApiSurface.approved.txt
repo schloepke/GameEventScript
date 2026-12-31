@@ -732,16 +732,17 @@ enum GameEventScript.Api.GesDebugSymbolKind
 sealed class GameEventScript.Api.GesDebugSymbolsSegment
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesDebugSymbol> Symbols { get }
 sealed class GameEventScript.Api.GesDiagnostic
-  ctor GesDiagnostic(GameEventScript.Api.GesDiagnosticPhase Phase, System.String Code, System.String Message, System.String Symbol, GameEventScript.Api.GesDiagnosticSymbolKind SymbolKind, GameEventScript.Api.GesSourceLocation SourceLocation, System.String ProgramName, System.String HandlerName, System.String TechnicalDetails)
+  ctor GesDiagnostic(GameEventScript.Api.GesDiagnosticPhase Phase, System.String Code, System.String Message, System.String Symbol, GameEventScript.Api.GesDiagnosticSymbolKind SymbolKind, GameEventScript.Api.GesSourceLocation SourceLocation, System.String ProgramName, System.String HandlerName, System.String TechnicalDetails, GameEventScript.Api.GesDiagnosticSeverity Severity)
   method GameEventScript.Api.GesDiagnostic <Clone>$()
   method System.Boolean Equals(GameEventScript.Api.GesDiagnostic other)
   method System.Boolean Equals(System.Object obj)
   method System.Int32 GetHashCode()
   method System.String ToString()
-  method System.Void Deconstruct(GameEventScript.Api.GesDiagnosticPhase& Phase, System.String& Code, System.String& Message, System.String& Symbol, GameEventScript.Api.GesDiagnosticSymbolKind& SymbolKind, GameEventScript.Api.GesSourceLocation& SourceLocation, System.String& ProgramName, System.String& HandlerName, System.String& TechnicalDetails)
+  method System.Void Deconstruct(GameEventScript.Api.GesDiagnosticPhase& Phase, System.String& Code, System.String& Message, System.String& Symbol, GameEventScript.Api.GesDiagnosticSymbolKind& SymbolKind, GameEventScript.Api.GesSourceLocation& SourceLocation, System.String& ProgramName, System.String& HandlerName, System.String& TechnicalDetails, GameEventScript.Api.GesDiagnosticSeverity& Severity)
   method static System.Boolean op_Equality(GameEventScript.Api.GesDiagnostic left, GameEventScript.Api.GesDiagnostic right)
   method static System.Boolean op_Inequality(GameEventScript.Api.GesDiagnostic left, GameEventScript.Api.GesDiagnostic right)
   property GameEventScript.Api.GesDiagnosticPhase Phase { get set }
+  property GameEventScript.Api.GesDiagnosticSeverity Severity { get set }
   property GameEventScript.Api.GesDiagnosticSymbolKind SymbolKind { get set }
   property GameEventScript.Api.GesSourceLocation SourceLocation { get set }
   property System.String Code { get set }
@@ -751,13 +752,10 @@ sealed class GameEventScript.Api.GesDiagnostic
   property System.String Symbol { get set }
   property System.String TechnicalDetails { get set }
 static class GameEventScript.Api.GesDiagnosticCodes
-  field static System.String CompileCyclicCallGraph
-  field static System.String CompileInvalidArity
-  field static System.String CompileInvalidResourceMetadata
+  field static System.String CompileInvalidAssembly
   field static System.String CompileInvariantViolation
   field static System.String CompileNumericLimitExceeded
   field static System.String CompileUnresolvedSymbol
-  field static System.String CompileUnsupportedConstruct
   field static System.String LinkCyclicCallGraph
   field static System.String LinkFunctionNeedsHost
   field static System.String LinkInitializationQueueFull
@@ -810,6 +808,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeVmStateConflict
   field static System.String ValidateBoundEntryArgument
   field static System.String ValidateConflictingImport
+  field static System.String ValidateCyclicCallGraph
   field static System.String ValidateDuplicateChangeRequestHandler
   field static System.String ValidateDuplicateConstant
   field static System.String ValidateDuplicateDefinitionParameter
@@ -846,6 +845,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateInvalidVerb
   field static System.String ValidateInvalidWatch
   field static System.String ValidateMissingCallable
+  field static System.String ValidateNumericLimitExceeded
   field static System.String ValidatePredicateFunctionConflict
   field static System.String ValidateReturnOutsideFunction
   field static System.String ValidateShadowedVariable
@@ -856,6 +856,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateUnknownImport
   field static System.String ValidateUnreachableHandler
   field static System.String ValidateUnreachableStatement
+  field static System.String ValidateUnresolvedConstant
   field static System.String ValidateUnresolvedVariable
   field static System.String ValidateVerbOutsideTransaction
   field static System.String ValidateWrongFunctionArity
@@ -868,6 +869,9 @@ enum GameEventScript.Api.GesDiagnosticPhase
   enum-field Decode = 4
   enum-field Link = 5
   enum-field Runtime = 6
+enum GameEventScript.Api.GesDiagnosticSeverity
+  enum-field Error = 1
+  enum-field Warning = 2
 enum GameEventScript.Api.GesDiagnosticSymbolKind
   enum-field Unknown = 0
   enum-field Type = 1
@@ -1448,12 +1452,8 @@ abstract class GameEventScript.Api.GesMessageModelReader`1
 sealed class GameEventScript.Api.GesMessageSignature
   field static GameEventScript.Api.GesMessageSignature Empty
   field static System.String UnlabeledParameterName
-  method GameEventScript.Api.GameEventScriptMessage CreateMessage(System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments)
-  method GameEventScript.Api.GameEventScriptMessage CreateMessage(System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments, GameEventScript.Api.GesMessageTags tags)
-  method GameEventScript.Api.GameEventScriptMessage WithArguments(GameEventScript.Runtime.Values.GesValue[] arguments)
   method System.Boolean Equals(GameEventScript.Api.GesMessageSignature other)
   method System.Boolean Equals(System.Object obj)
-  method System.Boolean Matches(GameEventScript.Api.GameEventScriptMessage message)
   method System.Int32 GetHashCode()
   method static GameEventScript.Api.GesMessageSignature Create(System.String name, System.Collections.Generic.IEnumerable<System.String> parameters)
   method static System.String CreateSignatureId(System.String name, System.Collections.Generic.IEnumerable<System.String> parameterNames)
@@ -1462,6 +1462,11 @@ sealed class GameEventScript.Api.GesMessageSignature
   property System.Collections.Generic.IReadOnlyList<System.String> Parameters { get }
   property System.String Name { get }
   property System.String SignatureId { get }
+static class GameEventScript.Api.GesMessageSignatureExtensions
+  method static GameEventScript.Api.GameEventScriptMessage CreateMessage(GameEventScript.Api.GesMessageSignature signature, System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments)
+  method static GameEventScript.Api.GameEventScriptMessage CreateMessage(GameEventScript.Api.GesMessageSignature signature, System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments, GameEventScript.Api.GesMessageTags tags)
+  method static GameEventScript.Api.GameEventScriptMessage WithArguments(GameEventScript.Api.GesMessageSignature signature, GameEventScript.Runtime.Values.GesValue[] arguments)
+  method static System.Boolean Matches(GameEventScript.Api.GesMessageSignature signature, GameEventScript.Api.GameEventScriptMessage message)
 sealed class GameEventScript.Api.GesMessageTags
   method System.Boolean Equals(GameEventScript.Api.GesMessageTags other)
   method System.Boolean Equals(System.Object obj)
@@ -1599,6 +1604,7 @@ enum GameEventScript.Api.GesProfilePhase
 sealed class GameEventScript.Api.GesProgramBuilder
   ctor GesProgramBuilder()
   method GameEventScript.Api.GameEventScriptProgram Compile(GameEventScript.Api.GesCompileOptions options)
+  method GameEventScript.Api.GameEventScriptProgram Compile(GameEventScript.Api.GesScriptValidation validation, GameEventScript.Api.GesCompileOptions options)
   method GameEventScript.Api.GesProgramBuilder AddScript(System.String text, System.String sourceName)
   method GameEventScript.Api.GesProgramBuilder WithDebugInfo(GameEventScript.Api.GesDebugInfoOptions options)
   method GameEventScript.Api.GesProgramBuilder WithEnumerableHandleTypes(System.Collections.Generic.IEnumerable<System.String> names)
@@ -1606,7 +1612,7 @@ sealed class GameEventScript.Api.GesProgramBuilder
   method GameEventScript.Api.GesProgramBuilder WithImports(System.String[] imports)
   method GameEventScript.Api.GesProgramBuilder WithProgramVersion(System.UInt64 version)
   method GameEventScript.Api.GesProgramBuilder WithSchemas(GameEventScript.Api.GesSchemaSet schemas, System.Collections.Generic.IEnumerable<System.String> open)
-  property GameEventScript.Api.GesImports Imported { get }
+  method GameEventScript.Api.GesScriptValidation Validate()
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> Warnings { get }
 static class GameEventScript.Api.GesProgramBuilderEntry
   method static GameEventScript.Api.GesProgramBuilder CreateBuilder()
@@ -2103,6 +2109,10 @@ struct GameEventScript.Api.GesSchemaWriter
   method System.Void WriteNumber(GameEventScript.Api.GesSchemaField field, System.Double value)
   method System.Void WriteTag(GameEventScript.Api.GesSchemaField field, System.Int32 tagIndex)
   method System.Void WriteText(GameEventScript.Api.GesSchemaField field, System.ReadOnlySpan<System.Byte> utf8)
+sealed class GameEventScript.Api.GesScriptValidation
+  property GameEventScript.Api.GesImports Imports { get }
+  property System.Boolean HasErrors { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> Diagnostics { get }
 enum GameEventScript.Api.GesSectionFlags
   enum-field None = 0
   enum-field Required = 1

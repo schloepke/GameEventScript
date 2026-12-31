@@ -70,7 +70,7 @@ internal sealed class GesImportResolver
     }
 
     private readonly GesSchemaSet? _set;
-    private readonly GesValidationErrors _errors;
+    private readonly GesFindings _findings;
     // Whether the host gives a list of what is open, which replaces what the sets of imports say, and whether any list decides: a set
     // among the standard imports closes whatever it does not open.
     private readonly bool _isOpenFinal;
@@ -84,18 +84,29 @@ internal sealed class GesImportResolver
     private string _moduleName = string.Empty;
     private uint? _sourceId;
     private int _line;
+    // The position of the host's text in both lists; an import of a source has none.
+    private int _rank = GesFindings.NoRank;
+    private readonly int _openCount;
+
+    // The import being resolved and the item of it, or none for a word that belongs to the whole import.
+    private GesImportSyntax? _import;
+    private GesImportItem? _item;
+
+    // The rank of the host's text behind the place of an imported type.
+    private readonly Dictionary<GesSourceLocation, int> _ranks = [];
 
     // The named sets of imports taken so far, by what they were taken for, and the errors reported in them, since a set may be reached
     // several times.
     private readonly HashSet<(GesImportSet Set, bool IsOpen)> _taken = [];
     private readonly HashSet<(string Code, GesSourceLocation Place)> _reported = [];
 
-    private GesImportResolver(GesSchemaSet? set, bool hasOpenList, GesValidationErrors errors, (bool Open, bool Standard) unread)
+    private GesImportResolver(GesSchemaSet? set, int? openCount, GesFindings findings, (bool Open, bool Standard) unread)
     {
         _unread = unread;
+        _openCount = openCount ?? 0;
         _set = set;
-        _isOpenFinal = _hasOpenList = hasOpenList;
-        _errors = errors;
+        _isOpenFinal = _hasOpenList = openCount is not null;
+        _findings = findings;
     }
 
     internal GesImportReach Imported { get; } = new();
@@ -113,15 +124,17 @@ internal sealed class GesImportResolver
 
     internal bool HasOutbound => Imported.Outbound.Count > 0;
 
-    // `unread` says which lists of the host have a text with a syntax error, which is not among their imports.
-    internal static GesImportResolver Resolve(GesSchemaSet? set, IReadOnlyList<HostImport>? open, IReadOnlyList<HostImport> standard,
-        IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesValidationErrors errors, (bool Open, bool Standard) unread = default)
+    // `openCount` is the number of texts in the list of what is open, null without that list. `unread` says which lists of the host have a
+    // text with a syntax error, which is not among their imports.
+    internal static GesImportResolver Resolve(GesSchemaSet? set, int? openCount, IReadOnlyList<HostImport> open, IReadOnlyList<HostImport> standard,
+        IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesFindings findings, (bool Open, bool Standard) unread)
     {
-        var resolver = new GesImportResolver(set, open is not null, errors, unread);
-        foreach (var import in open ?? []) resolver.ResolveHost(Side.Open, OpenSource, import, resolver.Opened);
+        var resolver = new GesImportResolver(set, openCount, findings, unread);
+        foreach (var import in open) resolver.ResolveHost(Side.Open, OpenSource, import, resolver.Opened);
         foreach (var import in standard) resolver.ResolveHost(Side.Standard, ImportsSource, import, resolver.Imported);
         resolver._side = Side.Script;
         resolver._line = 0;
+        resolver._rank = GesFindings.NoRank;
         for (var index = 0; index < sources.Count; index++)
         {
             resolver._sourceName = sources[index].SourceName;
@@ -337,11 +350,20 @@ internal sealed class GesImportResolver
         _moduleName = string.Empty;
         _sourceId = null;
         _line = import.Line;
+        _rank = RankOf(side == Side.Open, import.Line, _openCount);
         Resolve(import.Syntax, target);
     }
 
+    // The position of a text of the host among those of both lists, the one of what is open first.
+    internal static int RankOf(bool isOpen, int line, int openCount) => isOpen ? line : openCount + line;
+
+    // The rank of the text of the host that brought the type at this place, or none for an import of a source.
+    internal int RankOf(GesSourceLocation place) => _ranks.TryGetValue(place, out var rank) ? rank : GesFindings.NoRank;
+
     private void Resolve(GesImportSyntax import, GesImportReach target)
     {
+        _import = import;
+        _item = null;
         if (import.Direction != Direction.Inbound && (import.Partial ?? import.LeadingWord) is { } word)
         {
             Fail(ValidateInvalidImport, word, GesDiagnosticSymbolKind.GlobalDefinition, $"'{word.Text}' says how the host delivers a message and stands only in an inbound import.");
@@ -374,11 +396,15 @@ internal sealed class GesImportResolver
 
         if (_set is not null && import.Origin is { } origin && SetOf(origin.Text) is null)
         {
-            Fail(ValidateUnknownImport, origin, GesDiagnosticSymbolKind.GlobalDefinition, $"The schemas have no module {origin.Text}." + Closest(origin.Text, ItemKind.Module, import.Direction, null));
+            Fail(ValidateUnknownImport, origin, GesDiagnosticSymbolKind.GlobalDefinition, $"The schemas have no module {origin.Text}.", () => Closest(origin.Text, ItemKind.Module, import.Direction, null));
             return;
         }
 
-        foreach (var item in import.Items) ResolveItem(import, item, form, target);
+        foreach (var item in import.Items)
+        {
+            (_import, _item) = (import, item);
+            ResolveItem(import, item, form, target);
+        }
     }
 
     private void ResolveItem(GesImportSyntax import, GesImportItem item, GesImportForm form, GesImportReach target)
@@ -391,7 +417,7 @@ internal sealed class GesImportResolver
 
         if (item.Kind == ItemKind.Message && import.Direction == Direction.None)
         {
-            Fail(ValidateInvalidImport, item, $"A message is imported with its direction: 'inbound {item.Name}' or 'outbound {item.Name}'." + ClosestSet(item.Name));
+            Fail(ValidateInvalidImport, item, $"A message is imported with its direction: 'inbound {item.Name}' or 'outbound {item.Name}'.", () => ClosestSet(item.Name));
             return;
         }
 
@@ -507,6 +533,7 @@ internal sealed class GesImportResolver
         }
 
         var place = Location(item.Place);
+        if (_rank != GesFindings.NoRank && brought.Schemas.Count + brought.Externals.Count > 0) _ranks.TryAdd(place, _rank);
         foreach (var schema in brought.Schemas) target.Schemas.TryAdd(schema, place);
         foreach (var external in brought.Externals) target.Externals.TryAdd(external, place);
         foreach (var type in brought.Handles) target.Handles.Add(type);
@@ -697,13 +724,13 @@ internal sealed class GesImportResolver
         if (import.Origin is not { } origin || _set is null && SetOf(origin.Text) is null)
         {
             var start = _set is null ? $"No schemas are given that '{item.Place.Text}' could be imported from." : $"The schemas have {missing}.";
-            Fail(ValidateUnknownImport, item, start + (import.Origin is null ? Closest(item.Name, item.Kind, import.Direction, null) : string.Empty));
+            Fail(ValidateUnknownImport, item, start, import.Origin is null ? () => Closest(item.Name, item.Kind, import.Direction, null) : null);
             return;
         }
 
         var elsewhere = VisibleModule(item, import.Direction);
-        Fail(ValidateUnknownImport, item, elsewhere is null ? $"{origin.Text} has {missing}." + Closest(item.Name, item.Kind, import.Direction, origin.Text)
-            : elsewhere.Length == 0 ? $"{origin.Text} has {missing}; a source without a module has it."
+        if (elsewhere is null) Fail(ValidateUnknownImport, item, $"{origin.Text} has {missing}.", () => Closest(item.Name, item.Kind, import.Direction, origin.Text));
+        else Fail(ValidateUnknownImport, item, elsewhere.Length == 0 ? $"{origin.Text} has {missing}; a source without a module has it."
             : $"{origin.Text} has {missing}; {elsewhere} has it.");
     }
 
@@ -737,22 +764,62 @@ internal sealed class GesImportResolver
         Fail(ValidateImportNotOpen, item, $"The host does not open '{direction}{item.Place.Text}' to scripts.");
     }
 
-    private void Fail(string code, GesImportItem item, string message)
+    private void Fail(string code, GesImportItem item, string message, Func<string>? ending = null)
         => Fail(code, item.Place, item.Kind switch
         {
             ItemKind.Message => GesDiagnosticSymbolKind.Message,
             ItemKind.Type or ItemKind.Handle => GesDiagnosticSymbolKind.Type,
             _ => GesDiagnosticSymbolKind.GlobalDefinition
-        }, message);
+        }, message, ending);
 
-    private void Fail(string code, GesImportName place, GesDiagnosticSymbolKind symbolKind, string message)
+    // The ending of a text looks for the closest name when all findings are in order. What is visible is the same then, seen from its side.
+    private void Fail(string code, GesImportName place, GesDiagnosticSymbolKind symbolKind, string message, Func<string>? ending = null)
     {
+        Hide(code);
         // A text of the host that could not be read may open this import, and one of its open list may give it its form.
         if (_side == Side.Script && (code == ValidateImportNotOpen && (_unread.Open || _unread.Standard) || code == ValidateConflictingImport && _unread.Open)) return;
         var location = Location(place);
         // Only the entry of a set has a line of its own among the imports of the host.
         if (_side != Side.Script && _line == 0 && !_reported.Add((code, location))) return;
-        _errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, place.Text, symbolKind, location, location.ModuleName));
+        var side = _side;
+        _findings.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, place.Text, symbolKind, location, location.ModuleName), _rank, ending: ending is null ? null : () =>
+        {
+            var current = _side;
+            _side = side;
+            var text = ending();
+            _side = current;
+            return text;
+        });
+    }
+
+    // What the failed import would have brought is missing for a reason that is reported here.
+    private void Hide(string code)
+    {
+        if (_item is { } item) Hide(code, item);
+        else
+            foreach (var each in _import!.Items) Hide(code, each);
+    }
+
+    private void Hide(string code, GesImportItem item)
+    {
+        var hidden = _findings.Hidden;
+        switch (item.Kind)
+        {
+            // A name without a direction in a list of the host may also be a set of imports, which brings anything.
+            case ItemKind.Message when _import!.Direction == Direction.None && _side != Side.Script: hidden.HideImports(); break;
+            case ItemKind.Message: hidden.HideMessages(_import!.Direction); break;
+            case ItemKind.Module:
+                hidden.HideTypes();
+                hidden.HideExtensions();
+                break;
+            // A type brings every type that its fields reach.
+            case ItemKind.Type or ItemKind.Handle: hidden.HideTypes(); break;
+            // The name may be a misspelling of any other.
+            default:
+                if (code == ValidateUnknownImport) hidden.HideExtensions();
+                else hidden.HideNamespace(item.Name);
+                break;
+        }
     }
 
     // In a list of the host the line is the place of the text in the list.

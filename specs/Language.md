@@ -296,7 +296,7 @@ without a direction that is such a set means the set, also with `from` its modul
 | `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial` |
 
 Each is located at the item, one in a set of imports in its schema, a wrong module of `from` and a misplaced `partial`, `leading` or `by name` at these words. An import with an error in one item
-still brings the others.
+still brings the others. What the faulty item could have brought is [not reported again](Diagnostics.md#hidden-findings) where the sources use it.
 
 #### Undeclared extensions
 
@@ -319,8 +319,8 @@ that.
 
 #### Import warnings
 
-The imported messages are what the program can exchange with its host, so a compilation without validation errors judges its handlers and sends
-against them. A finding is a warning and changes nothing in the Program. Each of the two is judged only when the imports, those of the host included, bring
+The imported messages are what the program can exchange with its host, so the validation judges its handlers and sends
+against them, also beside errors. A finding is a warning and changes nothing in the Program; one that an error may have caused is [left out](Diagnostics.md#hidden-findings). Each of the two is judged only when the imports, those of the host included, bring
 something of its kind: an inbound message or an outbound message. Joint sources are one program: an import or a message of
 one counts for all.
 
@@ -369,7 +369,7 @@ Parentheses change nothing, and conditions separated by `;` count like `and`. Of
 is proved by `is not` and `not`, in the `else` branch and its `else if`s, by `type of name in ...`, by a variable that holds the result of a test, by the condition of a choice, or for
 another name with the same message.
 
-Each proved signature then is a message the program sends: something has to take it, otherwise the warning stands at the test, once however often the body sends
+Each proved signature then is a message the program sends: something has to take it, otherwise the warning stands at the whole test, once however often the body sends
 the name, and it reaches the handler of this signature. A test without such a send counts for neither.
 
 #### The closest declaration
@@ -469,7 +469,10 @@ between multiple unary overloads, so such a family is ambiguous and rejected;
 an explicit ordinary call selects a predicate by its full signature. Every call
 receives a fresh frame. The synchronous call graph must be acyclic: direct and
 indirect recursion are not part of the
-language.
+language. Constructing a record, also by a cast to its type, calls its field expressions. Routines that call each other are
+`validate.cyclicCallGraph`, once for each such group at its earliest declaration, whether or not the call would ever run
+(**Since: Unreleased** — found by the validation).
+
 ### `return`
 
 > **Since: Unreleased**
@@ -4159,7 +4162,7 @@ one item or `nothing`; `:choose n weighted by ...` returns a list.
 
 The count in `:choose` must fit the V1 signed 16-bit immediate: `1` through
 `32767`, inclusive. A larger count is rejected during compilation with
-`compile.numericLimitExceeded`; it must not wrap or truncate. This bound applies
+`validate.numericLimitExceeded`; it must not wrap or truncate. This bound applies
 equally to deterministic, random, filtered, and weighted choice.
 
 `:reverse` is defined for lists, dice, ranges, and iterator chains. Lists

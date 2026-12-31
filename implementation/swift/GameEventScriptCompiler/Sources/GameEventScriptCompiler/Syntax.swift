@@ -284,6 +284,8 @@ struct GesStatement {
         case refusal(GesExpression, [GesRefusalStep]?, String?)
         // `return [expression]` in a function or predicate, which ends it (specs/Language.md#return).
         case result(GesExpression?)
+        // A statement that does not parse, in a source whose other parts are still validated. It may do anything.
+        case error
     }
 
     let kind: Kind
@@ -384,6 +386,25 @@ func compileError(_ phase: GesDiagnosticPhase, _ code: String, _ message: String
     .init(diagnostics: [.init(phase: phase, code: code, message: message, symbol: symbol, symbolKind: kind, sourceLocation: location, programName: location.moduleName)])
 }
 
+// The functions and predicates by name.
+struct GesCallableNames {
+    private let named: [String: [GesDefinition]]
+
+    init(_ definitions: [String: GesDefinition]) { named = Dictionary(grouping: definitions.values, by: \.name) }
+
+    func has(_ name: String) -> Bool { named[name] != nil }
+
+    func isPredicate(_ name: String) -> Bool { named[name]?.contains { $0.kind == "predicate" } ?? false }
+
+    func hasOnlyExported(_ name: String) -> Bool { named[name]?.allSatisfy(\.isExported) ?? false }
+
+    // The one predicate of this name with this number of parameters.
+    func resolvePredicate(_ name: String, count: Int) -> GesDefinition? {
+        let matches = (named[name] ?? []).filter { $0.kind == "predicate" && $0.parameters.count == count }
+        return matches.count == 1 ? matches[0] : nil
+    }
+}
+
 // Callable overload identity: the name and its ordered argument labels, as C# GesCallableSignatures.
 func callableSignature(_ name: String, _ labels: [String]) -> String { name + "(" + labels.joined(separator: ",") + ")" }
 
@@ -392,7 +413,12 @@ func compileError(_ code: String, _ location: GesSourceLocation, symbol: String?
     compileError(phase, code, message ?? diagnosticMessage(code, symbol: symbol), location, symbol: symbol, kind: kind)
 }
 
-private func diagnosticMessage(_ code: String, symbol: String?) -> String {
+// What the validation should have refused, so its diagnostic tells of a defect of the compiler rather than of the source.
+func invariantViolation(_ message: String, _ location: GesSourceLocation, symbol: String? = nil) -> GesCompileError {
+    compileError(.compile, GesDiagnosticCodes.compileInvariantViolation, message, location, symbol: symbol)
+}
+
+func diagnosticMessage(_ code: String, symbol: String?) -> String {
     let name = symbol.map { "'\($0)'" } ?? "this expression"
     switch code {
     case "validate.duplicateConstant": return "Constant \(name) is already declared."
@@ -409,11 +435,8 @@ private func diagnosticMessage(_ code: String, symbol: String?) -> String {
     case "validate.invalidTypeConstructor": return "Invalid arguments for type constructor \(name). Check the argument count and labels."
     case "validate.predicateFunctionConflict": return "A function and a predicate cannot share the name \(name)."
     case "validate.missingCallable": return "No function or predicate matches \(name). Check the name and argument labels."
-    case "validate.wrongFunctionArity", "validate.wrongPredicateArity", "compile.invalidArity": return "The arguments for \(name) do not match its declared parameters."
+    case "validate.wrongFunctionArity", "validate.wrongPredicateArity": return "The arguments for \(name) do not match its declared parameters."
     case "compile.unresolvedSymbol": return "Unknown symbol \(name). Declare it in this program before using it."
-    case "compile.cyclicCallGraph": return "The call graph contains a cycle involving \(name). Recursive calls are not supported."
-    case "compile.numericLimitExceeded": return "Compilation exceeds a numeric limit of the program format near \(name). Reduce the program size or complexity."
-    case "compile.unsupportedConstruct": return "The compiler cannot generate code for \(name)."
     default: return "Compilation failed near \(name). See the diagnostic code for the failure category."
     }
 }

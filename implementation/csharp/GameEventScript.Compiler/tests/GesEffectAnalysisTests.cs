@@ -125,7 +125,7 @@ public sealed class GesEffectAnalysisTests
         }
 
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Build());
-        Assert.AreEqual(GesDiagnosticCodes.CompileCyclicCallGraph, error.Diagnostics.Single().Code);
+        Assert.AreEqual(GesDiagnosticCodes.CompileInvariantViolation, error.Diagnostics.Single().Code);
     }
 
     private static GameEventScriptProgram Compile(string source, string schemas = "", params string[] imports)

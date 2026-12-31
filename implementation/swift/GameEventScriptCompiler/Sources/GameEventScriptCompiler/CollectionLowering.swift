@@ -19,7 +19,7 @@ extension GesCompiler {
         case operation
     }
 
-    func selector(_ source: GesExpression, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func selector(_ source: GesExpression, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         switch selectorRoute(source, s) {
         case .combinedFold: try fold(0, s, d, r, scope, sourceExpression: source)
         // The native operation preserves Dice and rejects Map sources.
@@ -67,7 +67,7 @@ extension GesCompiler {
     }
 
     // A selector applied to its evaluated source.
-    func selectorOperation(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func selectorOperation(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         switch s.operation {
         case "fold", "reduce": try fold(input, s, d, r, scope)
         case "index": try indexAccess(input, s.expressions[0], d, r, scope)
@@ -87,7 +87,7 @@ extension GesCompiler {
         }
     }
 
-    func indexAccess(_ input: Int, _ index: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func indexAccess(_ input: Int, _ index: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         // As in C#, only a unitless integer literal is an immediate index; `values[3m]` reads the property.
         if case .literal(let v) = index.kind, v.valueKind == .integer, !v.hasUnit, let n = v.integerValue, (0...65535).contains(n) {
             r.emit(.indexAccess, d, Int(n), input)
@@ -106,14 +106,14 @@ extension GesCompiler {
         return !("a"..."z").contains(second)
     }
 
-    func dicePattern(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func dicePattern(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         let kind = s.mode == "fullHouse" ? 2 : s.mode == "straight" ? 3 : s.mode == "face" ? 1 : 0
         let face = try s.expressions.first.map { try expression($0, r, scope) } ?? 0
         r.emit(s.operation == "hasPattern" ? .hasPattern : .takePattern, d, input, s.count, payload: .init(kind, face))
     }
 
-    func choose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
-        if s.count > Int(Int16.max) { throw compileError("compile.numericLimitExceeded", r.location, phase: .compile) }
+    func choose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        if s.count > Int(Int16.max) { throw invariantViolation("The count of a selector passes the limit of its instruction.", r.location) }
         if s.expressions.count > 1 { return try weightedChoose(input, s, d, r, scope) }
         var values = input
         if let condition = s.expressions.first {
@@ -123,7 +123,7 @@ extension GesCompiler {
         if s.mode == "random" { r.emit(s.count == 1 ? .oneRandom : .takeRandom, d, values, s.count == 1 ? 0 : s.count) } else { r.emit(s.count == 1 ? .first : .takeFirst, d, values, s.count == 1 ? 0 : s.count) }
     }
 
-    func fold(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope, sourceExpression: GesExpression? = nil) throws {
+    func fold(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope, sourceExpression: GesExpression? = nil) throws {
         let accumulator = r.temporary()
         var iterator = r.temporary()
         let item = r.temporary()
@@ -169,7 +169,7 @@ extension GesCompiler {
         r.mark([done])
     }
 
-    func weightedChoose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func weightedChoose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         var iterator = r.temporary()
         let item = r.temporary()
         let itemsBuilder = r.temporary()
@@ -214,8 +214,8 @@ extension GesCompiler {
         r.mark([done])
     }
 
-    func slice(_ s: GesSelector, _ d: Int, _ source: Int, _ r: GesRoutine) throws {
-        if s.count > Int(Int16.max) { throw compileError("compile.numericLimitExceeded", r.location, phase: .compile) }
+    func slice(_ s: GesSelector, _ d: Int, _ source: Int, _ r: GesRoutinePlan) throws {
+        if s.count > Int(Int16.max) { throw invariantViolation("The count of a selector passes the limit of its instruction.", r.location) }
         if s.operation == "draw" {
             r.emit(s.count == 1 ? .first : .takeFirst, d, source, s.count == 1 ? 0 : s.count)
             return
@@ -252,7 +252,7 @@ extension GesCompiler {
 
     // Nested selectors recurse through pipelineElement only; the loop's start and finish emit in frames of their own,
     // so that an unoptimized build does not keep their locals on the stack of every nesting level.
-    func pipeline(_ source: Int, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope, sourceExpression: GesExpression? = nil) throws {
+    func pipeline(_ source: Int, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope, sourceExpression: GesExpression? = nil) throws {
         if sourceExpression == nil && s.names.count < 2 && prefix.isEmpty && Self.aggregateSelectors.contains(s.operation) && isIdentity(s) {
             aggregate(source, average: s.operation == "average", d, r)
             return
@@ -269,7 +269,7 @@ extension GesCompiler {
         return false
     }
 
-    func pipelineStart(_ source: Int, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope, sourceExpression: GesExpression?) throws -> PipelineLoop {
+    func pipelineStart(_ source: Int, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope, sourceExpression: GesExpression?) throws -> PipelineLoop {
         var loop = PipelineLoop()
         loop.iterator = r.temporary()
         loop.item = r.temporary()
@@ -294,7 +294,7 @@ extension GesCompiler {
     }
 
     // Jumps to `invalid` unless the source is a List, or for a group also a Map or custom value.
-    func collectionGuard(_ source: Int, group: Bool, _ invalid: inout [Int], _ r: GesRoutine) {
+    func collectionGuard(_ source: Int, group: Bool, _ invalid: inout [Int], _ r: GesRoutinePlan) {
         var guardOK: [Int] = []
         let compare = r.temporary()
         let types: [GesBytecodeTypeKind] = group ? [.list, .map, .custom] : [.list]
@@ -306,7 +306,7 @@ extension GesCompiler {
         r.mark(guardOK)
     }
 
-    func pipelineAccumulators(_ s: GesSelector, _ d: Int, _ loop: inout PipelineLoop, _ r: GesRoutine) {
+    func pipelineAccumulators(_ s: GesSelector, _ d: Int, _ loop: inout PipelineLoop, _ r: GesRoutinePlan) {
         switch s.operation {
         case "filter", "select", "map", "group", "distinct", "order", "take", "drop", "draw":
             loop.collector = r.temporary()
@@ -354,7 +354,7 @@ extension GesCompiler {
     }
 
     // One element: the prefix selectors, the projection and the operands the terminal evaluates.
-    func pipelineElement(_ loop: inout PipelineLoop, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func pipelineElement(_ loop: inout PipelineLoop, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         let current = try pipelinePrefix(&loop, prefix, r, scope)
         let child = GesScope(scope)
         if Self.materializedTerminals.contains(s.operation) { materializeRow(current, r) }
@@ -370,7 +370,7 @@ extension GesCompiler {
     }
 
     // The current element after the prefix filters and selects.
-    func pipelinePrefix(_ loop: inout PipelineLoop, _ prefix: [GesSelector], _ r: GesRoutine, _ scope: GesScope) throws -> Int {
+    func pipelinePrefix(_ loop: inout PipelineLoop, _ prefix: [GesSelector], _ r: GesRoutinePlan, _ scope: GesScope) throws -> Int {
         var current = loop.item
         for p in prefix {
             let child = GesScope(scope)
@@ -389,7 +389,7 @@ extension GesCompiler {
         ["objectMatch", "take", "drop", "draw"].contains(s.operation) || ["count", "filter"].contains(s.operation) && s.expressions.first.flatMap(scalarConstant) == .boolean(true)
     }
 
-    func pipelineAccumulate(_ loop: inout PipelineLoop, _ s: GesSelector, current: Int, projected: Int, value: Int, match: Int, _ d: Int, _ r: GesRoutine) throws {
+    func pipelineAccumulate(_ loop: inout PipelineLoop, _ s: GesSelector, current: Int, projected: Int, value: Int, match: Int, _ d: Int, _ r: GesRoutinePlan) throws {
         switch s.operation {
         case "foreach": break
         case "filter", "select", "take", "drop", "draw":
@@ -449,11 +449,11 @@ extension GesCompiler {
             loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, match))
             r.emit(.loadTrue, d)
             loop.endJumps.append(r.emit(.jump))
-        default: throw compileError("compile.unsupportedConstruct", r.location, symbol: s.operation, phase: .compile)
+        default: throw invariantViolation("The compiler has no code for the selector '\(s.operation)'.", r.location, symbol: s.operation)
         }
     }
 
-    func pipelineFinish(_ loop: PipelineLoop, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func pipelineFinish(_ loop: PipelineLoop, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         r.componentRows.removeValue(forKey: loop.item)
         r.mark(loop.nextJumps)
         r.emit(.jump, 0, 0, loop.start)
@@ -500,12 +500,12 @@ extension GesCompiler {
         r.mark([done])
     }
 
-    func numericCopy(_ destination: Int, _ source: Int, _ r: GesRoutine) {
+    func numericCopy(_ destination: Int, _ source: Int, _ r: GesRoutinePlan) {
         // Copy the strict numeric view without parsing text or losing units.
         r.emit(.move, destination, source, flags: 64)
     }
 
-    func aggregate(_ source: Int, average: Bool, _ d: Int, _ r: GesRoutine) {
+    func aggregate(_ source: Int, average: Bool, _ d: Int, _ r: GesRoutinePlan) {
         var iterator = r.temporary()
         let item = r.temporary()
         let accumulator = average ? r.temporary() : d
@@ -539,7 +539,7 @@ extension GesCompiler {
     }
 
     // As C# EmitObjectPatternPredicate: every entry is checked in source order and combined with And.
-    func objectMatch(_ value: Int, _ pattern: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws -> Int {
+    func objectMatch(_ value: Int, _ pattern: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope) throws -> Int {
         var result = r.temporary()
         r.emit(.loadTrue, result)
         guard case .map(let entries) = pattern.kind else { return result }

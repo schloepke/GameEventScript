@@ -152,7 +152,12 @@ internal static partial class GesCompiler
             }
             if (line.Name == "Call")
             {
-                EmitCallInto((GesCallExpressionNode)line.Operands[1], registers[0], context, new ExpressionState(context.RegisterCount));
+                var call = (GesCallExpressionNode)line.Operands[1];
+                // A labelled target reads like a handler literal, so the validation leaves its name to this instruction.
+                if (GesCallableSignatures.Resolve(module.Callables, call) is null)
+                    throw new GesCompileException(new GesDiagnostic(GesDiagnosticPhase.Compile, GesDiagnosticCodes.CompileUnresolvedSymbol, $"GameEventScript binary compiler could not resolve callable '{call.Name}'.", call.Name,
+                        SourceLocation: _builder.CurrentSourceRange));
+                EmitCallInto(call, registers[0], context, new ExpressionState(context.RegisterCount));
                 return;
             }
             if (line.Name == "BindHandler")

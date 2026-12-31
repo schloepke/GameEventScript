@@ -140,10 +140,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `:host.storage()`) for `import`, also without schemas (specs/Schemas.md#modules-of-ges). `--import ges.geometry` works without `--schema`, and `imports` of a
   build step without `set`; `ges run`, the console and `ges bench` register both libraries, and `ges schema builtin` prints the declarations. The
   extension namespace `geometry` and those below it are reserved in schemas, like `host`.
+- One check reports everything that is wrong with a script: `GesProgramBuilder.Validate()` (Swift `validate()`) returns a `GesScriptValidation` with every
+  error and warning in one order, source by source and by position, also beside syntax errors, and with what the imports brought. It leaves out
+  only what another error may have caused (specs/Diagnostics.md#hidden-findings) and never throws for what a script contains. `Compile(validation, options)`
+  generates its Program without checking again. A `GesDiagnostic` has a `Severity` (`GesDiagnosticSeverity`), and where a finding ends is now
+  as portable as where it starts. `--ranges` of `check` and `compile` prints both, `path(line,column,endLine,endColumn)`, in both CLIs.
 - Scripts import declarations of schemas: `import engine.damage`, `import :SensorContact, @Target from engine.perception`, `import :navigation.core`,
   `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
-  the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `Imported` tells what all of them brought (Swift
-  `withSchemas(_:open:)`, `withImports(_:)`, `imported`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
+  the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `GesScriptValidation.Imports` tells what all of them brought (Swift
+  `withSchemas(_:open:)`, `withImports(_:)`, `imports`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
   known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages give two warnings in `Warnings`
   (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches and
   `validate.undeliverableSend` for a send nothing takes, or with the way out when none is close. They follow `let m be Hit(part: 1)` to `emit m`, and a
@@ -285,14 +290,22 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   code, now with nothing left open.
 - `ges bench` warms up with 50 instead of 20 runs by default in both CLIs, because the .NET JIT often reached its last tier only
   during the measured runs. `--warmup 20` gives the former measurement.
-- `ges check`, `compile` and `run` print the compiler's warnings to standard error in both CLIs, also with `--quiet`, as
+- Every error in a script but two is found by the validation, so `Compile` reports all of them at once and no longer the first `compile.*` alone.
+  Handlers of codes adapt: `compile.cyclicCallGraph` is `validate.cyclicCallGraph`, once per cycle, also for one that never runs;
+  `compile.unresolvedSymbol` for `$name` is `validate.unresolvedConstant` and for a call with labels `validate.missingCallable`; `compile.unsupportedConstruct` for an unknown
+  unit is `validate.invalidTypeConstructor`; `compile.numericLimitExceeded` for a count, index or bound of one statement is
+  `validate.numericLimitExceeded`. `compile.*` remains for limits of the whole Program (`compile.numericLimitExceeded`) and inline assembly
+  (`compile.invalidAssembly`, now also a constant, and `compile.unresolvedSymbol`); `compile.invalidArity`,
+  `compile.unsupportedConstruct`, `compile.cyclicCallGraph` and `compile.invalidResourceMetadata` and their constants are gone. The errors of a failed compilation
+  stand in one order by position instead of six groups, `Warnings` keeps the warnings also after a failure, and an error no longer brings the errors that follow from it.
+- `ges check`, `compile` and `run` print the compiler's warnings to standard error in both CLIs, also with `--quiet` and among the errors of a script that fails, as
   `path(line,column): warning code: message`; no command showed them before. The exit code stays the same, and the interactive
   console and `--scenario` print none. `ges build` prints the warnings of a step again with every build, because a step that
   printed warnings is no longer recorded as up to date (specs/Build.md#incremental-builds).
 
 ### Fixed
-- A compilation of several sources reports the syntax errors of every source, in the order of the sources, instead of those of the first
-  broken one (specs/Diagnostics.md#compiler-diagnostic-collection).
+- A compilation of several sources reports the errors of every source, in the order of the sources, instead of the syntax errors of the first
+  broken one alone (specs/Diagnostics.md#compiler-diagnostic-collection).
 - A constructor of an external type with labels no constructor of the type has, such as `:Box(lower: a, size: b)`, is
   `validate.invalidTypeConstructor` at the constructor in both ports, once for each and beside the other errors of the program; the text names the
   constructors of the type. C# reported `compile.unresolvedSymbol`, and both ports only the first one, after everything else was correct.
@@ -309,8 +322,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `compile.numericLimitExceeded` in both compilers, at the declaration that passes it. The C# compiler ended with an unhandled
   exception, or reported `compile.invalidResourceMetadata` for too many registers; the Swift compiler refused programs of 65,535
   instructions and ones that fit only after optimization. A `transaction` verb on a List with a bound above 65,535 and a deferred send
-  whose entry goes to an argument behind the first 255 are refused the same way: the Swift compiler cut the List bound to 16 bits,
+  whose entry goes to an argument behind the first 255 are refused with `validate.numericLimitExceeded`: the Swift compiler cut the List bound to 16 bits,
   and both compilers dropped the entry.
+- Swift: the message of a send in an expression and of `:Message(...)` counts as a level of nesting, as in C#; a source at the limit of 32
+  levels compiled in one port only.
 - Swift: the value an `accept` or `reject` gives has no position in the SourceMap, as in C#; the code is unchanged.
 - C#: a Program that reads the values or entries of a store only through a projection, as in `@Target(:Named)[:values]`, fails loading with
   `link.missingHandleResolver` on a host without a resolver for the type, as specified and as in Swift; it loaded.

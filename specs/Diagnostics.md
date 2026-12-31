@@ -20,7 +20,8 @@ Every diagnostic contains these required fields:
 
 It may additionally contain `symbol`, `symbolKind`, `sourceLocation`,
 `programName`, `handlerName`, and `technicalDetails`. Missing data is represented
-by absence/null, never by a magic string. `technicalDetails` is intended for
+by absence/null, never by a magic string. Its `severity` is `error` (1) or, only for a finding of a script's validation, `warning` (2),
+which leaves the script compilable; **Since: Unreleased** — severity. `technicalDetails` is intended for
 logs and may contain platform-specific exception information; portable tests
 must not match it.
 
@@ -49,7 +50,11 @@ Validation uses the following semantic codes:
   `validate.duplicateDefinitionParameter`,
   `validate.duplicatePublishArgument`, `validate.duplicateVariable`,
   `validate.shadowedVariable`, `validate.unresolvedVariable` (a bare name without
-  a visible binding, see [Syntax](Syntax.md#validation));
+  a visible binding, see [Syntax](Syntax.md#validation)), and `validate.unresolvedConstant` (`$name` without a declaration of that
+  constant; **Since: Unreleased**);
+- `validate.cyclicCallGraph` (routines that call each other in a [cycle](Language.md#functions-and-predicates); **Since: Unreleased**) and
+  `validate.numericLimitExceeded` (a [count, index or bound](BinaryFormat.md#numeric-limits) of one declaration or expression that no instruction holds;
+  **Since: Unreleased**);
 - `validate.invalidIdentifierCase`, `validate.invalidMessageCase`,
   `validate.invalidTypeConstructor` (also a [date and time](Semantics/Time.md#binding-errors) constructor or cast
   with constant arguments that make no value, and a constant calendar Duration as a delay; **Since: 0.7.0**),
@@ -118,16 +123,15 @@ Validation uses the following semantic codes:
   source `imports` or `open` and the place in the list as its line; so has a `parse.syntax` in one. One in a
   [set of imports](Language.md#sets-of-imports) stands at the entry in the schema source; **Since: Unreleased** — imports.
 
-A successful compilation may carry warnings, which never fail it: the compiler reports them
-in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
-error. The warning codes are `validate.handleTypeNotEnumerable`, a store read of a type the
+A validation may also find warnings, which never keep a script from compiling. They stand among the errors in the
+[order of the findings](#order-of-the-findings), and `GesProgramBuilder.Warnings` (Swift `warnings`) gives those of the last validation alone,
+also after a failed compilation. The warning codes are `validate.handleTypeNotEnumerable`, a store read of a type the
 host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read, and
 `validate.unreachableStatement`, a statement after `accept` or `reject` in the same block of a
 [change request handler](Language.md#change-requests), located at that statement;
 **Since: 0.7.0**; and `validate.unreachableHandler` and `validate.undeliverableSend`, a
 handler and a message literal that do not fit what is imported
-([import warnings](Language.md#import-warnings)), which are reported after the others, source by source and by position, and only
-without validation errors; **Since: Unreleased** — imports. The `check` and `compile` commands of both CLIs, and `run` for the sources it compiles without
+([import warnings](Language.md#import-warnings)); **Since: Unreleased** — imports. The `check` and `compile` commands of both CLIs, and `run` for the sources it compiles without
 `--scenario` and `--interactive`, print them to standard error as `path(line,column): warning code: message`, also with
 `--quiet`, and keep the exit code; **Since: Unreleased** — warnings of the CLIs.
 
@@ -135,61 +139,72 @@ Documents use the `document.*` codes of [Documents](Documents.md#errors) and sto
 `store.*` codes of [reading a store](Documents.md#reading-a-store); **Since: 0.7.0**
 — stores.
 
-Compiler lowering/resource analysis uses `compile.unsupportedConstruct`,
-`compile.invalidArity`, `compile.unresolvedSymbol`,
-`compile.numericLimitExceeded`, `compile.cyclicCallGraph`,
-`compile.invalidResourceMetadata`, and `compile.invariantViolation`.
+A script without an error of the validation fails to compile for two reasons only: a
+[limit of the whole Program](BinaryFormat.md#numeric-limits), `compile.numericLimitExceeded`, whose numbers exist only in the finished
+code, and its [inline assembly](InlineAssembly.md), `compile.invalidAssembly` for a wrong instruction or operand and
+`compile.unresolvedSymbol` for a name that no operand can mean. `compile.invariantViolation` reports a defect of the compiler
+itself; no source may cause it. **Since: Unreleased** — the other `compile.*` codes became errors of the validation.
 
 ## Compiler diagnostic collection
 
 > **Since: 0.5.0**
 
-A failing compilation reports every diagnostic of the phase that fails, in a
-defined order, instead of stopping at the first one. Compilation itself still
-stops at the end of that phase.
+> **Since: Unreleased** — one validation of all rules, its order and hidden findings.
 
-- Parsing reports the syntax errors of the host's `open` list and of its standard [imports](Language.md#imports-of-the-host), each in list order, and
-  then those of every source in input order (**Since: Unreleased**). Within a
-  source, a `parse.syntax` error resumes parsing: at declaration level at the
-  next `module`, `constant`, `record`, `predicate`, `function` or `on` keyword
-  or, behind a failed import, at the next `import` that starts a line or follows a `;`,
-  inside a block at the next statement separator (`;` or a line break), or at
-  the block's closing brace. A block left open at the end of input reports the
-  missing brace and the failed closing of its declaration. `parse.sourceNestingExceeded`
-  ends the parsing of that source, after the syntax errors already found in it; the next source is parsed as usual.
-- A compilation with a syntax error reports the errors of all imports that could be read after the syntax errors, in the order of
-  validation below, and nothing else: the [schemas](Language.md#import-errors) and the host's lists alone decide them, while every other rule, also those of a source
-  on its own, waits until each source parses. An import with a syntax error reports only that. Where a text of the host's lists
-  has one, it might open what a source imports, so `validate.importNotOpen` of the sources is left out, and with one in the `open`
-  list `validate.conflictingImport` of the sources too, since an entry may give a message its form. **Since: Unreleased.**
-- Validation reports all semantic diagnostics of the program. First, source by
-  source in input order, the rules of each source on its own: the spelling of
-  names, labels, members and map keys, repeated parameters, argument labels,
-  record fields and bindings, the forms of the system endpoints, removed type
-  names, shadowing, and variables without a visible binding. They come in source
-  order of their start positions; at one position, shadowing follows the other
-  rules, which keep the order of the checks of their construct (a declaration's
-  name before each parameter's name and label, these before repeated parameters;
-  a call's or literal's name before repeated labels, these before each
-  argument's label; a variable's spelling before its resolution). Then the
-  imports (**Since: Unreleased**): those of the host's `open` list, its standard imports, and those of each source in input order; the errors in a
-  [set of imports](Language.md#sets-of-imports) stand where the list first names it, in the order of its entries. Then the
-  program-wide rules: repeated constants, repeated record types, record types
-  that an external type also declares and types that two imports bring, repeated predicate signatures, repeated
-  function signatures and predicate/function name conflicts, each group in source
-  order;
-  then, module by module in source order, the rules that need other sources or
-  the imports (unknown types, calls and predicate tests, constructors,
-  predicate results, seeds and send delays) for its records, predicates,
-  functions and handlers, and after those of each source its [undeclared extensions](Language.md#undeclared-extensions) by position
-  (**Since: Unreleased**); and finally a module-name mismatch between sources
-  (`validate.invalidIdentifierCase` at the differing module declaration),
-  which is reported only when no other validation diagnostic exists.
-- Lowering and resource analysis stop at the first `compile.*` diagnostic.
+A validation (`GesProgramBuilder.Validate`, Swift `validate()`) reports every error and warning of the host's lists and of all sources in one
+list. It has every rule of the parser, the imports, the declarations, the calls and the types, applies each also beside
+errors of another one, and has no limit on the number of findings. A compilation validates first and fails with all errors of this list.
 
-Every implementation reports the same ordered phase and code sequence for the
-same sources, and each compiler diagnostic starts at the same source line and
-column. A diagnostic points at the most specific source construct that causes it:
+Parsing goes on behind a `parse.syntax` error: at declaration level at the next `module`, `constant`, `record`, `predicate`, `function` or `on`
+keyword or, behind a failed import, at the next `import` that starts a line or follows a `;`, inside a block at the next statement separator
+(`;` or a line break), or at the block's closing brace. A block left open at the end of input reports the missing brace and the failed closing
+of its declaration. `parse.sourceNestingExceeded` ends the parsing of that source, after the syntax errors already found in it; the next
+source is parsed as usual. An import with a syntax error reports only that.
+
+Lowering stops at the first `compile.*` diagnostic.
+
+### Order of the findings
+
+1. The findings in the host's `open` list and then those in its standard [imports](Language.md#imports-of-the-host), in the order of each list. One
+   inside a schema, at an entry of a [set of imports](Language.md#sets-of-imports), stands behind those of the text of the host that first names it.
+2. Then source by source in input order, and within a source by start position.
+3. At one position errors come before warnings, then `parse` before `validate`, then the codes and then the symbols, both in
+   [scalar order](Semantics/Determinism.md).
+
+### Hidden findings
+
+A finding that another error may have caused is left out, because it would vanish with the repair of that error. Everything else is reported. Leaving out a
+finding is never an acceptance: the error that hides it always stands in the list.
+
+A **broken part** is what the parser could not read: a whole declaration, or a statement inside one that is otherwise sound. It **may declare** its first
+two names, of which the first may be a misspelled keyword, and what stands behind each declaration keyword in it, because an unclosed brace
+swallows the declarations behind it. Where such a keyword has no name behind it, any declaration of its kind may be there. A name it merely uses counts for nothing.
+
+- **H1: names of broken parts.** A missing function, predicate, constant, record type, handle type or extension function, or an overload with other labels, is not reported when a broken
+  part of any source may declare that name. A variable is not reported when a statement of the same declaration that does not parse
+  names it or may bind any name, or when the declaration or its neighbour is broken and binds the name elsewhere, so that a
+  missing or additional brace may have moved the binding.
+- **H2: messages of broken parts.** Beside a syntax error no `validate.unreachableHandler` is reported, because the broken part may send any
+  message. `validate.undeliverableSend` is left out when a broken part names the message, or when it has an `on` without a readable handler.
+- **H3: the end of a broken declaration.** In a declaration with a broken statement, or next to a broken declaration, nothing is reported that depends on
+  all its statements: a missing decision of a change request handler, an unreachable statement, the result of a
+  predicate, a [cycle](Language.md#functions-and-predicates) through it and the draw of a routine that a change request handler calls. The other
+  rules hold for its other statements.
+- **H4: failed imports.** An import that fails for a type or handle type hides missing types and handle types, one for an extension the missing extensions, one for a module or a set of imports
+  all three and messages. A failed `inbound` import hides `validate.unreachableHandler`, a failed `outbound` one `validate.undeliverableSend`. An import that cannot be read, or a broken line
+  above the declarations, hides all of this. Where a text of the host's lists cannot be read, it might open what a source imports, so `validate.importNotOpen` of the sources
+  is left out, and with one in the `open` list `validate.conflictingImport` of the sources too, since an entry may give a message its form.
+- **H5: unknown values.** What is unresolved has no known type, so nothing is reported about how its value is used: a missing function gives any value, a field of
+  an unknown type may be a Boolean.
+
+A name declared twice is reported once, and calls are judged against the first declaration. A repeated or misspelled label or name is reported by
+its own rule only.
+
+### Places
+
+Every implementation reports the same ordered severities, phases and codes for the
+same sources, and each finding starts and ends at the same source lines and
+columns. A diagnostic points at the most specific source construct that causes it:
 
 - a syntax error at the offending token, which for an invalid constant
   initializer is the constant name and for a type name that starts no
@@ -201,13 +216,13 @@ column. A diagnostic points at the most specific source construct that causes it
   construct, such as its selector or loop;
 - a resolution, arity, predicate or type-constructor error at the call,
   predicate test, constructor or reference;
-- `compile.cyclicCallGraph` at the earliest declaration in the cycle, and other
-  `compile.*` diagnostics at the declaration, statement, expression or assembly
-  line that is being lowered. **Since: Unreleased:** `compile.numericLimitExceeded`
-  for a [limit of the whole Program](BinaryFormat.md#numeric-limits) at the
-  declaration that passes it.
+- `validate.cyclicCallGraph` once for each group of routines that all reach each other, at the earliest declaration of the group;
+- `validate.forbiddenInChangeRequest` for a draw in a called routine at the first draw there;
+- `validate.undeliverableSend` for a message that a [guard](Language.md#import-warnings) names at the whole test;
+- `compile.numericLimitExceeded` at the declaration that passes the limit, or at the Program's first source for a limit of all
+  declarations together, and the other `compile.*` diagnostics at the assembly line that is being lowered.
 
-Diagnostic messages and end positions are not part of that contract.
+Diagnostic messages are not part of that contract.
 
 Every existing `GesProgramFormatErrorCode` maps losslessly to
 `decode.<lowerCamelErrorCode>`, for example `InvalidMagic` maps to

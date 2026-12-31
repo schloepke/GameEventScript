@@ -391,13 +391,14 @@ register, so the greatest index is 65,534 and each table holds at most 65,535 en
 
 Immediates have the limits of their operand fields, which [Bytecode](Bytecode.md) owns; the length of a list has none of its own.
 
-A compiler reports a source that passes a limit as [`compile.numericLimitExceeded`](Diagnostics.md#stable-codes). The limits
+A compiler reports a source that passes one of these limits as [`compile.numericLimitExceeded`](Diagnostics.md#stable-codes). The limits
 apply to the finished Program alone, after optimization, and a compiler has no smaller ones for its own intermediate data: a source
 whose Program fits compiles. It checks them in the order of the table, strings and lists in the order in which the Program uses them,
 and reports the first one passed at the declaration of the routine that passes it, taking the routines in the order of
 their code; where none does, as for imports, it reports the start of the first source. For the requirement with called
 routines that is the first routine that passes the limit while none of those it calls does. An immediate that does not
-fit is reported during lowering, before these limits, at the expression or statement it belongs to.
+fit needs no finished Program: the [validation](Diagnostics.md#compiler-diagnostic-collection) reports it as `validate.numericLimitExceeded` at
+the expression or statement it belongs to. **Since: Unreleased** — limits found by the validation.
 
 ## Reading, retention, validation, and writing
 

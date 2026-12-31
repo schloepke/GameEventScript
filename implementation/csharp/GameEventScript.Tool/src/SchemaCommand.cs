@@ -486,16 +486,8 @@ Options:
     {
         var printed = new HashSet<(string, GesSourceLocation?)>();
         foreach (var importSet in set.ImportSets)
-            try
-            {
-                new GesProgramBuilder().WithSchemas(set).WithImports(importSet.Name).Compile();
-            }
-            catch (GesCompileException exception)
-            {
-                foreach (var diagnostic in exception.Diagnostics)
-                    if (printed.Add((diagnostic.Code, diagnostic.SourceLocation)) && diagnostic.SourceLocation is { } place)
-                        Console.Error.WriteLine($"{place.SourceName}({place.Line},{place.Column}): error {diagnostic.Code}: {diagnostic.Message}");
-            }
+            foreach (var finding in new GesProgramBuilder().WithSchemas(set).WithImports(importSet.Name).Validate().Diagnostics)
+                if (printed.Add((finding.Code, finding.SourceLocation))) CompileReport.Write([finding]);
 
         return printed.Count == 0;
     }

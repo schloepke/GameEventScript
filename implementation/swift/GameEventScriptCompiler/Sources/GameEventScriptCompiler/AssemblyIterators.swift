@@ -36,7 +36,7 @@ extension GesCompiler {
         return []
     }
 
-    func assemblyIterator(_ line: GesAssemblyLine, _ registers: [Int], _ r: GesRoutine, _ scope: GesScope, _ patches: inout [(Int, String)]) throws -> Bool {
+    func assemblyIterator(_ line: GesAssemblyLine, _ registers: [Int], _ r: GesRoutinePlan, _ scope: GesScope, _ patches: inout [(Int, String)]) throws -> Bool {
         guard try assemblyIteratorSignature(line) != nil else { return false }
         if line.name == "IteratorNext", case .list(let targets) = line.operands[0].kind {
             let values = try targets.map { scope.get(try assemblyName($0))! }

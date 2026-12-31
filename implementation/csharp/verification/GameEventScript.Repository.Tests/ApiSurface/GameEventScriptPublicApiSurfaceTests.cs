@@ -123,7 +123,7 @@ public sealed class GameEventScriptPublicApiSurfaceTests
         Assert.AreEqual("GameEventScript.CSharpBridge", bridge.GetName().Name);
         // C# 14 extension blocks add compiler-generated nested marker types to the declaring class.
         CollectionAssert.AreEquivalent(
-            new[] { typeof(GesProgramBuilder), typeof(GesCompileOptions), typeof(GesCompileException), typeof(GesProgramBuilderEntry), typeof(GesImports), typeof(GesImportedMessage) },
+            new[] { typeof(GesProgramBuilder), typeof(GesCompileOptions), typeof(GesCompileException), typeof(GesProgramBuilderEntry), typeof(GesImports), typeof(GesImportedMessage), typeof(GesScriptValidation) },
             compiler.GetExportedTypes().Where(type => type.DeclaringType is null).ToArray());
         Assert.HasCount(0, runtime.GetTypes().Where(type => IsNamespace(type, "GameEventScript.Compiler")));
         Assert.HasCount(0, runtime.GetExportedTypes().Where(type => IsNamespace(type, "GameEventScript.CSharpBridge") || IsNamespace(type, "GameEventScript.Conformance")));
@@ -135,7 +135,7 @@ public sealed class GameEventScriptPublicApiSurfaceTests
         AssertProductReferences(bridge, "GameEventScript.Runtime", "GameEventScript.Syntax");
         AssertProductReferences(typeof(GesSchemaGenerator).Assembly, "GameEventScript.Runtime", "GameEventScript.Syntax");
         Assert.IsTrue(typeof(GesSchemaGenerator).Assembly.GetExportedTypes().All(type => IsNamespace(type, "GameEventScript.Generator")));
-        AssertProductReferences(typeof(GesNetworkConnection).Assembly, "GameEventScript.Runtime");
+        AssertProductReferences(typeof(GesNetworkConnection).Assembly, "GameEventScript.Runtime", "GameEventScript.Syntax");
         Assert.IsTrue(typeof(GesNetworkConnection).Assembly.GetExportedTypes().All(type => IsNamespace(type, "GameEventScript.Network")));
         AssertProductReferences(typeof(GesNetworkSocketSession).Assembly, "GameEventScript.Network", "GameEventScript.Runtime");
         Assert.IsTrue(typeof(GesNetworkSocketSession).Assembly.GetExportedTypes().All(type => IsNamespace(type, "GameEventScript.Network.Sockets")));

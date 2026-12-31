@@ -69,13 +69,14 @@ enum ToolFiles {
 
     private static let mainSignature = try! GesMessageSignature(name: "Main", parameters: ["args"])
 
-    // The warnings of a successful compilation go to `warningsTo`, if given.
-    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, isRun: Bool = false, warningsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
+    // With `findingsTo` the warnings are printed there, and a failed validation throws all its findings, so that the caller prints one list.
+    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, isRun: Bool = false, findingsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
         let builder = builder(schemas, isRun: isRun).withDebugInfo(debug ? .all : .none)
         for path in paths { builder.addScript(try source(path), sourceName: path) }
-        let program = try builder.compile()
-        io?.warnings(builder.warnings)
-        return program
+        let validation = builder.validate()
+        if validation.hasErrors { throw GesCompileError(diagnostics: io == nil ? validation.diagnostics.filter { $0.severity == .error } : validation.diagnostics) }
+        io?.warnings(validation.diagnostics)
+        return try builder.compile(validation)
     }
 
     static func isBinary(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "gesb" }

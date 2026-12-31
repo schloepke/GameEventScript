@@ -85,7 +85,7 @@ internal static class TimingObservations
         {
             for (uint i = 0; i < test.GetProperty("measurement").GetProperty("compileWarmupIterations").GetUInt32(); i++) _ = Load(Builder().Compile(options));
         }
-        var ast = Measure(() => Builder().BuildModule(options), Warmup);
+        var ast = Measure(() => Builder().BuildModule(), Warmup);
         var binary = Measure(() => GesCompiler.Compile(ast.Value, options), Warmup);
         var program = binary.Value;
         if (test.GetProperty("compile").GetProperty("binaryRoundTrip").GetBoolean()) program = GameEventScriptProgram.Read(program.Encode());

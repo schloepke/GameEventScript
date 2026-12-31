@@ -423,13 +423,9 @@ extension Tool {
 
         var printed: Set<Printed> = []
         for importSet in set.importSets {
-            do {
-                _ = try GesProgramBuilder().withSchemas(set).withImports(importSet.name).compile()
-            } catch let error as GesCompileError {
-                for diagnostic in error.diagnostics where printed.insert(.init(code: diagnostic.code, place: diagnostic.sourceLocation)).inserted {
-                    guard let place = diagnostic.sourceLocation else { continue }
-                    io.line("\(place.sourceName)(\(place.line ?? 1),\(place.column ?? 1)): error \(diagnostic.code): \(diagnostic.message)", toError: true)
-                }
+            for finding in GesProgramBuilder().withSchemas(set).withImports(importSet.name).validate().diagnostics where printed.insert(.init(code: finding.code, place: finding.sourceLocation)).inserted {
+                let place = finding.sourceLocation.map { "\($0.sourceName)(\($0.line ?? 1),\($0.column ?? 1))" } ?? "compile"
+                io.line("\(place): error \(finding.code): \(finding.message)", toError: true)
             }
         }
         return printed.isEmpty

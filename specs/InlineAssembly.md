@@ -528,8 +528,9 @@ Int16 count, and a face register only for `#countFace`. `SplitText` takes a
 source and optionally a separator; omitting it selects whitespace splitting.
 
 Invalid assembly is reported as `compile.invalidAssembly`; malformed source
-continues to use `parse.syntax`. Ordinary symbol/signature diagnostics remain
-applicable to symbolic operands.
+continues to use `parse.syntax`. A name that no register, constant or routine has is `compile.unresolvedSymbol`. These two
+`compile.*` codes are found when the instructions are [lowered](Diagnostics.md#stable-codes), so a validation alone does not report them; the
+rules for calls, constructors and extensions, for effects and for cycles hold for symbolic operands as for expressions, as errors of the validation.
 
 ### Compound iterator operands
 

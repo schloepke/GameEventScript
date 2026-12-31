@@ -213,20 +213,20 @@ internal static partial class GesCompiler
         // The operand word that carries the bound of a List; a List without a bound has none.
         private ushort ToListBound(GesTypeFieldDefinitionNode field)
             => field.ListBound > ushort.MaxValue
-                ? throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, $"The List '{field.Name}' is bounded to {field.ListBound} elements, but a verb reaches only Lists of at most {ushort.MaxValue}.", field.Name)
+                ? throw Invariant($"The List '{field.Name}' is bounded to {field.ListBound} elements, but a verb reaches only Lists of at most {ushort.MaxValue}.", field.Name)
                 : (ushort)Math.Max(field.ListBound, 0);
 
         // The operand word that names a field; 0xFFFF names the whole entry.
         private ushort ToFieldIndex(int index)
             => index >= GesBinaryBuilder.WholeRecordField
-                ? throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, $"A verb reaches only the first {ushort.MaxValue} fields of a record.")
+                ? throw Invariant($"A verb reaches only the first {ushort.MaxValue} fields of a record.")
                 : (ushort)index;
 
         private void EmitVerb(GesVerbStatementNode verb, LoweringContext context)
         {
-            if (_transactionWrites is null) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript store verbs belong in a transaction block.");
+            if (_transactionWrites is null) throw Invariant("GameEventScript store verbs belong in a transaction block.");
             var target = GesVerbPaths.Resolve(verb.Path, context.TypeOf, module.HandleTypes, module.TypeDefinitions, out var error)
-                ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, error ?? "GameEventScript could not resolve the verb path.");
+                ?? throw Invariant(error ?? "GameEventScript could not resolve the verb path.");
             var store = target.Type.Name;
             // The verb alone may name the type, as in `remove @Invoice(account)`.
             NameHandleType(store);
@@ -359,7 +359,7 @@ internal static partial class GesCompiler
         {
             var name = store.TypeName.Substring(1);
             if (!module.HandleTypes.TryGetValue(name, out var type) || !type.IsInternal || store.Root is null)
-                throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler cannot make a handle of '{store.TypeName}'.");
+                throw Invariant($"GameEventScript binary compiler cannot make a handle of '{store.TypeName}'.");
             if (type.Root is { IsInternal: false } root) NameHandleType(root.Name);
             var key = EmitExpressionForRead(store.Root, context, state);
             GesRegisterRef? part = store.Part is null ? null : EmitExpressionForRead(store.Part, context, state);

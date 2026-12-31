@@ -1192,7 +1192,7 @@ errors:
 
 ## Test: calls in blocks are acyclic
 
-A cycle through statements is `compile.cyclicCallGraph` as one through expressions.
+A cycle through statements is `validate.cyclicCallGraph` as one through expressions.
 
 ### Case description
 
@@ -1221,8 +1221,8 @@ function second(x) {
 ```yaml
 gesBlock: expect
 error:
-  phase: compile
-  code: compile.cyclicCallGraph
+  phase: validate
+  code: validate.cyclicCallGraph
 ```
 
 ---

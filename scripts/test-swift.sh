@@ -158,6 +158,8 @@ run_conformance() {
     # support would recompile the whole package.
     ges_step "python3 test-document-roundtrip.py --skip-swift-build" python3 "$ges_root/scripts/test-document-roundtrip.py" --skip-swift-build
     ges_step "python3 test-syntax-roundtrip.py --trees csharp --trees swift --mutants 3000" python3 "$ges_root/scripts/test-syntax-roundtrip.py" --skip-build --trees csharp --trees swift --mutants 3000
+    ges_step "python3 test-hidden-findings.py --self-test" python3 "$ges_root/scripts/test-hidden-findings.py" --self-test
+    ges_step "python3 test-hidden-findings.py --breaks 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --port csharp --port swift --breaks 10000
 
     ges_step "python3 test-binary-reader-fuzz-controls.py" python3 "$ges_root/scripts/test-binary-reader-fuzz-controls.py"
     ges_step "python3 test-binary-reader-fuzz.py --skip-build" python3 "$ges_root/scripts/test-binary-reader-fuzz.py" --skip-build

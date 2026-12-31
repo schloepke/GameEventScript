@@ -64,7 +64,8 @@ internal static class GesVerbPaths
         IReadOnlyDictionary<string, GesHandleType> handleTypes,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> types,
         out string? error,
-        Func<string, GesHandleAccess>? accessOf = null)
+        Func<string, GesHandleAccess>? accessOf = null,
+        Func<string, bool>? isUnknownType = null)
     {
         // The fields of the path, each with its index, from the entry on.
         var steps = new List<(string Name, GesExpressionNode? Index)>();
@@ -174,7 +175,7 @@ internal static class GesVerbPaths
         if (steps.Count > 1)
         {
             if (!type.IsInternal) return Nested(type, current, steps, projection, out error);
-            if (!ReferenceEquals(type, GesHandleType.Conflict)) return NestedInternal(type, record, current, steps, types, out error);
+            if (!ReferenceEquals(type, GesHandleType.Conflict)) return NestedInternal(type, record, current, steps, types, out error, isUnknownType);
             error = "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries.";
             return null;
         }
@@ -257,7 +258,7 @@ internal static class GesVerbPaths
     // The target of a verb at a place inside a field of an internal store's entry. The path goes through records the program
     // defines, whose constructors make an absent one and keep its rules; a schema type of an external type has none.
     private static GesVerbTarget? NestedInternal(GesHandleType type, GesTypeDefinitionNode state, GesExpressionNode handle, List<(string Name, GesExpressionNode? Index)> steps,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> types, out string? error)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> types, out string? error, Func<string, bool>? isUnknownType)
     {
         var record = state;
         var records = new List<GesVerbStep>();
@@ -298,7 +299,8 @@ internal static class GesVerbPaths
 
             if (field.IsTypedList == index is null || !types.TryGetValue(index is null ? field.TypeName : field.ElementTypeName!, out var next))
             {
-                error = NoRecord(field, index, steps[step + 1].Name);
+                // A type nothing declares is reported at the field.
+                error = isUnknownType?.Invoke(field.ElementTypeName ?? field.TypeName) == true ? null : NoRecord(field, index, steps[step + 1].Name);
                 return null;
             }
 

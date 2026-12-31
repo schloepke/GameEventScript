@@ -134,7 +134,7 @@ enum ToolHelp {
     static let compile = #"""
         Usage:
           ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...]
-                      [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [-v | -q]
+                      [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [--ranges] [-v | -q]
 
         Options:
           -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
@@ -147,6 +147,7 @@ enum ToolHelp {
           --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                               Without it everything is open. Repeatable; needs --schema.
           --no-debug          Omit debug symbols, source map, and source archive.
+          --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.
           -h, --help          Show this help.
@@ -161,7 +162,8 @@ enum ToolHelp {
         """#
     static let check = #"""
         Usage:
-          ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...] [-v | -q]
+          ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...]
+                    [--ranges] [-v | -q]
 
         Options:
           --schema <file.gess> Load a schema set and import its handle types, external types and
@@ -172,6 +174,7 @@ enum ToolHelp {
                               'ges.geometry' and 'ges.host'. Repeatable.
           --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                               Without it everything is open. Repeatable; needs --schema.
+          --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress success output. Errors and warnings are still reported.
           -h, --help          Show this help.

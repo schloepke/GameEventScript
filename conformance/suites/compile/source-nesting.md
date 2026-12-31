@@ -190,6 +190,80 @@ error:
 
 ---
 
+## Test: a send in an expression counts its message
+
+The message of a send is a level of its own, so a send adds two levels to what it stands in.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: send-in-expression-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(input) {
+  let value be not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not emit Next()
+  emit Done()
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.sourceNestingExceeded
+  sourceName: nesting.ges
+```
+
+---
+
+## Test: a constructed message counts its message
+
+The message in `:Message(...)` is a level of its own.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-value-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(input) {
+  let value be not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not :Message(Next())
+  emit Done()
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.sourceNestingExceeded
+  sourceName: nesting.ges
+```
+
+---
+
 ## Test: power reaches expression depth 32
 
 This runtime case verifies power reaches expression depth 32.

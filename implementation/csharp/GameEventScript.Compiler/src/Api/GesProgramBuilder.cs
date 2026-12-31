@@ -25,7 +25,6 @@ public sealed class GesProgramBuilder
     private GesSchemaSet? _schemas;
     private string[]? _open;
     private readonly List<string> _imports = [];
-    private GesImports _imported = GesImports.Empty;
     private IReadOnlyList<GesDiagnostic> _warnings = [];
 
     /// <summary>
@@ -74,7 +73,7 @@ public sealed class GesProgramBuilder
     /// <c>engine.damage</c>, <c>@Target</c> or <c>inbound DamageEvents leading (drone)</c>. An entry opens exactly what the same import
     /// brings. <see langword="null"/> opens everything, the modules that GES ships included, unless a standard import names a set of imports
     /// (<see cref="GesSchemaSet.ImportSets"/>): then the sets say what is open. A list, also an empty one that opens nothing, replaces what they
-    /// say. An entry with an error is reported by <see cref="Compile"/> at source <c>open</c>, its line being the place in the list.</param>
+    /// say. An entry with an error is found by <see cref="Validate"/> at source <c>open</c>, its line being the place in the list.</param>
     /// <returns>The current builder instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="schemas"/> or an element of <paramref name="open"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">An element of <paramref name="open"/> contains an unpaired surrogate.</exception>
@@ -93,7 +92,7 @@ public sealed class GesProgramBuilder
     /// the word <c>import</c>: <c>engine.damage</c>, <c>:SensorContact, @Target from engine.perception</c> or
     /// <c>inbound DamageEvents leading (drone)</c>. The name of a set of imports, such as <c>DroneScripts</c>, stands for what its block in the
     /// schemas lists (specs/Schemas.md#sets-of-imports); errors in it are located there. They are not bound by the open list of
-    /// <see cref="WithSchemas"/>. An error in one is reported by <see cref="Compile"/> at source <c>imports</c>, its line being the place among all standard imports.
+    /// <see cref="WithSchemas"/>. An error in one is found by <see cref="Validate"/> at source <c>imports</c>, its line being the place among all standard imports.
     /// </summary>
     /// <param name="imports">The imports, added to those of earlier calls.</param>
     /// <returns>The current builder instance.</returns>
@@ -118,12 +117,6 @@ public sealed class GesProgramBuilder
     internal IReadOnlyList<GesMessageSignature> HostReceived { get; private set; } = [];
 
     internal IReadOnlyList<string> HostTaken { get; private set; } = [];
-
-    /// <summary>
-    /// What the imports of the last <see cref="Compile"/> call brought, the standard ones and those of all sources together; empty before the
-    /// first call. After a failed compilation it holds what the valid imports bring, which an editor can offer while a source has errors.
-    /// </summary>
-    public GesImports Imported => _imported;
 
     /// <summary>
     /// Tells the compiler what the sources may do with the stores of external handle types (specs/Language.md#ownership): a transaction
@@ -163,8 +156,8 @@ public sealed class GesProgramBuilder
     }
 
     /// <summary>
-    /// The warnings of the last <see cref="Compile"/> call, in report order; empty before the first call. Warnings do
-    /// not fail a compilation, and a failed compilation reports them as of its validation.
+    /// The warnings of the last <see cref="Validate"/> or <see cref="Compile(GesCompileOptions?)"/> call, in report order; empty before the first
+    /// call. They are there after a failed compilation too.
     /// </summary>
     public IReadOnlyList<GesDiagnostic> Warnings => _warnings;
 
@@ -186,131 +179,129 @@ public sealed class GesProgramBuilder
     }
 
     /// <summary>
-    /// Compiles the configured GameEventScript sources into GameEventScript bytecode.
+    /// Checks the sources with their imports and finds every error and warning at once. It never throws for what the sources, the open list or
+    /// the standard imports contain. What one error explains is not reported beside it (specs/Diagnostics.md#hidden-findings).
     /// </summary>
-    /// <param name="options">Optional compilation options that specify settings for bytecode generation.</param>
-    /// <returns>The generated GameEventScript bytecode.</returns>
-    /// <exception cref="GesCompileException">
-    /// Thrown for invalid source, including a <see cref="GesDiagnosticCodes.ParseSourceNestingExceeded"/>
-    /// diagnostic when the portable source nesting limits are exceeded.
-    /// </exception>
-    public GameEventScriptProgram Compile(GesCompileOptions? options = null)
+    /// <returns>The findings, and what <see cref="Compile(GesScriptValidation, GesCompileOptions?)"/> needs to compile the sources as they are now.</returns>
+    public GesScriptValidation Validate()
     {
-        var compileOptions = options ?? _options;
-        return GesCompiler.Compile(BuildModule(compileOptions), compileOptions);
-    }
-
-    /// <summary>
-    /// Builds and returns a new internal module model based on the configured sources.
-    /// </summary>
-    /// <returns>A built <see cref="GesSyntaxTreeModule"/> instance.</returns>
-    /// <exception cref="GesCompileException">
-    /// Thrown when errors are encountered during the build process.
-    /// </exception>
-    internal GesSyntaxTreeModule BuildModule(GesCompileOptions? options = null)
-    {
-        var compileOptions = options ?? _options;
-        _warnings = [];
-        _imported = GesImports.Empty;
-        var trees = new GesSyntaxTree[_sources.Count];
-        var modules = new GesParsedScript[_sources.Count];
-        // The lists of the host come before every source; then each source's own rules report, in source order, and the
-        // program-wide rules follow.
-        var syntaxErrors = new List<GesDiagnostic>();
-        var open = _open is null ? null : ReadImports(_open, GesImportResolver.OpenSource, syntaxErrors);
-        var standardImports = ReadImports(_imports, GesImportResolver.ImportsSource, syntaxErrors);
+        var findings = new GesFindings();
+        // The lists of the host come before every source.
+        var open = ReadImports(_open ?? [], GesImportResolver.OpenSource, true, findings);
+        var standardImports = ReadImports(_imports, GesImportResolver.ImportsSource, false, findings);
         var sourceImports = new (string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)[_sources.Count];
-        var sourceDiagnostics = new List<GesDiagnostic>();
-        for (var index = 0; index < _sources.Count; index++)
-        {
-            var source = _sources[index];
-            var imports = new List<GesImportSyntax>();
-            var tree = GesSyntaxBinder.Parse(source.Text, source.SourceName, checked((uint)index), syntaxErrors, sourceDiagnostics, imports, out var moduleName);
-            if (tree is not null) trees[index] = tree;
-            sourceImports[index] = (string.IsNullOrWhiteSpace(source.SourceName) ? "UnknownSource" : source.SourceName!, moduleName, imports);
-        }
-
-        // With a syntax error the rest of the program is unknown. Only the imports are checked beside it, since the schemas alone decide them.
-        if (syntaxErrors.Count > 0)
-        {
-            var parseErrors = new GesValidationErrors();
-            parseErrors.AddRange(syntaxErrors);
-            _imported = GesImportResolver.Resolve(_schemas, open, standardImports, sourceImports, parseErrors, (open?.Count < _open?.Length, standardImports.Count < _imports.Count)).Describe();
-            parseErrors.ThrowIfAny();
-        }
-
+        var modules = new GesParsedScript[_sources.Count];
         var notes = new GesExchangeNotes[_sources.Count];
+        var unbound = new Dictionary<(int Line, int Column), bool>[_sources.Count];
         for (var index = 0; index < _sources.Count; index++)
         {
+            var (text, name) = _sources[index];
+            var imports = new List<GesImportSyntax>();
+            unbound[index] = [];
             notes[index] = new GesExchangeNotes();
-            modules[index] = GesSyntaxBinder.Bind(trees[index], _sources[index].SourceName, checked((uint)index), notes[index]);
+            var tree = GesSyntaxBinder.Parse(text, name, checked((uint)index), findings, imports, unbound[index]);
+            sourceImports[index] = (string.IsNullOrWhiteSpace(name) ? "UnknownSource" : name!, tree.ModuleName(), imports);
+            modules[index] = GesSyntaxBinder.Bind(tree, name, checked((uint)index), notes[index]);
         }
 
-        var errors = new GesValidationErrors();
-        errors.AddRange(sourceDiagnostics);
-        var resolved = GesImportResolver.Resolve(_schemas, open, standardImports, sourceImports, errors);
-        _imported = resolved.Describe();
+        var resolved = GesImportResolver.Resolve(_schemas, _open?.Length, open, standardImports, sourceImports, findings, (open.Count < (_open?.Length ?? 0), standardImports.Count < _imports.Count));
         var importedHandleTypes = resolved.HandleTypes();
         var importedSchemas = resolved.Schemas();
         var externalTypeNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (external, _, _) in resolved.Externals()) externalTypeNames.Add(external.Syntax.Name);
-        var constants = BuildConstantDefinitionMap(modules, errors);
-        var typeDefinitions = BuildTypeDefinitionMap(modules, errors);
-        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, importedHandleTypes, importedSchemas, resolved, modules, errors, out var schemaTypeNames);
-        var predicateDefinitions = BuildPredicateDefinitionMap(modules, errors);
-        var functionDefinitions = BuildFunctionDefinitionMap(modules, errors);
+        var constants = BuildConstantDefinitionMap(modules, findings);
+        var typeDefinitions = BuildTypeDefinitionMap(modules, findings);
+        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, importedHandleTypes, importedSchemas, resolved, modules, findings, out var schemaTypeNames);
+        var predicateDefinitions = BuildPredicateDefinitionMap(modules, findings);
+        var functionDefinitions = BuildFunctionDefinitionMap(modules, findings);
         var callables = BuildCallableDefinitionMap(predicateDefinitions, functionDefinitions);
-        var handlers = BuildHandlerMap(modules);
+        ReportNameConflicts(modules, predicateDefinitions, functionDefinitions, findings);
+        var handleTypes = BuildHandleTypeMap(importedHandleTypes, modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, findings);
+        var moduleName = ResolveModuleName(modules, findings);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, resolved, schemaTypeNames, typeDefinitions, notes, unbound, findings);
+        GesImportCheck.Warn(resolved, HostReceived, HostTaken, modules, notes, findings);
 
-        var predicateNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var definition in predicateDefinitions.Values) predicateNames.Add(definition.Name);
-        var reportedConflictNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var definition in functionDefinitions.Values)
-        {
-            var conflictName = definition.Name;
-            if (!predicateNames.Contains(conflictName) || !reportedConflictNames.Add(conflictName))
-            {
-                continue;
-            }
-
-            var conflictModule = FindModuleWithCallable(modules, conflictName, true) ??
-                                 FindModuleWithCallable(modules, conflictName, false);
-            var conflictNode = FindCallableNode(conflictModule?.FunctionDefinitions, conflictName) ??
-                               (GesScriptNode?)FindCallableNode(conflictModule?.PredicateDefinitions, conflictName);
-            errors.Add(conflictModule, $"Name '{conflictName}' is declared as both a predicate and a function", conflictName, GlobalDefinition, ValidatePredicateFunctionConflict, conflictNode);
-        }
-
-        var handleTypes = BuildHandleTypeMap(importedHandleTypes, modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, resolved, schemaTypeNames, typeDefinitions, notes, errors);
-        _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
-
-        errors.ThrowIfAny();
+        var diagnostics = findings.Finish();
+        var hasErrors = false;
+        var warnings = new List<GesDiagnostic>();
+        foreach (var diagnostic in diagnostics)
+            if (diagnostic.Severity == GesDiagnosticSeverity.Warning) warnings.Add(diagnostic);
+            else hasErrors = true;
+        _warnings = warnings.ToArray();
+        if (hasErrors) return new GesScriptValidation(this, diagnostics, resolved.Describe(), null);
 
         var sourceDocuments = new GesSourceDocument[_sources.Count];
-        for (var index = 0; index < _sources.Count; index++)
-        {
-            var source = _sources[index];
-            sourceDocuments[index] = new GesSourceDocument(checked((uint)index), string.IsNullOrEmpty(source.SourceName) ? "UnknownSource" : source.SourceName!, source.Text);
-        }
-        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, externalTypeNames, sourceDocuments, handleTypes, modules.Length > 0 ? modules[0].SourceRange : null)
-        {
-            ImportedSchemas = importedSchemas
-        };
-        errors.ThrowIfAny();
-        GesImportCheck.Warn(resolved, HostReceived, HostTaken, modules, notes, errors);
-        if (errors.Warnings.Count > _warnings.Count) _warnings = [.. errors.Warnings];
+        for (var index = 0; index < _sources.Count; index++) sourceDocuments[index] = new GesSourceDocument(checked((uint)index), string.IsNullOrEmpty(_sources[index].SourceName) ? "UnknownSource" : _sources[index].SourceName!, _sources[index].Text);
+        return new GesScriptValidation(this, diagnostics, resolved.Describe(),
+            new GesSyntaxTreeModule(moduleName, constants, typeDefinitions, callables, BuildHandlerMap(modules), externalTypeNames, sourceDocuments, handleTypes, modules.Length > 0 ? modules[0].SourceRange : null)
+            {
+                ImportedSchemas = importedSchemas
+            });
+    }
 
-        return GesAstOptimizer.Optimize(moduleResult);
+    /// <summary>
+    /// Validates and compiles the configured GameEventScript sources into GameEventScript bytecode.
+    /// </summary>
+    /// <param name="options">Optional compilation options that specify settings for bytecode generation.</param>
+    /// <returns>The generated GameEventScript bytecode.</returns>
+    /// <exception cref="GesCompileException">
+    /// Thrown with every error that <see cref="Validate"/> finds, without its warnings, or as
+    /// <see cref="Compile(GesScriptValidation, GesCompileOptions?)"/> says.
+    /// </exception>
+    public GameEventScriptProgram Compile(GesCompileOptions? options = null) => Compile(Validate(), options);
+
+    /// <summary>
+    /// Compiles what <see cref="Validate"/> checked, without checking it again. Later changes of this builder, except for the options, have no effect on it.
+    /// </summary>
+    /// <param name="validation">A result of this builder's <see cref="Validate"/>.</param>
+    /// <param name="options">Optional compilation options that specify settings for bytecode generation.</param>
+    /// <returns>The generated GameEventScript bytecode.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="validation"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="validation"/> comes from another builder.</exception>
+    /// <exception cref="GesCompileException">
+    /// Thrown with the errors of <paramref name="validation"/>, if it has any. A valid source fails only when the whole Program exceeds a limit
+    /// of its format (<see cref="GesDiagnosticCodes.CompileNumericLimitExceeded"/>) or its inline assembly is wrong
+    /// (<see cref="GesDiagnosticCodes.CompileInvalidAssembly"/>, <see cref="GesDiagnosticCodes.CompileUnresolvedSymbol"/>).
+    /// </exception>
+    public GameEventScriptProgram Compile(GesScriptValidation validation, GesCompileOptions? options = null) => GesCompiler.Compile(Module(validation), options ?? _options);
+
+    // The optimized model of the sources, for tests and measurements of the steps behind the validation.
+    internal GesSyntaxTreeModule BuildModule() => Module(Validate());
+
+    private GesSyntaxTreeModule Module(GesScriptValidation validation)
+    {
+        if (!ReferenceEquals((validation ?? throw new ArgumentNullException(nameof(validation))).Builder, this)) throw new ArgumentException("The validation comes from another builder.", nameof(validation));
+        if (validation.Module is { } module) return GesAstOptimizer.Optimize(module);
+        var errors = new List<GesDiagnostic>();
+        foreach (var diagnostic in validation.Diagnostics)
+            if (diagnostic.Severity == GesDiagnosticSeverity.Error) errors.Add(diagnostic);
+        throw new GesCompileException(errors);
+    }
+
+    private static void ReportNameConflicts(IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesPredicateDefinitionNode> predicateDefinitions, Dictionary<string, GesFunctionDefinitionNode> functionDefinitions, GesFindings errors)
+    {
+        var predicateNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var definition in predicateDefinitions.Values) predicateNames.Add(definition.Name);
+        if (predicateNames.Count == 0) return;
+        // The first function of the name reports.
+        foreach (var module in modules)
+            foreach (var definition in module.FunctionDefinitions)
+                if (predicateNames.Remove(definition.Name))
+                    errors.Add(module, $"Name '{definition.Name}' is declared as both a predicate and a function", definition.Name, GlobalDefinition, ValidatePredicateFunctionConflict, definition);
     }
 
     // Reads the texts of a list of the host; those with a syntax error are reported and left out.
-    private static List<GesImportResolver.HostImport> ReadImports(IReadOnlyList<string> texts, string sourceName, List<GesDiagnostic> errors)
+    private List<GesImportResolver.HostImport> ReadImports(IReadOnlyList<string> texts, string sourceName, bool isOpen, GesFindings findings)
     {
         var result = new List<GesImportResolver.HostImport>(texts.Count);
         for (var index = 0; index < texts.Count; index++)
         {
             if (GesImportSyntax.Parse(texts[index], out var error) is { } import) result.Add(new GesImportResolver.HostImport(import, index + 1));
-            else errors.Add(GesSyntaxBinder.Convert(error! with { Line = index + 1, EndLine = index + 1 }, GesDiagnosticPhase.Parse, sourceName, null));
+            else
+            {
+                findings.Hidden.HideImports();
+                findings.Add(GesSyntaxBinder.Convert(error! with { Line = index + 1, EndLine = index + 1 }, GesDiagnosticPhase.Parse, sourceName, null), GesImportResolver.RankOf(isOpen, index + 1, _open?.Length ?? 0));
+            }
         }
 
         return result;
@@ -318,7 +309,7 @@ public sealed class GesProgramBuilder
 
     private sealed record SourceInput(string Text, string? SourceName);
 
-    private static string ResolveModuleName(IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+    private static string ResolveModuleName(IReadOnlyList<GesParsedScript> modules, GesFindings errors)
     {
         var result = string.Empty;
         for (var index = 0; index < modules.Count; index++)
@@ -333,14 +324,14 @@ public sealed class GesProgramBuilder
 
             if (!string.Equals(result, candidate, StringComparison.Ordinal))
             {
-                errors.Add(modules[index], $"Module '{candidate}' does not match module '{result}' declared by another source", candidate, GlobalDefinition, ValidateInvalidIdentifierCase);
+                errors.Add(modules[index], $"Module '{candidate}' does not match module '{result}' declared by another source", candidate, GlobalDefinition, ValidateInvalidIdentifierCase, null);
             }
         }
 
         return result;
     }
 
-    private static Dictionary<string, GesExpressionNode> BuildConstantDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+    private static Dictionary<string, GesExpressionNode> BuildConstantDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesFindings errors)
     {
         var map = new Dictionary<string, GesExpressionNode>(StringComparer.Ordinal);
         foreach (var module in modules)
@@ -355,48 +346,6 @@ public sealed class GesProgramBuilder
         }
 
         return map;
-    }
-
-    private static GesParsedScript? FindModuleWithCallable(IReadOnlyList<GesParsedScript> modules, string name, bool function)
-    {
-        for (var moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
-        {
-            var module = modules[moduleIndex];
-            var definitions = function
-                ? (IReadOnlyList<GesScriptNode>)module.FunctionDefinitions
-                : module.PredicateDefinitions;
-            if (FindCallableNode(definitions, name) is not null)
-            {
-                return module;
-            }
-        }
-
-        return null;
-    }
-
-    private static GesScriptNode? FindCallableNode(IReadOnlyList<GesScriptNode>? definitions, string name)
-    {
-        if (definitions is null)
-        {
-            return null;
-        }
-
-        for (var index = 0; index < definitions.Count; index++)
-        {
-            var definition = definitions[index];
-            var definitionName = definition switch
-            {
-                GesFunctionDefinitionNode function => function.Name,
-                GesPredicateDefinitionNode predicate => predicate.Name,
-                _ => null
-            };
-            if (string.Equals(definitionName, name, StringComparison.Ordinal))
-            {
-                return definition;
-            }
-        }
-
-        return null;
     }
 
     private static Dictionary<string, IReadOnlyList<GesEventHandlerNode>> BuildHandlerMap(IReadOnlyList<GesParsedScript> modules)
@@ -425,7 +374,7 @@ public sealed class GesProgramBuilder
     // The script records and the imported schema and external types; a name of two kinds is validate.duplicateType. The schema type
     // names come out separately, because none has a constructor.
     private static IReadOnlyDictionary<string, GesTypeDefinitionNode> BuildValidationTypeDefinitionMap(IReadOnlyDictionary<string, GesTypeDefinitionNode> scriptTypes,
-        IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesSchema> importedSchemas, GesImportResolver imports, IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors, out HashSet<string> schemaTypeNames)
+        IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesSchema> importedSchemas, GesImportResolver imports, IReadOnlyList<GesParsedScript> modules, GesFindings errors, out HashSet<string> schemaTypeNames)
     {
         var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes, importedSchemas);
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -446,9 +395,8 @@ public sealed class GesProgramBuilder
             var (name, type, kind, place) = imported[index];
             if (map.ContainsKey(name))
             {
-                var module = FindModuleWithType(modules, name);
-                if (module is not null) errors.Add(module, $"Type '{name}' is defined both as a script record and an imported {kind}", name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
-                else errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, ValidateDuplicateType, $"Type '{name}' is imported both from the schemas and from a module of GES", name, GesDiagnosticSymbolKind.Type, place, place.ModuleName));
+                if (FindType(modules, name) is var (module, definition)) errors.Add(module, $"Type '{name}' is defined both as a script record and an imported {kind}", name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType, definition);
+                else errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, ValidateDuplicateType, $"Type '{name}' is imported both from the schemas and from a module of GES", name, GesDiagnosticSymbolKind.Type, place, place.ModuleName), imports.RankOf(place));
                 continue;
             }
 
@@ -459,27 +407,19 @@ public sealed class GesProgramBuilder
         return map;
     }
 
-    private static GesParsedScript? FindModuleWithType(IReadOnlyList<GesParsedScript> modules, string name)
+    private static (GesParsedScript Module, GesTypeDefinitionNode Definition)? FindType(IReadOnlyList<GesParsedScript> modules, string name)
     {
-        for (var moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
-        {
-            var module = modules[moduleIndex];
-            for (var typeIndex = 0; typeIndex < module.TypeDefinitions.Count; typeIndex++)
-            {
-                if (string.Equals(module.TypeDefinitions[typeIndex].Name, name, StringComparison.Ordinal))
-                {
-                    return module;
-                }
-            }
-        }
-
+        foreach (var module in modules)
+            foreach (var definition in module.TypeDefinitions)
+                if (string.Equals(definition.Name, name, StringComparison.Ordinal)) return (module, definition);
         return null;
     }
 
     // The imported handle types and the internal ones the sources declare with `handle` (specs/Language.md#internal-stores).
-    // A root may be an imported type or another internal type; declarations resolve in any order.
+    // A root may be an imported type or another internal type; declarations resolve in any order. What is said of a type whose
+    // declaration is wrong follows from that error.
     private static Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyDictionary<string, GesHandleType> imported, IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, GesTypeDefinitionNode> validationTypes, HashSet<string> schemaTypeNames, GesValidationErrors errors)
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> validationTypes, HashSet<string> schemaTypeNames, GesFindings errors)
     {
         var result = new Dictionary<string, GesHandleType>(imported, StringComparer.Ordinal);
         result.TryAdd(GesHandleType.TransactionTypeName, GesHandleType.Transaction);
@@ -497,9 +437,10 @@ public sealed class GesProgramBuilder
                     continue;
                 }
 
+                errors.Hidden.HideHandleType(name);
                 if (!typeDefinitions.TryGetValue(definition.RecordTypeName, out var record))
                 {
-                    errors.Add(module, $"'@{name}' stores ':{definition.RecordTypeName}', which is no record type of the program.", definition.RecordTypeName, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    errors.Add(module, $"'@{name}' stores ':{definition.RecordTypeName}', which is no record type of the program.", definition.RecordTypeName, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition, GesMissing.Type);
                     continue;
                 }
 
@@ -562,14 +503,24 @@ public sealed class GesProgramBuilder
             }
 
             if (progressed) continue;
+            var roots = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (_, definition) in pending) roots.Add(definition.Name.TrimStart('@'), definition.RootName!.TrimStart('@'));
             foreach (var (module, definition) in pending)
+            {
+                // The root that is missing, unless the roots form a cycle.
+                var missing = definition.RootName!.TrimStart('@');
+                for (var step = 0; step < roots.Count && roots.TryGetValue(missing, out var next); step++) missing = next;
                 errors.Add(
                     module,
                     $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which names no handle type or forms a cycle.",
                     definition.RootName!,
                     GesDiagnosticSymbolKind.Type,
                     ValidateInvalidHandleDeclaration,
-                    definition);
+                    definition,
+                    roots.ContainsKey(missing) ? GesMissing.None : GesMissing.HandleType,
+                    missing);
+            }
+
             break;
         }
 
@@ -621,7 +572,7 @@ public sealed class GesProgramBuilder
         return null;
     }
 
-    private static Dictionary<string, GesTypeDefinitionNode> BuildTypeDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+    private static Dictionary<string, GesTypeDefinitionNode> BuildTypeDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesFindings errors)
     {
         var map = new Dictionary<string, GesTypeDefinitionNode>(StringComparer.Ordinal);
         foreach (var module in modules)
@@ -638,7 +589,7 @@ public sealed class GesProgramBuilder
         return map;
     }
 
-    private static Dictionary<string, GesPredicateDefinitionNode> BuildPredicateDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+    private static Dictionary<string, GesPredicateDefinitionNode> BuildPredicateDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesFindings errors)
     {
         var map = new Dictionary<string, GesPredicateDefinitionNode>(StringComparer.Ordinal);
         foreach (var module in modules)
@@ -654,7 +605,7 @@ public sealed class GesProgramBuilder
         return map;
     }
 
-    private static Dictionary<string, GesFunctionDefinitionNode> BuildFunctionDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+    private static Dictionary<string, GesFunctionDefinitionNode> BuildFunctionDefinitionMap(IReadOnlyList<GesParsedScript> modules, GesFindings errors)
     {
         var map = new Dictionary<string, GesFunctionDefinitionNode>(StringComparer.Ordinal);
         foreach (var module in modules)

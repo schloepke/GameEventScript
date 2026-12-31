@@ -5,7 +5,7 @@ using GameEventScript.Api;
 
 namespace GameEventScript.Tests.Native.Compiler;
 
-// The Conformance suite compile.imports covers what imports bring and refuse; these tests cover what only the API shows: `Imported`,
+// The Conformance suite compile.imports covers what imports bring and refuse; these tests cover what only the API shows: the imports of a validation,
 // also after a failure, equal bytes with debug sections, replaced sets, and a clash with a type of GES.
 [TestClass]
 public sealed class GesImportTests
@@ -36,7 +36,6 @@ public sealed class GesImportTests
     public void ImportedDescribesWhatAllImportsBring()
     {
         var builder = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound DamageEvents partial leading (drone)", ":engine.math");
-        Assert.IsEmpty(builder.Imported.Schemas);
         builder.AddScript("""
             module main
             import @Unit from engine.world
@@ -45,8 +44,7 @@ public sealed class GesImportTests
             on Hit(drone, part) { emit Miss() }
             on Go(unit as @Unit, report as :UnitDisplay) { emit Out(name: unit.name, near: :engine.math.near(a: 1, b: 2), other: report.name) }
             """, "main.ges");
-        Assert.IsNotNull(builder.Compile());
-        var imported = builder.Imported;
+        var imported = builder.Validate().Imports;
         CollectionAssert.AreEqual(new[] { "Team", "UnitState", "UnitDisplay" }, imported.Schemas.Select(schema => schema.Name).ToArray());
         CollectionAssert.AreEqual(new[] { "Unit" }, imported.HandleTypes.Select(type => type.Name).ToArray());
         CollectionAssert.AreEqual(new[] { ":engine.math.near(a,b)" }, imported.Extensions.Select(extension => $":{extension.Namespace}.{extension.Name}({string.Join(",", extension.Reference.ArgumentLabels)})").ToArray());
@@ -98,7 +96,7 @@ public sealed class GesImportTests
         static (byte[] Bytes, string Imported) Compiled(GesProgramBuilder builder)
         {
             var bytes = builder.AddScript(source, "main.ges").Compile().Encode();
-            var imported = builder.Imported;
+            var imported = builder.Validate().Imports;
             return (bytes, string.Join(";", imported.Schemas.Select(schema => schema.Name).Concat(imported.HandleTypes.Select(type => type.Name))
                 .Concat(imported.Extensions.Select(extension => extension.Name)).Concat(imported.Inbound.Select(message => message.ToString())).Concat(imported.Outbound.Select(message => message.ToString()))));
         }
@@ -148,10 +146,10 @@ public sealed class GesImportTests
     public void ImportedRemainsAfterAFailure()
     {
         var builder = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound Hit").AddScript("import :Report, :Nowhere\non Go { emit }\n", "broken.ges");
-        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
-        Assert.AreEqual(GesDiagnosticPhase.Parse, error.Diagnostics[0].Phase);
-        CollectionAssert.AreEqual(new[] { "Report" }, builder.Imported.Schemas.Select(schema => schema.Name).ToArray());
-        Assert.HasCount(1, builder.Imported.Inbound);
+        var validation = builder.Validate();
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.ValidateUnknownImport, GesDiagnosticCodes.ParseSyntax }, validation.Diagnostics.Select(item => item.Code).ToArray());
+        CollectionAssert.AreEqual(new[] { "Report" }, validation.Imports.Schemas.Select(schema => schema.Name).ToArray());
+        Assert.HasCount(1, validation.Imports.Inbound);
     }
 
     // Import errors beside syntax errors name the module of their source, also of one with a syntax error.
@@ -162,9 +160,9 @@ public sealed class GesImportTests
             .AddScript("module game.first\nimport :Report, :Nowhere\non Go { emit }\n", "first.ges")
             .AddScript("module game.second\nimport :Team, :Never\n", "second.ges");
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
-        CollectionAssert.AreEqual(new[] { "first.ges game.first null", "first.ges game.first :Nowhere", "second.ges game.second :Never" },
+        CollectionAssert.AreEqual(new[] { "first.ges game.first :Nowhere", "first.ges game.first null", "second.ges game.second game.second", "second.ges game.second :Never" },
             error.Diagnostics.Select(item => $"{item.SourceLocation?.SourceName} {item.ProgramName} {item.Symbol ?? "null"}").ToArray());
-        CollectionAssert.AreEqual(new[] { "Team", "Report" }, builder.Imported.Schemas.Select(schema => schema.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "Team", "Report" }, builder.Validate().Imports.Schemas.Select(schema => schema.Name).ToArray());
     }
 
     // The corpus compares codes and places; the text names the constructors the type has.
@@ -303,7 +301,7 @@ public sealed class GesImportTests
         }), string.Join("\n", Warnings([], source, open: ["inbound DamageEvents", "outbound DamageEvents, Fire", ":engine.math"])));
     }
 
-    // The modules of GES are declared like every other one, and an error leaves no warning.
+    // The modules of GES are declared like every other one, and an error keeps the warnings.
     [TestMethod]
     public void UndeclaredCallsKnowTheShippedModules()
     {
@@ -313,7 +311,7 @@ public sealed class GesImportTests
         CollectionAssert.AreEqual(new[] { "(1,40) No declaration has the extension :geometry.area(_)." + hint, "(1,59) No declaration has the extension :geometry.area(_, by)." + hint }, Errors(["ges.host"], source));
         var failed = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound Hit").AddScript("on Never { emit Out(value: missing) }\n", "main.ges");
         Assert.ThrowsExactly<GesCompileException>(() => failed.Compile());
-        Assert.HasCount(0, failed.Warnings);
+        Assert.AreEqual(GesDiagnosticCodes.ValidateUnreachableHandler, failed.Warnings.Single().Code);
     }
 
     private static string[] Errors(string[] imports, string source, string[]? open = null)
@@ -341,7 +339,7 @@ public sealed class GesImportTests
         Assert.IsNotNull(builder.WithSchemas(Set).Compile());
         builder.WithSchemas(GesSchemaSet.Parse("schema :Other as { a: :Number }"));
         Assert.AreEqual(GesDiagnosticCodes.ValidateUnknownImport, Assert.ThrowsExactly<GesCompileException>(() => builder.Compile()).Diagnostics.Single().Code);
-        Assert.IsEmpty(builder.Imported.Schemas);
+        Assert.IsEmpty(builder.Validate().Imports.Schemas);
     }
 
     // The import that brings a second type of a name is what clashes, a standard import at its place in the list. Only a module of GES
@@ -405,7 +403,7 @@ public sealed class GesImportTests
         Assert.HasCount(0, quiet.Warnings);
         Assert.IsNotNull(quiet.WithSchemas(set).WithImports("@Team").Compile());
         Assert.HasCount(0, quiet.Warnings);
-        CollectionAssert.AreEqual(new[] { "Team" }, quiet.Imported.HandleTypes.Select(type => type.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "Team" }, quiet.Validate().Imports.HandleTypes.Select(type => type.Name).ToArray());
         foreach (var source in new[]
         {
             "import @Ship\non Go(ship as @Ship) { transaction { set ship.owner.title to 'x' } }\n",

@@ -16,6 +16,8 @@ final class ToolIO {
     var colorErrors = false
     // Whether errors end with the program, handler and symbol they concern; a build prints the text both CLIs share, without them.
     var errorContext = true
+    // Whether findings of the compiler say where they end too.
+    var ranges = false
     let noColor: Bool
     private(set) var outputError: (any Error)?
 
@@ -49,21 +51,27 @@ final class ToolIO {
     }
 
     func diagnostic(_ diagnostic: GesDiagnostic, fallback: String) {
-        var prefix = diagnostic.sourceLocation?.sourceName ?? fallback
-        if let line = diagnostic.sourceLocation?.line { prefix += "(\(line),\(diagnostic.sourceLocation?.column ?? 1))" }
-        let context = [diagnostic.programName.flatMap { $0.isEmpty ? nil : "program=" + $0 }, diagnostic.handlerName.map { "handler=" + $0 }, diagnostic.symbol.map { "symbol=" + $0 }].compactMap { $0 }
+        if diagnostic.severity == .warning { return warnings([diagnostic]) }
+        let context = [diagnostic.programName.flatMap { $0.isEmpty || $0 == "UnknownModule" ? nil : "program=" + $0 }, diagnostic.handlerName.map { "handler=" + $0 }, diagnostic.symbol.map { "symbol=" + $0 }].compactMap { $0 }
         let suffix = context.isEmpty || !errorContext ? "" : " [" + context.joined(separator: ", ") + "]"
-        line("\(prefix): error \(diagnostic.code): \(diagnostic.message)\(suffix)", toError: true)
+        line("\(place(diagnostic, fallback)): error \(diagnostic.code): \(diagnostic.message)\(suffix)", toError: true)
     }
 
-    // Prints the warnings of a successful compilation to stderr, also under --quiet; they never change the exit code.
+    // Prints warnings of the compiler to stderr, also under --quiet; they never change the exit code.
     func warnings(_ warnings: [GesDiagnostic]) {
-        for warning in warnings {
-            var place = warning.sourceLocation?.sourceName ?? "compile"
-            if let line = warning.sourceLocation?.line { place += "(\(line),\(warning.sourceLocation?.column ?? 1))" }
-            line("\(place): warning \(warning.code): \(warning.message)", toError: true)
-        }
+        for warning in warnings { line("\(place(warning, "compile")): warning \(warning.code): \(warning.message)", toError: true) }
     }
+
+    // Where a finding points: path(line,column), with `ranges` path(line,column,endLine,endColumn).
+    private func place(_ finding: GesDiagnostic, _ fallback: String) -> String {
+        guard let location = finding.sourceLocation else { return fallback }
+        guard let line = location.line else { return location.sourceName }
+        return ranges
+            ? "\(location.sourceName)(\(line),\(Self.number(location.column)),\(Self.number(location.endLine)),\(Self.number(location.endColumn)))"
+            : "\(location.sourceName)(\(line),\(location.column ?? 1))"
+    }
+
+    private static func number(_ value: Int?) -> String { value.map(String.init) ?? "" }
 
     func report(_ failure: any Error, fallback: String = "compile", argumentCode: String = "cli.usage") {
         switch failure {

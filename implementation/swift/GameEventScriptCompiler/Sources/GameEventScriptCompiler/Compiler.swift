@@ -24,11 +24,11 @@ extension GesBinaryBuilder {
     }
 }
 
-final class GesRoutine {
+final class GesRoutinePlan {
     let definition: GesDefinition
     var key: String { definition.kind.hasSuffix("andler") ? definition.signature + "@\(definition.location.sourceID ?? 0):\(definition.location.line ?? 0):\(definition.location.column ?? 0)" : definition.signature }
     // Starts with the routine entry label, as in C#.
-    var items: [GesBinaryBuilder.PlanItem] = [.label(GesRoutine.entryLabel)]
+    var items: [GesBinaryBuilder.PlanItem] = [.label(GesRoutinePlan.entryLabel)]
     var labelCount = 1
     // Source locations by index; an instruction item keeps the index of its own.
     var locations: [GesSourceLocation] = []
@@ -45,10 +45,6 @@ final class GesRoutine {
     var lazyStoreSources: Set<Int> = []
     var deferredStoreReads: [Int: GesExpression] = [:]
     var dependencies: Set<String> = []
-    // The callees in order of their first call, which the change request check walks as C# does.
-    var calleeOrder: [String] = []
-    // The first instruction a change request handler must not reach: its opcode and location index.
-    var forbidden: (opcode: GesBytecodeOpCode, location: Int)?
     // Debug symbols: name, register and whether the register is a parameter.
     var symbols: [(String, Int, Bool)] = []
     var location: GesSourceLocation
@@ -169,8 +165,8 @@ final class GesCompiler {
     var definitions: [String: GesDefinition], records: [String: GesRecord]
     // The schema types the declared handle types make known, as records of their fields.
     let schemaTypes: [String: GesRecord]
-    // The names of all functions and predicates; calls of these never bind a local Handler.
-    let callableNames: Set<String>
+    // The functions and predicates by name; calls of these never bind a local Handler.
+    let callableNames: GesCallableNames
     let builder: GesBinaryBuilder
     // The internal stores the running transaction block writes, in first-write order, for its normalization loops; nil
     // outside a block.
@@ -192,7 +188,7 @@ final class GesCompiler {
         definitions = validated.definitions
         records = validated.records
         schemaTypes = validated.schemaTypes
-        callableNames = Set(validated.definitions.values.map(\.name))
+        callableNames = validated.names
         self.sources = sources
         self.options = options
         builder = GesBinaryBuilder(sources: sources, options: options, fallbackLocation: validated.modules.first?.location ?? .init(sourceName: "UnknownSource"))
@@ -204,7 +200,7 @@ final class GesCompiler {
         for index in modules.indices { if let module = optimizer.module(modules[index]) { modules[index] = module } }
         for index in definitions.values.indices { if let definition = optimizer.definition(definitions.values[index]) { definitions.values[index] = definition } }
         for index in records.values.indices { if let record = optimizer.record(records.values[index]) { records.values[index] = record } }
-        var routines: [GesRoutine] = []
+        var routines: [GesRoutinePlan] = []
         let callables = definitions.values.sorted { GesText.scalarLess($0.signature, $1.signature) }
         for definition in callables { routines.append(try routine(definition)) }
         for (id, record) in records.values.sorted(by: { GesText.scalarLess($0.name, $1.name) }).enumerated() { builder.recordIDs[record.name] = id }
@@ -230,8 +226,8 @@ final class GesCompiler {
         return try builder.build(moduleName: moduleName)
     }
 
-    func routine(_ definition: GesDefinition) throws -> GesRoutine {
-        let r = GesRoutine(definition)
+    func routine(_ definition: GesDefinition) throws -> GesRoutinePlan {
+        let r = GesRoutinePlan(definition)
         let scope = GesScope()
         r.emit(.registerLocals)
         for (i, parameter) in definition.parameters.enumerated() {
@@ -280,10 +276,10 @@ final class GesCompiler {
         }
     }
 
-    func recordRoutine(_ record: GesRecord) throws -> GesRoutine {
+    func recordRoutine(_ record: GesRecord) throws -> GesRoutinePlan {
         let params = record.fields.compactMap { f in f.label.map { GesParameter(label: $0, name: f.name, type: f.type, location: f.location) } }
         let d = GesDefinition(kind: "record", name: record.name, parameters: params, statements: [], required: [], excluded: [], location: record.location)
-        let r = GesRoutine(d)
+        let r = GesRoutinePlan(d)
         let scope = GesScope()
         r.emit(.registerLocals)
         for (i, p) in params.enumerated() {
@@ -343,7 +339,7 @@ final class GesCompiler {
 
     // A `:List(T)` field: casts the value to a List and each element to T; too many elements, a short exact List without
     // a fill element or an element that gives nothing makes the field nothing, and a fill pads an exact List.
-    func typedList(_ field: GesField, _ value: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func typedList(_ field: GesField, _ value: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         let fills = field.listExact && field.fallback != nil
         let builder = r.temporary()
         let count = r.temporary()
@@ -409,7 +405,7 @@ final class GesCompiler {
         return nil
     }
 
-    func stageExpressions(_ values: [GesExpression], _ r: GesRoutine, _ scope: GesScope) throws {
+    func stageExpressions(_ values: [GesExpression], _ r: GesRoutinePlan, _ scope: GesScope) throws {
         let plans = try values.map { value -> (GesValue?, Int?, GesSourceLocation) in
             if let constant = scalarConstant(value) { return (constant, nil, value.location) }
             return (nil, try expression(value, r, scope), value.location)
@@ -418,7 +414,7 @@ final class GesCompiler {
     }
 
     // Stages evaluated registers and constants in order; apart from the values above, this runs in its own frame.
-    func stagePlans(_ plans: [(GesValue?, Int?, GesSourceLocation)], _ r: GesRoutine) throws {
+    func stagePlans(_ plans: [(GesValue?, Int?, GesSourceLocation)], _ r: GesRoutinePlan) throws {
         r.maxStage = max(r.maxStage, plans.count)
         for (constant, register, location) in plans {
             if let register {
@@ -439,12 +435,12 @@ final class GesCompiler {
             case .percentage: r.emit(.stagePercentage, payload: .init(bits: value.asNumber.bitPattern))
             case .text: r.emit(.stageText, 0, builder.text(value.textValue!))
             case .tag: r.emit(.stageTag, 0, builder.text(value.textValue!))
-            default: throw compileError("compile.unsupportedConstruct", r.location, phase: .compile)
+            default: throw invariantViolation("The compiler cannot stage a value of the kind \(value.valueKind).", r.location)
             }
         }
     }
 
-    func stage(_ registers: [Int], _ r: GesRoutine) {
+    func stage(_ registers: [Int], _ r: GesRoutinePlan) {
         r.maxStage = max(r.maxStage, registers.count)
         for register in registers { r.emit(.stageRegister, 0, register) }
     }
@@ -452,7 +448,7 @@ final class GesCompiler {
     // `isDeclared` is the cast of a parameter or field to its declared type, which keeps a failure whatever the type
     // (specs/Language.md#passing-failures-on). `stateReads` names the handle types whose state a cast of a statically typed
     // handle reads (noteHandleStateCast).
-    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false, isDeclared: Bool = false, stateReads: [String]? = nil) throws {
+    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutinePlan, check: Bool = false, isDeclared: Bool = false, stateReads: [String]? = nil) throws {
         if GesHandleTypeNames.isHandleType(type) {
             if check { handleTypeCheck(d, value, type, r) } else { handleTypeCast(d, value, type, r) }
             return
@@ -471,7 +467,7 @@ final class GesCompiler {
         }
         if type.hasPrefix("quantity:") || ["meter", "second", "degree"].contains(type) {
             let name = type.hasPrefix("quantity:") ? String(type.dropFirst(9)) : type
-            guard let unit = GesCompilerSupport.quantityUnit(name) else { throw compileError("compile.unsupportedConstruct", r.location, symbol: type, phase: .compile) }
+            guard let unit = GesCompilerSupport.quantityUnit(name) else { throw invariantViolation("The compiler does not know the unit of '\(type)'.", r.location, symbol: type) }
             r.emit(check ? .checkUnit : .castUnit, d, value, flags: GesCompilerSupport.unitID(unit))
             return
         }

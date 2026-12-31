@@ -14,14 +14,14 @@ extension GesCompiler {
     }
 
     // The deferred read of a let register that one of its uses reaches; lazy only where an iterator consumes it.
-    func emitDeferredStoreRead(_ register: Int, _ r: GesRoutine, _ scope: GesScope, iterate: Bool) throws {
+    func emitDeferredStoreRead(_ register: Int, _ r: GesRoutinePlan, _ scope: GesScope, iterate: Bool) throws {
         guard let read = r.deferredStoreReads.removeValue(forKey: register) else { return }
         try storeReadExpression(read, register, r, scope, iterate: iterate)
         if iterate { r.lazyStoreSources.insert(register) }
     }
 
-    func requireNoDeferredStoreRead(_ register: Int, _ r: GesRoutine) throws {
-        if r.deferredStoreReads[register] != nil { throw compileError("compile.unsupportedConstruct", r.location, phase: .compile) }
+    func requireNoDeferredStoreRead(_ register: Int, _ r: GesRoutinePlan) throws {
+        if r.deferredStoreReads[register] != nil { throw invariantViolation("The compiler did not lower the deferred store read of a let binding.", r.location) }
     }
 
     // The statement's first evaluated expression is the name itself (a for source or the root of a selector chain),
@@ -60,7 +60,7 @@ extension GesCompiler {
         case .condition(let conditions, let yes, let no): return conditions.contains { mayMention($0.value, name) } || mayMention(yes, name) || mayMention(no, name)
         case .loop(_, let sequence, _, let body): return mayMention(sequence, name) || mayMention(body, name)
         case .seeded(let seed, let body): return mayMention(seed, name) || mayMention(body, name)
-        case .decision: return false
+        case .decision, .error: return false
         case .result(let value): return mayMention(value, name)
         case .refusal(let entry, let place, _): return mayMention(entry, name) || (place ?? []).contains { mayMention($0.index, name) }
         case .transaction(_, let key, let body, _): return mayMention(key, name) || mayMention(body, name)

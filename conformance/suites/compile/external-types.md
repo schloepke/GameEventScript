@@ -28,7 +28,7 @@ These cases verify that an [import](../../../specs/Language.md#imports) brings t
 
 ## Test: a type brings what its fields and constructors reach
 
-`:Route` brings `:Waypoint` and the schema `:Mark`: a predicate may be a field that is known to be a Boolean. A field with several alternatives is not known, `:Depot` is not reached, and a type brings no handle type.
+`:Route` brings `:Waypoint` and the schema `:Mark`: a predicate may be a field that is known to be a Boolean. A field with several alternatives is not known, `:Depot` is not reached, and a type brings no handle type. A field of an unknown type may be a Boolean too, so its predicate is not reported beside the type.
 
 ### Case description
 
@@ -63,9 +63,7 @@ errors:
   - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "either", "line": 6, "column": 38}
   - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "long", "line": 7, "column": 36}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Depot", "line": 8, "column": 16}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "full", "line": 8, "column": 36}
   - {"phase": "validate", "code": "validate.unknownHandleType", "symbol": "@Place", "line": 9, "column": 22}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "placeShown", "line": 9, "column": 42}
 ```
 
 ---
@@ -107,9 +105,7 @@ errors:
   - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "either", "line": 6, "column": 38}
   - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "long", "line": 7, "column": 36}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Depot", "line": 8, "column": 16}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "full", "line": 8, "column": 36}
   - {"phase": "validate", "code": "validate.unknownHandleType", "symbol": "@Place", "line": 9, "column": 22}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "placeShown", "line": 9, "column": 42}
 ```
 
 ---
@@ -190,26 +186,19 @@ predicate placeShown(place as @Place) be place.shown
 gesBlock: expect
 errors:
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 3, "column": 21}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "routeOpen", "line": 3, "column": 41}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Waypoint", "line": 4, "column": 21}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "pointOpen", "line": 4, "column": 44}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Mark", "line": 5, "column": 17}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "shown", "line": 5, "column": 35}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 6, "column": 18}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "either", "line": 6, "column": 38}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 7, "column": 16}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "long", "line": 7, "column": 36}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Depot", "line": 8, "column": 16}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "full", "line": 8, "column": 36}
   - {"phase": "validate", "code": "validate.unknownHandleType", "symbol": "@Place", "line": 9, "column": 22}
-  - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "placeShown", "line": 9, "column": 42}
 ```
 
 ---
 
 ## Test: external types that are not open
 
-A closed type is as unknown as one that does not exist, also in the list.
+A closed type is as unknown as one that does not exist. Its import is the error; the uses behind it add none.
 
 ### Case description
 
@@ -239,8 +228,6 @@ errors:
   - {"phase": "validate", "code": "validate.importNotOpen", "symbol": ":Route", "line": 2, "column": 8}
   - {"phase": "validate", "code": "validate.importNotOpen", "symbol": ":Waypoint", "line": 2, "column": 16}
   - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Nowhere", "line": 2, "column": 35}
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 3, "column": 7}
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 3, "column": 55}
 ```
 
 ---
@@ -279,12 +266,12 @@ on Go(p) {
 ```yaml
 gesBlock: expect
 errors:
-  - {"phase": "validate", "code": "validate.duplicatePublishArgument", "symbol": "Route", "line": 6, "column": 100}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 3, "column": 41}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 6, "column": 15}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 6, "column": 25}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 6, "column": 45}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 6, "column": 72}
+  - {"phase": "validate", "code": "validate.duplicatePublishArgument", "symbol": "Route", "line": 6, "column": 100}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Waypoint", "line": 7, "column": 16}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Route", "line": 8, "column": 48}
 ```
@@ -1093,11 +1080,11 @@ record :Room as { shape: :Disc, storage: :HostStorage }
 ```yaml
 gesBlock: expect
 errors:
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Disc", "line": 3, "column": 19}
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "HostStorage", "line": 3, "column": 33}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 2, "column": 24}
   - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.now()", "line": 2, "column": 53}
   - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.storage()", "line": 2, "column": 69}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Disc", "line": 3, "column": 19}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "HostStorage", "line": 3, "column": 33}
 ```
 
 ---
@@ -1167,15 +1154,15 @@ on Look(storage as :HostStorage) { emit Out(a: storage) }
 ```yaml
 gesBlock: expect
 errors:
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "HostStorage", "line": 4, "column": 9}
   - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.later()", "line": 3, "column": 65}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "HostStorage", "line": 4, "column": 9}
 ```
 
 ---
 
 ## Test: the shipped modules obey the host
 
-`open` limits them like every other module.
+`open` limits them like every other module. What the refused imports would have brought is not reported again.
 
 ### Case description
 
@@ -1206,8 +1193,6 @@ gesBlock: expect
 errors:
   - {"phase": "validate", "code": "validate.importNotOpen", "symbol": "ges.host", "line": 2, "column": 8}
   - {"phase": "validate", "code": "validate.importNotOpen", "symbol": "ges.geometry", "line": 3, "column": 8}
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 5, "column": 45}
-  - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.now()", "line": 5, "column": 74}
 ```
 
 ---

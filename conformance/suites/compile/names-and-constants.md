@@ -247,8 +247,8 @@ on Start { emit Done(value: $missing) }
 ```yaml
 gesBlock: expect
 error:
-  phase: compile
-  code: compile.unresolvedSymbol
+  phase: validate
+  code: validate.unresolvedConstant
   symbol: missing
 ```
 

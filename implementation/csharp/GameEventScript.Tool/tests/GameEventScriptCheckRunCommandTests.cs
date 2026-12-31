@@ -105,11 +105,14 @@ public sealed class GameEventScriptCheckRunCommandTests
             Assert.IsTrue(other.StandardError.StartsWith(link, StringComparison.Ordinal), other.StandardError);
         }
 
-        // An error of the same source hides the warning.
+        // Errors and warnings stand in one list by position; the script fails for its error.
         Write("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut(missing) }\n");
-        var failed = Run("check", "a.ges", "--schema", "target.gess");
+        var failed = Run("check", "a.ges", "--schema", "target.gess", "--quiet");
         Assert.AreEqual(1, failed.ExitCode);
-        Assert.IsFalse(failed.StandardError.Contains("warning", StringComparison.Ordinal), failed.StandardError);
+        Assert.IsTrue(failed.StandardError.StartsWith(warning + "a.ges(6,33): error validate.unresolvedVariable: ", StringComparison.Ordinal), failed.StandardError);
+        var ranges = Run("check", "a.ges", "--schema", "target.gess", "--quiet", "--ranges");
+        Assert.IsTrue(ranges.StandardError.StartsWith("a.ges(4,3,4,9): warning ", StringComparison.Ordinal), ranges.StandardError);
+        Assert.IsTrue(ranges.StandardError.Contains("a.ges(6,33,6,40): error ", StringComparison.Ordinal), ranges.StandardError);
     }
 
     /// <summary>Verifies that run knows its own messages, that check judges a program by its imports alone, and that the console and scenarios print no warning.</summary>

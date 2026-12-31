@@ -17,7 +17,7 @@ final class GesBinaryBuilder {
     var imports: [String: Int] = [:], recordIDs: [String: Int] = [:]
     // The next ID of each binding kind among the imports, counted as C# does instead of filtered per binding.
     var importIDs: [GesBinaryBindKind: Int] = [:]
-    var routines: [GesRoutine] = []
+    var routines: [GesRoutinePlan] = []
     // Operand slot layouts per opcode shape, shared by every routine of this compilation.
     var operandLayouts: [Int64: OperandSlots] = [:]
     var sourcePositions: [UInt32: [UInt64: Int]] = [:]
@@ -41,7 +41,7 @@ final class GesBinaryBuilder {
         var requiredTagAlternatives: [[Int]] = []
         var resolvedArguments: [UInt16] = []
         // Nil for an import, which no routine declares.
-        var routine: GesRoutine?
+        var routine: GesRoutinePlan?
     }
 
     // The data of a StoreType binding before its names become string indexes.
@@ -65,13 +65,6 @@ final class GesBinaryBuilder {
         self.sources = sources
         self.options = options
         self.fallbackLocation = fallbackLocation
-    }
-
-    // Source order of two declarations: source, then line, then column. Typed explicitly so the type checker stays fast.
-    static func precedesInSource(_ left: GesSourceLocation, _ right: GesSourceLocation) -> Bool {
-        let leftOrder: (UInt32, Int, Int) = (left.sourceID ?? 0, left.line ?? 0, left.column ?? 0)
-        let rightOrder: (UInt32, Int, Int) = (right.sourceID ?? 0, right.line ?? 0, right.column ?? 0)
-        return leftOrder < rightOrder
     }
 
     func text(_ value: String) -> Int {
@@ -125,65 +118,32 @@ final class GesBinaryBuilder {
 
     private static let clears: Set<GesBytecodeOpCode> = [.createVector, .createPoint, .createList, .createMap, .createExternalType, .returnVoid, .returnValue]
 
-    func analyzeResources(_ r: GesRoutine, _ effects: EffectAnalysis) {
+    func analyzeResources(_ r: GesRoutinePlan, _ effects: EffectAnalysis) {
         var dependencies: Set<String> = []
-        var order: [String] = []
         var stage = 0
         var maxStage = 0
-        r.forbidden = nil
-
-        func depend(_ key: String) { if dependencies.insert(key).inserted { order.append(key) } }
 
         for item in r.items {
-            guard case .instruction(let instruction, let location) = item else { continue }
-            if r.forbidden == nil && instruction.opcode.isForbiddenInChangeRequest { r.forbidden = (instruction.opcode, location) }
+            guard let instruction = item.instruction else { continue }
             if Self.stages.contains(instruction.opcode) {
                 stage += 1
                 maxStage = max(maxStage, stage)
             }
             switch instruction.opcode {
             case .call:
-                depend(r.calls[Int(instruction.word2)])
+                dependencies.insert(r.calls[Int(instruction.word2)])
                 stage = 0
             case .createRecord:
-                if let key = effects.recordKeysByID[Int(instruction.word1)] { depend(key) }
+                if let key = effects.recordKeysByID[Int(instruction.word1)] { dependencies.insert(key) }
                 stage = 0
             case .castCustom:
-                if Int(instruction.word2) < strings.count, let key = effects.recordKeys[strings[Int(instruction.word2)]] { depend(key) }
+                if Int(instruction.word2) < strings.count, let key = effects.recordKeys[strings[Int(instruction.word2)]] { dependencies.insert(key) }
             default:
                 if Self.clears.contains(instruction.opcode) { stage = 0 }
             }
         }
         r.dependencies = dependencies
-        r.calleeOrder = order
         r.maxStage = maxStage
-    }
-
-    // The Syntax validator reports what a change request handler's own body writes, sends or draws; this finds the same in
-    // the functions, predicates and record constructors it calls (specs/Language.md#change-requests).
-    private func rejectForbiddenInChangeRequest(_ routinesByName: [String: GesRoutine]) throws {
-        var visited: Set<String> = []
-        for handler in routines where handler.definition.kind == "changeRequestHandler" && visited.insert(handler.key).inserted {
-            var pending = [handler]
-            while let r = pending.popLast() {
-                if let (opcode, location) = r.forbidden {
-                    let what =
-                        (0xE4...0xEA).contains(opcode.rawValue) || opcode == .transactionDefaults || opcode == .transactionPath
-                        ? "writes stores"
-                        : [.chance, .randomTake, .randomTakeFloat, .randomPush, .randomPushConstant, .randomPop, .createDice, .oneRandom, .takeRandom, .oneWeighted, .takeWeighted, .shuffle].contains(opcode)
-                            ? "draws random values" : "sends messages"
-                    throw compileError(
-                        GesDiagnosticCodes.validateForbiddenInChangeRequest,
-                        r.locations[location],
-                        symbol: r.definition.name,
-                        message: "The change request handler for '\(handler.definition.name)' calls '\(r.definition.name)', which \(what)."
-                    )
-                }
-                for key in r.calleeOrder where visited.insert(key).inserted {
-                    if let callee = routinesByName[key] { pending.append(callee) }
-                }
-            }
-        }
     }
 
     private func finish(_ moduleName: String) throws -> GameEventScriptProgram {
@@ -204,12 +164,10 @@ final class GesBinaryBuilder {
         func requirements(_ name: String) throws -> (Int, Int) {
             if let result = resources[name] { return result }
             var visiting: Set<String> = []
-            // The routines being expanded, in call order; a cycle is the part from the routine entered again.
-            var path: [String] = []
             var pending = [(name, false)]
             while let (key, expanded) = pending.popLast() {
                 if resources[key] != nil { continue }
-                guard let r = routinesByName[key] else { throw compileError("compile.unresolvedSymbol", routines[0].location, symbol: key, phase: .compile) }
+                guard let r = routinesByName[key] else { throw invariantViolation("The compiler left a call of the unknown routine '\(key)'.", routines[0].location) }
                 if expanded {
                     var regs = r.registers + r.maxStage
                     var depth = 0
@@ -219,16 +177,10 @@ final class GesBinaryBuilder {
                         depth = max(depth, childDepth + 1)
                     }
                     visiting.remove(key)
-                    path.removeLast()
                     resources[key] = (regs, depth)
                 } else {
-                    guard visiting.insert(key).inserted else {
-                        // At the declaration of the cycle's routine that comes first in the sources, independent of traversal order.
-                        let cycle = path[path.lastIndex(of: key)!...].compactMap { routinesByName[$0]?.definition.location }
-                        let first = cycle.min(by: GesBinaryBuilder.precedesInSource)!
-                        throw compileError("compile.cyclicCallGraph", first, symbol: key, phase: .compile)
-                    }
-                    path.append(key)
+                    // The validation refuses cyclic calls.
+                    guard visiting.insert(key).inserted else { throw invariantViolation("The compiler left a cyclic call of '\(r.definition.name)'.", r.location) }
                     pending.append((key, true))
                     for target in r.dependencies.sorted().reversed() where resources[target] == nil { pending.append((target, false)) }
                 }
@@ -237,10 +189,9 @@ final class GesBinaryBuilder {
         }
 
         for r in routines {
-            for target in r.calls where addresses[target] == nil { throw compileError("compile.unresolvedSymbol", r.location, symbol: target, phase: .compile) }
+            for target in r.calls where addresses[target] == nil { throw invariantViolation("The compiler left a call of the unknown routine '\(target)'.", r.location) }
             _ = try requirements(r.key)
         }
-        try rejectForbiddenInChangeRequest(routinesByName)
         try requireResourceLimits(resources)
         if options.debugInfo.contains(.symbols) { try requireSymbolLimit() }
         try requireBindingLimit()
@@ -254,7 +205,7 @@ final class GesBinaryBuilder {
         var maxDepth = 0
         var executable: [PlanBinding] = []
         // Where the code of each routine starts.
-        var codeRoutines: [(start: Int, routine: GesRoutine)] = []
+        var codeRoutines: [(start: Int, routine: GesRoutinePlan)] = []
         // The next ID of each executable binding kind, counted as C# does instead of filtered per routine.
         var executableIDs: [GesBinaryBindKind: Int] = [:]
         for r in routines {

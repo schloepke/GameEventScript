@@ -7,10 +7,10 @@ using GameEventScript.Tests.Conformance;
 
 internal static class AdapterCompiler
 {
-    internal static GameEventScriptProgram Compile(JsonElement test, ulong programVersion = 0, string? programId = null) => Compile(test, out _, programVersion, programId);
+    internal static GameEventScriptProgram Compile(JsonElement test, ulong programVersion = 0, string? programId = null) => Compile(test, null, programVersion, programId);
 
-    // Also returns the warnings of a successful compilation, in report order.
-    internal static GameEventScriptProgram Compile(JsonElement test, out IReadOnlyList<GesDiagnostic> warnings, ulong programVersion = 0, string? programId = null)
+    // Also gives the findings of the validation, in report order.
+    internal static GameEventScriptProgram Compile(JsonElement test, List<GesDiagnostic>? findings, ulong programVersion = 0, string? programId = null)
     {
         var builder = new GesProgramBuilder();
         if (AdapterHandles.From(test) is { } handles) handles.Configure(builder);
@@ -32,8 +32,9 @@ internal static class AdapterCompiler
                 "sourceArchive" => GesDebugInfoOptions.SourceArchive,
                 _ => throw new ArgumentException("Invalid debug option.")
             };
-        var program = builder.Compile(new GesCompileOptions { DebugInfo = debug, ProgramVersion = programVersion });
-        warnings = builder.Warnings;
+        var validation = builder.Validate();
+        findings?.AddRange(validation.Diagnostics);
+        var program = builder.Compile(validation, new GesCompileOptions { DebugInfo = debug, ProgramVersion = programVersion });
         if (options.GetProperty("binaryRoundTrip").GetBoolean()) program = GameEventScriptProgram.Read(program.Encode());
         return program;
     }

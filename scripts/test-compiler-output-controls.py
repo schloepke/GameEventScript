@@ -45,27 +45,30 @@ class CompilerOutputTests(unittest.TestCase):
         self.assertEqual(["sectionOrder"], compare.differing_sections(left, repeated))
 
     def test_process_failures_never_agree_as_rejections(self):
-        rejection = [("a.ges", "1", "3", "parse.syntax")]
+        rejection = [("a.ges", "1,3", "1,4", "error", "parse.syntax")]
+        warning = ("a.ges", "1,3", "1,4", "warning", "validate.undeliverableSend: x")
         self.assertEqual(("rejected", rejection), compare.outcome(1, None, rejection))
         self.assertEqual("failed", compare.outcome(70, None, [])[0])
         self.assertEqual("failed", compare.outcome(1, None, [])[0])
-        self.assertEqual("failed", compare.outcome(1, None, [("", None, None, "cli.io")])[0])
+        self.assertEqual("failed", compare.outcome(1, None, [("", None, None, "error", "cli.io")])[0])
+        self.assertEqual("failed", compare.outcome(1, None, [(*rejection[0][:4], "compile.invariantViolation")])[0])
+        self.assertEqual("failed", compare.outcome(1, None, [warning])[0])
+        self.assertEqual(("rejected", [warning, *rejection]), compare.outcome(1, None, [warning, *rejection]))
         self.assertEqual("failed", compare.outcome(0, None, [])[0])
         self.assertEqual("both-failed", compare.run_verdict("failed", "exit 70", "failed", "exit 70"))
         self.assertEqual("swift-failed", compare.run_verdict("rejected", rejection, "failed", "timeout"))
         self.assertEqual("both-rejected", compare.run_verdict("rejected", rejection, "rejected", list(rejection)))
         self.assertEqual("csharp-only", compare.run_verdict("compiled", (b"x", []), "rejected", rejection))
 
-    def test_warnings_compare_position_code_and_text(self):
-        csharp = "/w/a.ges(4,3): warning validate.unreachableHandler: No message reaches the handler Hit(a). (line 4, col 3)\na.ges(5,1): error parse.syntax: x\n"
-        swift = "a.ges(4,3): warning validate.unreachableHandler: No message reaches the handler Hit(a). [program=main]\r\n"
-        found = [("a.ges", "4", "3", "validate.unreachableHandler", "No message reaches the handler Hit(a).")]
-        self.assertEqual(found, compare.warnings(csharp))
-        self.assertEqual(found, compare.warnings(swift))
-        self.assertEqual([("a.ges", "5", "1", "parse.syntax")], compare.diagnostics(csharp))
+    def test_warnings_compare_range_code_and_text(self):
+        csharp = "/w/a.ges(4,3,4,9): warning validate.unreachableHandler: No message reaches the handler Hit(a). (line 4, col 3)\n"
+        swift = "a.ges(4,3,4,9): warning validate.unreachableHandler: No message reaches the handler Hit(a). [program=main]\r\n"
+        found = [("a.ges", "4,3", "4,9", "warning", "validate.unreachableHandler: No message reaches the handler Hit(a).")]
+        self.assertEqual(found, compare.findings(csharp))
+        self.assertEqual(found, compare.findings(swift))
         code = program((0x10, b"code"))
         self.assertEqual("identical", compare.run_verdict("compiled", (code, found), "compiled", (code, list(found))))
-        for other in ([], [(*found[0][:4], "No message reaches the handler Hit(b).")], [("a.ges", "4", "2", *found[0][3:])], found * 2):
+        for other in ([], [(*found[0][:4], "validate.unreachableHandler: No message reaches the handler Hit(b).")], [("a.ges", "4,3", "4,8", *found[0][3:])], found * 2):
             self.assertEqual("warnings", compare.run_verdict("compiled", (code, found), "compiled", (code, other)))
         self.assertEqual("different:code", compare.run_verdict("compiled", (code, found), "compiled", (program((0x10, b"edoc")), [])))
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "warnings", "warnings": 1}
@@ -74,11 +77,11 @@ class CompilerOutputTests(unittest.TestCase):
 
     def test_undeclared_extensions_compare_their_text_too(self):
         text = "validate.undeclaredExtension: No declaration has the extension :a.b(). The closest is :a.c()."
-        csharp = f"/w/a.ges(4,3): error {text} (line 4, col 3)\na.ges(5,1): error parse.syntax: x\n"
-        swift = f"a.ges(4,3): error {text} [symbol=a.b()]\r\na.ges(5,1): error parse.syntax: y\n"
-        self.assertEqual([("a.ges", "4", "3", text), ("a.ges", "5", "1", "parse.syntax")], compare.diagnostics(csharp))
-        self.assertEqual(compare.diagnostics(csharp), compare.diagnostics(swift))
-        self.assertEqual("diagnostics", compare.rejection_verdict(compare.diagnostics(csharp), compare.diagnostics(swift.replace(":a.c", ":a.d"))))
+        csharp = f"/w/a.ges(4,3,4,7): error {text} (line 4, col 3)\na.ges(5,1,5,2): error parse.syntax: x\n"
+        swift = f"a.ges(4,3,4,7): error {text} [symbol=a.b()]\r\na.ges(5,1,5,2): error parse.syntax: y\n"
+        self.assertEqual([("a.ges", "4,3", "4,7", "error", text), ("a.ges", "5,1", "5,2", "error", "parse.syntax")], compare.findings(csharp))
+        self.assertEqual(compare.findings(csharp), compare.findings(swift))
+        self.assertEqual("diagnostics", compare.rejection_verdict(compare.findings(csharp), compare.findings(swift.replace(":a.c", ":a.d"))))
 
     def test_extension_mutants_change_one_name_or_label(self):
         source = "import :nav.core\non Go(x) { emit Out(a: :nav.core.near(from: x), b: x is :nav.far, c: ':no.text' ) }\n"
@@ -147,33 +150,35 @@ class CompilerOutputTests(unittest.TestCase):
         fresh = "suite/other\tmain\tdebug\tdifferent:code"
         self.assertEqual([worse, fresh], compare.regressions([improved, worse, fresh], [old]))
 
-    def test_diagnostics_compare_position_and_code_but_not_message(self):
-        csharp = "/w/a.ges(4,3): error parse.syntax: Unexpected token 'let' (line 4, col 3)\n/w/a.ges: error validate.duplicateType: Type 'T'\n"
-        swift = "a.ges(4,3): error parse.syntax: Unexpected token 'let'. [program=m]\na.ges: error validate.duplicateType: other text\n"
-        self.assertEqual([("a.ges", "4", "3", "parse.syntax"), ("a.ges", None, None, "validate.duplicateType")], compare.diagnostics(csharp))
-        self.assertEqual(compare.diagnostics(csharp), compare.diagnostics(swift))
-        self.assertNotEqual(compare.diagnostics(csharp), compare.diagnostics("a.ges(4,3): error parse.syntax: x\n"))
+    def test_errors_compare_range_and_code_but_not_text(self):
+        csharp = "/w/a.ges(4,3,4,6): error parse.syntax: Unexpected token 'let' (line 4, col 3)\n/w/a.ges: error validate.duplicateType: Type 'T'\n"
+        swift = "a.ges(4,3,4,6): error parse.syntax: Unexpected token 'let'. [program=m]\na.ges: error validate.duplicateType: other text\n"
+        self.assertEqual([("a.ges", "4,3", "4,6", "error", "parse.syntax"), ("a.ges", None, None, "error", "validate.duplicateType")], compare.findings(csharp))
+        self.assertEqual(compare.findings(csharp), compare.findings(swift))
+        self.assertNotEqual(compare.findings(csharp), compare.findings("a.ges(4,3,4,6): error parse.syntax: x\n"))
 
-    def test_rejections_must_agree_in_codes_and_positions(self):
-        first = [("a.ges", "4", "3", "parse.syntax"), ("a.ges", "6", "1", "parse.syntax")]
+    def test_rejections_must_agree_in_severities_codes_and_positions(self):
+        first = [("a.ges", "4,3", "4,4", "error", "parse.syntax"), ("a.ges", "6,1", "6,2", "error", "parse.syntax")]
         self.assertEqual("both-rejected", compare.rejection_verdict(first, list(first)))
-        self.assertEqual("positions", compare.rejection_verdict(first, [first[0], ("a.ges", "6", "2", "parse.syntax")]))
+        self.assertEqual("positions", compare.rejection_verdict(first, [first[0], ("a.ges", "6,1", "6,3", "error", "parse.syntax")]))
         self.assertEqual("diagnostics", compare.rejection_verdict(first, first[:1]))
-        self.assertEqual("diagnostics", compare.rejection_verdict(first, [first[0], ("a.ges", "6", "1", "validate.duplicateType")]))
+        self.assertEqual("diagnostics", compare.rejection_verdict(first, [first[0], (*first[1][:4], "validate.duplicateType")]))
+        self.assertEqual("diagnostics", compare.rejection_verdict(first, [first[0], (*first[1][:3], "warning", "parse.syntax")]))
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "positions"}
         self.assertEqual(([compare.baseline_line(result)], []), compare.ratchet([result], set()))
 
     def test_limit_programs_need_the_expected_outcome_in_both_ports(self):
-        found = [("limit.ges", "7", "1", "compile.numericLimitExceeded")]
+        found = [("limit.ges", "7,1", "7,5", "error", "compile.numericLimitExceeded")]
         rejected = {"verdict": "both-rejected", "workspace": "w", "rejection": found}
         compiled = {"verdict": "identical", "workspace": "w", "rejection": []}
-        self.assertIsNone(compare.limit_failure((7, 1), rejected))
-        self.assertIsNone(compare.limit_failure(None, compiled))
-        self.assertIn("got a Program", compare.limit_failure((7, 1), compiled))
-        self.assertIn("expected a Program", compare.limit_failure(None, rejected))
-        self.assertIsNotNone(compare.limit_failure((3, 1), rejected))
-        self.assertIsNotNone(compare.limit_failure((7, 1), dict(rejected, rejection=[(*found[0][:3], "compile.invalidResourceMetadata")])))
-        self.assertIn("csharp-failed", compare.limit_failure((7, 1), dict(rejected, verdict="csharp-failed")))
+        self.assertIsNone(compare.limit_failure("texts-above", (7, 1), rejected))
+        self.assertIsNone(compare.limit_failure("texts-above", None, compiled))
+        self.assertIn("got a Program", compare.limit_failure("texts-above", (7, 1), compiled))
+        self.assertIn("expected a Program", compare.limit_failure("texts-above", None, rejected))
+        self.assertIsNotNone(compare.limit_failure("texts-above", (3, 1), rejected))
+        self.assertIsNotNone(compare.limit_failure("texts-above", (7, 1), dict(rejected, rejection=[(*found[0][:4], "validate.numericLimitExceeded")])))
+        self.assertIsNone(compare.limit_failure("append-bound-above", (7, 1), dict(rejected, rejection=[(*found[0][:4], "validate.numericLimitExceeded")])))
+        self.assertIn("csharp-failed", compare.limit_failure("texts-above", (7, 1), dict(rejected, verdict="csharp-failed")))
         names = [name for name, _, _ in compare.limit_programs()]
         self.assertEqual(len(names), len(set(names)))
 

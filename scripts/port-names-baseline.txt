@@ -92,6 +92,7 @@ only	csharp	Compiler	GesDiceStraightPatternNode
 only	csharp	Compiler	GesDistinctSelectorNode
 only	csharp	Compiler	GesDrawSelectorNode
 only	csharp	Compiler	GesEdgeSelectorNode
+only	csharp	Compiler	GesErrorStatementNode
 only	csharp	Compiler	GesEventHandlerDispatchKind
 only	csharp	Compiler	GesEventHandlerNode
 only	csharp	Compiler	GesExpressionNode
@@ -191,7 +192,6 @@ only	csharp	Compiler	GesTypeValueExpressionNode
 only	csharp	Compiler	GesUnaryExpressionNode
 only	csharp	Compiler	GesUnitFloatLiteralExpressionNode
 only	csharp	Compiler	GesUnitIntegerLiteralExpressionNode
-only	csharp	Compiler	GesValidationErrors
 only	csharp	Compiler	GesVariadicTaggedExpressionNode
 only	csharp	Compiler	GesVerbStatementNode
 only	csharp	Network	GesNetworkEndHandler
@@ -207,6 +207,7 @@ only	csharp	Runtime	GesInstructionFlag
 only	csharp	Runtime	GesIteratorResult
 only	csharp	Runtime	GesMathConstants
 only	csharp	Runtime	GesMessageModelReader
+only	csharp	Runtime	GesMessageSignatureExtensions
 only	csharp	Runtime	GesModelReader
 only	csharp	Runtime	GesNumericWithUnit
 only	csharp	Runtime	GesOpcodePrinter
@@ -228,6 +229,9 @@ only	csharp	Runtime	GesVmOrderBuilder
 only	csharp	Runtime	GesVmUnitCalculation
 only	csharp	Sockets	GesNetworkSocketWaits
 only	csharp	Syntax	GesDocumentNodeKind
+only	csharp	Syntax	GesMessageSignature
+only	csharp	Syntax	GesProgramFormatErrorCode
+only	csharp	Syntax	GesReadOnlyArray
 only	csharp	Syntax	GesTokenReader
 only	swift	Compiler	GesArgument
 only	swift	Compiler	GesAssembly
@@ -240,7 +244,7 @@ only	swift	Compiler	GesHandleKeyDefinition
 only	swift	Compiler	GesModule
 only	swift	Compiler	GesParameter
 only	swift	Compiler	GesRecord
-only	swift	Compiler	GesRoutine
+only	swift	Compiler	GesRoutinePlan
 only	swift	Compiler	GesScope
 only	swift	Compiler	GesSelector
 only	swift	Compiler	GesSource
@@ -266,9 +270,11 @@ only	swift	Runtime	GesMapEntry
 only	swift	Runtime	GesMapValueIterator
 only	swift	Runtime	GesMath
 only	swift	Runtime	GesMessageNames
+only	swift	Runtime	GesMessageSignature
 only	swift	Runtime	GesMessageStorage
 only	swift	Runtime	GesNamedHandlers
 only	swift	Runtime	GesOperand
+only	swift	Runtime	GesProgramFormatErrorCode
 only	swift	Runtime	GesRegisterFile
 only	swift	Runtime	GesRegisterOutput
 only	swift	Runtime	GesRuntimeError

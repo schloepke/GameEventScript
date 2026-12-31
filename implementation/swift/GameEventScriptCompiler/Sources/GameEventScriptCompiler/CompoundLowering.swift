@@ -9,7 +9,7 @@ struct GesComponentRow {
 }
 
 extension GesCompiler {
-    func knownNonList(_ e: GesExpression, _ r: GesRoutine, _ scope: GesScope) -> Bool {
+    func knownNonList(_ e: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope) -> Bool {
         switch e.kind {
         case .literal(let value): return value.valueKind != .list
         case .constant(let name): return constants[name].map { knownNonList($0, r, scope) } ?? false
@@ -25,13 +25,13 @@ extension GesCompiler {
         return false
     }
 
-    func materializeRow(_ current: Int, _ r: GesRoutine) {
+    func materializeRow(_ current: Int, _ r: GesRoutinePlan) {
         guard let row = r.componentRows[current] else { return }
         stage(row.components, r)
         if row.entry { r.emit(.createMap, current, builder.list([builder.text("key"), builder.text("value")])) } else { r.emit(.createList, current) }
     }
 
-    func bindComponents(_ names: [String], fallback: String, current: Int, _ r: GesRoutine, _ scope: GesScope) {
+    func bindComponents(_ names: [String], fallback: String, current: Int, _ r: GesRoutinePlan, _ scope: GesScope) {
         if names.count < 2 {
             materializeRow(current, r)
             scope.values[fallback] = current
@@ -71,7 +71,7 @@ extension GesCompiler {
         r.mark([done])
     }
 
-    func componentIterator(_ iterator: Int, _ e: GesExpression, _ invalid: inout [Int], _ r: GesRoutine, _ scope: GesScope, guardedTerminal: GesSelector? = nil) throws -> GesComponentRow? {
+    func componentIterator(_ iterator: Int, _ e: GesExpression, _ invalid: inout [Int], _ r: GesRoutinePlan, _ scope: GesScope, guardedTerminal: GesSelector? = nil) throws -> GesComponentRow? {
         if case .selector(let target, let selection) = e.kind, selection.operation == "entries" {
             invalid.append(r.emit(.iteratorCreateOrJump, iterator, try expression(target, r, scope), flags: 6 << 5))
             return .init(components: [r.temporary(), r.temporary()], entry: true)
@@ -88,7 +88,7 @@ extension GesCompiler {
         return mode >= 4 ? .init(components: expressions.map { _ in r.temporary() }, entry: false) : nil
     }
 
-    func combinedResultGuard(_ sources: [Int], allowMap: Bool, _ invalid: inout [Int], _ r: GesRoutine) {
+    func combinedResultGuard(_ sources: [Int], allowMap: Bool, _ invalid: inout [Int], _ r: GesRoutinePlan) {
         // Map-left operations retain Map; otherwise a List source changes a
         // valid Dice/List combination to List. All-Dice results stay Dice.
         let check = r.temporary()
@@ -104,7 +104,7 @@ extension GesCompiler {
         r.mark(valid)
     }
 
-    func sourceGuard(_ value: Int, _ invalid: inout [Int], _ r: GesRoutine) {
+    func sourceGuard(_ value: Int, _ invalid: inout [Int], _ r: GesRoutinePlan) {
         let check = r.temporary()
         var valid: [Int] = []
         for type in [GesBytecodeTypeKind.list, .map, .dice] {
@@ -115,7 +115,7 @@ extension GesCompiler {
         r.mark(valid)
     }
 
-    func combinedCollection(_ operation: String, _ sources: [GesExpression], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func combinedCollection(_ operation: String, _ sources: [GesExpression], _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         if operation == "cartesian" || operation == "lockstep" {
             let e = GesExpression(.combined(operation, sources), r.location)
             try pipeline(0, [], .init(operation: "select", name: "item", expressions: [.init(.name("item"), r.location)]), d, r, scope, sourceExpression: e)

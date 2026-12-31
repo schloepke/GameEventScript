@@ -297,6 +297,21 @@ itself runs, from a native handler for example, the call is `.refused`. [Host
 runtime](../../specs/HostRuntime.md#function-calls-of-a-host) has the exact rules. With an [automatic
 runner](../../specs/HostRuntime.md#c-automatic-runner), prepare the function on the registration its `load` returned; then any thread may call.
 
+## Show every finding of a script
+
+> **Since: Unreleased**
+
+An editor or a build tool asks for the findings of a script instead of catching an error. `validate()` of the program builder returns all errors and warnings in one list, also
+while a source does not parse, and its result compiles without a second check:
+
+```swift
+let validation = builder.validate()
+for finding in validation.diagnostics {
+    print("\(finding.sourceLocation?.sourceName ?? "")(\(finding.sourceLocation?.line ?? 0)): \(finding.severity) \(finding.code): \(finding.message)")
+}
+if !validation.hasErrors { program = try builder.compile(validation) }
+```
+
 ## Read data documents
 
 > **Since: 0.5.0**

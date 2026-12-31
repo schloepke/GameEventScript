@@ -1964,7 +1964,7 @@ semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
 | 4 | Named (0x10): `CU` is the name register; without it `CU` must be zero |
 | 5 | Store (0x20): `BU` holds the Text name of a whole store, without `@`, or `X(:P)` for the store through the projection `:P` |
 | 6..7 | zero |
-| 8..15 | bound argument: zero for none, else the index of the message argument plus one, so only the first 255 arguments can take the entry; a later one is `compile.numericLimitExceeded` |
+| 8..15 | bound argument: zero for none, else the index of the message argument plus one, so only the first 255 arguments can take the entry; a later one is `validate.numericLimitExceeded` |
 
 Conditions above 6 are invalid. Repeat requires Named and a condition up to Removal; Store requires such a condition. A
 bound argument requires such a condition, a message literal (no Indirect) and an index inside its argument list. The VM reads the watched register, then the name register; a name that is neither Text, Tag nor

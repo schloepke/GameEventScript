@@ -60,6 +60,7 @@ do {
             let id = try test.text("id")
             guard observations[id] == nil else { throw ConformanceExecutionError.invalidInput("Duplicate case") }
             let kind = try test.text("kind")
+            var findings: [GesDiagnostic] = []
             do {
                 if let provider {
                     observations[id] = try provider.observation(test)
@@ -75,14 +76,14 @@ do {
                     }
                     observations[id] = try ["status": "ok", "runtime": runtime(programs, test.required("runtime"), handles: AdapterHandles.from(test))]
                 } else {
-                    let compiled = try CompilerObservations.compileWithWarnings(test)
-                    observations[id] = CompilerObservations.observe(kind, compiled.program, warnings: compiled.warnings)
+                    let program = try CompilerObservations.compile(test, findings: &findings)
+                    observations[id] = CompilerObservations.observe(kind, program, warnings: findings)
                 }
             } catch let error as GesCompileError {
                 if ["scriptApi", "loadError", "programBinary", "functionApi"].contains(kind) {
                     observations[id] = ["status": "error", "detail": "Runtime input compilation failed. " + String(describing: error)]
                 } else {
-                    observations[id] = ["status": "compileError", "diagnostics": error.diagnostics.map(CompilerObservations.diagnostic)]
+                    observations[id] = ["status": "compileError", "diagnostics": (findings + error.diagnostics.filter { $0.phase == .compile }).map(CompilerObservations.finding)]
                 }
             } catch { observations[id] = ["status": "error", "detail": String(describing: error)] }
         }

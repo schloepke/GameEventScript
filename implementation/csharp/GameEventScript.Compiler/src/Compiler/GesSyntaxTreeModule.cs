@@ -29,6 +29,7 @@ internal sealed class GesSyntaxTreeModule
         Constants = constants ?? throw new ArgumentNullException(nameof(constants));
         TypeDefinitions = typeDefinitions ?? throw new ArgumentNullException(nameof(typeDefinitions));
         Callables = callables ?? throw new ArgumentNullException(nameof(callables));
+        CallableNames = new GesCallableNames(callables.Values);
         Handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
         ExternalTypeNames = externalTypeNames ?? [];
         Sources = sources ?? [];
@@ -48,6 +49,8 @@ internal sealed class GesSyntaxTreeModule
     internal HashSet<string> ExternalTypeNames { get; }
 
     internal IReadOnlyDictionary<string, GesCallableDefinition> Callables { get; }
+
+    internal GesCallableNames CallableNames { get; }
 
     internal IReadOnlyDictionary<string, IReadOnlyList<GesEventHandlerNode>> Handlers { get; }
 
@@ -105,28 +108,51 @@ internal static class GesCallableSignatures
 
     public static string Create(string name, IReadOnlyList<string> labels) => name + "(" + string.Join(",", labels) + ")";
 
-    public static bool HasName(IReadOnlyDictionary<string, GesCallableDefinition> callables, string name)
-    {
-        foreach (var callable in callables.Values)
-            if (string.Equals(callable.Name, name, StringComparison.Ordinal)) return true;
-        return false;
-    }
-
     public static GesCallableDefinition? Resolve(IReadOnlyDictionary<string, GesCallableDefinition> callables, GesCallExpressionNode call)
     {
         callables.TryGetValue(Create(call.Name, call.ArgumentList.Arguments), out var result);
         return result;
     }
+}
 
-    public static GesCallableDefinition? ResolvePredicate(IReadOnlyDictionary<string, GesCallableDefinition> callables, string name, int parameterCount)
+// The callables of a program by name, each name's in declaration order.
+internal sealed class GesCallableNames
+{
+    private readonly Dictionary<string, List<GesCallableDefinition>> _named = new(StringComparer.Ordinal);
+
+    internal GesCallableNames(IEnumerable<GesCallableDefinition> callables)
     {
-        GesCallableDefinition? result = null;
-        foreach (var callable in callables.Values)
+        foreach (var callable in callables)
         {
-            if (callable.Kind != GesCallableKind.PredicateCall || callable.Parameters.Count != parameterCount || !string.Equals(callable.Name, name, StringComparison.Ordinal)) continue;
+            if (!_named.TryGetValue(callable.Name, out var named)) _named.Add(callable.Name, named = []);
+            named.Add(callable);
+        }
+    }
+
+    internal bool Has(string name) => _named.ContainsKey(name);
+
+    internal bool IsPredicate(string name) => _named.TryGetValue(name, out var named) && named[0].Kind == GesCallableKind.PredicateCall;
+
+    internal bool HasOnlyExported(string name)
+    {
+        if (!_named.TryGetValue(name, out var named)) return false;
+        foreach (var callable in named)
+            if (!callable.Exported) return false;
+        return true;
+    }
+
+    // The one predicate of this name with this number of parameters.
+    internal GesCallableDefinition? ResolvePredicate(string name, int parameterCount)
+    {
+        if (!_named.TryGetValue(name, out var named)) return null;
+        GesCallableDefinition? result = null;
+        foreach (var callable in named)
+        {
+            if (callable.Kind != GesCallableKind.PredicateCall || callable.Parameters.Count != parameterCount) continue;
             if (result is not null) return null;
             result = callable;
         }
+
         return result;
     }
 }

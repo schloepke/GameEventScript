@@ -211,7 +211,7 @@ internal static partial class GesCompiler
                 return;
             }
 
-            if (context is null) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler requires a lowering context for a handle union.");
+            if (context is null) throw Invariant("GameEventScript binary compiler requires a lowering context for a handle union.");
             var matches = context.AddTemporary();
             if (GesHandleTypeNames.HasProjection(typeName))
             {

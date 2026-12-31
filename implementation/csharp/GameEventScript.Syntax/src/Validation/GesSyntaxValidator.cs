@@ -11,7 +11,7 @@ namespace GameEventScript.Syntax;
 // Checks the rules of one source that need no other source, store or runtime: the spelling of names and labels,
 // repeated parameters, arguments, fields and bindings, shadowing, variables without a visible binding, the forms of
 // system endpoints and removed type names.
-// The diagnostics come in source order; at one position, shadowing follows the other rules, which keep their check order.
+// The diagnostics come in source order, at one position in the order of the checks.
 internal static class GesSyntaxValidator
 {
     internal const string InvalidIdentifierCase = "validate.invalidIdentifierCase";
@@ -38,8 +38,14 @@ internal static class GesSyntaxValidator
     internal const string InvalidTry = "validate.invalidTry";
     internal const string InvalidPredicate = "validate.invalidPredicate";
 
-    // The tree must come from a source without syntax errors.
-    internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
+    // The error nodes of a source with syntax errors report nothing, and what one of them may explain is left out. The positions of the
+    // variables and of the targets of calls that name no visible binding are added to `unbound`, with true for those that a syntax error may
+    // explain; a variable that a broken statement may bind counts as one too.
+    internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree, Dictionary<(int Line, int Column), bool>? unbound = null) => new Walker(tree, unbound).Run();
+
+    // Whether an instruction of inline assembly draws from the host's random generator or changes it.
+    internal static bool IsRandomInstruction(string name)
+        => name is "Chance" or "RandomTake" or "RandomTakeFloat" or "RandomPush" or "RandomPushConstant" or "RandomPop" or "CreateDice" or "OneRandom" or "TakeRandom" or "OneWeighted" or "TakeWeighted" or "Shuffle";
 
     // A scope of the binding rules: a let binding repeats only within its own scope, and a binding shadows any visible one.
     private sealed class Scope(Scope? parent = null)
@@ -68,12 +74,12 @@ internal static class GesSyntaxValidator
         internal bool ContainsInAncestor(string name) => Parent?.ContainsVisible(name) == true;
     }
 
-    private sealed class Walker(GesSyntaxTree tree)
+    private sealed class Walker(GesSyntaxTree tree, Dictionary<(int Line, int Column), bool>? unbound)
     {
         private readonly IReadOnlyList<GesToken> _tokens = tree.Tokens;
         private readonly IReadOnlyList<GesSyntaxRole> _roles = tree.Roles;
-        private readonly List<(GesSyntaxDiagnostic Diagnostic, int Line, int Column, bool Shadowing, int Order)> _found = [];
-        private string _module = "UnknownModule";
+        private readonly List<(GesSyntaxDiagnostic Diagnostic, int Line, int Column, int Order)> _found = [];
+        private string _module = string.Empty;
         // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
         private int _transactionDepth;
         // Whether the current statement is in a change request handler, whose forbidden statements report only that.
@@ -82,13 +88,17 @@ internal static class GesSyntaxValidator
         private bool _effectFree;
         // Whether the walk is in the body of a function or a predicate, which `fail` ends.
         private bool _callable;
+        // What syntax errors leave unknown about the current declaration, null without one in or beside it.
+        private GesBrokenDeclaration? _broken;
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
-            if (tree.ModuleName() is { Length: > 0 } module) _module = module;
+            _module = tree.ModuleName();
 
-            foreach (var declaration in tree.Root.Children)
+            for (var index = 0; index < tree.Root.Children.Count; index++)
             {
+                var declaration = tree.Root.Children[index];
+                _broken = GesBrokenDeclaration.Of(tree, index);
                 switch (declaration.Kind)
                 {
                     case NodeKind.RecordDefinition: Record(declaration); break;
@@ -103,7 +113,6 @@ internal static class GesSyntaxValidator
             _found.Sort((left, right) =>
                 left.Line != right.Line ? left.Line.CompareTo(right.Line) :
                 left.Column != right.Column ? left.Column.CompareTo(right.Column) :
-                left.Shadowing != right.Shadowing ? left.Shadowing.CompareTo(right.Shadowing) :
                 left.Order.CompareTo(right.Order));
             var result = new GesSyntaxDiagnostic[_found.Count];
             for (var index = 0; index < result.Length; index++) result[index] = _found[index].Diagnostic;
@@ -112,18 +121,24 @@ internal static class GesSyntaxValidator
 
         // Diagnostics ---------------------------------------------------------------------------------------------
 
-        private void Report(string code, string message, string? symbol, GesSyntaxSymbolKind kind, (int Start, int End) anchor, bool shadowing = false)
+        private void Report(string code, string message, string? symbol, GesSyntaxSymbolKind kind, (int Start, int End) anchor)
         {
+            if (_broken is not null && DependsOnBlocks(code)) return;
             // A node without a range of its own reports at the whole source.
             if (anchor.Start < 0) anchor = (0, _tokens.Count > 1 ? _tokens.Count - 2 : 0);
             var start = _tokens[anchor.Start];
             var end = _tokens[anchor.End];
             var diagnostic = new GesSyntaxDiagnostic(code, message, start.Line, start.Column, end.EndLine, end.EndColumn, _module, string.IsNullOrEmpty(symbol) ? null : symbol, kind);
-            _found.Add((diagnostic, start.Line, start.Column, shadowing, _found.Count));
+            _found.Add((diagnostic, start.Line, start.Column, _found.Count));
         }
 
+        // Whether a finding depends on the block a statement stands in, which nobody knows beside a syntax error.
+        private static bool DependsOnBlocks(string code)
+            => code is DuplicateVariable or ShadowedVariable or UnreachableStatement or FunctionEffect or ReturnOutsideFunction or FailOutsideFunction or VerbOutsideTransaction or ForbiddenInTransaction or
+                ForbiddenInChangeRequest or UndecidedChangeRequest;
+
         private void Shadow(string name, (int, int) anchor)
-            => Report(ShadowedVariable, $"Binding '{name}' shadows a binding from an enclosing scope", name, GesSyntaxSymbolKind.Variable, anchor, shadowing: true);
+            => Report(ShadowedVariable, $"Binding '{name}' shadows a binding from an enclosing scope", name, GesSyntaxSymbolKind.Variable, anchor);
 
         private void RemovedType(string typeName, (int, int) anchor)
         {
@@ -315,18 +330,31 @@ internal static class GesSyntaxValidator
         // The instructions of an assembly block with an effect, each at its name.
         private void AssemblyEffects(GesSyntaxNode node, string owner)
         {
+            foreach (var token in Instructions(node))
+                if (AssemblyEffect(token) is { } effect) Effect(owner, effect, (token, token));
+        }
+
+        // The names of the instructions of an assembly block.
+        private List<int> Instructions(GesSyntaxNode node)
+        {
+            var result = new List<int>();
             var child = 0;
             for (var token = node.FirstToken; token < node.EndToken; token++)
             {
                 while (child < node.Children.Count && node.Children[child].EndToken <= token) child++;
                 if (child < node.Children.Count && node.Children[child].FirstToken <= token) continue;
-                if (_roles[token] != GesSyntaxRole.Opcode && _tokens[token].Kind is not (Emit or Publish)) continue;
-                var name = Text(token);
-                if (name == "CancelTimers") Effect(owner, "cancel sends", (token, token));
-                else if (name is "Subscribe" or "Unsubscribe") Effect(owner, "subscribe", (token, token));
-                else if (_tokens[token].Kind is Emit or Publish || name.StartsWith("Emit", StringComparison.Ordinal) || name.StartsWith("Publish", StringComparison.Ordinal))
-                    Effect(owner, "send messages", (token, token));
+                if (_roles[token] == GesSyntaxRole.Opcode || _tokens[token].Kind is Emit or Publish) result.Add(token);
             }
+
+            return result;
+        }
+
+        private string? AssemblyEffect(int token)
+        {
+            var name = Text(token);
+            if (name == "CancelTimers") return "cancel sends";
+            if (name is "Subscribe" or "Unsubscribe") return "subscribe";
+            return _tokens[token].Kind is Emit or Publish || name.StartsWith("Emit", StringComparison.Ordinal) || name.StartsWith("Publish", StringComparison.Ordinal) ? "send messages" : null;
         }
 
         private void Effect(string owner, string effect, (int, int) anchor)
@@ -411,10 +439,27 @@ internal static class GesSyntaxValidator
                     NodeKind.SubscribeExpression => "A change request handler cannot subscribe",
                     NodeKind.RandomExpression or NodeKind.SeededRandomExpression or NodeKind.SeededRandomStatement or NodeKind.DiceExpression => "A change request handler cannot draw random values",
                     NodeKind.CollectionSelector when IsRandomSelector(child) => "A change request handler cannot draw random values",
+                    _ when _tokens[child.FirstToken].Kind == IntrinsicChance && OwnsFirstToken(child) => "A change request handler cannot draw random values",
                     _ => null,
                 };
-                if (message is null) ForbiddenInRequest(child);
+                if (child.Kind == NodeKind.AssemblyBlock) ForbiddenInRequestAssembly(child);
+                else if (message is null) ForbiddenInRequest(child);
                 else Report(ForbiddenInChangeRequest, message, null, GesSyntaxSymbolKind.Variable, Anchor(child));
+            }
+        }
+
+        // The instructions of an assembly block that send, subscribe or draw random values, each at its name.
+        private void ForbiddenInRequestAssembly(GesSyntaxNode node)
+        {
+            foreach (var token in Instructions(node))
+            {
+                var what = AssemblyEffect(token) switch
+                {
+                    "subscribe" => "subscribe",
+                    not null => "send messages",
+                    _ => IsRandomInstruction(Text(token)) ? "draw random values" : null
+                };
+                if (what is not null) Report(ForbiddenInChangeRequest, $"A change request handler cannot {what}", null, GesSyntaxSymbolKind.Variable, (token, token));
             }
         }
 
@@ -795,10 +840,10 @@ internal static class GesSyntaxValidator
             {
                 var name = Text(names[index]);
                 if (name != first && !GesText.IsVariableName(name))
-                    Report(InvalidIdentifierCase, "Invalid component binding name", name, GesSyntaxSymbolKind.Variable, anchor, shadowing: true);
+                    Report(InvalidIdentifierCase, "Invalid component binding name", name, GesSyntaxSymbolKind.Variable, anchor);
                 if (parent.ContainsVisible(name)) Shadow(name, anchor);
                 if (child.ContainsVisible(name) && !parent.ContainsVisible(name))
-                    Report(DuplicateVariable, "Bindings must be distinct", name, GesSyntaxSymbolKind.Variable, anchor, shadowing: true);
+                    Report(DuplicateVariable, "Bindings must be distinct", name, GesSyntaxSymbolKind.Variable, anchor);
                 child.Declare(name);
             }
 
@@ -829,7 +874,12 @@ internal static class GesSyntaxValidator
                     name,
                     GesSyntaxSymbolKind.Variable,
                     (token, token));
-            if (scope is not null && !scope.ContainsVisible(name))
+            if (scope is null) return;
+            var isVisible = scope.ContainsVisible(name);
+            var isHidden = _broken is { } broken && (isVisible ? broken.MayBind(name) : broken.MayReach(name));
+            if (isVisible && !isHidden) return;
+            unbound?.TryAdd((_tokens[token].Line, _tokens[token].Column), isHidden);
+            if (!isHidden)
                 Report(UnresolvedVariable, $"Unknown variable '{name}'. Declare it with let, a parameter or a binding before using it in this scope.", name, GesSyntaxSymbolKind.Variable, (token, token));
         }
 
@@ -867,6 +917,7 @@ internal static class GesSyntaxValidator
                     if (validate) Elements(node, scope, validate: true, shadow: false);
                     return;
                 case NodeKind.CallExpression:
+                    if (shadow && OwnToken(node, GesSyntaxRole.CallTarget) is var target && !scope.ContainsVisible(Text(target))) unbound?.TryAdd((_tokens[target].Line, _tokens[target].Column), _broken?.MayReach(Text(target)) == true);
                     if (validate)
                     {
                         var name = Text(OwnToken(node, GesSyntaxRole.CallTarget));
@@ -1291,7 +1342,7 @@ internal static class GesSyntaxValidator
                         if (!shadow) continue;
                         foldScope = bindings.Count > 1 && elementName == accumulatorName ? BinderScope(scope, bindings, anchor) : BinderScope(scope, accumulatorName, anchor);
                         if (accumulatorName == elementName)
-                            Report(DuplicateVariable, "Fold bindings must be distinct", elementName, GesSyntaxSymbolKind.Variable, anchor, shadowing: true);
+                            Report(DuplicateVariable, "Fold bindings must be distinct", elementName, GesSyntaxSymbolKind.Variable, anchor);
                         else foldScope = BinderScope(foldScope, bindings, anchor);
                         continue;
                     }

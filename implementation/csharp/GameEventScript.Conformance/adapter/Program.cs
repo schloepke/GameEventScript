@@ -66,6 +66,7 @@ try
     foreach (var test in cases.EnumerateArray())
     {
         var id = Text(test, "id");
+        var findings = new List<GesDiagnostic>();
         try
         {
             if (allocation)
@@ -95,8 +96,8 @@ try
                 observations[id] = new { status = "ok", runtime = RuntimeObservations.Run(programs, test.GetProperty("runtime"), AdapterHandles.From(test)) };
                 continue;
             }
-            var compiled = AdapterCompiler.Compile(test, out var warnings);
-            observations[id] = CompilerObservations.Success(Text(test, "kind"), compiled, warnings);
+            var compiled = AdapterCompiler.Compile(test, findings);
+            observations[id] = CompilerObservations.Success(Text(test, "kind"), compiled, findings);
         }
         catch (GesCompileException exception)
         {
@@ -109,7 +110,7 @@ try
             {
                 status = "compileError",
                 detail = "Compilation failed.",
-                diagnostics = exception.Diagnostics.Select(CompilerObservations.Diagnostic).ToArray()
+                diagnostics = findings.Concat(exception.Diagnostics.Where(error => error.Phase == GesDiagnosticPhase.Compile)).Select(CompilerObservations.Finding).ToArray()
             };
         }
         catch (Exception exception)

@@ -5,12 +5,32 @@ using GameEventScript.Api;
 
 internal static class CompilerObservations
 {
+    // A diagnostic of a failed compilation, which reports errors and warnings in one list.
+    internal static object Finding(GesDiagnostic diagnostic) => new
+    {
+        severity = diagnostic.Severity == GesDiagnosticSeverity.Warning ? "warning" : "error",
+        phase = diagnostic.Phase.ToString().ToLowerInvariant(),
+        code = diagnostic.Code,
+        symbol = diagnostic.Symbol,
+        symbolKind = SymbolKind(diagnostic),
+        sourceName = diagnostic.SourceLocation?.SourceName,
+        line = diagnostic.SourceLocation?.Line,
+        column = diagnostic.SourceLocation?.Column,
+        endLine = diagnostic.SourceLocation?.EndLine,
+        endColumn = diagnostic.SourceLocation?.EndColumn,
+        programName = diagnostic.ProgramName,
+        handlerName = diagnostic.HandlerName
+    };
+
+    private static string? SymbolKind(GesDiagnostic diagnostic)
+        => diagnostic.SymbolKind == GesDiagnosticSymbolKind.Unknown ? null : char.ToLowerInvariant(diagnostic.SymbolKind.ToString()[0]) + diagnostic.SymbolKind.ToString()[1..];
+
     internal static object Diagnostic(GesDiagnostic diagnostic) => new
     {
         phase = diagnostic.Phase.ToString().ToLowerInvariant(),
         code = diagnostic.Code,
         symbol = diagnostic.Symbol,
-        symbolKind = diagnostic.SymbolKind == GesDiagnosticSymbolKind.Unknown ? null : char.ToLowerInvariant(diagnostic.SymbolKind.ToString()[0]) + diagnostic.SymbolKind.ToString()[1..],
+        symbolKind = SymbolKind(diagnostic),
         sourceName = diagnostic.SourceLocation?.SourceName,
         line = diagnostic.SourceLocation?.Line,
         column = diagnostic.SourceLocation?.Column,

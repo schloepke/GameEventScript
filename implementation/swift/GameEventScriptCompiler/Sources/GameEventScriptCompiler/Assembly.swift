@@ -5,7 +5,7 @@
 
 extension GesCompiler {
     func assemblyFailure(_ location: GesSourceLocation, _ message: String, _ symbol: String? = nil) -> GesCompileError {
-        compileError("compile.invalidAssembly", location, symbol: symbol, phase: .compile, message: message)
+        compileError(GesDiagnosticCodes.compileInvalidAssembly, location, symbol: symbol, phase: .compile, message: message)
     }
 
     func assemblyName(_ expression: GesExpression) throws -> String {
@@ -35,7 +35,7 @@ extension GesCompiler {
         return [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.valueKind)
     }
 
-    func assembly(_ block: GesAssembly, _ r: GesRoutine, _ outer: GesScope, destination: Int? = nil) throws {
+    func assembly(_ block: GesAssembly, _ r: GesRoutinePlan, _ outer: GesScope, destination: Int? = nil) throws {
         let scope = GesScope(outer)
         var writable: Set<String> = []
         var outputs: Set<String> = []
@@ -81,7 +81,7 @@ extension GesCompiler {
                     let reads = signature[index] == "e" ? try assemblySymbolicReads(operand, at: line.location, handlerTarget: line.name == "BindHandler") : [operand]
                     for read in reads {
                         if case .name(let name) = read.kind {
-                            if scope.get(name) == nil { throw compileError("compile.unresolvedSymbol", read.location, symbol: name, phase: .compile) }
+                            if scope.get(name) == nil { throw compileError(GesDiagnosticCodes.compileUnresolvedSymbol, read.location, symbol: name, phase: .compile) }
                         } else if !assemblyScalar(read) {
                             throw assemblyFailure(read.location, "Only scalar literals and names are register operands.")
                         }

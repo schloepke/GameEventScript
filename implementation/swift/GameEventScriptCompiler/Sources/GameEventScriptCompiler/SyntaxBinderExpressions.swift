@@ -183,13 +183,14 @@ extension GesSyntaxBinder {
             let negated = try c.match(.operatorNot)
             try c.newlines()
             let name = try c.identifier()
+            notes?.call(GesRoutine.testTarget(name, hasSubject: false))
             let value = node(.predicate(nil, name), start, c.previous)
             return negated ? node(.unary(.not, value), start, c.previous) : value
         }
         let subject = try expression(&c)
         let op = try c.advance().kind
         try c.newlines()
-        if op == .as { return ranged(.cast(subject, try typeName(c.takeNode(.typeReference))), subject) }
+        if op == .as { return ranged(.cast(subject, try calledType(c.takeNode(.typeReference))), subject) }
         let negated = try c.match(.operatorNot)
         try c.newlines()
         let value = try isTest(&c, subject)
@@ -230,7 +231,11 @@ extension GesSyntaxBinder {
             let right = try expression(&c)
             return combined(.binary(op, input, right), input, right, c.previous)
         }
-        if c.is(.identifier) { return ranged(.predicate(input, try c.advance().text), input) }
+        if c.is(.identifier) {
+            let name = try c.advance().text
+            notes?.call(GesRoutine.testTarget(name, hasSubject: true))
+            return ranged(.predicate(input, name), input)
+        }
         if c.is(.message) {
             // `is Hit` is the empty signature, as `on Ready` is `on Ready()`.
             let message = try c.advance().text
@@ -246,7 +251,9 @@ extension GesSyntaxBinder {
                 }
                 try c.expect(.rightParen)
             }
-            return ranged(.signatureCheck(input, message, labels), input)
+            let test = ranged(.signatureCheck(input, message, labels), input)
+            notes?.test(test, combined(test.kind, input, nil, c.previous).location)
+            return test
         }
         // `is value`, optionally followed by `or less` or `or more`.
         let right = try expression(&c)
@@ -347,7 +354,14 @@ extension GesSyntaxBinder {
             return .init(.binary(.power, value, exponent), location(start, c.previous))
         }
         guard let operation = GesUnaryOperator(prefixText: op) else { throw Mismatch(token: unary.firstToken) }
-        return node(.unary(operation, value), start, c.previous)
+        return operation == .chance ? drawing(.unary(operation, value), start, c.previous) : node(.unary(operation, value), start, c.previous)
+    }
+
+    // A node that draws a random value.
+    func drawing(_ kind: GesExpression.Kind, _ start: GesToken, _ end: GesToken) -> GesExpression {
+        let result = node(kind, start, end)
+        notes?.draw(result.location)
+        return result
     }
 
     func intrinsicCall(_ call: GesSyntaxNode) throws -> GesExpression {
@@ -514,6 +528,7 @@ extension GesSyntaxBinder {
             return node(.typeValue(reference), from: constructor.firstToken, to: c.previousToken)
         }
         let arguments = try argumentsAfterOpening(&c)
+        notes?.type(type)
         return node(.constructor(type, arguments), from: constructor.firstToken, to: c.previousToken)
     }
 
@@ -645,7 +660,7 @@ extension GesSyntaxBinder {
         try c.newlines()
         try c.expect(.to)
         let to = try expression(&c)
-        return node(.random(from, to), start, c.previous)
+        return drawing(.random(from, to), start, c.previous)
     }
 
     func seededRandom(_ random: GesSyntaxNode) throws -> GesExpression {
@@ -656,7 +671,7 @@ extension GesSyntaxBinder {
         let withToken = try c.expect(.with)
         let seed = try expression(&c)
         let body = try expression(&c)
-        return node(.seeded(seed, body), withToken, c.previous)
+        return drawing(.seeded(seed, body), withToken, c.previous)
     }
 
     func series(_ series: GesSyntaxNode) throws -> GesExpression {
@@ -682,7 +697,7 @@ extension GesSyntaxBinder {
             guard let value = Int64(try c.advance().text.dropFirst()) else { throw Mismatch(token: c.position) }
             sides = Int(clamping: value)
         }
-        return node(.dice(count, sides), start, c.previous)
+        return drawing(.dice(count, sides), start, c.previous)
     }
 
     func positiveInteger(_ c: inout Cursor) throws -> Int {
@@ -743,7 +758,9 @@ extension GesSyntaxBinder {
         var c = cursor(call)
         let start = try c.expect(.identifier)
         try c.newlines()
-        return node(.call(start.text, try arguments(&c)), start, c.previous)
+        let arguments = try arguments(&c)
+        notes?.call(callableSignature(start.text, arguments.map(\.label)))
+        return node(.call(start.text, arguments), start, c.previous)
     }
 
     func handlerLiteral(_ handler: GesSyntaxNode) throws -> GesExpression {
@@ -966,7 +983,9 @@ extension GesSyntaxBinder {
         try selectorClauses(&c, &s, op, start)
         if op == "highest" { s.operation = "max" }
         if op == "lowest" { s.operation = "min" }
-        s.location = location(from: start, to: c.previousToken)
+        let place = location(from: start, to: c.previousToken)
+        s.location = place
+        if op == "shuffle" || op == "choose" && (s.mode == "random" || !s.weightNames.isEmpty) { notes?.draw(place) }
         return s
     }
 

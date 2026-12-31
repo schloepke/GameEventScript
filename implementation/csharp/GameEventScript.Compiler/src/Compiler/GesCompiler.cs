@@ -20,8 +20,6 @@ internal static partial class GesCompiler
         return program;
     }
 
-    private static GesCompileException CompileFailure(string code, string message, string? symbol = null) => new(new GesDiagnostic(GesDiagnosticPhase.Compile, code, message, symbol));
-
     private sealed partial class BinaryCompiler(GesSyntaxTreeModule module, GesCompileOptions options)
     {
         private readonly GesBinaryBuilder _builder = new GesBinaryBuilder()
@@ -41,6 +39,9 @@ internal static partial class GesCompiler
         // A lowering failure at the construct being lowered, so compile diagnostics carry a source position as validation does.
         private GesCompileException CompileFailure(string code, string message, string? symbol = null)
             => new(new GesDiagnostic(GesDiagnosticPhase.Compile, code, message, symbol, SourceLocation: _builder.CurrentSourceRange, ProgramName: module.ModuleName));
+
+        // What the validation should have refused, so its diagnostic tells of a defect of the compiler rather than of the source.
+        private GesCompileException Invariant(string message, string? symbol = null) => CompileFailure(GesDiagnosticCodes.CompileInvariantViolation, message, symbol);
 
         public GameEventScriptProgram Build()
         {
@@ -178,7 +179,7 @@ internal static partial class GesCompiler
         {
             if (values.Count == 0) return fallback;
             if (values.Count == 1) return values[0];
-            throw CompileFailure(GesDiagnosticCodes.CompileInvalidArity, "Message-name handler can only have one message parameter.");
+            throw Invariant("Message-name handler can only have one message parameter.");
         }
 
         private void EmitRecordConstructors(GesTypeDefinitionNode[] orderedTypes)
@@ -326,7 +327,7 @@ internal static partial class GesCompiler
         // the detail (Nothing without one) and the indexes from left to right, added to the handler's list builder.
         private void EmitRefusal(GesRefusalStatementNode refusal, LoweringContext context)
         {
-            var refusals = _refusals ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript refuses only inside a change request handler.");
+            var refusals = _refusals ?? throw Invariant("GameEventScript refuses only inside a change request handler.");
             var state = new ExpressionState(context.RegisterCount);
             var entry = EmitExpressionForRead(refusal.Entry, context, state);
             var indexes = new List<GesRegisterRef>();
@@ -471,7 +472,7 @@ internal static partial class GesCompiler
                         break;
                     }
 
-                    default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support statement node '{statement.GetType().Name}'.");
+                    default: throw Invariant($"GameEventScript binary compiler does not support statement node '{statement.GetType().Name}'.");
                 }
 
                 if (awaitingUse is { } pending) RequireNoDeferredStoreRead(pending);
@@ -584,7 +585,7 @@ internal static partial class GesCompiler
             if (send.BoundIndex >= 0)
             {
                 // The watch word has eight bits for the argument that takes the entry (specs/Bytecode.md#deferred-send-instructions).
-                if (send.BoundIndex >= byte.MaxValue) throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, "The argument that takes the entry of a deferred send must be among the first 255 arguments.", "bound argument");
+                if (send.BoundIndex >= byte.MaxValue) throw Invariant("The argument that takes the entry of a deferred send must be among the first 255 arguments.", "bound argument");
                 word |= (ushort)((send.BoundIndex + 1) << GesWatchWord.BoundShift);
             }
 
@@ -703,7 +704,7 @@ internal static partial class GesCompiler
                 }
                 case GesConstantReferenceExpressionNode constant:
                 {
-                    if (!module.Constants.TryGetValue(constant.Name, out var value)) throw CompileFailure(GesDiagnosticCodes.CompileUnresolvedSymbol, $"Constant '${constant.Name}' is not defined.", constant.Name);
+                    if (!module.Constants.TryGetValue(constant.Name, out var value)) throw Invariant($"Constant '${constant.Name}' is not defined.", constant.Name);
 
                     return EmitExpressionToRegister(value with { SourceRange = constant.SourceRange }, destination, context, state);
                 }
@@ -756,7 +757,7 @@ internal static partial class GesCompiler
                     return true;
                 }
                 case GesPredicateCallExpressionNode predicate: EmitPredicateCallInto(predicate, destination, context, state); return true;
-                case GesCallExpressionNode call when GesCallableSignatures.HasName(module.Callables, call.Name): EmitCallInto(call, destination, context, state); return true;
+                case GesCallExpressionNode call when module.CallableNames.Has(call.Name): EmitCallInto(call, destination, context, state); return true;
                 case GesCallExpressionNode call: EmitHandlerBindCallInto(call, destination, context, state); return true;
                 case GesMessageLiteralExpressionNode message:
                 {
@@ -838,7 +839,7 @@ internal static partial class GesCompiler
                 case GesSignatureCheckExpressionNode check: _builder.CheckSignature(destination, EmitExpressionForRead(check.Value, context, state), MessageShape(check.Message, check.Labels)); return true;
                 case GesTypeValueExpressionNode typeValue:
                     _builder.LoadType(destination, GesTypeValueNames.ReferenceText(typeValue.TypeName)
-                        ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"':Type' cannot hold '{typeValue.TypeName}'."));
+                        ?? throw Invariant($"':Type' cannot hold '{typeValue.TypeName}'."));
                     return true;
                 case GesTypeConstructorExpressionNode constructor: EmitTypeConstructorInto(constructor, destination, context, state); return true;
                 case GesMemberAccessExpressionNode member: EmitMemberAccessInto(member, destination, context, state); return true;
@@ -855,7 +856,7 @@ internal static partial class GesCompiler
             using var sourceRange = _builder.SourceRange(expression.SourceRange);
             var destination = state.AllocateTemporary(_builder, context);
             if (EmitExpressionToRegister(expression, destination, context, state)) return destination;
-            throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support expression node '{expression.GetType().Name}'.");
+            throw Invariant($"GameEventScript binary compiler does not support expression node '{expression.GetType().Name}'.");
         }
 
         private GesRegisterRef EmitExpressionForRead(GesExpressionNode expression, LoweringContext context, ExpressionState state)
@@ -932,7 +933,7 @@ internal static partial class GesCompiler
                 case GesBinaryOperator.Or: _builder.Or(destination, left, right); return;
                 case GesBinaryOperator.And: _builder.And(destination, left, right); return;
                 case GesBinaryOperator.Implies: _builder.Implies(destination, left, right); return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support short-circuit operator '{operation.ToSourceText()}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support short-circuit operator '{operation.ToSourceText()}'.");
             }
         }
 
@@ -953,7 +954,7 @@ internal static partial class GesCompiler
                 {
                     case "min": _builder.Min(destination, destination, next); break;
                     case "max": _builder.Max(destination, destination, next); break;
-                    default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support variadic operator '{variadic.Operator}'.");
+                    default: throw Invariant($"GameEventScript binary compiler does not support variadic operator '{variadic.Operator}'.");
                 }
             }
 
@@ -1018,7 +1019,7 @@ internal static partial class GesCompiler
                     else if (arguments.Length == 6) _builder.AngleBetween3D(destination, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5]);
                     else ThrowInvalidIntrinsicArity(intrinsic, "2, 4 or 6");
                     return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support intrinsic '{intrinsic.Function.ToSourceText()}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support intrinsic '{intrinsic.Function.ToSourceText()}'.");
             }
         }
 
@@ -1029,7 +1030,7 @@ internal static partial class GesCompiler
         }
 
         private void ThrowInvalidIntrinsicArity(GesIntrinsicCallExpressionNode intrinsic, string expected)
-            => throw CompileFailure(GesDiagnosticCodes.CompileInvalidArity, $"Intrinsic '{intrinsic.Function.ToSourceText()}' expects {expected} arguments but got {intrinsic.Arguments.Count}.", intrinsic.Function.ToSourceText());
+            => throw Invariant($"Intrinsic '{intrinsic.Function.ToSourceText()}' expects {expected} arguments but got {intrinsic.Arguments.Count}.", intrinsic.Function.ToSourceText());
 
         private void EmitCollectionAccessInto(GesCollectionAccessExpressionNode access, GesRegisterRef destination, LoweringContext context, ExpressionState state)
         {
@@ -1101,7 +1102,7 @@ internal static partial class GesCompiler
                 case GesPatternSelectorNode pattern: EmitPattern(destination, target, pattern.Pattern, take: false, context, state); return;
                 case GesTakePatternSelectorNode pattern: EmitPattern(destination, target, pattern.Pattern, take: true, context, state); return;
                 case GesObjectMatchSelectorNode objectMatch: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { objectMatch }, 0, objectMatch, context, state); return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support selector node '{access.Selector.GetType().Name}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support selector node '{access.Selector.GetType().Name}'.");
             }
         }
 
@@ -1525,7 +1526,7 @@ internal static partial class GesCompiler
             {
                 GesSumSelectorNode sum => EmitProjectionForRead(sum.Identifier, current, sum.Projection, context, state, sum.BindingNames),
                 GesAverageSelectorNode average => EmitProjectionForRead(average.Identifier, current, average.Projection, context, state, average.BindingNames),
-                _ => throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler cannot aggregate terminal selector node '{terminal.GetType().Name}'.")
+                _ => throw Invariant($"GameEventScript binary compiler cannot aggregate terminal selector node '{terminal.GetType().Name}'.")
             };
         }
 
@@ -1539,7 +1540,7 @@ internal static partial class GesCompiler
                 case GesSelectSelectorNode select:
                     if (IsIdentityProjection(select.Identifier, select.Projection, select.BindingNames)) MaterializeRow(current);
                     return EmitProjectionForRead(select.Identifier, current, select.Projection, context, state, select.BindingNames);
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler cannot inline non-terminal selector node '{selector.GetType().Name}'.");
+                default: throw Invariant($"GameEventScript binary compiler cannot inline non-terminal selector node '{selector.GetType().Name}'.");
             }
         }
 
@@ -1665,7 +1666,7 @@ internal static partial class GesCompiler
                     _builder.Jump(endLabel);
                     return;
                 }
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler cannot inline terminal selector node '{terminal.GetType().Name}'.");
+                default: throw Invariant($"GameEventScript binary compiler cannot inline terminal selector node '{terminal.GetType().Name}'.");
             }
         }
 
@@ -1899,7 +1900,7 @@ internal static partial class GesCompiler
                     if (take) _builder.TakePattern(destination, target, GesBytecodePatternKind.Straight);
                     else _builder.HasPattern(destination, target, GesBytecodePatternKind.Straight);
                     return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support dice pattern node '{pattern.GetType().Name}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support dice pattern node '{pattern.GetType().Name}'.");
             }
         }
 
@@ -2035,7 +2036,7 @@ internal static partial class GesCompiler
                         break;
                     }
                     case GesObjectMatchNestedValueNode nested: entryMatch = EmitObjectPatternPredicate(member, nested.Pattern, context, state); break;
-                    default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support object match value '{entry.Value.GetType().Name}'.");
+                    default: throw Invariant($"GameEventScript binary compiler does not support object match value '{entry.Value.GetType().Name}'.");
                 }
 
                 var combined = state.AllocateTemporary(_builder, context);
@@ -2059,7 +2060,7 @@ internal static partial class GesCompiler
                 case ("drop", "last"): _builder.DropLast(destination, target, count); return;
                 case ("drop", "highest"): _builder.DropHighest(destination, target, count); return;
                 case ("drop", "lowest"): _builder.DropLowest(destination, target, count); return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support slice selector '{slice.Operation} {slice.Scope}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support slice selector '{slice.Operation} {slice.Scope}'.");
             }
         }
 
@@ -2076,7 +2077,7 @@ internal static partial class GesCompiler
 
         private void EmitGeneratedCollectionInto(GesGeneratedCollectionExpressionNode generatedCollection, GesRegisterRef destination, LoweringContext context, ExpressionState state)
         {
-            if (generatedCollection.CollectionType != "list") throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support generated collection type '{generatedCollection.CollectionType}'.");
+            if (generatedCollection.CollectionType != "list") throw Invariant($"GameEventScript binary compiler does not support generated collection type '{generatedCollection.CollectionType}'.");
 
             var builderRegister = state.AllocateTemporary(_builder, context);
             _builder.ListBuilderCreate(builderRegister);
@@ -2170,7 +2171,7 @@ internal static partial class GesCompiler
                     return iterator;
                 }
 
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support iteration source '{source.GetType().Name}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support iteration source '{source.GetType().Name}'.");
             }
         }
 
@@ -2255,7 +2256,7 @@ internal static partial class GesCompiler
                 case GesTextLiteralExpressionNode text: _builder.StageText(text.Value); return;
                 case GesTagLiteralExpressionNode tag: _builder.StageTag(tag.Name); return;
                 case GesNothingLiteralExpressionNode: _builder.StageNothing(); return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler cannot stage non-constant expression '{expression.GetType().Name}' without preparing it first.");
+                default: throw Invariant($"GameEventScript binary compiler cannot stage non-constant expression '{expression.GetType().Name}' without preparing it first.");
             }
         }
 
@@ -2276,7 +2277,7 @@ internal static partial class GesCompiler
             var callable = GesCallableSignatures.Resolve(module.Callables, call);
             if (callable is null || !_callableRoutines.TryGetValue(callable.SignatureId, out var entry))
             {
-                throw CompileFailure(GesDiagnosticCodes.CompileUnresolvedSymbol, $"GameEventScript binary compiler could not resolve callable '{call.Name}'.", call.Name);
+                throw Invariant($"GameEventScript binary compiler could not resolve callable '{call.Name}'.", call.Name);
             }
 
             EmitStageArguments(call.Arguments, context, state);
@@ -2306,10 +2307,10 @@ internal static partial class GesCompiler
 
         private void EmitPredicateCallInto(GesPredicateCallExpressionNode predicate, GesRegisterRef destination, LoweringContext context, ExpressionState state)
         {
-            var callable = GesCallableSignatures.ResolvePredicate(module.Callables, predicate.PredicateName, predicate.Value is null ? 0 : 1);
+            var callable = module.CallableNames.ResolvePredicate(predicate.PredicateName, predicate.Value is null ? 0 : 1);
             if (callable is null || !_callableRoutines.TryGetValue(callable.SignatureId, out var entry))
             {
-                throw CompileFailure(GesDiagnosticCodes.CompileUnresolvedSymbol, $"GameEventScript binary compiler could not resolve predicate '{predicate.PredicateName}'.", predicate.PredicateName);
+                throw Invariant($"GameEventScript binary compiler could not resolve predicate '{predicate.PredicateName}'.", predicate.PredicateName);
             }
 
             if (predicate.Value is not null) EmitStageArgument(PrepareStageArgument(predicate.Value, context, state));
@@ -2420,7 +2421,7 @@ internal static partial class GesCompiler
                 return;
             }
 
-            throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support type constructor ':{constructor.TypeName}'.");
+            throw Invariant($"GameEventScript binary compiler does not support type constructor ':{constructor.TypeName}'.");
         }
 
         private bool EmitSpatialConstructor(GesTypeConstructorExpressionNode constructor, GesRegisterRef destination, LoweringContext context, ExpressionState state)
@@ -2438,7 +2439,7 @@ internal static partial class GesCompiler
 
         private void EmitCastInto(GesRegisterRef destination, GesRegisterRef value, string? typeName, LoweringContext? context = null, bool isDeclared = false)
         {
-            if (string.IsNullOrWhiteSpace(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler requires a type name.");
+            if (string.IsNullOrWhiteSpace(typeName)) throw Invariant("GameEventScript binary compiler requires a type name.");
             if (GesHandleTypeNames.IsHandleType(typeName))
             {
                 EmitHandleTypeCast(destination, value, typeName!, context);
@@ -2446,7 +2447,7 @@ internal static partial class GesCompiler
             }
 
             if (GetQuantityUnit(typeName) is { } unit) _builder.CastUnit(destination, value, unit);
-            else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support quantity type '{typeName}'.");
+            else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw Invariant($"GameEventScript binary compiler does not support quantity type '{typeName}'.");
             else if (typeName is "number" or "numeric" or "numeric:integer" or "numeric:fractional") _builder.CastNumeric(destination, value);
             else if (GetBytecodeTypeKind(typeName) is { } kind) _builder.Cast(destination, value, kind, isDeclared);
             else _builder.CastCustom(destination, value, typeName);
@@ -2454,7 +2455,7 @@ internal static partial class GesCompiler
 
         private void EmitCheckInto(GesRegisterRef destination, GesRegisterRef value, string? typeName)
         {
-            if (string.IsNullOrWhiteSpace(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler requires a type name.");
+            if (string.IsNullOrWhiteSpace(typeName)) throw Invariant("GameEventScript binary compiler requires a type name.");
             if (GesHandleTypeNames.IsHandleType(typeName))
             {
                 EmitHandleTypeCheck(destination, value, typeName!);
@@ -2462,7 +2463,7 @@ internal static partial class GesCompiler
             }
 
             if (GetQuantityUnit(typeName) is { } unit) _builder.CheckUnit(destination, value, unit);
-            else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support quantity type '{typeName}'.");
+            else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw Invariant($"GameEventScript binary compiler does not support quantity type '{typeName}'.");
             else if (typeName is "number" or "numeric") _builder.CheckNumeric(destination, value);
             else if (typeName == "numeric:integer") _builder.CheckInteger(destination, value);
             else if (typeName == "numeric:fractional") _builder.CheckFractional(destination, value);
@@ -2506,7 +2507,7 @@ internal static partial class GesCompiler
                 case GesUnaryOperator.IsFailure: _builder.ReadFailure(destination, operand, GesFailureMode.Test); return;
                 case GesUnaryOperator.FailureOf: _builder.ReadFailure(destination, operand, GesFailureMode.Tag); return;
                 case GesUnaryOperator.FailureDetailsOf: _builder.ReadFailure(destination, operand, GesFailureMode.Details); return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support unary operator '{operation.ToSourceText()}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support unary operator '{operation.ToSourceText()}'.");
             }
         }
 
@@ -2540,7 +2541,7 @@ internal static partial class GesCompiler
                 case GesBinaryOperator.Union: _builder.Union(destination, left, right); return;
                 case GesBinaryOperator.Intersect: _builder.Intersect(destination, left, right); return;
                 case GesBinaryOperator.Zip: _builder.Zip(destination, left, right); return;
-                default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support binary operator '{operation.ToSourceText()}'.");
+                default: throw Invariant($"GameEventScript binary compiler does not support binary operator '{operation.ToSourceText()}'.");
             }
         }
 
@@ -2564,7 +2565,7 @@ internal static partial class GesCompiler
         private GesBindRef ResolveRecordConstructor(GesTypeDefinitionNode type)
         {
             if (_recordConstructors.TryGetValue(type.Name, out var routine)) return routine.Bind!.Value;
-            throw CompileFailure(GesDiagnosticCodes.CompileUnresolvedSymbol, $"GameEventScript record constructor ':{type.Name}' was not declared.", type.Name);
+            throw Invariant($"GameEventScript record constructor ':{type.Name}' was not declared.", type.Name);
         }
 
         private GesBindRef ResolveExternalTypeConstructor(string typeName, IReadOnlyList<string> argumentNames)
@@ -2681,7 +2682,7 @@ internal static partial class GesCompiler
 
         private short ToShort(int value, string name)
             => value is < short.MinValue or > short.MaxValue
-                ? throw CompileFailure(GesDiagnosticCodes.CompileNumericLimitExceeded, $"GameEventScript binary compiler {name} must fit into Int16.", name)
+                ? throw Invariant($"GameEventScript binary compiler {name} must fit into Int16.", name)
                 : (short)value;
 
         private static GesQuantityUnit ResolveUnitOrNone(string unitName) => GesQuantityUnits.ParseTypeName(unitName) ?? GesQuantityUnit.UnitNone;

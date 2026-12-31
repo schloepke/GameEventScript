@@ -24,9 +24,7 @@ internal static class RunProgramFiles
             activePath = path;
             builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(path)), path);
         }
-        var program = builder.Compile();
-        if (printWarnings) CompileReport.WriteWarnings(builder.Warnings);
-        return program;
+        return CompileReport.Compile(builder, printWarnings);
     }
 
     internal static GameEventScriptProgram ReadOne(string path, ToolSchemaSet? schemas)

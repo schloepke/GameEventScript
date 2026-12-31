@@ -20,14 +20,19 @@ symbol {"access":"public","declaration":"@discardableResult func withProgramVers
 symbol {"access":"public","declaration":"@discardableResult func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withSchemas(_:open:)"}
 symbol {"access":"public","declaration":"final class GesImportedMessage","kind":"swift.class","path":"GameEventScriptCompiler.GesImportedMessage"}
 symbol {"access":"public","declaration":"final class GesProgramBuilder","kind":"swift.class","path":"GameEventScriptCompiler.GesProgramBuilder"}
+symbol {"access":"public","declaration":"final class GesScriptValidation","kind":"swift.class","path":"GameEventScriptCompiler.GesScriptValidation"}
+symbol {"access":"public","declaration":"func compile(_ validation: GesScriptValidation, options: GesCompileOptions? = nil) throws -> GameEventScriptProgram","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.compile(_:options:)"}
 symbol {"access":"public","declaration":"func compile(options: GesCompileOptions? = nil) throws -> GameEventScriptProgram","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.compile(options:)"}
+symbol {"access":"public","declaration":"func validate() -> GesScriptValidation","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.validate()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptCompiler.GesProgramBuilder.init()"}
 symbol {"access":"public","declaration":"init(debugInfo: GesDebugInfoOptions = .all, programVersion: UInt64 = 0)","kind":"swift.init","path":"GameEventScriptCompiler.GesCompileOptions.init(debugInfo:programVersion:)"}
 symbol {"access":"public","declaration":"init(diagnostics: [GesDiagnostic])","kind":"swift.init","path":"GameEventScriptCompiler.GesCompileError.init(diagnostics:)"}
 symbol {"access":"public","declaration":"let diagnostics: [GesDiagnostic]","kind":"swift.property","path":"GameEventScriptCompiler.GesCompileError.diagnostics"}
+symbol {"access":"public","declaration":"let diagnostics: [GesDiagnostic]","kind":"swift.property","path":"GameEventScriptCompiler.GesScriptValidation.diagnostics"}
 symbol {"access":"public","declaration":"let extensions: [GesExtensionDeclaration]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.extensions"}
 symbol {"access":"public","declaration":"let externalTypes: [GesExternalDeclaration]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.externalTypes"}
 symbol {"access":"public","declaration":"let handleTypes: [GesHandleType]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.handleTypes"}
+symbol {"access":"public","declaration":"let imports: GesImports","kind":"swift.property","path":"GameEventScriptCompiler.GesScriptValidation.imports"}
 symbol {"access":"public","declaration":"let inbound: [GesImportedMessage]","kind":"swift.property","path":"GameEventScriptCompiler.GesImports.inbound"}
 symbol {"access":"public","declaration":"let isByName: Bool","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.isByName"}
 symbol {"access":"public","declaration":"let isPartial: Bool","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.isPartial"}
@@ -42,6 +47,6 @@ symbol {"access":"public","declaration":"struct GesCompileOptions","kind":"swift
 symbol {"access":"public","declaration":"struct GesImports","kind":"swift.struct","path":"GameEventScriptCompiler.GesImports"}
 symbol {"access":"public","declaration":"var debugInfo: GesDebugInfoOptions","kind":"swift.property","path":"GameEventScriptCompiler.GesCompileOptions.debugInfo"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesImportedMessage.description"}
-symbol {"access":"public","declaration":"var imported: GesImports { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesProgramBuilder.imported"}
+symbol {"access":"public","declaration":"var hasErrors: Bool { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesScriptValidation.hasErrors"}
 symbol {"access":"public","declaration":"var programVersion: UInt64","kind":"swift.property","path":"GameEventScriptCompiler.GesCompileOptions.programVersion"}
 symbol {"access":"public","declaration":"var warnings: [GesDiagnostic] { get }","kind":"swift.property","path":"GameEventScriptCompiler.GesProgramBuilder.warnings"}

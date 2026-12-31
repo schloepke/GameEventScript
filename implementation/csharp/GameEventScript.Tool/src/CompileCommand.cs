@@ -13,7 +13,8 @@ internal static class CompileCommand
 
     private const string CheckHelpText = """
 Usage:
-  dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...] [-v | -q]
+  dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...]
+                   [--ranges] [-v | -q]
 
 Options:
   --schema <file.gess> Load a schema set and import its handle types, external types and
@@ -24,6 +25,7 @@ Options:
                       'ges.geometry' and 'ges.host'. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                       Without it everything is open. Repeatable; needs --schema.
+  --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress success output. Errors and warnings are still reported.
   -h, --help          Show this help.
@@ -37,7 +39,7 @@ Checking does not resolve host extensions, external types or handle resolvers ag
     private const string HelpText = """
 Usage:
   dotnet ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...]
-                     [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [-v | -q]
+                     [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [--ranges] [-v | -q]
 
 Options:
   -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
@@ -50,6 +52,7 @@ Options:
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                       Without it everything is open. Repeatable; needs --schema.
   --no-debug          Omit debug symbols, source map, and source archive.
+  --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.
   -h, --help          Show this help.
@@ -75,6 +78,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         var schemaOptions = new ToolSchemaOptions();
         string? outputPath = null;
         var debugInfo = GesDebugInfoOptions.All;
+        var ranges = false;
         var verbose = false;
         var quiet = false;
         var parseOptions = true;
@@ -98,6 +102,10 @@ The schema files of --schema are read as one set; file-name patterns expand as f
             else if (!checkOnly && parseOptions && argument == "--no-debug")
             {
                 debugInfo = GesDebugInfoOptions.None;
+            }
+            else if (parseOptions && argument == "--ranges")
+            {
+                ranges = true;
             }
             else if (parseOptions && argument is "-v" or "--verbose")
             {
@@ -143,8 +151,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
                 activeSourcePath = sourcePath;
                 builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(sourcePath)), sourcePath);
             }
-            var program = builder.Compile();
-            CompileReport.WriteWarnings(builder.Warnings);
+            var program = CompileReport.Compile(builder, printsWarnings: true, ranges);
             if (checkOnly)
             {
                 stopwatch.Stop();
@@ -159,7 +166,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         }
         catch (GesCompileException exception)
         {
-            foreach (var diagnostic in exception.Diagnostics) Console.Error.WriteLine($"{CompileReport.Place(diagnostic)}: error {diagnostic.Code}: {diagnostic.Message}");
+            CompileReport.Write(exception.Diagnostics, ranges);
             return 1;
         }
         catch (GesSchemaException exception)

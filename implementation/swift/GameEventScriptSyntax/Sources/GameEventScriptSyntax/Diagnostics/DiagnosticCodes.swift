@@ -177,25 +177,25 @@ public enum GesDiagnosticCodes {
     /// A handle of an internal type is published or sent outbound, where it would leave the host.
     public static let validateInternalHandleOutbound = "validate.internalHandleOutbound"
 
-    /// Defines the compile unsupported construct value.
-    public static let compileUnsupportedConstruct = "compile.unsupportedConstruct"
+    /// A name behind `$` is no declared constant.
+    public static let validateUnresolvedConstant = "validate.unresolvedConstant"
 
-    /// Defines the compile invalid arity value.
-    public static let compileInvalidArity = "compile.invalidArity"
+    /// Functions, predicates and record types reach themselves through their calls, which is not allowed.
+    public static let validateCyclicCallGraph = "validate.cyclicCallGraph"
 
-    /// Defines the compile unresolved symbol value.
+    /// A literal number, or the number of parts of one statement, exceeds what an instruction holds.
+    public static let validateNumericLimitExceeded = "validate.numericLimitExceeded"
+
+    /// A name in inline assembly is no binding, label, routine or type.
     public static let compileUnresolvedSymbol = "compile.unresolvedSymbol"
 
-    /// Defines the compile numeric limit exceeded value.
+    /// An instruction of inline assembly has wrong operands or stands where it cannot.
+    public static let compileInvalidAssembly = "compile.invalidAssembly"
+
+    /// The whole Program exceeds a limit of the format, such as its number of instructions, registers or texts.
     public static let compileNumericLimitExceeded = "compile.numericLimitExceeded"
 
-    /// Defines the compile cyclic call graph value.
-    public static let compileCyclicCallGraph = "compile.cyclicCallGraph"
-
-    /// Defines the compile invalid resource metadata value.
-    public static let compileInvalidResourceMetadata = "compile.invalidResourceMetadata"
-
-    /// Defines the compile invariant violation value.
+    /// An internal compiler invariant failed; the compiler has a defect.
     public static let compileInvariantViolation = "compile.invariantViolation"
 
     /// Defines the link required register count exceeded value.

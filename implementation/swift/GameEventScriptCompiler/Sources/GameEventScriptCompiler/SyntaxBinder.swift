@@ -143,6 +143,8 @@ final class GesSyntaxBinder {
     // What the warnings of imports read; nil for a compilation without imports.
     let notes: GesExchangeNotes?
     var module = ""
+    // Whether the blocks of the current declaration may be other ones, because of a syntax error in or beside it.
+    var isBroken = false
 
     static let builtinTypeNames: Set<String> = [
         "Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record", "Instant", "DateTime", "Date", "Time", "YearWeek",
@@ -162,15 +164,12 @@ final class GesSyntaxBinder {
         self.source = source
     }
 
-    // Parses one source; the caller binds its tree only when it has no syntax errors, which are added to `errors`. The source's own
-    // validation diagnostics are added to `validation`.
-    static func parse(_ source: GesSource, errors: inout [GesDiagnostic], validation: inout [GesDiagnostic]) -> GesSyntaxTree {
+    // Parses one source and adds its syntax errors and the findings of its own rules.
+    static func parse(_ source: GesSource, _ findings: GesFindings, unbound: inout [GesSyntaxValidator.Position: Bool]) -> GesSyntaxTree {
         let tree = GesSyntaxParser.parse(source.text)
-        if tree.diagnostics.isEmpty {
-            validation += GesSyntaxValidator.validate(tree).map { convert($0, .validate, source) }
-        } else {
-            errors += tree.diagnostics.map { convert($0, .parse, source) }
-        }
+        findings.hidden.add(tree)
+        for diagnostic in tree.diagnostics { findings.add(convert(diagnostic, .parse, source)) }
+        for diagnostic in GesSyntaxValidator.validate(tree, unbound: &unbound) { findings.add(convert(diagnostic, .validate, source)) }
         return tree
     }
 
@@ -198,8 +197,18 @@ final class GesSyntaxBinder {
         return GesDiagnostic(phase: phase, code: diagnostic.code, message: diagnostic.message, symbol: diagnostic.symbol, symbolKind: kind, sourceLocation: location, programName: diagnostic.moduleName)
     }
 
-    // The tree must come from a source without syntax errors.
-    static func bind(_ tree: GesSyntaxTree, _ source: GesSource, notes: GesExchangeNotes?) throws -> GesModule { try GesSyntaxBinder(tree: tree, source: source, notes: notes).bindModule() }
+    // Declarations with a syntax error are left out; a statement with one becomes a node that says nothing. A tree of another form is a
+    // defect of the compiler.
+    static func bind(_ tree: GesSyntaxTree, _ source: GesSource, notes: GesExchangeNotes, _ findings: GesFindings) -> GesModule {
+        let binder = GesSyntaxBinder(tree: tree, source: source, notes: notes)
+        do {
+            return try binder.bindModule()
+        } catch {
+            let place = binder.location(tree.tokens[min((error as? Mismatch)?.token ?? 0, tree.tokens.count - 1)])
+            findings.add(.init(phase: .compile, code: GesDiagnosticCodes.compileInvariantViolation, message: "The syntax tree has another form here than the compiler expects.", sourceLocation: place, programName: place.moduleName))
+            return .init(name: "", definitions: [], constants: [], records: [], location: place)
+        }
+    }
 
     func cursor(_ node: GesSyntaxNode) -> Cursor { Cursor(tokens, node) }
 
@@ -233,25 +242,15 @@ final class GesSyntaxBinder {
         var c = cursor(tree.root)
         try c.separators()
         let start = c.current
-        if c.isNode(.moduleDeclaration) {
-            var m = cursor(try c.takeNode())
-            try m.expect(.module)
-            try m.newlines()
-            module = try m.identifier()
-            while try m.match(.dot) { module += "." + (try m.identifier()) }
-        }
-        try c.separators()
-        // The imports are read apart, since they also count in a source with errors (GesImportSyntax).
-        while c.isNode(.importDeclaration) {
-            _ = try c.takeNode()
-            try c.separators()
-        }
         var definitions: [GesDefinition] = []
         var constants: [(name: String, value: GesExpression, location: GesSourceLocation)] = []
         var records: [GesRecord] = []
         var handleDefinitions: [GesHandleDefinition] = []
+        var index = 0
         while let declaration = c.node {
             _ = try c.takeNode()
+            isBroken = GesBrokenDeclaration(tree, at: index) != nil
+            index += 1
             switch declaration.kind {
             case .constantDefinition: constants.append(try bindConstant(declaration))
             case .recordDefinition: records.append(try bindRecord(declaration))
@@ -259,6 +258,9 @@ final class GesSyntaxBinder {
             case .predicateDefinition, .functionDefinition: definitions.append(try bindRoutine(declaration))
             case .eventHandler: definitions.append(try bindHandler(declaration))
             case .changeRequestHandler: definitions.append(try bindChangeRequestHandler(declaration))
+            case .moduleDeclaration: try bindModuleName(declaration)
+            // The imports are read apart (GesImportSyntax).
+            case .importDeclaration, .error: break
             default: throw Mismatch(token: declaration.firstToken)
             }
             notes?.endDeclaration(tree, declaration)
@@ -266,6 +268,14 @@ final class GesSyntaxBinder {
         }
         guard c.is(.endOfFile) else { throw Mismatch(token: c.position) }
         return .init(name: module, definitions: definitions, constants: constants, records: records, handleDefinitions: handleDefinitions, location: location(start, c.previous))
+    }
+
+    func bindModuleName(_ declaration: GesSyntaxNode) throws {
+        var c = cursor(declaration)
+        try c.expect(.module)
+        try c.newlines()
+        module = try c.identifier()
+        while try c.match(.dot) { module += "." + (try c.identifier()) }
     }
 
     func bindHandleDefinition(_ declaration: GesSyntaxNode) throws -> GesHandleDefinition {
@@ -349,7 +359,9 @@ final class GesSyntaxBinder {
             try c.separators()
         }
         try c.expect(.rightBrace)
-        return .init(name: name, fields: fields, location: location(begin, c.previous))
+        let place = location(begin, c.previous)
+        notes?.endRoutine(isBroken, .record, name, GesRoutine.typeTarget(name), place)
+        return .init(name: name, fields: fields, location: place)
     }
 
     func bindField(_ field: GesSyntaxNode) throws -> GesField {
@@ -360,13 +372,13 @@ final class GesSyntaxBinder {
         let name = try c.fieldName()
         try c.expect(.colon)
         try c.newlines()
-        let type = try typeName(c.takeNode(.typeReference))
+        let type = try calledType(c.takeNode(.typeReference))
         var elementType: String?
         var listBound: Int64 = 0
         var listExact = false
         if try c.match(.leftParen) {
             try c.newlines()
-            elementType = try typeName(c.takeNode(.typeReference))
+            elementType = try calledType(c.takeNode(.typeReference))
             try c.newlines()
             try c.expect(.rightParen)
             listExact = try c.matchWord("exactly")
@@ -419,13 +431,16 @@ final class GesSyntaxBinder {
         var list = cursor(try c.takeNode(.parameterList))
         let parameters = try self.parameters(&list)
         let body = try routineBody(&c, name, begin, predicate: kind == "predicate")
-        return .init(kind: kind, name: name, parameters: parameters, statements: body, required: [], excluded: [], location: location(begin, c.previous))
+        let place = location(begin, c.previous)
+        // Only the application calls an exported function.
+        if !exported { notes?.endRoutine(isBroken, kind == "predicate" ? .predicate : .function, name, callableSignature(name, parameters.map(\.label)), place) }
+        return .init(kind: kind, name: name, parameters: parameters, statements: body, required: [], excluded: [], location: place)
     }
 
     // A block, or `be expression` as the one statement `return expression` with the location of the definition.
     func routineBody(_ c: inout Cursor, _ name: String, _ begin: GesToken, predicate: Bool) throws -> [GesStatement] {
         try c.newlines()
-        if c.isNode(.block) { return try block(c.takeNode()) }
+        if c.isNode(.block) { return try declarationBody(c.takeNode()) }
         try c.expect(.be)
         try c.newlines()
         let value = try assemblyOrExpression(&c, name, predicate: predicate)
@@ -450,7 +465,7 @@ final class GesSyntaxBinder {
             var resolved = false
             if allowType, try p.match(.as) {
                 try p.newlines()
-                type = try typeName(p.takeNode(.typeReference))
+                type = try calledType(p.takeNode(.typeReference))
                 resolved = try p.matchWord("resolved")
                 try p.newlines()
             }
@@ -511,7 +526,7 @@ final class GesSyntaxBinder {
                 }
             } while try f.match(.comma)
         }
-        let body = try block(c.takeNode(.block))
+        let body = try declarationBody(c.takeNode(.block))
         return .init(
             kind: kind,
             name: name,
@@ -538,8 +553,10 @@ final class GesSyntaxBinder {
         try c.newlines()
         let name = try c.expect(.handleTypeName).text
         try c.newlines()
-        let body = try block(c.takeNode(.block))
-        return .init(kind: "changeRequestHandler", name: name, parameters: parameters, statements: body, required: [], excluded: [], location: location(begin, c.previous))
+        let body = try declarationBody(c.takeNode(.block))
+        let place = location(begin, c.previous)
+        notes?.endRoutine(isBroken, .changeRequestHandler, name, name, place)
+        return .init(kind: "changeRequestHandler", name: name, parameters: parameters, statements: body, required: [], excluded: [], location: place)
     }
 
     // Drops every group that a required tag or a smaller or earlier equal group already satisfies, so duplicates and
@@ -593,6 +610,13 @@ final class GesSyntaxBinder {
         return kept
     }
 
+    // A type that a value is converted to, which calls the constructor of a record.
+    func calledType(_ reference: GesSyntaxNode) throws -> String {
+        let name = try typeName(reference)
+        notes?.type(name)
+        return name
+    }
+
     func typeName(_ reference: GesSyntaxNode) throws -> String {
         var c = cursor(reference)
         // A handle type keeps its `@` and `~`; a union joins its alternatives with `|`, such as `@Drone|:Number`.
@@ -634,6 +658,12 @@ final class GesSyntaxBinder {
         return name
     }
 
+    // The body of a declaration. One whose blocks may be other ones starts with a statement that says so.
+    func declarationBody(_ node: GesSyntaxNode) throws -> [GesStatement] {
+        let statements = try block(node)
+        return isBroken ? [.init(kind: .error, location: location(tokens[node.firstToken]))] + statements : statements
+    }
+
     func block(_ node: GesSyntaxNode) throws -> [GesStatement] {
         var c = cursor(node)
         try c.expect(.leftBrace)
@@ -644,7 +674,8 @@ final class GesSyntaxBinder {
             if statement.kind == .tryStatement { result += try tryStatement(statement) } else { result.append(try self.statement(statement)) }
             try c.separators()
         }
-        try c.expect(.rightBrace)
+        // A source that is nested too deeply ends in an error node, without the braces around it.
+        if try !c.match(.rightBrace) && tree.diagnostics.isEmpty { throw Mismatch(token: node.endToken) }
         return result
     }
 
@@ -724,8 +755,11 @@ final class GesSyntaxBinder {
             let fail = try failure(node)
             return .init(kind: .expression(fail), location: fail.location)
         }
+        if node.kind == .error { return .init(kind: .error, location: location(from: node.firstToken, to: max(node.endToken - 1, node.firstToken))) }
         let kind = try statementKind(&c, node, start)
-        return .init(kind: kind, location: location(from: start, to: c.previousToken))
+        let place = location(from: start, to: c.previousToken)
+        if node.kind == .seededRandomStatement { notes?.draw(place) }
+        return .init(kind: kind, location: place)
     }
 
     func statementKind(_ c: inout Cursor, _ node: GesSyntaxNode, _ start: Int) throws -> GesStatement.Kind {
@@ -1041,7 +1075,9 @@ final class GesSyntaxBinder {
                     } while try c.match(.comma)
                 }
                 notes?.assemblyLine(name, operands)
-                lines.append(.init(name: name, label: false, operands: operands, location: location(token, c.previous)))
+                let place = location(token, c.previous)
+                if GesSyntaxValidator.isRandomInstruction(name) { notes?.draw(place) }
+                lines.append(.init(name: name, label: false, operands: operands, location: place))
             }
             try c.separators()
         }

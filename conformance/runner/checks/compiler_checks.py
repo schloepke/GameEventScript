@@ -19,6 +19,25 @@ def exact(left, right):
     return type(left) is type(right) and left == right
 
 
+# The order of all findings (specs/Diagnostics.md#order-of-the-findings), errors before warnings at the same place.
+PHASES = ('parse', 'validate', 'compile')
+
+
+def misplaced(case, diagnostics):
+    """The first two findings in the wrong order, or None. Those of the host's lists and of schemas come before every source."""
+    names = [source['name'] for source in case.sources]
+
+    def place(item):
+        if item.get('sourceName') not in names:
+            return (-1,)
+        return (names.index(item['sourceName']), item.get('line') or 0, item.get('column') or 0, item.get('severity') == 'warning', PHASES.index(item['phase']), item['code'],
+                item.get('symbol') or '')
+
+    # A whole-program error of the compile phase stands behind the findings of the validation.
+    found = [item for item in diagnostics if item['phase'] != 'compile']
+    return next(([left, right] for left, right in zip(found, found[1:]) if place(left) > place(right)), None)
+
+
 # A link expectation may require an absent location, such as for a Program without a SourceMap.
 LINK_NULLABLE = ('programName', 'handlerName', 'sourceName', 'line', 'column', 'endLine', 'endColumn')
 
@@ -92,6 +111,16 @@ def metadata(value, observation=False):
                     raise InvalidDocument('Incomplete handler resources')
 
 
+def warning_expectation(case):
+    """Any compilation may also expect its complete ordered warning list."""
+    if 'warnings' not in case.expected:
+        return
+    if not isinstance(case.expected['warnings'], list):
+        raise InvalidDocument('Invalid warning expectation')
+    for item in case.expected['warnings']:
+        diagnostic(item, expectation=True)
+
+
 def expectation(case):
     if case.kind == 'bytecodeSnapshot':
         if case.expected is not None or case.assembler is None:
@@ -99,20 +128,16 @@ def expectation(case):
         return
     if case.kind == 'compileError' and 'errors' in case.expected:
         # The complete ordered diagnostic list: one constraint per reported diagnostic.
-        closed(case.expected, {'gesBlock', 'errors'}, 'compiler expectation')
+        closed(case.expected, {'gesBlock', 'errors', 'warnings'}, 'compiler expectation')
         if case.assembler is not None or not isinstance(case.expected['errors'], list) or not case.expected['errors']:
             raise InvalidDocument('Invalid ordered diagnostic expectation')
         for item in case.expected['errors']:
             diagnostic(item, expectation=True)
+        warning_expectation(case)
         return
     key = {'compileError': 'error', 'bytecode': 'opcodes', 'compileMetadata': 'metadata'}[case.kind]
-    # A successful compilation may also expect its complete ordered warning list.
-    closed(case.expected, {'gesBlock', key} | ({'warnings'} if key != 'error' else set()), 'compiler expectation')
-    if 'warnings' in case.expected:
-        if not isinstance(case.expected['warnings'], list):
-            raise InvalidDocument('Invalid warning expectation')
-        for item in case.expected['warnings']:
-            diagnostic(item, expectation=True)
+    closed(case.expected, {'gesBlock', key, 'warnings'}, 'compiler expectation')
+    warning_expectation(case)
     if key not in case.expected or case.assembler is not None:
         raise InvalidDocument('Missing or conflicting compiler expectation')
     value = case.expected[key]
@@ -151,7 +176,9 @@ def compare(case, observed):
     if not isinstance(diagnostics, list):
         raise InvalidDocument('Invalid diagnostic sequence')
     for item in diagnostics:
-        diagnostic(item)
+        if isinstance(item, dict) and item.get('severity', 'error') not in ('error', 'warning'):
+            raise InvalidDocument('Invalid severity')
+        diagnostic({key: value for key, value in item.items() if key != 'severity'} if isinstance(item, dict) else item)
     if status == 'compileError' and not diagnostics:
         raise InvalidDocument('Compiler failure without diagnostics')
     warnings = observed.get('warnings', [])
@@ -164,7 +191,22 @@ def compare(case, observed):
     def matches(expected, item):
         return all(exact(v, item.get(k)) if v is None else k in item and exact(v, item[k]) for k, v in expected.items())
 
+    def warning_differences():
+        expected = case.expected.get('warnings')
+        if expected is None or len(expected) == len(warnings) and all(matches(e, item) for e, item in zip(expected, warnings)):
+            return []
+        return [{'path': '/warnings', 'expected': expected, 'actual': warnings}]
+
     if case.kind == 'compileError':
+        # A failed compilation reports its warnings among the errors, in one order.
+        if order := misplaced(case, diagnostics):
+            return 'failed', [{'path': '/order', 'expected': 'one order by position', 'actual': order}]
+        warnings = [item for item in diagnostics if item.get('severity') == 'warning']
+        diagnostics = [item for item in diagnostics if item.get('severity') != 'warning']
+        if status == 'compileError' and not diagnostics:
+            raise InvalidDocument('Compiler failure without an error')
+        if differences := warning_differences():
+            return 'failed', differences
         if 'errors' in case.expected:
             expected = case.expected['errors']
             if status == 'compileError' and len(expected) == len(diagnostics) and all(matches(e, item) for e, item in zip(expected, diagnostics)):
@@ -180,16 +222,11 @@ def compare(case, observed):
         if not isinstance(observed.get('dump'), str):
             raise InvalidDocument('Missing assembler observation')
         return 'passed', []  # Exact UTF-8 comparison remains in runner.py.
-    differences = []
+    differences = warning_differences()
 
     def check(path, expected, actual):
         if not exact(expected, actual):
             differences.append({'path': path, 'expected': expected, 'actual': actual})
-
-    if 'warnings' in case.expected:
-        expected = case.expected['warnings']
-        if len(expected) != len(warnings) or not all(matches(e, item) for e, item in zip(expected, warnings)):
-            differences.append({'path': '/warnings', 'expected': expected, 'actual': warnings})
 
     if case.kind == 'bytecode':
         counts = observed.get('opcodes')

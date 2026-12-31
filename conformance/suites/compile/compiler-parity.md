@@ -171,7 +171,7 @@ error:
 
 ## Test: labeled-call-to-unknown-name
 
-A labeled call to an unknown name is unresolved when lowering, in both ports.
+A labeled call to an unknown name is a missing callable, in both ports.
 
 ### Case description
 
@@ -199,8 +199,8 @@ on Start(a) {
 ```yaml
 gesBlock: expect
 error:
-  phase: "compile"
-  code: "compile.unresolvedSymbol"
+  phase: "validate"
+  code: "validate.missingCallable"
   line: 2
   column: 12
 ```

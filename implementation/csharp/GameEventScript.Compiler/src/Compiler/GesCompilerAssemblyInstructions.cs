@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using GameEventScript.Api;
 
 namespace GameEventScript.Compiler;
 
@@ -43,7 +44,7 @@ internal static partial class GesCompiler
             "IteratorClose" => "r",
             "ListBuilderAdd" => "rr",
             "MapBuilderAdd" or "DistinctBuilderAdd" or "GroupBuilderAdd" or "OrderBuilderAdd" => "rrr",
-            _ => throw CompileFailure("compile.invalidAssembly", $"Unsupported assembly instruction '{opcode}'.", opcode)
+            _ => throw CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, $"Unsupported assembly instruction '{opcode}'.", opcode)
         };
 
         private void EmitAssemblyInstruction(GesAssemblyLine line, GesRegisterRef[] registers, IReadOnlyDictionary<string, GesLabelRef> labels)

@@ -60,6 +60,7 @@ final class GesImportResolver {
     }
 
     private let set: GesSchemaSet?
+    private let findings: GesFindings
     // Whether the host gives a list of what is open, which replaces what the sets of imports say, and whether any list decides: a set
     // among the standard imports closes whatever it does not open.
     private let isOpenFinal: Bool
@@ -70,7 +71,6 @@ final class GesImportResolver {
     private(set) var imported = GesImportReach()
     // What the host or a set of imports opens; meaningless without either, when everything is open.
     private(set) var opened = GesImportReach()
-    private(set) var diagnostics: [GesDiagnostic] = []
 
     // The side and place of the import being resolved.
     private var side = Side.open
@@ -78,6 +78,16 @@ final class GesImportResolver {
     private var moduleName = ""
     private var sourceID: UInt32?
     private var line = 0
+    // The position of the host's text in both lists; an import of a source has none.
+    private var rank = GesFindings.noRank
+    private let openCount: Int
+
+    // The import being resolved and the item of it, or nil for a word that belongs to the whole import.
+    private var `import`: GesImportSyntax?
+    private var item: GesImportItem?
+
+    // The rank of the host's text behind the place of an imported type.
+    private var ranks: [GesSourceLocation: Int] = [:]
 
     private struct TakenSet: Hashable {
         let set: ObjectIdentifier
@@ -108,16 +118,20 @@ final class GesImportResolver {
 
     var hasOutbound: Bool { !imported.outbound.isEmpty }
 
-    // `unread` says which lists of the host have a text with a syntax error, which is not among their imports.
-    init(_ set: GesSchemaSet?, open: [HostImport]?, standard: [HostImport], sources: [SourceImports], unread: (open: Bool, standard: Bool)) {
+    // `openCount` is the number of texts in the list of what is open, nil without that list. `unread` says which lists of the host have a
+    // text with a syntax error, which is not among their imports.
+    init(_ set: GesSchemaSet?, openCount: Int?, open: [HostImport], standard: [HostImport], sources: [SourceImports], findings: GesFindings, unread: (open: Bool, standard: Bool)) {
         self.set = set
+        self.findings = findings
         self.unread = unread
-        isOpenFinal = open != nil
+        self.openCount = openCount ?? 0
+        isOpenFinal = openCount != nil
         hasOpenList = isOpenFinal
-        for item in open ?? [] { resolve(item, .open, Self.openSource) }
+        for item in open { resolve(item, .open, Self.openSource) }
         for item in standard { resolve(item, .standard, Self.importsSource) }
         side = .script
         line = 0
+        rank = GesFindings.noRank
         for source in sources {
             sourceName = source.source.name
             moduleName = source.module
@@ -272,10 +286,19 @@ final class GesImportResolver {
         moduleName = ""
         sourceID = nil
         line = item.line
+        rank = Self.rank(isOpen: side == .open, line: item.line, openCount: openCount)
         resolve(item.syntax)
     }
 
+    // The position of a text of the host among those of both lists, the one of what is open first.
+    static func rank(isOpen: Bool, line: Int, openCount: Int) -> Int { isOpen ? line : openCount + line }
+
+    // The rank of the text of the host that brought the type at this place, or none for an import of a source.
+    func rank(of place: GesSourceLocation) -> Int { ranks[place] ?? GesFindings.noRank }
+
     private func resolve(_ syntax: GesImportSyntax) {
+        self.import = syntax
+        item = nil
         if syntax.direction != .inbound, let word = syntax.partial ?? syntax.leadingWord {
             fail(GesDiagnosticCodes.validateInvalidImport, word, .globalDefinition, "'\(word.text)' says how the host delivers a message and stands only in an inbound import.")
             return
@@ -293,10 +316,13 @@ final class GesImportResolver {
             form.leading.append(label.text)
         }
         if set != nil, let origin = syntax.origin, setOf(origin.text) == nil {
-            fail(GesDiagnosticCodes.validateUnknownImport, origin, .globalDefinition, "The schemas have no module \(origin.text)." + closest(origin.text, .module, syntax.direction, nil))
+            fail(GesDiagnosticCodes.validateUnknownImport, origin, .globalDefinition, "The schemas have no module \(origin.text).") { self.closest(origin.text, .module, syntax.direction, nil) }
             return
         }
-        for item in syntax.items { resolve(syntax, item, form) }
+        for item in syntax.items {
+            (self.import, self.item) = (syntax, item)
+            resolve(syntax, item, form)
+        }
     }
 
     private func resolve(_ syntax: GesImportSyntax, _ item: GesImportItem, _ form: GesImportForm) {
@@ -305,7 +331,7 @@ final class GesImportResolver {
             return
         }
         if item.kind == .message && syntax.direction == .none {
-            fail(GesDiagnosticCodes.validateInvalidImport, item, "A message is imported with its direction: 'inbound \(item.name)' or 'outbound \(item.name)'." + closestSet(item.name))
+            fail(GesDiagnosticCodes.validateInvalidImport, item, "A message is imported with its direction: 'inbound \(item.name)' or 'outbound \(item.name)'.") { self.closestSet(item.name) }
             return
         }
         if item.kind != .message && syntax.direction != .none {
@@ -454,6 +480,8 @@ final class GesImportResolver {
     }
 
     private func add(_ brought: Brought, _ messages: [(id: ObjectIdentifier, form: GesImportForm)], _ inbound: Bool, _ place: GesSourceLocation) {
+        if rank != GesFindings.noRank && !(brought.schemas.isEmpty && brought.externals.isEmpty) && ranks[place] == nil { ranks[place] = rank }
+
         func add(to target: inout GesImportReach) {
             for schema in brought.schemas where target.schemas[ObjectIdentifier(schema)] == nil { target.schemas[ObjectIdentifier(schema)] = place }
             for external in brought.externals where target.externals[ObjectIdentifier(external)] == nil { target.externals[ObjectIdentifier(external)] = place }
@@ -563,16 +591,14 @@ final class GesImportResolver {
         let missing = "no \(Self.noun(item.kind)) \(item.place.text)"
         guard let origin = syntax.origin?.text, set != nil || setOf(origin) != nil else {
             let start = set == nil ? "No schemas are given that '\(item.place.text)' could be imported from." : "The schemas have \(missing)."
-            fail(GesDiagnosticCodes.validateUnknownImport, item, start + (syntax.origin == nil ? closest(item.name, item.kind, syntax.direction, nil) : ""))
+            fail(GesDiagnosticCodes.validateUnknownImport, item, start, ending: syntax.origin == nil ? { self.closest(item.name, item.kind, syntax.direction, nil) } : nil)
             return
         }
-        let message: String
         switch visibleModule(item, syntax.direction) {
-        case nil: message = "\(origin) has \(missing)." + closest(item.name, item.kind, syntax.direction, origin)
-        case "": message = "\(origin) has \(missing); a source without a module has it."
-        case let elsewhere?: message = "\(origin) has \(missing); \(elsewhere) has it."
+        case nil: fail(GesDiagnosticCodes.validateUnknownImport, item, "\(origin) has \(missing).") { self.closest(item.name, item.kind, syntax.direction, origin) }
+        case "": fail(GesDiagnosticCodes.validateUnknownImport, item, "\(origin) has \(missing); a source without a module has it.")
+        case let elsewhere?: fail(GesDiagnosticCodes.validateUnknownImport, item, "\(origin) has \(missing); \(elsewhere) has it.")
         }
-        fail(GesDiagnosticCodes.validateUnknownImport, item, message)
     }
 
     // The module of a visible declaration with this name, empty for one of a source without a module, or nil.
@@ -595,23 +621,59 @@ final class GesImportResolver {
         fail(GesDiagnosticCodes.validateImportNotOpen, item, "The host does not open '\(direction)\(item.place.text)' to scripts.")
     }
 
-    private func fail(_ code: String, _ item: GesImportItem, _ message: String) {
+    private func fail(_ code: String, _ item: GesImportItem, _ message: String, ending: (() -> String)? = nil) {
         let kind: GesDiagnosticSymbolKind =
             switch item.kind {
             case .message: .message
             case .type, .handle: .type
             case .module, .extension: .globalDefinition
             }
-        fail(code, item.place, kind, message)
+        fail(code, item.place, kind, message, ending: ending)
     }
 
-    private func fail(_ code: String, _ place: GesImportName, _ kind: GesDiagnosticSymbolKind, _ message: String) {
+    // The ending of a text looks for the closest name when all findings are in order. What is visible is the same then, seen from its side.
+    private func fail(_ code: String, _ place: GesImportName, _ kind: GesDiagnosticSymbolKind, _ message: String, ending: (() -> String)? = nil) {
+        hide(code)
         // A text of the host that could not be read may open this import, and one of its open list may give it its form.
         if side == .script && (code == GesDiagnosticCodes.validateImportNotOpen && (unread.open || unread.standard) || code == GesDiagnosticCodes.validateConflictingImport && unread.open) { return }
         let location = location(place)
         // Only the entry of a set has a line of its own among the imports of the host.
         if side != .script && line == 0 && !reported.insert(.init(code: code, place: location)).inserted { return }
-        diagnostics.append(.init(phase: .validate, code: code, message: message, symbol: place.text, symbolKind: kind, sourceLocation: location, programName: location.moduleName))
+        let side = side
+        let diagnostic = GesDiagnostic(phase: .validate, code: code, message: message, symbol: place.text, symbolKind: kind, sourceLocation: location, programName: location.moduleName)
+        findings.add(
+            diagnostic,
+            rank: rank,
+            ending: ending.map { ending in
+                {
+                    let current = self.side
+                    self.side = side
+                    defer { self.side = current }
+                    return ending()
+                }
+            }
+        )
+    }
+
+    // What the failed import would have brought is missing for a reason that is reported here.
+    private func hide(_ code: String) {
+        guard let syntax = self.import else { return }
+        for item in item.map({ [$0] }) ?? syntax.items { hide(code, item, syntax.direction) }
+    }
+
+    private func hide(_ code: String, _ item: GesImportItem, _ direction: GesImportDirection) {
+        let hidden = findings.hidden
+        switch item.kind {
+        // A name without a direction in a list of the host may also be a set of imports, which brings anything.
+        case .message: if direction == .none && side != .script { hidden.hideImports() } else { hidden.hideMessages(direction) }
+        case .module:
+            hidden.hideTypes()
+            hidden.hideExtensions()
+        // A type brings every type that its fields reach.
+        case .type, .handle: hidden.hideTypes()
+        // The name may be a misspelling of any other.
+        case .extension: if code == GesDiagnosticCodes.validateUnknownImport { hidden.hideExtensions() } else { hidden.hideNamespace(item.name) }
+        }
     }
 
     // In a list of the host the line is the place of the text in the list.

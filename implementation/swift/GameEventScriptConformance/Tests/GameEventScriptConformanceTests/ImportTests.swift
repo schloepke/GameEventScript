@@ -44,7 +44,6 @@ final class ImportTests: XCTestCase {
     // Scripts and schemas are enough: types, handle types, extensions and messages compile without a host or a registry.
     func testImportedDescribesWhatAllImportsBring() throws {
         let builder = GesProgramBuilder().withSchemas(try set()).withImports("inbound DamageEvents partial leading (drone)", ":engine.math")
-        XCTAssertTrue(builder.imported.schemas.isEmpty)
         builder.addScript(
             """
             module main
@@ -56,8 +55,9 @@ final class ImportTests: XCTestCase {
             """,
             sourceName: "main.ges"
         )
-        _ = try builder.compile()
-        let imported = builder.imported
+        let validation = builder.validate()
+        XCTAssertFalse(validation.hasErrors)
+        let imported = validation.imports
         XCTAssertEqual(imported.schemas.map(\.name), ["Team", "UnitState", "UnitDisplay"])
         XCTAssertEqual(imported.handleTypes.map(\.name), ["Unit"])
         XCTAssertEqual(imported.extensions.map { ":\($0.namespace).\($0.name)(\($0.reference.argumentLabels.joined(separator: ",")))" }, [":engine.math.near(a,b)"])
@@ -94,8 +94,9 @@ final class ImportTests: XCTestCase {
             """
 
         func compiled(_ builder: GesProgramBuilder) throws -> (bytes: [UInt8], imported: [String]) {
-            let bytes = [UInt8](try builder.addScript(source, sourceName: "main.ges").compile().encode())
-            let imported = builder.imported
+            let validation = builder.addScript(source, sourceName: "main.ges").validate()
+            let bytes = [UInt8](try builder.compile(validation).encode())
+            let imported = validation.imports
             let declared = imported.schemas.map(\.name) + imported.handleTypes.map(\.name) + imported.extensions.map(\.name)
             return (bytes, declared + imported.inbound.map(\.description) + imported.outbound.map(\.description))
         }
@@ -155,9 +156,10 @@ final class ImportTests: XCTestCase {
     // An editor still learns what the valid imports bring, those of a source that fails to parse included.
     func testImportedRemainsAfterAFailure() throws {
         let builder = GesProgramBuilder().withSchemas(try set()).withImports("inbound Hit").addScript("import :Report, :Nowhere\non Go { emit }\n", sourceName: "broken.ges")
-        XCTAssertEqual(diagnostics(builder).first?.phase, .parse)
-        XCTAssertEqual(builder.imported.schemas.map(\.name), ["Report"])
-        XCTAssertEqual(builder.imported.inbound.count, 1)
+        let validation = builder.validate()
+        XCTAssertEqual(validation.diagnostics.map(\.code), [GesDiagnosticCodes.validateUnknownImport, GesDiagnosticCodes.parseSyntax])
+        XCTAssertEqual(validation.imports.schemas.map(\.name), ["Report"])
+        XCTAssertEqual(validation.imports.inbound.count, 1)
     }
 
     // Import errors beside syntax errors name the module of their source, also of one with a syntax error.
@@ -167,9 +169,9 @@ final class ImportTests: XCTestCase {
             .addScript("module game.second\nimport :Team, :Never\n", sourceName: "second.ges")
         XCTAssertEqual(
             diagnostics(builder).map { "\($0.sourceLocation?.sourceName ?? "") \($0.programName ?? "") \($0.symbol ?? "null")" },
-            ["first.ges game.first null", "first.ges game.first :Nowhere", "second.ges game.second :Never"]
+            ["first.ges game.first :Nowhere", "first.ges game.first null", "second.ges game.second game.second", "second.ges game.second :Never"]
         )
-        XCTAssertEqual(builder.imported.schemas.map(\.name), ["Team", "Report"])
+        XCTAssertEqual(builder.validate().imports.schemas.map(\.name), ["Team", "Report"])
     }
 
     // The corpus compares codes and places; the text names the constructors the type has.
@@ -317,7 +319,7 @@ final class ImportTests: XCTestCase {
         )
     }
 
-    // The modules of GES are declared like every other one, and an error leaves no warning.
+    // The modules of GES are declared like every other one, and an error keeps the warnings.
     func testUndeclaredCallsKnowTheShippedModules() throws {
         let source = "on Go(a) { emit Out(all: [:host.now(), :geometry.area(a), :geometry.area(a, by: 1)]) }\n"
         XCTAssertEqual(try errors(["ges.geometry", "ges.host"], source), ["(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)."])
@@ -328,7 +330,7 @@ final class ImportTests: XCTestCase {
         )
         let failed = GesProgramBuilder().withSchemas(try set()).withImports("inbound Hit").addScript("on Never { emit Out(value: missing) }\n", sourceName: "main.ges")
         XCTAssertThrowsError(try failed.compile())
-        XCTAssertTrue(failed.warnings.isEmpty)
+        XCTAssertEqual(failed.warnings.map(\.code), [GesDiagnosticCodes.validateUnreachableHandler])
     }
 
     private func errors(_ imports: [String], _ source: String, open: [String]? = nil) throws -> [String] {
@@ -358,7 +360,7 @@ final class ImportTests: XCTestCase {
         XCTAssertNoThrow(try builder.withSchemas(try set()).compile())
         builder.withSchemas(try GesSchemaSet(parsing: "schema :Other as { a: :Number }"))
         XCTAssertEqual(diagnostics(builder).map(\.code), [GesDiagnosticCodes.validateUnknownImport])
-        XCTAssertTrue(builder.imported.schemas.isEmpty)
+        XCTAssertTrue(builder.validate().imports.schemas.isEmpty)
     }
 
     // The import that brings a second type of a name is what clashes, a standard import at its place in the list. Only a module of GES
@@ -412,7 +414,7 @@ final class ImportTests: XCTestCase {
         XCTAssertTrue(quiet.warnings.isEmpty)
         _ = try quiet.withSchemas(set).withImports("@Team").compile()
         XCTAssertTrue(quiet.warnings.isEmpty)
-        XCTAssertEqual(quiet.imported.handleTypes.map(\.name), ["Team"])
+        XCTAssertEqual(quiet.validate().imports.handleTypes.map(\.name), ["Team"])
         for source in [
             "import @Ship\non Go(ship as @Ship) { transaction { set ship.owner.title to 'x' } }\n",
             "import @Ship\non Go(ship as @Ship) { emit Out(title: ship.owner.title, id: ship.owner.@id) }\n",

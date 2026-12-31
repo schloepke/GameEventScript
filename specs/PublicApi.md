@@ -27,7 +27,8 @@ The portable product modules and independent verification tooling are separated 
 
 ```text
 GameEventScript Syntax
-  lossless lexer and parser, source validation, documents, schema declarations, highlighting
+  lossless lexer and parser, source validation, documents, schema declarations, highlighting,
+  diagnostics with their codes and source locations
   -> depends on no GES module
 
 GameEventScript Runtime
@@ -44,7 +45,7 @@ GameEventScript Generator (build-time)
 
 GameEventScript Network
   network declarations bound by Runtime, synchronous session state machine, ends, pairs, simulator
-  -> depends only on GameEventScript Runtime
+  -> depends only on GameEventScript Runtime and, for diagnostics, Syntax
 
 GameEventScript Network Sockets (optional)
   TCP, WebSocket and UDP transports (.NET 8 sockets; SwiftNIO)
@@ -233,9 +234,41 @@ It owns snapshots of all inputs needed after an operation returns.
 | `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, or what [sets of imports](Language.md#sets-of-imports) among the standard imports open; an empty list opens nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
 | `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`, or by the name of a [set of imports](Schemas.md#sets-of-imports) of the schemas, such as `"DroneScripts"`. The [modules of GES](Schemas.md#modules-of-ges), such as `"ges.geometry"`, need no `WithSchemas`. *Since: Unreleased.* |
 | `WithHandleAccess(access, names...)` | Marks what sources may do with the stores of the named [handle types](#handle-api), see [access marks](#access-marks). *Since: Unreleased.* |
-| `Imported` | After `Compile`, what all imports brought together; see [imports](#imports). *Since: Unreleased.* |
-| `Warnings` | The warnings of the last `Compile`, in report order, which never fail it: `validate.handleTypeNotEnumerable` and `validate.unreachableStatement` (*Since: 0.7.0*), then the [import warnings](Language.md#import-warnings) (*Since: Unreleased*). |
-| `Compile(options)` | Parses all added sources as one compilation, validates, optimizes, materializes an immutable Program, and validates that Program before returning it. Sources retain their AddScript order and source IDs. |
+| `Validate()` | Checks all added sources as one compilation and returns every error and warning as a [validation](#validation), without generating a Program. *Since: Unreleased.* |
+| `Compile(validation, options)` | Generates the Program of a [validation](#validation) of this builder, without checking its sources again. *Since: Unreleased.* |
+| `Compile(options)` | `Validate`, then `Compile` of its result: optimizes, materializes an immutable Program, and validates that Program before returning it. Sources retain their AddScript order and source IDs. |
+| `Warnings` | The warnings of the last `Validate` or `Compile(options)`, in report order, also after it found errors. *Since: 0.7.0.* |
+
+#### Validation
+
+> **Since: Unreleased**
+
+```csharp
+var validation = builder.Validate();
+foreach (var finding in validation.Diagnostics) Show(finding.Severity, finding.SourceLocation, finding.Message);
+if (!validation.HasErrors) program = builder.Compile(validation);
+```
+
+```swift
+let validation = builder.validate()
+for finding in validation.diagnostics { show(finding.severity, finding.sourceLocation, finding.message) }
+if !validation.hasErrors { program = try builder.compile(validation) }
+```
+
+| | C# | Swift |
+| --- | --- | --- |
+| the result | `sealed class GesScriptValidation` | `final class GesScriptValidation` |
+| every error and warning, in the [order of the findings](Diagnostics.md#order-of-the-findings) | `Diagnostics` (`IReadOnlyList<GesDiagnostic>`) | `diagnostics` |
+| whether an error keeps the sources from compiling | `HasErrors` | `hasErrors` |
+| what all imports brought together, see [imports](#imports) | `Imports` (`GesImports`) | `imports` |
+
+- `Validate` fails for nothing that a script or a text for `open` or an import contains: it reports it. The result is immutable; it
+  belongs to its builder and keeps the sources as they were, so later changes of the builder do not touch it.
+- `Compile(validation, options)` with errors in the validation fails with these errors, without the warnings. A valid one can still fail for a
+  [limit of the whole Program or inline assembly](Diagnostics.md#stable-codes); a tool that wants every error compiles once the validation has none.
+  The validation of another builder is an argument error (Swift `GesApiError.invalidArgument`). The same validation may be compiled again,
+  with other options too.
+- `Compile(options)` fails with all errors of the validation, or with the one of the generation, and never with warnings.
 
 #### Imports
 
@@ -260,12 +293,12 @@ let builder = GameEventScriptProgram.makeBuilder()
 - Scripts and schemas are enough to compile. The builder needs no host and no extension registry, and it reads no files. Imports bring
   the [external types](Schemas.md#external-types) and [extensions](Schemas.md#extensions) the sources use. A type or a call that no import brings is an error,
   also in a builder without schemas ([undeclared extensions](Language.md#undeclared-extensions)).
-- `WithSchemas` and `WithImports` accept any text; `Compile` reports what is wrong with one as a diagnostic at source `open` or `imports`, its
-  line being the place in the list, from one, or in the schema where a [set of imports](Language.md#sets-of-imports) holds the entry, in the [order of all diagnostics](Diagnostics.md#compiler-diagnostic-collection). C# rejects a null set, list
+- `WithSchemas` and `WithImports` accept any text; the validation reports what is wrong with one as a diagnostic at source `open` or `imports`, its
+  line being the place in the list, from one, or in the schema where a [set of imports](Language.md#sets-of-imports) holds the entry, in the [order of the findings](Diagnostics.md#order-of-the-findings). C# rejects a null set, list
   element or import, and an unpaired surrogate, as an argument error.
-- `Imported` is empty before the first `Compile` and replaced by each one. After a failed compilation it holds what the valid imports bring,
-  those of a source with other errors included, so an editor can offer names while a source is written.
-- Imports of messages make `Compile` judge handlers and sends and report what does not fit them in `Warnings`
+- `Imports` of a [validation](#validation) holds what the valid imports bring, also beside errors,
+  so an editor can offer names while a source is written.
+- Imports of messages make the validation judge handlers and sends and warn of what does not fit them
   ([import warnings](Language.md#import-warnings)).
 
 | | C# | Swift |
@@ -2068,7 +2101,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
   [Host runtime](HostRuntime.md#stores) describes. *Since: 0.7.0.*
 - `WithEnumerableHandleTypes` names the handle types whose resolver lists its objects; a store read of another type
   compiles with the warning `validate.handleTypeNotEnumerable` in `Warnings`, which hold the warnings of the last
-  `Compile` call. Without the call every type counts as enumerable. *Since: 0.7.0.*
+  `Validate` or `Compile` call. Without the call every type counts as enumerable. *Since: 0.7.0.*
 - The host's `ResolveRef` returns the handle with the version the type's resolver returns for its ref, the handle itself
   if it carries none, and null (Swift nil) when the resolver returns Nothing. A type without a resolver, a resolver
   result that is not a valid version, and a resolver failure throw `GesHandleException` (Swift `GesHandleError`) with
@@ -2281,7 +2314,8 @@ Unicode-scalar line/column bounds. Missing context is explicit absence.
 
 Diagnostic phases are Parse, Validate, Compile, Decode, Link, and Runtime.
 `SymbolKind` classifies unknown, type, predicate, function, handler, message,
-variable, and global definition. `DiagnosticCodes` exposes stable named constants;
+variable, and global definition. `Severity` (`enum GesDiagnosticSeverity { Error = 1, Warning = 2 }`, *Since: Unreleased*) is Warning
+only for a finding of a script's validation that does not fail it. `DiagnosticCodes` exposes stable named constants;
 `Decode(formatErrorCode)` maps a `.gesb` format failure to its stable decode code.
 
 `CompileException`, `DynamicLinkException`, `ProgramFormatException`, and the
@@ -2407,7 +2441,7 @@ dependency on Compiler, a test framework, or Conformance.
 `GesProgramBuilder.addScript(_:sourceName:)` accepts source text and assigns
 an independent source ID to each addition, even when diagnostic names repeat.
 The builder supports `withDebugInfo`, `withProgramVersion`, `withSchemas` and
-`withImports`. `compile(options:)` returns a reusable immutable
+`withImports`. `validate()` returns the findings, and `compile(options:)` or `compile(_:options:)` a reusable immutable
 Program; repeated compilation does not mutate earlier results. A supplied
 `GesCompileOptions` overrides the builder's options for that call.
 `GesDebugInfoOptions` independently selects symbols, source maps,

@@ -66,8 +66,8 @@ gesBlock: expect
 errors:
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 3, "column": 21}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 4, "column": 26}
-  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 7, "column": 30}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Disc", "line": 6, "column": 24}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 7, "column": 30}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 9, "column": 15}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 10, "column": 17}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 10, "column": 63}

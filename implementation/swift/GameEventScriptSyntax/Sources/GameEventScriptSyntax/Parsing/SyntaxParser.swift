@@ -471,8 +471,9 @@
                 startNode(.moduleDeclaration)
                 advance()
                 newlines()
-                module = try identifier()
-                while match(.dot) { module += "." + (try identifier()) }
+                var name = try identifier()
+                while match(.dot) { name += "." + (try identifier()) }
+                module = name
                 if !module.split(separator: ".").allSatisfy({ $0.unicodeScalars.allSatisfy { GesLexer.lower($0) || GesLexer.digit($0) } }) { throw failure("Invalid module name.", previous) }
                 finishNode()
             }
@@ -1358,12 +1359,7 @@
         advance()
         newlines()
         if currentKind == .message {
-            startNode(.messageExpression)
-            let messageStart = index
-            advance()
-            role(.messageName)
-            if currentKind == .leftParen { try arguments() }
-            _ = finishNode(try node(messageStart))
+            try messageLiteral()
         } else {
             _ = try expression()
         }

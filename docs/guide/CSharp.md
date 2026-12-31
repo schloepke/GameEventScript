@@ -248,9 +248,21 @@ File access remains in your application, not in the portable runtime.
 ## Handle failures and delayed work
 
 Compilation failures throw `GesCompileException`, whose `Diagnostics`
-contain stable codes and source locations. Check startup and execution results;
+contain every error with its stable code and source location. Check startup and execution results;
 do not assume a returned result means all handlers succeeded. Record structured
 diagnostics rather than parsing English messages.
+
+> **Since: Unreleased**
+
+An editor or a build tool asks for the findings instead of catching an exception. `Validate` returns all errors and warnings in one list, also
+while a source does not parse, and its result compiles without a second check:
+
+```csharp
+var validation = builder.Validate();
+foreach (var finding in validation.Diagnostics)
+    Console.Error.WriteLine($"{finding.SourceLocation?.SourceName}({finding.SourceLocation?.Line}): {finding.Severity} {finding.Code}: {finding.Message}");
+if (!validation.HasErrors) program = builder.Compile(validation);
+```
 
 > **Since: 0.2.0**
 

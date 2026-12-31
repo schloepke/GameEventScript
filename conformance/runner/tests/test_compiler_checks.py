@@ -28,7 +28,7 @@ class CompilerChecksTests(unittest.TestCase):
 
     def test_all_compiler_requests_exclude_expectations(self):
         request = requests(self.cases)
-        self.assertEqual(795, len(request["cases"]))
+        self.assertEqual(824, len(request["cases"]))
         for case in request['cases']:
             self.assertEqual({'id', 'kind', 'sources', 'compile', 'requires'}, set(case) - {'handles', 'schemas', 'imports', 'open'})
             if 'handles' in case:
@@ -109,9 +109,25 @@ class CompilerChecksTests(unittest.TestCase):
             compare(case, {**observed, 'warnings': [{'code': 'x'}]})
         with self.assertRaises(InvalidDocument):
             compare(case, {'status': 'compileError', 'diagnostics': [warning], 'warnings': []})
-        error = self.case('compileError', {'error': warning, 'warnings': []})
+
+    def test_a_failed_compilation_reports_warnings_among_its_errors_in_one_order(self):
+        error = {'severity': 'error', 'phase': 'validate', 'code': 'validate.missingCallable', 'sourceName': 'a.ges', 'line': 4, 'column': 3}
+        warning = {'severity': 'warning', 'phase': 'validate', 'code': 'validate.undeliverableSend', 'sourceName': 'a.ges', 'line': 2, 'column': 3}
+        case = self.case('compileError', {'errors': [{'phase': 'validate', 'code': 'validate.missingCallable'}], 'warnings': [{'phase': 'validate', 'code': 'validate.undeliverableSend'}]})
+        case.sources[:] = [{'name': 'a.ges'}, {'name': 'b.ges'}]
+        self.assertEqual('passed', compare(case, {'status': 'compileError', 'diagnostics': [warning, error]})[0])
+        self.assertEqual('/order', compare(case, {'status': 'compileError', 'diagnostics': [error, warning]})[1][0]['path'])
+        for wrong in ([error], [warning, warning, error], [warning, error, dict(warning, sourceName='b.ges')]):
+            self.assertEqual('/warnings', compare(case, {'status': 'compileError', 'diagnostics': wrong})[1][0]['path'])
+        beside = dict(warning, line=4)
+        self.assertEqual('passed', compare(case, {'status': 'compileError', 'diagnostics': [error, beside]})[0])
+        self.assertEqual('/order', compare(case, {'status': 'compileError', 'diagnostics': [beside, error]})[1][0]['path'])
+        self.assertEqual('passed', compare(case, {'status': 'compileError', 'diagnostics': [dict(warning, sourceName='open'), error]})[0])
+        self.assertEqual('/order', compare(case, {'status': 'compileError', 'diagnostics': [warning, error, dict(error, sourceName='open')]})[1][0]['path'])
         with self.assertRaises(InvalidDocument):
-            requests([error])
+            compare(case, {'status': 'compileError', 'diagnostics': [warning]})
+        with self.assertRaises(InvalidDocument):
+            compare(case, {'status': 'compileError', 'diagnostics': [dict(error, severity='hint')]})
 
     def test_metadata_resources_signatures_and_order(self):
         expected = {'programResources': {'requiredRegisterCount': 7},

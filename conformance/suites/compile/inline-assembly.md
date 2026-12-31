@@ -2225,7 +2225,7 @@ function loop() be asm { Call loop, loop() }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.cyclicCallGraph }
+error: { phase: validate, code: validate.cyclicCallGraph }
 ```
 
 ---

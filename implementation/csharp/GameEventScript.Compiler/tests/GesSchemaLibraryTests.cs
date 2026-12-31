@@ -128,8 +128,8 @@ public sealed class GesSchemaLibraryTests
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
         CollectionAssert.AreEqual(new[] { "External type ':Box' has no constructor (size, lower). It has (lower, upper), (center, size).", "External type ':HostStorage' has no constructor." },
             error.Diagnostics.Select(item => item.Message).ToArray());
-        CollectionAssert.AreEqual(new[] { "Box", "HostStorage" }, builder.Imported.ExternalTypes.Select(type => type.Name).ToArray());
-        CollectionAssert.AreEqual(new[] { "storage", "now" }, builder.Imported.Extensions.Select(function => function.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "Box", "HostStorage" }, builder.Validate().Imports.ExternalTypes.Select(type => type.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "storage", "now" }, builder.Validate().Imports.Extensions.Select(function => function.Name).ToArray());
     }
 
     // The corpus compares codes and places. The texts name the way out, and never what is not open.

@@ -81,6 +81,8 @@ final class Tool {
                 // The option and its value are read.
             } else if !check && options && argument == "--no-debug" {
                 debug = false
+            } else if options && argument == "--ranges" {
+                io.ranges = true
             } else if options && ["-v", "--verbose"].contains(argument) {
                 verbose = true
             } else if options && ["-q", "--quiet"].contains(argument) {
@@ -105,7 +107,7 @@ final class Tool {
             try ToolFiles.ensureDistinct(output!, from: paths)
         }
         let schemas = try schemaOptions.load()
-        let program = try ToolFiles.compile(paths, schemas: schemas, debug: debug, warningsTo: io)
+        let program = try ToolFiles.compile(paths, schemas: schemas, debug: debug, findingsTo: io)
         var fileSize = 0
         if let output {
             let bytes = try program.encode()

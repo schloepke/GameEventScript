@@ -1170,8 +1170,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 Console.Error.WriteLine($"{step.Title}: failed.");
                 return Outcome.Failed;
             }
-            var warnings = new StringBuilder();
-            var failures = new StringBuilder();
+            var findings = new StringBuilder();
             var outdated = new List<string>();
             var written = 0;
             var removed = 0;
@@ -1189,7 +1188,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             {
                 if (invocation.Output is { } duplicate && !outputs.Add(duplicate))
                 {
-                    failures.Append(Format(new BuildFile.Diagnostic(step.FilesOffset, "build.outputConflict", $"{step.Title} writes '{duplicate}' for two of its files."))).Append('\n');
+                    findings.Append(Format(new BuildFile.Diagnostic(step.FilesOffset, "build.outputConflict", $"{step.Title} writes '{duplicate}' for two of its files."))).Append('\n');
                     failed = true;
                     continue;
                 }
@@ -1213,12 +1212,12 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         var shared = arguments.Where((_, index) => index > 0 && arguments[index - 1] == "--schema").Append("imports").Append("open").Select(source => source + "(").ToArray();
                         foreach (var line in error.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                             if (!shared.Any(source => line.StartsWith(source, StringComparison.Ordinal)) || listErrors.Add(line))
-                                failures.Append(line).Append('\n');
+                                findings.Append(line).Append('\n');
                         failed = true;
                     }
                     continue;
                 }
-                warnings.Append(error);
+                findings.Append(error);
                 if (error.Length > 0) _printedWarnings = true;
                 if (invocation.Output is not { } relative) continue;
                 var bytes = temporary is null ? StrictUtf8.GetBytes(output) : File.ReadAllBytes(temporary);
@@ -1232,14 +1231,12 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     written++;
                 }
             }
+            Console.Error.Write(findings.ToString());
             if (failed)
             {
-                Console.Error.Write(warnings.ToString());
-                Console.Error.Write(failures.ToString());
                 Console.Error.WriteLine($"{step.Title}: failed.");
                 return Outcome.Failed;
             }
-            Console.Error.Write(warnings.ToString());
             if (outdated.Count > 0)
             {
                 Console.Error.WriteLine($"{step.Title}: outdated ({Count(outdated.Count, "file")}).");

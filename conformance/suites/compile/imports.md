@@ -1080,6 +1080,13 @@ errors:
     sourceName: incomplete-imports.ges
     line: 2
     column: 7
+  - phase: validate
+    code: validate.unknownImport
+    symbol: inbound
+    symbolKind: globalDefinition
+    sourceName: incomplete-imports.ges
+    line: 3
+    column: 8
   - phase: parse
     code: parse.syntax
     sourceName: incomplete-imports.ges
@@ -1125,13 +1132,6 @@ errors:
     sourceName: incomplete-imports.ges
     line: 12
     column: 14
-  - phase: validate
-    code: validate.unknownImport
-    symbol: inbound
-    symbolKind: globalDefinition
-    sourceName: incomplete-imports.ges
-    line: 3
-    column: 8
 ```
 
 ---
@@ -1891,7 +1891,7 @@ errors:
 
 ## Test: a faulty import brings nothing and the rest is checked
 
-The type stays unknown; other imports of the same statement hold.
+The type stays unknown, which only its import reports; other imports of the same statement hold.
 
 ### Case description
 
@@ -1936,15 +1936,6 @@ errors:
     column: 41
     endLine: 3
     endColumn: 48
-  - phase: validate
-    code: validate.invalidTypeConstructor
-    symbol: "Sizes"
-    symbolKind: type
-    sourceName: faulty-import-brings-nothing.ges
-    line: 4
-    column: 7
-    endLine: 4
-    endColumn: 21
 ```
 
 ---
@@ -2071,7 +2062,7 @@ errors:
 
 ## Test: import errors beside syntax errors
 
-Syntax errors come first, those of the host's lists and then those of each source; the errors of all imports that could be read follow, in the order of the lists and sources. An import with a syntax error reports only that.
+The errors of the host's lists come first, then those of each source, by position. An import with a syntax error reports only that. The unknown name beside them is reported too.
 
 ### Case description
 
@@ -2119,16 +2110,17 @@ on Third() { let c be ) }
 ```yaml
 gesBlock: expect
 errors:
-  - {"phase": "parse", "code": "parse.syntax", "sourceName": "imports", "line": 2, "column": 13}
-  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-1.ges", "line": 3, "column": 25}
-  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 2, "column": 14}
-  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-3.ges", "line": 3, "column": 23}
   - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Nowhere", "sourceName": "imports", "line": 1, "column": 1}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "imports", "line": 2, "column": 13}
   - {"phase": "validate", "code": "validate.invalidImport", "symbol": "Hit", "sourceName": "imports", "line": 3, "column": 1}
   - {"phase": "validate", "code": "validate.unknownImport", "symbol": "engine.nowhere", "sourceName": "import-errors-beside-syntax-errors-1.ges", "line": 2, "column": 8}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-1.ges", "line": 3, "column": 25}
   - {"phase": "validate", "code": "validate.unknownImport", "symbol": "engine.damag", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 1, "column": 8}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 2, "column": 14}
   - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Siz", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 3, "column": 8}
+  - { phase: "validate", code: "validate.unresolvedVariable", symbol: "unknown", sourceName: "import-errors-beside-syntax-errors-2.ges", line: 4, column: 23 }
   - {"phase": "validate", "code": "validate.conflictingImport", "symbol": "Hit", "sourceName": "import-errors-beside-syntax-errors-3.ges", "line": 2, "column": 16}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-3.ges", "line": 3, "column": 23}
 ```
 
 ---
@@ -2206,9 +2198,9 @@ on Start() { let a be ( }
 gesBlock: expect
 errors:
   - {"phase": "parse", "code": "parse.syntax", "sourceName": "imports", "line": 1, "column": 7}
-  - {"phase": "parse", "code": "parse.syntax", "sourceName": "syntax-in-standard-imports.ges", "line": 5, "column": 25}
   - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Nowhere", "sourceName": "syntax-in-standard-imports.ges", "line": 2, "column": 23}
   - {"phase": "validate", "code": "validate.conflictingImport", "symbol": "Hit", "sourceName": "syntax-in-standard-imports.ges", "line": 4, "column": 16}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "syntax-in-standard-imports.ges", "line": 5, "column": 25}
 ```
 
 ---

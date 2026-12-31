@@ -148,7 +148,7 @@ internal sealed partial class GesSyntaxBinder
             return Set(new GesDrawSelectorNode(PositiveInteger(c.Expect(GesTokenKind.Float).FloatValue)), start, c.Previous);
         }
 
-        if (c.Match(SelectorShuffle)) return Set(new GesShuffleSelectorNode(), start, c.Previous);
+        if (c.Match(SelectorShuffle)) return Drawing(Set(new GesShuffleSelectorNode(), start, c.Previous));
         if (c.Match(SelectorReverse)) return Set(new GesReverseSelectorNode(), start, c.Previous);
 
         if (c.IsSelector(":first") || c.IsSelector(":last") || c.IsSelector(":single"))
@@ -370,7 +370,8 @@ internal sealed partial class GesSyntaxBinder
             weight = Expression(ref c);
         }
 
-        return Set(new GesChooseSelectorNode(count, atRandom, identifier, predicate, weightIdentifier, weight) { BindingNames = names, WeightBindingNames = weightNames }, start, c.Previous);
+        var choice = Set(new GesChooseSelectorNode(count, atRandom, identifier, predicate, weightIdentifier, weight) { BindingNames = names, WeightBindingNames = weightNames }, start, c.Previous);
+        return atRandom || weight is not null ? Drawing(choice) : choice;
     }
 
     private GesObjectMatchPatternNode BindObjectPattern(GesSyntaxNode node)
@@ -481,7 +482,8 @@ internal sealed partial class GesSyntaxBinder
                 }
 
                 _notes?.AssemblyLine(name, operands);
-                lines.Add(Set(new GesAssemblyLine(name, false, operands), token, c.Previous));
+                var line = Set(new GesAssemblyLine(name, false, operands), token, c.Previous);
+                lines.Add(GesSyntaxValidator.IsRandomInstruction(name) ? Drawing(line) : line);
             }
 
             c.SkipSeparators();

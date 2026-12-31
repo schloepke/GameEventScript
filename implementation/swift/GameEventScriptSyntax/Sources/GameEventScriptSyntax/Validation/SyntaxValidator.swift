@@ -4,8 +4,7 @@
 /// Checks the rules of one source that need no other source, store or runtime: the spelling of names and labels,
 /// repeated parameters, arguments, fields and bindings, shadowing, variables without a visible binding, the forms of
 /// system endpoints and removed type names.
-/// The diagnostics come in source order; at one position, shadowing follows the other rules, which keep their check
-/// order.
+/// The diagnostics come in source order, at one position in the order of the checks.
 @_spi(Syntax) public enum GesSyntaxValidator {
     static let invalidIdentifierCase = "validate.invalidIdentifierCase"
     static let invalidMessageCase = "validate.invalidMessageCase"
@@ -31,8 +30,34 @@
     static let invalidTry = "validate.invalidTry"
     static let invalidPredicate = "validate.invalidPredicate"
 
-    /// The validation diagnostics of a source without syntax errors, in source order.
+    /// Where a name stands.
+    @_spi(Syntax) public struct Position: Hashable, Sendable {
+        let line: Int
+        let column: Int
+
+        @_spi(Syntax) public init(line: Int, column: Int) {
+            self.line = line
+            self.column = column
+        }
+    }
+
+    /// The validation diagnostics of a source, in source order. The error nodes of one with syntax errors report nothing, and what one of
+    /// them may explain is left out.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
+
+    /// Also adds the positions of the variables and of the targets of calls that name no visible binding to `unbound`, with true for those
+    /// that a syntax error may explain; a variable that a broken statement may bind counts as one too.
+    @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree, unbound: inout [Position: Bool]) -> [GesSyntaxDiagnostic] {
+        let walker = Walker(tree)
+        let found = walker.run()
+        unbound = walker.unbound
+        return found
+    }
+
+    /// Whether an instruction of inline assembly draws from the host's random generator or changes it.
+    @_spi(Syntax) public static func isRandomInstruction(_ name: String) -> Bool {
+        ["Chance", "RandomTake", "RandomTakeFloat", "RandomPush", "RandomPushConstant", "RandomPop", "CreateDice", "OneRandom", "TakeRandom", "OneWeighted", "TakeWeighted", "Shuffle"].contains(name)
+    }
 
     // A scope of the binding rules: a let binding repeats only within its own scope, and a binding shadows any visible one.
     final class Scope {
@@ -65,7 +90,8 @@
         let tree: GesSyntaxTree
         let tokens: [GesToken]
         let roles: [GesSyntaxRole]
-        var found: [(diagnostic: GesSyntaxDiagnostic, line: Int, column: Int, shadowing: Bool, order: Int)] = []
+        var found: [(diagnostic: GesSyntaxDiagnostic, line: Int, column: Int, order: Int)] = []
+        private(set) var unbound: [Position: Bool] = [:]
         var module = ""
         // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
         var transactionDepth = 0
@@ -75,6 +101,8 @@
         var effectFree = false
         // Whether the walk is in the body of a function or a predicate, which `fail` ends.
         var callable = false
+        // What syntax errors leave unknown about the current declaration, nil without one in or beside it.
+        var broken: GesBrokenDeclaration?
 
         init(_ tree: GesSyntaxTree) {
             self.tree = tree
@@ -84,7 +112,8 @@
 
         func run() -> [GesSyntaxDiagnostic] {
             module = tree.moduleName
-            for declaration in tree.root.children {
+            for (index, declaration) in tree.root.children.enumerated() {
+                broken = GesBrokenDeclaration(tree, at: index)
                 switch declaration.kind {
                 case .recordDefinition: record(declaration)
                 case .predicateDefinition: callable(declaration, "Predicate", .predicate)
@@ -98,7 +127,6 @@
             found.sort {
                 if $0.line != $1.line { return $0.line < $1.line }
                 if $0.column != $1.column { return $0.column < $1.column }
-                if $0.shadowing != $1.shadowing { return !$0.shadowing }
                 return $0.order < $1.order
             }
             return found.map(\.diagnostic)
@@ -106,7 +134,8 @@
 
         // MARK: Diagnostics
 
-        func report(_ code: String, _ message: String, _ symbol: String?, _ kind: GesSyntaxSymbolKind, _ anchor: Anchor, shadowing: Bool = false) {
+        func report(_ code: String, _ message: String, _ symbol: String?, _ kind: GesSyntaxSymbolKind, _ anchor: Anchor) {
+            if broken != nil && Self.dependsOnBlocks(code) { return }
             // A node without a range of its own reports at the whole source.
             let anchor: Anchor = anchor.start < 0 ? (0, tokens.count > 1 ? tokens.count - 2 : 0) : anchor
             let start = tokens[anchor.start]
@@ -122,7 +151,15 @@
                 symbol: symbol?.isEmpty == false ? symbol : nil,
                 symbolKind: kind
             )
-            found.append((diagnostic, start.line, start.column, shadowing, found.count))
+            found.append((diagnostic, start.line, start.column, found.count))
+        }
+
+        // Whether a finding depends on the block a statement stands in, which nobody knows beside a syntax error.
+        static func dependsOnBlocks(_ code: String) -> Bool {
+            [
+                duplicateVariable, shadowedVariable, unreachableStatement, functionEffect, returnOutsideFunction, failOutsideFunction, verbOutsideTransaction, forbiddenInTransaction, forbiddenInChangeRequest,
+                undecidedChangeRequest,
+            ].contains(code)
         }
 
         // The messages are autoclosures, so a valid name builds none.
@@ -143,7 +180,7 @@
         }
 
         func shadow(_ name: String, _ anchor: Anchor) {
-            report(shadowedVariable, "Binding '\(name)' shadows a binding from an enclosing scope", name, .variable, anchor, shadowing: true)
+            report(shadowedVariable, "Binding '\(name)' shadows a binding from an enclosing scope", name, .variable, anchor)
         }
 
         // Integer and float are numeric checks or casts, never type references.
@@ -312,21 +349,26 @@
 
         // The instructions of an assembly block with an effect, each at its name.
         func assemblyEffects(_ node: GesSyntaxNode, _ owner: String) {
+            for token in instructions(node) { if let effect = assemblyEffect(token) { self.effect(owner, effect, (token, token)) } }
+        }
+
+        // The names of the instructions of an assembly block.
+        func instructions(_ node: GesSyntaxNode) -> [Int] {
+            var result: [Int] = []
             var child = 0
             for token in node.firstToken..<node.endToken {
                 while child < node.children.count && node.children[child].endToken <= token { child += 1 }
                 if child < node.children.count && node.children[child].firstToken <= token { continue }
-                let sends = tokens[token].kind == .emit || tokens[token].kind == .publish
-                guard sends || roles[token] == .opcode else { continue }
-                let name = text(token)
-                if name == "CancelTimers" {
-                    effect(owner, "cancel sends", (token, token))
-                } else if name == "Subscribe" || name == "Unsubscribe" {
-                    effect(owner, "subscribe", (token, token))
-                } else if sends || name.hasPrefix("Emit") || name.hasPrefix("Publish") {
-                    effect(owner, "send messages", (token, token))
-                }
+                if roles[token] == .opcode || tokens[token].kind == .emit || tokens[token].kind == .publish { result.append(token) }
             }
+            return result
+        }
+
+        func assemblyEffect(_ token: Int) -> String? {
+            let name = text(token)
+            if name == "CancelTimers" { return "cancel sends" }
+            if name == "Subscribe" || name == "Unsubscribe" { return "subscribe" }
+            return tokens[token].kind == .emit || tokens[token].kind == .publish || name.hasPrefix("Emit") || name.hasPrefix("Publish") ? "send messages" : nil
         }
 
         func effect(_ owner: String, _ effect: String, _ anchor: Anchor) {
@@ -397,13 +439,30 @@
                 case .subscribeExpression: message = "A change request handler cannot subscribe"
                 case .randomExpression, .seededRandomExpression, .seededRandomStatement, .diceExpression: message = "A change request handler cannot draw random values"
                 case .collectionSelector where isRandomSelector(child): message = "A change request handler cannot draw random values"
-                default: message = nil
+                case .assemblyBlock:
+                    forbiddenInRequestAssembly(child)
+                    continue
+                default: message = tokens[child.firstToken].kind == .intrinsicChance && ownsFirstToken(child) ? "A change request handler cannot draw random values" : nil
                 }
                 if let message {
                     report(forbiddenInChangeRequest, message, nil, .variable, anchor(child))
                 } else {
                     forbiddenInRequest(child)
                 }
+            }
+        }
+
+        // The instructions of an assembly block that send, subscribe or draw random values, each at its name.
+        func forbiddenInRequestAssembly(_ node: GesSyntaxNode) {
+            for token in instructions(node) {
+                let what: String
+                switch assemblyEffect(token) {
+                case "subscribe": what = "subscribe"
+                case .some: what = "send messages"
+                case nil where isRandomInstruction(text(token)): what = "draw random values"
+                case nil: continue
+                }
+                report(forbiddenInChangeRequest, "A change request handler cannot \(what)", nil, .variable, (token, token))
             }
         }
 
@@ -691,9 +750,9 @@
             let first = text(names[0])
             for token in names {
                 let name = text(token)
-                if name != first && !GesNames.identifier(name) { report(invalidIdentifierCase, "Invalid component binding name", name, .variable, anchor, shadowing: true) }
+                if name != first && !GesNames.identifier(name) { report(invalidIdentifierCase, "Invalid component binding name", name, .variable, anchor) }
                 if parent.containsVisible(name) { shadow(name, anchor) }
-                if child.containsVisible(name) && !parent.containsVisible(name) { report(duplicateVariable, "Bindings must be distinct", name, .variable, anchor, shadowing: true) }
+                if child.containsVisible(name) && !parent.containsVisible(name) { report(duplicateVariable, "Bindings must be distinct", name, .variable, anchor) }
                 child.declare(name)
             }
             return child
@@ -715,9 +774,20 @@
             guard roles[token] == .variable else { return }
             let name = text(token)
             identifierCase(name, "Identifier '\(name)' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix", name, .variable, (token, token))
-            if let scope, !scope.containsVisible(name) {
+            guard let scope else { return }
+            let isVisible = scope.containsVisible(name)
+            let isHidden = broken.map { isVisible ? $0.mayBind(name) : $0.mayReach(name) } ?? false
+            if isVisible && !isHidden { return }
+            noteUnbound(token, isHidden)
+            if !isHidden {
                 report(unresolvedVariable, "Unknown variable '\(name)'. Declare it with let, a parameter or a binding before using it in this scope.", name, .variable, (token, token))
             }
+        }
+
+        // The first note of a position counts.
+        func noteUnbound(_ token: Int, _ isHidden: Bool) {
+            let position = Position(line: tokens[token].line, column: tokens[token].column)
+            if unbound[position] == nil { unbound[position] = isHidden }
         }
 
         // The expressions among a node's elements: its name tokens and its expression children.
@@ -788,6 +858,10 @@
 
         // A call or message literal: its name, repeated labels, label spellings and the argument values.
         func call(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
+            if shadow && node.kind == .callExpression {
+                let target = ownToken(node, .callTarget)
+                if !scope.containsVisible(text(target)) { noteUnbound(target, broken?.mayReach(text(target)) ?? false) }
+            }
             guard validate else { return elements(node, scope, validate: false, shadow: shadow) }
             if node.kind == .callExpression {
                 let name = text(ownToken(node, .callTarget))
@@ -1045,7 +1119,7 @@
                     guard shadow else { return }
                     foldScope = bindings.count > 1 && elementName == accumulatorName ? self.binderScope(scope, bindings, anchor) : self.binderScope(scope, accumulatorName, anchor)
                     if accumulatorName == elementName {
-                        self.report(duplicateVariable, "Fold bindings must be distinct", elementName, .variable, anchor, shadowing: true)
+                        self.report(duplicateVariable, "Fold bindings must be distinct", elementName, .variable, anchor)
                     } else {
                         foldScope = self.binderScope(foldScope, bindings, anchor)
                     }

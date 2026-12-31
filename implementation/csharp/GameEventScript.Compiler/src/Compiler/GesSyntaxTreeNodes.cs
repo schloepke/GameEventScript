@@ -12,6 +12,9 @@ internal abstract record GesStatementNode : GesScriptNode;
 
 internal abstract record GesExpressionNode : GesScriptNode;
 
+// A statement that does not parse, in a source whose other parts are still validated. It may do anything.
+internal sealed record GesErrorStatementNode : GesStatementNode;
+
 internal abstract record GesCollectionSelectorNode : GesScriptNode
 {
     // Single bindings use the selector identifier; only multiple bindings need storage.
@@ -475,7 +478,12 @@ internal sealed record GesTypeCheckExpressionNode(GesExpressionNode Value, strin
 // `:Type(reference)`: TypeName is the bound type name, such as `quantity:m/s`, `number`, `@Unit` or `Unit`.
 internal sealed record GesTypeValueExpressionNode(string TypeName) : GesExpressionNode;
 // `x is Hit(target, _)`: true for a Message or Handler of exactly this signature; Labels holds `_` for an unlabeled position.
-internal sealed record GesSignatureCheckExpressionNode(GesExpressionNode Value, string Message, IReadOnlyList<string> Labels) : GesExpressionNode;
+internal sealed record GesSignatureCheckExpressionNode(GesExpressionNode Value, string Message, IReadOnlyList<string> Labels) : GesExpressionNode
+{
+    // The whole test, where a finding about the message it tells of stands. The node itself ranges over its value, as the source map holds it.
+    internal GesSourceLocation? Place { get; init; }
+}
+
 internal sealed record GesNothingCheckExpressionNode(GesExpressionNode Value) : GesExpressionNode;
 internal sealed record GesTypeCastExpressionNode(GesExpressionNode Value, string TypeName) : GesExpressionNode;
 internal sealed record GesDiceCountPatternNode(int Count, GesExpressionNode? Face) : GesDicePatternNode;

@@ -98,12 +98,7 @@ extension GesSyntaxParser {
                 if currentKind != .newLine && currentKind != .semicolon && currentKind != .rightBrace {
                     repeat {
                         if Self.assemblyMessageOperand(name, operands), currentKind == .message {
-                            startNode(.messageExpression)
-                            let messageStart = index
-                            advance()
-                            role(.messageName)
-                            if currentKind == .leftParen { try arguments() }
-                            _ = finishNode(try node(messageStart))
+                            try messageLiteral()
                         } else if currentKind == .operatorMinus, peek().text == "9223372036854775808" {
                             advance()
                             advance()
@@ -637,6 +632,17 @@ extension GesSyntaxParser {
         return result
     }
 
+    // The message of a send or of `:Message(...)`, which counts as a level of what holds it.
+    func messageLiteral() throws {
+        startNode(.messageExpression)
+        let start = index
+        advance()
+        role(.messageName)
+        if currentKind == .leftParen { try arguments() }
+        let message = finishNode(try node(start))
+        completedDepths.append((start, message.depth))
+    }
+
     func sendExpression(_ start: Int, _ checkpoint: GesSyntaxTreeBuilder.Checkpoint) throws -> Expression {
         startNode(at: checkpoint, .sendExpression)
         newlines()
@@ -670,12 +676,7 @@ extension GesSyntaxParser {
         }
         if currentKind == .message {
             newlines()
-            startNode(.messageExpression)
-            let messageStart = index
-            advance()
-            role(.messageName)
-            if currentKind == .leftParen { try arguments() }
-            _ = finishNode(try node(messageStart))
+            try messageLiteral()
         } else {
             _ = try expression(15)
         }
@@ -970,14 +971,11 @@ extension GesSyntaxParser {
     func messageConstructor(_ start: Int) throws -> Expression {
         advance()
         newlines()
-        startNode(.messageExpression)
-        let messageStart = index
-        advance()
-        role(.messageName)
-        if currentKind == .leftParen { try arguments() }
-        _ = finishNode(try node(messageStart))
+        try messageLiteral()
         newlines()
         if currentKind == .with {
+            // As in C#, the tag list adds no level: the message is the only measured argument.
+            let measured = completedDepths.count
             startNode(.tagClause)
             advance()
             _ = try expression()
@@ -987,6 +985,7 @@ extension GesSyntaxParser {
                 newlines()
             }
             finishNode()
+            completedDepths.removeLast(completedDepths.count - measured)
         }
         newlines()
         try expect(.rightParen)

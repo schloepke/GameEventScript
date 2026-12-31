@@ -1317,7 +1317,7 @@ on Start { let value be 5 as :Quantity(kW/K) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -1855,7 +1855,7 @@ on Start { let value be 5 as :Quantity(kPa) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -1887,7 +1887,7 @@ on Start { let value be 5 as :Quantity(Ah) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -2378,7 +2378,7 @@ on Start { let value be 5 as :Quantity(km) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 
@@ -2410,7 +2410,7 @@ on Start { let value be 5 as :Quantity(cm) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -2441,7 +2441,7 @@ on Start { let value be 5 as :Quantity(bit) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -3424,7 +3424,7 @@ on Start { let value be 5 as :Quantity(KiB) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -3648,7 +3648,7 @@ on Start { let value be 5 as :Quantity(character) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---
@@ -4055,7 +4055,7 @@ on Start(value) { emit Done(value: value as :Quantity(m/kW)) }
 
 ```yaml
 gesBlock: expect
-error: { phase: compile, code: compile.unsupportedConstruct }
+error: { phase: validate, code: validate.invalidTypeConstructor }
 ```
 
 ---

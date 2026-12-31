@@ -8,7 +8,7 @@
 // GesCompilerHandles of the C# compiler (specs/Language.md#handles, specs/Bytecode.md#canonical-opcode-field-map).
 extension GesCompiler {
     // A parameter or field of a handle type keeps a matching handle and turns any other value into nothing.
-    func handleTypeCast(_ d: Int, _ value: Int, _ typeName: String, _ r: GesRoutine) {
+    func handleTypeCast(_ d: Int, _ value: Int, _ typeName: String, _ r: GesRoutinePlan) {
         let alternatives = GesHandleTypeNames.alternatives(typeName)
         if alternatives.count == 1 {
             namedHandleTypes.insert(GesHandleTypeNames.split(typeName).name)
@@ -50,7 +50,7 @@ extension GesCompiler {
     // `@X[:count]` and the other store reads, with a root those of one root's parts (specs/Language.md#stores). Reads of
     // values or entries read states, so the type's binding needs a resolver at the first of them.
     // `iterate` writes an iterator that reads the store lazily, or Nothing, instead of a List; `selector` replaces the read.
-    func storeReadExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope, iterate: Bool = false, selector: GesStoreSelector? = nil) throws {
+    func storeReadExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope, iterate: Bool = false, selector: GesStoreSelector? = nil) throws {
         guard case .storeRead(let typeName, let rootExpression, let sourceRead) = e.kind else { preconditionFailure() }
         let read = selector ?? sourceRead
         let name = GesHandleTypeNames.split(typeName).name
@@ -78,7 +78,7 @@ extension GesCompiler {
     }
 
     // An assembled or source store read; an assembled one names its type like a source one when the module declares it.
-    func storeRead(_ opcode: GesBytecodeOpCode, _ d: Int, _ root: Int?, _ typeName: String, _ r: GesRoutine, iterate: Bool = false) {
+    func storeRead(_ opcode: GesBytecodeOpCode, _ d: Int, _ root: Int?, _ typeName: String, _ r: GesRoutinePlan, iterate: Bool = false) {
         let name = GesHandleTypeNames.split(typeName).name
         if typeName.hasPrefix("@"), handleTypes[name] != nil { namedHandleTypes.insert(name) }
         var payload: UInt64 = 0
@@ -91,7 +91,7 @@ extension GesCompiler {
 
     // A store read of keys, values or entries that only feeds one iterator reads the store lazily: its register holds
     // that iterator, or Nothing, instead of a List (specs/Language.md#lazy-store-reads).
-    func tryEmitLazyStoreSource(_ source: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws -> Int? {
+    func tryEmitLazyStoreSource(_ source: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope) throws -> Int? {
         if case .name(let name) = source.kind, let binding = scope.get(name) {
             try emitDeferredStoreRead(binding, r, scope, iterate: true)
             return isLazyStoreSource(binding, r) ? binding : nil
@@ -103,23 +103,23 @@ extension GesCompiler {
         return d
     }
 
-    func isLazyStoreSource(_ source: Int, _ r: GesRoutine) -> Bool { r.lazyStoreSources.contains(source) }
+    func isLazyStoreSource(_ source: Int, _ r: GesRoutinePlan) -> Bool { r.lazyStoreSources.contains(source) }
 
     // Opens an iterator over source or jumps when source has none; a lazy store read already is that iterator.
-    func iteratorCreateOrJump(_ iterator: Int, _ source: Int, _ r: GesRoutine) -> (iterator: Int, jump: Int) {
+    func iteratorCreateOrJump(_ iterator: Int, _ source: Int, _ r: GesRoutinePlan) -> (iterator: Int, jump: Int) {
         guard r.lazyStoreSources.remove(source) != nil else { return (iterator, r.emit(.iteratorCreateOrJump, iterator, source)) }
         return (source, r.emit(.jumpIfNothing, 0, source))
     }
 
     // `is @Name` and `is @Name~` check the handle type and, with `~`, a carried version.
-    func handleTypeCheck(_ d: Int, _ value: Int, _ typeName: String, _ r: GesRoutine) {
+    func handleTypeCheck(_ d: Int, _ value: Int, _ typeName: String, _ r: GesRoutinePlan) {
         namedHandleTypes.insert(GesHandleTypeNames.split(typeName).name)
         r.emit(.checkCustomType, d, value, builder.text(typeName))
     }
 
     // The meta members `h.@...` read the identity and the local view of a handle without its state; any other member
     // of a statically typed handle reads its state, which the binding of each possible type locates.
-    func handleMemberAccess(_ target: GesExpression, _ member: String, _ d: Int, _ value: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func handleMemberAccess(_ target: GesExpression, _ member: String, _ d: Int, _ value: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         guard let typeName = staticTypeName(target, scope), GesHandleTypeNames.isHandleType(typeName) else {
             r.emit(.memberAccess, d, builder.text(member), value)
             return

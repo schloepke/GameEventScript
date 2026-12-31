@@ -42,7 +42,7 @@ internal static partial class GesCompiler
         private void RequireNoDeferredStoreRead(GesRegisterRef register)
         {
             if (_deferredStoreReads.ContainsKey(register.Id))
-                throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler did not lower the deferred store read of a let binding.");
+                throw Invariant("GameEventScript binary compiler did not lower the deferred store read of a let binding.");
         }
 
         // The statement's first evaluated expression is the name itself (a for source or the root of a selector chain),

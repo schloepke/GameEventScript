@@ -44,13 +44,7 @@ extension GesCompiler {
     // The operand word that carries the bound of a List; a List without a bound has none.
     private func listBoundOperand(_ field: GesField, _ location: GesSourceLocation) throws -> Int {
         if field.listBound > Int64(UInt16.max) {
-            throw compileError(
-                GesDiagnosticCodes.compileNumericLimitExceeded,
-                location,
-                symbol: field.name,
-                phase: .compile,
-                message: "The List '\(field.name)' is bounded to \(field.listBound) elements, but a verb reaches only Lists of at most \(UInt16.max)."
-            )
+            throw invariantViolation("The List '\(field.name)' is bounded to \(field.listBound) elements, but a verb reaches only Lists of at most \(UInt16.max).", location, symbol: field.name)
         }
         return Int(max(field.listBound, 0))
     }
@@ -58,12 +52,12 @@ extension GesCompiler {
     // The operand word that names a field; 0xFFFF names the whole entry.
     private func fieldOperand(_ index: Int, _ location: GesSourceLocation) throws -> Int {
         if index >= Self.wholeRecordField {
-            throw compileError(GesDiagnosticCodes.compileNumericLimitExceeded, location, phase: .compile, message: "A verb reaches only the first \(Self.wholeRecordField) fields of a record.")
+            throw invariantViolation("A verb reaches only the first \(Self.wholeRecordField) fields of a record.", location)
         }
         return index
     }
 
-    func transactionStatement(_ overwrite: Bool, _ key: GesExpression?, _ body: [GesStatement], _ binding: String?, _ location: GesSourceLocation, _ r: GesRoutine, _ scope: GesScope) throws {
+    func transactionStatement(_ overwrite: Bool, _ key: GesExpression?, _ body: [GesStatement], _ binding: String?, _ location: GesSourceLocation, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         let outer = transactionWrites
         transactionWrites = []
         var commit: Int?
@@ -93,7 +87,7 @@ extension GesCompiler {
         r.emit(.transactionCommit, handle, flags: Self.withHandleFlag)
     }
 
-    private func transactionNormalization(_ type: String, _ write: GesWrittenRecord, _ r: GesRoutine) {
+    private func transactionNormalization(_ type: String, _ write: GesWrittenRecord, _ r: GesRoutinePlan) {
         let store = builder.text(type)
         let row = r.temporary()
         let record = r.temporary()
@@ -114,7 +108,7 @@ extension GesCompiler {
     }
 
     // Replaces what a field of a written record holds by what the constructors of the written records inside it make of it.
-    private func innerNormalization(_ outer: GesWrittenRecord, _ field: GesField, _ value: Int, _ r: GesRoutine) {
+    private func innerNormalization(_ outer: GesWrittenRecord, _ field: GesField, _ value: Int, _ r: GesRoutinePlan) {
         guard let (_, inList, inner) = outer.inner.first(where: { $0.field == field.name }), inner.needsNormalization else { return }
         if !inList {
             recordNormalization(inner, value, r)
@@ -139,7 +133,7 @@ extension GesCompiler {
 
     // Passes a record inside an entry through its constructor, the records inside it first. TransactionReplace checks the entry's
     // own fields; here a field with a rule that had a value and has none now rejects the block.
-    private func recordNormalization(_ write: GesWrittenRecord, _ value: Int, _ r: GesRoutine) {
+    private func recordNormalization(_ write: GesWrittenRecord, _ value: Int, _ r: GesRoutinePlan) {
         var kept = [r.emit(.jumpIfNothing, 0, value)]
         var fields: [Int] = []
         for field in write.definition.fields {
@@ -168,7 +162,7 @@ extension GesCompiler {
     }
 
     // Before the first verb that may create an entry, the store learns its fields from the constructor without arguments.
-    private func transactionDefaults(_ target: GesVerbTarget, _ r: GesRoutine) {
+    private func transactionDefaults(_ target: GesVerbTarget, _ r: GesRoutinePlan) {
         let store = builder.text(target.type.name)
         let skip = r.emit(.transactionDefaults, 0, store)
         var staged = 0
@@ -186,7 +180,7 @@ extension GesCompiler {
     // Before a verb at a nested path, the store learns the records the path goes through from their constructors without
     // arguments, which an absent one is made from, and the bound of the List at its end. A store that knows them also knows its
     // fields.
-    private func pathDefaults(_ target: GesVerbTarget, _ steps: [GesVerbStep], _ location: GesSourceLocation, _ r: GesRoutine) throws {
+    private func pathDefaults(_ target: GesVerbTarget, _ steps: [GesVerbStep], _ location: GesSourceLocation, _ r: GesRoutinePlan) throws {
         let store = builder.text(target.type.name)
         let path = builder.text(target.path!)
         let skip = r.emit(.transactionPath, 0, store, payload: .init(0, 0, path, Int(GesPathVerb.defaults)))
@@ -204,19 +198,19 @@ extension GesCompiler {
         r.mark([skip])
     }
 
-    private func createRecord(_ d: Int, _ record: GesRecord, _ r: GesRoutine) {
+    private func createRecord(_ d: Int, _ record: GesRecord, _ r: GesRoutinePlan) {
         r.emit(.createRecord, d, builder.recordIDs[record.name] ?? records.keys.sorted(by: GesText.scalarLess).firstIndex(of: record.name)!)
         r.dependencies.insert(callableSignature(record.name, record.fields.compactMap(\.label)))
     }
 
-    func verbStatement(_ verb: GesVerbKind, _ path: GesExpression, _ value: GesExpression?, _ location: GesSourceLocation, _ r: GesRoutine, _ scope: GesScope) throws {
+    func verbStatement(_ verb: GesVerbKind, _ path: GesExpression, _ value: GesExpression?, _ location: GesSourceLocation, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         guard transactionWrites != nil else {
-            throw compileError("compile.unsupportedConstruct", location, phase: .compile, message: "GameEventScript store verbs belong in a transaction block.")
+            throw invariantViolation("Store verbs belong in a transaction block.", location)
         }
         let target: GesVerbTarget
         switch GesVerbPaths.resolve(path, { scope.type($0) }, handleTypes, records) {
         case .success(let resolved): target = resolved
-        case .failure(let failure): throw compileError("compile.unsupportedConstruct", location, phase: .compile, message: failure.message)
+        case .failure(let failure): throw invariantViolation(failure.message, location)
         }
         let store = builder.text(target.type.name)
         // The verb alone may name the type, as in `remove @Invoice(account)`.
@@ -322,11 +316,11 @@ extension GesCompiler {
     }
 
     // `@X(key)` and `@X(root, part)` make the handle of one entry; a key outside the type's range gives nothing.
-    func storeHandleExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    func storeHandleExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         guard case .store(let typeName, let root, let part) = e.kind else { preconditionFailure("A store handle lowers a store expression.") }
         let name = String(typeName.dropFirst())
         guard let type = handleTypes[name], type.isInternal, let root else {
-            throw compileError("compile.unsupportedConstruct", e.location, phase: .compile, message: "GameEventScript binary compiler cannot make a handle of '\(typeName)'.")
+            throw invariantViolation("The compiler cannot make a handle of '\(typeName)'.", e.location)
         }
         if let rootType = type.root, !rootType.isInternal { namedHandleTypes.insert(rootType.name) }
         let key = try expression(root, r, scope)

@@ -7,7 +7,7 @@
 
 `GameEventScriptSyntax` is the SwiftPM module with the GES lexer, parser,
 single-source validator and GES document and schema readers that Runtime and
-Compiler build on. For editors and terminals it highlights GES and GESA from the lossless syntax
+Compiler build on, and of the diagnostic types they report with, which Runtime re-exports. For editors and terminals it highlights GES and GESA from the lossless syntax
 tree, GES documents (`.gesd`) with their first document error and GES schemas
 (`.gess`), without
 Foundation, AppKit, UIKit, Compiler or Runtime dependency, alike to the C#

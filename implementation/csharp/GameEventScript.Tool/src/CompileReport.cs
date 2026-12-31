@@ -9,18 +9,31 @@ namespace GameEventScript.Tool;
 
 internal static class CompileReport
 {
-    // Prints the warnings of a successful compilation to stderr, also under --quiet; they never change the exit code.
-    internal static void WriteWarnings(IReadOnlyList<GesDiagnostic> warnings)
+    // Prints findings of the compiler to stderr in the given order, also under --quiet; warnings never change the exit code.
+    internal static void Write(IReadOnlyList<GesDiagnostic> findings, bool ranges = false)
     {
-        foreach (var warning in warnings) Console.Error.WriteLine($"{Place(warning)}: warning {warning.Code}: {warning.Message}");
+        foreach (var finding in findings) Console.Error.WriteLine($"{Place(finding, ranges)}: {Severity(finding)} {finding.Code}: {finding.Message}");
     }
 
-    // Where a diagnostic of the compiler points: path(line,column).
-    internal static string Place(GesDiagnostic diagnostic)
+    internal static string Severity(GesDiagnostic finding) => finding.Severity == GesDiagnosticSeverity.Warning ? "warning" : "error";
+
+    // Compiles the sources of a builder. With `printsWarnings` a failed validation throws all its findings, so that the caller prints one
+    // list, and the warnings of a successful one are printed.
+    internal static GameEventScriptProgram Compile(GesProgramBuilder builder, bool printsWarnings, bool ranges = false)
     {
-        var location = diagnostic.SourceLocation;
+        var validation = builder.Validate();
+        if (validation.HasErrors) throw new GesCompileException(printsWarnings ? validation.Diagnostics : validation.Diagnostics.Where(finding => finding.Severity == GesDiagnosticSeverity.Error).ToArray());
+        if (printsWarnings) Write(validation.Diagnostics, ranges);
+        return builder.Compile(validation);
+    }
+
+    // Where a finding points: path(line,column), with `ranges` path(line,column,endLine,endColumn).
+    private static string Place(GesDiagnostic finding, bool ranges)
+    {
+        var location = finding.SourceLocation;
         var place = location?.SourceName ?? "compile";
-        return location?.Line is { } line ? $"{place}({line},{location.Column ?? 1})" : place;
+        if (location?.Line is not { } line) return place;
+        return ranges ? $"{place}({line},{location.Column},{location.EndLine},{location.EndColumn})" : $"{place}({line},{location.Column ?? 1})";
     }
 
     internal static void Write(TextWriter writer, GameEventScriptProgram program, IReadOnlyList<string> sources, string outputPath, int fileSize, TimeSpan elapsed, bool verbose)

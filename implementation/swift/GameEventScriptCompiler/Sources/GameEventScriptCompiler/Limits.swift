@@ -11,7 +11,7 @@ extension GesBinaryBuilder {
     // Entries of each table, instructions, registers of a frame and debug symbols: indexes 0 to 65,534, as 0xFFFF is the sentinel.
     static let maxTableEntries = Int(UInt16.max)
 
-    func limitExceeded(_ what: String, _ limit: Int, _ routine: GesRoutine?) -> GesCompileError {
+    func limitExceeded(_ what: String, _ limit: Int, _ routine: GesRoutinePlan?) -> GesCompileError {
         let name = routine.map { $0.definition.kind == "changeRequestHandler" ? String($0.definition.name.dropFirst()) : $0.definition.name }
         return compileError(
             GesDiagnosticCodes.compileNumericLimitExceeded,
@@ -54,7 +54,7 @@ extension GesBinaryBuilder {
     }
 
     // The first routine with which the sum of a count passes the size of a table.
-    private func routinePassing(_ count: (GesRoutine) -> Int) -> GesRoutine? {
+    private func routinePassing(_ count: (GesRoutinePlan) -> Int) -> GesRoutinePlan? {
         var total = 0
         return routines.first {
             total += count($0)

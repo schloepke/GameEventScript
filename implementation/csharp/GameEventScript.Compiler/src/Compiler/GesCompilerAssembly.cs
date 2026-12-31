@@ -49,9 +49,9 @@ internal static partial class GesCompiler
         // An assembly failure at the offending operand when given, otherwise at the line being processed.
         private GesCompileException AssemblyFailure(string message, string? symbol = null, GesScriptNode? operand = null)
         {
-            if (operand is null) return CompileFailure("compile.invalidAssembly", message, symbol);
+            if (operand is null) return CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, message, symbol);
             using var operandRange = _builder.SourceRange(operand.SourceRange);
-            return CompileFailure("compile.invalidAssembly", message, symbol);
+            return CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, message, symbol);
         }
 
         private void EmitAssembly(GesAssemblyBlockNode block, GesRegisterRef? result, LoweringContext outer)
@@ -294,7 +294,7 @@ internal static partial class GesCompiler
                 foreach (var entry in exit)
                     if (IsAssemblyResource(entry.Value)) throw AssemblyFailure("Assembly resource is still live at block exit.", entry.Key);
                 if (block.Predicate && exit.TryGetValue(block.Output!, out var resultKind) && resultKind != "boolean")
-                    throw CompileFailure("compile.invalidAssembly", "Assembly predicate must return Boolean or Nothing.", block.Output);
+                    throw CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, "Assembly predicate must return Boolean or Nothing.", block.Output);
                 foreach (var output in outputs)
                     if (!exit.ContainsKey(output)) throw AssemblyFailure("Assembly output is not initialized on every exit.", output);
             }

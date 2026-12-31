@@ -14,7 +14,7 @@ extension GesBinaryBuilder {
         // The numbers of the plan's texts in the Program once they are used.
         private var resolved: [UInt16?]
         // The routine whose binding or code is being added, which a limit diagnostic points at.
-        private var routine: GesRoutine?
+        private var routine: GesRoutinePlan?
 
         init(_ owner: GesBinaryBuilder) {
             self.owner = owner
@@ -50,7 +50,7 @@ extension GesBinaryBuilder {
         func materialize(
             _ sourceBindings: [PlanBinding],
             _ sourceCode: [PlanInstruction],
-            codeRoutines: [(start: Int, routine: GesRoutine)],
+            codeRoutines: [(start: Int, routine: GesRoutinePlan)],
             handleTypes: [(name: String, words: [UInt16], entryAddress: UInt16)]
         ) throws {
             let order: [GesBinaryBindKind: Int] = [.messageHandler: 0, .messageNameHandler: 0, .changeRequestHandler: 0, .record: 1, .predicate: 2, .function: 3, .exportedFunction: 4, .outboundMessage: 5, .extensionCall: 6, .externalType: 7]

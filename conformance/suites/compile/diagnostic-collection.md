@@ -14,7 +14,7 @@ categories: [conformance]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies that compilation reports every diagnostic of the failing phase in order. Parsing recovers after a syntax error and reports the syntax errors of every source, in source order; validation reports every semantic diagnostic of the program. Syntax diagnostics are checked with their positions; validation diagnostics are checked by phase and code.
+This suite verifies that compilation reports every error of the sources in one order: source by source, by position. Parsing recovers after a syntax error, and the rules of the validation hold beside it; [all-findings](all-findings.md) verifies what a syntax error hides. Syntax errors are checked with their positions; most errors of the validation are checked by phase and code.
 
 ---
 
@@ -406,7 +406,7 @@ errors:
 
 ## Test: parse reports every failing source
 
-Every source reports its syntax errors, in source order. A nesting limit ends the parsing of its own source only. While a source has a syntax error, no source is validated: the unknown name of the third source and the call of `lost`, which the second source would declare, are not reported.
+Every source reports its syntax errors, in source order. A nesting limit ends the parsing of its own source only. The unknown name of the third source is reported beside them; the call of `lost`, which the second source would declare, is not.
 
 ### Case description
 
@@ -467,6 +467,7 @@ errors:
   - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-second.ges", "line": 2, "column": 17}
   - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-second.ges", "line": 3, "column": 17}
   - {"phase": "parse", "code": "parse.sourceNestingExceeded", "sourceName": "parse-reports-every-failing-source-second.ges", "line": 4, "column": 49}
+  - { phase: "validate", code: "validate.unresolvedVariable", symbol: "unknown", sourceName: "parse-reports-every-failing-source-third.ges", line: 2, column: 17 }
   - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-fourth.ges", "line": 1, "column": 19}
 ```
 
@@ -474,8 +475,7 @@ errors:
 
 ## Test: validate collects declaration and body errors
 
-A predicate/function conflict, a non-boolean predicate result and a repeated binding are all reported; the
-repeated binding is a rule of its source and comes first.
+A predicate/function conflict, a non-boolean predicate result and a repeated binding are all reported, in the order of their places.
 
 ### Case description
 
@@ -509,9 +509,9 @@ errors:
   - phase: "validate"
     code: "validate.duplicateVariable"
   - phase: "validate"
-    code: "validate.predicateFunctionConflict"
-  - phase: "validate"
     code: "validate.invalidPredicate"
+  - phase: "validate"
+    code: "validate.predicateFunctionConflict"
 ```
 
 ---
@@ -674,9 +674,9 @@ errors:
 
 ---
 
-## Test: validate reports duplicates before conflicts
+## Test: validate reports duplicates and conflicts by position
 
-A repeated function signature is reported before the predicate/function name conflict.
+A repeated function signature and a predicate/function name conflict are reported in the order of their places.
 
 ### Case description
 
@@ -706,9 +706,9 @@ on A {}
 gesBlock: expect
 errors:
   - phase: "validate"
-    code: "validate.duplicateFunction"
-  - phase: "validate"
     code: "validate.predicateFunctionConflict"
+  - phase: "validate"
+    code: "validate.duplicateFunction"
 ```
 
 ---
@@ -754,7 +754,7 @@ errors:
 
 ## Test: validate collects call errors
 
-Wrong arities and a missing callable are reported in source order; a labeled call to an unknown name is left to lowering.
+Wrong arities and missing callables are reported in source order, a labeled call to an unknown name among them.
 
 ### Case description
 
@@ -790,6 +790,8 @@ errors:
     code: "validate.wrongFunctionArity"
   - phase: "validate"
     code: "validate.wrongFunctionArity"
+  - phase: "validate"
+    code: "validate.missingCallable"
   - phase: "validate"
     code: "validate.missingCallable"
 ```
@@ -1082,7 +1084,7 @@ errors:
 
 ## Test: validate orders program wide declarations
 
-Repeated predicates, repeated functions and name conflicts are reported in that order.
+Repeated predicates, repeated functions and name conflicts are reported in the order of their places.
 
 ### Case description
 
@@ -1117,9 +1119,9 @@ errors:
   - phase: "validate"
     code: "validate.duplicatePredicate"
   - phase: "validate"
-    code: "validate.duplicateFunction"
-  - phase: "validate"
     code: "validate.predicateFunctionConflict"
+  - phase: "validate"
+    code: "validate.duplicateFunction"
   - phase: "validate"
     code: "validate.predicateFunctionConflict"
 ```
@@ -1170,8 +1172,7 @@ errors:
 
 ## Test: validate collects repeated parameters and types
 
-Each repeated parameter name is reported once per declaration, in source order, before the unknown parameter types,
-which depend on the program's records.
+Each repeated parameter name is reported once per declaration, among the unknown parameter types; at one place the code decides.
 
 ### Case description
 
@@ -1204,20 +1205,20 @@ errors:
   - phase: "validate"
     code: "validate.duplicateDefinitionParameter"
   - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+  - phase: "validate"
     code: "validate.duplicateDefinitionParameter"
   - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+  - phase: "validate"
     code: "validate.duplicateHandlerParameter"
-  - phase: "validate"
-    code: "validate.invalidTypeConstructor"
-  - phase: "validate"
-    code: "validate.invalidTypeConstructor"
 ```
 
 ---
 
 ## Test: validate collects across sources
 
-The rules of each source come first, then the program-wide duplicates of every source, in one list.
+The repeated binding of the second source and its program-wide duplicates stand in one list, by position.
 
 ### Case description
 
@@ -1256,11 +1257,11 @@ on A { let x be 1; let x be 2 }
 gesBlock: expect
 errors:
   - phase: "validate"
-    code: "validate.duplicateVariable"
+    code: "validate.duplicateFunction"
   - phase: "validate"
     code: "validate.duplicateConstant"
   - phase: "validate"
-    code: "validate.duplicateFunction"
+    code: "validate.duplicateVariable"
 ```
 
 ---

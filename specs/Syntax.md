@@ -69,10 +69,11 @@ the Compiler, not the lexer.
 The parser builds one tree per source. Each node has a kind and covers a
 contiguous token range; its children are ordered and lie inside it, and the
 root covers every token. A node's own tokens are those no child covers. Node
-kinds follow the grammar's declarations, statements and expressions; an
-expression node keeps only its nesting depth, its token range, its diagnostic
-range and, for literals, its shape. The Compiler binds the semantic tree by
-reading each node's tokens in parser order.
+kinds follow the grammar's declarations, statements and expressions: every
+expression, down to each operand, literal and argument, is a node of its own with its operands as
+children. An expression node also keeps its nesting depth, its diagnostic
+range and, for literals, their shape. What it means is not in the node: the Compiler binds the semantic tree by
+reading each node's tokens, with their roles, in parser order.
 
 A tree exists for every source. A declaration or statement that fails to parse
 becomes one error node from its start through the recovery point that
@@ -181,11 +182,13 @@ contain (`validate.forbiddenInChangeRequest`) and a decision on every path
 records (`validate.functionEffect`), `return` in a handler (`validate.returnOutsideFunction`) and statements
 behind a `return` or `fail` (`validate.unreachableStatement`), `fail` outside functions and predicates (`validate.failOutsideFunction`), a `transaction` or
 send behind `try` (`validate.invalidTry`) and a predicate named `failure` (`validate.invalidPredicate`; **Since: Unreleased**). A send, `cancel`, verb or block in a function,
-predicate or record reports only `validate.functionEffect`, once for the outermost. It runs only on a
-tree without syntax errors. The Compiler keeps
+predicate or record reports only `validate.functionEffect`, once for the outermost. It also checks a tree with syntax errors: declarations and statements that parse have every rule, while
+error nodes have none and [hide](Diagnostics.md#hidden-findings) what they may have caused. The Compiler keeps
 the rules that need other sources, the imports or the host, and
-reports both groups in the order
-[Diagnostics](Diagnostics.md#compiler-diagnostic-collection) defines.
+reports all of them in the one [order of the findings](Diagnostics.md#order-of-the-findings).
+
+The module also holds the types of the result: `GesDiagnostic` with its phase, severity, symbol kind and codes, and
+`GesSourceLocation`. **Since: Unreleased.**
 
 > **Since: 0.5.0** — unresolved variables
 

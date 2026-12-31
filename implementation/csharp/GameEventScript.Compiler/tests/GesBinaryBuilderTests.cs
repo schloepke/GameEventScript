@@ -218,7 +218,8 @@ public sealed class GesBinaryBuilderTests
         }
 
         var exception = Assert.ThrowsExactly<GesCompileException>(() => builder.Build());
-        StringAssert.Contains(exception.Message, "Start -> helper -> Start");
+        Assert.AreEqual(GesDiagnosticCodes.CompileInvariantViolation, exception.Diagnostics.Single().Code);
+        StringAssert.Contains(exception.Message, "cyclic call");
     }
 
     [TestMethod]

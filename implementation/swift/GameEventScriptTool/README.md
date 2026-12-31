@@ -123,9 +123,10 @@ Console values concatenate without separators and end with a newline. ErrorCode
 accepts 0–255 or `nothing` to reset to zero; the last delivered code wins without
 stopping execution. Runtime/CLI failures override it with 1; invalid command-line
 usage returns 2. Diagnostics, event traces and run summaries go to stderr.
-`compile`, `check` and `run` also print the warnings of a successful compilation to
-stderr as `path(line,column): warning code: message`, also with `--quiet`; exit code
-and stdout stay the same, and `--scenario` and `--interactive` print none (Since: Unreleased).
+`compile`, `check` and `run` report every error of all sources on stderr, and the warnings among them in the same
+[order](../../../specs/Diagnostics.md#order-of-the-findings) as `path(line,column): warning code: message`, also with `--quiet`; warnings alone leave exit code
+and stdout the same, and `--scenario` and `--interactive` print none (Since: Unreleased). `--ranges` of `compile` and `check` also prints where each
+finding ends, `path(line,column,endLine,endColumn)` (Since: Unreleased).
 With messages imported, by the sources or `--import`, they include the
 [import warnings](../../../specs/Language.md#import-warnings). `run` knows its own `Main(args)`,
 `ConsoleOut`, `ConsoleErr` and `ErrorCode`; `check` and `compile` judge a program by its imports alone.

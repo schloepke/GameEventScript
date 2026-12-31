@@ -544,10 +544,7 @@ struct GesSchemaMessageCheck {
 
         let given = value.failureDetails
         if given.isNothing { return true }
-        guard let details = type.details else {
-            if type.tags == nil { return Self.isFreeData(given) || mismatch(type) }
-            return report(GesWireError.typeMismatch, "no details")
-        }
+        guard let details = type.details else { return report(GesWireError.typeMismatch, "no details") }
         enter("details")
         let goesOn = try self.type(details[0], isFilled: false, given, strict: strict)
         leave()
@@ -610,7 +607,7 @@ struct GesSchemaMessageCheck {
     // Whether a value is data that a document can hold, where a failure stands for a nothing (GesDocumentFormatter.isPrintable). The walk
     // keeps its own stack and meets a shared part once, so neither the depth nor the sharing of a value exhausts it; it fills both
     // only for the first nested container.
-    private static func isFreeData(_ value: GesValue) -> Bool {
+    static func isFreeData(_ value: GesValue) -> Bool {
         if !isContainer(value) { return isPlainData(value) }
         var pending: [GesValue] = []
         var seen: Set<ObjectIdentifier> = []

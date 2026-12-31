@@ -347,7 +347,8 @@ schema:
 
 ## Test: failures
 
-A failure needs the alternative `:Failure` with its reason; elsewhere it is a plain nothing.
+A failure needs the alternative `:Failure` with its reason; elsewhere it is a plain nothing. The open form takes any reason, but no
+details without `with`.
 
 ### Case description
 
@@ -357,13 +358,14 @@ id: failures
 requires:
   optional: [message-check]
 schemaApi:
-  sources: ["schema :Why as { cell: :Number integer between 0 and 5 }\nmessage Answer(one: :Number integer | :Failure(#full), two: :Number integer | :Failure(#full) with :Why, three: :Number integer optional, four: :Number integer)\n"]
+  sources: ["schema :Why as { cell: :Number integer between 0 and 5 }\nmessage Answer(one: :Number integer | :Failure(#full), two: :Number integer | :Failure(#full) with :Why, three: :Number integer optional, four: :Number integer, five: :Boolean | :Failure optional)\n"]
   root: Answer
   bind: false
   checkMessages:
     - {"type": ":Message", "message": {"name": "Answer", "args": [{"name": "one", "value": {"type": ":Failure", "tag": "full"}}, {"name": "two", "value": {"type": ":Failure", "tag": "full", "details": {"type": ":Why", "entries": [{"key": "cell", "value": {"type": ":Number.int64", "value": "1"}}]}}}, {"name": "three", "value": {"type": ":Failure", "tag": "odd"}}, {"name": "four", "value": {"type": ":Number.int64", "value": "1"}}]}}
     - {"type": ":Message", "message": {"name": "Answer", "args": [{"name": "one", "value": {"type": ":Failure", "tag": "odd"}}, {"name": "two", "value": {"type": ":Failure", "tag": "full", "details": {"type": ":Why", "entries": [{"key": "cell", "value": {"type": ":Number.int64", "value": "6"}}]}}}, {"name": "three", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "four", "value": {"type": ":Failure", "tag": "full"}}]}}
     - {"type": ":Message", "message": {"name": "Answer", "args": [{"name": "one", "value": {"type": ":Nothing"}}, {"name": "two", "value": {"type": ":Failure", "tag": "odd", "details": {"type": ":Why", "entries": [{"key": "cell", "value": {"type": ":Number.int64", "value": "1"}}]}}}, {"name": "three", "value": {"type": ":Text", "value": "a"}}, {"name": "four", "value": {"type": ":Nothing"}}]}}
+    - {"type": ":Message", "message": {"name": "Answer", "args": [{"name": "one", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "two", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "four", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "five", "value": {"type": ":Failure", "tag": "any", "details": {"type": ":Map", "entries": [{"key": "n", "value": {"type": ":Number.int64", "value": "1"}}]}}}]}}
 ```
 
 ### Expectation
@@ -375,6 +377,7 @@ schema:
     - []
     - [{"code": "wire.unknownTag", "place": "one:Failure"}, {"code": "wire.outOfRange", "place": "two:Failure.details.cell"}, {"code": "wire.nothingValue", "place": "four"}]
     - [{"code": "wire.nothingValue", "place": "one"}, {"code": "wire.unknownTag", "place": "two:Failure.tag"}, {"code": "wire.typeMismatch", "place": "three"}, {"code": "wire.nothingValue", "place": "four"}]
+    - [{"code": "wire.typeMismatch", "place": "five:Failure"}]
 ```
 
 ---

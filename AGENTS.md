@@ -538,6 +538,13 @@ with `EqualsWithReasons`, never with `=`: revisions, deltas, change bases, conte
 `GesStatePlan`. Generated models hold the tag enum or `GesModelFailure`; `failures.gess` has goldens and native tests in
 all three languages.
 
+`GesSchemaValues.CheckMessage` (`GesSchemaMessageCheck`, Swift `SchemaMessageCheck.swift`; specs/Schemas.md#message-check) walks the
+resolved types, not a bound layout. A first pass allocates nothing and stops at the first misfit; only then a second one collects up to
+100 issues. Its first issue must be exactly the error with which encoding refuses the completed message, so a change to the encoder's
+order, codes or paths, or a new type kind, changes the check too; `GesSchemaMessageCheckTests` (Swift `SchemaMessageCheckTests`) compare
+both on random messages. `Detail` never holds a value of the message and is equal in both ports. Capability `message-check`, which the
+TypeScript client omits.
+
 Connections send topic states from the `GesNetworkStateShare` of their server end (Swift `StateShare.swift`): a state is immutable, found
 again by its bytes and holds its deltas per base, so each is encoded once; a connection without a server end has a share that keeps nothing.
 How many states a route keeps follows the end's client count (`Fit`, Swift `fit`), one for a single client. Holds are counted by hand in

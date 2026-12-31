@@ -317,6 +317,41 @@ public sealed class GesSchemaValueCheckTests
         Assert.AreEqual(GesSchemaValues.ContentHash(type, GesHandleStates.Normalized(type, state)!.Value), GesSchemaValues.ContentHash(type, state));
     }
 
+    // A List without an element type holds free data like a Map: whatever a document cannot print fails, at every depth.
+    [TestMethod]
+    public void AFreeListTakesOnlyWhatADocumentPrints()
+    {
+        var type = Single("schema :State as { items: :List, more: :Map }");
+        GesValue State(GesValue[] items, GesValue more) => GesValue.GesRecord("State", ["items", "more"], [GesValue.GesList(items), GesValue.GesMap(["a"], [more])]);
+        var one = GesValue.GesInteger(1);
+        var box = new GesBox(new GesPoint(0, 0), new GesPoint(1, 1)).ToValue();
+        GesValue[] refused = [box, GesValue.GesList([box]), GesValue.GesMap(["b"], [box]), GesValue.GesRecord("Any", ["b"], [box]), GesValue.GesDice([0])];
+        foreach (var value in refused)
+        {
+            foreach (var state in (GesValue[])[State([one, value], one), State([one], value)])
+            {
+                Assert.IsNull(Full(type, state, false), state.ToString());
+                Assert.IsNull(GesHandleStates.Normalized(type, state), state.ToString());
+            }
+        }
+
+        Assert.IsNotNull(Full(type, State([one, GesValue.GesList([one])], one), false));
+    }
+
+    // A part of free data that occurs many times is checked once.
+    [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = true)]
+    public void SharedFreeDataIsCheckedOnce()
+    {
+        var type = Single("schema :State as { items: :List, more: :Map }");
+        GesValue State(GesValue items, GesValue more) => GesValue.GesRecord("State", ["items", "more"], [GesValue.GesList([items]), GesValue.GesMap(["a"], [more])]);
+        var one = GesValue.GesInteger(1);
+        var shared = GesValue.GesList([one]);
+        for (var level = 0; level < 40; level++) shared = GesValue.GesList([shared, shared]);
+        Assert.IsNotNull(Full(type, State(shared, one), false));
+        Assert.IsNotNull(Full(type, State(one, shared), false));
+    }
+
     private static GesHandleType Single(string schemas)
         => GesSchemaSet.Parse(new GesSchemaSource("single.gess", schemas), new GesSchemaSource("handle.gess", "handle @State of :State with id :Number integer between 0 and 9")).HandleTypes[0];
 

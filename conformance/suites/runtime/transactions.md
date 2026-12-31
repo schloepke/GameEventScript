@@ -1355,3 +1355,57 @@ steps:
         programName: "main"
         handlerName: "Go()"
 ```
+
+---
+
+## Test: free data without a document form
+
+A `:List` without an element type and a `:Map` hold free data, which has to have a form in documents. A geometry value outside a
+field that declares its shape has none, at any depth, so the transaction is rejected and the entry stays printable.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-free-data
+sources:
+  - name: transaction-free-data.ges
+    program: main
+handles:
+  schemas: ["schema :Bag as { items: :List default [], more: :Map default [:] }\nhandle @Bag of :Bag with id :Number integer between 1 and 9\n"]
+  resolvers: []
+  storage: [Bag]
+  access: { Bag: writable }
+```
+
+### Source code under test
+
+```ges
+module main
+on Fill(bag as @Bag) {
+  let box be :Box(lower: :Point(0m, 0m), upper: :Point(1m, 1m))
+  let plain be transaction { set bag.items to [1, [2]] }
+  let list be transaction { set bag.items to [box] }
+  let deep be transaction { set bag.items to [1, [box]] }
+  let map be transaction { set bag.more to [a: [box]] }
+  emit Out(plain: plain.reason, list: list.reason, deep: deep.reason, map: map.reason, items: bag.items)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: [{"name": "bag", "value": {"type": ":Handle", "value": "@Bag:1"}}]
+    local:
+      - {"name": "Out", "args": [{"name": "plain", "value": {"type": ":Nothing"}}, {"name": "list", "value": {"type": ":Tag", "value": "fieldRule"}}, {"name": "deep", "value": {"type": ":Tag", "value": "fieldRule"}}, {"name": "map", "value": {"type": ":Tag", "value": "fieldRule"}}, {"name": "items", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":List", "items": [{"type": ":Number.int64", "value": "2"}]}]}}]}
+```

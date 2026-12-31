@@ -206,7 +206,8 @@ final class ChangeBaseOriginTests: XCTestCase {
         XCTAssertEqual(try GesChangeCheck.check(request, reader: source).reason, .conflict)
     }
 
-    // The fields of an external value in free data change under the same Record, so the object proves nothing there.
+    // A state of a source, which nothing checks, may hold an external value in free data, whose fields change under the same Record, so
+    // the object proves nothing for such a type.
     func testAStateWithFreeDataIsNeverTaken() throws {
         let set = try GesSchemaSet(parsing: Self.schemas)
         let type = try XCTUnwrap(set.handleTypes.first { $0.name == "Loose" })
@@ -214,12 +215,10 @@ final class ChangeBaseOriginTests: XCTestCase {
         for path in [nil, "points", "free"] {
             var transcripts: [[String]] = []
             for bases in [Bases.made, .bytes] {
-                let probe = try Probe()
                 let side = try Side(set, bases)
-                try side.set(entry, nil, .record(typeName: "Loose", [("points", .integer(1)), ("free", .list([.external(probe)]))]))
+                try side.set(entry, nil, .record(typeName: "Loose", [("points", .integer(1)), ("free", .list([.integer(7)]))]))
                 guard let made = try GesChangeBase(of: type, state: side.state(entry), path: path) else { continue }
                 XCTAssertFalse(try side.hits(made, entry, path))
-                probe.value = 8
                 let value: GesValue = path == nil ? .record(typeName: "Loose", [("points", .integer(9))]) : path == "free" ? .list([]) : .integer(9)
                 try side.submit([Self.set(entry, path, value, side.carry(made))])
                 transcripts.append(side.heard)
@@ -530,7 +529,7 @@ final class ChangeBaseOriginTests: XCTestCase {
     }
 
     private final class Probe: GesExternalValue {
-        var value = 1.0
+        let value = 1.0
         let definition: GesExternalTypeDefinition
 
         init() throws { definition = try GesExternalTypeDefinition(name: "Probe", fields: [.init(name: "value", kind: .float)], constructors: []) }

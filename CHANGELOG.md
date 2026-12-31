@@ -248,6 +248,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   printed warnings is no longer recorded as up to date (specs/Build.md#incremental-builds).
 
 ### Fixed
+- A state whose schema has a `:List` without an element type no longer takes values in it that no document can hold, such as a `:Box`, in both
+  runtimes, as it already was for a `:Map`: a `transaction` rejects with `#fieldRule`, and a resolver's answer is refused. The entry was stored,
+  although no store file could give it back. The check of free data in a state now meets a part that occurs many times once; a `:Map` of nested Lists that share
+  their parts could keep it busy without end.
 - A value of a union with a handle Map, such as `:Map(@Target → :Number) max 4 | :Boolean`, encodes in all three runtimes. Encoding refused
   every such Map with `wire.typeMismatch`, and a Number without a unit was taken for one. A Map that fits no schema of a union with a
   handle type, such as `:Contact | @Target`, reports the error of the last schema instead of one about the handle, as specified.

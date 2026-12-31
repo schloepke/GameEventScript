@@ -234,7 +234,8 @@ public sealed class GesChangeBaseOriginTests
         Assert.AreEqual(GesTransactionReason.Conflict, GesChangeCheck.Check(request, source).Reason);
     }
 
-    // The fields of an external value in free data change under the same Record, so the object proves nothing there.
+    // A state of a source, which nothing checks, may hold an external value in free data, whose fields change under the same Record, so
+    // the object proves nothing for such a type.
     [TestMethod]
     public void AStateWithFreeDataIsNeverTaken()
     {
@@ -245,13 +246,11 @@ public sealed class GesChangeBaseOriginTests
             var transcripts = new List<string>();
             foreach (var bases in new[] { Bases.Made, Bases.Bytes })
             {
-                var probe = new Probe();
                 var side = new Side(bases);
-                side.Set(entry, null, GesValue.GesRecord("Loose", ("points", GesValue.GesInteger(1)), ("free", GesValue.GesList([GesValue.GesExternal(probe)]))));
+                side.Set(entry, null, GesValue.GesRecord("Loose", ("points", GesValue.GesInteger(1)), ("free", GesValue.GesList([GesValue.GesInteger(7)]))));
                 var made = GesChangeBase.Of(type, side.State(entry), path);
                 if (made is null) continue;
                 Assert.IsFalse(side.Hits(made, entry, path));
-                probe.Value = 8;
                 side.Submit([new(GesChangeVerb.Set, "Loose", entry, path, path is null ? GesValue.GesRecord("Loose", ("points", GesValue.GesInteger(9))) : path == "free" ? GesValue.GesList([]) : GesValue.GesInteger(9), side.Carry(made))]);
                 transcripts.Add(string.Join("\n", side.Heard));
             }
@@ -538,15 +537,6 @@ public sealed class GesChangeBaseOriginTests
         public GesHandleType? HandleType(string typeName) => Types.FirstOrDefault(type => type.Name == typeName);
 
         public IGesHandleResolver Resolver(GesHandleType type) => this;
-    }
-
-    private sealed class Probe : IGesExternalValue
-    {
-        internal long Value { get; set; } = 1;
-
-        public GesExternalTypeDefinition Definition { get; } = new("Probe", [new GesExternalTypeFieldDefinition("value", GesBytecodeTypeKind.Float)], []);
-
-        public GesValue? GetField(string fieldName) => GesValue.GesInteger(Value);
     }
 
     // The same sequence in both ports.

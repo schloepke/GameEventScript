@@ -425,24 +425,22 @@ final class KeptTextTests: XCTestCase {
         XCTAssertNil(flows.text(slot).text)
     }
 
-    // The fields of an external value in free data may change without a transaction, but a document never shows them.
-    func testAnExternalValueKeepsItsText() throws {
+    // The fields of an external value may change without a transaction, and no document holds it, so free data takes none.
+    func testAnExternalValueIsNoFreeData() throws {
         let side = try Side(keepsTexts: true)
-        let prints = [Print(types: ["Flow"], format: Self.formats[0])]
-        side.prints = prints
-        let probe = try Probe()
+        side.prints = [Print(types: ["Flow"], format: Self.formats[0])]
+        let probe = GesValue.external(try Probe())
 
-        func free(_ id: Int, _ value: GesValue) throws -> GesChangeOperation { try Self.operation(.set, Self.flow(id), "free", .list([value])) }
+        func free(_ value: GesValue) throws { try submit(side, [try Self.operation(.set, Self.flow(1), "free", .list([value]))]) }
 
-        let message = try GameEventScriptMessage(name: "M", arguments: [.init(name: "a", value: .external(probe))])
-        try submit(side, [free(1, .external(probe)), free(2, .integer(1)), free(3, .message(message))])
+        try free(.integer(1))
         XCTAssertEqual(side.heard.last, "none")
         let before = try side.host.printStores(["Flow"])
-        XCTAssertEqual(before, side.heard[side.heard.count - 2])
-        probe.value = 7
-        XCTAssertEqual(before, try side.host.printStores(["Flow"]))
-        side.host.storage.store("Flow")!.keepTexts(Self.formats[0], 0)
-        XCTAssertEqual(before, try side.host.printStores(["Flow"]))
+        for value in [probe, .list([probe]), .message(try GameEventScriptMessage(name: "M", arguments: [.init(name: "a", value: probe)]))] {
+            try free(value)
+            XCTAssertEqual(side.heard.last, "fieldRule")
+            XCTAssertEqual(before, try side.host.printStores(["Flow"]))
+        }
     }
 
     // A commit whose writer prints nothing allocates nothing for the texts, whether the stores hold any or not.

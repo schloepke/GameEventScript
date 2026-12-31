@@ -452,24 +452,27 @@ public sealed class GesKeptTextTests
         Assert.IsFalse(flows.Text(slot).IsKept);
     }
 
-    // The fields of an external value in free data may change without a transaction, but a document never shows them.
+    // The fields of an external value may change without a transaction, and no document holds it, so free data takes none.
     [TestMethod]
-    public void AnExternalValueKeepsItsText()
+    public void AnExternalValueIsNoFreeData()
     {
         var side = new Side(true) { Prints = [(["Flow"], Formats[0], false)] };
-        var probe = new Probe();
-        GesChangeOperation Free(long id, GesValue value) => new(GesChangeVerb.Set, "Flow", Flow(id), "free", GesValue.GesList([value]));
-        side.Host.SubmitChangeRequest(new GesChangeRequest(1, 1, [
-            Free(1, GesValue.GesExternal(probe)), Free(2, GesValue.GesInteger(1)), Free(3, GesValue.GesMessage(GameEventScriptMessage.Create("M", [new("a", GesValue.GesExternal(probe))]))),
-        ]), side);
-        side.Host.RunToCompletion();
+        var probe = GesValue.GesExternal(new Probe());
+        void Free(GesValue value)
+        {
+            side.Host.SubmitChangeRequest(new GesChangeRequest(1, 1, [new(GesChangeVerb.Set, "Flow", Flow(1), "free", GesValue.GesList([value]))]), side);
+            side.Host.RunToCompletion();
+        }
+
+        Free(GesValue.GesInteger(1));
         Assert.AreEqual("None", side.Heard[^1]);
         var before = side.Host.PrintStores(["Flow"]);
-        Assert.AreEqual(before, side.Heard[^2]);
-        probe.Value = 7;
-        Assert.AreEqual(before, side.Host.PrintStores(["Flow"]));
-        side.Host.Storage.Store("Flow")!.KeepTexts(Formats[0], 0, false);
-        Assert.AreEqual(before, side.Host.PrintStores(["Flow"]));
+        foreach (var value in new[] { probe, GesValue.GesList([probe]), GesValue.GesMessage(GameEventScriptMessage.Create("M", [new("a", probe)])) })
+        {
+            Free(value);
+            Assert.AreEqual("FieldRule", side.Heard[^1]);
+            Assert.AreEqual(before, side.Host.PrintStores(["Flow"]));
+        }
     }
 
     // A commit whose writer prints nothing allocates nothing for the texts, whether the stores hold any or not.
@@ -698,7 +701,7 @@ public sealed class GesKeptTextTests
 
     private sealed class Probe : IGesExternalValue
     {
-        internal long Value { get; set; } = 1;
+        internal long Value => 1;
 
         public GesExternalTypeDefinition Definition { get; } = new("Probe", [new GesExternalTypeFieldDefinition("value", GesBytecodeTypeKind.Float)], []);
 

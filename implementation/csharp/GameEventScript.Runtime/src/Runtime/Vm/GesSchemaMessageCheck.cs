@@ -597,7 +597,7 @@ internal struct GesSchemaMessageCheck
         }
 
         if (details.IsNothing) return true;
-        if (type.Details is null) return type.Tags is null ? IsFreeData(in details) || Mismatch(type) : _issues is not null && Report(GesWireException.TypeMismatch, "no details");
+        if (type.Details is null) return _issues is not null && Report(GesWireException.TypeMismatch, "no details");
         Enter("details");
         var goesOn = Type(type.Details[0], false, in details, strict);
         Leave();
@@ -675,7 +675,7 @@ internal struct GesSchemaMessageCheck
     // Whether a value is data that a document can hold, where a failure stands for a nothing (GesDocumentFormatter.IsPrintable). The walk
     // keeps its own stack and meets a shared part once, so neither the depth nor the sharing of a value exhausts it; it creates both
     // only for the first nested container.
-    private static bool IsFreeData(in GesValue value)
+    internal static bool IsFreeData(in GesValue value)
     {
         if (!IsContainer(in value)) return IsPlainData(in value);
         Stack<GesValue>? pending = null;

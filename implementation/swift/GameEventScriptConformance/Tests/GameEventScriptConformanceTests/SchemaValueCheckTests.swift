@@ -295,6 +295,36 @@ final class SchemaValueCheckTests: XCTestCase {
         XCTAssertEqual(try GesSchemaValues.contentHash(type, state: XCTUnwrap(GesHandleStates.normalized(type, state))), try GesSchemaValues.contentHash(type, state: state))
     }
 
+    // A List without an element type holds free data like a Map: whatever a document cannot print fails, at every depth.
+    func testAFreeListTakesOnlyWhatADocumentPrints() throws {
+        let type = try Self.single("schema :State as { items: :List, more: :Map }").handleTypes[0]
+        let one = GesValue.integer(1)
+        let box = GesBox(GesPoint(x: 0, y: 0), GesPoint(x: 1, y: 1)).value()
+        let refused: [GesValue] = [box, .list([box]), .map(keys: ["b"], values: [box]), .record(typeName: "Any", keys: ["b"], values: [box]), .dice([0])]
+        for value in refused {
+            for state in [Self.freeState([one, value], one), Self.freeState([one], value)] {
+                XCTAssertNil(Self.full(type, state, derive: false), state.description)
+                XCTAssertNil(GesHandleStates.normalized(type, state), state.description)
+            }
+        }
+        XCTAssertNotNil(Self.full(type, Self.freeState([one, .list([one])], one), derive: false))
+    }
+
+    // A part of free data that occurs many times is checked once; checking each occurrence would not end here,
+    // and neither would XCTAssertNotNil, which writes the value as text.
+    func testSharedFreeDataIsCheckedOnce() throws {
+        let type = try Self.single("schema :State as { items: :List, more: :Map }").handleTypes[0]
+        let one = GesValue.integer(1)
+        var shared = GesValue.list([one])
+        for _ in 0..<40 { shared = .list([shared, shared]) }
+        XCTAssertTrue(Self.full(type, Self.freeState([shared], one), derive: false) != nil)
+        XCTAssertTrue(Self.full(type, Self.freeState([one], shared), derive: false) != nil)
+    }
+
+    private static func freeState(_ items: [GesValue], _ more: GesValue) -> GesValue {
+        .record(typeName: "State", keys: ["items", "more"], values: [.list(items), .map(keys: ["a"], values: [more])])
+    }
+
     private static func single(_ schemas: String) throws -> GesSchemaSet {
         try GesSchemaSet(sources: [GesSchemaSource(name: "single.gess", text: schemas), GesSchemaSource(name: "handle.gess", text: "handle @State of :State with id :Number integer between 0 and 9")])
     }

@@ -266,6 +266,8 @@ final class GesSchemaValueCheck {
                     try union(element, item)
                     steps.removeLast()
                 }
+            } else {
+                try require(GesSchemaMessageCheck.isFreeData(value))
             }
         case .reference:
             // A Record of the referenced schema or a Map of its fields; a Record of another schema does not fit.
@@ -284,7 +286,7 @@ final class GesSchemaValueCheck {
             try rule(GesSchemaRules.handle(type.handle!, nil, versioned: type.versioned, value.handleValue!))
         case .map:
             if let key = type.handle { return try handleMap(type, key, value) }
-            try require(kind == .map && Self.isPrintable(value))
+            try require(kind == .map && GesSchemaMessageCheck.isFreeData(value))
         case .flags:
             // Each key names a member and each value is a Boolean.
             guard kind == .map, let map = value.asMap else { return try require(false) }
@@ -303,7 +305,7 @@ final class GesSchemaValueCheck {
             try rule(GesSchemaRules.count(type, rolls.count))
             for roll in rolls { try rule(GesSchemaRules.numeric(type.constraints, nil, true, Int64(roll), Double(roll))) }
         case .message:
-            try require(kind == .message && Self.isPrintable(value))
+            try require(kind == .message && GesSchemaMessageCheck.isFreeData(value))
         case .handler:
             try require(kind == .handler && GesDocumentFormatter.isPrintable(value))
         case .type:
@@ -314,14 +316,11 @@ final class GesSchemaValueCheck {
         // A script-written value has no document whose anchors it could follow (specs/Schemas.md#dependent-fields): a
         // dependent value only needs printable data, an anchored Text, Handler or List only their own rules.
         case .dependent:
-            try require(kind != .nothing && Self.isPrintable(value))
+            try require(kind != .nothing && GesSchemaMessageCheck.isFreeData(value))
         case .nothing:
             try require(kind == .nothing)
         }
     }
-
-    // Free data takes no failure: a nothing stands in its place.
-    private static func isPrintable(_ value: GesValue) -> Bool { GesDocumentFormatter.isPrintable(value.withoutFailures, handles: true) }
 
     // A handle Map: handle keys of the key type, within the maximum count, and values of the element union.
     private func handleMap(_ type: GesResolvedType, _ key: GesResolvedHandle, _ value: GesValue) throws {

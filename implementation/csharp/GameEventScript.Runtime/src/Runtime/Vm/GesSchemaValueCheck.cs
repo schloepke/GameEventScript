@@ -375,6 +375,10 @@ internal sealed class GesSchemaValueCheck
                         _steps.RemoveAt(_steps.Count - 1);
                     }
                 }
+                else
+                {
+                    Require(GesSchemaMessageCheck.IsFreeData(in value));
+                }
 
                 break;
             }
@@ -402,7 +406,7 @@ internal sealed class GesSchemaValueCheck
                 HandleMap(type, key, value);
                 break;
             case GesSchemaTypeKind.Map:
-                Require(kind == GesBytecodeTypeKind.Map && IsPrintable(in value));
+                Require(kind == GesBytecodeTypeKind.Map && GesSchemaMessageCheck.IsFreeData(in value));
                 break;
             case GesSchemaTypeKind.Flags:
             {
@@ -428,7 +432,7 @@ internal sealed class GesSchemaValueCheck
                 foreach (var roll in rolls) Rule(GesSchemaRules.Numeric(type.Constraints, null, true, roll, roll));
                 break;
             }
-            case GesSchemaTypeKind.Message: Require(kind == GesBytecodeTypeKind.Message && IsPrintable(in value)); break;
+            case GesSchemaTypeKind.Message: Require(kind == GesBytecodeTypeKind.Message && GesSchemaMessageCheck.IsFreeData(in value)); break;
             case GesSchemaTypeKind.Handler: Require(kind == GesBytecodeTypeKind.Handler && GesDocumentFormatter.IsPrintable(in value)); break;
             case GesSchemaTypeKind.Type:
                 Require(kind == GesBytecodeTypeKind.Type);
@@ -437,13 +441,10 @@ internal sealed class GesSchemaValueCheck
             case GesSchemaTypeKind.HandlerSet: Require(kind == GesBytecodeTypeKind.HandlerSet); break;
             // A script-written value has no document whose anchors it could follow (specs/Schemas.md#dependent-fields): a
             // dependent value only needs printable data, an anchored Text, Handler or List only their own rules.
-            case GesSchemaTypeKind.Dependent: Require(kind != GesBytecodeTypeKind.Nothing && IsPrintable(in value)); break;
+            case GesSchemaTypeKind.Dependent: Require(kind != GesBytecodeTypeKind.Nothing && GesSchemaMessageCheck.IsFreeData(in value)); break;
             default: Require(kind == GesBytecodeTypeKind.Nothing); break;
         }
     }
-
-    // Free data takes no failure: a nothing stands in its place.
-    private static bool IsPrintable(in GesValue value) => GesDocumentFormatter.IsPrintable(value.WithoutFailures(), handles: true);
 
     private static long Integer(in GesValue value) => value.ValueKind == GesBytecodeTypeKind.Integer ? value.AsInteger() : 0;
 

@@ -34,6 +34,10 @@ here.
   If generation is beneficial, generate checked-in language sources and
   documentation and verify their freshness in CI. Normal product and IDE builds
   must never require the generator.
+  This also serves a later goal for the modules: Syntax depends on nothing, the
+  Compiler on Syntax only instead of on Runtime, and Runtime on as little as
+  possible. Compiler and Runtime then need the program format in common, either
+  from a small bytecode module or from such a generated definition.
 - Specify and implement optional `.gesb` compression codecs separately; V1 only
   reserves the codec bits and emits known sections uncompressed.
 - Specify signatures, certificates or keys, trust policy and rollback behavior
@@ -41,13 +45,13 @@ here.
   authenticity guarantee.
 - Replace the closed UnitId list with dimension-vector units (exponents of the
   SI base dimensions plus angle) at the next `.gesb` format change, once the
-  one-byte UnitId space is full. Only UnitId 31 remains free; the vector form
+  UnitId space is full. UnitIds 51 to 63 are free; the vector form
   would also allow combinations the list rejects, such as `J/(kg·m²)`, and keep
   torque distinct from energy without special rules. Update Bytecode, Language,
   both unit tables, the schema wire format and the Swift macro mirror together.
-  The unit field holds five UnitId bits of the opcode-defined `Modifiers`
+  The unit field holds six UnitId bits of the opcode-defined `Modifiers`
   byte; the unit opcodes define no flags, so the field can grow into the
-  remaining bits.
+  remaining two bits.
 
 ## Language
 

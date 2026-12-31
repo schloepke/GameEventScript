@@ -1802,12 +1802,14 @@ def interrupt(command, step, directory, environment, workspace):
     _, arguments, line, *_ = step
     temporary = workspace / ("tmp-" + directory.parent.name)
     temporary.mkdir(parents=True, exist_ok=True)
-    process = subprocess.Popen([*command, *arguments], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, encoding="utf-8", env={**environment, "TMPDIR": str(temporary) + "/"})
-    printed = ""
+    # Unbuffered, so that lines arriving together with the awaited one stay in the pipe for communicate(), which would miss them in
+    # a buffer of the stream.
+    process = subprocess.Popen([*command, *arguments], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                               env={**environment, "TMPDIR": str(temporary) + "/"})
+    printed = b""
     for text in process.stdout:
         printed += text
-        if text == line:
+        if text == line.encode():
             break
     process.send_signal(signal.SIGINT)
     try:
@@ -1815,6 +1817,7 @@ def interrupt(command, step, directory, environment, workspace):
     except subprocess.TimeoutExpired:
         process.kill()
         rest, error = process.communicate()
+    printed, error = (printed + rest).decode(), error.decode()
     pid = directory / "pid"
     if pid.exists():
         program = int(pid.read_text())
@@ -1824,7 +1827,7 @@ def interrupt(command, step, directory, environment, workspace):
         pid.unlink()
     if any(path.name.startswith("ges-build-") for path in temporary.iterdir()):
         error += "A temporary folder is left.\n"
-    return observe(arguments, process.returncode, printed + rest, error)
+    return observe(arguments, process.returncode, printed, error)
 
 
 def watch(command, step, directory, environment):

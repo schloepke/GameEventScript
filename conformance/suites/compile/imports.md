@@ -1039,7 +1039,7 @@ errors:
 
 ## Test: each broken import is reported once
 
-Every line but `import inbound`, which names a module, lacks something or has too much; the next line is read again.
+Every line but `import inbound`, which names a module that no schema has, lacks something or has too much; the next line is read again.
 
 ### Case description
 
@@ -1125,6 +1125,13 @@ errors:
     sourceName: incomplete-imports.ges
     line: 12
     column: 14
+  - phase: validate
+    code: validate.unknownImport
+    symbol: inbound
+    symbolKind: globalDefinition
+    sourceName: incomplete-imports.ges
+    line: 3
+    column: 8
 ```
 
 ---
@@ -2058,6 +2065,150 @@ errors:
     sourceName: imports
     line: 1
     column: 8
+```
+
+---
+
+## Test: import errors beside syntax errors
+
+Syntax errors come first, those of the host's lists and then those of each source; the errors of all imports that could be read follow, in the order of the lists and sources. An import with a syntax error reports only that.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: import-errors-beside-syntax-errors
+sources:
+  - name: import-errors-beside-syntax-errors-1.ges
+    program: main
+  - name: import-errors-beside-syntax-errors-2.ges
+    program: main
+  - name: import-errors-beside-syntax-errors-3.ges
+    program: main
+schemas: ["module engine.world\nconstant $most be 100\ntags :Color as (#red, #blue)\ntype :Speed as :Number integer between 0 and 9\nabstract schema :Named as { name: :Text max 16 }\nwire schema :Size as { width: :Number integer between 0 and 99 }\nschema :TeamState as { title: :Text max 16 }\nschema :Obstacle as { hardness: :Number integer between 0 and 9 }\nopen schema :UnitState as { with :Named, size: :Size, owner: @Team, hp: :Number integer between 0 and $most }\nextend schema :UnitState with { shield: :Size optional }\nschema :Scan as { target: :Size | :Failure(#blocked) with :Obstacle }\nprojection :UnitDisplay of :UnitState as { name, owner }\nhandle @Team of :TeamState with id :Number integer between 1 and 9\nhandle @Hero of :UnitState with id :Number integer between 1 and 9\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\n", "module engine.damage\nschema :Contact as { size: :Size, near: :Boolean }\nmessage Hit(part: :Text max 8, force: :Number integer between 0 and 9 optional)\nmessage Gone(_ part: :Text max 8)\nmessages DamageEvents as (Hit, Gone)\nmessages DamageCommands(ids: :List(:Number integer between 0 and 9) max 4) as (Hit)\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m) }\nnetwork :Game as { server publishes :Size latest }\n", "module engine.perception\nmessage Seen(target: :Size)\nmessages SenseEvents as (Seen)\nextension :navigation.core { predicate near(_ from: :Point(m), at: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "message Ping()\nschema :Loose as { size: :Size }\n"]
+imports: [":Nowhere", "engine.world,,", "Hit"]
+```
+
+### Source code under test
+
+```ges
+module main
+import engine.nowhere
+on Start() { let a be ( }
+```
+
+### Source code under test
+
+```ges
+import engine.damag
+import :Size frm engine.world
+import :Siz
+on Other() { let b be unknown }
+```
+
+### Source code under test
+
+```ges
+import inbound Hit
+import inbound Hit leading (unit)
+on Third() { let c be ) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "imports", "line": 2, "column": 13}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-1.ges", "line": 3, "column": 25}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 2, "column": 14}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "import-errors-beside-syntax-errors-3.ges", "line": 3, "column": 23}
+  - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Nowhere", "sourceName": "imports", "line": 1, "column": 1}
+  - {"phase": "validate", "code": "validate.invalidImport", "symbol": "Hit", "sourceName": "imports", "line": 3, "column": 1}
+  - {"phase": "validate", "code": "validate.unknownImport", "symbol": "engine.nowhere", "sourceName": "import-errors-beside-syntax-errors-1.ges", "line": 2, "column": 8}
+  - {"phase": "validate", "code": "validate.unknownImport", "symbol": "engine.damag", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 1, "column": 8}
+  - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Siz", "sourceName": "import-errors-beside-syntax-errors-2.ges", "line": 3, "column": 8}
+  - {"phase": "validate", "code": "validate.conflictingImport", "symbol": "Hit", "sourceName": "import-errors-beside-syntax-errors-3.ges", "line": 2, "column": 16}
+```
+
+---
+
+## Test: what a list with a syntax error leaves open
+
+A text of the host that cannot be read may be the one that opens an import or gives it a form, so what depends on it is not reported: `validate.importNotOpen` and `validate.conflictingImport` of the sources. The other errors are.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: syntax-in-open-list
+sources:
+  - name: syntax-in-open-list.ges
+    program: main
+schemas: ["module engine.world\nconstant $most be 100\ntags :Color as (#red, #blue)\ntype :Speed as :Number integer between 0 and 9\nabstract schema :Named as { name: :Text max 16 }\nwire schema :Size as { width: :Number integer between 0 and 99 }\nschema :TeamState as { title: :Text max 16 }\nschema :Obstacle as { hardness: :Number integer between 0 and 9 }\nopen schema :UnitState as { with :Named, size: :Size, owner: @Team, hp: :Number integer between 0 and $most }\nextend schema :UnitState with { shield: :Size optional }\nschema :Scan as { target: :Size | :Failure(#blocked) with :Obstacle }\nprojection :UnitDisplay of :UnitState as { name, owner }\nhandle @Team of :TeamState with id :Number integer between 1 and 9\nhandle @Hero of :UnitState with id :Number integer between 1 and 9\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\n", "module engine.damage\nschema :Contact as { size: :Size, near: :Boolean }\nmessage Hit(part: :Text max 8, force: :Number integer between 0 and 9 optional)\nmessage Gone(_ part: :Text max 8)\nmessages DamageEvents as (Hit, Gone)\nmessages DamageCommands(ids: :List(:Number integer between 0 and 9) max 4) as (Hit)\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m) }\nnetwork :Game as { server publishes :Size latest }\n", "module engine.perception\nmessage Seen(target: :Size)\nmessages SenseEvents as (Seen)\nextension :navigation.core { predicate near(_ from: :Point(m), at: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "message Ping()\nschema :Loose as { size: :Size }\n"]
+imports: ["@Unit", "inbound Hit leading (unit)"]
+open: [":Loose,,", "inbound Hit leading (unit"]
+```
+
+### Source code under test
+
+```ges
+module main
+import @Hero, :Nowhere, :Size
+import inbound Hit
+import outbound Hit
+import outbound :Size
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "open", "line": 1, "column": 8}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "open", "line": 2, "column": 26}
+  - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Nowhere", "sourceName": "syntax-in-open-list.ges", "line": 2, "column": 15}
+  - {"phase": "validate", "code": "validate.invalidImport", "symbol": ":Size", "sourceName": "syntax-in-open-list.ges", "line": 5, "column": 17}
+```
+
+---
+
+## Test: what a standard import with a syntax error leaves open
+
+What the host imports is open to the sources too, so `validate.importNotOpen` is not reported. A form comes from the open list alone, so two forms of one message still are.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: syntax-in-standard-imports
+sources:
+  - name: syntax-in-standard-imports.ges
+    program: main
+schemas: ["module engine.world\nconstant $most be 100\ntags :Color as (#red, #blue)\ntype :Speed as :Number integer between 0 and 9\nabstract schema :Named as { name: :Text max 16 }\nwire schema :Size as { width: :Number integer between 0 and 99 }\nschema :TeamState as { title: :Text max 16 }\nschema :Obstacle as { hardness: :Number integer between 0 and 9 }\nopen schema :UnitState as { with :Named, size: :Size, owner: @Team, hp: :Number integer between 0 and $most }\nextend schema :UnitState with { shield: :Size optional }\nschema :Scan as { target: :Size | :Failure(#blocked) with :Obstacle }\nprojection :UnitDisplay of :UnitState as { name, owner }\nhandle @Team of :TeamState with id :Number integer between 1 and 9\nhandle @Hero of :UnitState with id :Number integer between 1 and 9\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\n", "module engine.damage\nschema :Contact as { size: :Size, near: :Boolean }\nmessage Hit(part: :Text max 8, force: :Number integer between 0 and 9 optional)\nmessage Gone(_ part: :Text max 8)\nmessages DamageEvents as (Hit, Gone)\nmessages DamageCommands(ids: :List(:Number integer between 0 and 9) max 4) as (Hit)\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m) }\nnetwork :Game as { server publishes :Size latest }\n", "module engine.perception\nmessage Seen(target: :Size)\nmessages SenseEvents as (Seen)\nextension :navigation.core { predicate near(_ from: :Point(m), at: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "message Ping()\nschema :Loose as { size: :Size }\n"]
+imports: ["@Unit,,"]
+open: [":Loose", "inbound Hit"]
+```
+
+### Source code under test
+
+```ges
+module main
+import @Unit, :Loose, :Nowhere
+import inbound Hit
+import inbound Hit partial
+on Start() { let a be ( }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "imports", "line": 1, "column": 7}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "syntax-in-standard-imports.ges", "line": 5, "column": 25}
+  - {"phase": "validate", "code": "validate.unknownImport", "symbol": ":Nowhere", "sourceName": "syntax-in-standard-imports.ges", "line": 2, "column": 23}
+  - {"phase": "validate", "code": "validate.conflictingImport", "symbol": "Hit", "sourceName": "syntax-in-standard-imports.ges", "line": 4, "column": 16}
 ```
 
 ---

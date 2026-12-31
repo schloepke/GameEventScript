@@ -34,7 +34,7 @@ final class GesImportResolver {
         let line: Int
     }
 
-    // The readable imports of a source; the module is empty when the source has a syntax error.
+    // The readable imports of a source; the module is empty when it has none.
     struct SourceImports {
         let source: GesSource
         let module: String
@@ -52,6 +52,7 @@ final class GesImportResolver {
 
     private let set: GesSchemaSet?
     private let hasOpenList: Bool
+    private let unread: (open: Bool, standard: Bool)
 
     private(set) var imported = GesImportReach()
     // What the host opens; meaningless without its list, when everything is open.
@@ -77,8 +78,10 @@ final class GesImportResolver {
     // Whether an import had an error, so that what is imported is incomplete.
     var hasErrors: Bool { !diagnostics.isEmpty }
 
-    init(_ set: GesSchemaSet?, open: [HostImport]?, standard: [HostImport], sources: [SourceImports]) {
+    // `unread` says which lists of the host have a text with a syntax error, which is not among their imports.
+    init(_ set: GesSchemaSet?, open: [HostImport]?, standard: [HostImport], sources: [SourceImports], unread: (open: Bool, standard: Bool)) {
         self.set = set
+        self.unread = unread
         hasOpenList = open != nil
         for item in open ?? [] { resolve(item, .open, Self.openSource) }
         for item in standard { resolve(item, .standard, Self.importsSource) }
@@ -440,6 +443,8 @@ final class GesImportResolver {
     }
 
     private func fail(_ code: String, _ place: GesImportName, _ kind: GesDiagnosticSymbolKind, _ message: String) {
+        // A text of the host that could not be read may open this import, and one of its open list may give it its form.
+        if side == .script && (code == GesDiagnosticCodes.validateImportNotOpen && (unread.open || unread.standard) || code == GesDiagnosticCodes.validateConflictingImport && unread.open) { return }
         let location = location(place)
         diagnostics.append(.init(phase: .validate, code: code, message: message, symbol: place.text, symbolKind: kind, sourceLocation: location, programName: location.moduleName))
     }

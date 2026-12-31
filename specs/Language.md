@@ -2186,7 +2186,9 @@ not local variable bindings; repeated `_` labels are allowed.
 [`TypeName`](Semantics/Text.md#portable-name-grammars) grammar and a Map. It creates
 immutable typed data directly. It does not require a Record definition or invoke
 its constructor. `:Hit(...)` retains the ordinary declared constructor behavior.
-Arguments in a source expression evaluate in source order. Invalid constructor
+A constructor of an [external type](PublicApi.md#external-type-api) takes its arguments by label, in any order, and needs exactly the labels of one constructor the
+type declares; `:Box(lower: a, size: b)` is `validate.invalidTypeConstructor`, although both are fields of the type.
+Arguments in a source expression evaluate in source order, whatever order a declaration has. Invalid constructor
 shapes are compile diagnostics; invalid converted values produce `nothing`.
 Runtime recognition and execution from Text are owned by
 [Text semantics](Semantics/Text.md#explicit-data-forms).

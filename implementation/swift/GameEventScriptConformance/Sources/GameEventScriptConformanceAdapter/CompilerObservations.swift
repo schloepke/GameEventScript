@@ -21,7 +21,7 @@ enum CompilerObservations {
     static func compileWithWarnings(_ test: Input, programID: String? = nil, version: UInt64 = 0) throws -> (program: GameEventScriptProgram, warnings: [GesDiagnostic]) {
         if ForeignPrograms.inputs != nil { return (try ForeignPrograms.read(test, group: programID), []) }
         let builder = GesProgramBuilder()
-        if ["scriptApi", "loadError", "functionApi"].contains(test["kind"]?.stringValue ?? "") { builder.withExternalTypeCatalog(RuntimeFixtures.catalog) }
+        if ["scriptApi", "compileError", "bytecodeSnapshot", "loadError", "functionApi"].contains(test["kind"]?.stringValue ?? "") { builder.withExternalTypeCatalog(RuntimeFixtures.catalog) }
         if let handles = AdapterHandles.from(test) { try handles.configure(builder) }
         if let schemas = test["schemas"] {
             if let texts = try Self.texts(schemas) {

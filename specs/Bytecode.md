@@ -1392,6 +1392,8 @@ External type constructors are emitted as `ExternalType` imports in the binding
 segment and dynamically bound against the host's external type runtime registry.
 The compiler validates source against a separate, declarative external type
 store; neither that store nor executable bindings are stored in the program.
+Arguments are staged and named in source order. Constructors of one type with the same
+labels in another order share one import, which has the order written first.
 Record constructors and external constructors share the same source syntax but
 remain distinguishable through their binding kind.
 

@@ -47,7 +47,8 @@ the original diagnostic and restores the parent random stream.
 
 ## External type `aim`
 
-The fixed V1 external-type catalog declares `aim` with this constructor:
+The compiler has the external-type catalog of this document in the kinds `scriptApi`, `functionApi`, `loadError`, `compileError` and
+`bytecodeSnapshot`. The fixed V1 external-type catalog declares `aim` with this constructor:
 
 ```text
 aim(bearing: Float<Degree>, range: Float<Meter>,

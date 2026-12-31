@@ -77,6 +77,32 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(builder.imported.inbound.count, 1)
     }
 
+    // Import errors beside syntax errors name the module of their source, also of one with a syntax error.
+    func testImportErrorsBesideSyntaxErrorsNameTheirModule() throws {
+        let builder = GesProgramBuilder().withSchemas(try set())
+            .addScript("module game.first\nimport :Report, :Nowhere\non Go { emit }\n", sourceName: "first.ges")
+            .addScript("module game.second\nimport :Team, :Never\n", sourceName: "second.ges")
+        XCTAssertEqual(
+            diagnostics(builder).map { "\($0.sourceLocation?.sourceName ?? "") \($0.programName ?? "") \($0.symbol ?? "null")" },
+            ["first.ges game.first null", "first.ges game.first :Nowhere", "second.ges game.second :Never"]
+        )
+        XCTAssertEqual(builder.imported.schemas.map(\.name), ["Team", "Report"])
+    }
+
+    // The corpus compares codes and places; the text names the constructors the type has.
+    func testAMissingExternalConstructorNamesThoseOfTheType() {
+        let builder = GesProgramBuilder().withExternalTypeCatalog(GesHostLibrary.catalog(next: GesGeometryLibrary.catalog()))
+            .addScript("on Go(p) { emit Out(a: :Box(size: p, lower: p), b: :Disc(), c: :HostStorage()) }\n", sourceName: "main.ges")
+        XCTAssertEqual(
+            diagnostics(builder).map(\.message),
+            [
+                "External type ':Box' has no constructor (size, lower). It has (lower, upper), (center, size).",
+                "External type ':Disc' has no constructor (). It has (center, radius), (radius).",
+                "External type ':HostStorage' has no constructor.",
+            ]
+        )
+    }
+
     // A handle type imported by the host, alone or among others, or by the source compiles to the same bytes, debug sections included
     // between the first two.
     func testEveryRouteGivesTheSameBytes() throws {

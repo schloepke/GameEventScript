@@ -65,6 +65,7 @@ internal sealed class GesImportResolver
     private readonly GesSchemaSet? _set;
     private readonly GesValidationErrors _errors;
     private readonly bool _hasOpenList;
+    private readonly (bool Open, bool Standard) _unread;
 
     // The side and place of the import being resolved.
     private Side _side;
@@ -73,8 +74,9 @@ internal sealed class GesImportResolver
     private uint? _sourceId;
     private int _line;
 
-    private GesImportResolver(GesSchemaSet? set, bool hasOpenList, GesValidationErrors errors)
+    private GesImportResolver(GesSchemaSet? set, bool hasOpenList, GesValidationErrors errors, (bool Open, bool Standard) unread)
     {
+        _unread = unread;
         _set = set;
         _hasOpenList = hasOpenList;
         _errors = errors;
@@ -97,10 +99,11 @@ internal sealed class GesImportResolver
     // Whether an import had an error, so that what is imported is incomplete.
     internal bool HasErrors { get; private set; }
 
+    // `unread` says which lists of the host have a text with a syntax error, which is not among their imports.
     internal static GesImportResolver Resolve(GesSchemaSet? set, IReadOnlyList<HostImport>? open, IReadOnlyList<HostImport> standard,
-        IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesValidationErrors errors)
+        IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesValidationErrors errors, (bool Open, bool Standard) unread = default)
     {
-        var resolver = new GesImportResolver(set, open is not null, errors);
+        var resolver = new GesImportResolver(set, open is not null, errors, unread);
         foreach (var import in open ?? []) resolver.ResolveHost(Side.Open, OpenSource, import, resolver.Opened);
         foreach (var import in standard) resolver.ResolveHost(Side.Standard, ImportsSource, import, resolver.Imported);
         resolver._side = Side.Script;
@@ -568,6 +571,8 @@ internal sealed class GesImportResolver
     private void Fail(string code, GesImportName place, GesDiagnosticSymbolKind symbolKind, string message)
     {
         HasErrors = true;
+        // A text of the host that could not be read may open this import, and one of its open list may give it its form.
+        if (_side == Side.Script && (code == ValidateImportNotOpen && (_unread.Open || _unread.Standard) || code == ValidateConflictingImport && _unread.Open)) return;
         var location = Location(place);
         _errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, place.Text, symbolKind, location, location.ModuleName));
     }

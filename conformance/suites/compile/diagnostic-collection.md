@@ -14,7 +14,7 @@ categories: [conformance]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies that compilation reports every diagnostic of the failing phase in order. Parsing recovers after a syntax error and reports all syntax errors of the first source that fails; validation reports every semantic diagnostic of the program. Syntax diagnostics are checked with their positions; validation diagnostics are checked by phase and code.
+This suite verifies that compilation reports every diagnostic of the failing phase in order. Parsing recovers after a syntax error and reports the syntax errors of every source, in source order; validation reports every semantic diagnostic of the program. Syntax diagnostics are checked with their positions; validation diagnostics are checked by phase and code.
 
 ---
 
@@ -404,21 +404,25 @@ errors:
 
 ---
 
-## Test: parse stops after first failing source
+## Test: parse reports every failing source
 
-Every syntax error of the first source that fails is reported; later sources are not parsed.
+Every source reports its syntax errors, in source order. A nesting limit ends the parsing of its own source only. While a source has a syntax error, no source is validated: the unknown name of the third source and the call of `lost`, which the second source would declare, are not reported.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: parse-stops-after-first-failing-source
+id: parse-reports-every-failing-source
 kind: compileError
 level: scenario
 sources:
-  - name: "parse-stops-after-first-failing-source-first.ges"
+  - name: "parse-reports-every-failing-source-first.ges"
     program: main
-  - name: "parse-stops-after-first-failing-source-second.ges"
+  - name: "parse-reports-every-failing-source-second.ges"
+    program: main
+  - name: "parse-reports-every-failing-source-third.ges"
+    program: main
+  - name: "parse-reports-every-failing-source-fourth.ges"
     program: main
 ```
 
@@ -435,6 +439,22 @@ on B { let b be ] }
 ```ges
 module m
 on C { let c be ) }
+function lost(x be x
+on D { let d be ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) }
+on E { let e be ) }
+```
+
+### Source code under test
+
+```ges
+module m
+on F { let f be unknown + lost(1) }
+```
+
+### Source code under test
+
+```ges
+on G { let g be ( }
 ```
 
 ### Expectation
@@ -442,14 +462,12 @@ on C { let c be ) }
 ```yaml
 gesBlock: expect
 errors:
-  - phase: "parse"
-    code: "parse.syntax"
-    line: 2
-    column: 19
-  - phase: "parse"
-    code: "parse.syntax"
-    line: 3
-    column: 17
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-first.ges", "line": 2, "column": 19}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-first.ges", "line": 3, "column": 17}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-second.ges", "line": 2, "column": 17}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-second.ges", "line": 3, "column": 17}
+  - {"phase": "parse", "code": "parse.sourceNestingExceeded", "sourceName": "parse-reports-every-failing-source-second.ges", "line": 4, "column": 49}
+  - {"phase": "parse", "code": "parse.syntax", "sourceName": "parse-reports-every-failing-source-fourth.ges", "line": 1, "column": 19}
 ```
 
 ---

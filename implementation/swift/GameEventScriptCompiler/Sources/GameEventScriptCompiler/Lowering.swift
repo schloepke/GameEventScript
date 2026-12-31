@@ -736,7 +736,7 @@ extension GesCompiler {
         if type == "record" || type == "series" || type == "handlerSet" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
         if type == "vector" || type == "point" { return try spatial(type, arguments, d, r, scope) }
         if let record = records[type] { return try recordConstructor(type, record, arguments, d, r, scope) }
-        if type.first?.isUppercase == true, let external = try catalog?.resolve(type) { return try externalConstructor(type, external, arguments, d, r, scope) }
+        if type.first?.isUppercase == true, try catalog?.resolve(type) != nil { return try externalConstructor(type, arguments, d, r, scope) }
         guard arguments.count == 1 else { throw compileError("compile.invalidArity", r.location, symbol: type, phase: .compile) }
         try cast(d, expression(arguments[0].value, r, scope), type, r)
     }
@@ -785,15 +785,11 @@ extension GesCompiler {
         r.dependencies.insert(callableSignature(type, record.fields.compactMap(\.label)))
     }
 
-    func externalConstructor(_ type: String, _ external: GesExternalTypeDefinition, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+    // The arguments evaluate in source order; the validator has checked that the type has this constructor.
+    func externalConstructor(_ type: String, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         let labels = arguments.map(\.label)
-        let sortedLabels = labels.sorted(by: GesText.scalarLess)
-        guard let ctor = external.constructors.first(where: { $0.parameters.map(\.name).sorted(by: GesText.scalarLess).elementsEqual(sortedLabels, by: GesText.scalarEqual) }) else {
-            throw compileError("validate.invalidTypeConstructor", r.location, symbol: type, kind: .type)
-        }
-        let ordered = ctor.parameters.map { p in arguments.first { GesText.scalarEqual($0.label, p.name) }! }
-        try stageExpressions(ordered.map(\.value), r, scope)
-        r.emit(.createExternalType, d, builder.importBinding(.externalType, type, ctor.parameters.map(\.name)), builder.textList(ctor.parameters.map(\.name)))
+        try stageExpressions(arguments.map(\.value), r, scope)
+        r.emit(.createExternalType, d, builder.importBinding(.externalType, type, labels), builder.textList(labels))
     }
 
     func intrinsic(_ name: String, _ args: [GesExpression], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {

@@ -34,18 +34,18 @@ internal sealed partial class GesSyntaxBinder
         _sourceId = sourceId;
     }
 
-    // Parses one source; syntax errors fail the parse phase with their diagnostics. The source's own validation diagnostics are
-    // added to `validation` and its readable imports, also those of a source that fails, to `imports`.
-    internal static GesSyntaxTree Parse(string text, string? sourceName, uint? sourceId, List<GesDiagnostic> validation, List<GesImportSyntax> imports)
+    // Parses one source; null with syntax errors, which are added to `errors`. The source's own validation diagnostics are added to
+    // `validation`. Its readable imports, added to `imports`, and its module name count also with syntax errors.
+    internal static GesSyntaxTree? Parse(string text, string? sourceName, uint? sourceId, List<GesDiagnostic> errors, List<GesDiagnostic> validation, List<GesImportSyntax> imports, out string moduleName)
     {
         var tree = GesSyntaxParser.Parse(text);
         imports.AddRange(GesImportSyntax.ReadAll(tree));
+        moduleName = tree.ModuleName();
         var name = string.IsNullOrWhiteSpace(sourceName) ? "UnknownSource" : sourceName!;
         if (tree.Diagnostics.Count != 0)
         {
-            var diagnostics = new List<GesDiagnostic>(tree.Diagnostics.Count);
-            foreach (var diagnostic in tree.Diagnostics) diagnostics.Add(Convert(diagnostic, GesDiagnosticPhase.Parse, name, sourceId));
-            throw new GesCompileException(diagnostics);
+            foreach (var diagnostic in tree.Diagnostics) errors.Add(Convert(diagnostic, GesDiagnosticPhase.Parse, name, sourceId));
+            return null;
         }
 
         foreach (var diagnostic in GesSyntaxValidator.Validate(tree)) validation.Add(Convert(diagnostic, GesDiagnosticPhase.Validate, name, sourceId));

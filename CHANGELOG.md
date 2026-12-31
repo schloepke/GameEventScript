@@ -134,7 +134,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches, `validate.undeliverableSend` for a
   send nothing takes and `validate.undeclaredExtension` for an extension call without a declaration. An
   import changes no bytes of a Program but its embedded source text. New errors:
-  `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`. `compile`, `check` and `run` of both CLIs take
+  `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`, also reported
+  beside syntax errors. `compile`, `check` and `run` of both CLIs take
   `--import` and `--open` beside `--schema`, and the `scripts` and `compile` steps of a build file have the fields `imports` and `open` for the same lists
   (specs/Build.md#imports-of-scripts); an empty text or List means none. Highlighting, the editors and their completion know the form, and `ges-import` is
   its snippet.
@@ -248,6 +249,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   printed warnings is no longer recorded as up to date (specs/Build.md#incremental-builds).
 
 ### Fixed
+- A compilation of several sources reports the syntax errors of every source, in the order of the sources, instead of those of the first
+  broken one (specs/Diagnostics.md#compiler-diagnostic-collection).
+- A constructor of an external type with labels no constructor of the type has, such as `:Box(lower: a, size: b)`, is
+  `validate.invalidTypeConstructor` at the constructor in both ports, once for each and beside the other errors of the program; the text names the
+  constructors of the type. C# reported `compile.unresolvedSymbol`, and both ports only the first one, after everything else was correct.
+- Swift evaluates the arguments of an external constructor in the order they are written, as C# does, not in that of the declaration:
+  random draws in the arguments give the same values in both ports, and both compile to the same bytes.
 - A state whose schema has a `:List` without an element type no longer takes values in it that no document can hold, such as a `:Box`, in both
   runtimes, as it already was for a `:Map`: a `transaction` rejects with `#fieldRule`, and a resolver's answer is refused. The entry was stored,
   although no store file could give it back. The check of free data in a state now meets a part that occurs many times once; a `:Map` of nested Lists that share

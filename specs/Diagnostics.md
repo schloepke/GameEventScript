@@ -145,18 +145,20 @@ A failing compilation reports every diagnostic of the phase that fails, in a
 defined order, instead of stopping at the first one. Compilation itself still
 stops at the end of that phase.
 
-Syntax errors in the host's lists of [imports](Language.md#imports-of-the-host) come first of all: with one, the sources are
-read only for [what they import](PublicApi.md#imports) (**Since: Unreleased**).
-
-- Parsing proceeds source by source in input order and stops after the first
-  source that has syntax errors; later sources are not parsed. Within that
+- Parsing reports the syntax errors of the host's `open` list and of its standard [imports](Language.md#imports-of-the-host), each in list order, and
+  then those of every source in input order (**Since: Unreleased**). Within a
   source, a `parse.syntax` error resumes parsing: at declaration level at the
   next `module`, `constant`, `record`, `predicate`, `function` or `on` keyword
   or, behind a failed import, at the next `import` that starts a line or follows a `;`,
   inside a block at the next statement separator (`;` or a line break), or at
   the block's closing brace. A block left open at the end of input reports the
   missing brace and the failed closing of its declaration. `parse.sourceNestingExceeded`
-  ends parsing immediately, after the syntax errors already found in that source.
+  ends the parsing of that source, after the syntax errors already found in it; the next source is parsed as usual.
+- A compilation with a syntax error reports the errors of all imports that could be read after the syntax errors, in the order of
+  validation below, and nothing else: the [schemas](Language.md#import-errors) and the host's lists alone decide them, while every other rule, also those of a source
+  on its own, waits until each source parses. An import with a syntax error reports only that. Where a text of the host's lists
+  has one, it might open what a source imports, so `validate.importNotOpen` of the sources is left out, and with one in the `open`
+  list `validate.conflictingImport` of the sources too, since an entry may give a message its form. **Since: Unreleased.**
 - Validation reports all semantic diagnostics of the program. First, source by
   source in input order, the rules of each source on its own: the spelling of
   names, labels, members and map keys, repeated parameters, argument labels,

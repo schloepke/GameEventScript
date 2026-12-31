@@ -261,7 +261,7 @@ let builder = GameEventScriptProgram.makeBuilder()
 - Scripts and schemas are enough to compile. The builder needs no host and no extension registry, and it reads no files. External types
   come from `WithExternalTypeCatalog`, since schemas do not declare them.
 - `WithSchemas` and `WithImports` accept any text; `Compile` reports what is wrong with one as a diagnostic at source `open` or `imports`, its
-  line being the place in the list, from one. These come before the diagnostics of the sources, those of `open` first. C# rejects a null set, list
+  line being the place in the list, from one, in the [order of all diagnostics](Diagnostics.md#compiler-diagnostic-collection). C# rejects a null set, list
   element or import, and an unpaired surrogate, as an argument error.
 - `Imported` is empty before the first `Compile` and replaced by each one. After a failed compilation it holds what the valid imports bring,
   those of a source with other errors included, so an editor can offer names while a source is written.

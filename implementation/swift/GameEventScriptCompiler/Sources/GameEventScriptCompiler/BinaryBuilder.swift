@@ -95,7 +95,8 @@ final class GesBinaryBuilder {
     func textList(_ names: [String]) -> Int { list(names.map(text)) }
 
     func importBinding(_ kind: GesBinaryBindKind, _ name: String, _ labels: [String]) -> Int {
-        let key = "\(kind.rawValue):" + callableSignature(name, labels)
+        // The labels of an external constructor identify it in any order; the binding keeps the first written one.
+        let key = "\(kind.rawValue):" + callableSignature(name, kind == .externalType ? labels.sorted(by: GesText.scalarLess) : labels)
         if let id = imports[key] { return id }
         let id = importIDs[kind, default: 0]
         importIDs[kind] = id + 1

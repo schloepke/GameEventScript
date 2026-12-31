@@ -104,6 +104,14 @@
     @_spi(Syntax) public let diagnostics: [GesSyntaxDiagnostic]
     /// The role of each token; `none` for tokens that name nothing.
     @_spi(Syntax) public let roles: [GesSyntaxRole]
+
+    /// The name of the `module` declaration, empty without a readable one.
+    @_spi(Syntax) public var moduleName: String {
+        guard let declaration = root.children.first(where: { $0.kind == .moduleDeclaration }) else { return "" }
+        var name = ""
+        for token in declaration.firstToken..<declaration.endToken where tokens[token].kind == .identifier || tokens[token].kind == .dot { name += tokens[token].text }
+        return name
+    }
 }
 
 /// Builds a syntax tree while a parser consumes tokens by index. A checkpoint taken before a token lets a later node

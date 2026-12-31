@@ -12,7 +12,7 @@ internal static class AdapterCompiler
     internal static GameEventScriptProgram Compile(JsonElement test, out IReadOnlyList<GesDiagnostic> warnings, ulong programVersion = 0, string? programId = null)
     {
         var builder = new GesProgramBuilder();
-        if (test.GetProperty("kind").GetString() is "scriptApi" or "loadError" or "functionApi") builder.WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
+        if (test.GetProperty("kind").GetString() is "scriptApi" or "compileError" or "bytecodeSnapshot" or "loadError" or "functionApi") builder.WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
         if (AdapterHandles.From(test) is { } handles) handles.Configure(builder);
         if (test.TryGetProperty("schemas", out var schemas))
         {

@@ -83,7 +83,7 @@
         }
 
         func run() -> [GesSyntaxDiagnostic] {
-            for declaration in tree.root.children where declaration.kind == .moduleDeclaration { module = moduleName(declaration) }
+            module = tree.moduleName
             for declaration in tree.root.children {
                 switch declaration.kind {
                 case .recordDefinition: record(declaration)
@@ -102,12 +102,6 @@
                 return $0.order < $1.order
             }
             return found.map(\.diagnostic)
-        }
-
-        func moduleName(_ node: GesSyntaxNode) -> String {
-            var name = ""
-            for token in node.firstToken..<node.endToken where tokens[token].kind == .identifier || tokens[token].kind == .dot { name += tokens[token].text }
-            return name
         }
 
         // MARK: Diagnostics

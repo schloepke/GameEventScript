@@ -488,7 +488,8 @@ def compare_limits(args):
 
 def compare_mutants(unique, results, args):
     """Seeded mutants of single-source programs, made by the syntax roundtrip's mutation, must compile to identical bytes and warnings
-    or be rejected with equal diagnostics in both ports. A fifth more come from the programs with warnings, which few others keep.
+    or be rejected with equal diagnostics in both ports. A fifth more come from the programs with warnings, which few others keep,
+    and another fifth from the programs of several sources, each of which is mutated, so that several break at once.
     They are not baselined: a difference fails at once."""
     import random
     spec = importlib.util.spec_from_file_location("syntax_roundtrip", ROOT / "scripts" / "test-syntax-roundtrip.py")
@@ -499,10 +500,13 @@ def compare_mutants(unique, results, args):
     mutants = {}
     warned_cases = {(result["case"], result["program"], result["debug"]) for result in results if result["warnings"]}
     warning = [program for program in originals if (program["case"], program["program"], program["debug"]) in warned_cases]
-    for index in range(args.mutants + (args.mutants // 5 if warning else 0)):
-        program = rng.choice(originals if index < args.mutants else warning)
-        name, text = program["sources"][0]
-        mutant = {"case": f"mutant/{index:05d}", "program": "main", "sources": [(name, roundtrip.mutate(text, rng))], "debug": program["debug"]}
+    joint = [program for _, program in sorted(unique.items()) if len(program["sources"]) > 1]
+    chosen = [rng.choice(originals) for _ in range(args.mutants)]
+    for group in (warning, joint):
+        chosen += [rng.choice(group) for _ in range(args.mutants // 5 if group else 0)]
+    for index, program in enumerate(chosen):
+        sources = [(name, roundtrip.mutate(text, rng)) for name, text in program["sources"]]
+        mutant = {"case": f"mutant/{index:05d}", "program": "main", "sources": sources, "debug": program["debug"]}
         if "setup" in program:
             mutant["setup"] = program["setup"]
         mutants[program_key(mutant)] = mutant
@@ -511,7 +515,8 @@ def compare_mutants(unique, results, args):
     different = [result for result in results if result["verdict"] not in ("identical", "both-rejected")]
     for result in different[:40]:
         print(f"mutant difference: {result['case']} {result['verdict']} {result['workspace']}")
-    print(f"{len(results)} mutants: {len(results) - len(different)} agree, {len(different)} differ; {warned(results)}.")
+    broken = sum(len({source for source, _, _, code in result["rejection"] if code.startswith("parse.")}) > 1 for result in results)
+    print(f"{len(results)} mutants, {broken} with syntax errors in several sources: {len(results) - len(different)} agree, {len(different)} differ; {warned(results)}.")
     return 1 if different else 0
 
 

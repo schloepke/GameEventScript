@@ -162,13 +162,15 @@ final class GesSyntaxBinder {
         self.source = source
     }
 
-    // Parses one source; syntax errors fail the parse phase with their diagnostics. The readable imports, also those of a source that
-    // fails, go to `imports`.
-    static func parse(_ source: GesSource, validation: inout [GesDiagnostic], imports: inout [GesImportSyntax]) throws -> GesSyntaxTree {
+    // Parses one source; the caller binds its tree only when it has no syntax errors, which are added to `errors`. The source's own
+    // validation diagnostics are added to `validation`.
+    static func parse(_ source: GesSource, errors: inout [GesDiagnostic], validation: inout [GesDiagnostic]) -> GesSyntaxTree {
         let tree = GesSyntaxParser.parse(source.text)
-        imports = GesImportSyntax.readAll(tree)
-        guard tree.diagnostics.isEmpty else { throw GesCompileError(diagnostics: tree.diagnostics.map { convert($0, .parse, source) }) }
-        validation += GesSyntaxValidator.validate(tree).map { convert($0, .validate, source) }
+        if tree.diagnostics.isEmpty {
+            validation += GesSyntaxValidator.validate(tree).map { convert($0, .validate, source) }
+        } else {
+            errors += tree.diagnostics.map { convert($0, .parse, source) }
+        }
         return tree
     }
 

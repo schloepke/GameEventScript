@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Text;
 using static GameEventScript.Syntax.GesTokenKind;
 using NodeKind = GameEventScript.Syntax.GesSyntaxNodeKind;
 
@@ -86,8 +85,7 @@ internal static class GesSyntaxValidator
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
-            foreach (var declaration in tree.Root.Children)
-                if (declaration.Kind == NodeKind.ModuleDeclaration) _module = ModuleName(declaration);
+            if (tree.ModuleName() is { Length: > 0 } module) _module = module;
 
             foreach (var declaration in tree.Root.Children)
             {
@@ -110,14 +108,6 @@ internal static class GesSyntaxValidator
             var result = new GesSyntaxDiagnostic[_found.Count];
             for (var index = 0; index < result.Length; index++) result[index] = _found[index].Diagnostic;
             return result;
-        }
-
-        private string ModuleName(GesSyntaxNode node)
-        {
-            var name = new StringBuilder();
-            for (var token = node.FirstToken; token < node.EndToken; token++)
-                if (_tokens[token].Kind is Identifier or Dot) name.Append(_tokens[token].Text);
-            return name.Length == 0 ? "UnknownModule" : name.ToString();
         }
 
         // Diagnostics ---------------------------------------------------------------------------------------------

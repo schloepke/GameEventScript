@@ -2569,20 +2569,11 @@ internal static partial class GesCompiler
 
         private GesBindRef ResolveExternalTypeConstructor(string typeName, IReadOnlyList<string> argumentNames)
         {
-            var reference = new GesExternalTypeConstructorReference(typeName, argumentNames);
-            if (module.ExternalTypeDefinitions.Resolve(reference.TypeName) is not { } typeDefinition)
-            {
-                throw CompileFailure(GesDiagnosticCodes.CompileUnresolvedSymbol, $"GameEventScript external type ':{reference.TypeName}' is not registered.", reference.TypeName);
-            }
-
-            if (!typeDefinition.HasConstructor(reference.ArgumentLabels))
-            {
-                throw CompileFailure(GesDiagnosticCodes.CompileUnresolvedSymbol, $"GameEventScript external type constructor ':{reference.SignatureId}' is not registered.", reference.SignatureId);
-            }
-
-            if (_externalTypeConstructors.TryGetValue(reference.SignatureId, out var bind)) return bind;
+            // The validator has checked that the type has this constructor.
+            var signatureId = GesExternalTypeConstructorReference.CreateSignatureId(typeName, argumentNames);
+            if (_externalTypeConstructors.TryGetValue(signatureId, out var bind)) return bind;
             bind = _builder.AddBind(GesBinaryBindKind.ExternalType, typeName, argumentNames);
-            _externalTypeConstructors[reference.SignatureId] = bind;
+            _externalTypeConstructors[signatureId] = bind;
             return bind;
         }
 

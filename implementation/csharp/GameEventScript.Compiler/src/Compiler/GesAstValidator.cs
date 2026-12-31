@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameEventScript.Api;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
@@ -1729,15 +1730,28 @@ internal static class GesAstValidator
         if (unlabeledArgumentCount > unlabeledConstructorFieldCount) AddTypeConstructorError(parsedScriptContext, constructor, $"Custom type constructor ':{constructor.TypeName}' requires labeled field arguments", errors);
 
         var fieldNames = BuildLabeledConstructorFieldSet(constructorFields);
+        var known = new HashSet<string>(StringComparer.Ordinal);
         for (var argumentIndex = 0; argumentIndex < constructor.Arguments.Count; argumentIndex++)
         {
             var argument = constructor.Arguments[argumentIndex];
             if (argument.Label is null) continue;
 
+            if (fieldNames.Contains(argument.Label)) known.Add(argument.Label);
             if (!fieldNames.Contains(argument.Label)) AddTypeConstructorError(parsedScriptContext, constructor, $"Custom type constructor ':{constructor.TypeName}' has unknown constructor field '{argument.Label}'", errors);
             else if (FindField(typeDefinition.Fields, argument.Label) is { } field)
                 ValidateHandleView(parsedScriptContext, argument.Expression, field.TypeName, callables, typeDefinitions, declaredTypes, errors);
         }
+
+        // An unlabeled, unknown or repeated label is reported for itself.
+        if (typeDefinition.ExternalType is { } externalType && known.Count == constructor.Arguments.Count && !externalType.HasConstructor(known))
+            AddTypeConstructorError(parsedScriptContext, constructor, MissingConstructorText(externalType, constructor.Arguments), errors);
+    }
+
+    private static string MissingConstructorText(GesExternalTypeDefinition type, IReadOnlyList<GesArgumentNode> arguments)
+    {
+        if (type.Constructors.Count == 0) return $"External type ':{type.Name}' has no constructor.";
+        var declared = type.Constructors.Select(static constructor => $"({string.Join(", ", constructor.Parameters.Select(static parameter => parameter.Name))})");
+        return $"External type ':{type.Name}' has no constructor ({string.Join(", ", arguments.Select(static argument => argument.Name))}). It has {string.Join(", ", declared)}.";
     }
 
     private static void ValidateBuiltinTypeConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesValidationErrors errors)

@@ -145,7 +145,12 @@ internal sealed record GesEventHandlerNode(
     public IReadOnlyList<ushort>? ResolvedArguments { get; } = GesSyntaxTreeNodeLists.ToResolvedPositions(ParameterList);
 }
 
-internal sealed record GesTypeDefinitionNode(string Name, IReadOnlyList<GesTypeFieldDefinitionNode> Fields) : GesScriptNode;
+internal sealed record GesTypeDefinitionNode(string Name, IReadOnlyList<GesTypeFieldDefinitionNode> Fields) : GesScriptNode
+{
+    // The external type this node describes to the validator, null for a record or a schema type.
+    public GesExternalTypeDefinition? ExternalType { get; init; }
+}
+
 internal sealed record GesTypeFieldDefinitionNode(string Name, string TypeName, GesExpressionNode? MinimumExpression, GesExpressionNode? MaximumExpression, GesExpressionNode? ComputedExpression, string? ConstructorLabel,
     GesExpressionNode? DefaultExpression = null, string? ElementTypeName = null, long ListBound = 0, bool ListExact = false) : GesScriptNode
 {

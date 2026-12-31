@@ -151,37 +151,21 @@ public final class GesProgramBuilder {
         imported = .empty
         // The lists of the host come before every source; then each source's own rules report, in source order, and the program-wide
         // rules follow.
-        var listErrors: [GesDiagnostic] = []
-        let openImports = open.map { Self.readImports($0, GesImportResolver.openSource, &listErrors) }
-        let standardImports = Self.readImports(imports, GesImportResolver.importsSource, &listErrors)
-        var failure: (any Error)? = listErrors.isEmpty ? nil : GesCompileError(diagnostics: listErrors)
-        var sourceImports: [GesImportResolver.SourceImports] = []
+        var syntaxErrors: [GesDiagnostic] = []
+        let openImports = open.map { Self.readImports($0, GesImportResolver.openSource, &syntaxErrors) }
+        let standardImports = Self.readImports(imports, GesImportResolver.importsSource, &syntaxErrors)
+        let unread = (open: (openImports?.count ?? 0) < (open?.count ?? 0), standard: standardImports.count < imports.count)
         var sourceDiagnostics: [GesDiagnostic] = []
-        var trees: [(tree: GesSyntaxTree?, imports: [GesImportSyntax])] = []
-        for source in sources {
-            var imports: [GesImportSyntax] = []
-            var tree: GesSyntaxTree?
-            do { tree = try GesSyntaxBinder.parse(source, validation: &sourceDiagnostics, imports: &imports) } catch { failure = failure ?? error }
-            trees.append((tree, imports))
-        }
-        // The warnings of imports read what the binder notes; without an import it notes nothing.
-        let hasImports = !standardImports.isEmpty || trees.contains { !$0.imports.isEmpty }
-        let notes: [GesExchangeNotes]? = failure == nil && hasImports ? sources.map { _ in GesExchangeNotes() } : nil
-        var modules: [GesModule] = []
-        for (index, source) in sources.enumerated() {
-            var name = ""
-            if let tree = trees[index].tree {
-                do {
-                    let module = try GesSyntaxBinder.bind(tree, source, notes: notes?[index])
-                    name = module.name
-                    modules.append(module)
-                } catch { failure = failure ?? error }
-            }
-            sourceImports.append(.init(source: source, module: name, imports: trees[index].imports))
-        }
-        let resolver = GesImportResolver(schemas, open: openImports, standard: standardImports, sources: sourceImports)
+        let trees = sources.map { GesSyntaxBinder.parse($0, errors: &syntaxErrors, validation: &sourceDiagnostics) }
+        let sourceImports = zip(sources, trees).map { GesImportResolver.SourceImports(source: $0, module: $1.moduleName, imports: GesImportSyntax.readAll($1)) }
+        let resolver = GesImportResolver(schemas, open: openImports, standard: standardImports, sources: sourceImports, unread: unread)
         imported = resolver.describe()
-        if let failure { throw failure }
+        // With a syntax error the rest of the program is unknown. Only the imports are checked beside it, since the schemas alone decide them.
+        guard syntaxErrors.isEmpty else { throw GesCompileError(diagnostics: syntaxErrors + resolver.diagnostics) }
+        // The warnings of imports read what the binder notes; without an import it notes nothing.
+        let hasImports = !standardImports.isEmpty || sourceImports.contains { !$0.imports.isEmpty }
+        let notes: [GesExchangeNotes]? = hasImports ? sources.map { _ in GesExchangeNotes() } : nil
+        let modules = try sources.enumerated().map { try GesSyntaxBinder.bind(trees[$0.offset], $0.element, notes: notes?[$0.offset]) }
         sourceDiagnostics += resolver.diagnostics
         let (importedTypes, importedOrder) = resolver.handleTypes()
         let validator = GesAstValidator(

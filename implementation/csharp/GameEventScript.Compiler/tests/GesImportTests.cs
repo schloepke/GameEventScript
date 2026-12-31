@@ -69,6 +69,34 @@ public sealed class GesImportTests
         Assert.HasCount(1, builder.Imported.Inbound);
     }
 
+    // Import errors beside syntax errors name the module of their source, also of one with a syntax error.
+    [TestMethod]
+    public void ImportErrorsBesideSyntaxErrorsNameTheirModule()
+    {
+        var builder = new GesProgramBuilder().WithSchemas(Set)
+            .AddScript("module game.first\nimport :Report, :Nowhere\non Go { emit }\n", "first.ges")
+            .AddScript("module game.second\nimport :Team, :Never\n", "second.ges");
+        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
+        CollectionAssert.AreEqual(new[] { "first.ges game.first null", "first.ges game.first :Nowhere", "second.ges game.second :Never" },
+            error.Diagnostics.Select(item => $"{item.SourceLocation?.SourceName} {item.ProgramName} {item.Symbol ?? "null"}").ToArray());
+        CollectionAssert.AreEqual(new[] { "Team", "Report" }, builder.Imported.Schemas.Select(schema => schema.Name).ToArray());
+    }
+
+    // The corpus compares codes and places; the text names the constructors the type has.
+    [TestMethod]
+    public void AMissingExternalConstructorNamesThoseOfTheType()
+    {
+        var builder = new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog(GesGeometryLibrary.Catalog()))
+            .AddScript("on Go(p) { emit Out(a: :Box(size: p, lower: p), b: :Disc(), c: :HostStorage()) }\n", "main.ges");
+        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
+        CollectionAssert.AreEqual(new[]
+        {
+            "External type ':Box' has no constructor (size, lower). It has (lower, upper), (center, size).",
+            "External type ':Disc' has no constructor (). It has (center, radius), (radius).",
+            "External type ':HostStorage' has no constructor."
+        }, error.Diagnostics.Select(item => item.Message).ToArray());
+    }
+
     // A handle type imported by the host, alone or among others, or by the source compiles to the same bytes, debug sections included
     // between the first two.
     [TestMethod]

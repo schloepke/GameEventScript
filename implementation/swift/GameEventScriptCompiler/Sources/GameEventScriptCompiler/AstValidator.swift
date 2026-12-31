@@ -1216,10 +1216,11 @@ final class GesAstValidator {
             return
         }
         // Script records and external types take their constructor fields by label; unlabeled fields take positions.
+        let external = records[type] == nil ? catalog?.types.first { $0.name == type } : nil
         let labels: [String]
         if let record = records[type] {
             labels = record.fields.compactMap(\.label)
-        } else if let external = catalog?.types.first(where: { $0.name == type }) {
+        } else if let external {
             labels = external.fields.map(\.name)
         } else if schemaTypes[type] != nil {
             return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Schema type ':\(type)' has no constructor.")
@@ -1235,5 +1236,16 @@ final class GesAstValidator {
                 handleView(argument.value, field.type, types)
             }
         }
+        // An unlabeled, unknown or repeated label is reported for itself.
+        let known = Set(args.map(\.label)).intersection(named)
+        if let external, known.count == args.count, !external.constructors.contains(where: { $0.parameters.count == known.count && $0.parameters.allSatisfy { known.contains($0.name) } }) {
+            report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: Self.missingConstructorText(external, args))
+        }
+    }
+
+    private static func missingConstructorText(_ type: GesExternalTypeDefinition, _ args: [GesArgument]) -> String {
+        if type.constructors.isEmpty { return "External type ':\(type.name)' has no constructor." }
+        let declared = type.constructors.map { "(" + $0.parameters.map(\.name).joined(separator: ", ") + ")" }
+        return "External type ':\(type.name)' has no constructor (\(args.map(\.label).joined(separator: ", "))). It has \(declared.joined(separator: ", "))."
     }
 }

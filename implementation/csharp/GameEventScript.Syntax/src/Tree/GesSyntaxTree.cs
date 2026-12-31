@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace GameEventScript.Syntax;
 
@@ -203,6 +204,21 @@ internal sealed class GesSyntaxTree(string text, IReadOnlyList<GesToken> tokens,
     internal GesSyntaxNode Root { get; } = root;
 
     internal IReadOnlyList<GesSyntaxDiagnostic> Diagnostics { get; } = diagnostics ?? [];
+
+    // The name of the `module` declaration, empty without a readable one.
+    internal string ModuleName()
+    {
+        foreach (var declaration in Root.Children)
+        {
+            if (declaration.Kind != GesSyntaxNodeKind.ModuleDeclaration) continue;
+            var name = new StringBuilder();
+            for (var token = declaration.FirstToken; token < declaration.EndToken; token++)
+                if (Tokens[token].Kind is GesTokenKind.Identifier or GesTokenKind.Dot) name.Append(Tokens[token].Text);
+            return name.ToString();
+        }
+
+        return string.Empty;
+    }
 
     /// <summary>
     /// The tokens of a tree, stored in blocks of fixed size. Growing adds a block and copies nothing, because sources vary

@@ -225,42 +225,36 @@ public sealed class GesProgramBuilder
         var modules = new GesParsedScript[_sources.Count];
         // The lists of the host come before every source; then each source's own rules report, in source order, and the
         // program-wide rules follow.
-        var listErrors = new List<GesDiagnostic>();
-        var open = _open is null ? null : ReadImports(_open, GesImportResolver.OpenSource, listErrors);
-        var standardImports = ReadImports(_imports, GesImportResolver.ImportsSource, listErrors);
+        var syntaxErrors = new List<GesDiagnostic>();
+        var open = _open is null ? null : ReadImports(_open, GesImportResolver.OpenSource, syntaxErrors);
+        var standardImports = ReadImports(_imports, GesImportResolver.ImportsSource, syntaxErrors);
         var sourceImports = new (string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)[_sources.Count];
         var sourceDiagnostics = new List<GesDiagnostic>();
-        GesCompileException? failure = listErrors.Count == 0 ? null : new GesCompileException(listErrors);
         for (var index = 0; index < _sources.Count; index++)
         {
             var source = _sources[index];
             var imports = new List<GesImportSyntax>();
-            sourceImports[index] = (string.Empty, string.Empty, imports);
-            try
-            {
-                trees[index] = GesSyntaxBinder.Parse(source.Text, source.SourceName, checked((uint)index), sourceDiagnostics, imports);
-            }
-            catch (GesCompileException exception)
-            {
-                failure ??= exception;
-            }
+            var tree = GesSyntaxBinder.Parse(source.Text, source.SourceName, checked((uint)index), syntaxErrors, sourceDiagnostics, imports, out var moduleName);
+            if (tree is not null) trees[index] = tree;
+            sourceImports[index] = (string.IsNullOrWhiteSpace(source.SourceName) ? "UnknownSource" : source.SourceName!, moduleName, imports);
+        }
+
+        // With a syntax error the rest of the program is unknown. Only the imports are checked beside it, since the schemas alone decide them.
+        if (syntaxErrors.Count > 0)
+        {
+            var parseErrors = new GesValidationErrors();
+            parseErrors.AddRange(syntaxErrors);
+            _imported = GesImportResolver.Resolve(_schemas, open, standardImports, sourceImports, parseErrors, (open?.Count < _open?.Length, standardImports.Count < _imports.Count)).Describe();
+            parseErrors.ThrowIfAny();
         }
 
         // The warnings of imports read what the binder notes; without an import it notes nothing.
         var hasImports = standardImports.Count > 0 || Array.Exists(sourceImports, static source => source.Imports.Count > 0);
-        var notes = failure is null && hasImports ? new GesExchangeNotes[_sources.Count] : null;
+        var notes = hasImports ? new GesExchangeNotes[_sources.Count] : null;
         for (var index = 0; index < _sources.Count; index++)
         {
-            if (trees[index] is not { } tree) continue;
             if (notes is not null) notes[index] = new GesExchangeNotes();
-            modules[index] = GesSyntaxBinder.Bind(tree, _sources[index].SourceName, checked((uint)index), notes?[index]);
-            sourceImports[index] = (modules[index].SourceName, modules[index].ModuleName, sourceImports[index].Imports);
-        }
-
-        if (failure is not null)
-        {
-            _imported = GesImportResolver.Resolve(_schemas, open, standardImports, sourceImports, new GesValidationErrors()).Describe();
-            throw failure;
+            modules[index] = GesSyntaxBinder.Bind(trees[index], _sources[index].SourceName, checked((uint)index), notes?[index]);
         }
 
         var errors = new GesValidationErrors();
@@ -467,7 +461,7 @@ public sealed class GesProgramBuilder
                 fields[index] = new GesTypeFieldDefinitionNode(field.Name, field.TypeName, null, null, null, field.Name);
             }
 
-            map[externalType.Name] = new GesTypeDefinitionNode(externalType.Name, fields);
+            map[externalType.Name] = new GesTypeDefinitionNode(externalType.Name, fields) { ExternalType = externalType };
         }
 
         var schemaNames = new List<string>(schemaTypes.Keys);

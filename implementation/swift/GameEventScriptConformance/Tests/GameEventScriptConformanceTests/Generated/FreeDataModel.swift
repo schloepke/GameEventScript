@@ -51,15 +51,6 @@ extension FreeDataModel {
             self.steps = steps
         }
 
-        /// The record as the external value `:Program` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Program__Value(self)) }
-
-        /// Reads a `:Program` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Program__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.lazyValue(self) }
@@ -126,15 +117,6 @@ extension FreeDataModel {
             self.programs = programs
         }
 
-        /// The record as the external value `:Scene` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Scene__Value(self)) }
-
-        /// Reads a `:Scene` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Scene__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.lazyValue(self) }
@@ -167,152 +149,6 @@ extension FreeDataModel {
         /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
         func document(format: GesDocumentFormat = .init()) throws -> String {
             try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocumentsde0f9d8828ecec6c.set.get(), format: format)
-        }
-    }
-
-    /// The model types for scripts as external types: pass one instance to the compiler as its catalog and to the host as
-    /// its external-type registry. Each type has its fields and one constructor that takes every field by name; a value that
-    /// does not convert, such as another unit or kind, constructs `nothing`. Types and constructors that this set does not
-    /// declare resolve through the next catalog and registry.
-    final class GesTypes: GesExternalTypeCatalog, GesExternalTypeRegistry {
-        /// The declarations of the generated types, each after the types it holds, then those of the next catalog.
-        let types: [GesExternalTypeDefinition]
-        private let nextCatalog: (any GesExternalTypeCatalog)?
-        private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [Program__Value.definition, Scene__Value.definition]
-
-        /// Creates the set in front of another catalog and registry.
-        /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
-        init(nextCatalog: (any GesExternalTypeCatalog)? = nil, nextRegistry: (any GesExternalTypeRegistry)? = nil) throws {
-            let others = nextCatalog?.types ?? []
-            if let clash = others.first(where: { other in Self.own.contains { $0.name == other.name } }) {
-                throw GesApiError.invalidArgument("The type :\(clash.name) is already declared.")
-            }
-            types = Self.own + others
-            self.nextCatalog = nextCatalog
-            self.nextRegistry = nextRegistry
-        }
-
-        /// Resolves a generated type, or asks the next catalog.
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? {
-            if let own = Self.own.first(where: { $0.name == typeName }) { return own }
-            return try nextCatalog?.resolve(typeName)
-        }
-
-        /// Resolves the constructor of a generated type, or asks the next registry.
-        func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
-            switch reference.signatureID {
-            case Program__Value.definition.constructors[0].signatureID: return Program__Constructor()
-            case Scene__Value.definition.constructors[0].signatureID: return Scene__Constructor()
-            default: return try nextRegistry?.resolve(reference)
-            }
-        }
-
-        /// A `:Program` held by a script.
-        final class Program__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Program",
-                fields: [try! .init(name: "script", kind: .text), try! .init(name: "extra", kind: .map), try! .init(name: "layers", kind: .list), try! .init(name: "pick", typeName: "Value"), try! .init(name: "data", kind: .map), try! .init(name: "args", kind: .list), try! .init(name: "steps", kind: .list), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Program", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["script", "extra", "layers", "pick", "data", "args", "steps"]
-            let record: Program
-
-            init(_ record: Program) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "script": .text(record.script)
-                case "extra": __GesModelsde0f9d8828ecec6c.present(record.extra, { $0.toValue() })
-                case "layers": .list(record.layers.map { $0.toValue() })
-                case "pick": GesTypes.value(record.pick)
-                case "data": record.data.toValue()
-                case "args": record.args.toValue()
-                case "steps": .list(record.steps.map { .integer($0, unit: .none) })
-                case "fields": .map(keys: Self.names, values: [try field("script")!, try field("extra")!, try field("layers")!, try field("pick")!, try field("data")!, try field("args")!, try field("steps")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Program` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Program__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Program__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, Program__Value.names),
-                    let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("script") ?? .nothing),
-                    let field1 = __GesModelsde0f9d8828ecec6c.optional(fields.get("extra") ?? .nothing, { GesDataMap(value: $0) }),
-                    let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("layers") ?? .nothing, { GesDataMap(value: $0) }),
-                    let field3 = GesTypes.decodeProgramPickAlternative(fields.get("pick") ?? .nothing),
-                    let field4 = GesDataMap(value: fields.get("data") ?? GesDataMap.empty.toValue()),
-                    let field5 = GesDataList(value: fields.get("args") ?? .list([])),
-                    let field6 = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer64($0, .none) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Program__Value(Program(script: field0, extra: field1, layers: field2, pick: field3, data: field4, args: field5, steps: field6)))
-            }
-        }
-
-        static func value(_ value: Program.PickAlternative) -> GesValue {
-            switch value {
-            case .map(let alternative): alternative.toValue()
-            case .text(let alternative): .text(alternative)
-            }
-        }
-
-        static func decodeProgramPickAlternative(_ value: GesValue) -> Program.PickAlternative? {
-            if let alternative = GesDataMap(value: value) { return .map(alternative) }
-            if let alternative = __GesModelsde0f9d8828ecec6c.text(value) { return .text(alternative) }
-            return nil
-        }
-
-        /// A `:Scene` held by a script.
-        final class Scene__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Scene",
-                fields: [try! .init(name: "name", kind: .text), try! .init(name: "notes", kind: .list), try! .init(name: "programs", kind: .list), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Scene", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["name", "notes", "programs"]
-            let record: Scene
-
-            init(_ record: Scene) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "name": .text(record.name)
-                case "notes": __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() })
-                case "programs": .list(record.programs.map { $0.externalValue() })
-                case "fields": .map(keys: Self.names, values: [try field("name")!, try field("notes")!, try field("programs")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Scene` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Scene__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Scene__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, Scene__Value.names),
-                    let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("name") ?? .nothing),
-                    let field1 = __GesModelsde0f9d8828ecec6c.optional(fields.get("notes") ?? .nothing, { GesDataList(value: $0) }),
-                    let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { Program(externalValue: $0) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Scene__Value(Scene(name: field0, notes: field1, programs: field2)))
-            }
         }
     }
 

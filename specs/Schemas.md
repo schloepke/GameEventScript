@@ -1738,8 +1738,9 @@ extension :navigation.core {
 ```
 
 A declaration describes. Tools list it, an embedding reads it with [`GesSchemaSet.Extensions`](#description), and a script
-[imports](Language.md#imports) it by its namespace or module. The compiler [warns](Language.md#import-warnings) about a call that no imported declaration has; the types of arguments and results are not checked.
-No Program holds a declaration and no host reads one, so an extension works without it. Whether a registry implements what a set
+[imports](Language.md#imports) it by its namespace or module. A call that no imported declaration has is the error
+[`validate.undeclaredExtension`](Language.md#undeclared-extensions); the types of arguments and results are not checked.
+No Program holds a declaration and no host reads one: loading compares the calls of a Program with the registry of the host. Whether a registry implements what a set
 declares is the [registry check](PublicApi.md#registry-check), which an embedding runs in its tests.
 A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no
 layout or generated code has a part for it. Generated code that embeds its sources, with values, documents or `--schemas`, does
@@ -1859,7 +1860,7 @@ covers it, as for an extension block.
 #### External types in scripts
 
 An [import](Language.md#imports) of the type or its module makes it a type name of the script, for parameter hints, fields of records, `is`, `as` and
-[constructor calls](Language.md#explicit-data-constructors), with the same Program as a type of the compiler's [catalog](PublicApi.md#declarative-catalog):
+[constructor calls](Language.md#explicit-data-constructors). A script knows an external type in no other way:
 
 ```ges
 import :Route from game.navigation
@@ -1990,7 +1991,7 @@ field read as for a script record; a handle field reads as its handle type as so
 or names a handle type that is not imported reads as unknown.
 
 A schema type has no constructor: `:SensorContact(range: 1m)` is `validate.invalidTypeConstructor`, and so is a schema
-type that no import reaches, which the program does not know. A script record or catalog type with the
+type that no import reaches, which the program does not know. A script record with the
 name of a known schema type is `validate.duplicateType`. A compilation has one schema set, in which every name is declared once; sources
 of several sets are joined by [building on a set](#building-on-a-set). A script type checks only the Record's
 type, not the rules of its fields. The compiled Program holds only the name, as for a cast to a script record. A field of an internal store's record may have a schema type whose fields have a bounded size
@@ -4037,8 +4038,7 @@ derives from the checked-in generated code), when a Swift type takes a name that
 generated Swift uses without qualification (`Any`, `AnyObject`, `Array`, `Bool`, `CaseIterable`, `Codable`, `Double`,
 `Equatable`, `Error`, `GameEventScriptRuntime`, `Hashable`, `Hasher`, `Identifiable`, `Int`, `Int32`, `Int64`, `OptionSet`,
 `Protocol`, `Result`, `Self`, `Sendable`, `String`, `Swift`, `Type`, `UInt16`, `UInt64`, `UInt8`, `UTF8`,
-`UnsafeMutableRawBufferPointer`, `UnsafeRawBufferPointer`, `Void`), when two decoders of model values (with `--values` or
-`--bindings`) take one name, each named after its record, its tag set or the owner and nested type of its closed Tag, Flags
+`UnsafeMutableRawBufferPointer`, `UnsafeRawBufferPointer`, `Void`), when two decoders of model values (with `--values`) take one name, each named after its record, its tag set or the owner and nested type of its closed Tag, Flags
 or union without the dot, such as a record `:ReachList` with a union field `item` (`ReachListItemAlternative`) beside a
 named union `:Reach` with a List of a union (`Reach.ListItemAlternative`), or two named unions or tag sets; the rule
 follows the C# decoders, so a collision of a closed Tag fails in Swift too, which reads closed Tags without one, or two [split](#split-output) file names differ only in
@@ -4432,8 +4432,8 @@ used name, since one layout holds both and names each type once. Where this gene
 one, the top level included, its next part must not be the name of a type, protocol, handle type or tag set of the other
 generation, which stands beside it (`--namespace View.Data` beside the type `View`).
 
-`--use-models` concerns model code and requires `--model`; wire code with the option, a group without model roots,
-`--bindings` together with it and two used generations in one namespace fail with `generate.usage`, and a value without `=`
+`--use-models` concerns model code and requires `--model`; wire code with the option, a group without model roots
+and two used generations in one namespace fail with `generate.usage`, and a value without `=`
 or without a group, or a group given twice, with `cli.usage`.
 The namespace of this generation, also when both are empty, a namespace part as above, and with Swift a type of this
 generation named like the first part of the other namespace fail with `generate.nameCollision`. Swift generations of one module need distinct first namespace parts,
@@ -4465,7 +4465,7 @@ module, and wire and model code of one target live in different namespaces, so t
 Two file names that differ only in ASCII case, which case-insensitive file systems cannot hold, fail with
 `generate.nameCollision`, and so do two sources of the same file name in a file split. The shared part goes into a file
 named `_` and the namespace (`_Wire.swift`), or `_Generated` without a namespace: the Swift namespace enums, the embedded
-schema sources of `--values`, the conversions and helpers of models and the `GesTypes` catalog of `--bindings`. A split file
+schema sources of `--values` and the conversions and helpers of models. A split file
 declares its types in `extension Wire { … }` (C# `namespace Wire { … }`), and helpers that a single file keeps `private`
 are internal there and keep their `__` prefix; their names depend only on the namespace, so adding a root or changing a
 schema leaves the other files unchanged. A Swift shared file without content is omitted when there is no namespace to
@@ -4474,7 +4474,7 @@ roots and hashes, so that it changes only with its own declarations; the single 
 
 The directory holds the manifest `.ges-generated.json`, canonical JSON with the members `manifest` (1), `code` (`wire` or
 `model`), `language`, `split` (`schema` or `file`), `namespace`, `access`, `values` (also `true` with `documents`, whose
-code includes the value conversions, so that equal code has an equal manifest), `bindings`, `documents` only when given, `checkedExclusivity`,
+code includes the value conversions, so that equal code has an equal manifest), `documents` only when given, `checkedExclusivity`,
 `extendNamespace` (the part that `--extend-namespace` names) only when given, `schemaSet`, `useSchemaSet` and `imports` only when given, `useModels` only when given (a list of objects with the `namespace` and the `roots` of each used generation), `roots` (each with `name`, `hash` and for wire code `bindingHash`, which a network leaves out), `parameters` (as in the
 [generation layout](#generation-layout); empty for models) and `files`, the generated file names in [scalar order](Semantics/Determinism.md#text-order) without
 the manifest. Without `--check`, `generate` writes every file whose bytes changed, keeps unchanged files with their time
@@ -4611,8 +4611,8 @@ Swift `GesApiError.invalidArgument`. A Swift handle has no initializer without a
 `@Name~` field reads a handle with its version and writing one without a version is `wire.missingVersion`; an `@Name`
 field reads one without a version and drops a version when writing. Wire records store a handle in the storage of its
 id type, a Text id as UTF-8, and a hash version inline, so reading one reuses storage as for any other field. `Codable`
-writes the canonical [handle text form](Language.md#handles), the text of C# `ToString`. With `--bindings`, a handle
-field converts to and from the Runtime's `GesHandle`; the bindings declare no resolver, which the host [registers](HostRuntime.md#handles).
+writes the canonical [handle text form](Language.md#handles), the text of C# `ToString`. With `--values`, a handle
+field converts to and from the Runtime's `GesHandle`; its resolver is registered by the [host](HostRuntime.md#handles).
 A generated name that collides with a type or tag set of the file is `generate.nameCollision`.
 
 <a id="handle-projections"></a>**Projections of handles.** *Since: 0.7.0.* The `<Name>Handle` of a type with
@@ -4660,8 +4660,7 @@ argument.
   `electricity: Unit_Consumer = Unit_Consumer(efficiency: 0.9)`, units and percentages resolved to the stored values at
   generation. A schema with a `key` is `Identifiable`; the key is `id`, or a computed `id` returns it. `Codable` is part
   of the standard library, so models still import no Foundation; `GesPoint` and `GesVector` are `Codable` with `x`, `y`,
-  `z`. With `--bindings` or `--values`, one internal helper enum named after the header holds the value conversions both
-  share.
+  `z`. With `--values`, one internal helper enum named after the header holds the value conversions.
 - **C#** has settable properties in declared order, a constructor with every field and a parameterless one that leaves every
   field at its default or zero value (empty text and lists, new records, the first alternative with its zero value). A
   sibling default takes a nullable parameter that resolves `null` to the sibling's property. A record default is a call of
@@ -4675,8 +4674,7 @@ argument.
   the list, so a default becomes one, `= value` or `= null`, only for the fields after the last field without a default. It uses C# 9 with
   neither `record`, `init` accessors nor Reflection, so Unity and IL2CPP need no shim. Classes keep a copy from sharing a
   list with its original; value equality compares lists element by element, and 0 and -0 hash alike. A file holds one
-  internal helper class named after its header; it also holds the value conversions that `--bindings` and `--values`
-  share, so a file with both options holds them once.
+  internal helper class named after its header; with `--values` it also holds the value conversions.
 - Every model type carries `SchemaHash` (Swift `static let schemaHash`), the [schema hash](#schema-hash) of its schema,
   which a wire record of the same schema carries too, so a test notices generated code that a schema change left stale.
   A field that would take its name fails with `generate.nameCollision`.
@@ -4735,7 +4733,7 @@ argument.
   checked-in code of `conformance/fixtures/SchemaGeneration/computed.gess` pins both forms. A computed field is no initializer
   parameter, is not stored, encoded or part of equality and `Codable`, and its name must not collide with a generated
   member, such as the presence flag `hasMain` of a field `main`. With `--values` a model's value carries it as decoding a
-  record's bytes does, and reading ignores it; `--bindings` offers it to scripts as a field they read but cannot set.
+  record's bytes does, and reading ignores it.
   *Since: 0.5.0.*
 - A model is a plain value: an optional field that defaults to a sibling holds what it is given, and reading a value that
   gives `nothing` for it keeps it absent, though its initializer resolves `nil` to the sibling. Swift's synthesized
@@ -4760,7 +4758,8 @@ for a record of its schema, so that wire records and models meet there, also whe
   and reading takes either form.
 - *Since: 0.7.0 —* A model gives that Record as a [lazy Record](#lazy-model-values) over a snapshot of its fields.
 - Reading takes a Record of the schema's name, whose other fields are ignored, or a Map whose keys are all fields of it,
-  and converts strictly as the [script bindings](#script-bindings) do. It fails with the codes of the
+  and converts strictly: a number needs the field's unit, an integer an integral value, a Tag field also takes a Text, a closed tag one of its
+  tags, Flags a Map of members with Boolean values, a List and its elements convert element by element. It fails with the codes of the
   [value path](#value-path), and a field it leaves out takes its [default](#defaults): a required field without a key or default is `wire.missingField`, `nothing` where a value is required
   is `wire.nothingValue`, a value of another type is `wire.typeMismatch`, and a value outside the range of a
   [packed](#packed-records-and-models) model's field, which its word cannot hold, is `wire.outOfRange`, each at the
@@ -4778,7 +4777,6 @@ for a record of its schema, so that wire records and models meet there, also whe
 - *Since: 0.7.0 —* A model type of a schema (not of a message) adopts C# `IGesModel` (Swift `GesModel`) and names
   its schema with `SchemaName` (Swift `static let schemaName`) beside `SchemaHash`, so a resolver may answer the model
   itself ([model answers](HostRuntime.md#model-answers)) and [generic code](#generic-code-over-models) may read it back.
-- `--values` is independent of `--bindings`; both may be given.
 
 A generated name that collides, such as a field named `id` beside a key named otherwise, fails with
 `generate.nameCollision`, as in wire code. With `--values`, that includes `toGesValue`, `toStoredValue` and `schemaName` (C# `ToGesValue`, `ToStoredValue`,
@@ -4879,7 +4877,7 @@ schema that is not `open` has no such member, and its code does not change. A fi
   List, a union, a handle Map, a projection or a message. A computed field is known and never kept, and one that holds `nothing` counts as
   absent. The values are [free data](PublicApi.md#free-data); any other is `wire.typeMismatch` at its path. A Map without a type name in
   a union is read as the first alternative that knows all its fields, and only without one as the open alternative.
-- **Writing** (`ToGesValue`, `ToStoredValue`, `ToMessage`, `ToExternalValue` and their Swift forms) puts the added fields after the
+- **Writing** (`ToGesValue`, `ToStoredValue`, `ToMessage` and their Swift forms) puts the added fields after the
   declared ones. A name that the schema declares, also as a computed field, is a mistake of the program: C#
   `InvalidOperationException`, in Swift a precondition failure; Swift's `Codable` throws a `DecodingError`. Reading never gives one. A
   record with added fields gives an ordinary Record, one without them its [lazy](#lazy-model-values) one as ever.
@@ -5077,38 +5075,13 @@ let text = try GesStore.text([hulls.store, saved.store])   // one document of bo
   output places `<Name>Store` like `<Name>Handle`: `--split schema` gives it a file of its own named after it, and
   `--split file` puts it into the file of the source that declares the handle type. The manifest adds `stores: true`.
 
-### Script bindings
+### Models in scripts
 
-> **Since: 0.5.0**
+> **Since: Unreleased**
 
-`generate --model --bindings` also offers the model types to scripts as
-[external types](HostRuntime.md#external-type-boundary). The generated code implements the Runtime's portable
-external-type contracts itself: it imports neither the Bridge nor its macros, needs no macro approval in Xcode and uses no
-Reflection, so managed code stripping under IL2CPP removes nothing it needs. Without `--bindings` the code is unchanged.
-
-- A generated `GesTypes` class is the compiler's catalog and the host's external-type registry at once: pass one instance
-  to `WithExternalTypeCatalog` and `WithExternalTypeRegistry` (Swift `withExternalTypeCatalog`, `withExternalTypeRegistry`).
-  It declares every reached model type under its schema name, each after the types it holds, and resolves other types and
-  constructors through an optional next catalog and registry. A next catalog that already declares one of its type names
-  is rejected when the set is created (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), so two declarations of
-  one name never compete.
-- Each type gets `ToExternalValue()` and `FromExternalValue(value)` (Swift `externalValue()` and
-  `init?(externalValue:)`). A script reads its
-  fields with their declared kinds and units: a Quantity with its unit, a Percentage, a Text, a Tag (also for a closed tag),
-  a Point or Vector with its unit, a Box, Poly or Disc as the [geometry library's](PublicApi.md#geometry-library) external value, which
-  the host registers, Flags as the Map of their set members, a List, Dice, the nested record as its external value, a union as its alternative's value,
-  and `nothing` for an absent value. Integers read as Numbers. A Swift value is the copy that was wrapped; a C# record is read
-  when a script reads a field.
-- Each type has one constructor, `:Name(fields: map)`, and a field `fields` that returns the record as such a Map, so
-  `:World_Body(fields: body.fields)` copies one. External constructors receive every argument present and of a built-in
-  type, so a Map carries optional fields, which may be left out or `nothing`, and nested records. Values convert strictly:
-  a number needs the field's unit, an integer an integral value, a Tag field also takes a Text, a closed tag one of its
-  tags, Flags a Map of members with Boolean values, a list and its elements convert element by element, and a record field takes that record's external value. A value
-  that does not convert, a missing required field or a key the type does not declare constructs `nothing`, like other domain
-  failures. A schema field named `fields` collides with it: `generate.nameCollision`.
-- Wire types get no bindings: a wire record reuses its storage, so a script holding one would see it change with the next
-  read. `--values` converts wire records to and from GES values through their exact bytes and models to and from the same
-  plain values; `--bindings` without `--model` is a usage error, and the Generator rejects it with `generate.usage`.
+A script reads a model through the Record that [`ToGesValue()`](#model-types) gives, whose fields are read [lazily](#lazy-model-values), and native
+code reads a Record back with `FromGesValue(value)`. A script that names the type, as in `value is :World_Body`, [imports](#schema-types-in-scripts) the
+schema. `:Record("World_Body", fields)` builds a Record of the type; it checks nothing, `FromGesValue` does.
 
 ### TypeScript
 
@@ -5157,7 +5130,7 @@ the fields as one object, `equals`, `toGesValue()`, `toStoredValue()`, `toJson()
 do. Messages add `toMessage()` and `fromMessage(message)`; a message set adds typed creators (`from<Message>`), a
 `<Set>_Handlers<R>` interface with one method per member and `dispatch(handlers)`. Handles carry their projections, and a
 filtered projection's rule is a generated getter. `:Type`, `:Handler`, `:HandlerSet` and their dependent values map to the
-runtime's `GesTypeReference`, `GesMessageSignature` and `GesHandlerSet`. `--bindings`, `--documents`, `--stores`,
+runtime's `GesTypeReference`, `GesMessageSignature` and `GesHandlerSet`. `--documents`, `--stores`,
 `--use-models` and schema sets are usage errors.
 
 **Networks.** A network root generates its [constants](#network-constants) as static members of the network class, a static

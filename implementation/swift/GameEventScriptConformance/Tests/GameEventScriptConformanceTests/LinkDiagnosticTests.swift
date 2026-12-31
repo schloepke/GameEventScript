@@ -16,7 +16,7 @@ final class LinkDiagnosticTests: XCTestCase {
     }
 
     func testMissingExtensionNamesTheExtensionAtEachCallSite() throws {
-        let program = try GesProgramBuilder().addScript(Self.source, sourceName: "bot.ges").compile()
+        let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: "extension :navigation { function nope(x: :Number) → :Number }")).withImports(":navigation").addScript(Self.source, sourceName: "bot.ges").compile()
         let error = try linkError(program)
         XCTAssertEqual(error.diagnostics.count, 2)
         XCTAssertEqual(error.diagnostic.sourceLocation?.line, error.diagnostics[0].sourceLocation?.line)
@@ -34,7 +34,7 @@ final class LinkDiagnosticTests: XCTestCase {
     // Columns count Unicode scalars after a leading byte order mark, and a carriage return ends no column early.
     func testCallSiteColumnsSkipTheByteOrderMarkAndCountScalars() throws {
         let source = "\u{FEFF}on Boot() { emit A(value: :x.f(1)) }\r\non Tick() {\r\n  emit B(t: 'äö𝄞', value: :x.f(2))\r\n}\r\n"
-        let error = try linkError(GesProgramBuilder().addScript(source, sourceName: "bot.ges").compile())
+        let error = try linkError(GesProgramBuilder().withSchemas(GesSchemaSet(parsing: "extension :x { function f(_ value: :Number) → :Number }")).withImports(":x").addScript(source, sourceName: "bot.ges").compile())
         let locations = error.diagnostics.map { $0.sourceLocation }
         XCTAssertEqual(locations.map { [$0?.line, $0?.column, $0?.endLine, $0?.endColumn] }, [[1, 27, 1, 34], [3, 27, 3, 34]])
     }
@@ -51,7 +51,7 @@ final class LinkDiagnosticTests: XCTestCase {
     }
 
     func testMissingExtensionWithoutDebugInformationKeepsTheSymbol() throws {
-        let program = try GesProgramBuilder().addScript(Self.source, sourceName: "bot.ges").withDebugInfo(.none).compile()
+        let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: "extension :navigation { function nope(x: :Number) → :Number }")).withImports(":navigation").addScript(Self.source, sourceName: "bot.ges").withDebugInfo(.none).compile()
         let error = try linkError(program)
         XCTAssertEqual(error.diagnostics.count, 1)
         XCTAssertEqual(error.diagnostic.symbol, "navigation.nope(x)")

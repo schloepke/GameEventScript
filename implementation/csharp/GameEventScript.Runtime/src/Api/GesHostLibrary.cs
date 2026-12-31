@@ -9,10 +9,9 @@ namespace GameEventScript.Api;
 
 /// <summary>
 /// The standard host library (specs/Language.md#standard-host-library): the extension functions <c>:host.storage()</c> with its
-/// result type <c>:HostStorage</c> and <c>:host.now()</c>, which let scripts read what their host holds and the time of its wall clock. A host that offers it passes
-/// <see cref="Catalog"/> to the compiler and <see cref="Extensions"/> to the host, each in front of its own catalog or
-/// registry. The namespace <c>host</c> belongs to GES: without the library a call of it is a compile error, and the
-/// library never hands a <c>host</c> call to the registry behind it.
+/// result type <c>:HostStorage</c> and <c>:host.now()</c>, which let scripts read what their host holds and the time of its wall clock. A host that offers it gives
+/// <see cref="Extensions"/> to its builder, in front of its own registry, and its scripts import the module <c>ges.host</c>, which every
+/// compiler ships. The namespace <c>host</c> belongs to GES, and the library never hands a <c>host</c> call to the registry behind it.
 /// </summary>
 /// <remarks>
 /// <c>:host.storage()</c> returns <c>:HostStorage(free: f, bytes: b, limit: l)</c> as Number fields that hold exact integer logical bytes of the host's own
@@ -39,43 +38,13 @@ public static class GesHostLibrary
     /// <summary>Gets the declaration of <c>:HostStorage</c>.</summary>
     public static IReadOnlyList<GesExternalTypeDefinition> Types { get; } = new[] { StorageDefinition };
 
-    /// <summary>Creates the compiler catalog of the library in front of another one.</summary>
-    /// <param name="next">The catalog that resolves every other type, or null for none.</param>
-    /// <returns>The catalog.</returns>
-    public static IGesExternalTypeCatalog Catalog(IGesExternalTypeCatalog? next = null) => new CatalogOverlay(next);
-
     /// <summary>Creates the host registry of the library's functions in front of another one.</summary>
     /// <param name="next">The registry that resolves every other extension, or null for none.</param>
     /// <returns>The registry.</returns>
     public static IGesExtensionRegistry Extensions(IGesExtensionRegistry? next = null) => new ExtensionOverlay(next);
 
-    /// <summary>Whether a compiler catalog offers the library, so that scripts may call <c>:host</c>.</summary>
-    internal static bool IsOffered(IGesExternalTypeCatalog catalog) => ReferenceEquals(catalog.Resolve("HostStorage"), StorageDefinition);
-
     /// <summary>Whether an extension namespace belongs to GES: <c>host</c> and every one below it.</summary>
     internal static bool Owns(string extensionName) => extensionName == Namespace || extensionName.StartsWith(Namespace + ".", StringComparison.Ordinal);
-
-    /// <summary>Whether the library has a function of this namespace, name and argument count.</summary>
-    internal static bool HasFunction(string extensionName, string name, int argumentCount)
-        => extensionName == Namespace && name is "storage" or "now" && argumentCount == 0;
-
-    private sealed class CatalogOverlay(IGesExternalTypeCatalog? next) : IGesExternalTypeCatalog
-    {
-        private readonly List<GesExternalTypeDefinition> _types = Merge(next);
-
-        public IReadOnlyList<GesExternalTypeDefinition> Types => _types;
-
-        public GesExternalTypeDefinition? Resolve(string typeName) => typeName == "HostStorage" ? StorageDefinition : next?.Resolve(typeName);
-
-        private static List<GesExternalTypeDefinition> Merge(IGesExternalTypeCatalog? next)
-        {
-            var types = new List<GesExternalTypeDefinition> { StorageDefinition };
-            if (next is not null)
-                foreach (var type in next.Types)
-                    if (type.Name != "HostStorage") types.Add(type);
-            return types;
-        }
-    }
 
     private sealed class ExtensionOverlay(IGesExtensionRegistry? next) : IGesExtensionRegistry
     {

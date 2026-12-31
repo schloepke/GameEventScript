@@ -10,7 +10,7 @@ let capabilities = [
     "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records",
     "message-derivation", "temporal", "commit-writer", "extension-check", "external-declarations", "function-calls", "message-check",
 ]
-let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"]
+let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"]
 let identity = ["id": "swift", "version": "development"]
 let maxBytes = 32 * 1024 * 1024
 
@@ -63,7 +63,7 @@ do {
             do {
                 if let provider {
                     observations[id] = try provider.observation(test)
-                } else if ["loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) {
+                } else if ["loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) {
                     observations[id] = try ApiObservations.run(test)
                 } else if kind == "programBinary" {
                     observations[id] = try BinaryObservations.run(test)

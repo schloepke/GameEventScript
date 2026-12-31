@@ -20,7 +20,7 @@ internal static partial class GesCSharpModelEmitter
     // The names a member of a set's Case cannot take: its own members and those of a subclass.
     private static readonly string[] CaseMembers = ["Case", "Selected", "From", "Value", "Equals", "GetHashCode", "ToString", "GetType"];
 
-    // The layout restricted to schemas, which bindings and documents concern.
+    // The layout restricted to schemas, which documents concern.
     internal static GesModelLayout Schemas(GesModelLayout layout)
     {
         var types = layout.Types.FindAll(type => type.Kind == GesSchemaKind.Schema);
@@ -357,7 +357,7 @@ internal static partial class GesCSharpModelEmitter
     private static string LazyEncode(GesModelPlanValue value, string owner, string expression, string qualifier, string support, string pattern, HashSet<string> lazy, GesModelLayout layout,
         int depth = 0, bool nullable = true)
     {
-        if (!HoldsLazy(value, lazy)) return Encode(value, owner, expression, qualifier, support, depth, nullable, plain: true, pattern: pattern, stored: "false");
+        if (!HoldsLazy(value, lazy)) return Encode(value, owner, expression, qualifier, support, depth, nullable, pattern: pattern, stored: "false");
         var at = Depth(depth);
         if (nullable && value.Nullable)
             return $"{expression} is {{ }} {pattern}{at} ? {LazyEncode(value, owner, pattern + at, qualifier, support, pattern, lazy, layout, depth + 1, false)} : GesValue.GesNothing()";
@@ -465,7 +465,7 @@ internal static partial class GesCSharpModelEmitter
         {
             var at = Depth(index);
             code.Line(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar
-                ? $"{at} => {Encode(fields[index].Value, type.Name, "Field" + at, qualifier, support, plain: true, pattern: "v" + at + "_")},"
+                ? $"{at} => {Encode(fields[index].Value, type.Name, "Field" + at, qualifier, support, pattern: "v" + at + "_")},"
                 : $"{at} => Value{at},");
         }
 

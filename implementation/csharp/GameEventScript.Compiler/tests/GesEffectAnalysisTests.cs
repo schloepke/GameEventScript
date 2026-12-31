@@ -57,7 +57,7 @@ public sealed class GesEffectAnalysisTests
         var program = Compile("""
             record :Sample as { value: :Number }
             on Start(value) { (:test.notify(value)) as :Sample; emit Done }
-            """);
+            """, "extension :test { function notify(_ value: :Number) → :Number }", ":test");
 
         var opcodes = HandlerOpcodes(program);
         Assert.IsFalse(opcodes.Contains(GesBytecodeOpCode.CastCustom));
@@ -128,8 +128,8 @@ public sealed class GesEffectAnalysisTests
         Assert.AreEqual(GesDiagnosticCodes.CompileCyclicCallGraph, error.Diagnostics.Single().Code);
     }
 
-    private static GameEventScriptProgram Compile(string source)
-        => new GesProgramBuilder().AddScript(source, "effects.ges").Compile(new GesCompileOptions { DebugInfo = GesDebugInfoOptions.None });
+    private static GameEventScriptProgram Compile(string source, string schemas = "", params string[] imports)
+        => new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse(schemas)).WithImports(imports).AddScript(source, "effects.ges").Compile(new GesCompileOptions { DebugInfo = GesDebugInfoOptions.None });
 
     private static GesBytecodeOpCode[] HandlerOpcodes(GameEventScriptProgram program)
     {

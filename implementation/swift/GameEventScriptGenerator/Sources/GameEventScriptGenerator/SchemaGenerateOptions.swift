@@ -61,10 +61,6 @@ public struct GesSchemaGenerateOptions: Sendable {
     /// as passing a list `inout` while the record reads into it, are then undefined instead of a trap. C# has no such checks,
     /// so this does not change C# output.
     public var checkedExclusivity: Bool
-    /// Whether generated model types also offer themselves to scripts as external types: a value conversion per type and a
-    /// generated `GesTypes` catalog and constructor registry that implement the Runtime's external-type contracts, without
-    /// the Bridge, macros or Reflection. Only model generation takes it.
-    public var bindings: Bool
     /// Whether generated model roots also read GES document text: each root an `init(document:)` (C# `FromDocument`) that
     /// requires the header `:Schema(:Name)`, checks the document against the embedded schema sources, applies defaults and
     /// converts, and one type per generation that reads any root by its header, `Document` inside the namespace and
@@ -116,7 +112,7 @@ public struct GesSchemaGenerateOptions: Sendable {
     /// generation's namespace instead of being generated again; the roots of this generation and everything else are
     /// generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
     /// first of them, so a generation that itself uses another one's models follows it. The used generations convert values
-    /// whenever this one does. Their namespaces differ from each other and from `namespace`, and they exclude `bindings`.
+    /// whenever this one does. Their namespaces differ from each other and from `namespace`.
     /// Only model generation takes them.
     public var useModels: [GesSchemaUsedModels]
 
@@ -127,7 +123,6 @@ public struct GesSchemaGenerateOptions: Sendable {
     ///   - access: The visibility of the generated types.
     ///   - values: Whether records and models also convert to and from GES values, and records to and from messages.
     ///   - checkedExclusivity: Whether generated Swift classes keep dynamic exclusivity checks.
-    ///   - bindings: Whether generated model types also offer themselves to scripts as external types.
     ///   - documents: Whether generated model roots also read GES document text.
     ///   - stores: Whether model generation also writes a typed store for every handle type whose state is a model root.
     ///   - split: How the code is divided into files.
@@ -144,7 +139,6 @@ public struct GesSchemaGenerateOptions: Sendable {
         access: GesSchemaAccess = .public,
         values: Bool = false,
         checkedExclusivity: Bool = false,
-        bindings: Bool = false,
         documents: Bool = false,
         stores: Bool = false,
         split: GesSchemaSplit = .none,
@@ -161,7 +155,6 @@ public struct GesSchemaGenerateOptions: Sendable {
         self.access = access
         self.values = values
         self.checkedExclusivity = checkedExclusivity
-        self.bindings = bindings
         self.documents = documents
         self.stores = stores
         self.split = split

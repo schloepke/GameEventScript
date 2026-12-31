@@ -12,6 +12,44 @@ namespace GameEventScript.Tests.Native.CSharpBridge;
 [TestClass]
 public sealed class GameEventScriptExternalTypeTests
 {
+    private static readonly GesSchemaSet Schemas = GesSchemaSet.Parse(
+        """
+        external :Aim as {
+          bearing: :Quantity(degree)
+          range: :Quantity(meter)
+          steps: :Quantity(meter) integer
+          direction: :Vector(meter)
+          checksum: :Number integer
+          constructor (bearing, range, steps, direction)
+        }
+        external :Crate as {
+          name: :Text
+          count: :Number integer
+          active: :Boolean
+          weight: :Number integer optional
+          constructor (name, count, active, weight)
+        }
+        external :Shape as {
+          side: :Number integer
+          constructor (side)
+        }
+        external :Shift as {
+          day: :Date
+          start: :Time
+          length: :Duration
+          begins: :DateTime optional
+          constructor (day, start, length)
+        }
+        extension :aim {
+          function score(_ aim: :Aim) → :Number
+          function lead(heading: :Quantity(degree)) → :Quantity(degree)
+          function distance(value: :Number) → :Quantity(meter)
+          function integerDistance(value: :Quantity(meter)) → :Quantity(meter)
+        }
+        """);
+
+    private static GesProgramBuilder Builder(params string[] imports) => new GesProgramBuilder().WithSchemas(Schemas).WithImports(imports);
+
     [TestMethod]
     public void ExternalTypeConstructorIsPortableAndBoundByHost()
     {
@@ -30,8 +68,7 @@ public sealed class GameEventScriptExternalTypeTests
             }
             """;
 
-        var bytecode = new GesProgramBuilder()
-            .WithExternalTypeCatalog(registry)
+        var bytecode = Builder(":Aim")
             .AddScript(script)
             .Compile();
 
@@ -78,8 +115,7 @@ public sealed class GameEventScriptExternalTypeTests
             }
             """;
 
-        var bytecode = new GesProgramBuilder()
-            .WithExternalTypeCatalog(registry)
+        var bytecode = Builder(":Aim", ":aim")
             .AddScript(script)
             .Compile();
 
@@ -140,8 +176,7 @@ public sealed class GameEventScriptExternalTypeTests
     private static (GameEventScriptMessage? Done, GesExecutionResult Result) RunCrate(string arguments, string fields)
     {
         var registry = GesBridgeExternalTypeRegistry.Create(typeof(CrateValue));
-        var program = new GesProgramBuilder()
-            .WithExternalTypeCatalog(registry)
+        var program = Builder(":Crate")
             .AddScript("on Start {\n  let crate be :Crate(" + arguments + ")\n  emit Done(" + fields + ")\n}")
             .Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(registry).Build().StartForTest();
@@ -183,14 +218,14 @@ public sealed class GameEventScriptExternalTypeTests
         Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExternalTypeRegistry.Create(typeof(DecimalField)));
         Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExternalTypeRegistry.Create(typeof(EnumParameter)));
         Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExternalTypeRegistry.Create(typeof(Holder)), "The held type is not registered.");
-        Assert.IsNotNull(GesBridgeExternalTypeRegistry.Create(typeof(Holder), typeof(CrateValue)).Resolve("Holder"));
+        Assert.IsNotNull(GesBridgeExternalTypeRegistry.Create(typeof(Holder), typeof(CrateValue)).Types.FirstOrDefault(type => type.Name == "Holder"));
     }
 
     [TestMethod]
     public void FactoriesMayReturnDerivedInstances()
     {
         var registry = GesBridgeExternalTypeRegistry.Create(typeof(ShapeValue));
-        var program = new GesProgramBuilder().WithExternalTypeCatalog(registry).AddScript("on Start {\n  emit Done(side: :Shape(side: 2).side)\n}").Compile();
+        var program = Builder(":Shape").AddScript("on Start {\n  emit Done(side: :Shape(side: 2).side)\n}").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(registry).Build().StartForTest();
         host.Load(program);
         GameEventScriptMessage? done = null;
@@ -228,8 +263,7 @@ public sealed class GameEventScriptExternalTypeTests
     public void DateAndTimeFieldsAndParametersConvertExactly()
     {
         var registry = GesBridgeExternalTypeRegistry.Create(typeof(ShiftValue));
-        var program = new GesProgramBuilder()
-            .WithExternalTypeCatalog(registry)
+        var program = Builder(":Shift")
             .AddScript("on Start {\n  let shift be :Shift(day: :Date(\"2026-12-16\"), start: :Time(\"08:00\"), length: :Duration(\"PT8H\"))\n  emit Done(day: shift.day, start: shift.start, length: shift.length, begins: shift.begins)\n}")
             .Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(registry).Build().StartForTest();

@@ -11,17 +11,11 @@ public protocol GesExternalTypeRegistry {
     /// call.
     ///
     /// A registry in front of another one lists the types of both, or gives nil when the other cannot list its own. An
-    /// implementation needs exactly this type, Optional included, unless the registry is a ``GesExternalTypeCatalog`` too, whose
-    /// types it then lists.
+    /// implementation needs exactly this type, Optional included.
     var types: [GesExternalTypeDefinition]? { get }
 }
 
 extension GesExternalTypeRegistry {
     /// Nil: the registry cannot list its types.
     public var types: [GesExternalTypeDefinition]? { nil }
-}
-
-extension GesExternalTypeRegistry where Self: GesExternalTypeCatalog {
-    /// The types of the catalog the registry is too.
-    public var types: [GesExternalTypeDefinition]? { (self as any GesExternalTypeCatalog).types }
 }

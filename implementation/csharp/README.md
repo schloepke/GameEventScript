@@ -193,8 +193,8 @@ previously returned Programs remain immutable. Debug symbols, source maps and
 source archives are included by default. Use
 `.WithDebugInfo(GesDebugInfoOptions.None)` for compact output,
 `.WithProgramVersion(...)` to set the portable version, and
-`.WithExternalTypeCatalog(...)` for declarative external types. Runtime bindings
-remain separate. `GesCompileException.Diagnostics` exposes stable
+`.WithSchemas(...)` with `.WithImports(...)` for the external types, extensions, handle types and messages
+of [schemas](../../specs/PublicApi.md#imports). Runtime bindings remain separate. `GesCompileException.Diagnostics` exposes stable
 diagnostic codes and structured context, including source locations.
 
 ## Consume the Runtime

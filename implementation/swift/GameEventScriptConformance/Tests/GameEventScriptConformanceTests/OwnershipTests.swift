@@ -401,9 +401,9 @@ final class OwnershipTests: XCTestCase {
     func testTheHostNamespaceNeedsTheLibrary() throws {
         let source = "on Go { emit Out(value: :host.storage().bytes as :Text) }"
         XCTAssertThrowsError(try GesProgramBuilder().addScript(source).compile()) { error in
-            XCTAssertEqual((error as? GesCompileError)?.diagnostics.first?.code, "validate.missingCallable")
+            XCTAssertEqual((error as? GesCompileError)?.diagnostics.first?.code, "validate.undeclaredExtension")
         }
-        XCTAssertNoThrow(try GesProgramBuilder().withExternalTypeCatalog(GesHostLibrary.catalog()).addScript(source).compile())
+        XCTAssertNoThrow(try GesProgramBuilder().withImports("ges.host").addScript(source).compile())
     }
 
     private static func assertInvalidArgument(_ error: any Error, file: StaticString = #filePath, line: UInt = #line) {

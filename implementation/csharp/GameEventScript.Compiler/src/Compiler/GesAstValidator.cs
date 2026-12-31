@@ -79,14 +79,16 @@ internal static class GesAstValidator
     internal static void ValidateModules(IReadOnlyList<GesParsedScript> modules, IReadOnlyDictionary<string, GesCallableDefinition> definitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
-        bool hostLibrary, GesImportResolver imports, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, GesValidationErrors errors)
+        GesImportResolver imports, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, IReadOnlyList<GesExchangeNotes> notes, GesValidationErrors errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, imports, schemaTypeNames, recordDefinitions, constants);
+        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, imports, schemaTypeNames, recordDefinitions, constants);
         var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
+        GesImportCheck.CallJudge? calls = null;
         for (var index = 0; index < modules.Count; index++)
         {
             ValidateChangeRequestHandlers(modules[index], callables, changeRequestTypes, errors);
             ValidateModule(modules[index], callables, typeDefinitions, constants, errors);
+            if (notes[index].Calls.Count > 0) (calls ??= new GesImportCheck.CallJudge(imports)).Report(modules[index], notes[index], errors);
         }
     }
 
@@ -503,7 +505,7 @@ internal static class GesAstValidator
     // only on the callee, so every later classification reuses it instead of classifying the callee again.
     private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
         HashSet<string>? enumerableHandleTypes = null,
-        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, GesImportResolver? imports = null, HashSet<string>? schemaTypeNames = null,
+        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, GesImportResolver? imports = null, HashSet<string>? schemaTypeNames = null,
         IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null, IReadOnlyDictionary<string, GesExpressionNode>? constants = null)
     {
         public IReadOnlyDictionary<string, GesExpressionNode> Constants { get; } = constants ?? NoConstants;
@@ -514,16 +516,9 @@ internal static class GesAstValidator
         // The imported schema types, which a script names like a record but cannot construct.
         public bool IsSchemaType(string name) => schemaTypeNames is not null && schemaTypeNames.Contains(name);
 
-        // Whether the compiler catalog or an import offers the standard host library, without which `:host` has no function.
-        public bool HostLibrary { get; } = hostLibrary;
-
         // What an unknown type lacks when only an import is missing, as a sentence behind the error, or nothing.
         public string TypeHint(string name, bool isConstructor = false)
             => imports?.OpenType(name, isConstructor) is { } module ? "." + GesImportCheck.NotImported(module, ":" + name, "imported") : string.Empty;
-
-        // The same for a function of `:host`, where nothing offers the library.
-        public string HostHint(string extensionName, string functionName)
-            => !HostLibrary && imports?.OpenExtension(extensionName, functionName) is { } module ? "." + GesImportCheck.NotImported(module, $":{extensionName}.{functionName}", "imported") : string.Empty;
 
         // The handle types the host enumerates, or null when the compilation does not know; a store read of any other
         // declared type warns.
@@ -1184,10 +1179,6 @@ internal static class GesAstValidator
                     return;
 
                 case GesExtensionCallExpressionNode extensionCall:
-                    // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
-                    if (GesHostLibrary.Owns(extensionCall.ExtensionName) && !(callables.HostLibrary && GesHostLibrary.HasFunction(extensionCall.ExtensionName, extensionCall.FunctionName, extensionCall.Arguments.Count)))
-                        errors.Add(parsedScriptContext, $"':{extensionCall.ExtensionName}.{extensionCall.FunctionName}' is not a function of the standard host library this compilation offers{callables.HostHint(extensionCall.ExtensionName, extensionCall.FunctionName)}",
-                            $"{extensionCall.ExtensionName}.{extensionCall.FunctionName}", GesDiagnosticSymbolKind.Function, GesDiagnosticCodes.ValidateMissingCallable, extensionCall);
                     for (var argumentIndex = 0; argumentIndex < extensionCall.Arguments.Count; argumentIndex++)
                     {
                         var argument = extensionCall.Arguments[argumentIndex];
@@ -1215,9 +1206,6 @@ internal static class GesAstValidator
                     continue;
 
                 case GesExtensionPredicateExpressionNode extensionPredicate:
-                    if (GesHostLibrary.Owns(extensionPredicate.ExtensionName))
-                        errors.Add(parsedScriptContext, $"':{extensionPredicate.ExtensionName}.{extensionPredicate.FunctionName}' is not a predicate of the standard host library",
-                            $"{extensionPredicate.ExtensionName}.{extensionPredicate.FunctionName}", GesDiagnosticSymbolKind.Predicate, GesDiagnosticCodes.ValidateMissingCallable, extensionPredicate);
                     expression = extensionPredicate.Value;
                     continue;
 

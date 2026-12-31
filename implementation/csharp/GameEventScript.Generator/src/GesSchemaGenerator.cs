@@ -133,7 +133,6 @@ public static class GesSchemaGenerator
 
     private static GesCodeDocument Wire(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters, GesSchemaGenerateOptions options, out GesSchemaLayout layout)
     {
-        if (options.Bindings) throw new GesGeneratorException(GesGeneratorException.Usage, "Bindings concern model code; wire code converts through Values.");
         if (options.Documents) throw new GesGeneratorException(GesGeneratorException.Usage, "Documents concern model code; wire code converts through Values.");
         if (options.Stores) throw new GesGeneratorException(GesGeneratorException.Usage, "Stores concern model code; wire code converts through Values.");
         if (options.UseModels.Count > 0) throw new GesGeneratorException(GesGeneratorException.Usage, "Using another generation's models concerns model code; wire code shares models through Models.");
@@ -347,7 +346,6 @@ public static class GesSchemaGenerator
                 Namespace = options.Namespace,
                 Access = options.Access,
                 Values = true,
-                Bindings = options.Bindings,
                 Documents = true,
                 Stores = options.Stores,
                 Split = options.Split,
@@ -372,8 +370,6 @@ public static class GesSchemaGenerator
     private static void UseModels(GesSchemaSet set, GesModelLayout layout, GesSchemaGenerateOptions options)
     {
         var swift = options.Language == GesSchemaLanguage.Swift;
-        if (options.Bindings)
-            throw new GesGeneratorException(GesGeneratorException.Usage, "Bindings register the external types of this generation's models; a generation that uses another one's models has none.");
         var keywords = swift ? GesSwiftEmitter.Keywords : GesCSharpEmitter.Keywords;
         var space = GesSchemaPlanner.Namespace(options.Namespace, keywords);
         var others = new List<List<string>>();
@@ -462,7 +458,6 @@ public static class GesSchemaGenerator
         json.String("access", options.Access == GesSchemaAccess.Public ? "public" : "internal");
         // Document reading includes the value conversions, so the manifest names what the files contain.
         json.Boolean("values", options.Values || options.Documents || options.Stores);
-        json.Boolean("bindings", options.Bindings);
         if (options.Documents || options.Stores) json.Boolean("documents", true);
         if (options.Stores) json.Boolean("stores", true);
         json.Boolean("checkedExclusivity", options.CheckedExclusivity);

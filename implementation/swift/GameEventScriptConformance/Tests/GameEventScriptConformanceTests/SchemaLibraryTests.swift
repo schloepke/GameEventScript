@@ -28,24 +28,19 @@ final class SchemaLibraryTests: XCTestCase {
         let text = { (issue: GesExternalTypeIssue) in "\(issue.kind) \(issue.typeName).\(issue.fieldName ?? "") \(issue.constructor?.signatureID ?? "")" }
         XCTAssertEqual(try geometry.checkExternalTypes(Listed(types: GesGeometryLibrary.types, constructors: GesGeometryLibrary.externalTypes())).map(text), [])
         XCTAssertTrue(try geometry.checkExtensions(GesGeometryLibrary.extensions()).isEmpty)
-        XCTAssertEqual(GesGeometryLibrary.functions.map(\.signatureID).sorted(), geometry.extensions.map(\.reference.signatureID).sorted())
 
         XCTAssertEqual(try host.checkExternalTypes(Listed(types: GesHostLibrary.types, constructors: nil)).map(text), [])
         XCTAssertTrue(try host.checkExtensions(GesHostLibrary.extensions()).isEmpty)
-        for function in host.extensions { XCTAssertTrue(GesHostLibrary.hasFunction(function.namespace, function.name, function.arguments.count), function.name) }
         XCTAssertEqual(host.extensions.map(\.reference.signatureID), ["host.storage()", "host.now()"])
     }
 
-    // The catalogs, a standard import and the library's own namespace and types give one Program; an `import` line changes only the
-    // debug sections.
-    func testCatalogAndImportsGiveTheSameBytes() throws {
+    // A whole module and its own namespaces and types give one Program; an `import` line changes only the debug sections.
+    func testEveryImportOfTheModulesGivesTheSameBytes() throws {
         let script = Self.shapes + "on Look { emit Out(storage: :host.storage().free, now: :host.now()) }\n"
-        let catalog = { GesProgramBuilder().withExternalTypeCatalog(GesHostLibrary.catalog(next: GesGeometryLibrary.catalog())) }
         let bytes = { (builder: GesProgramBuilder, text: String) in try builder.addScript(text, sourceName: "main.ges").compile().encode() }
-        let expected = try bytes(catalog(), script)
-        XCTAssertEqual(try bytes(GesProgramBuilder().withImports("ges.geometry", "ges.host"), script), expected)
-        XCTAssertEqual(try bytes(GesProgramBuilder().withImports(":host", ":geometry, :Box, :Disc from ges.geometry"), script), expected)
-        let plain = try bytes(catalog().withDebugInfo(.none), script)
+        let modules = { GesProgramBuilder().withImports("ges.geometry", "ges.host") }
+        XCTAssertEqual(try bytes(GesProgramBuilder().withImports(":host", ":geometry, :Box, :Disc from ges.geometry"), script), try bytes(modules(), script))
+        let plain = try bytes(modules().withDebugInfo(.none), script)
         XCTAssertEqual(try bytes(GesProgramBuilder().withDebugInfo(.none), "import ges.geometry\nimport ges.host\n" + script), plain)
     }
 
@@ -68,10 +63,10 @@ final class SchemaLibraryTests: XCTestCase {
             messages(GesProgramBuilder().withSchemas(schemas).addScript(script)),
             [
                 unknown("Route", "game.navigation"), unknown("Mark", "game.navigation"), unknown("Box", "ges.geometry"), unknown("Route", "game.navigation"), unknown("Disc", "ges.geometry"), unknown("Mark", ""),
-                "':host.now' is not a function of the standard host library this compilation offers. ges.host declares :host.now, but it is not imported.",
+                "No declaration has the extension :host.now(). ges.host declares :host.now, but it is not imported.",
             ]
         )
-        for message in messages(GesProgramBuilder().withSchemas(schemas, open: []).addScript(script)) { XCTAssertFalse(message.contains("declares"), message) }
+        for message in messages(GesProgramBuilder().withSchemas(schemas, open: []).addScript(script)) { XCTAssertFalse(message.contains("declares :"), message) }
 
         XCTAssertEqual(
             messages(GesProgramBuilder().addScript("import :Discs\nimport :Box from ges.host\nimport :Route from game.navigation\non Go { }\n")),
@@ -83,8 +78,7 @@ final class SchemaLibraryTests: XCTestCase {
         )
 
         let builder = GesProgramBuilder().withSchemas(schemas).withImports(":nav").addScript("on Go(p) { emit Out(a: :geometry.size(p), b: p is :nav.far) }\n")
-        _ = try builder.compile()
-        XCTAssertEqual(builder.warnings.map(\.message), ["No declaration has the extension :geometry.size(_). ges.geometry declares :geometry.size, but it is not imported."])
+        XCTAssertEqual(messages(builder), ["No declaration has the extension :geometry.size(_). ges.geometry declares :geometry.size, but it is not imported."])
     }
 
     private func messages(_ builder: GesProgramBuilder) -> [String] {

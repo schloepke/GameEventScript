@@ -43,7 +43,6 @@ internal sealed partial class GesTypeScriptModelEmitter
     // bind no external types.
     internal static void CheckModelOptions(GesSchemaGenerateOptions options)
     {
-        if (options.Bindings) throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models bind no external types; --bindings concerns C# and Swift.");
         if (options.Documents) throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models read no GES documents; --documents concerns C# and Swift.");
         if (options.Stores) throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models declare no stores; --stores concerns C# and Swift.");
         if (options.UseModels.Count > 0)

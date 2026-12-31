@@ -174,7 +174,7 @@ final class HostStateShapesTests: XCTestCase {
         let set = try GesSchemaSet(parsing: Self.schemas)
         let field = try XCTUnwrap(set.handleTypes.first { $0.name == "Field" })
         let plain = try XCTUnwrap(set.handleTypes.first { $0.name == "Flat" })
-        let program = try GesProgramBuilder().importHandles(set).withExternalTypeCatalog(GesGeometryLibrary.catalog())
+        let program = try GesProgramBuilder().importHandles(set).withImports("ges.geometry")
             .addScript(Self.script).compile()
         let seen = SeenHandler()
         let errors = Errors()

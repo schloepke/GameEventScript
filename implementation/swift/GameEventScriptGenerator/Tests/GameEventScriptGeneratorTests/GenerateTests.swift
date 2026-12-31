@@ -74,8 +74,7 @@ final class GenerateTests: XCTestCase {
             let set = try GesSchemaSet(parsing: source)
             for language in [GesSchemaLanguage.csharp, .swift] {
                 XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, values: true)) }, "generate.nameCollision")
-                XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, bindings: true)) }, "generate.nameCollision")
-                // Without values or bindings the models hold no decoders.
+                // Without values the models hold no decoders.
                 XCTAssertFalse(try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language)).isEmpty)
             }
         }
@@ -86,7 +85,6 @@ final class GenerateTests: XCTestCase {
         let set = try GesSchemaSet(parsing: "schema :C as { a: :Number default 1 }\nschema :SDefaults as { b: :Boolean }\nschema :S as {\n  c: :C default [:]\n  d: :SDefaults\n}\n")
         for language in [GesSchemaLanguage.csharp, .swift] {
             XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, values: true)) }, "generate.nameCollision")
-            XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, bindings: true)) }, "generate.nameCollision")
             XCTAssertTrue(try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language)).contains("SDefaults"))
         }
     }
@@ -370,7 +368,7 @@ final class GenerateTests: XCTestCase {
         let model = try GesSchemaGenerator.generateModels(
             keywords,
             roots: GesSchemaGenerator.modelRoots(keywords, group: "default"),
-            options: GesSchemaGenerateOptions(language: .swift, values: true, bindings: true)
+            options: GesSchemaGenerateOptions(language: .swift, values: true)
         )
         XCTAssertTrue(model.contains("init(default: String, in: Bool, `var`: Bool)"))
         XCTAssertTrue(model.contains("S(default: field0, in: field1, var: field2)"))

@@ -158,10 +158,11 @@ public sealed class GesParamAttribute : Attribute
 }
 
 /// <summary>
-/// Immutable external-type catalog and constructor registry built from <see cref="GesTypeAttribute"/>-annotated CLR types.
+/// Immutable constructor registry of external types, built from <see cref="GesTypeAttribute"/>-annotated CLR types.
 /// </summary>
-/// <remarks>Pass the same instance to the compiler builder as catalog and to the host builder as registry.</remarks>
-public sealed class GesBridgeExternalTypeRegistry : IGesExternalTypeCatalog, IGesExternalTypeRegistry
+/// <remarks>The host builder takes it. Scripts know the types from <c>external</c> declarations of a schema, which
+/// <see cref="GesSchemaSet.CheckExternalTypes"/> compares with <see cref="Types"/>.</remarks>
+public sealed class GesBridgeExternalTypeRegistry : IGesExternalTypeRegistry
 {
     private readonly Dictionary<string, GesExternalTypeDefinition> _typesByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IGesExternalTypeConstructor> _constructors = new(StringComparer.Ordinal);
@@ -174,7 +175,7 @@ public sealed class GesBridgeExternalTypeRegistry : IGesExternalTypeCatalog, IGe
     }
 
     /// <summary>
-    /// Gets immutable registered type definitions consistent with name and constructor lookup.
+    /// Gets the immutable definitions of the registered types.
     /// </summary>
     public IReadOnlyList<GesExternalTypeDefinition> Types => _types;
 
@@ -211,17 +212,6 @@ public sealed class GesBridgeExternalTypeRegistry : IGesExternalTypeCatalog, IGe
 
         registry._types = GesReadOnlyArray<GesExternalTypeDefinition>.FromOwnedArray(registry._typesByName.Values.ToArray());
         return registry;
-    }
-
-    /// <summary>
-    /// Resolves the value.
-    /// </summary>
-    /// <param name="typeName">The type name value.</param>
-    /// <returns>The result of the operation.</returns>
-    public GesExternalTypeDefinition? Resolve(string typeName)
-    {
-        var normalized = GesExternalTypeNames.NormalizeTypeName(typeName);
-        return _typesByName.TryGetValue(normalized, out var definition) ? definition : null;
     }
 
     /// <summary>

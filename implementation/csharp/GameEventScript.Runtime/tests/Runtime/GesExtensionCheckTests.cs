@@ -54,7 +54,7 @@ public sealed class GesExtensionCheckTests
     [TestMethod]
     public void NeitherALoadNorACallReadsTheList()
     {
-        var program = new GesProgramBuilder().AddScript("on Start() { emit Done(value: :app.keep(7)) }").Compile();
+        var program = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :app { function keep(_ value: :Number) → :Number }")).WithImports(":app").AddScript("on Start() { emit Done(value: :app.keep(7)) }").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new UnlistableRegistry()))).Build().StartForTest();
         host.Load(program);
         Assert.IsTrue(host.Receive(Create("Start")));

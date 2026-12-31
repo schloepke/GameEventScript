@@ -4,8 +4,8 @@
 /// The standard host library (specs/Language.md#standard-host-library): the extension functions `:host.storage()` with its
 /// result type `:HostStorage` and `:host.now()`, which let scripts read what their host holds and the time of its wall clock.
 ///
-/// A host that offers it passes ``catalog(next:)`` to the compiler and ``extensions(next:)`` to the host, each in front of
-/// its own catalog or registry. The namespace `host` belongs to GES: without the library a call of it is a compile error,
+/// A host that offers it gives ``extensions(next:)`` to its builder, in front of its own registry, and its scripts import the
+/// module `ges.host`, which every compiler ships. The namespace `host` belongs to GES,
 /// and the library never hands a `host` call to the registry behind it.
 ///
 /// `:host.storage()` returns `:HostStorage(free: f, bytes: b, limit: l)` as exact integer logical bytes, declared as Number fields, of the host's own storage
@@ -32,36 +32,12 @@ public enum GesHostLibrary {
     /// The declaration of `:HostStorage`.
     public static var types: [GesExternalTypeDefinition] { [storageDefinition] }
 
-    /// Creates the compiler catalog of the library in front of another one, which resolves every other type.
-    public static func catalog(next: (any GesExternalTypeCatalog)? = nil) -> any GesExternalTypeCatalog { CatalogOverlay(next: next) }
-
     /// Creates the host registry of the library's functions in front of another one, which resolves every other extension.
     public static func extensions(next: (any GesExtensionRegistry)? = nil) -> any GesExtensionRegistry { ExtensionOverlay(next: next) }
-
-    /// Whether a compiler catalog offers the library, so that scripts may call `:host`: it resolves `:HostStorage` to the
-    /// library's declaration. Definitions are values in Swift, so the declaration is compared field by field.
-    @_spi(Compiler)
-    public static func isOffered(_ catalog: any GesExternalTypeCatalog) -> Bool {
-        guard let resolved = try? catalog.resolve("HostStorage") else { return false }
-        return resolved.name == storageDefinition.name && resolved.constructors.isEmpty
-            && resolved.fields.map(\.name) == storageDefinition.fields.map(\.name) && resolved.fields.map(\.kind) == storageDefinition.fields.map(\.kind)
-    }
 
     /// Whether an extension namespace belongs to GES: `host` and every one below it.
     @_spi(Compiler)
     public static func owns(_ extensionName: String) -> Bool { extensionName == namespace || extensionName.hasPrefix(namespace + ".") }
-
-    /// Whether the library has a function of this namespace, name and argument count.
-    @_spi(Compiler)
-    public static func hasFunction(_ extensionName: String, _ name: String, _ argumentCount: Int) -> Bool { extensionName == namespace && (name == "storage" || name == "now") && argumentCount == 0 }
-
-    private struct CatalogOverlay: GesExternalTypeCatalog {
-        let next: (any GesExternalTypeCatalog)?
-
-        var types: [GesExternalTypeDefinition] { [storageDefinition] + (next?.types ?? []).filter { $0.name != "HostStorage" } }
-
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? { typeName == "HostStorage" ? storageDefinition : try next?.resolve(typeName) }
-    }
 
     private struct ExtensionOverlay: GesExtensionRegistry {
         let next: (any GesExtensionRegistry)?

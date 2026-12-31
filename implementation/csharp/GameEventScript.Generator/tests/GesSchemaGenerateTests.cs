@@ -33,7 +33,6 @@ public sealed class GesSchemaGenerateTests
         foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
         {
             Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language, Values = true })));
-            Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language, Bindings = true })));
             StringAssert.Contains(GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language }), "SDefaults");
         }
     }
@@ -58,8 +57,7 @@ public sealed class GesSchemaGenerateTests
             foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
             {
                 Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language, Values = true })));
-                Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language, Bindings = true })));
-                // Without values or bindings the models hold no decoders.
+                // Without values the models hold no decoders.
                 Assert.IsFalse(string.IsNullOrEmpty(GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language })));
             }
         }
@@ -273,7 +271,7 @@ public sealed class GesSchemaGenerateTests
     public void SwiftModelsEscapeKeywordsOnlyWhereSwiftNeedsIt()
     {
         var set = GesSchemaSet.Parse("model schema :S as {\n  default: :Text\n  in: :Boolean\n  var: :Boolean\n}\n");
-        var options = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Values = true, Bindings = true };
+        var options = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Values = true };
         var swift = GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "default"), options);
         StringAssert.Contains(swift, "var `default`: String");
         StringAssert.Contains(swift, "init(default: String, in: Bool, `var`: Bool)");

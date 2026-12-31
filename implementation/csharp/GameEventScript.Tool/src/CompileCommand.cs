@@ -16,7 +16,8 @@ Usage:
   dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...] [-v | -q]
 
 Options:
-  --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+  --schema <file.gess> Load a schema set and import its handle types, external types and
+                      extension namespaces. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                       '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
                       nothing. Without --schema it names the modules that GES ships,
@@ -40,7 +41,8 @@ Usage:
 
 Options:
   -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
-  --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+  --schema <file.gess> Load a schema set and import its handle types, external types and
+                      extension namespaces. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                       '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
                       nothing. Without --schema it names the modules that GES ships,

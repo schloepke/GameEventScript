@@ -267,8 +267,8 @@ Repeated `addScript` calls compile sources jointly. `compile()` can be repeated;
 previously returned Programs remain immutable. Debug symbols, source maps and
 source archives are included by default. Use `.withDebugInfo(.none)` for compact
 output, `.withProgramVersion(...)` to set the portable version, and
-`.withExternalTypeCatalog(...)` for declarative external types. Runtime bindings
-remain separate. `GesCompileError.diagnostics` exposes stable phase,
+`.withSchemas(...)` with `.withImports(...)` for the external types, extensions, handle types and messages
+of [schemas](../../specs/PublicApi.md#imports). Runtime bindings remain separate. `GesCompileError.diagnostics` exposes stable phase,
 code, symbol and source location. Invalid public options throw API errors.
 
 ## Consume the Runtime

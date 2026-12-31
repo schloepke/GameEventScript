@@ -369,7 +369,7 @@ public sealed class GesTransactionTests
     [TestMethod]
     public void TheHostReadsItsWallClockOncePerLogicalMessage()
     {
-        var program = new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog()).AddScript("""
+        var program = new GesProgramBuilder().WithImports("ges.host").AddScript("""
             on Go(key) { emit Seen(reason: :host.now().iso) }
             on Go(key) { emit Seen(reason: :host.now().iso) }
             on Quiet(key) { emit Seen(reason: 'quiet') }

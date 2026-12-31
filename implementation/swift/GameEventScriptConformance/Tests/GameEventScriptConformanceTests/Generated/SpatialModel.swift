@@ -35,15 +35,6 @@ extension SpatialModel {
             self.spacing = spacing
         }
 
-        /// The record as the external value `:Arena` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Arena__Value(self)) }
-
-        /// Reads a `:Arena` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Arena__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
@@ -226,15 +217,6 @@ extension SpatialModel {
             self.posts = posts
         }
 
-        /// The record as the external value `:Ground` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Ground__Value(self)) }
-
-        /// Reads a `:Ground` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Ground__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
@@ -267,15 +249,6 @@ extension SpatialModel {
             self.y = y
         }
 
-        /// The record as the external value `:Post` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Post__Value(self)) }
-
-        /// Reads a `:Post` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Post__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
@@ -287,197 +260,6 @@ extension SpatialModel {
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readPost(value, "") }
-    }
-
-    /// The model types for scripts as external types: pass one instance to the compiler as its catalog and to the host as
-    /// its external-type registry. Each type has its fields and one constructor that takes every field by name; a value that
-    /// does not convert, such as another unit or kind, constructs `nothing`. Types and constructors that this set does not
-    /// declare resolve through the next catalog and registry.
-    final class GesTypes: GesExternalTypeCatalog, GesExternalTypeRegistry {
-        /// The declarations of the generated types, each after the types it holds, then those of the next catalog.
-        let types: [GesExternalTypeDefinition]
-        private let nextCatalog: (any GesExternalTypeCatalog)?
-        private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [Arena__Value.definition, Post__Value.definition, Ground__Value.definition]
-
-        /// Creates the set in front of another catalog and registry.
-        /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
-        init(nextCatalog: (any GesExternalTypeCatalog)? = nil, nextRegistry: (any GesExternalTypeRegistry)? = nil) throws {
-            let others = nextCatalog?.types ?? []
-            if let clash = others.first(where: { other in Self.own.contains { $0.name == other.name } }) {
-                throw GesApiError.invalidArgument("The type :\(clash.name) is already declared.")
-            }
-            types = Self.own + others
-            self.nextCatalog = nextCatalog
-            self.nextRegistry = nextRegistry
-        }
-
-        /// Resolves a generated type, or asks the next catalog.
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? {
-            if let own = Self.own.first(where: { $0.name == typeName }) { return own }
-            return try nextCatalog?.resolve(typeName)
-        }
-
-        /// Resolves the constructor of a generated type, or asks the next registry.
-        func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
-            switch reference.signatureID {
-            case Arena__Value.definition.constructors[0].signatureID: return Arena__Constructor()
-            case Post__Value.definition.constructors[0].signatureID: return Post__Constructor()
-            case Ground__Value.definition.constructors[0].signatureID: return Ground__Constructor()
-            default: return try nextRegistry?.resolve(reference)
-            }
-        }
-
-        /// A `:Arena` held by a script.
-        final class Arena__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Arena",
-                fields: [try! .init(name: "columns", kind: .float), try! .init(name: "rows", kind: .float), try! .init(name: "spacing", kind: .float, unit: .meter), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Arena", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["columns", "rows", "spacing"]
-            let record: Arena
-
-            init(_ record: Arena) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "columns": .integer(Int64(record.columns), unit: .none)
-                case "rows": .integer(Int64(record.rows), unit: .none)
-                case "spacing": .float(record.spacing, unit: .meter)
-                case "fields": .map(keys: Self.names, values: [try field("columns")!, try field("rows")!, try field("spacing")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Arena` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Arena__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Arena__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, Arena__Value.names),
-                    let field0 = __GesModels8e3847bedb6a3e80.integer(fields.get("columns") ?? .nothing, .none),
-                    let field1 = __GesModels8e3847bedb6a3e80.integer(fields.get("rows") ?? .nothing, .none),
-                    let field2 = __GesModels8e3847bedb6a3e80.number(fields.get("spacing") ?? .nothing, .meter)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Arena__Value(Arena(columns: field0, rows: field1, spacing: field2)))
-            }
-        }
-
-        /// A `:Post` held by a script.
-        final class Post__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Post",
-                fields: [try! .init(name: "x", kind: .float, unit: .meter), try! .init(name: "y", kind: .float, unit: .meter), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Post", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["x", "y"]
-            let record: Post
-
-            init(_ record: Post) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "x": .float(record.x, unit: .meter)
-                case "y": .float(record.y, unit: .meter)
-                case "fields": .map(keys: Self.names, values: [try field("x")!, try field("y")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Post` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Post__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Post__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, Post__Value.names),
-                    let field0 = __GesModels8e3847bedb6a3e80.number(fields.get("x") ?? .nothing, .meter),
-                    let field1 = __GesModels8e3847bedb6a3e80.number(fields.get("y") ?? .nothing, .meter)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Post__Value(Post(x: field0, y: field1)))
-            }
-        }
-
-        /// A `:Ground` held by a script.
-        final class Ground__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Ground",
-                fields: [try! .init(name: "arena", typeName: "Arena"), try! .init(name: "origin", kind: .point, unit: .meter), try! .init(name: "drift", kind: .vector, unit: .meter), try! .init(name: "marks", kind: .list), try! .init(name: "posts", kind: .list), try! .init(name: "size", kind: .vector, unit: .meter), try! .init(name: "bounds", typeName: "Box"), try! .init(name: "middle", kind: .point, unit: .meter), try! .init(name: "area", kind: .float, unit: .squareMeter), try! .init(name: "diagonal", kind: .float, unit: .meter), try! .init(name: "shifted", kind: .point, unit: .meter), try! .init(name: "moved", kind: .point, unit: .meter), try! .init(name: "drifting", kind: .boolean), try! .init(name: "half", kind: .vector, unit: .meter), try! .init(name: "back", kind: .vector, unit: .meter), try! .init(name: "span", kind: .vector, unit: .meter), try! .init(name: "around", typeName: "Box"), try! .init(name: "zone", typeName: "Disc"), try! .init(name: "ring", typeName: "Disc"), try! .init(name: "reach", kind: .float, unit: .meter), try! .init(name: "outline", typeName: "Poly"), try! .init(name: "path", typeName: "Poly"), try! .init(name: "fence", typeName: "Poly"), try! .init(name: "corners", kind: .float), try! .init(name: "pick", kind: .vector, unit: .meter), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Ground", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["arena", "origin", "drift", "marks", "posts"]
-            let record: Ground
-
-            init(_ record: Ground) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "arena": record.arena.externalValue()
-                case "origin": record.origin.value(unit: .meter)
-                case "drift": __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
-                case "marks": .list(record.marks.map { $0.value(unit: .meter) })
-                case "posts": .list(record.posts.map { $0.externalValue() })
-                case "size": GesComputed.gesValue(record.__size_(), .meter)
-                case "bounds": GesComputed.gesValue(record.__bounds_(), .meter)
-                case "middle": GesComputed.gesValue(record.__middle_(), .meter)
-                case "area": GesComputed.gesValue(record.__area_(), .squareMeter)
-                case "diagonal": GesComputed.gesValue(record.__diagonal_(), .meter)
-                case "shifted": GesComputed.gesValue(record.__shifted_(), .meter)
-                case "moved": GesComputed.gesValue(record.__moved_(), .meter)
-                case "drifting": GesComputed.gesValue(record.__drifting_(), .none)
-                case "half": GesComputed.gesValue(record.__half_(), .meter)
-                case "back": GesComputed.gesValue(record.__back_(), .meter)
-                case "span": GesComputed.gesValue(record.__span_(), .meter)
-                case "around": GesComputed.gesValue(record.__around_(), .meter)
-                case "zone": GesComputed.gesValue(record.__zone_(), .meter)
-                case "ring": GesComputed.gesValue(record.__ring_(), .meter)
-                case "reach": GesComputed.gesValue(record.__reach_(), .meter)
-                case "outline": GesComputed.gesValue(record.__outline_(), .meter)
-                case "path": GesComputed.gesValue(record.__path_(), .meter)
-                case "fence": GesComputed.gesValue(record.__fence_(), .meter)
-                case "corners": GesComputed.gesValue(record.__corners_(), .none)
-                case "pick": GesComputed.gesValue(record.__pick_(), .meter)
-                case "fields": .map(keys: Self.names, values: [try field("arena")!, try field("origin")!, try field("drift")!, try field("marks")!, try field("posts")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Ground` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Ground__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Ground__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, Ground__Value.names),
-                    let field0 = Arena(externalValue: fields.get("arena") ?? .nothing),
-                    let field1 = GesPoint(fields.get("origin") ?? .nothing, unit: .meter),
-                    let field2 = __GesModels8e3847bedb6a3e80.optional(fields.get("drift") ?? .nothing, { GesVector($0, unit: .meter) }),
-                    let field3 = __GesModels8e3847bedb6a3e80.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
-                    let field4 = __GesModels8e3847bedb6a3e80.list(fields.get("posts") ?? .nothing, { Post(externalValue: $0) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Ground__Value(Ground(arena: field0, origin: field1, drift: field2, marks: field3, posts: field4)))
-            }
-        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

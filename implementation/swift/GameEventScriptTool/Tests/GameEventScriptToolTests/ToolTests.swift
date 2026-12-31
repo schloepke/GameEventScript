@@ -165,7 +165,8 @@ final class ToolTests: XCTestCase {
 
     func testRunReportsEveryMissingExtensionCallSite() throws {
         let source = try file("game.ges", "on initialization {\n    publish First(value: :probe.missing(1))\n    publish Second(value: :probe.missing(2))\n}\n")
-        let result = run(["run", source])
+        let schema = try file("probe.gess", "extension :probe { function missing(_ value: :Number) → :Number }\n")
+        let result = run(["run", source, "--schema", schema])
         XCTAssertEqual(result.code, 1)
         XCTAssertTrue(result.error.contains("game.ges(2,26): error link.missingExtension: Unknown extension :probe.missing(_)"), result.error)
         XCTAssertTrue(result.error.contains("game.ges(3,27): error link.missingExtension: Unknown extension :probe.missing(_)"), result.error)
@@ -512,9 +513,6 @@ final class ToolTests: XCTestCase {
         let same = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.Data", "--namespace", "Game.Data", "--language", "csharp"])
         XCTAssertEqual(same.code, 1)
         XCTAssertTrue(same.error.contains("error generate.nameCollision"), same.error)
-        let bindings = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp"])
-        XCTAssertEqual(bindings.code, 1)
-        XCTAssertTrue(bindings.error.contains("error generate.usage"), bindings.error)
 
         // Several generations: each part comes from the first one that declares it, here the cargo from the data generation,
         // which itself takes the shape from the view generation.

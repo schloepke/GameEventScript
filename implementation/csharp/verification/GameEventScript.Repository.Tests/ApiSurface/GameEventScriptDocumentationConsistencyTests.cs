@@ -42,7 +42,7 @@ public sealed class GameEventScriptDocumentationConsistencyTests
             "FunctionCaller, PreparedFunction, FunctionArguments, FunctionResult/Status, MessageReceiver",
             "RandomGenerator",
             "ExtensionReference, ExtensionRegistry/Function, ExtensionCall",
-            "External definitions/catalog, constructor reference/registry/call, ExternalValue",
+            "External definitions, constructor reference/registry/call, ExternalValue",
             "Diagnostic, codes/phase/symbol/location and failure transports",
             "CSharpBridge reflection, delegate, dictionary, and automatic-runner adapters"
         };

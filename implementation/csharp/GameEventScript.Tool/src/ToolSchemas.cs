@@ -7,8 +7,8 @@ using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Tool;
 
-// The schema set of `--schema`, null without the option, with what the sources of a command import: every handle type of the set (null),
-// or with `--import` just what that names, and what `--open` lets them import themselves; null opens everything.
+// The schema set of `--schema`, null without the option, with what the sources of a command import: what a host registers of the set
+// (null), or with `--import` just what that names, and what `--open` lets them import themselves; null opens everything.
 internal sealed class ToolSchemaSet(GesSchemaSet? set, IReadOnlyList<string>? imports, IReadOnlyList<string>? open)
 {
     internal GesSchemaSet? Set { get; } = set;
@@ -16,8 +16,12 @@ internal sealed class ToolSchemaSet(GesSchemaSet? set, IReadOnlyList<string>? im
     internal GesProgramBuilder Apply(GesProgramBuilder builder)
     {
         if (Set is not null) builder.WithSchemas(Set, open);
-        return builder.WithImports([.. imports ?? Set?.HandleTypes.Select(type => "@" + type.Name) ?? []]);
+        return builder.WithImports([.. imports ?? Registered()]);
     }
+
+    // Every handle type, external type and extension namespace of the set. Messages stay out, because their direction is unknown.
+    private IEnumerable<string> Registered()
+        => Set is null ? [] : Set.HandleTypes.Select(type => "@" + type.Name).Concat(Set.ExternalTypes.Select(type => ":" + type.Name)).Concat(Set.Extensions.Select(extension => ":" + extension.Namespace).Distinct());
 }
 
 // The options `--schema`, `--import` and `--open` of the commands that compile. The given schema sources are read as one schema

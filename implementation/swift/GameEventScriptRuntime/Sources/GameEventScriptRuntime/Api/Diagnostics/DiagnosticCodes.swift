@@ -37,7 +37,7 @@ public enum GesDiagnosticCodes {
     /// Warning: no handler of the program and no imported or known message takes a message the program sends.
     public static let validateUndeliverableSend = "validate.undeliverableSend"
 
-    /// Warning: no imported or built-in declaration has an extension the program calls.
+    /// No imported declaration has an extension the program calls.
     public static let validateUndeclaredExtension = "validate.undeclaredExtension"
 
     /// Defines the validate duplicate predicate value.

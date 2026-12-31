@@ -429,7 +429,7 @@ message that still holds a ref fail with `wire.unresolvedRef`.
 ## Try it with the CLI
 
 Both CLIs load a schema set with the repeatable `--schema` option of `compile`, `check` and `run` and import its
-handle types into every compilation, including scenarios, `:load`, `:reload`, `:edit` and interactive input:
+handle types, external types and extensions into every compilation, including scenarios, `:load`, `:reload`, `:edit` and interactive input:
 
 ```sh
 ges check radar.ges --schema radar.gess
@@ -437,7 +437,7 @@ ges run game.ges --schema "schemas/*.gess"
 ges run game.gesb --schema radar.gess
 ```
 
-`--import` and `--open` name what to import instead of every handle type, and what the scripts may import themselves.
+`--import` and `--open` name what to import instead of every handle type, external type and extension, and what the scripts may import themselves.
 
 With `--schema`, every handle type a `.gesb` input imports must match the one the schemas declare, or loading fails with
 `link.mismatchedHandleType`. `:reload` reads the schema files again and keeps the session if they fail.

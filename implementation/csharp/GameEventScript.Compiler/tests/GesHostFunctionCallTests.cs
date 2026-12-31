@@ -29,6 +29,7 @@ public sealed class GesHostFunctionCallTests
         handle @Crew of :Named keyed by @Ship with part :Number integer between 1 and 9 on remove cascade
         handle @Cargo of :Named keyed by @Ship on remove restrict
         handle @Note of :Named keyed by @Ship with part :Number integer between 1 and 9 on remove keep
+        extension :test { function boom() → :Number }
         """;
 
     private static readonly string[] Types = ["Ship", "Crew", "Cargo", "Note"];
@@ -53,7 +54,7 @@ public sealed class GesHostFunctionCallTests
         return [Of(0, 1), Of(0, 2), Of(0, 3), Of(1, 1, 1), Of(1, 1, 2), Of(1, 2, 1), Of(2, 1), Of(2, 2), Of(2, 3), Of(3, 1, 1), Of(3, 2, 1), Of(3, 3, 2)];
     }
 
-    private static GameEventScriptProgram Compile(string source) => new GesProgramBuilder().ImportHandles(Set).AddScript(source, "calls.ges").Compile();
+    private static GameEventScriptProgram Compile(string source) => new GesProgramBuilder().ImportHandles(Set).WithImports(":test").AddScript(source, "calls.ges").Compile();
 
     private static GameEventScriptMessage Message(string name, int index)
     {
@@ -311,7 +312,7 @@ public sealed class GesHostFunctionCallTests
               return :test.next(depth)
             }
             on Trigger { }
-            """).Compile();
+            """).WithSchemas(GesSchemaSet.Parse("extension :test { function next(_ depth: :Number) → :Number }")).WithImports(":test").Compile();
         var hosts = new GameEventScriptHost[4];
         var functions = new GesPreparedFunction[4];
         var refusals = 0;

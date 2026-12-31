@@ -20,7 +20,7 @@ public sealed class GesFailuresGeneratedCodeTests
         return GesSchemaSet.Parse(new GesSchemaSource("failures.gess", File.ReadAllText(fixture)));
     }
 
-    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space, bool model) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Bindings = model, Documents = model };
+    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space, bool model) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Documents = model };
 
     private static string Generated(string name) => File.ReadAllText(Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Generator", "tests", "Generated", name));
 

@@ -702,7 +702,7 @@ internal sealed class BuildFile
         if (generate.Output is null && generate.Folder is null) Error(step.Offset, "build.invalidStep", $"{step.Title} writes nowhere; give output or folder.");
         else if (generate.Output is not null && generate.Folder is not null) Error(Later(node, "output", "folder"), "build.invalidStep", $"{step.Title} gives both output and folder; give one of them.");
         if (generate.Split is not null && generate.Output is not null) Error(Start(Field(node, "split"), node), "build.invalidStep", $"{step.Title}: split divides the files of a folder, not output.");
-        foreach (var (field, given) in new[] { ("documents", generate.Documents == true), ("stores", generate.Stores == true), ("bindings", generate.Bindings == true), ("useModels", generate.UseModels is not null) })
+        foreach (var (field, given) in new[] { ("documents", generate.Documents == true), ("stores", generate.Stores == true), ("useModels", generate.UseModels is not null) })
             if (given && !model) Error(Start(Field(node, field), node), "build.invalidStep", $"{step.Title}: {field} concerns model code and needs model.");
         foreach (var (field, given) in new[] { ("checkedExclusivity", generate.CheckedExclusivity == true), ("models", generate.Models is not null) })
             if (given && model) Error(Start(Field(node, field), node), "build.invalidStep", $"{step.Title}: {field} concerns wire code, not model.");

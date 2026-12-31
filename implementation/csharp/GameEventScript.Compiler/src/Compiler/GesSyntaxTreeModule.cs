@@ -44,7 +44,7 @@ internal sealed class GesSyntaxTreeModule
 
     internal IReadOnlyDictionary<string, GesTypeDefinitionNode> TypeDefinitions { get; }
 
-    // The external types of the catalog and of the imports; the validator has checked their constructors.
+    // The external types of the imports; the validator has checked their constructors.
     internal HashSet<string> ExternalTypeNames { get; }
 
     internal IReadOnlyDictionary<string, GesCallableDefinition> Callables { get; }

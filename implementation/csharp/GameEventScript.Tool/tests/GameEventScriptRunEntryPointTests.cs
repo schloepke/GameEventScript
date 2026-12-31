@@ -209,13 +209,15 @@ public sealed class GameEventScriptRunEntryPointTests
     /// <param name="code">The expected diagnostic family.</param>
     [TestMethod]
     [DataRow("emit ConsoleOut(value: )", "parse.syntax")]
-    [DataRow("emit ConsoleOut(value: :probe.missing())", "link.")]
+    [DataRow("emit ConsoleOut(value: :probe.missing())", "link.missingExtension")]
+    [DataRow("emit ConsoleOut(value: :probe.absent())", "validate.undeclaredExtension")]
     [DataRow("}; on Extra { emit ConsoleOut(value: 1)", "cli.interactiveInput")]
     [DataRow("}; on initialization { emit ConsoleOut(value: 1)", "cli.interactiveInput")]
     public void InteractiveConsoleRecoversFromRejectedInput(string input, string code)
     {
         Write("game.ges", "on Start { emit ConsoleOut(value: 42) }\n");
-        var result = Interactive(input + "\nemit Start\n", "--quiet");
+        File.WriteAllText(Path.Combine(_directory, "probe.gess"), "extension :probe { function missing() → :Number }\n");
+        var result = Interactive(input + "\nemit Start\n", "--quiet", "--schema", "probe.gess");
         Assert.AreEqual(1, result.ExitCode);
         StringAssert.Contains(result.StandardError, code);
         Assert.AreEqual(Lines("42"), result.StandardOutput);
@@ -391,7 +393,7 @@ public sealed class GameEventScriptRunEntryPointTests
 
     private byte[] Binary(string name, string source)
     {
-        var program = new GesProgramBuilder().AddScript(source).Compile();
+        var program = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :probe { function missing() → :Number }")).WithImports(":probe").AddScript(source).Compile();
         var bytes = program.Encode();
         File.WriteAllBytes(Path.Combine(_directory, name), bytes);
         return bytes;

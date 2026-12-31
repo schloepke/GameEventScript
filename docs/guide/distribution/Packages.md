@@ -186,11 +186,11 @@ not a claim of identical native spelling or a completed 1.0 release.
 
 | Reviewed workflow | C# | Swift | Decision |
 | --- | --- | --- | --- |
-| Compile source | `new GesProgramBuilder()` → `AddScript` → `Compile` | `GesProgramBuilder()` → `addScript` → `compile` | Keep source-in-memory builders, repeatable compilation and separate declarative external catalogs. |
+| Compile source | `new GesProgramBuilder()` → `AddScript` → `Compile` | `GesProgramBuilder()` → `addScript` → `compile` | Keep source-in-memory builders, repeatable compilation and declarations of external types and extensions from schemas. |
 | Configure hosts | `GameEventScriptHost.CreateBuilder()` → `With…` → `Build` | `GameEventScriptHost.makeBuilder()` → `with…` → `build` | Same configuration responsibilities, including clock, limits, randomness and registries; every build creates an independent host. |
 | Start and dispatch | `Load`, `Subscribe`, `Start`, `Receive`, `ExecuteFrame`, `RunToCompletion` | Corresponding lower-camel-case operations | Preserve the explicit initial loading phase, structured startup/execution results, later-instance results and delayed-work reporting. |
 | Precompiled programs | Runtime Reader/Writer/Validator/Dumper | Runtime Reader/Writer/Validator/Dumper | No Compiler or Bridge dependency is required for codecs or execution. |
-| Native integration | Interfaces, delegate adapters and reflection attributes | Protocols, closure adapters, macros and manual descriptors | Keep portable catalogs separate from executable registries; native conversions retain their strict guarantees. |
+| Native integration | Interfaces, delegate adapters and reflection attributes | Protocols, closure adapters, macros and manual descriptors | Keep the declarations of schemas separate from executable registries; native conversions retain their strict guarantees. |
 | Automatic pumping | Runner methods serialize access to instance/subscription handles; `Dispose` ends use | `sending` ownership transfer and runner-owned registration handles; `close` ends use | Different handle shapes serve native concurrency conventions. Both expose startup status, serialized lifecycle and automatic wakeups. |
 | Diagnostics and values | Exceptions/results, readonly views and fixed-width numeric types | `throws`, optionals/results and copy-on-write values | Preserve structured codes, ordered arguments and immutable data semantics, rather than exception text or native representation. |
 

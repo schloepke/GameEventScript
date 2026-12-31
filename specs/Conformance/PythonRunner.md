@@ -8,8 +8,7 @@ implementations. The language-neutral Markdown and execution contracts remain
 owned by [MarkdownFormat](MarkdownFormat.md) and [Runner](Runner.md).
 
 Load-error cases additionally verify real Host.Load diagnostics independently of
-compiler failures. External-type catalog cases verify counts or duplicate-name
-rejection through the portable API. All currently authored `valueApi` cases
+compiler failures. All currently authored `valueApi` cases
 exercise real value construction, normalization, flags, length, equality, hash
 equality and defensive copies. Input entry order and duplicate keys are preserved
 across transport; only the implementation normalizes them. Copy checks mutate the

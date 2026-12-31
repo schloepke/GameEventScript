@@ -24,8 +24,8 @@ final class ExternalTypeTests: XCTestCase {
     func testDescriptorStoreConstructorAndKeyPathAccess() throws {
         let type = try playerType()
         let registry = try GesBridgeExternalTypeRegistry([type.binding])
-        XCTAssertEqual(registry.types.count, 1)
-        XCTAssertEqual(try registry.resolve(":Player")?.fields.map(\.name), ["name", "score"])
+        XCTAssertEqual(registry.types?.count, 1)
+        XCTAssertEqual(registry.types?.first?.fields.map(\.name), ["name", "score"])
         let reference = try GesExternalTypeConstructorReference(typeName: "Player", argumentLabels: ["name", "score"])
         let constructor = try XCTUnwrap(registry.resolve(reference))
         XCTAssertEqual(constructor.definition.parameters.map(\.name), ["score", "name"])

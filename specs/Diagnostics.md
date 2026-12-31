@@ -111,6 +111,8 @@ Validation uses the following semantic codes:
   `validate.invalidTypeConstructor`; **Since: Unreleased** — failures.
 - `validate.exportedCall` (a script that calls an [exported function](Language.md#exported-functions), which only the application
   calls, located at the call); **Since: Unreleased** — exported functions.
+- `validate.undeclaredExtension` (a call or test of an extension that no imported schema
+  [declares](Language.md#undeclared-extensions), located at the call); **Since: Unreleased** — imports.
 - `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport` and `validate.conflictingImport` (an
   [import](Language.md#import-errors) that brings nothing, located at the item or word that is wrong). An error in a list of the host has the
   source `imports` or `open` and the place in the list as its line; so has a `parse.syntax` in one; **Since: Unreleased** — imports.
@@ -121,8 +123,8 @@ error. The warning codes are `validate.handleTypeNotEnumerable`, a store read of
 host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read, and
 `validate.unreachableStatement`, a statement after `accept` or `reject` in the same block of a
 [change request handler](Language.md#change-requests), located at that statement;
-**Since: 0.7.0**; and `validate.unreachableHandler`, `validate.undeliverableSend` and `validate.undeclaredExtension`, a
-handler, a message literal and an extension call that do not fit what is imported
+**Since: 0.7.0**; and `validate.unreachableHandler` and `validate.undeliverableSend`, a
+handler and a message literal that do not fit what is imported
 ([import warnings](Language.md#import-warnings)), which are reported after the others, source by source and by position, and only
 without validation errors; **Since: Unreleased** — imports. The `check` and `compile` commands of both CLIs, and `run` for the sources it compiles without
 `--scenario` and `--interactive`, print them to standard error as `path(line,column): warning code: message`, also with
@@ -171,13 +173,14 @@ stops at the end of that phase.
   argument's label; a variable's spelling before its resolution). Then the
   imports (**Since: Unreleased**): those of the host's `open` list, its standard imports, and those of each source in input order. Then the
   program-wide rules: repeated constants, repeated record types, record types
-  that an external type also declares and types that two imports or an import and the catalog bring, repeated predicate signatures, repeated
+  that an external type also declares and types that two imports bring, repeated predicate signatures, repeated
   function signatures and predicate/function name conflicts, each group in source
   order;
   then, module by module in source order, the rules that need other sources or
-  the imports and the host's catalog (unknown types, calls and predicate tests, constructors,
+  the imports (unknown types, calls and predicate tests, constructors,
   predicate results, seeds and send delays) for its records, predicates,
-  functions and handlers; and finally a module-name mismatch between sources
+  functions and handlers, and after those of each source its [undeclared extensions](Language.md#undeclared-extensions) by position
+  (**Since: Unreleased**); and finally a module-name mismatch between sources
   (`validate.invalidIdentifierCase` at the differing module declaration),
   which is reported only when no other validation diagnostic exists.
 - Lowering and resource analysis stop at the first `compile.*` diagnostic.

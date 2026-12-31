@@ -199,11 +199,11 @@ The declarations of an import are known by their name alone, and the module play
 
 **What an import does.** Types and handle types become names of the script. How a script uses a schema type is defined in
 [schema types in scripts](Schemas.md#schema-types-in-scripts), an external type under
-[external types in scripts](Schemas.md#external-types-in-scripts), a handle type under [handles](#handles). Messages and extension
-declarations say what the compilation may exchange with its host; handlers, sends and calls compile with and without them, and
-[warnings](#import-warnings) tell what does not fit them. An imported name clashes with a script's own: a record with the name of an imported type is
-`validate.duplicateType`, located at the record. So is a type that both the compiler's catalog and an import bring, or both the schema set and a
-module of GES, located at the import, that of the module in the latter case. An internal store `handle @X` beside an imported `@X` is
+[external types in scripts](Schemas.md#external-types-in-scripts), a handle type under [handles](#handles). Extension
+declarations say what a script may [call](#undeclared-extensions). Messages say what the compilation exchanges with its host; handlers and sends compile
+with and without them, and [warnings](#import-warnings) tell what does not fit them. An imported name clashes with a script's own: a record with the name of an imported type is
+`validate.duplicateType`, located at the record. So is a type that both the schema set and a module of GES bring, located at the import of the
+module. An internal store `handle @X` beside an imported `@X` is
 `validate.invalidHandleDeclaration`. Handlers of imported messages, and functions that are called like a declared extension function, do not clash.
 
 Importing `:UnitDisplay`, a projection, alone makes the type known, but it does not tell the host how to project: `x as :UnitDisplay` projects
@@ -211,12 +211,12 @@ another Record only on a host that has a resolver for a handle type with that pr
 ([projections](#projections)). Importing `@Unit` brings both.
 
 **Scripts and schemas are enough.** Compiling and checking need no host and no registry of extensions, whatever is imported. A registry is
-needed to link and run a Program. An embedding may also give [external types](PublicApi.md#external-type-api) by a catalog, beside all imports.
+needed to link and run a Program. External types, handle types and extensions reach a compilation in no other way than by an import.
 
 **The Program** keeps no trace of imports. A source that compiles without an import gives the same Program with it, apart from the debug sections
 that describe its text (SourceMap and SourceArchive) and two effects of a handle type: a member read behind a field of that type becomes a typed read of its state, and
 `value as :P` names the first known handle type with the projection `:P`. Whether an import stands in a source or comes from the host makes no
-difference, and neither does the order of imports, nor whether an external type comes from an import or the catalog.
+difference, and neither does the order of imports.
 
 #### How the host delivers a message
 
@@ -267,18 +267,36 @@ is no protection, since linking decides what a Program can reach.
 Each is located at the item, a wrong module of `from` and a misplaced `partial` or `leading` at that word. An import with an error in one item
 still brings the others.
 
+#### Undeclared extensions
+
+Every call of an [extension](#extensions), and every test with `is`, in inline assembly too, needs an imported declaration with its namespace, name and
+argument labels. Otherwise it is `validate.undeclaredExtension`, located at the call, with its signature as the symbol, such as
+`navigation.core.distance(_,to)`. This holds with and without schemas and imports. An import in one of several joint sources counts for all, and whether the
+declaration is a function or a predicate makes no difference. The extensions of GES are declared by its modules: [`ges.geometry`](PublicApi.md#geometry-library)
+or `:geometry`, and [`ges.host`](#standard-host-library) or `:host`.
+
+The text tells the way out:
+
+| Case | Text after `No declaration has the extension :nav.distance(_, to).` |
+| --- | --- |
+| an imported declaration is [close](#the-closest-declaration) | `The closest is :nav.distance(from, to).` |
+| the name is declared and open, but not imported | `game.navigation declares :nav.distance, but it is not imported.` |
+| none of these, or the declaration is [not open](#what-is-open) | `A schema declares it, and an import brings it.` |
+
+The error comes with the other [validation errors](Diagnostics.md#compiler-diagnostic-collection). A name that is spelled wrong or repeats a label has only the error for
+that.
+
 #### Import warnings
 
-What is imported is what the program can exchange with its host, so a compilation without validation errors judges its handlers, sends and calls
-against it. A finding is a warning and changes nothing in the Program. Each of the three is judged only when the imports, those of the host included, bring
-something of its kind: an inbound message, an outbound message, an extension declaration. Joint sources are one program: an import or a message of
+The imported messages are what the program can exchange with its host, so a compilation without validation errors judges its handlers and sends
+against them. A finding is a warning and changes nothing in the Program. Each of the two is judged only when the imports, those of the host included, bring
+something of its kind: an inbound message or an outbound message. Joint sources are one program: an import or a message of
 one counts for all.
 
 | Code | When | Located at, with the symbol |
 | --- | --- | --- |
 | `validate.unreachableHandler` | no message reaches a handler | the handler, its signature, or its name with `as` |
 | `validate.undeliverableSend` | nothing takes a message the program sends | the message, its signature |
-| `validate.undeclaredExtension` | no declaration has an extension the program calls | the call, its signature, such as `navigation.core.distance(_,to)` |
 
 **A handler** `on Hit(labels)` is reached when an inbound message has this signature, its `leading` labels in front, or is `partial` and has each label the
 handler names, or when a message or handler literal of the program has this signature. `on Hit as message` is reached by any of these with the name.
@@ -298,16 +316,14 @@ when a handler of the program has exactly its signature or takes its name with `
 [lenient read](Schemas.md#lenient-read): they stand in the declared order, and only optional arguments and those with a default are left out. `undeliverable` takes nothing, and tags
 play no part. For a message set with parameters the arguments of its envelope message are judged, not the message it carries. Other sends are not judged.
 
-**An extension** is known when an imported declaration has its namespace, name and argument labels, called or tested with `is`, in inline assembly too. Function
-or predicate makes no difference. Functions of the [geometry library](PublicApi.md#geometry-library) are known by an import
-of `ges.geometry` or `:geometry`, or where the compiler's catalog offers its types; `:host` and the namespaces below it have an [error](#standard-host-library) of their own.
+#### The closest declaration
 
-The text names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
+The text of an undeclared extension and of both warnings names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
 handlers of the program after it: of the declarations with the same name the one whose labels need the fewest single insertions, removals and
 replacements; without one a declaration of exactly this name that a source could import, with its module; then, for an extension, the same function in another
 namespace; then the closest name with fewer than four changes. Of equal ones the first wins. No text names a declaration that is neither open nor imported.
 
-The warnings follow those of the validation, source by source and there by position. They cannot know a message from another Program of the host, or one that the
+The import warnings follow those of the validation, source by source and there by position. They cannot know a message from another Program of the host, or one that the
 host sends without declaring it or in another form than the import says; such a message belongs into the schemas or, as `partial` or `leading`, into the
 import.
 
@@ -343,7 +359,7 @@ Functions and predicates have no effects. They cannot
 - write stores: a `transaction` block or a [verb](#transactions).
 
 Each of these is `validate.functionEffect`, also inside inline assembly. The same holds for the computed fields, defaults and
-bounds of a [record](#records), which any cast or `parse` may evaluate. Sends and transactions belong into handlers, which use
+bounds of a [record](#records-and-custom-types), which any cast or `parse` may evaluate. Sends and transactions belong into handlers, which use
 what a function returns. Reading stores, random draws and extension calls stay allowed; an extension may have effects of its
 own, for which the embedding answers.
 
@@ -369,7 +385,7 @@ static errors.
 
 Record identity is likewise the custom type name alone. A record cannot be
 overloaded by changing its fields or constructor labels, and a script record
-cannot use the name of a configured external type or of a built-in type such as
+cannot use the name of an imported type or of a built-in type such as
 `:Tag` or `:Number` (`validate.duplicateType`). The type namespace is
 separate from the callable namespace, so `record :Damage ...` and `function
 damage(...) ...` may coexist.
@@ -2191,7 +2207,7 @@ not local variable bindings; repeated `_` labels are allowed.
 immutable typed data directly. It does not require a Record definition or invoke
 its constructor. `:Hit(...)` retains the ordinary declared constructor behavior.
 A constructor of an [external type](PublicApi.md#external-type-api) takes its arguments by label, in any order, and needs exactly the labels of one constructor the
-type declares, in its [schema](Schemas.md#external-types) or in the compiler's catalog; `:Box(lower: a, size: b)` is `validate.invalidTypeConstructor`, although both are fields of the type.
+type declares in its [schema](Schemas.md#external-types); `:Box(lower: a, size: b)` is `validate.invalidTypeConstructor`, although both are fields of the type.
 Arguments in a source expression evaluate in source order, whatever order a declaration has. Invalid constructor
 shapes are compile diagnostics; invalid converted values produce `nothing`.
 Runtime recognition and execution from Text are owned by
@@ -4315,13 +4331,12 @@ ordinary function call. Parenthesis-free calls retain their existing argument
 binding; use `(:board.top #discard).id` to access the result of that form.
 
 The compiler binds an extension by namespace, function name, and ordered
-argument labels. It has no catalog of the extensions a host registers, so it
-compiles a call whether or not one with this signature exists. Loading resolves the same
+argument labels. A schema [declares](Schemas.md#extensions) it and the compilation
+[imports](#imports) it; a call that no imported declaration has is the error
+[`validate.undeclaredExtension`](#undeclared-extensions) (**Since: Unreleased**).
+The compiler knows nothing of what a host registers. Loading resolves the same
 identity against the registry of the host; no reflection or host-language
-callable is part of source semantics. A schema may
-[declare extensions](Schemas.md#extensions); where a compilation
-[imports](#imports) such declarations, a call that none of them has is the
-warning `validate.undeclaredExtension` ([import warnings](#import-warnings)).
+callable is part of source semantics.
 `value is :extension.predicate` is permitted only for a unary extension with one
 unlabeled argument, and its result is normalized to boolean or `nothing`.
 
@@ -4337,18 +4352,18 @@ Built-in math intrinsics are opcodes rather than standard extensions:
 - `series fibonacci`
 - `series factorial`
 
-A call or test of an extension the Host does not register, or registers with
+A call or test of a declared extension the Host does not register, or registers with
 other labels, compiles and fails to load with `link.missingExtension`
 ([call sites](Diagnostics.md#link-call-sites)); it is not a language evaluation
-result. Only the namespace `host`, which GES owns, is checked when compiling.
+result.
 
 ### Standard host library
 
 > **Since: 0.7.0**
 
-The extension namespace `host` belongs to GES. Its functions, the *standard host library*, are known to a compilation that
-[imports](#imports) `ges.host` or `:host` (**Since: Unreleased**) or has the library's catalog, and the host registers them. Otherwise, and for every name
-the library does not have, a `:host` call is `validate.missingCallable`. `import ges.host` also brings the type `:HostStorage`, which a script that only
+The extension namespace `host` belongs to GES. Its functions, the *standard host library*, are declared in its module: a compilation
+[imports](#imports) `ges.host` or `:host` (**Since: Unreleased**), and the host registers them. Without the import, and for every name
+the library does not have, a `:host` call is [`validate.undeclaredExtension`](#undeclared-extensions) like any other. `import ges.host` also brings the type `:HostStorage`, which a script that only
 calls the functions does not name. An embedding cannot register its own extension in it: the Bridge registries reject one at
 registration ([Public API](PublicApi.md#handle-sources)). Every namespace below `host`, such as `host.time`, belongs to GES
 as well and follows the same rules (**Since: Unreleased**); the library has no function there. `hosted` and `app.host` are

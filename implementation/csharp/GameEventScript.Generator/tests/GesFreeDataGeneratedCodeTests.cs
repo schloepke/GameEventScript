@@ -19,7 +19,7 @@ public sealed class GesFreeDataGeneratedCodeTests
         return GesSchemaSet.Parse(new GesSchemaSource("freedata.gess", File.ReadAllText(fixture)));
     }
 
-    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Bindings = true, Documents = true };
+    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Documents = true };
 
     private static GesDataMap Map(params (string, GesValue)[] entries) => GesDataMap.FromValue(GesValue.GesMap(entries))!.Value;
 
@@ -127,7 +127,7 @@ public sealed class GesFreeDataGeneratedCodeTests
     [TestMethod]
     public void ExternalValuesAreNoFreeData()
     {
-        var external = new Model.Scene("stage", null).ToExternalValue();
+        var external = GesValue.GesExternal(new Foreign());
         var error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromGesValue(Program(("data", GesValue.GesMap(("held", GesValue.GesList([external])))))));
         Assert.AreEqual((GesWireException.TypeMismatch, "data"), (error.Code, error.Path));
         error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromGesValue(Program(("args", GesValue.GesList([external])))));
@@ -137,7 +137,7 @@ public sealed class GesFreeDataGeneratedCodeTests
     [TestMethod]
     public void DataTypesHoldNoExternalValues()
     {
-        var external = new Model.Scene("stage", null).ToExternalValue();
+        var external = GesValue.GesExternal(new Foreign());
         var held = GesValue.GesMap(("held", GesValue.GesList([external])));
         Assert.ThrowsExactly<ArgumentException>(() => new GesDataMap(held.AsMap()!));
         Assert.ThrowsExactly<ArgumentException>(() => new GesDataList([GesValue.GesInteger(1), held]));
@@ -187,7 +187,7 @@ public sealed class GesFreeDataGeneratedCodeTests
         }
 
         Assert.AreEqual(1, new GesDataList([Nested(GesValue.GesInteger(1))]).Length);
-        Assert.IsNull(GesDataList.FromValue(Nested(new Model.Scene("stage", null).ToExternalValue())));
+        Assert.IsNull(GesDataList.FromValue(Nested(GesValue.GesExternal(new Foreign()))));
     }
 
     private const string ProgramDocument = """
@@ -218,5 +218,12 @@ public sealed class GesFreeDataGeneratedCodeTests
         var source = new GesSchemaSource("wire.gess", "wire(w) schema :Program as {\n  script: :Text max 64\n  data: :Map default [:]\n}\n");
         var error = Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaSet.Parse(source));
         Assert.AreEqual(("schema.notEncodable", 3, 9), (error.Code, error.Line, error.Column));
+    }
+
+    private sealed class Foreign : IGesExternalValue
+    {
+        public GesExternalTypeDefinition Definition { get; } = new("Foreign", [], []);
+
+        public GesValue? GetField(string fieldName) => null;
     }
 }

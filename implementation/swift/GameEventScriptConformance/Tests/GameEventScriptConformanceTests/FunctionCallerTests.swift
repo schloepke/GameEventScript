@@ -38,7 +38,10 @@ final class FunctionCallerTests: XCTestCase {
 
     private static let damageLabels = ["base", "_", "range", "critical"]
 
-    private func program() throws -> GameEventScriptProgram { try GesProgramBuilder().addScript(Self.source, sourceName: "calls.ges").compile() }
+    private func program() throws -> GameEventScriptProgram {
+        let schemas = try GesSchemaSet(parsing: "extension :game { function outside(_ value: :Number) → :Number }")
+        return try GesProgramBuilder().withSchemas(schemas).withImports(":game").addScript(Self.source, sourceName: "calls.ges").compile()
+    }
 
     func testArgumentsAreCheckedAndTheBufferKeepsThem() throws {
         let caller = try GesFunctionCaller(program: program())

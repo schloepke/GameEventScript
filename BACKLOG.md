@@ -51,24 +51,19 @@ here.
 
 ## Language
 
-- Compile Programs from schemas alone, without a host catalog, and bind only at
-  `Host.Load`. Schemas are the source of all declarations; there is no
-  declaration module in script source. Scripts import them
-  ([imports](specs/Language.md#imports)), and the compiler warns about
-  handlers, sends and extension calls that do not fit them
+- Check Programs more closely against the schemas they are compiled from. Schemas are
+  the source of all declarations; there is no declaration module in script source.
+  Scripts import them ([imports](specs/Language.md#imports)), an extension call without a
+  declaration is an [error](specs/Language.md#undeclared-extensions), and the compiler warns
+  about handlers and sends that do not fit them
   ([import warnings](specs/Language.md#import-warnings)). Open steps:
   - check the types of arguments and results against imported messages and
     [extension declarations](specs/Schemas.md#extensions);
-  - remove `WithExternalTypeCatalog`, the catalogs and the generated `GesTypes`, now that scripts
-    import [external types](specs/Schemas.md#external-types), and make a call of an undeclared
-    extension an error;
   - use imported schemas as the source of record shapes, so the compiler checks
     field names, Tag sets and `:Flags` members (for example a misspelled
     `#enmy`);
   - let `Host.Load` check the declarations a Program used against the registry
-    and extensions;
-  - compile strictly against the declarations, while binding through the host
-    stays available, so game scripts can stay small.
+    and extensions.
   With imported schemas, scripts also see tag sets and message sets by name: a
   `:TagSet` value kind beside `:Type` and `:HandlerSet` would carry a tag set as
   an enum type (`:Type(:Severity)`, `tone is :Severity`), and `m is
@@ -387,8 +382,8 @@ here.
   Syntax, Runtime and Compiler import no Foundation, which
   `scripts/verify-swift-portable-imports.py` enforces.
 - Let the Compiler's program-wide validation rules read a source-neutral
-  declaration set built from each source's syntax tree and from the external
-  type catalog, instead of the semantic tree, so that external declarations and
+  declaration set built from each source's syntax tree and from the imported
+  external types, instead of the semantic tree, so that external declarations and
   source declarations are checked by the same rules.
 - Generate the TextMate editor bundles from the Syntax module's token and node
   classification instead of maintaining the grammars separately.

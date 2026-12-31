@@ -66,7 +66,8 @@ final class FailureValueTests: XCTestCase {
 
     func testAnExtensionGivesAFailure() throws {
         let host = try GameEventScriptHost.makeBuilder().withExtensionRegistry(Failing()).build()
-        _ = try host.load(try GesProgramBuilder().addScript("on Start() { let x be :app.path(1); emit Done(a: failure of x, b: failure details of x, c: failure of :app.path(2)) }").compile())
+        let schemas = try GesSchemaSet(parsing: "extension :app { function path(_ value: :Number) → :Number }")
+        _ = try host.load(try GesProgramBuilder().withSchemas(schemas).withImports(":app").addScript("on Start() { let x be :app.path(1); emit Done(a: failure of x, b: failure details of x, c: failure of :app.path(2)) }").compile())
         var seen: GameEventScriptMessage?
         _ = try host.subscribe(.init(name: "Done", parameters: ["a", "b", "c"])) { message, _ in seen = message }
         _ = try host.startForTest()

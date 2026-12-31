@@ -897,42 +897,41 @@ namespace GameEventScript.Tool.Build
             }
         }
 
-        private static readonly string[] GesBuild_GenerateFields = { "name", "kind", "after", "systems", "set", "roots", "allRoots", "wire", "model", "language", "namespace", "access", "values", "documents", "stores", "bindings", "checkedExclusivity", "messageSuffix", "split", "schemaSet", "useSchemas", "useModels", "models", "extendNamespace", "imports", "output", "folder" };
+        private static readonly string[] GesBuild_GenerateFields = { "name", "kind", "after", "systems", "set", "roots", "allRoots", "wire", "model", "language", "namespace", "access", "values", "documents", "stores", "checkedExclusivity", "messageSuffix", "split", "schemaSet", "useSchemas", "useModels", "models", "extendNamespace", "imports", "output", "folder" };
 
-        private static readonly string[] GesBuild_Generate__Canonical = { "access", "after", "allRoots", "bindings", "checkedExclusivity", "documents", "extendNamespace", "folder", "imports", "kind", "language", "messageSuffix", "model", "models", "name", "namespace", "output", "roots", "schemaSet", "set", "split", "stores", "systems", "useModels", "useSchemas", "values", "wire" };
+        private static readonly string[] GesBuild_Generate__Canonical = { "access", "after", "allRoots", "checkedExclusivity", "documents", "extendNamespace", "folder", "imports", "kind", "language", "messageSuffix", "model", "models", "name", "namespace", "output", "roots", "schemaSet", "set", "split", "stores", "systems", "useModels", "useSchemas", "values", "wire" };
 
-        private static readonly int[] GesBuild_GenerateAbsentable = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26 };
+        private static readonly int[] GesBuild_GenerateAbsentable = { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25 };
 
         internal static GesValue Value(global::GameEventScript.Tool.Build.GesBuild_Generate record, bool stored)
         {
-            var values = new GesValue[27];
+            var values = new GesValue[26];
             values[0] = record.Access is { } value11_0 ? __GesModels93ea4b826a97615a.Tag(value11_0) : GesValue.GesNothing();
             values[1] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[2] = record.AllRoots is { } value6_0 ? GesValue.GesBoolean(value6_0) : GesValue.GesNothing();
-            values[3] = record.Bindings is { } value15_0 ? GesValue.GesBoolean(value15_0) : GesValue.GesNothing();
-            values[4] = record.CheckedExclusivity is { } value16_0 ? GesValue.GesBoolean(value16_0) : GesValue.GesNothing();
-            values[5] = record.Documents is { } value13_0 ? GesValue.GesBoolean(value13_0) : GesValue.GesNothing();
-            values[6] = record.ExtendNamespace is { } value23_0 ? GesValue.GesText(value23_0) : GesValue.GesNothing();
-            values[7] = record.Folder is { } value26_0 ? GesValue.GesText(value26_0) : GesValue.GesNothing();
-            values[8] = record.Imports is { } value24_0 ? __GesModels93ea4b826a97615a.List(value24_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
-            values[9] = __GesModels93ea4b826a97615a.Tag(record.Kind);
-            values[10] = __GesModels93ea4b826a97615a.Tag(record.Language);
-            values[11] = record.MessageSuffix is { } value17_0 ? GesValue.GesText(value17_0) : GesValue.GesNothing();
-            values[12] = record.Model is { } value8_0 ? GesValue.GesText(value8_0) : GesValue.GesNothing();
-            values[13] = record.Models is { } value22_0 ? GesValue.GesText(value22_0) : GesValue.GesNothing();
-            values[14] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[15] = record.Namespace is { } value10_0 ? GesValue.GesText(value10_0) : GesValue.GesNothing();
-            values[16] = record.Output is { } value25_0 ? GesValue.GesText(value25_0) : GesValue.GesNothing();
-            values[17] = record.Roots is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
-            values[18] = record.SchemaSet is { } value19_0 ? GesValue.GesText(value19_0) : GesValue.GesNothing();
-            values[19] = __GesModels93ea4b826a97615a.Tag(record.Set);
-            values[20] = record.Split is { } value18_0 ? __GesModels93ea4b826a97615a.Tag(value18_0) : GesValue.GesNothing();
-            values[21] = record.Stores is { } value14_0 ? GesValue.GesBoolean(value14_0) : GesValue.GesNothing();
-            values[22] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[23] = record.UseModels is { } value21_0 ? __GesModels93ea4b826a97615a.List(value21_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[24] = record.UseSchemas is { } value20_0 ? __GesModels93ea4b826a97615a.Tag(value20_0) : GesValue.GesNothing();
-            values[25] = record.Values is { } value12_0 ? GesValue.GesBoolean(value12_0) : GesValue.GesNothing();
-            values[26] = record.Wire is { } value7_0 ? GesValue.GesText(value7_0) : GesValue.GesNothing();
+            values[3] = record.CheckedExclusivity is { } value15_0 ? GesValue.GesBoolean(value15_0) : GesValue.GesNothing();
+            values[4] = record.Documents is { } value13_0 ? GesValue.GesBoolean(value13_0) : GesValue.GesNothing();
+            values[5] = record.ExtendNamespace is { } value22_0 ? GesValue.GesText(value22_0) : GesValue.GesNothing();
+            values[6] = record.Folder is { } value25_0 ? GesValue.GesText(value25_0) : GesValue.GesNothing();
+            values[7] = record.Imports is { } value23_0 ? __GesModels93ea4b826a97615a.List(value23_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[8] = __GesModels93ea4b826a97615a.Tag(record.Kind);
+            values[9] = __GesModels93ea4b826a97615a.Tag(record.Language);
+            values[10] = record.MessageSuffix is { } value16_0 ? GesValue.GesText(value16_0) : GesValue.GesNothing();
+            values[11] = record.Model is { } value8_0 ? GesValue.GesText(value8_0) : GesValue.GesNothing();
+            values[12] = record.Models is { } value21_0 ? GesValue.GesText(value21_0) : GesValue.GesNothing();
+            values[13] = __GesModels93ea4b826a97615a.Tag(record.Name);
+            values[14] = record.Namespace is { } value10_0 ? GesValue.GesText(value10_0) : GesValue.GesNothing();
+            values[15] = record.Output is { } value24_0 ? GesValue.GesText(value24_0) : GesValue.GesNothing();
+            values[16] = record.Roots is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+            values[17] = record.SchemaSet is { } value18_0 ? GesValue.GesText(value18_0) : GesValue.GesNothing();
+            values[18] = __GesModels93ea4b826a97615a.Tag(record.Set);
+            values[19] = record.Split is { } value17_0 ? __GesModels93ea4b826a97615a.Tag(value17_0) : GesValue.GesNothing();
+            values[20] = record.Stores is { } value14_0 ? GesValue.GesBoolean(value14_0) : GesValue.GesNothing();
+            values[21] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
+            values[22] = record.UseModels is { } value20_0 ? __GesModels93ea4b826a97615a.List(value20_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
+            values[23] = record.UseSchemas is { } value19_0 ? __GesModels93ea4b826a97615a.Tag(value19_0) : GesValue.GesNothing();
+            values[24] = record.Values is { } value12_0 ? GesValue.GesBoolean(value12_0) : GesValue.GesNothing();
+            values[25] = record.Wire is { } value7_0 ? GesValue.GesText(value7_0) : GesValue.GesNothing();
             return Present("GesBuild_Generate", GesBuild_Generate__Canonical, values, GesBuild_GenerateAbsentable);
         }
 
@@ -942,7 +941,7 @@ namespace GameEventScript.Tool.Build
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         private sealed class GesBuild_Generate__Source : IGesRecordSource
         {
-            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_Generate", GesBuild_GenerateFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_Generate", GesBuild_GenerateFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
 
             internal readonly GesValue Value0;
             internal readonly global::GameEventScript.Tool.Build.GesBuild_Generate.KindTag Field1;
@@ -960,9 +959,9 @@ namespace GameEventScript.Tool.Build
             internal readonly bool? Field13;
             internal readonly bool? Field14;
             internal readonly bool? Field15;
-            internal readonly bool? Field16;
-            internal readonly GesValue Value17;
-            internal readonly global::GameEventScript.Tool.Build.GesBuild_Split? Field18;
+            internal readonly GesValue Value16;
+            internal readonly global::GameEventScript.Tool.Build.GesBuild_Split? Field17;
+            internal readonly GesValue Value18;
             internal readonly GesValue Value19;
             internal readonly GesValue Value20;
             internal readonly GesValue Value21;
@@ -970,7 +969,6 @@ namespace GameEventScript.Tool.Build
             internal readonly GesValue Value23;
             internal readonly GesValue Value24;
             internal readonly GesValue Value25;
-            internal readonly GesValue Value26;
 
             internal GesBuild_Generate__Source(global::GameEventScript.Tool.Build.GesBuild_Generate record)
             {
@@ -989,19 +987,18 @@ namespace GameEventScript.Tool.Build
                 Field12 = record.Values;
                 Field13 = record.Documents;
                 Field14 = record.Stores;
-                Field15 = record.Bindings;
-                Field16 = record.CheckedExclusivity;
-                Value17 = record.MessageSuffix is { } value17_0 ? GesValue.GesText(value17_0) : GesValue.GesNothing();
-                Field18 = record.Split;
-                Value19 = record.SchemaSet is { } value19_0 ? GesValue.GesText(value19_0) : GesValue.GesNothing();
-                Value20 = record.UseSchemas is { } value20_0 ? __GesModels93ea4b826a97615a.Tag(value20_0) : GesValue.GesNothing();
-                Value21 = record.UseModels is { } value21_0 ? __GesModels93ea4b826a97615a.List(value21_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-                Value22 = record.Models is { } value22_0 ? GesValue.GesText(value22_0) : GesValue.GesNothing();
-                Value23 = record.ExtendNamespace is { } value23_0 ? GesValue.GesText(value23_0) : GesValue.GesNothing();
-                Value24 = record.Imports is { } value24_0 ? __GesModels93ea4b826a97615a.List(value24_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
-                Value25 = record.Output is { } value25_0 ? GesValue.GesText(value25_0) : GesValue.GesNothing();
-                Value26 = record.Folder is { } value26_0 ? GesValue.GesText(value26_0) : GesValue.GesNothing();
-                PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Field6.HasValue ? 1 : 0) + (Value7.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1) + (Value10.IsNothing ? 0 : 1) + (Field11.HasValue ? 1 : 0) + (Field12.HasValue ? 1 : 0) + (Field13.HasValue ? 1 : 0) + (Field14.HasValue ? 1 : 0) + (Field15.HasValue ? 1 : 0) + (Field16.HasValue ? 1 : 0) + (Value17.IsNothing ? 0 : 1) + (Field18.HasValue ? 1 : 0) + (Value19.IsNothing ? 0 : 1) + (Value20.IsNothing ? 0 : 1) + (Value21.IsNothing ? 0 : 1) + (Value22.IsNothing ? 0 : 1) + (Value23.IsNothing ? 0 : 1) + (Value24.IsNothing ? 0 : 1) + (Value25.IsNothing ? 0 : 1) + (Value26.IsNothing ? 0 : 1);
+                Field15 = record.CheckedExclusivity;
+                Value16 = record.MessageSuffix is { } value16_0 ? GesValue.GesText(value16_0) : GesValue.GesNothing();
+                Field17 = record.Split;
+                Value18 = record.SchemaSet is { } value18_0 ? GesValue.GesText(value18_0) : GesValue.GesNothing();
+                Value19 = record.UseSchemas is { } value19_0 ? __GesModels93ea4b826a97615a.Tag(value19_0) : GesValue.GesNothing();
+                Value20 = record.UseModels is { } value20_0 ? __GesModels93ea4b826a97615a.List(value20_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
+                Value21 = record.Models is { } value21_0 ? GesValue.GesText(value21_0) : GesValue.GesNothing();
+                Value22 = record.ExtendNamespace is { } value22_0 ? GesValue.GesText(value22_0) : GesValue.GesNothing();
+                Value23 = record.Imports is { } value23_0 ? __GesModels93ea4b826a97615a.List(value23_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
+                Value24 = record.Output is { } value24_0 ? GesValue.GesText(value24_0) : GesValue.GesNothing();
+                Value25 = record.Folder is { } value25_0 ? GesValue.GesText(value25_0) : GesValue.GesNothing();
+                PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Field6.HasValue ? 1 : 0) + (Value7.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1) + (Value10.IsNothing ? 0 : 1) + (Field11.HasValue ? 1 : 0) + (Field12.HasValue ? 1 : 0) + (Field13.HasValue ? 1 : 0) + (Field14.HasValue ? 1 : 0) + (Field15.HasValue ? 1 : 0) + (Value16.IsNothing ? 0 : 1) + (Field17.HasValue ? 1 : 0) + (Value18.IsNothing ? 0 : 1) + (Value19.IsNothing ? 0 : 1) + (Value20.IsNothing ? 0 : 1) + (Value21.IsNothing ? 0 : 1) + (Value22.IsNothing ? 0 : 1) + (Value23.IsNothing ? 0 : 1) + (Value24.IsNothing ? 0 : 1) + (Value25.IsNothing ? 0 : 1);
             }
 
             public GesRecordShape Shape => RecordShape;
@@ -1026,9 +1023,9 @@ namespace GameEventScript.Tool.Build
                 13 => Field13 is { } v13_0 ? GesValue.GesBoolean(v13_0) : GesValue.GesNothing(),
                 14 => Field14 is { } v14_0 ? GesValue.GesBoolean(v14_0) : GesValue.GesNothing(),
                 15 => Field15 is { } v15_0 ? GesValue.GesBoolean(v15_0) : GesValue.GesNothing(),
-                16 => Field16 is { } v16_0 ? GesValue.GesBoolean(v16_0) : GesValue.GesNothing(),
-                17 => Value17,
-                18 => Field18 is { } v18_0 ? __GesModels93ea4b826a97615a.Tag(v18_0) : GesValue.GesNothing(),
+                16 => Value16,
+                17 => Field17 is { } v17_0 ? __GesModels93ea4b826a97615a.Tag(v17_0) : GesValue.GesNothing(),
+                18 => Value18,
                 19 => Value19,
                 20 => Value20,
                 21 => Value21,
@@ -1036,7 +1033,6 @@ namespace GameEventScript.Tool.Build
                 23 => Value23,
                 24 => Value24,
                 25 => Value25,
-                26 => Value26,
                 _ => GesValue.GesNothing(),
             };
         }
@@ -1075,31 +1071,29 @@ namespace GameEventScript.Tool.Build
             if (!__GesModels93ea4b826a97615a.OptionalValue(value13, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field13)) throw Failure(value13, Path(path, "documents"));
             var value14 = __GesModels93ea4b826a97615a.Field(fields, "stores");
             if (!__GesModels93ea4b826a97615a.OptionalValue(value14, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field14)) throw Failure(value14, Path(path, "stores"));
-            var value15 = __GesModels93ea4b826a97615a.Field(fields, "bindings");
-            if (!__GesModels93ea4b826a97615a.OptionalValue(value15, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field15)) throw Failure(value15, Path(path, "bindings"));
-            var value16 = __GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity");
-            if (!__GesModels93ea4b826a97615a.OptionalValue(value16, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field16)) throw Failure(value16, Path(path, "checkedExclusivity"));
-            var value17 = __GesModels93ea4b826a97615a.Field(fields, "messageSuffix");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value17, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field17)) throw Failure(value17, Path(path, "messageSuffix"));
-            var value18 = __GesModels93ea4b826a97615a.Field(fields, "split");
-            if (!__GesModels93ea4b826a97615a.OptionalValue(value18, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field18)) throw Failure(value18, Path(path, "split"));
-            var value19 = __GesModels93ea4b826a97615a.Field(fields, "schemaSet");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value19, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field19)) throw Failure(value19, Path(path, "schemaSet"));
-            var value20 = __GesModels93ea4b826a97615a.Field(fields, "useSchemas");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value20, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field20)) throw Failure(value20, Path(path, "useSchemas"));
-            var value21 = __GesModels93ea4b826a97615a.Field(fields, "useModels");
-            var field21 = ReadOptional(value21, Path(path, "useModels"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Tag(x1, out var y1) ? y1 : throw Failure(x1, p1)));
-            var value22 = __GesModels93ea4b826a97615a.Field(fields, "models");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value22, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field22)) throw Failure(value22, Path(path, "models"));
-            var value23 = __GesModels93ea4b826a97615a.Field(fields, "extendNamespace");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value23, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field23)) throw Failure(value23, Path(path, "extendNamespace"));
-            var value24 = __GesModels93ea4b826a97615a.Field(fields, "imports");
-            var field24 = ReadOptional(value24, Path(path, "imports"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
-            var value25 = __GesModels93ea4b826a97615a.Field(fields, "output");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value25, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field25)) throw Failure(value25, Path(path, "output"));
-            var value26 = __GesModels93ea4b826a97615a.Field(fields, "folder");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value26, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field26)) throw Failure(value26, Path(path, "folder"));
-            return new global::GameEventScript.Tool.Build.GesBuild_Generate(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26);
+            var value15 = __GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity");
+            if (!__GesModels93ea4b826a97615a.OptionalValue(value15, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field15)) throw Failure(value15, Path(path, "checkedExclusivity"));
+            var value16 = __GesModels93ea4b826a97615a.Field(fields, "messageSuffix");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value16, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field16)) throw Failure(value16, Path(path, "messageSuffix"));
+            var value17 = __GesModels93ea4b826a97615a.Field(fields, "split");
+            if (!__GesModels93ea4b826a97615a.OptionalValue(value17, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field17)) throw Failure(value17, Path(path, "split"));
+            var value18 = __GesModels93ea4b826a97615a.Field(fields, "schemaSet");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value18, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field18)) throw Failure(value18, Path(path, "schemaSet"));
+            var value19 = __GesModels93ea4b826a97615a.Field(fields, "useSchemas");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value19, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field19)) throw Failure(value19, Path(path, "useSchemas"));
+            var value20 = __GesModels93ea4b826a97615a.Field(fields, "useModels");
+            var field20 = ReadOptional(value20, Path(path, "useModels"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Tag(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value21 = __GesModels93ea4b826a97615a.Field(fields, "models");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value21, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field21)) throw Failure(value21, Path(path, "models"));
+            var value22 = __GesModels93ea4b826a97615a.Field(fields, "extendNamespace");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value22, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field22)) throw Failure(value22, Path(path, "extendNamespace"));
+            var value23 = __GesModels93ea4b826a97615a.Field(fields, "imports");
+            var field23 = ReadOptional(value23, Path(path, "imports"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => __GesModels93ea4b826a97615a.Text(x1, out var y1) ? y1 : throw Failure(x1, p1)));
+            var value24 = __GesModels93ea4b826a97615a.Field(fields, "output");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value24, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field24)) throw Failure(value24, Path(path, "output"));
+            var value25 = __GesModels93ea4b826a97615a.Field(fields, "folder");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value25, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field25)) throw Failure(value25, Path(path, "folder"));
+            return new global::GameEventScript.Tool.Build.GesBuild_Generate(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25);
         }
 
         private static bool DecodeGesBuild_Generate(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Generate result)
@@ -1123,19 +1117,18 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "values"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field12)
                 || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "documents"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field13)
                 || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "stores"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field14)
-                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "bindings"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field15)
-                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field16)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "messageSuffix"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field17)
-                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "split"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field18)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "schemaSet"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field19)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "useSchemas"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field20)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "useModels"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field21)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "models"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field22)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "extendNamespace"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field23)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "imports"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field24)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "output"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field25)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "folder"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field26)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_Generate(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25, field26);
+                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field15)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "messageSuffix"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field16)
+                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "split"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field17)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "schemaSet"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field18)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "useSchemas"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field19)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "useModels"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field20)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "models"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field21)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "extendNamespace"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field22)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "imports"), (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field23)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "output"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field24)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "folder"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field25)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_Generate(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9, field10, field11, field12, field13, field14, field15, field16, field17, field18, field19, field20, field21, field22, field23, field24, field25);
             return true;
         }
 
@@ -1150,16 +1143,16 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value7, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field7)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value8, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field8)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value10, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field10)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value17, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field17)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value19, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field19)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value20, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field20)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value21, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field21)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value16, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field16)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value18, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field18)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value19, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Tag(x0, out y0), out var field19)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value20, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Tag(x1, out y1), out y0), out var field20)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value21, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field21)
                 || !__GesModels93ea4b826a97615a.OptionalObject(source.Value22, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field22)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value23, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field23)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value24, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field24)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value25, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field25)
-                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value26, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field26)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_Generate(field0, source.Field1, field2, field3, field4, field5, source.Field6, field7, field8, source.Field9, field10, source.Field11, source.Field12, source.Field13, source.Field14, source.Field15, source.Field16, field17, source.Field18, field19, field20, field21, field22, field23, field24, field25, field26);
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value23, (in GesValue x0, out List<string> y0) => __GesModels93ea4b826a97615a.List(x0, (in GesValue x1, out string y1) => __GesModels93ea4b826a97615a.Text(x1, out y1), out y0), out var field23)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value24, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field24)
+                || !__GesModels93ea4b826a97615a.OptionalObject(source.Value25, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field25)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_Generate(field0, source.Field1, field2, field3, field4, field5, source.Field6, field7, field8, source.Field9, field10, source.Field11, source.Field12, source.Field13, source.Field14, source.Field15, field16, source.Field17, field18, field19, field20, field21, field22, field23, field24, field25);
             return true;
         }
 
@@ -1211,23 +1204,22 @@ namespace GameEventScript.Tool.Build
             }
         }
 
-        private static readonly string[] GesBuild_GenerateDefaultsFields = { "access", "values", "documents", "stores", "bindings", "checkedExclusivity", "messageSuffix", "split" };
+        private static readonly string[] GesBuild_GenerateDefaultsFields = { "access", "values", "documents", "stores", "checkedExclusivity", "messageSuffix", "split" };
 
-        private static readonly string[] GesBuild_GenerateDefaults__Canonical = { "access", "bindings", "checkedExclusivity", "documents", "messageSuffix", "split", "stores", "values" };
+        private static readonly string[] GesBuild_GenerateDefaults__Canonical = { "access", "checkedExclusivity", "documents", "messageSuffix", "split", "stores", "values" };
 
-        private static readonly int[] GesBuild_GenerateDefaultsAbsentable = { 0, 1, 2, 3, 4, 5, 6, 7 };
+        private static readonly int[] GesBuild_GenerateDefaultsAbsentable = { 0, 1, 2, 3, 4, 5, 6 };
 
         internal static GesValue Value(global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults record, bool stored)
         {
-            var values = new GesValue[8];
+            var values = new GesValue[7];
             values[0] = record.Access is { } value0_0 ? __GesModels93ea4b826a97615a.Tag(value0_0) : GesValue.GesNothing();
-            values[1] = record.Bindings is { } value4_0 ? GesValue.GesBoolean(value4_0) : GesValue.GesNothing();
-            values[2] = record.CheckedExclusivity is { } value5_0 ? GesValue.GesBoolean(value5_0) : GesValue.GesNothing();
-            values[3] = record.Documents is { } value2_0 ? GesValue.GesBoolean(value2_0) : GesValue.GesNothing();
-            values[4] = record.MessageSuffix is { } value6_0 ? GesValue.GesText(value6_0) : GesValue.GesNothing();
-            values[5] = record.Split is { } value7_0 ? __GesModels93ea4b826a97615a.Tag(value7_0) : GesValue.GesNothing();
-            values[6] = record.Stores is { } value3_0 ? GesValue.GesBoolean(value3_0) : GesValue.GesNothing();
-            values[7] = record.Values is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing();
+            values[1] = record.CheckedExclusivity is { } value4_0 ? GesValue.GesBoolean(value4_0) : GesValue.GesNothing();
+            values[2] = record.Documents is { } value2_0 ? GesValue.GesBoolean(value2_0) : GesValue.GesNothing();
+            values[3] = record.MessageSuffix is { } value5_0 ? GesValue.GesText(value5_0) : GesValue.GesNothing();
+            values[4] = record.Split is { } value6_0 ? __GesModels93ea4b826a97615a.Tag(value6_0) : GesValue.GesNothing();
+            values[5] = record.Stores is { } value3_0 ? GesValue.GesBoolean(value3_0) : GesValue.GesNothing();
+            values[6] = record.Values is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing();
             return Present("GesBuild_GenerateDefaults", GesBuild_GenerateDefaults__Canonical, values, GesBuild_GenerateDefaultsAbsentable);
         }
 
@@ -1237,16 +1229,15 @@ namespace GameEventScript.Tool.Build
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         private sealed class GesBuild_GenerateDefaults__Source : IGesRecordSource
         {
-            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_GenerateDefaults", GesBuild_GenerateDefaultsFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("GesBuild_GenerateDefaults", GesBuild_GenerateDefaultsFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
 
             internal readonly global::GameEventScript.Tool.Build.GesBuild_Access? Field0;
             internal readonly bool? Field1;
             internal readonly bool? Field2;
             internal readonly bool? Field3;
             internal readonly bool? Field4;
-            internal readonly bool? Field5;
-            internal readonly GesValue Value6;
-            internal readonly global::GameEventScript.Tool.Build.GesBuild_Split? Field7;
+            internal readonly GesValue Value5;
+            internal readonly global::GameEventScript.Tool.Build.GesBuild_Split? Field6;
 
             internal GesBuild_GenerateDefaults__Source(global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults record)
             {
@@ -1254,11 +1245,10 @@ namespace GameEventScript.Tool.Build
                 Field1 = record.Values;
                 Field2 = record.Documents;
                 Field3 = record.Stores;
-                Field4 = record.Bindings;
-                Field5 = record.CheckedExclusivity;
-                Value6 = record.MessageSuffix is { } value6_0 ? GesValue.GesText(value6_0) : GesValue.GesNothing();
-                Field7 = record.Split;
-                PresentFieldCount = 0 + (Field0.HasValue ? 1 : 0) + (Field1.HasValue ? 1 : 0) + (Field2.HasValue ? 1 : 0) + (Field3.HasValue ? 1 : 0) + (Field4.HasValue ? 1 : 0) + (Field5.HasValue ? 1 : 0) + (Value6.IsNothing ? 0 : 1) + (Field7.HasValue ? 1 : 0);
+                Field4 = record.CheckedExclusivity;
+                Value5 = record.MessageSuffix is { } value5_0 ? GesValue.GesText(value5_0) : GesValue.GesNothing();
+                Field6 = record.Split;
+                PresentFieldCount = 0 + (Field0.HasValue ? 1 : 0) + (Field1.HasValue ? 1 : 0) + (Field2.HasValue ? 1 : 0) + (Field3.HasValue ? 1 : 0) + (Field4.HasValue ? 1 : 0) + (Value5.IsNothing ? 0 : 1) + (Field6.HasValue ? 1 : 0);
             }
 
             public GesRecordShape Shape => RecordShape;
@@ -1272,9 +1262,8 @@ namespace GameEventScript.Tool.Build
                 2 => Field2 is { } v2_0 ? GesValue.GesBoolean(v2_0) : GesValue.GesNothing(),
                 3 => Field3 is { } v3_0 ? GesValue.GesBoolean(v3_0) : GesValue.GesNothing(),
                 4 => Field4 is { } v4_0 ? GesValue.GesBoolean(v4_0) : GesValue.GesNothing(),
-                5 => Field5 is { } v5_0 ? GesValue.GesBoolean(v5_0) : GesValue.GesNothing(),
-                6 => Value6,
-                7 => Field7 is { } v7_0 ? __GesModels93ea4b826a97615a.Tag(v7_0) : GesValue.GesNothing(),
+                5 => Value5,
+                6 => Field6 is { } v6_0 ? __GesModels93ea4b826a97615a.Tag(v6_0) : GesValue.GesNothing(),
                 _ => GesValue.GesNothing(),
             };
         }
@@ -1291,15 +1280,13 @@ namespace GameEventScript.Tool.Build
             if (!__GesModels93ea4b826a97615a.OptionalValue(value2, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field2)) throw Failure(value2, Path(path, "documents"));
             var value3 = __GesModels93ea4b826a97615a.Field(fields, "stores");
             if (!__GesModels93ea4b826a97615a.OptionalValue(value3, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field3)) throw Failure(value3, Path(path, "stores"));
-            var value4 = __GesModels93ea4b826a97615a.Field(fields, "bindings");
-            if (!__GesModels93ea4b826a97615a.OptionalValue(value4, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field4)) throw Failure(value4, Path(path, "bindings"));
-            var value5 = __GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity");
-            if (!__GesModels93ea4b826a97615a.OptionalValue(value5, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field5)) throw Failure(value5, Path(path, "checkedExclusivity"));
-            var value6 = __GesModels93ea4b826a97615a.Field(fields, "messageSuffix");
-            if (!__GesModels93ea4b826a97615a.OptionalObject(value6, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field6)) throw Failure(value6, Path(path, "messageSuffix"));
-            var value7 = __GesModels93ea4b826a97615a.Field(fields, "split");
-            if (!__GesModels93ea4b826a97615a.OptionalValue(value7, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field7)) throw Failure(value7, Path(path, "split"));
-            return new global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults(field0, field1, field2, field3, field4, field5, field6, field7);
+            var value4 = __GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity");
+            if (!__GesModels93ea4b826a97615a.OptionalValue(value4, (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field4)) throw Failure(value4, Path(path, "checkedExclusivity"));
+            var value5 = __GesModels93ea4b826a97615a.Field(fields, "messageSuffix");
+            if (!__GesModels93ea4b826a97615a.OptionalObject(value5, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field5)) throw Failure(value5, Path(path, "messageSuffix"));
+            var value6 = __GesModels93ea4b826a97615a.Field(fields, "split");
+            if (!__GesModels93ea4b826a97615a.OptionalValue(value6, (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field6)) throw Failure(value6, Path(path, "split"));
+            return new global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults(field0, field1, field2, field3, field4, field5, field6);
         }
 
         private static bool DecodeGesBuild_GenerateDefaults(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults result)
@@ -1312,19 +1299,18 @@ namespace GameEventScript.Tool.Build
                 || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "values"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field1)
                 || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "documents"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field2)
                 || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "stores"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field3)
-                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "bindings"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field4)
-                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field5)
-                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "messageSuffix"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field6)
-                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "split"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field7)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults(field0, field1, field2, field3, field4, field5, field6, field7);
+                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "checkedExclusivity"), (in GesValue x0, out bool y0) => __GesModels93ea4b826a97615a.Boolean(x0, out y0), out var field4)
+                || !__GesModels93ea4b826a97615a.OptionalObject(__GesModels93ea4b826a97615a.Field(fields, "messageSuffix"), (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field5)
+                || !__GesModels93ea4b826a97615a.OptionalValue(__GesModels93ea4b826a97615a.Field(fields, "split"), (in GesValue x0, out global::GameEventScript.Tool.Build.GesBuild_Split y0) => DecodeGesBuild_Split(x0, out y0), out var field6)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults(field0, field1, field2, field3, field4, field5, field6);
             return true;
         }
 
         private static bool DecodeGesBuild_GenerateDefaults(GesBuild_GenerateDefaults__Source source, out global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults result)
         {
             result = null!;
-            if (!__GesModels93ea4b826a97615a.OptionalObject(source.Value6, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field6)) return false;
-            result = new global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults(source.Field0, source.Field1, source.Field2, source.Field3, source.Field4, source.Field5, field6, source.Field7);
+            if (!__GesModels93ea4b826a97615a.OptionalObject(source.Value5, (in GesValue x0, out string y0) => __GesModels93ea4b826a97615a.Text(x0, out y0), out var field5)) return false;
+            result = new global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults(source.Field0, source.Field1, source.Field2, source.Field3, source.Field4, field5, source.Field6);
             return true;
         }
 
@@ -2960,7 +2946,7 @@ namespace GameEventScript.Tool.Build
         private static GesSchemaSet? __set;
 
         /// <summary>Gets the FNV-1a 64 hash over the embedded sources and the parameter values.</summary>
-        public static ulong Hash => 0x6734d71e69c085f5UL;
+        public static ulong Hash => 0x161d7f9bb63b2cb3UL;
 
         /// <summary>Gets the embedded schema sources, parsed on first access.</summary>
         /// <exception cref="GesSchemaException">The runtime no longer parses the sources.</exception>
@@ -3041,7 +3027,6 @@ namespace GameEventScript.Tool.Build
                 "  values: :Boolean default false",
                 "  documents: :Boolean default false",
                 "  stores: :Boolean default false",
-                "  bindings: :Boolean default false",
                 "  checkedExclusivity: :Boolean default false",
                 "  messageSuffix: :Text max 32 default \"\"",
                 "  split: :GesBuild_Split default #schema",

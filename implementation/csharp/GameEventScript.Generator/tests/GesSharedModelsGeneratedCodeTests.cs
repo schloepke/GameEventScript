@@ -176,9 +176,6 @@ public sealed class GesSharedModelsGeneratedCodeTests
     {
         var set = Set();
         var data = GesSchemaGenerator.ModelRoots(set, "data");
-        var bound = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
-        bound.Bindings = true;
-        Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, bound)).Code);
         var same = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "Data");
         Assert.AreEqual("generate.nameCollision", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, same)).Code);
         var rootless = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");

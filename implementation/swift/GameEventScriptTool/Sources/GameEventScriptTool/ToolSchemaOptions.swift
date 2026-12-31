@@ -5,8 +5,8 @@ import Foundation
 @_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptRuntime
 
-// The schema set of `--schema`, nil without the option, with what the sources of a command import: every handle type of the set (nil),
-// or with `--import` just what that names, and what `--open` lets them import themselves; nil opens everything.
+// The schema set of `--schema`, nil without the option, with what the sources of a command import: what a host registers of the set
+// (nil), or with `--import` just what that names, and what `--open` lets them import themselves; nil opens everything.
 struct ToolSchemaSet {
     let set: GesSchemaSet?
     var imports: [String]?
@@ -16,7 +16,15 @@ struct ToolSchemaSet {
 
     func apply(to builder: GesProgramBuilder) {
         if let set { builder.withSchemas(set, open: open) }
-        builder.withImports(imports ?? set?.handleTypes.map { "@" + $0.name } ?? [])
+        builder.withImports(imports ?? registered)
+    }
+
+    // Every handle type, external type and extension namespace of the set. Messages stay out, because their direction is unknown.
+    private var registered: [String] {
+        guard let set else { return [] }
+        var namespaces: Set<String> = []
+        let extensions = set.extensions.map(\.namespace).filter { namespaces.insert($0).inserted }
+        return set.handleTypes.map { "@" + $0.name } + set.externalTypes.map { ":" + $0.name } + extensions.map { ":" + $0 }
     }
 }
 

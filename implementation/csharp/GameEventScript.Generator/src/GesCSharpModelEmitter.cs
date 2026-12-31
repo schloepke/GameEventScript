@@ -44,7 +44,7 @@ internal static partial class GesCSharpModelEmitter
         // Projections convert from their sources through it too.
         var valued = options.Values || messages || layout.Types.Exists(type => type.Conversions.Count > 0);
         // Free data, handler sets and values whose type another field decides are types of that namespace.
-        if (options.Bindings || valued || layout.Types.Exists(type => type.Open) || GesModelPlanner.UsesData(layout) || GesModelPlanner.UsesTypeValues(layout)) prologue.Line("using GameEventScript.Runtime.Values;");
+        if (valued || layout.Types.Exists(type => type.Open) || GesModelPlanner.UsesData(layout) || GesModelPlanner.UsesTypeValues(layout)) prologue.Line("using GameEventScript.Runtime.Values;");
         prologue.Blank();
         var header = GesModelPlanner.Header(layout);
         var suffix = GesSchemaPlanner.Suffix(header, options);
@@ -52,7 +52,7 @@ internal static partial class GesCSharpModelEmitter
         var values = "__GesModelValues" + suffix;
         var qualifier = "global::" + string.Concat(space.ConvertAll(part => part + "."));
         GesModelPlanner.CheckProtocols(layout, swift: false);
-        if (options.Bindings || valued) GesModelPlanner.CheckDecoders(layout);
+        if (valued) GesModelPlanner.CheckDecoders(layout);
         var document = new GesCodeDocument { Header = header, Prologue = prologue.ToString(), Space = space };
         var computed = GesModelPlanner.Computed(layout, GesComputedEmitter.Helper(options.Namespace, suffix), swift: false);
         // The callee that reads a document and the schema set that prints one: the schema set's, or those of the helper holding
@@ -69,15 +69,15 @@ internal static partial class GesCSharpModelEmitter
             if (options.Documents && root is "Value" or "FromDocument")
                 throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The document type '{documentType}' declares the class '{root}' for that root, which C# cannot hold beside its member {root}.");
         var schemas = "__GesModelSchemas" + suffix;
-        // Bindings and documents concern the schemas only.
+        // Documents concern the schemas only.
         var plain = Schemas(layout);
         // What another generation declares for this one, it references in that generation's namespace instead.
         foreach (var type in layout.Types.FindAll(type => !type.Shared))
             document.Units.Add(new GesCodeUnit(type.Name, code =>
             {
                 if (type.Kind == GesSchemaKind.Messages) MessageSet(code, layout, type, access, support, qualifier, values, schemas);
-                else if (type.Kind == GesSchemaKind.Message) Record(code, layout, type, access, support, qualifier, false, null, computed, null, values, schemas);
-                else Record(code, layout, type, access, support, qualifier, options.Bindings, valued ? values : null, computed, plain.Roots.Contains(type.Name) ? documents : null);
+                else if (type.Kind == GesSchemaKind.Message) Record(code, layout, type, access, support, qualifier, null, computed, null, values, schemas);
+                else Record(code, layout, type, access, support, qualifier, valued ? values : null, computed, plain.Roots.Contains(type.Name) ? documents : null);
             }));
         foreach (var protocol in layout.Protocols.FindAll(protocol => !protocol.Shared)) document.Units.Add(new GesCodeUnit(protocol.Name, code => Interface(code, layout, protocol, access)));
         // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
@@ -103,7 +103,6 @@ internal static partial class GesCSharpModelEmitter
         var stores = options.Stores ? GesModelPlanner.Stores(layout, topLevel) : [];
         var storeSet = schemaSet is not null ? schemaSet.Qualified + ".Set" : "__GesModelDocuments" + suffix + ".Set";
         foreach (var store in stores) document.Units.Add(new GesCodeUnit(store.Name, code => Store(code, store, access, qualifier, storeSet, given), handle: store.Handle.Name));
-        if (options.Bindings) document.Units.Add(new GesCodeUnit("", code => Bindings(code, plain, access, qualifier, support, computed)));
         if (valued) document.Units.Add(new GesCodeUnit("", code => Values(code, layout, values, qualifier, support, computed)));
         if (messages) document.Units.Add(new GesCodeUnit("", code => SchemasHolder(code, layout, schemas, schemaSet)));
         if (documents is not null && plain.Roots.Count > 0)
@@ -122,13 +121,13 @@ internal static partial class GesCSharpModelEmitter
         var data = GesModelPlanner.UsesData(layout);
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         var typeValues = GesModelPlanner.UsesTypeValues(layout);
-        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, layout.Types.Exists(type => type.Open), handleMaps, typeValues, GesModelPlanner.UsesFailures(layout), GesModelPlanner.ClosedTags(layout), qualifier)));
+        document.Units.Add(new GesCodeUnit("", code => Support(code, support, valued, geometry, data, layout.Types.Exists(type => type.Open), handleMaps, typeValues, GesModelPlanner.UsesFailures(layout), GesModelPlanner.ClosedTags(layout), qualifier)));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
                 computed.HelperName,
                 swift: false,
-                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Derived))),
+                valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Derived))),
                 GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived)),
                 GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Derived)),
                 GesComputedEmitter.UsesIntegers(layout.Types.ConvertAll(type => type.Derived)),
@@ -309,7 +308,6 @@ internal static partial class GesCSharpModelEmitter
         string access,
         string support,
         string qualifier,
-        bool bindings,
         string? values,
         GesComputedEmitter computed,
         (string Read, string Set, string Given)? documents,
@@ -318,7 +316,7 @@ internal static partial class GesCSharpModelEmitter
     {
         if (type.Packed is not null)
         {
-            PackedRecord(code, layout, type, access, support, qualifier, bindings, values, computed, documents);
+            PackedRecord(code, layout, type, access, support, qualifier, values, computed, documents);
             return;
         }
 
@@ -327,8 +325,6 @@ internal static partial class GesCSharpModelEmitter
         var names = new List<(string, string)> { (type.Name, "the type itself") };
         foreach (var reserved in Reserved) names.Add((reserved, "the inherited member " + reserved));
         names.Add(("SchemaHash", "the generated member SchemaHash"));
-        if (bindings)
-            foreach (var reserved in new[] { "ToExternalValue", "FromExternalValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
             foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName", "ModelReader" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null)
@@ -337,10 +333,8 @@ internal static partial class GesCSharpModelEmitter
         if (messageValues is not null)
             foreach (var reserved in new[] { MessageMembers, MessageIdentityMembers })
                 foreach (var name in reserved) names.Add((name, "the generated member " + name));
-        if (bindings && fields.Exists(field => field.Field.Name == "fields"))
-            throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         // The values of the record defaults are held by a class named after the type.
-        if ((bindings || values is not null) && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: false).Contains(type.Name + "Defaults"))
+        if (values is not null && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: false).Contains(type.Name + "Defaults"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The record defaults of '{type.Name}' are generated as '{type.Name}Defaults', which hides the top-level type of that name.");
         foreach (var field in fields)
         {
@@ -443,19 +437,6 @@ internal static partial class GesCSharpModelEmitter
         code.Close();
         code.Blank();
         Operators(code, type.Name, "record");
-        if (bindings)
-        {
-            code.Blank();
-            code.Line($"/// <summary>Wraps the record as the external value <c>:{type.Name}</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>");
-            code.Line("/// <returns>The GES value.</returns>");
-            code.Line($"public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.{type.Name}__Value(this));");
-            code.Blank();
-            code.Line($"/// <summary>Reads a <c>:{type.Name}</c> that a script holds.</summary>");
-            code.Line("/// <param name=\"value\">The value.</param>");
-            code.Line("/// <returns>The record, or null for another value.</returns>");
-            code.Line($"public static {type.Name}? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.{type.Name}__Value held ? held.Record : null;");
-        }
-
         if (values is not null)
         {
             code.Blank();
@@ -523,7 +504,7 @@ internal static partial class GesCSharpModelEmitter
     internal static void PackedType(GesSchemaPlanner.Code code, GesModelLayout layout, string name, string access, string qualifier, Action<GesSchemaPlanner.Code>? wire)
     {
         var type = layout.Types.Find(candidate => candidate.Name == name)!;
-        PackedRecord(code, layout, type, access, "", qualifier, false, null, GesModelPlanner.Computed(layout, "", swift: false), null, wire);
+        PackedRecord(code, layout, type, access, "", qualifier, null, GesModelPlanner.Computed(layout, "", swift: false), null, wire);
     }
 
     // A packed schema's model: a struct over one word whose fields are properties at their bits, so that a list of them is a
@@ -535,7 +516,6 @@ internal static partial class GesCSharpModelEmitter
         string access,
         string support,
         string qualifier,
-        bool bindings,
         string? values,
         GesComputedEmitter computed,
         (string Read, string Set, string Given)? documents,
@@ -550,15 +530,11 @@ internal static partial class GesCSharpModelEmitter
         // A packed wire root that the wire code declares itself also holds the wire members.
         if (members is not null)
             foreach (var reserved in PackedWireMembers) names.Add((reserved, "the wire member " + reserved));
-        if (bindings)
-            foreach (var reserved in new[] { "ToExternalValue", "FromExternalValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
             foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName", "ModelReader" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null)
             foreach (var reserved in new[] { "FromDocument", "ToDocument" }) names.Add((reserved, "the generated member " + reserved));
-        if (bindings && fields.Exists(field => field.Field.Name == "fields"))
-            throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
-        if ((bindings || values is not null) && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: false).Contains(type.Name + "Defaults"))
+        if (values is not null && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: false).Contains(type.Name + "Defaults"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The record defaults of '{type.Name}' are generated as '{type.Name}Defaults', which hides the top-level type of that name.");
         foreach (var field in fields)
         {
@@ -700,19 +676,6 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <param name=\"right\">The second value.</param>");
         code.Line("/// <returns>Whether they differ.</returns>");
         code.Line($"public static bool operator !=({type.Name} left, {type.Name} right) => left._raw != right._raw;");
-        if (bindings)
-        {
-            code.Blank();
-            code.Line($"/// <summary>Wraps the record as the external value <c>:{type.Name}</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>");
-            code.Line("/// <returns>The GES value.</returns>");
-            code.Line($"public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.{type.Name}__Value(this));");
-            code.Blank();
-            code.Line($"/// <summary>Reads a <c>:{type.Name}</c> that a script holds.</summary>");
-            code.Line("/// <param name=\"value\">The value.</param>");
-            code.Line("/// <returns>The record, or null for another value.</returns>");
-            code.Line($"public static {type.Name}? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.{type.Name}__Value held ? held.Record : null;");
-        }
-
         if (values is not null)
         {
             code.Blank();
@@ -886,7 +849,7 @@ internal static partial class GesCSharpModelEmitter
             { Kind: GesSchemaDefaultKind.Tag } fallback when !GesModelPlanner.Fill(field.Value, fallback) => $"{key} ?? GesValue.GesTag({GesSchemaPlanner.Literal(fallback.Value, false)})",
             { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {defaults}.{field.Base}",
             { Kind: GesSchemaDefaultKind.Empty } => $"{key} ?? {(IsData(field.Value) ? Plain(field.Value) + ".Empty.ToValue()" : "GesValue.GesList(global::System.Array.Empty<GesValue>())")}",
-            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback, qualifier, owner), qualifier, support, nullable: false, plain: true)}"
+            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback, qualifier, owner), qualifier, support, nullable: false)}"
         };
     }
 
@@ -904,7 +867,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"private static class {name}");
         code.Open("{");
         foreach (var field in records)
-            code.Line($"internal static readonly GesValue {field.Base} = {Encode(field.Value, owner, Native(layout, field.Value, field.Field.Default!, qualifier), qualifier, support, nullable: false, plain: true)};");
+            code.Line($"internal static readonly GesValue {field.Base} = {Encode(field.Value, owner, Native(layout, field.Value, field.Field.Default!, qualifier), qualifier, support, nullable: false)};");
         code.Close();
         code.Blank();
     }
@@ -1102,7 +1065,7 @@ internal static partial class GesCSharpModelEmitter
     }
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
-    // the conversions that the script bindings and the plain values share.
+    // the conversions of the plain values.
     private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool open, bool handleMaps, bool typeValues, bool failures,
         List<(string Owner, GesModelPlanValue Value)> closedTags, string qualifier)
     {
@@ -1280,14 +1243,14 @@ internal static partial class GesCSharpModelEmitter
     private static string Depth(int depth) => depth.ToString(CultureInfo.InvariantCulture);
 
     // Converts a native value to a GES value; nullable values pattern-match a numbered variable.
-    // A plain value holds nested records as Records rather than as the external values of the bindings. Pattern variables
+    // Nested records become Records. Pattern variables
     // start with `pattern`, so that statements in one scope keep them apart. `stored` names the Boolean that chooses a nested
-    // record's stored value, without computed fields, in a plain value; null gives the full value.
-    private static string Encode(GesModelPlanValue value, string owner, string expression, string qualifier, string support, int depth = 0, bool nullable = true, bool plain = false, string pattern = "v",
+    // record's stored value, without computed fields; null gives the full value.
+    private static string Encode(GesModelPlanValue value, string owner, string expression, string qualifier, string support, int depth = 0, bool nullable = true, string pattern = "v",
         string? stored = null)
     {
         if (nullable && value.Nullable)
-            return $"{expression} is {{ }} {pattern}{Depth(depth)} ? {Encode(value, owner, pattern + Depth(depth), qualifier, support, depth + 1, false, plain, pattern, stored)} : GesValue.GesNothing()";
+            return $"{expression} is {{ }} {pattern}{Depth(depth)} ? {Encode(value, owner, pattern + Depth(depth), qualifier, support, depth + 1, false, pattern, stored)} : GesValue.GesNothing()";
         return value.Kind switch
         {
             GesModelKind.Boolean => $"GesValue.GesBoolean({expression})",
@@ -1298,23 +1261,23 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Bytes => $"GesValue.GesBytes({expression})",
             GesModelKind.Tag when value.ClosedTag => $"{support}.Tag({expression})",
             GesModelKind.Tag => $"{support}.Tag({expression})",
-            GesModelKind.List => $"{support}.List({expression}, x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)})",
+            GesModelKind.List => $"{support}.List({expression}, x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, pattern: pattern, stored: stored)})",
             GesModelKind.Dice => $"{support}.Dice({expression})",
             GesModelKind.Handle => $"{expression}.ToValue({(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.HandleMap({expression}, k{Depth(depth)} => k{Depth(depth)}.ToValue(false), "
-                + $"x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)})",
+                + $"x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, pattern: pattern, stored: stored)})",
             GesModelKind.Map or GesModelKind.Values or GesModelKind.HandlerSet or GesModelKind.Dependent => $"{expression}.ToValue()",
             GesModelKind.TypeValue => $"GesValue.GesType({expression})",
             GesModelKind.Handler => $"GesValue.GesHandler({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.ToValue({UnitName(value.Model.Unit)})",
             GesModelKind.Temporal => $"GesValue.{GesTemporalPlan.TypeName(value.Model.Temporal)}({expression})",
             // The values class gives a nested record as its eager Record, not as a lazy one.
-            GesModelKind.Schema when plain && stored is not null => $"Value({expression}, {stored})",
-            GesModelKind.Schema => plain ? $"{expression}.ToGesValue()" : $"{expression}.ToExternalValue()",
+            GesModelKind.Schema when stored is not null => $"Value({expression}, {stored})",
+            GesModelKind.Schema => $"{expression}.ToGesValue()",
             GesModelKind.Failure when value.HasDetails => $"{support}.Failure({Encode(value.Alternatives[0], owner, expression + ".Tag", qualifier, support)}, "
-                + $"{Encode(value.Alternatives[1], owner, expression + ".Details", qualifier, support, depth, plain: plain, pattern: pattern, stored: stored)})",
+                + $"{Encode(value.Alternatives[1], owner, expression + ".Details", qualifier, support, depth, pattern: pattern, stored: stored)})",
             GesModelKind.Failure => $"{support}.Failure({Encode(value.Alternatives[0], owner, expression, qualifier, support)})",
-            _ when plain && stored is not null && value.HoldsSchema => $"Value({expression}, {stored})",
+            _ when stored is not null && value.HoldsSchema => $"Value({expression}, {stored})",
             _ => $"Value({expression})"
         };
     }
@@ -1385,27 +1348,6 @@ internal static partial class GesCSharpModelEmitter
             : $"{Decode(value.Element!, owner, x, "out var y" + Depth(depth), qualifier, support, depth + 1)} ? y{Depth(depth)} : throw Failure({x}, {p})";
         return $"ReadList({expression}, {path}, (in GesValue {x}, string {p}) => {element})";
     }
-
-    private static string Definition(string name, GesModelPlanValue value, string kind)
-    {
-        var (declared, unit, typeName) = GesModelPlanner.Declared(value);
-        if (declared is null) return $"new GesExternalType{kind}Definition({GesSchemaPlanner.Literal(name, false)}, {GesSchemaPlanner.Literal(typeName!, false)})";
-        var kindName = "GesBytecodeTypeKind." + declared;
-        return unit == "none" ? $"new GesExternalType{kind}Definition({GesSchemaPlanner.Literal(name, false)}, {kindName})" : $"new GesExternalType{kind}Definition({GesSchemaPlanner.Literal(name, false)}, {kindName}, {UnitName(unit)})";
-    }
-
-    // A computed field reads like a field of its type; scripts cannot set it.
-    private static string ComputedDefinition(GesResolvedComputed field) => field.Kind switch
-    {
-        GesSchemaTypeKind.Boolean => $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.Boolean)",
-        GesSchemaTypeKind.Percentage => $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.Percentage)",
-        GesSchemaTypeKind.Quantity => $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.Float, {UnitName(field.Unit.ToTypeName())})",
-        GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point => field.Unit == GesQuantityUnit.UnitNone
-            ? $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.{field.Kind})"
-            : $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.{field.Kind}, {UnitName(field.Unit.ToTypeName())})",
-        GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc or GesSchemaTypeKind.Poly => $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, {GesSchemaPlanner.Literal(field.Kind.ToString(), false)})",
-        _ => $"new GesExternalTypeFieldDefinition({GesSchemaPlanner.Literal(field.Name, false)}, GesBytecodeTypeKind.Float)"
-    };
 
     // The test for a value that is absent: a plain nothing, since a failure says why there is none (specs/Schemas.md#failures).
     private static string Absent(string value, bool failures) => value + (failures ? " is { IsNothing: true, IsFailure: false }" : ".IsNothing");
@@ -1519,7 +1461,7 @@ internal static partial class GesCSharpModelEmitter
                 {
                     var index = plain[position];
                     var target = type.Computed.Length == 0 || fullAt[index] == position ? Depth(position) : $"stored ? {Depth(position)} : {Depth(fullAt[index])}";
-                    code.Line($"values[{target}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "stored")};");
+                    code.Line($"values[{target}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, pattern: "value" + Depth(index) + "_", stored: "stored")};");
                 }
 
                 if (type.Computed.Length == 0) code.Line($"return {Record(plainKeys, type.Name + "Absentable")};");
@@ -1617,7 +1559,7 @@ internal static partial class GesCSharpModelEmitter
             var conversions = new List<GesModelPlanValue>();
             foreach (var field in fields) Conversions(field.Value, conversions);
             foreach (var conversion in conversions)
-                if (!conversion.Beside || emitted.Add(GesModelPlanner.ConversionName(type.Name, conversion))) Conversion(code, type.Name, qualifier, support, conversion, plain: true);
+                if (!conversion.Beside || emitted.Add(GesModelPlanner.ConversionName(type.Name, conversion))) Conversion(code, type.Name, qualifier, support, conversion);
         }
 
         if (layout.Types.Exists(type => type.Conversions.Count > 0))
@@ -1710,170 +1652,6 @@ internal static partial class GesCSharpModelEmitter
     private static string RecordFields(GesModelType type, string names)
         => type.Open ? $"OpenFields(value, {GesSchemaPlanner.Literal(type.Declared, false)})" : $"RecordFields(value, {GesSchemaPlanner.Literal(type.Declared, false)}, {names})";
 
-    // The catalog and constructor registry of the models, with an external value and a constructor per type.
-    private static void Bindings(GesSchemaPlanner.Code code, GesModelLayout layout, string access, string qualifier, string support, GesComputedEmitter computed)
-    {
-        var ordered = GesModelPlanner.DependencyOrder(layout);
-        code.Line("/// <summary>");
-        code.Line("/// The model types for scripts as external types: pass one instance to the compiler as its catalog and to the host as its");
-        code.Line("/// external-type registry. Each type has its fields and one constructor that takes every field by name; a value that does not");
-        code.Line("/// convert, such as another unit or kind, constructs <c>nothing</c>. Types and constructors that this set does not declare");
-        code.Line("/// resolve through the next catalog and registry.");
-        code.Line("/// </summary>");
-        code.Line($"{access} sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry");
-        code.Open("{");
-        var emitted = new HashSet<string>(System.StringComparer.Ordinal);
-        code.Line($"private static readonly GesExternalTypeDefinition[] Own = {{ {string.Join(", ", ordered.ConvertAll(type => type.Name + "__Value.Declaration"))} }};");
-        code.Line("private readonly IGesExternalTypeCatalog? _nextCatalog;");
-        code.Line("private readonly IGesExternalTypeRegistry? _nextRegistry;");
-        code.Line("private readonly List<GesExternalTypeDefinition> _types;");
-        code.Blank();
-        code.Line("/// <summary>Creates the set in front of another catalog and registry.</summary>");
-        code.Line("/// <param name=\"nextCatalog\">The catalog that declares every other type, or null.</param>");
-        code.Line("/// <param name=\"nextRegistry\">The registry that resolves every other constructor, or null.</param>");
-        code.Line("/// <exception cref=\"ArgumentException\">The next catalog already declares a type of this set.</exception>");
-        code.Line("public GesTypes(IGesExternalTypeCatalog? nextCatalog = null, IGesExternalTypeRegistry? nextRegistry = null)");
-        code.Open("{");
-        code.Line("_types = new List<GesExternalTypeDefinition>(Own);");
-        code.Line("if (nextCatalog is not null)");
-        code.Open("{");
-        code.Line("foreach (var type in nextCatalog.Types)");
-        code.Open("{");
-        code.Line("foreach (var own in Own)");
-        code.Line("    if (own.Name == type.Name) throw new global::System.ArgumentException(\"The type :\" + type.Name + \" is already declared.\", nameof(nextCatalog));");
-        code.Line("_types.Add(type);");
-        code.Close();
-        code.Close();
-        code.Blank();
-        code.Line("_nextCatalog = nextCatalog;");
-        code.Line("_nextRegistry = nextRegistry;");
-        code.Close();
-        code.Blank();
-        code.Line("/// <summary>Gets the declarations of the generated types, each after the types it holds, then those of the next catalog.</summary>");
-        code.Line("public IReadOnlyList<GesExternalTypeDefinition> Types => _types;");
-        code.Blank();
-        code.Line("/// <summary>Resolves a generated type, or asks the next catalog.</summary>");
-        code.Line("/// <param name=\"typeName\">The type name.</param>");
-        code.Line("/// <returns>The declaration, or null.</returns>");
-        code.Line("public GesExternalTypeDefinition? Resolve(string typeName)");
-        code.Open("{");
-        code.Line("foreach (var own in Own)");
-        code.Line("    if (own.Name == typeName) return own;");
-        code.Line("return _nextCatalog?.Resolve(typeName);");
-        code.Close();
-        code.Blank();
-        code.Line("/// <summary>Resolves the constructor of a generated type, or asks the next registry.</summary>");
-        code.Line("/// <param name=\"reference\">The constructor reference.</param>");
-        code.Line("/// <returns>The constructor, or null.</returns>");
-        code.Line("public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)");
-        code.Open("{");
-        code.Line("if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));");
-        foreach (var type in ordered) code.Line($"if (reference.SignatureId == {type.Name}__Value.Declaration.Constructors[0].SignatureId) return new {type.Name}__Constructor();");
-        code.Line("return _nextRegistry?.Resolve(reference);");
-        code.Close();
-        foreach (var type in ordered)
-        {
-            var fields = GesModelPlanner.Fields(type);
-            var name = (type.Space ?? qualifier) + type.Name;
-            code.Blank();
-            code.Line($"/// <summary>A <c>:{type.Name}</c> held by a script.</summary>");
-            code.Line($"internal sealed class {type.Name}__Value : IGesExternalValue");
-            code.Open("{");
-            code.Line("/// <summary>The declaration that every value of the type shares.</summary>");
-            code.Line("internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(");
-            code.Line($"    {GesSchemaPlanner.Literal(type.Declared, false)},");
-            var definitions = fields.ConvertAll(field => Definition(field.Field.Name, field.Value, "Field"));
-            foreach (var field in type.Computed) definitions.Add(ComputedDefinition(field));
-            code.Line($"    new[] {{ {string.Join(", ", definitions)}{(definitions.Count > 0 ? ", " : "")}new GesExternalTypeFieldDefinition(\"fields\", GesBytecodeTypeKind.Map) }},");
-            code.Line($"    new[] {{ new GesExternalTypeConstructorDefinition({GesSchemaPlanner.Literal(type.Declared, false)}, new[] {{ new GesExternalTypeParameterDefinition(\"fields\", GesBytecodeTypeKind.Map) }}) }});");
-            code.Blank();
-            code.Line($"internal static readonly string[] Names = {{ {string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false)))} }};");
-            if (type.Open)
-            {
-                var declared = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
-                foreach (var field in type.Computed) declared.Add(GesSchemaPlanner.Literal(field.Name, false));
-                code.Line($"internal static readonly string[] Declared = {{ {string.Join(", ", declared)} }};");
-            }
-
-            code.Blank();
-            code.Line($"internal {type.Name}__Value({name} record) => Record = record;");
-            code.Blank();
-            code.Line($"internal {name} Record {{ get; }}");
-            code.Blank();
-            code.Line("/// <inheritdoc />");
-            code.Line("public GesExternalTypeDefinition Definition => Declaration;");
-            code.Blank();
-            code.Line("/// <inheritdoc />");
-            code.Line("public GesValue? GetField(string fieldName) => fieldName switch");
-            code.Open("{");
-            foreach (var field in fields) code.Line($"{GesSchemaPlanner.Literal(field.Field.Name, false)} => {Encode(field.Value, type.Name, "Record." + field.Base, qualifier, support)},");
-            foreach (var field in type.Computed)
-                code.Line($"{GesSchemaPlanner.Literal(field.Name, false)} => {computed.HelperName}.ToGesValue({computed.ValueOf("Record", type.Name, field)}, "
-                    + $"{UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
-            code.Line(type.Open ? $"\"fields\" => {support}.WithAdded({support}.Fields(Names, this), Declared, Record.AddedFields)," : $"\"fields\" => {support}.Fields(Names, this),");
-            code.Line("_ => null");
-            code.Close("};");
-            code.Close();
-            code.Blank();
-            code.Line($"/// <summary>Constructs a <c>:{type.Name}</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>");
-            code.Line($"private sealed class {type.Name}__Constructor : IGesExternalTypeConstructor");
-            code.Open("{");
-            Defaults(code, layout, fields, type.Name + "Defaults", type.Name, qualifier, support);
-            code.Line("/// <inheritdoc />");
-            code.Line($"public GesExternalTypeConstructorDefinition Definition => {type.Name}__Value.Declaration.Constructors[0];");
-            code.Blank();
-            code.Line("/// <inheritdoc />");
-            code.Line("public void Invoke(GesExternalTypeConstructorCall call)");
-            code.Open("{");
-            code.Line("var fields = call.Arguments[0].AsMap();");
-            // An open schema takes fields that it does not declare as added ones.
-            var conditions = new List<string> { "fields is null", type.Open ? $"{support}.Added(fields, {type.Name}__Value.Declared, out var added) is not null" : $"!{support}.Known(fields, {type.Name}__Value.Names)" };
-            for (var index = 0; index < fields.Count; index++)
-                conditions.Add("!" + Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, qualifier, support, type.Name + "Defaults"), "out var field" + Depth(index), qualifier, support));
-            for (var index = 0; index < conditions.Count; index++)
-                code.Line((index == 0 ? "if (" : "    || ") + conditions[index] + (index == conditions.Count - 1 ? ")" : ""));
-            code.Open("{");
-            code.Line("call.SetNothing();");
-            code.Line("return;");
-            code.Close();
-            code.Blank();
-
-            var created = $"new {name}({string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))}{(!type.Open ? "" : fields.Count > 0 ? ", added" : "added")})";
-            var kept = GesModelPlanner.Kept(fields);
-            if (kept.Count == 0) code.Line($"call.SetExternalValue(new {type.Name}__Value({created}));");
-            else
-            {
-                code.Line($"var record = {created};");
-                foreach (var index in kept) code.Line($"record.{fields[index].Base} = field{Depth(index)};");
-                code.Line($"call.SetExternalValue(new {type.Name}__Value(record));");
-            }
-            code.Close();
-            code.Close();
-            code.Blank();
-            code.Line($"private static bool Decode{type.Name}(in GesValue value, out {name} result)");
-            code.Open("{");
-            if (type.Packed is not null)
-            {
-                // A packed record is a struct, whose FromExternalValue gives a nullable value.
-                code.Line($"var decoded = {name}.FromExternalValue(value);");
-                code.Line("result = decoded.GetValueOrDefault();");
-                code.Line("return decoded.HasValue;");
-            }
-            else
-            {
-                code.Line($"result = {name}.FromExternalValue(value)!;");
-                code.Line("return result is not null;");
-            }
-            code.Close();
-            var conversions = new List<GesModelPlanValue>();
-            foreach (var field in fields) Conversions(field.Value, conversions);
-            foreach (var conversion in conversions)
-                if (!conversion.Beside || emitted.Add(GesModelPlanner.ConversionName(type.Name, conversion))) Conversion(code, type.Name, qualifier, support, conversion);
-        }
-
-        code.Close();
-    }
-
     // The tests that a converted value fits each field of a packed model, as its setter checks it, by index; null where every
     // value fits or the model is not packed.
     private static Func<string, string>?[] PackedFits(GesModelType type, List<GesModelPlanField> fields)
@@ -1951,7 +1729,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"public GesValue ToStoredValue() => {values}.Value(this, true);");
     }
 
-    private static void Conversion(GesSchemaPlanner.Code code, string owner, string qualifier, string support, GesModelPlanValue value, bool plain = false)
+    private static void Conversion(GesSchemaPlanner.Code code, string owner, string qualifier, string support, GesModelPlanValue value)
     {
         var name = Nested(value, qualifier, owner);
         var decoder = "Decode" + GesModelPlanner.ConversionName(owner, value);
@@ -1987,12 +1765,12 @@ internal static partial class GesCSharpModelEmitter
             return;
         }
 
-        // A plain union that holds a record gives its stored value when `stored` is true.
-        var stored = plain && value.HoldsSchema;
+        // A union that holds a record gives its stored value when `stored` is true.
+        var stored = value.HoldsSchema;
         code.Line($"private static GesValue Value({name} value{(stored ? ", bool stored = false" : "")}) => value switch");
         code.Open("{");
         foreach (var alternative in value.Alternatives)
-            code.Line($"{name}.{alternative.Label} alternative => {Encode(alternative, owner, "alternative.Value", qualifier, support, plain: plain, stored: stored ? "stored" : null)},");
+            code.Line($"{name}.{alternative.Label} alternative => {Encode(alternative, owner, "alternative.Value", qualifier, support, stored: stored ? "stored" : null)},");
         code.Line("_ => GesValue.GesNothing()");
         code.Close("};");
         code.Blank();
@@ -2000,7 +1778,7 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         // A Map that names no schema fits an open one with any fields, so another alternative that holds exactly its fields comes
         // before an open one that would take some of them as added fields.
-        var opens = plain ? value.Alternatives.FindAll(alternative => alternative.Kind == GesModelKind.Schema && alternative.Model.Open) : [];
+        var opens = value.Alternatives.FindAll(alternative => alternative.Kind == GesModelKind.Schema && alternative.Model.Open);
         for (var pass = 0; pass < (opens.Count > 0 && value.Alternatives.Count > 1 ? 2 : 1); pass++)
             for (var index = 0; index < value.Alternatives.Count; index++)
             {

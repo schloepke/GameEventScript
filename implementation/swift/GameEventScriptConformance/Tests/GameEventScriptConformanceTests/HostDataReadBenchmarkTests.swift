@@ -41,9 +41,8 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         + (1...slotCount).map { "  slot\($0): :Number between 0 and 1000 step 0.01 optional\n" }.joined()
         + "}\nhandle @Part of :Part with id :Number integer between 0 and 65535\n"
 
-    nonisolated(unsafe) private static let externalCatalog: GesDeclaredExternalTypeCatalog = {
-        try! GesDeclaredExternalTypeCatalog([BodyValue.definition, VecValue.definition])
-    }()
+    private static let externalSchemas =
+        "external :XVec as { x: :Number, y: :Number }\nexternal :XBody as { position: :XVec, speed: :Number, heading: :Number, mass: :Number, energy: :Number }"
 
     // Upper bounds of the allocations per handler of each path and number of handlers, read minus nothing. A path that
     // allocates less lowers its bound in the same change.
@@ -194,7 +193,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         let external = BodyValue()
         switch path {
         case .external:
-            builder.withExternalTypeCatalog(Self.externalCatalog)
+            builder.withSchemas(try GesSchemaSet(parsing: Self.externalSchemas)).withImports(":XBody", ":XVec")
         case .resolver, .model:
             let set = try GesSchemaSet(parsing: Self.schemas)
             let bot = try XCTUnwrap(set.handleTypes.first { $0.name == "Bot" })

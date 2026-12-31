@@ -37,7 +37,6 @@ final class GesTypeScriptModelEmitter {
     // Options that TypeScript models do not support: they hold their own GES value conversions, embed no schema sources and
     // bind no external types.
     static func checkModelOptions(_ options: GesSchemaGenerateOptions) throws(GesGeneratorError) {
-        if options.bindings { throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models bind no external types; --bindings concerns C# and Swift.") }
         if options.documents { throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models read no GES documents; --documents concerns C# and Swift.") }
         if options.stores { throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models declare no stores; --stores concerns C# and Swift.") }
         if !options.useModels.isEmpty {

@@ -404,7 +404,7 @@ internal sealed class GesLinkedProgram
             }
             else if (bind.EntryAddress != ushort.MaxValue)
             {
-                var message = $"No resolver reads the state or the id of several values of @{name}.";
+                var message = $"No resolver reads the state or the id of several values of @{name}. Register the handle type with the host; for its ids a resolver that answers every read as missing is enough.";
                 throw GesSourceCallSites.LocateAddress(Program, bind.EntryAddress) is { } location
                     ? new GesDynamicLinkException(new GesDiagnostic(GesDiagnosticPhase.Link, GesDiagnosticCodes.LinkMissingHandleResolver, message, name, SourceLocation: location, ProgramName: Program.ModuleName))
                     : LinkError(GesDiagnosticCodes.LinkMissingHandleResolver, message, name);

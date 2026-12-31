@@ -764,9 +764,6 @@ enum GesSchemaPlanner {
         "GesApiError", "GesBitReader", "GesBitWriter", "GesBoundNetwork", "GesBoundSchema", "GesBox", "GesBytecodeTypeKind",
         "GesChangeIssue", "GesChangeRequest", "GesClock", "GesCompensationRequest", "GesComputed", "GesComputedValue",
         "GesDataList", "GesDataMap", "GesDataValue", "GesDate", "GesDateTime", "GesDisc", "GesDocumentError", "GesDocumentException", "GesDocumentFormat", "GesDuration",
-        "GesExternalTypeCatalog", "GesExternalTypeConstructor", "GesExternalTypeConstructorCall",
-        "GesExternalTypeConstructorDefinition", "GesExternalTypeConstructorReference", "GesExternalTypeDefinition",
-        "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
         "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
         "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
         "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelFailure", "GesModelReader",
@@ -775,9 +772,9 @@ enum GesSchemaPlanner {
         "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
         "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
         "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
-        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTime", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
-        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "GesYearMonth", "GesYearWeek", "IGesExternalTypeCatalog",
-        "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
+        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTime", "GesTransactionReason", "GesTypeReference", "GesValue",
+        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "GesYearMonth", "GesYearWeek",
+        "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
         "IGesMessageModel", "IGesModel", "IGesNetworkEndHandler", "IGesRecordSource", "IGesStoreFiles", "IGesStoreSource",
     ]
 

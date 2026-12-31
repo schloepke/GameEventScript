@@ -72,7 +72,6 @@ abstract schema :GesBuild_GenerateOptions as {
   values: :Boolean default false
   documents: :Boolean default false
   stores: :Boolean default false
-  bindings: :Boolean default false
   checkedExclusivity: :Boolean default false
   messageSuffix: :Text max 32 default ""
   split: :GesBuild_Split default #schema

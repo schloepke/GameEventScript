@@ -138,6 +138,7 @@ been checked for playing, drawing, rule editing, stopping, and restarting.
 - `swift/Sources/CardGameWasm/`: serial buffer-based C ABI for a persistent session.
 - `web/`: browser worker and small hot-seat interface.
 - `environment/Contract.md`: experimental host/query/message contract.
+- `environment/board.gess`: declarations of the `:board` functions, for the compiler and `ges check --schema`.
 - `scripts/`: local build, setup, serve, and Wasm verification entry points.
 
 Bindings are handwritten. A declarative generator is not implemented yet; this

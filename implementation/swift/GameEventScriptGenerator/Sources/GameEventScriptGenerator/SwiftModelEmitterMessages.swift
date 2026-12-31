@@ -232,7 +232,7 @@ extension GesSwiftModelEmitter {
         _ scope: String,
         nullable: Bool = true
     ) -> String {
-        guard holdsLazy(value, lazy) else { return encode(value, owner, expression, helper, support, nullable: nullable, plain: true, stored: "false") }
+        guard holdsLazy(value, lazy) else { return encode(value, owner, expression, helper, support, nullable: nullable, stored: "false") }
         if nullable && value.nullable { return "\(support).present(\(expression), { \(lazyEncode(value, owner, "$0", helper, support, lazy, layout, scope, nullable: false)) })" }
         if value.kind == .list { return ".list(\(expression).map { \(lazyEncode(value.element!, owner, "$0", helper, support, lazy, layout, scope)) })" }
         let schema = layout.type(value.model.schema)
@@ -331,7 +331,7 @@ extension GesSwiftModelEmitter {
         for (index, field) in fields.enumerated() {
             code.line(
                 GesModelPlanner.sourceKind(field.value) == .scalar
-                    ? "case \(index): \(encode(field.value, type.name, "record." + member(field.base), helper, support, plain: true))"
+                    ? "case \(index): \(encode(field.value, type.name, "record." + member(field.base), helper, support))"
                     : "case \(index): value\(index)"
             )
         }

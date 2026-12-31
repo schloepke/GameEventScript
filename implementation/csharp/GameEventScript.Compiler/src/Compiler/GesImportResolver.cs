@@ -96,22 +96,6 @@ internal sealed class GesImportResolver
 
     internal bool HasOutbound => Imported.Outbound.Count > 0;
 
-    internal bool HasExtensions => Imported.Extensions.Count > 0;
-
-    // Whether an import brings the functions of `:host`.
-    internal bool HasHostLibrary
-    {
-        get
-        {
-            foreach (var extension in Imported.Extensions)
-                if (GesHostLibrary.Owns(extension.Namespace)) return true;
-            return false;
-        }
-    }
-
-    // Whether an import had an error, so that what is imported is incomplete.
-    internal bool HasErrors { get; private set; }
-
     // `unread` says which lists of the host have a text with a syntax error, which is not among their imports.
     internal static GesImportResolver Resolve(GesSchemaSet? set, IReadOnlyList<HostImport>? open, IReadOnlyList<HostImport> standard,
         IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesValidationErrors errors, (bool Open, bool Standard) unread = default)
@@ -674,7 +658,6 @@ internal sealed class GesImportResolver
 
     private void Fail(string code, GesImportName place, GesDiagnosticSymbolKind symbolKind, string message)
     {
-        HasErrors = true;
         // A text of the host that could not be read may open this import, and one of its open list may give it its form.
         if (_side == Side.Script && (code == ValidateImportNotOpen && (_unread.Open || _unread.Standard) || code == ValidateConflictingImport && _unread.Open)) return;
         var location = Location(place);

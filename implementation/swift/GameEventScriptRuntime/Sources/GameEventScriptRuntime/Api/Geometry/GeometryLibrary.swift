@@ -4,8 +4,8 @@
 /// The standard geometry library: the external types `:Box`, `:Poly` and `:Disc` over ``GesBox``, ``GesPoly`` and ``GesDisc``,
 /// and the extension functions `:geometry.*`, so that hosts and scripts compute alike.
 ///
-/// A host that wants it passes ``catalog(next:)`` to the compiler and ``externalTypes(next:)`` and ``extensions(next:)`` to
-/// the host, each in front of its own catalog or registry, which resolves what the library does not.
+/// A host that wants it gives ``externalTypes(next:)`` and ``extensions(next:)`` to its builder, each in front of its own registry,
+/// which resolves what the library does not, and its scripts import the module `ges.geometry`, which every compiler ships.
 /// `:Box(lower: p, upper: q)` takes two corners in any order, which its fields `lower` and `upper` return ordered (`min` and
 /// `max` are GES keywords), and `:Box(center: p, size: v)` a centre and a size;
 /// `:Poly(points: [...])` takes its points; `:Disc(center: p, radius: r)` a centre and a radius and `:Disc(radius: r)` a
@@ -53,31 +53,11 @@ public enum GesGeometryLibrary {
     /// The declarations of `:Box`, `:Poly` and `:Disc`.
     public static var types: [GesExternalTypeDefinition] { [boxDefinition, polyDefinition, discDefinition] }
 
-    /// Creates the compiler catalog of the library in front of another one, which resolves every other type.
-    public static func catalog(next: (any GesExternalTypeCatalog)? = nil) -> any GesExternalTypeCatalog { CatalogOverlay(next: next) }
-
     /// Creates the host registry of the library's constructors in front of another one, which resolves every other constructor.
     public static func externalTypes(next: (any GesExternalTypeRegistry)? = nil) -> any GesExternalTypeRegistry { TypeOverlay(next: next) }
 
     /// Creates the host registry of the library's functions in front of another one, which resolves every other extension.
     public static func extensions(next: (any GesExtensionRegistry)? = nil) -> any GesExtensionRegistry { ExtensionOverlay(next: next) }
-
-    private struct CatalogOverlay: GesExternalTypeCatalog {
-        let next: (any GesExternalTypeCatalog)?
-
-        var types: [GesExternalTypeDefinition] {
-            [boxDefinition, polyDefinition, discDefinition] + (next?.types ?? []).filter { $0.name != "Box" && $0.name != "Poly" && $0.name != "Disc" }
-        }
-
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? {
-            switch typeName {
-            case "Box": boxDefinition
-            case "Poly": polyDefinition
-            case "Disc": discDefinition
-            default: try next?.resolve(typeName)
-            }
-        }
-    }
 
     private struct TypeOverlay: GesExternalTypeRegistry {
         let next: (any GesExternalTypeRegistry)?
@@ -216,23 +196,13 @@ public enum GesGeometryLibrary {
         }
     }
 
-    /// The functions, which a compiler knows where its catalog offers the types.
-    @_spi(Compiler)
-    public static let functions: [GesExtensionReference] = [
+    // The functions the overlay answers; `ges.geometry` declares the same.
+    static let functions: [GesExtensionReference] = [
         ("size", ["_"]), ("center", ["_"]), ("bounds", ["_"]), ("area", ["_"]), ("centroid", ["_"]), ("contains", ["_", "_"]), ("intersects", ["_", "_"]), ("union", ["_", "_"]),
         ("inset", ["_", "by"]), ("nearest", ["_", "_"]), ("distance", ["_", "_"]),
     ].map { try! GesExtensionReference(extensionName: namespace, functionName: $0.0, argumentLabels: $0.1) }
 
     private static let signatures = Set(functions.map(\.signatureID))
-
-    /// Whether a compiler catalog offers the library's types. Definitions are values in Swift, so the declaration of `:Box` is
-    /// compared by its fields and constructors.
-    @_spi(Compiler)
-    public static func isOffered(_ catalog: any GesExternalTypeCatalog) -> Bool {
-        guard let resolved = try? catalog.resolve("Box") else { return false }
-        return resolved.name == boxDefinition.name && resolved.constructors.map(\.signatureID) == boxDefinition.constructors.map(\.signatureID)
-            && resolved.fields.map(\.name) == boxDefinition.fields.map(\.name) && resolved.fields.map(\.kind) == boxDefinition.fields.map(\.kind)
-    }
 
     private struct ExtensionOverlay: GesExtensionRegistry {
         let next: (any GesExtensionRegistry)?

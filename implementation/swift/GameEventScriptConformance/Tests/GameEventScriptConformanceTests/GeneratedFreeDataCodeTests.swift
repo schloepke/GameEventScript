@@ -97,13 +97,13 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
     }
 
     func testExternalValuesAreNoFreeData() {
-        let external = FreeDataModel.Scene(name: "stage").externalValue()
+        let external = GesValue.external(ForeignValue())
         XCTAssertEqual(mismatch(program(("data", .map([("held", .list([external]))])))), "data")
         XCTAssertEqual(mismatch(program(("args", .list([external])))), "args")
     }
 
     func testDataTypesHoldNoExternalValues() throws {
-        let external = FreeDataModel.Scene(name: "stage").externalValue()
+        let external = GesValue.external(ForeignValue())
         let held = GesValue.map([("held", .list([external]))])
         XCTAssertThrowsError(try GesDataMap(held.asMap!))
         XCTAssertThrowsError(try GesDataList([.integer(1), held]))
@@ -133,7 +133,7 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
         }
 
         let outcome = Outcome()
-        outcome.values = [nested(.integer(1)), nested(FreeDataModel.Scene(name: "stage").externalValue())]
+        outcome.values = [nested(.integer(1)), nested(GesValue.external(ForeignValue()))]
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
             outcome.accepted = outcome.values.map { (try? GesDataList([$0])) != nil }

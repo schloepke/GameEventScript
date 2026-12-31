@@ -60,9 +60,7 @@ PACKED_SPLITS = ((["--model", "packed", "--values"], "", "PackedSplitModel", "fi
                  (["--wire", "packed", "--values", "--models", "Game.Model"], "Game.Wire", "GameWire", "file"),
                  (["--model", "packed", "--extend-namespace", "Game"], "Game.Copy", "GameCopy", "file"),
                  # Wire code whose whole namespace the models' namespace begins with extends `Game` itself.
-                 (["--wire", "packed", "--values", "--models", "Game.Model"], "Game", "GameRoot", "schema"),
-                 # Script bindings of packed models, whose records are value types.
-                 (["--model", "packed", "--values", "--bindings"], "Bound.Model", "BoundModel", "file"))
+                 (["--wire", "packed", "--values", "--models", "Game.Model"], "Game", "GameRoot", "schema"))
 # Single Swift files whose names Swift lookup must not confuse, each group in a target of its own: wire code in a namespace
 # that continues the models' one beside the model type Cell, a later wire component named like the models' namespace, and
 # with models in the global namespace a later wire component named like the packed type that the wire code names bare.
@@ -79,13 +77,13 @@ HIDING = (("HidingPrefix", ((["--model", "packed"], "Cell"),
 # reach each other's types and helpers and the shared file declares the namespace, nested for two of them.
 SPLITS = (("schema", ["--wire", "world", "--param", "worldWidth=2000m", "--values"], "SchemaSplit.Wire"),
           ("file", ["--wire", "world", "--param", "worldWidth=2000m", "--values"], "FileSplitWire"),
-          ("schema", ["--model", "view", "--bindings", "--values"], "SchemaSplitModel"),
+          ("schema", ["--model", "view", "--values"], "SchemaSplitModel"),
           ("file", ["--model", "view", "--values"], "FileSplit.Model"))
 # Split output of the handle fixture, whose handle types another source declares than the roots and states: each
 # `<Name>Handle` lands in the declaring source's file or in a file of its own, and wire code reaches the models' handles.
 HANDLE_SPLIT = ROOT / "conformance/fixtures/SchemaGeneration/handlesplit"
 HANDLE_SPLIT_FILES = ["States.gess", "Handles.gess", "Commands.gess"]
-HANDLE_SPLITS = (("file", ["--model", "commands", "--bindings", "--values"], "HandleSplit.Model"),
+HANDLE_SPLITS = (("file", ["--model", "commands", "--values"], "HandleSplit.Model"),
                  ("schema", ["--wire", "commands", "--values", "--models", "HandleSplit.Model"], "HandleSplit.Net"),
                  ("schema", ["--model", "commands", "--values"], "HandleSchemaSplitModel"),
                  ("file", ["--wire", "commands", "--values"], "HandleFileSplitWire"))
@@ -127,10 +125,9 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         # Date and time values of every type, Duration forms and ranges, in models with documents and in wire code.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["temporal.gess"], ["--model", "temporal", "--values", "--documents"], "TemporalModel", "TemporalModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["temporal.gess"], ["--wire", "temporal", "--values", "--models", "TemporalModel"], "TemporalWire", "TemporalWire", None),
-        # Names that generated code also needs for itself, in models with script bindings and in wire code that converts to them.
+        # Names that generated code also needs for itself, in models and in wire code that converts to them.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values"], "NamesModel", "NamesModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names", "--values", "--models", "NamesModel"], "NamesWire", "NamesWire", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values", "--bindings"], "NamesBound", "NamesBound", "schema"),
         # Ids of several values convert through the embedded sources, the schema set of a wire generation or split output's shared file.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids", "--values"], "IdsModel", "IdsModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids", "--values", "--schemas", "IdsSchemas"], "IdsWire", "IdsWire", None),
@@ -138,8 +135,8 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         # Free data, type values and dependent fields in models without --values, whose types need their namespace.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["freedata.gess"], ["--model", "freedata"], "PlainFreeData", "PlainFreeData", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["views.gess"], ["--model", "views"], "PlainViews", "PlainViews", None),
-        # Open schemas, whose models keep added fields: with stores and bindings, embedded blocks, wire records, shared sets and shared models.
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open", "--stores", "--bindings"], "OpenModel", "OpenModel", "schema"),
+        # Open schemas, whose models keep added fields: with stores, embedded blocks, wire records, shared sets and shared models.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess"], ["--model", "open", "--stores"], "OpenModel", "OpenModel", "schema"),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "opencontent.gess"], ["--model", "open", "--stores"], "OpenContent", "OpenContent", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "openwire.gess"], ["--model", "openwire", "--values"], "OpenFull", "OpenFull", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["open.gess", "openwire.gess"], ["--wire", "open", "--values", "--models", "OpenFull"], "OpenWire", "OpenWire", "file"),
@@ -796,7 +793,7 @@ def main():
     # under the same rules: models of every field type, spatial wire fields in 2D and 3D, the constants and typed functions of a network,
     # models that hold free data, models of type values, handlers and dependent values, and the party values and visibility rules
     # of a network.
-    for name in ("RolesWire", "RolesModel", "RolesBound", "NetworkWire", "FreeDataModel", "ViewsModel", "VisibilityWire"):
+    for name in ("RolesWire", "RolesModel", "NetworkWire", "FreeDataModel", "ViewsModel", "VisibilityWire"):
         shutil.copy(GENERATED_CSHARP / f"{name}.g.cs", csharp / f"{name}.g.cs")
         shutil.copy(GENERATED_SWIFT / f"{name}.swift", swift / f"{name}.swift")
     for split, selection, space in SPLITS:
@@ -861,8 +858,8 @@ def main():
     # The checked-in party values and visibility rules of a network, which compare-schema-generation.py keeps current.
     shutil.copy(ROOT / "implementation/typescript/Generated/VisibilityWire.ts", typescript / "VisibilityWire.ts")
     for split, selection, space in SPLITS:
-        # TypeScript wire code converts through models and models bind no external types.
-        dropped = ("--bindings",) if "--model" in selection else ("--values", "--bindings")
+        # TypeScript wire code converts through models.
+        dropped = () if "--model" in selection else ("--values",)
         run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", *ROLE_FILES, *[item for item in selection if item not in dropped],
                               "--language", "typescript", "--namespace", space, "--out-dir", str(typescript / "split" / space), "--split", split], cwd=ROLES, capture_output=True, check=False)
         if run.returncode != 0:

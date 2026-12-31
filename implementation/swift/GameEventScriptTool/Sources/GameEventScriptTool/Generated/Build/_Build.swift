@@ -711,18 +711,17 @@ extension Build {
             return GesBuild_Export(name: field0, kind: field1, after: field2, systems: field3, set: field4, files: field5, exclude: field6, stores: field7, output: field8)
         }
 
-        static let GesBuild_Generate__Fields = ["name", "kind", "after", "systems", "set", "roots", "allRoots", "wire", "model", "language", "namespace", "access", "values", "documents", "stores", "bindings", "checkedExclusivity", "messageSuffix", "split", "schemaSet", "useSchemas", "useModels", "models", "extendNamespace", "imports", "output", "folder"]
+        static let GesBuild_Generate__Fields = ["name", "kind", "after", "systems", "set", "roots", "allRoots", "wire", "model", "language", "namespace", "access", "values", "documents", "stores", "checkedExclusivity", "messageSuffix", "split", "schemaSet", "useSchemas", "useModels", "models", "extendNamespace", "imports", "output", "folder"]
 
-        static let GesBuild_Generate__Canonical = ["access", "after", "allRoots", "bindings", "checkedExclusivity", "documents", "extendNamespace", "folder", "imports", "kind", "language", "messageSuffix", "model", "models", "name", "namespace", "output", "roots", "schemaSet", "set", "split", "stores", "systems", "useModels", "useSchemas", "values", "wire"]
+        static let GesBuild_Generate__Canonical = ["access", "after", "allRoots", "checkedExclusivity", "documents", "extendNamespace", "folder", "imports", "kind", "language", "messageSuffix", "model", "models", "name", "namespace", "output", "roots", "schemaSet", "set", "split", "stores", "systems", "useModels", "useSchemas", "values", "wire"]
 
-        static let GesBuild_Generate__Absentable = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26]
+        static let GesBuild_Generate__Absentable = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25]
 
         static func value(_ record: GesBuild_Generate, stored: Bool) -> GesValue {
             present("GesBuild_Generate", GesBuild_Generate__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.access, { __GesModels14944b1632c0cea1.tag($0) }),
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.allRoots, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.extendNamespace, { .text($0) }),
@@ -756,7 +755,7 @@ extension Build {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class GesBuild_Generate__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Generate", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Generate__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .plain, .plain, .nested, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Generate", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Generate__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .plain, .plain, .nested, .plain, .plain])
 
             let record: GesBuild_Generate
             let presentFieldCount: Int
@@ -768,7 +767,8 @@ extension Build {
             let value7: GesValue
             let value8: GesValue
             let value10: GesValue
-            let value17: GesValue
+            let value16: GesValue
+            let value18: GesValue
             let value19: GesValue
             let value20: GesValue
             let value21: GesValue
@@ -776,7 +776,6 @@ extension Build {
             let value23: GesValue
             let value24: GesValue
             let value25: GesValue
-            let value26: GesValue
 
             init(_ record: GesBuild_Generate) {
                 self.record = record
@@ -788,15 +787,15 @@ extension Build {
                 value7 = __GesModels14944b1632c0cea1.present(record.wire, { .text($0) })
                 value8 = __GesModels14944b1632c0cea1.present(record.model, { .text($0) })
                 value10 = __GesModels14944b1632c0cea1.present(record.namespace, { .text($0) })
-                value17 = __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) })
-                value19 = __GesModels14944b1632c0cea1.present(record.schemaSet, { .text($0) })
-                value20 = __GesModels14944b1632c0cea1.present(record.useSchemas, { __GesModels14944b1632c0cea1.tag($0) })
-                value21 = __GesModels14944b1632c0cea1.present(record.useModels, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
-                value22 = __GesModels14944b1632c0cea1.present(record.models, { .text($0) })
-                value23 = __GesModels14944b1632c0cea1.present(record.extendNamespace, { .text($0) })
-                value24 = __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) })
-                value25 = __GesModels14944b1632c0cea1.present(record.output, { .text($0) })
-                value26 = __GesModels14944b1632c0cea1.present(record.folder, { .text($0) })
+                value16 = __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) })
+                value18 = __GesModels14944b1632c0cea1.present(record.schemaSet, { .text($0) })
+                value19 = __GesModels14944b1632c0cea1.present(record.useSchemas, { __GesModels14944b1632c0cea1.tag($0) })
+                value20 = __GesModels14944b1632c0cea1.present(record.useModels, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value21 = __GesModels14944b1632c0cea1.present(record.models, { .text($0) })
+                value22 = __GesModels14944b1632c0cea1.present(record.extendNamespace, { .text($0) })
+                value23 = __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) })
+                value24 = __GesModels14944b1632c0cea1.present(record.output, { .text($0) })
+                value25 = __GesModels14944b1632c0cea1.present(record.folder, { .text($0) })
                 var count = 2
                 if !value0.isNothing { count += 1 }
                 if !value2.isNothing { count += 1 }
@@ -811,10 +810,10 @@ extension Build {
                 if record.values != nil { count += 1 }
                 if record.documents != nil { count += 1 }
                 if record.stores != nil { count += 1 }
-                if record.bindings != nil { count += 1 }
                 if record.checkedExclusivity != nil { count += 1 }
-                if !value17.isNothing { count += 1 }
+                if !value16.isNothing { count += 1 }
                 if record.split != nil { count += 1 }
+                if !value18.isNothing { count += 1 }
                 if !value19.isNothing { count += 1 }
                 if !value20.isNothing { count += 1 }
                 if !value21.isNothing { count += 1 }
@@ -822,7 +821,6 @@ extension Build {
                 if !value23.isNothing { count += 1 }
                 if !value24.isNothing { count += 1 }
                 if !value25.isNothing { count += 1 }
-                if !value26.isNothing { count += 1 }
                 presentFieldCount = count
             }
 
@@ -845,10 +843,10 @@ extension Build {
                 case 12: __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) })
                 case 13: __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) })
                 case 14: __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) })
-                case 15: __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) })
-                case 16: __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) })
-                case 17: value17
-                case 18: __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) })
+                case 15: __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) })
+                case 16: value16
+                case 17: __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) })
+                case 18: value18
                 case 19: value19
                 case 20: value20
                 case 21: value21
@@ -856,7 +854,6 @@ extension Build {
                 case 23: value23
                 case 24: value24
                 case 25: value25
-                case 26: value26
                 default: .nothing
                 }
             }
@@ -895,31 +892,29 @@ extension Build {
             guard let field13 = __GesModels14944b1632c0cea1.optional(value13, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value13, fieldPath(path, "documents")) }
             let value14 = fields.get("stores") ?? .nothing
             guard let field14 = __GesModels14944b1632c0cea1.optional(value14, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value14, fieldPath(path, "stores")) }
-            let value15 = fields.get("bindings") ?? .nothing
-            guard let field15 = __GesModels14944b1632c0cea1.optional(value15, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value15, fieldPath(path, "bindings")) }
-            let value16 = fields.get("checkedExclusivity") ?? .nothing
-            guard let field16 = __GesModels14944b1632c0cea1.optional(value16, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value16, fieldPath(path, "checkedExclusivity")) }
-            let value17 = fields.get("messageSuffix") ?? .nothing
-            guard let field17 = __GesModels14944b1632c0cea1.optional(value17, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value17, fieldPath(path, "messageSuffix")) }
-            let value18 = fields.get("split") ?? .nothing
-            guard let field18 = __GesModels14944b1632c0cea1.optional(value18, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) }) else { throw failure(value18, fieldPath(path, "split")) }
-            let value19 = fields.get("schemaSet") ?? .nothing
-            guard let field19 = __GesModels14944b1632c0cea1.optional(value19, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value19, fieldPath(path, "schemaSet")) }
-            let value20 = fields.get("useSchemas") ?? .nothing
-            guard let field20 = __GesModels14944b1632c0cea1.optional(value20, { __GesModels14944b1632c0cea1.tag($0) }) else { throw failure(value20, fieldPath(path, "useSchemas")) }
-            let value21 = fields.get("useModels") ?? .nothing
-            let field21 = try readOptional(value21, fieldPath(path, "useModels")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.tag(x1), x1, p1) } }
-            let value22 = fields.get("models") ?? .nothing
-            guard let field22 = __GesModels14944b1632c0cea1.optional(value22, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value22, fieldPath(path, "models")) }
-            let value23 = fields.get("extendNamespace") ?? .nothing
-            guard let field23 = __GesModels14944b1632c0cea1.optional(value23, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value23, fieldPath(path, "extendNamespace")) }
-            let value24 = fields.get("imports") ?? .nothing
-            let field24 = try readOptional(value24, fieldPath(path, "imports")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
-            let value25 = fields.get("output") ?? .nothing
-            guard let field25 = __GesModels14944b1632c0cea1.optional(value25, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value25, fieldPath(path, "output")) }
-            let value26 = fields.get("folder") ?? .nothing
-            guard let field26 = __GesModels14944b1632c0cea1.optional(value26, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value26, fieldPath(path, "folder")) }
-            return GesBuild_Generate(name: field0, kind: field1, after: field2, systems: field3, set: field4, roots: field5, allRoots: field6, wire: field7, model: field8, language: field9, namespace: field10, access: field11, values: field12, documents: field13, stores: field14, bindings: field15, checkedExclusivity: field16, messageSuffix: field17, split: field18, schemaSet: field19, useSchemas: field20, useModels: field21, models: field22, extendNamespace: field23, imports: field24, output: field25, folder: field26)
+            let value15 = fields.get("checkedExclusivity") ?? .nothing
+            guard let field15 = __GesModels14944b1632c0cea1.optional(value15, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value15, fieldPath(path, "checkedExclusivity")) }
+            let value16 = fields.get("messageSuffix") ?? .nothing
+            guard let field16 = __GesModels14944b1632c0cea1.optional(value16, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value16, fieldPath(path, "messageSuffix")) }
+            let value17 = fields.get("split") ?? .nothing
+            guard let field17 = __GesModels14944b1632c0cea1.optional(value17, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) }) else { throw failure(value17, fieldPath(path, "split")) }
+            let value18 = fields.get("schemaSet") ?? .nothing
+            guard let field18 = __GesModels14944b1632c0cea1.optional(value18, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value18, fieldPath(path, "schemaSet")) }
+            let value19 = fields.get("useSchemas") ?? .nothing
+            guard let field19 = __GesModels14944b1632c0cea1.optional(value19, { __GesModels14944b1632c0cea1.tag($0) }) else { throw failure(value19, fieldPath(path, "useSchemas")) }
+            let value20 = fields.get("useModels") ?? .nothing
+            let field20 = try readOptional(value20, fieldPath(path, "useModels")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.tag(x1), x1, p1) } }
+            let value21 = fields.get("models") ?? .nothing
+            guard let field21 = __GesModels14944b1632c0cea1.optional(value21, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value21, fieldPath(path, "models")) }
+            let value22 = fields.get("extendNamespace") ?? .nothing
+            guard let field22 = __GesModels14944b1632c0cea1.optional(value22, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value22, fieldPath(path, "extendNamespace")) }
+            let value23 = fields.get("imports") ?? .nothing
+            let field23 = try readOptional(value23, fieldPath(path, "imports")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value24 = fields.get("output") ?? .nothing
+            guard let field24 = __GesModels14944b1632c0cea1.optional(value24, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value24, fieldPath(path, "output")) }
+            let value25 = fields.get("folder") ?? .nothing
+            guard let field25 = __GesModels14944b1632c0cea1.optional(value25, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value25, fieldPath(path, "folder")) }
+            return GesBuild_Generate(name: field0, kind: field1, after: field2, systems: field3, set: field4, roots: field5, allRoots: field6, wire: field7, model: field8, language: field9, namespace: field10, access: field11, values: field12, documents: field13, stores: field14, checkedExclusivity: field15, messageSuffix: field16, split: field17, schemaSet: field18, useSchemas: field19, useModels: field20, models: field21, extendNamespace: field22, imports: field23, output: field24, folder: field25)
         }
 
         static func decodeGesBuild_Generate(_ value: GesValue) -> GesBuild_Generate? {
@@ -941,32 +936,30 @@ extension Build {
                 let field12 = __GesModels14944b1632c0cea1.optional(fields.get("values") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
                 let field13 = __GesModels14944b1632c0cea1.optional(fields.get("documents") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
                 let field14 = __GesModels14944b1632c0cea1.optional(fields.get("stores") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
-                let field15 = __GesModels14944b1632c0cea1.optional(fields.get("bindings") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
-                let field16 = __GesModels14944b1632c0cea1.optional(fields.get("checkedExclusivity") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
-                let field17 = __GesModels14944b1632c0cea1.optional(fields.get("messageSuffix") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field18 = __GesModels14944b1632c0cea1.optional(fields.get("split") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) }),
-                let field19 = __GesModels14944b1632c0cea1.optional(fields.get("schemaSet") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field20 = __GesModels14944b1632c0cea1.optional(fields.get("useSchemas") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0) }),
-                let field21 = __GesModels14944b1632c0cea1.optional(fields.get("useModels") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0) }) }),
-                let field22 = __GesModels14944b1632c0cea1.optional(fields.get("models") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field23 = __GesModels14944b1632c0cea1.optional(fields.get("extendNamespace") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field24 = __GesModels14944b1632c0cea1.optional(fields.get("imports") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
-                let field25 = __GesModels14944b1632c0cea1.optional(fields.get("output") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field26 = __GesModels14944b1632c0cea1.optional(fields.get("folder") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) })
+                let field15 = __GesModels14944b1632c0cea1.optional(fields.get("checkedExclusivity") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
+                let field16 = __GesModels14944b1632c0cea1.optional(fields.get("messageSuffix") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field17 = __GesModels14944b1632c0cea1.optional(fields.get("split") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) }),
+                let field18 = __GesModels14944b1632c0cea1.optional(fields.get("schemaSet") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field19 = __GesModels14944b1632c0cea1.optional(fields.get("useSchemas") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0) }),
+                let field20 = __GesModels14944b1632c0cea1.optional(fields.get("useModels") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0) }) }),
+                let field21 = __GesModels14944b1632c0cea1.optional(fields.get("models") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field22 = __GesModels14944b1632c0cea1.optional(fields.get("extendNamespace") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field23 = __GesModels14944b1632c0cea1.optional(fields.get("imports") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field24 = __GesModels14944b1632c0cea1.optional(fields.get("output") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field25 = __GesModels14944b1632c0cea1.optional(fields.get("folder") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) })
             else { return nil }
-            return GesBuild_Generate(name: field0, kind: field1, after: field2, systems: field3, set: field4, roots: field5, allRoots: field6, wire: field7, model: field8, language: field9, namespace: field10, access: field11, values: field12, documents: field13, stores: field14, bindings: field15, checkedExclusivity: field16, messageSuffix: field17, split: field18, schemaSet: field19, useSchemas: field20, useModels: field21, models: field22, extendNamespace: field23, imports: field24, output: field25, folder: field26)
+            return GesBuild_Generate(name: field0, kind: field1, after: field2, systems: field3, set: field4, roots: field5, allRoots: field6, wire: field7, model: field8, language: field9, namespace: field10, access: field11, values: field12, documents: field13, stores: field14, checkedExclusivity: field15, messageSuffix: field16, split: field17, schemaSet: field18, useSchemas: field19, useModels: field20, models: field21, extendNamespace: field22, imports: field23, output: field24, folder: field25)
         }
 
-        static let GesBuild_GenerateDefaults__Fields = ["access", "values", "documents", "stores", "bindings", "checkedExclusivity", "messageSuffix", "split"]
+        static let GesBuild_GenerateDefaults__Fields = ["access", "values", "documents", "stores", "checkedExclusivity", "messageSuffix", "split"]
 
-        static let GesBuild_GenerateDefaults__Canonical = ["access", "bindings", "checkedExclusivity", "documents", "messageSuffix", "split", "stores", "values"]
+        static let GesBuild_GenerateDefaults__Canonical = ["access", "checkedExclusivity", "documents", "messageSuffix", "split", "stores", "values"]
 
-        static let GesBuild_GenerateDefaults__Absentable = [0, 1, 2, 3, 4, 5, 6, 7]
+        static let GesBuild_GenerateDefaults__Absentable = [0, 1, 2, 3, 4, 5, 6]
 
         static func value(_ record: GesBuild_GenerateDefaults, stored: Bool) -> GesValue {
             present("GesBuild_GenerateDefaults", GesBuild_GenerateDefaults__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.access, { __GesModels14944b1632c0cea1.tag($0) }),
-                __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) }),
@@ -983,23 +976,22 @@ extension Build {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class GesBuild_GenerateDefaults__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "GesBuild_GenerateDefaults", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_GenerateDefaults__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_GenerateDefaults", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_GenerateDefaults__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain])
 
             let record: GesBuild_GenerateDefaults
             let presentFieldCount: Int
-            let value6: GesValue
+            let value5: GesValue
 
             init(_ record: GesBuild_GenerateDefaults) {
                 self.record = record
-                value6 = __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) })
+                value5 = __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) })
                 var count = 0
                 if record.access != nil { count += 1 }
                 if record.values != nil { count += 1 }
                 if record.documents != nil { count += 1 }
                 if record.stores != nil { count += 1 }
-                if record.bindings != nil { count += 1 }
                 if record.checkedExclusivity != nil { count += 1 }
-                if !value6.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
                 if record.split != nil { count += 1 }
                 presentFieldCount = count
             }
@@ -1012,10 +1004,9 @@ extension Build {
                 case 1: __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) })
                 case 2: __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) })
                 case 3: __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) })
-                case 4: __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) })
-                case 5: __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) })
-                case 6: value6
-                case 7: __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) })
+                case 4: __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) })
+                case 5: value5
+                case 6: __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) })
                 default: .nothing
                 }
             }
@@ -1032,15 +1023,13 @@ extension Build {
             guard let field2 = __GesModels14944b1632c0cea1.optional(value2, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value2, fieldPath(path, "documents")) }
             let value3 = fields.get("stores") ?? .nothing
             guard let field3 = __GesModels14944b1632c0cea1.optional(value3, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value3, fieldPath(path, "stores")) }
-            let value4 = fields.get("bindings") ?? .nothing
-            guard let field4 = __GesModels14944b1632c0cea1.optional(value4, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value4, fieldPath(path, "bindings")) }
-            let value5 = fields.get("checkedExclusivity") ?? .nothing
-            guard let field5 = __GesModels14944b1632c0cea1.optional(value5, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value5, fieldPath(path, "checkedExclusivity")) }
-            let value6 = fields.get("messageSuffix") ?? .nothing
-            guard let field6 = __GesModels14944b1632c0cea1.optional(value6, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value6, fieldPath(path, "messageSuffix")) }
-            let value7 = fields.get("split") ?? .nothing
-            guard let field7 = __GesModels14944b1632c0cea1.optional(value7, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) }) else { throw failure(value7, fieldPath(path, "split")) }
-            return GesBuild_GenerateDefaults(access: field0, values: field1, documents: field2, stores: field3, bindings: field4, checkedExclusivity: field5, messageSuffix: field6, split: field7)
+            let value4 = fields.get("checkedExclusivity") ?? .nothing
+            guard let field4 = __GesModels14944b1632c0cea1.optional(value4, { __GesModels14944b1632c0cea1.boolean($0) }) else { throw failure(value4, fieldPath(path, "checkedExclusivity")) }
+            let value5 = fields.get("messageSuffix") ?? .nothing
+            guard let field5 = __GesModels14944b1632c0cea1.optional(value5, { __GesModels14944b1632c0cea1.text($0) }) else { throw failure(value5, fieldPath(path, "messageSuffix")) }
+            let value6 = fields.get("split") ?? .nothing
+            guard let field6 = __GesModels14944b1632c0cea1.optional(value6, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) }) else { throw failure(value6, fieldPath(path, "split")) }
+            return GesBuild_GenerateDefaults(access: field0, values: field1, documents: field2, stores: field3, checkedExclusivity: field4, messageSuffix: field5, split: field6)
         }
 
         static func decodeGesBuild_GenerateDefaults(_ value: GesValue) -> GesBuild_GenerateDefaults? {
@@ -1051,12 +1040,11 @@ extension Build {
                 let field1 = __GesModels14944b1632c0cea1.optional(fields.get("values") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
                 let field2 = __GesModels14944b1632c0cea1.optional(fields.get("documents") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
                 let field3 = __GesModels14944b1632c0cea1.optional(fields.get("stores") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
-                let field4 = __GesModels14944b1632c0cea1.optional(fields.get("bindings") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
-                let field5 = __GesModels14944b1632c0cea1.optional(fields.get("checkedExclusivity") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
-                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("messageSuffix") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
-                let field7 = __GesModels14944b1632c0cea1.optional(fields.get("split") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) })
+                let field4 = __GesModels14944b1632c0cea1.optional(fields.get("checkedExclusivity") ?? .nothing, { __GesModels14944b1632c0cea1.boolean($0) }),
+                let field5 = __GesModels14944b1632c0cea1.optional(fields.get("messageSuffix") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("split") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Split.init(rawValue:)) })
             else { return nil }
-            return GesBuild_GenerateDefaults(access: field0, values: field1, documents: field2, stores: field3, bindings: field4, checkedExclusivity: field5, messageSuffix: field6, split: field7)
+            return GesBuild_GenerateDefaults(access: field0, values: field1, documents: field2, stores: field3, checkedExclusivity: field4, messageSuffix: field5, split: field6)
         }
 
         static let GesBuild_Hash__Fields = ["name", "kind", "after", "systems", "set", "root", "output"]
@@ -2410,7 +2398,7 @@ extension Build {
         }
 
         /// The FNV-1a 64 hash over the embedded sources and the parameter values.
-        static let hash: UInt64 = 0x6734d71e69c085f5
+        static let hash: UInt64 = 0x161d7f9bb63b2cb3
 
         private static let __set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(builtinSources: [
@@ -2489,7 +2477,6 @@ extension Build {
                     "  values: :Boolean default false",
                     "  documents: :Boolean default false",
                     "  stores: :Boolean default false",
-                    "  bindings: :Boolean default false",
                     "  checkedExclusivity: :Boolean default false",
                     "  messageSuffix: :Text max 32 default \"\"",
                     "  split: :GesBuild_Split default #schema",

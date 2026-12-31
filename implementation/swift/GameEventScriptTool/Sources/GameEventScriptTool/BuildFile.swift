@@ -707,7 +707,7 @@ final class BuildFile {
             error(later(node, "output", "folder"), "build.invalidStep", "\(step.title) gives both output and folder; give one of them.")
         }
         if generate.split != nil && generate.output != nil { error(Self.start(Self.field(node, "split"), node), "build.invalidStep", "\(step.title): split divides the files of a folder, not output.") }
-        for (field, given) in [("documents", generate.documents == true), ("stores", generate.stores == true), ("bindings", generate.bindings == true), ("useModels", generate.useModels != nil)]
+        for (field, given) in [("documents", generate.documents == true), ("stores", generate.stores == true), ("useModels", generate.useModels != nil)]
         where given && !model {
             error(Self.start(Self.field(node, field), node), "build.invalidStep", "\(step.title): \(field) concerns model code and needs model.")
         }

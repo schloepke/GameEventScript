@@ -112,8 +112,6 @@ def case_request(case, fixtures):
         fields.add('networkApi')
     elif case.kind == 'functionApi':
         fields.update({'functionApi', 'runtimeLimits'})
-    elif case.kind == 'externalTypeApi':
-        fields.add('externalTypeApi')
     closed(case.metadata, fields | ({'binaryFixture', 'runtimeLimits'} if binary is not None else set()), 'case metadata')
     compile_options = {'debugInfo': ['debugSymbols', 'sourceMap', 'sourceArchive'], 'binaryRoundTrip': False}
     overrides = case.metadata.get('compile', {})
@@ -129,7 +127,7 @@ def case_request(case, fixtures):
     requires = case.metadata.get('requires', {})
     closed(requires, {'core', 'optional'}, 'requirements')
     requirements = {}
-    core = ['message-api'] if case.kind == 'messageApi' else ['value-api'] if case.kind == 'valueApi' else ['document-api'] if case.kind == 'documentApi' else ['schema-api'] if case.kind == 'schemaApi' else ['network-api'] if case.kind == 'networkApi' else ['external-types'] if case.kind == 'externalTypeApi' else ['program-binary'] if binary is not None else ['compiler']
+    core = ['message-api'] if case.kind == 'messageApi' else ['value-api'] if case.kind == 'valueApi' else ['document-api'] if case.kind == 'documentApi' else ['schema-api'] if case.kind == 'schemaApi' else ['network-api'] if case.kind == 'networkApi' else ['program-binary'] if binary is not None else ['compiler']
     if case.kind in ('loadError', 'functionApi'):
         core.extend(['host', 'vm'])
     if runtime is not None or (binary is not None and case.steps):

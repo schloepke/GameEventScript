@@ -10,6 +10,11 @@ Swift owns mutable cards, zones and the serial lifecycle. GES owns the deck,
 actions, effects and winner. This handwritten example does not change the GES
 language or portable Runtime API. No generator or compatibility layer is included.
 
+The functions of the board are declared in [`board.gess`](board.gess). The environment gives this schema to the
+compiler and imports it for every script, so a script calls them without an `import`, and a call that does not match a declaration is
+a compiler error. Check a script outside the browser with
+`ges check games/skat/skat.ges --schema environment/board.gess`.
+
 ## Declarative board setup
 
 Call `:board.create(setup: board(players: players))` once during preparation.

@@ -1096,8 +1096,8 @@ errors:
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Disc", "line": 3, "column": 19}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "HostStorage", "line": 3, "column": 33}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 2, "column": 24}
-  - {"phase": "validate", "code": "validate.missingCallable", "symbol": "host.now", "line": 2, "column": 53}
-  - {"phase": "validate", "code": "validate.missingCallable", "symbol": "host.storage", "line": 2, "column": 69}
+  - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.now()", "line": 2, "column": 53}
+  - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.storage()", "line": 2, "column": 69}
 ```
 
 ---
@@ -1133,7 +1133,7 @@ gesBlock: expect
 errors:
   - {"phase": "validate", "code": "validate.invalidPredicate", "symbol": "free", "line": 3, "column": 44}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 4, "column": 24}
-  - {"phase": "validate", "code": "validate.missingCallable", "symbol": "host.now", "line": 4, "column": 75}
+  - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.now()", "line": 4, "column": 75}
 ```
 
 ---
@@ -1167,8 +1167,8 @@ on Look(storage as :HostStorage) { emit Out(a: storage) }
 ```yaml
 gesBlock: expect
 errors:
-  - {"phase": "validate", "code": "validate.missingCallable", "symbol": "host.later", "line": 3, "column": 65}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "HostStorage", "line": 4, "column": 9}
+  - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.later()", "line": 3, "column": 65}
 ```
 
 ---
@@ -1207,7 +1207,7 @@ errors:
   - {"phase": "validate", "code": "validate.importNotOpen", "symbol": "ges.host", "line": 2, "column": 8}
   - {"phase": "validate", "code": "validate.importNotOpen", "symbol": "ges.geometry", "line": 3, "column": 8}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "Box", "line": 5, "column": 45}
-  - {"phase": "validate", "code": "validate.missingCallable", "symbol": "host.now", "line": 5, "column": 74}
+  - {"phase": "validate", "code": "validate.undeclaredExtension", "symbol": "host.now()", "line": 5, "column": 74}
 ```
 
 ---

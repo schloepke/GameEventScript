@@ -32,7 +32,8 @@ public sealed class GameEventScriptExternalTypeCallbackFailureTests
         var registry = GesBridgeExternalTypeRegistry.Create(clrType);
         var valueExpression = readsField ? "sample.value" : "sample";
         var script = $"on Start {{ let sample be :{clrType.Name}(declared: {(declared ? "true" : "false")}); emit MustNotRun(value: {valueExpression}) }}\non Check {{ emit Done }}";
-        var program = new GesProgramBuilder().WithExternalTypeCatalog(registry).AddScript(script).Compile();
+        var schemas = GesSchemaSet.Parse($"external :{clrType.Name} as {{\n  declared: :Boolean\n{(readsField ? "  value: :Number\n" : "")}  constructor (declared)\n}}");
+        var program = new GesProgramBuilder().WithSchemas(schemas).WithImports(":" + clrType.Name).AddScript(script).Compile();
         var diagnostics = new List<GesDiagnostic>();
         var emitted = new List<GameEventScriptMessage>();
         var host = GameEventScriptHost.CreateBuilder()
@@ -83,7 +84,8 @@ public sealed class GameEventScriptExternalTypeCallbackFailureTests
     public void ApplicationReflectionWrapperRemainsAnUnexpectedFailure()
     {
         var registry = GesBridgeExternalTypeRegistry.Create(typeof(NestedReflectionConstructor));
-        var program = new GesProgramBuilder().WithExternalTypeCatalog(registry)
+        var schemas = GesSchemaSet.Parse("external :NestedReflectionConstructor as { constructor () }");
+        var program = new GesProgramBuilder().WithSchemas(schemas).WithImports(":NestedReflectionConstructor")
             .AddScript("module callbacks\non Start { let sample be :NestedReflectionConstructor(); emit MustNotRun(value: sample) }").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(registry).Build().StartForTest();
         host.Load(program);

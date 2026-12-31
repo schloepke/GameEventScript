@@ -192,9 +192,37 @@ public sealed class GesBridgeExtensionAttributeTests
         Assert.AreEqual("noPath", arguments[3].FailureTag);
     }
 
+    // What the scripts of this class call. The registries offer more, such as the generators they draw from.
+    private static readonly GesSchemaSet Schemas = GesSchemaSet.Parse("""
+        extension :navigation {
+          function destination(from: :Point, bearing: :Number, distance: :Quantity(m)) → :Point(m) optional
+          function gap(_ a: :Point(m) | :Number, _ b: :Point(m) | :Number) → :Number optional
+          function kind(_ value: :Number) → :Text
+          function fail() → :Number
+          predicate isFar(_ value: :Number)
+        }
+        extension :navigation.core { function half(value: :Number) → :Number, predicate isFar(_ value: :Number) }
+        extension :calendar { function dayAfter(_ date: :Number) → :Date optional, function length(_ duration: :Duration) → :Duration optional }
+        extension :game { function damage(_ amount: :Number) → :Number optional, function twice(_ value: :Number) → :Number }
+        extension :strict {
+          function whole(_ value: :Number) → :Number optional
+          function real(_ value: :Number) → :Number optional
+          function truth(_ value: :Number) → :Boolean optional
+          function maybe(_ value: :Number) → :Text
+        }
+        extension :arena {
+          function first(count: :Number) → :Text optional
+          function middle(count: :Number, _ offset: :Number) → :Text
+          function spawnSpots(count: :Number, margin: :Number, spacing: :Number) → :Text optional
+          function only() → :Number
+          function withCall(_ a: :Number, _ b: :Number, _ c: :Number, _ d: :Number) → :Boolean
+        }
+        extension :wide { function four(a: :Number, b: :Number, c: :Number, d: :Number) → :Number }
+        """);
+
     private static (GameEventScriptMessage? Seen, GesExecutionResult Result) Run(string body, IGesExtensionRegistry registry, long? seed = null)
     {
-        var program = new GesProgramBuilder().AddScript("on Start() {\n" + body + "\n}").Compile();
+        var program = new GesProgramBuilder().WithSchemas(Schemas).WithImports(":navigation", ":navigation.core", ":calendar", ":game", ":strict", ":arena", ":wide").AddScript("on Start() {\n" + body + "\n}").Compile();
         var builder = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(registry);
         if (seed is { } value) builder.WithRandomSeed(value);
         var host = builder.Build().StartForTest();

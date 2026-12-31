@@ -34,25 +34,6 @@ public interface IGesExternalTypeRegistry
 }
 
 /// <summary>
-/// Declarative compile-time description of the external types a host offers: names, fields and constructor
-/// signatures, without constructors, field accessors or host instances.
-/// </summary>
-public interface IGesExternalTypeCatalog
-{
-    /// <summary>
-    /// Gets immutable type definitions in declaration order without exposing writable collection storage.
-    /// </summary>
-    IReadOnlyList<GesExternalTypeDefinition> Types { get; }
-
-    /// <summary>
-    /// Looks up the definition of one external type.
-    /// </summary>
-    /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
-    /// <returns>The definition, or <see langword="null"/> when the catalog does not declare the type.</returns>
-    GesExternalTypeDefinition? Resolve(string typeName);
-}
-
-/// <summary>
 /// A host object exposed to scripts as a value of a declared external type. The runtime keeps no field values:
 /// every script field read calls <see cref="GetField(string)"/> again, and every conversion to Map, JSON or schema
 /// encoding reads all declared fields in declaration order.
@@ -72,53 +53,6 @@ public interface IGesExternalValue
     /// <param name="fieldName">The declared field name.</param>
     /// <returns>The field value, or <see langword="null"/> when the field has no value; such a field is left out of a materialized Map.</returns>
     GesValue? GetField(string fieldName);
-}
-
-/// <summary>
-/// Immutable external type catalog built from a fixed list of definitions.
-/// </summary>
-public sealed class GesDeclaredExternalTypeCatalog : IGesExternalTypeCatalog
-{
-    private readonly Dictionary<string, GesExternalTypeDefinition> _typesByName;
-
-    /// <summary>
-    /// Creates a catalog from definitions, copying them in their given order.
-    /// </summary>
-    /// <param name="types">The type definitions in declaration order.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="types"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The sequence contains <see langword="null"/> or declares a type name more than once.</exception>
-    public GesDeclaredExternalTypeCatalog(IEnumerable<GesExternalTypeDefinition> types)
-    {
-        _ = types ?? throw new ArgumentNullException(nameof(types));
-        var definitions = new List<GesExternalTypeDefinition>();
-        _typesByName = new Dictionary<string, GesExternalTypeDefinition>(StringComparer.Ordinal);
-        foreach (var definition in types)
-        {
-            _ = definition ?? throw new ArgumentException("External type catalog contains null.", nameof(types));
-            if (!_typesByName.TryAdd(definition.Name, definition))
-                throw new ArgumentException($"External GameEventScript type ':{definition.Name}' is declared more than once.", nameof(types));
-            definitions.Add(definition);
-        }
-
-        Types = GesReadOnlyArray<GesExternalTypeDefinition>.FromOwnedArray(definitions.ToArray());
-    }
-
-    /// <summary>
-    /// Gets immutable type definitions in declaration order without exposing writable collection storage.
-    /// </summary>
-    public IReadOnlyList<GesExternalTypeDefinition> Types { get; }
-
-    /// <summary>
-    /// Looks up the definition of one external type by its normalized name, compared ordinally.
-    /// </summary>
-    /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
-    /// <returns>The definition, or <see langword="null"/> when the catalog does not declare the type.</returns>
-    /// <exception cref="ArgumentException"><paramref name="typeName"/> is not a valid type name.</exception>
-    public GesExternalTypeDefinition? Resolve(string typeName)
-    {
-        var normalized = GesExternalTypeNames.NormalizeTypeName(typeName);
-        return _typesByName.TryGetValue(normalized, out var definition) ? definition : null;
-    }
 }
 
 /// <summary>
@@ -758,19 +692,6 @@ public sealed class GesExternalTypeConstructorReference
         Array.Sort(values, GesText.ScalarComparer);
         return values;
     }
-}
-
-internal sealed class GesEmptyExternalTypeCatalog : IGesExternalTypeCatalog
-{
-    public static readonly GesEmptyExternalTypeCatalog Instance = new();
-
-    private GesEmptyExternalTypeCatalog()
-    {
-    }
-
-    public IReadOnlyList<GesExternalTypeDefinition> Types { get; } = Array.Empty<GesExternalTypeDefinition>();
-
-    public GesExternalTypeDefinition? Resolve(string typeName) => null;
 }
 
 internal sealed class GesEmptyExternalTypeRegistry : IGesExternalTypeRegistry

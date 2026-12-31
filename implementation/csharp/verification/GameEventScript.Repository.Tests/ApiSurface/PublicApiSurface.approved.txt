@@ -731,10 +731,6 @@ enum GameEventScript.Api.GesDebugSymbolKind
   enum-field Local = 2
 sealed class GameEventScript.Api.GesDebugSymbolsSegment
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesDebugSymbol> Symbols { get }
-sealed class GameEventScript.Api.GesDeclaredExternalTypeCatalog
-  ctor GesDeclaredExternalTypeCatalog(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesExternalTypeDefinition> types)
-  method GameEventScript.Api.GesExternalTypeDefinition Resolve(System.String typeName)
-  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
 sealed class GameEventScript.Api.GesDiagnostic
   ctor GesDiagnostic(GameEventScript.Api.GesDiagnosticPhase Phase, System.String Code, System.String Message, System.String Symbol, GameEventScript.Api.GesDiagnosticSymbolKind SymbolKind, GameEventScript.Api.GesSourceLocation SourceLocation, System.String ProgramName, System.String HandlerName, System.String TechnicalDetails)
   method GameEventScript.Api.GesDiagnostic <Clone>$()
@@ -1160,7 +1156,6 @@ enum GameEventScript.Api.GesFunctionStatus
 static class GameEventScript.Api.GesGeometryLibrary
   field static System.String Namespace
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
-  method static GameEventScript.Api.IGesExternalTypeCatalog Catalog(GameEventScript.Api.IGesExternalTypeCatalog next)
   method static GameEventScript.Api.IGesExternalTypeRegistry ExternalTypes(GameEventScript.Api.IGesExternalTypeRegistry next)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
 sealed class GameEventScript.Api.GesHandle
@@ -1326,7 +1321,6 @@ sealed class GameEventScript.Api.GesHostBuilder
 static class GameEventScript.Api.GesHostLibrary
   field static System.String Namespace
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
-  method static GameEventScript.Api.IGesExternalTypeCatalog Catalog(GameEventScript.Api.IGesExternalTypeCatalog next)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
 sealed class GameEventScript.Api.GesImportedMessage
   method System.String ToString()
@@ -1602,7 +1596,6 @@ sealed class GameEventScript.Api.GesProgramBuilder
   method GameEventScript.Api.GesProgramBuilder AddScript(System.String text, System.String sourceName)
   method GameEventScript.Api.GesProgramBuilder WithDebugInfo(GameEventScript.Api.GesDebugInfoOptions options)
   method GameEventScript.Api.GesProgramBuilder WithEnumerableHandleTypes(System.Collections.Generic.IEnumerable<System.String> names)
-  method GameEventScript.Api.GesProgramBuilder WithExternalTypeCatalog(GameEventScript.Api.IGesExternalTypeCatalog catalog)
   method GameEventScript.Api.GesProgramBuilder WithHandleAccess(GameEventScript.Api.GesHandleAccess access, System.String[] names)
   method GameEventScript.Api.GesProgramBuilder WithImports(System.String[] imports)
   method GameEventScript.Api.GesProgramBuilder WithProgramVersion(System.UInt64 version)
@@ -2573,9 +2566,6 @@ interface GameEventScript.Api.IGesExtensionFunction
 interface GameEventScript.Api.IGesExtensionRegistry
   method GameEventScript.Api.IGesExtensionFunction Resolve(GameEventScript.Api.GesExtensionReference reference)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionReference> References { get }
-interface GameEventScript.Api.IGesExternalTypeCatalog
-  method GameEventScript.Api.GesExternalTypeDefinition Resolve(System.String typeName)
-  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
 interface GameEventScript.Api.IGesExternalTypeConstructor
   method System.Void Invoke(GameEventScript.Api.GesExternalTypeConstructorCall call)
   property GameEventScript.Api.GesExternalTypeConstructorDefinition Definition { get }
@@ -2675,7 +2665,6 @@ sealed class GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder
   method GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder AddInstance(System.Object instance)
   method GameEventScript.CSharpBridge.GesBridgeExtensionRegistryBuilder AddRange(System.Collections.Generic.IEnumerable<System.Type> extensionTypes)
 sealed class GameEventScript.CSharpBridge.GesBridgeExternalTypeRegistry
-  method GameEventScript.Api.GesExternalTypeDefinition Resolve(System.String typeName)
   method GameEventScript.Api.IGesExternalTypeConstructor Resolve(GameEventScript.Api.GesExternalTypeConstructorReference reference)
   method static GameEventScript.CSharpBridge.GesBridgeExternalTypeRegistry Create(System.Collections.Generic.IEnumerable<System.Type> types)
   method static GameEventScript.CSharpBridge.GesBridgeExternalTypeRegistry Create(System.Type[] types)
@@ -2775,7 +2764,6 @@ sealed class GameEventScript.Generator.GesSchemaGenerateOptions
   property GameEventScript.Generator.GesSchemaAccess Access { get set }
   property GameEventScript.Generator.GesSchemaLanguage Language { get set }
   property GameEventScript.Generator.GesSchemaSplit Split { get set }
-  property System.Boolean Bindings { get set }
   property System.Boolean CheckedExclusivity { get set }
   property System.Boolean Documents { get set }
   property System.Boolean Stores { get set }

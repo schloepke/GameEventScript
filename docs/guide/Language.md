@@ -509,6 +509,13 @@ on Hit(drone, part, damage) {
 - Import `@Unit` rather than only a projection such as `:UnitDisplay`. The handle type brings its projections, and it is what tells the host how
   to turn a unit into one.
 
+Every function of the game that a script calls, such as `:navigation.core.distance(a, to: b)`, has to be declared and imported. Otherwise the script
+does not compile:
+
+```text
+carrier.ges(12,16): error validate.undeclaredExtension: No declaration has the extension :navigation.distance(_, to). The closest is :navigation.core.distance(_, to).
+```
+
 GES has two modules of its own, which need no schemas:
 
 ```ges
@@ -548,15 +555,13 @@ What is imported also tells the compiler what can happen, so it warns about what
 ```text
 carrier.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, damage). The closest is Hit(drone, part, damage).
 carrier.ges(9,11): warning validate.undeliverableSend: Nothing takes the message Turn(bearing). The closest is Turn(angle).
-carrier.ges(12,16): warning validate.undeclaredExtension: No declaration has the extension :navigation.distance(_, to). The closest is :navigation.core.distance(_, to).
 ```
 
 - A handler warns when no imported inbound message has its arguments and no message in the script has them. Either it misses an argument, as here, or the
   host delivers the message in another form: then say so in the import, with `partial` or `leading`.
 - A send warns when neither a handler of the script nor an imported outbound message takes it. Optional arguments may be left out.
-- An extension call warns when no imported declaration has its name and labels.
 
-Each warning needs an import of its kind, so import both directions to have handlers and sends checked. The script compiles all the same, and a warning
+Each warning needs an import of its direction, so import both directions to have handlers and sends checked. The script compiles all the same, and a warning
 never stops a build. A script that uses `parse` or sends a message it got as a value gets no warnings for its handlers, because such a message could be anything.
 
 An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.

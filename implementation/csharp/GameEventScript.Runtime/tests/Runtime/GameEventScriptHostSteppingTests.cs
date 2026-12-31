@@ -386,7 +386,7 @@ public sealed class GameEventScriptHostSteppingTests
     }
 
     private static GameEventScriptProgram Compile(string source)
-        => new GesProgramBuilder().AddScript(source).Compile();
+        => new GesProgramBuilder().AddScript(source).WithSchemas(GesSchemaSet.Parse("extension :randomTest { function overpush() → :Number, function leak() → :Number }")).WithImports(":randomTest").Compile();
 
     private static void UpdateMaximum(ref int target, int candidate)
     {

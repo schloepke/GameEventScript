@@ -5,6 +5,7 @@
 """Controls for the C#/Swift compiler output comparison."""
 
 import importlib.util
+import random
 from pathlib import Path
 import struct
 import subprocess
@@ -70,6 +71,23 @@ class CompilerOutputTests(unittest.TestCase):
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "warnings", "warnings": 1}
         self.assertEqual(([compare.baseline_line(result)], []), compare.ratchet([result], set()))
         self.assertEqual("1 warnings in 1 compiled programs", compare.warned([result, dict(result, warnings=0)]))
+
+    def test_undeclared_extensions_compare_their_text_too(self):
+        text = "validate.undeclaredExtension: No declaration has the extension :a.b(). The closest is :a.c()."
+        csharp = f"/w/a.ges(4,3): error {text} (line 4, col 3)\na.ges(5,1): error parse.syntax: x\n"
+        swift = f"a.ges(4,3): error {text} [symbol=a.b()]\r\na.ges(5,1): error parse.syntax: y\n"
+        self.assertEqual([("a.ges", "4", "3", text), ("a.ges", "5", "1", "parse.syntax")], compare.diagnostics(csharp))
+        self.assertEqual(compare.diagnostics(csharp), compare.diagnostics(swift))
+        self.assertEqual("diagnostics", compare.rejection_verdict(compare.diagnostics(csharp), compare.diagnostics(swift.replace(":a.c", ":a.d"))))
+
+    def test_extension_mutants_change_one_name_or_label(self):
+        source = "import :nav.core\non Go(x) { emit Out(a: :nav.core.near(from: x), b: x is :nav.far, c: ':no.text' ) }\n"
+        rng = random.Random(1)
+        mutants = {compare.mutate_extension(source, rng) for _ in range(400)} - {source}
+        self.assertGreater(len(mutants), 40)
+        for mutant in mutants:
+            self.assertTrue(mutant.startswith("import :") and mutant.endswith(" ) }\n"), mutant)
+        self.assertTrue(any("near(fromx: x)" in mutant for mutant in mutants))
 
     def test_the_setup_of_a_case_reaches_the_command_line(self):
         def case(name, kind="bytecode", **setup):

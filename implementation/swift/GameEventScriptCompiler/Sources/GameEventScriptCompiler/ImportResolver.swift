@@ -74,14 +74,6 @@ final class GesImportResolver {
 
     var hasOutbound: Bool { !imported.outbound.isEmpty }
 
-    var hasExtensions: Bool { !imported.extensions.isEmpty }
-
-    // Whether an import brings the functions of `:host`.
-    var hasHostLibrary: Bool { extensionDeclarations.contains { GesHostLibrary.owns($0.namespace) } }
-
-    // Whether an import had an error, so that what is imported is incomplete.
-    var hasErrors: Bool { !diagnostics.isEmpty }
-
     // `unread` says which lists of the host have a text with a syntax error, which is not among their imports.
     init(_ set: GesSchemaSet?, open: [HostImport]?, standard: [HostImport], sources: [SourceImports], unread: (open: Bool, standard: Bool)) {
         self.set = set
@@ -158,7 +150,7 @@ final class GesImportResolver {
 
     private var extensionDeclarations: [GesExtensionDeclaration] {
         var result: [GesExtensionDeclaration] = []
-        if !hasExtensions { return result }
+        if imported.extensions.isEmpty { return result }
         for candidates in sets {
             result += candidates.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) }
             if result.count == imported.extensions.count { break }

@@ -85,13 +85,6 @@ public sealed class GesSchemaGenerateOptions
     public bool Values { get; set; }
 
     /// <summary>
-    /// Gets or sets whether generated model types also offer themselves to scripts as external types: a value conversion per
-    /// type and a generated <c>GesTypes</c> catalog and constructor registry that implement the Runtime's external-type
-    /// contracts, without the Bridge, macros or Reflection. Only model generation takes it.
-    /// </summary>
-    public bool Bindings { get; set; }
-
-    /// <summary>
     /// Gets or sets whether generated model roots also read GES document text: each root a <c>FromDocument</c> (Swift
     /// <c>init(document:)</c>) that requires the header <c>:Schema(:Name)</c>, checks the document against the embedded schema
     /// sources, applies defaults and converts, and one type per generation that reads any root by its header, <c>Document</c>
@@ -171,8 +164,8 @@ public sealed class GesSchemaGenerateOptions
     /// that generation's namespace instead of being generated again; the roots of this generation and everything else are
     /// generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
     /// first of them, so a generation that itself uses another one's models follows it. The used generations convert values
-    /// whenever this one does. Their namespaces differ from each other and from <see cref="Namespace"/>, and they exclude
-    /// <see cref="Bindings"/>. Only model generation takes them.
+    /// whenever this one does. Their namespaces differ from each other and from <see cref="Namespace"/>.
+    /// Only model generation takes them.
     /// </summary>
     public IReadOnlyList<GesSchemaUsedModels> UseModels { get; set; } = [];
 

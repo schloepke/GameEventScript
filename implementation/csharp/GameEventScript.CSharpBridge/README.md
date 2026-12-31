@@ -28,8 +28,19 @@ using GameEventScript.CSharpBridge;
 using GameEventScript.Runtime;
 
 var registry = GesBridgeExternalTypeRegistry.Create(typeof(BotState));
+var schemas = GesSchemaSet.Parse("""
+    external :BotState as {
+      energy: :Number
+      distance: :Quantity(m)
+      isNearWall: :Boolean
+      constructor (energy, distance)
+    }
+    """);
+if (schemas.CheckExternalTypes(registry).Count > 0) throw new InvalidOperationException("The schema and BotState differ.");
+
 var program = new GesProgramBuilder()
-    .WithExternalTypeCatalog(registry)
+    .WithSchemas(schemas)
+    .WithImports(":BotState")
     .AddScript("""
         module tutorial.bindings
         on Start() {
@@ -79,11 +90,13 @@ public sealed class BotState
 }
 ```
 
-It prints `Energy: 100, near wall: True`. The compiler uses the registry's
-**declarative catalog** to validate `:BotState(...)` and its fields. The host uses
-the **runtime registry** to invoke the CLR constructor and getters. A catalog
-alone does not install executable bindings. The resulting Program contains
-portable declarations, never CLR types, reflection objects or native instances.
+It prints `Energy: 100, near wall: True`. The compiler knows `:BotState(...)` and its fields from the
+[schema](../../../specs/Schemas.md#external-types), which a script or the host
+[imports](../../../specs/Language.md#imports). The host uses
+the registry to invoke the CLR constructor and getters. The schema
+alone does not install executable bindings, and
+[`CheckExternalTypes`](../../../specs/PublicApi.md#registry-check) says whether both agree; an application runs it in its tests. The resulting Program contains
+neither CLR types nor reflection objects or native instances.
 
 ### What each attribute exposes
 

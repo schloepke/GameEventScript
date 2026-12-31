@@ -19,8 +19,9 @@ tags: [imports, schemas, diagnostics, warnings]
 
 > **Since: Unreleased**
 
-These cases verify the three [warnings of imports](../../../specs/Language.md#import-warnings), `validate.unreachableHandler`, `validate.undeliverableSend` and
-`validate.undeclaredExtension`: what turns each on, what each judges, what keeps it silent, and their places and order. Every program compiles. The case setup is described
+These cases verify the two [warnings of imports](../../../specs/Language.md#import-warnings), `validate.unreachableHandler` and `validate.undeliverableSend`: what turns
+each on, what each judges, what keeps it silent, and their places and order. Every program compiles. An extension call without a declaration is an error, which
+[undeclared-extensions](undeclared-extensions.md) verifies. The case setup is described
 under [import setup](../../../specs/Conformance/MarkdownFormat.md#import-setup). Most cases share the same schemas: `engine.damage` with messages, a handle type and extensions,
 `engine.secret` and one source without a module.
 
@@ -741,119 +742,6 @@ warnings:
 
 ---
 
-## Test: an extension call no declaration has
-
-A call needs a declaration with its namespace, name and argument labels. Predicates tested with `is` and calls in inline assembly count, and it makes no difference whether a name is declared as a
-function or a predicate.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: undeclared-extension
-sources:
-  - name: undeclared-extension.ges
-    program: main
-schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-```
-
-### Source code under test
-
-```ges
-module main
-import :navigation.core from engine.damage
-on Go(a, b) {
-  let one be :navigation.core.distance(a, to: b)
-  let two be a is :navigation.core.near
-  let three be :navigation.core.near(a)
-  let four be :navigation.core.distance(a, b)
-  let five be :navigation.core.distance of a
-  let six be a is :navigation.core.far
-  let seven be :navigation.radio.volume()
-  let eight be :other.distance(a, to: b)
-  let nine be :secret.peek
-  asm {
-    let result
-    CallExternal result, :navigation.core.nope(a)
-  }
-  emit Out(a: [one, two, three, four, five, six, seven, eight, nine, result])
-}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-opcodes:
-  contains: ["ReturnVoid"]
-warnings:
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "navigation.core.distance(_,_)"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 7
-    column: 15
-    endLine: 7
-    endColumn: 46
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "navigation.core.distance(_)"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 8
-    column: 15
-    endLine: 8
-    endColumn: 45
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "navigation.core.far(_)"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 9
-    column: 14
-    endLine: 9
-    endColumn: 39
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "navigation.radio.volume()"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 10
-    column: 16
-    endLine: 10
-    endColumn: 42
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "other.distance(_,to)"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 11
-    column: 16
-    endLine: 11
-    endColumn: 41
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "secret.peek()"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 12
-    column: 15
-    endLine: 12
-    endColumn: 27
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "navigation.core.nope(_)"
-    symbolKind: function
-    sourceName: undeclared-extension.ges
-    line: 15
-    column: 26
-    endLine: 15
-    endColumn: 50
-```
-
----
-
 ## Test: nothing is judged without an import
 
 The schemas alone turn no warning on.
@@ -874,7 +762,7 @@ schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number o
 ```ges
 module main
 on Arrived() { }
-on initialization { publish Nowhere(a: :other.nope(1)) }
+on initialization { publish Nowhere(a: 1) }
 ```
 
 ### Expectation
@@ -909,7 +797,7 @@ schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number o
 module main
 import :UnitState, @Unit from engine.damage
 on Arrived() { }
-on initialization { publish Nowhere(a: :other.nope(1)) }
+on initialization { publish Nowhere(a: 1) }
 ```
 
 ### Expectation
@@ -925,7 +813,7 @@ warnings: []
 
 ## Test: an inbound import judges handlers alone
 
-Sends and extension calls stay unjudged.
+Sends stay unjudged.
 
 ### Case description
 
@@ -944,7 +832,7 @@ schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number o
 module main
 import inbound Hit from engine.damage
 on Arrived() { }
-on initialization { publish Nowhere(a: :other.nope(1)) }
+on initialization { publish Nowhere(a: 1) }
 ```
 
 ### Expectation
@@ -969,7 +857,7 @@ warnings:
 
 ## Test: an outbound import judges sends alone
 
-Handlers and extension calls stay unjudged.
+Handlers stay unjudged.
 
 ### Case description
 
@@ -988,7 +876,7 @@ schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number o
 module main
 import outbound Hit from engine.damage
 on Arrived() { }
-on initialization { publish Nowhere(a: :other.nope(1)) }
+on initialization { publish Nowhere(a: 1) }
 ```
 
 ### Expectation
@@ -1006,14 +894,14 @@ warnings:
     line: 4
     column: 29
     endLine: 4
-    endColumn: 55
+    endColumn: 42
 ```
 
 ---
 
-## Test: a module import with extensions judges calls alone
+## Test: a module import judges nothing
 
-A module brings its types and extensions and no message.
+A module brings its types and extensions and no message, so no handler and no send is judged.
 
 ### Case description
 
@@ -1032,7 +920,7 @@ schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number o
 module main
 import engine.damage
 on Arrived() { }
-on initialization { publish Nowhere(a: :other.nope(1)) }
+on initialization { publish Nowhere(a: 1) }
 ```
 
 ### Expectation
@@ -1041,23 +929,14 @@ on initialization { publish Nowhere(a: :other.nope(1)) }
 gesBlock: expect
 opcodes:
   contains: ["ReturnVoid"]
-warnings:
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "other.nope(_)"
-    symbolKind: function
-    sourceName: module-import.ges
-    line: 4
-    column: 40
-    endLine: 4
-    endColumn: 54
+warnings: []
 ```
 
 ---
 
 ## Test: imports of the host judge alike
 
-The host imports in one direction each and an extension namespace; the source has no import.
+The host imports in one direction each; the source has no import.
 
 ### Case description
 
@@ -1068,7 +947,7 @@ sources:
   - name: imported-by-host.ges
     program: main
 schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-imports: ["inbound Hit", "outbound Hit", ":navigation.core"]
+imports: ["inbound Hit", "outbound Hit"]
 ```
 
 ### Source code under test
@@ -1076,7 +955,7 @@ imports: ["inbound Hit", "outbound Hit", ":navigation.core"]
 ```ges
 module main
 on Arrived() { }
-on initialization { publish Nowhere(a: :other.nope(1)) }
+on initialization { publish Nowhere(a: 1) }
 ```
 
 ### Expectation
@@ -1103,23 +982,14 @@ warnings:
     line: 3
     column: 29
     endLine: 3
-    endColumn: 55
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "other.nope(_)"
-    symbolKind: function
-    sourceName: imported-by-host.ges
-    line: 3
-    column: 40
-    endLine: 3
-    endColumn: 54
+    endColumn: 42
 ```
 
 ---
 
 ## Test: a closed declaration changes nothing
 
-`engine.secret` is not open. The same sends, handlers and calls warn as without its schemas; only the text of a warning, which conformance does not compare, could name what is open.
+`engine.secret` is not open. The same sends and handlers warn as without its schemas; only the text of a warning, which conformance does not compare, could name what is open.
 
 ### Case description
 
@@ -1130,7 +1000,7 @@ sources:
   - name: closed-declarations.ges
     program: main
 schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-open: ["inbound Hit", "outbound Hit", ":navigation.core"]
+open: ["inbound Hit", "outbound Hit"]
 ```
 
 ### Source code under test
@@ -1139,9 +1009,8 @@ open: ["inbound Hit", "outbound Hit", ":navigation.core"]
 module main
 import inbound Hit from engine.damage
 import outbound Hit from engine.damage
-import :navigation.core from engine.damage
 on Hidden(a) { }
-on initialization { publish Hiddem(a: :secret.peek()) }
+on initialization { publish Hiddem(a: 1) }
 ```
 
 ### Expectation
@@ -1156,28 +1025,19 @@ warnings:
     symbol: "Hidden(a)"
     symbolKind: handler
     sourceName: closed-declarations.ges
-    line: 5
+    line: 4
     column: 1
-    endLine: 5
+    endLine: 4
     endColumn: 17
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Hiddem(a)"
     symbolKind: message
     sourceName: closed-declarations.ges
-    line: 6
+    line: 5
     column: 29
-    endLine: 6
-    endColumn: 54
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "secret.peek()"
-    symbolKind: function
-    sourceName: closed-declarations.ges
-    line: 6
-    column: 39
-    endLine: 6
-    endColumn: 53
+    endLine: 5
+    endColumn: 41
 ```
 
 ---
@@ -1673,7 +1533,7 @@ module main
 import inbound Hit from engine.damage
 import @Unit from engine.damage
 on Arrived(a) {
-  publish Second(a: :other.nope(1))
+  publish Second(a: 1)
 }
 on changeRequest(request) for @Unit {
   accept
@@ -1685,7 +1545,6 @@ on Departed() { }
 ```ges
 module main
 import outbound Hit from engine.damage
-import :navigation.core from engine.damage
 on Hit(part, force) { publish Third()
   publish Fourth() }
 ```
@@ -1723,16 +1582,7 @@ warnings:
     line: 5
     column: 11
     endLine: 5
-    endColumn: 36
-  - phase: validate
-    code: validate.undeclaredExtension
-    symbol: "other.nope(_)"
-    symbolKind: function
-    sourceName: order-1.ges
-    line: 5
-    column: 21
-    endLine: 5
-    endColumn: 35
+    endColumn: 23
   - phase: validate
     code: validate.unreachableHandler
     symbol: "Departed()"
@@ -1747,18 +1597,18 @@ warnings:
     symbol: "Third()"
     symbolKind: message
     sourceName: order-2.ges
-    line: 4
+    line: 3
     column: 31
-    endLine: 4
+    endLine: 3
     endColumn: 38
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Fourth()"
     symbolKind: message
     sourceName: order-2.ges
-    line: 5
+    line: 4
     column: 11
-    endLine: 5
+    endLine: 4
     endColumn: 19
 ```
 

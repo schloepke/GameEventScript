@@ -154,7 +154,9 @@ on undeliverable as rejected { emit ConsoleOut(rejected) }
     {
         Write("broken.ges", "module broken\non Start { emit ConsoleOut(:probe.missing()) }\n");
         Write("good.ges", "module good\non Start { emit ConsoleOut(42) }\n");
-        var result = Interactive(":load broken.ges\n:load good.ges\n:list\n:handler\nemit Start\n:quit\n");
+        Write("probe.gess", "extension :probe { function missing() → :Number }\n");
+        var result = Interactive(":load broken.ges\n:load good.ges\n:list\n:handler\nemit Start\n:quit\n", "--schema", "probe.gess");
+        StringAssert.Contains(result.StandardError, "link.missingExtension");
         Assert.AreEqual(1, result.ExitCode, result.StandardError);
         Assert.AreEqual(Lines("42"), result.StandardOutput);
         StringAssert.Contains(result.StandardError, "Loaded programs (1):");

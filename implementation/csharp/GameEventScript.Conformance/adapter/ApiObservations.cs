@@ -15,20 +15,6 @@ internal static class ApiObservations
         if (test.GetProperty("kind").GetString() == "schemaApi") return SchemaApiObservations.Run(input);
         if (test.GetProperty("kind").GetString() == "networkApi") return NetworkApiObservations.Run(input);
         if (test.GetProperty("kind").GetString() == "functionApi") return FunctionApiObservations.Run(test);
-        if (test.GetProperty("kind").GetString() == "externalTypeApi")
-        {
-            var names = input.GetProperty("typeNames").EnumerateArray().Select(n => n.GetString()!).ToArray();
-            var definitions = names.Select(name => new GesExternalTypeDefinition(name, [], [])).ToArray();
-            try
-            {
-                var catalog = new GesDeclaredExternalTypeCatalog(definitions);
-                return new { status = "ok", externalType = new { typeCount = catalog.Types.Count } };
-            }
-            catch (ArgumentException) when (names.Distinct(StringComparer.Ordinal).Count() != names.Length)
-            {
-                return new { status = "ok", externalType = new { error = "duplicateTypeName" } };
-            }
-        }
         var program = AdapterCompiler.Compile(test);
         var builder = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(RuntimeObservations.CreateLimits(input.GetProperty("limits")));
         switch (input.GetProperty("externalTypeRegistry").GetString())
@@ -57,7 +43,7 @@ internal static class ApiObservations
 
     private sealed class MismatchConstructor : IGesExternalTypeConstructor
     {
-        /// <summary>Declares a different type and parameter shape from the compiler catalog.</summary>
+        /// <summary>Declares a different type and parameter shape from the compiled reference.</summary>
         public GesExternalTypeConstructorDefinition Definition { get; } = new("Mismatch", [new GesExternalTypeParameterDefinition("value", GesBytecodeTypeKind.Float)]);
 
         /// <summary>Returns Nothing if invoked; the load-error fixture never starts the host.</summary>

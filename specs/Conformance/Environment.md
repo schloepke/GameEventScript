@@ -21,8 +21,11 @@ runner without Reflection or arbitrary code embedded in a test document.
 - for a case with `handles`: the set of its schemas, everything open, and as standard imports every handle type of it, `ges.geometry` and `ges.host`;
 - for a case with `schemas`, `imports` or `open`: just what these say ([import setup](MarkdownFormat.md#import-setup)).
 
-An adapter adds no other declaration and no catalog. The file and the registry of an adapter agree, except that the declarations
-know no variable number of arguments and leave out `:math.max`; the union `:Environment_Value` stands there for every value.
+An adapter adds no other declaration. The file and the registry of an adapter agree, except that
+
+- the declarations know no variable number of arguments and leave out `:math.max`; the union `:Environment_Value` stands there for every value;
+- the declarations under the comment that says so have no registered extension, so that cases can call an extension the compiler knows and the
+  registry does not, or that a case registers itself.
 
 ## Extension operations
 
@@ -50,7 +53,7 @@ The fixed V1 extension registry contains:
 | `:test.failWithRandomScope()` | no values | opens a random scope with seed `7`, draws one inclusive integer from `1` to `100`, then throws an unanticipated native failure without closing the scope |
 | `:test.declaredFaultWithRandomScope()` | no values | opens the same scope and draws as `test.failWithRandomScope`, then deliberately reports `test.declaredFault` without closing the scope |
 
-Names, labels and arity are exact. Unknown references do not link. Integer
+Names, labels and arity are exact. References the registry does not have do not link. Integer
 inputs accepted through numeric access follow the ordinary runtime numeric
 conversion contract. `test.fail` exists only to prove that an expression was or
 was not evaluated, or that an unanticipated extension exception is reported with

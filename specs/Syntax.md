@@ -182,7 +182,7 @@ behind a `return` or `fail` (`validate.unreachableStatement`), `fail` outside fu
 send behind `try` (`validate.invalidTry`) and a predicate named `failure` (`validate.invalidPredicate`; **Since: Unreleased**). A send, `cancel`, verb or block in a function,
 predicate or record reports only `validate.functionEffect`, once for the outermost. It runs only on a
 tree without syntax errors. The Compiler keeps
-the rules that need other sources, the external catalog or the host, and
+the rules that need other sources, the imports or the host, and
 reports both groups in the order
 [Diagnostics](Diagnostics.md#compiler-diagnostic-collection) defines.
 

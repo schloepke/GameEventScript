@@ -12,7 +12,7 @@ try
 {
     if (args.SequenceEqual(new[] { "--describe" }))
     {
-        var supportedKinds = new[] { "bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi" };
+        var supportedKinds = new[] { "bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi" };
         var performanceProfiles = new List<string>();
 #if !DEBUG
         performanceProfiles.Add(AllocationObservations.Profile);
@@ -74,7 +74,7 @@ try
                     ? TimingObservations.Run(test) : AllocationObservations.Run(test);
                 continue;
             }
-            if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi")
+            if (Text(test, "kind") is "loadError" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi")
             {
                 observations[id] = ApiObservations.Run(test);
                 continue;
@@ -164,7 +164,7 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
         AdapterCompiler.ValidateImports(test);
     }
     void CaseFields(params string[] names) => Fields(test, [.. names, .. handles ? ["handles"] : Array.Empty<string>(), .. imports ? ["schemas", "imports", "open"] : Array.Empty<string>()]);
-    if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
+    if (Text(test, "kind") is "loadError" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
     else if (binary) CaseFields("id", "kind", "sources", "compile", "requires", "binary");
     else if (Text(test, "kind") == "scriptApi")
     {
@@ -174,11 +174,11 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     else CaseFields("id", "kind", "sources", "compile", "requires");
     _ = Text(test, "id");
     if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError"
-        or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi"))
+        or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi"))
         throw new ArgumentException("Unsupported test kind.");
     var sources = test.GetProperty("sources");
     if (sources.ValueKind != JsonValueKind.Array
-        || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") && sources.GetArrayLength() == 0))
+        || (!binary && Text(test, "kind") is not ("scriptApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") && sources.GetArrayLength() == 0))
         throw new ArgumentException("Sources required.");
     string? program = null;
     foreach (var source in sources.EnumerateArray())
@@ -219,14 +219,6 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
         Fields(api, "limits", "externalTypeRegistry");
         ValidateLimits(api.GetProperty("limits"));
         if (Text(api, "externalTypeRegistry") is not ("environment" or "absent" or "mismatch")) throw new ArgumentException("Unknown external registry mode.");
-    }
-    if (Text(test, "kind") == "externalTypeApi")
-    {
-        if (sources.GetArrayLength() != 0) throw new ArgumentException("Store test cannot contain source.");
-        var api = test.GetProperty("api");
-        Fields(api, "typeNames");
-        foreach (var name in api.GetProperty("typeNames").EnumerateArray())
-            if (string.IsNullOrWhiteSpace(name.GetString())) throw new ArgumentException("External type name required.");
     }
     if (Text(test, "kind") == "messageApi")
     {

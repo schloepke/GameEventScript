@@ -124,3 +124,37 @@ extension :split {
 extension :shuffle.nested {
   function echo(_ value: :Environment_Value optional) → :Environment_Value optional
 }
+
+// Declared, but in no registry of the environment: what `link.missingExtension` cases call, and what single suites offer themselves.
+extension :navigation {
+  function nope(x: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :test {
+  function nope() → :Environment_Value optional
+}
+
+extension :test.deep {
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :gone {
+  function away(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :lent {
+  function call(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :game {
+  function rank(_ value: :Number) → :Number
+}
+
+extension :hosted {
+  function now() → :Environment_Value optional
+}
+
+extension :app.host {
+  function now() → :Environment_Value optional
+  predicate late(_ value: :Environment_Value optional)
+}

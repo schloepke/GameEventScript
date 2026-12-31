@@ -49,7 +49,7 @@ public sealed class GesExternalTypeCheckTests
     [TestMethod]
     public void NeitherALoadNorACallReadsTheList()
     {
-        var program = new GesProgramBuilder().WithExternalTypeCatalog(new GesDeclaredExternalTypeCatalog([HandwrittenRegistry.Arc])).AddScript("on Start() { emit Done(value: :Arc(size: 7)) }").Compile();
+        var program = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("external :Arc as {\n  size: :Number\n  constructor (size)\n}")).WithImports(":Arc").AddScript("on Start() { emit Done(value: :Arc(size: 7)) }").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(GesGeometryLibrary.ExternalTypes(new UnlistableRegistry())).Build().StartForTest();
         host.Load(program);
         Assert.IsTrue(host.Receive(Create("Start")));

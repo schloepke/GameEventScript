@@ -127,9 +127,13 @@ public sealed class GameEventScriptConsoleLoadTests
     public void LoadFailurePreservesTheSession(string failure, string code)
     {
         Write("main.ges", "on Start { emit ConsoleOut(42) }\n");
-        var path = failure == "decode" ? "broken.gesb" : "broken.ges";
+        var path = failure is "decode" or "link" ? "broken.gesb" : "broken.ges";
         if (failure == "parse") Write(path, "on initialization { emit ConsoleOut('must not run') }\non Bad(\n");
-        if (failure == "link") Write(path, "on initialization { emit ConsoleOut('must not run') }\non Bad { emit ConsoleOut(:probe.missing()) }\n");
+        if (failure == "link")
+        {
+            var program = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :probe { function missing() → :Number }")).WithImports(":probe").AddScript("on initialization { emit ConsoleOut('must not run') }\non Bad { emit ConsoleOut(:probe.missing()) }\n").Compile();
+            File.WriteAllBytes(Path.Combine(_directory, path), program.Encode());
+        }
         if (failure is "encoding" or "decode") File.WriteAllBytes(Path.Combine(_directory, path), [0xFF, 0xFF]);
         var result = Interactive($":load {path}\nemit Start\n", "main.ges", "--quiet");
         Assert.AreEqual(1, result.ExitCode, result.StandardError);

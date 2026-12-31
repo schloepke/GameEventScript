@@ -1141,7 +1141,6 @@ and a changed build file is read again, an invalid one leaving the previous in u
             if (generate.Values ?? defaults?.Values ?? false) arguments.Add("--values");
             if (!model && (generate.CheckedExclusivity ?? defaults?.CheckedExclusivity ?? false)) arguments.Add("--checked-exclusivity");
             if ((generate.MessageSuffix ?? defaults?.MessageSuffix ?? "") is { Length: > 0 } suffix) arguments.AddRange(["--message-suffix", suffix]);
-            if (model && (generate.Bindings ?? defaults?.Bindings ?? false)) arguments.Add("--bindings");
             if (model && (generate.Documents ?? defaults?.Documents ?? false)) arguments.Add("--documents");
             if (model && (generate.Stores ?? defaults?.Stores ?? false)) arguments.Add("--stores");
             if (generate.Models is { } models) arguments.AddRange(["--models", models]);

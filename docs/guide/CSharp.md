@@ -420,16 +420,17 @@ such as `~#live`. Resolve it first with `host.ResolveRef(handle)`.
 ## Connect native data
 
 CSharpBridge supplies attribute-based external type bindings with `GesType`,
-`GesField` and `GesConstruct`. The compiler needs a declarative type catalog;
-the host separately needs the executable registry. Passing a catalog to the
-compiler does not install runtime bindings.
+`GesField` and `GesConstruct`. Scripts learn the type from an `external` declaration in a
+[schema](Schemas.md#21-declare-what-extensions-offer), which the compiler gets with `WithSchemas` and an import;
+the host separately needs the executable registry. `schemas.CheckExternalTypes(registry)` in your
+tests tells whether both agree.
 
 The [C# bridge guide](../../implementation/csharp/GameEventScript.CSharpBridge/README.md)
 contains a complete `BotState` example using these attributes, units and
 `GesParam`, plus annotated extension functions.
 
 Expose only the fields and constructors your script needs. Programs contain
-portable type declarations, not CLR objects or reflection state. Use native
+no declarations, CLR objects or reflection state. Use native
 message handlers for application actions, and extensions or external fields for
 the read-only data your scripts consult.
 

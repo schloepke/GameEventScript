@@ -199,7 +199,6 @@ only	csharp	Network	GesNetworkEnds
 only	csharp	Network	GesNetworkValueHandler
 only	csharp	Runtime	GesCallbackFailureError
 only	csharp	Runtime	GesCustomObject
-only	csharp	Runtime	GesEmptyExternalTypeCatalog
 only	csharp	Runtime	GesEmptyExternalTypeRegistry
 only	csharp	Runtime	GesExternalTypeValueConverter
 only	csharp	Runtime	GesForwardDoubleSeries

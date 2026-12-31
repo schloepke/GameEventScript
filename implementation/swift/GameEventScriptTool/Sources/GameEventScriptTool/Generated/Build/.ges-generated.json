@@ -6,14 +6,13 @@
   "namespace": "Build",
   "access": "internal",
   "values": true,
-  "bindings": false,
   "documents": true,
   "checkedExclusivity": false,
   "schemaSet": "GesBuildSchemas",
   "roots": [
     {
       "name": "GesBuild",
-      "hash": "672607027838e97c"
+      "hash": "7b18434c67fe9d74"
     },
     {
       "name": "GesBuild_Local",

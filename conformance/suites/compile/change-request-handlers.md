@@ -703,7 +703,7 @@ sources:
   - name: random-word-namespace-in-handler.ges
     program: main
 handles:
-  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nextension :shuffle.nested { function echo(_ value: :Number) -> :Number }\n"]
   resolvers: []
 ```
 
@@ -711,6 +711,7 @@ handles:
 
 ```ges
 module main
+import :shuffle.nested
 on changeRequest(request) for @Target {
   let first be request.changes[:shuffle.nested.echo(1)]
   accept

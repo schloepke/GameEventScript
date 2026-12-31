@@ -42,7 +42,7 @@ An environment contains:
 - stable `runnerId` and `runnerVersion` strings;
 - an implementation ID and implementation version;
 - a set of supported capabilities;
-- portable compiler, program reader/writer, host, VM, extension catalog/runtime
+- portable compiler, program reader/writer, host, VM, extension runtime
   registry, and message/value factories as required by the declared capabilities;
 - declarative native-handler and publish-sink factories;
 - an optional bounded resource resolver;
@@ -289,12 +289,6 @@ comparison implementation used only for these tests.
 The runner constructs a portable value, optionally mutates its source arrays,
 then compares its normalized representation, public flags/readers, equality and
 equal-value hash invariant. This kind does not compile or execute GES source.
-
-### External type API
-
-The runner constructs the declared portable external-type catalog and compares
-its count or stable duplicate-name error. No Reflection or platform type is
-involved.
 
 ### Compile metadata and bytecode constraints
 

@@ -53,7 +53,7 @@ enum Validation {
                 _ = try strings(test.required("imports"))
                 fields += ["schemas", "imports", "open"]
             }
-            if ["loadError", "messageApi", "valueApi", "externalTypeApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) { fields.append("api") }
+            if ["loadError", "messageApi", "valueApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) { fields.append("api") }
             if kind == "scriptApi" { fields.append("runtime") }
             if kind == "programBinary" { fields.append("binary") }
             if measuring { fields.append("measurement") }
@@ -87,9 +87,6 @@ enum Validation {
                     try self.fields(api, ["limits", "externalTypeRegistry"])
                     try limits(api.required("limits"))
                     try require(["environment", "absent", "mismatch"].contains(api.text("externalTypeRegistry")))
-                case "externalTypeApi":
-                    try self.fields(api, ["typeNames"])
-                    _ = try strings(api.required("typeNames"))
                 case "schemaApi":
                     try self.fields(
                         api,

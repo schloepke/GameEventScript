@@ -88,7 +88,7 @@ public sealed class GameEventScriptCallbackFailureTests
     public void AHostsOwnFatalExceptionKeepsItsDiagnosticAtTheExtensionBoundary()
     {
         var own = new GesExtensionFaultException("app.own", "Own.").Diagnostic;
-        var program = new GesProgramBuilder().AddScript("on Start { let value be :app.fail; emit Done(value: value) }").Compile();
+        var program = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :app { function fail() → :Number }")).WithImports(":app").AddScript("on Start { let value be :app.fail; emit Done(value: value) }").Compile();
         var diagnostics = new List<GesDiagnostic>();
         var host = GameEventScriptHost.CreateBuilder()
             .WithExtensionRegistry(new FailingExtensionRegistry(own))
@@ -214,9 +214,10 @@ public sealed class GameEventScriptCallbackFailureTests
         string script,
         out List<GesDiagnostic> diagnostics)
     {
-        var catalog = new GesDeclaredExternalTypeCatalog([definition]);
+        var schemas = GesSchemaSet.Parse($"external :{definition.Name} as {{\n  value: :Number\n  constructor ()\n}}");
         var bytecode = new GesProgramBuilder()
-            .WithExternalTypeCatalog(catalog)
+            .WithSchemas(schemas)
+            .WithImports(":" + definition.Name)
             .AddScript(script)
             .Compile();
 

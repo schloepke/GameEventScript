@@ -24,13 +24,14 @@ Execution mode:
   --interactive         Open the event console instead of Main. Initial files are optional.
 
 Compilation:
-  --schema <file.gess>  Load a schema set whose handle types every compilation knows, including
-                        scenarios, :load, :reload, :edit and console input. Repeatable; patterns
-                        expand as for sources. Binary programs must import matching handle types.
+  --schema <file.gess>  Load a schema set whose handle types, external types and extension
+                        namespaces every compilation imports, including scenarios, :load,
+                        :reload, :edit and console input. Repeatable; patterns expand as for
+                        sources. Binary programs must import matching handle types.
                         :reload reads the schema files again.
-  --import '<import>'   Import what the text names, as 'import' does in a source, instead of every
-                        handle type, for all compilations; '' imports nothing. Without --schema it
-                        names the modules that GES ships, 'ges.geometry' and 'ges.host'. Repeatable.
+  --import '<import>'   Import what the text names instead, as 'import' does in a source,
+                        for all compilations; '' imports nothing. Without --schema it names
+                        the modules that GES ships, 'ges.geometry' and 'ges.host'. Repeatable.
   --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
                         Without it everything is open. Repeatable; needs --schema.
 

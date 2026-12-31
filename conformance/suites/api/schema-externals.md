@@ -47,6 +47,29 @@ schema: {"externals": [{"name": "Route", "fields": [{"name": "length", "alternat
 
 ---
 
+## Test: names that join segments with underscores
+
+An external type name follows the grammar of type names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: external-underscore-names
+requires:
+  optional: [external-declarations]
+schemaApi: {"sources": ["external :Unit_Weapon as {}\nexternal :Unit_Weapon_Sniper as {}\nexternal :Unit_Type1 as {}\n"], "externals": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"externals": [{"name": "Unit_Weapon"}, {"name": "Unit_Weapon_Sniper"}, {"name": "Unit_Type1"}]}
+```
+
+---
+
 ## Test: members in any order and types without some of them
 
 Fields and constructors mix in any order, on lines or behind commas. A type has any number of both; `constructor` before `:` is a field and

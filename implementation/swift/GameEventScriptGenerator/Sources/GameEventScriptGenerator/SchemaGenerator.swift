@@ -93,7 +93,6 @@ public enum GesSchemaGenerator {
     }
 
     private static func wire(_ set: GesSchemaSet, _ roots: [String], _ parameters: GesSchemaParameters, _ options: GesSchemaGenerateOptions) throws -> (document: GesCodeDocument, layout: GesSchemaLayout) {
-        if options.bindings { throw GesGeneratorError(GesGeneratorError.usage, "Bindings concern model code; wire code converts through Values.") }
         if options.documents { throw GesGeneratorError(GesGeneratorError.usage, "Documents concern model code; wire code converts through Values.") }
         if options.stores { throw GesGeneratorError(GesGeneratorError.usage, "Stores concern model code; wire code converts through Values.") }
         if !options.useModels.isEmpty {
@@ -288,9 +287,6 @@ public enum GesSchemaGenerator {
     // first of them that declares it (specs/Schemas.md#shared-models).
     private static func useModels(_ set: GesSchemaSet, _ layout: inout GesModelLayout, _ options: GesSchemaGenerateOptions) throws {
         let swift = options.language == .swift
-        if options.bindings {
-            throw GesGeneratorError(GesGeneratorError.usage, "Bindings register the external types of this generation's models; a generation that uses another one's models has none.")
-        }
         let keywords = swift ? GesSwiftEmitter.keywords : GesCSharpEmitter.keywords
         let space = try GesSchemaPlanner.namespace(options.namespace, keywords)
         var others: [[String]] = []
@@ -385,7 +381,6 @@ public enum GesSchemaGenerator {
         json.string("access", options.access == .public ? "public" : "internal")
         // Document reading includes the value conversions, so the manifest names what the files contain.
         json.boolean("values", options.values || options.documents || options.stores)
-        json.boolean("bindings", options.bindings)
         if options.documents || options.stores { json.boolean("documents", true) }
         if options.stores { json.boolean("stores", true) }
         json.boolean("checkedExclusivity", options.checkedExclusivity)

@@ -163,10 +163,22 @@ let registry = try GesBridgeExternalTypeRegistry([bot.binding])
 let value = bot.wrap(BotState(energy: 100, distance: 4))
 ```
 
-Supply the registry to the compiler's `withExternalTypeCatalog` and the host
+Scripts learn the type from a [schema](Schemas.md#21-declare-what-extensions-offer), which the compiler gets with
+`withSchemas` and an import:
+
+```gess
+external :BotState as { energy: :Number, distance: :Quantity(m) }
+```
+
+```swift
+let builder = GameEventScriptProgram.makeBuilder().withSchemas(schemas).withImports(":BotState")
+let differences = try schemas.checkExternalTypes(registry) // For your tests: empty when the schema and the struct agree.
+```
+
+Supply the registry to the host
 builder's `withExternalTypeRegistry`. Keep the descriptor used to wrap values;
 unwrapping requires that same descriptor. Add `@GesConstruct` only when scripts
-should also be allowed to construct the type. Unannotated members remain hidden.
+should also be allowed to construct the type, and declare the `constructor` in the schema. Unannotated members remain hidden.
 
 SwiftSyntax is a build-time dependency, including in consuming applications. The
 generated descriptors do not require SwiftSyntax at runtime. Manual KeyPath and

@@ -92,7 +92,7 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
 
 | Field | Absent | `[]` | With entries |
 | --- | --- | --- | --- |
-| `imports`, the [standard imports](Language.md#imports-of-the-host) of every source | every handle type of the set | nothing, handle types neither | just what the entries name |
+| `imports`, the [standard imports](Language.md#imports-of-the-host) of every source | every handle type, external type and extension namespace of the set, without its messages | nothing | just what the entries name |
 | `open`, what a source may [import itself](Language.md#what-is-open) | everything | nothing | just what the entries name |
 
 - They are the options `--import` and `--open` of `ges check` and `ges compile`, one per entry in their order; an empty List is the option with
@@ -107,7 +107,8 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
   scripts drones: failed.
   ```
 
-- With messages or extensions imported, the [import warnings](Language.md#import-warnings) apply, and the step runs again with every build until
+- A call of an extension that no import brings is the error [`validate.undeclaredExtension`](Language.md#undeclared-extensions).
+- With messages imported, the [import warnings](Language.md#import-warnings) apply, and the step runs again with every build until
   they are repaired ([Incremental builds](#incremental-builds)). A step judges scripts by its imports alone: the messages `ges run`
   exchanges with every program, such as `Main(args)` and `ConsoleOut`, are unknown here unless the set declares them and the step imports them.
 
@@ -389,7 +390,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | `build.unknownVariable` | a `{name}` that no variable declares, a `build.local.gesd` entry or a `--set` (exit code 2) for a name that is no declared variable |
 | `build.missingVariable` | a variable without a value that a step that runs uses |
 | `build.variableType` | a `build.local.gesd` value that is no Text |
-| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; `imports` or `open` of a `scripts` or `compile` step without `set`, or with an entry that is no import; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
+| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; `imports` or `open` of a `scripts` or `compile` step without `set`, or with an entry that is no import; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
 | `build.invalidReference` | `useSchemas` naming no `generate` step with a `schemaSet` of the same language, `useModels` naming no `generate` step with `model` of the same language |
 | `build.cycle` | a cycle of step dependencies, of sets through `with` or of targets through `includes`, at the reference that closes it |
 | `build.outputConflict` | two steps writing the same file, or one writing into the `folder` of another, at the later step's output; copy steps may share folders, `run` outputs are not checked; two files of one step on one path |

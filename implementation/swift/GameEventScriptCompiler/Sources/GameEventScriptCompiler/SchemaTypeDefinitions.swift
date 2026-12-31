@@ -7,7 +7,7 @@
 // script types, without rules or a constructor, as GesSchemaTypeDefinitions of the C# compiler. Runtime's `GesHandleType.scriptFields`
 // reads the resolved schema model, which is internal to Runtime.
 enum GesSchemaTypeDefinitions {
-    // An external type of the catalog or of an import: its fields, and the labels each constructor takes.
+    // An external type of an import: its fields, and the labels each constructor takes.
     struct ExternalType {
         let record: GesRecord
         let constructors: [[String]]
@@ -27,12 +27,6 @@ enum GesSchemaTypeDefinitions {
     // An external type a set declares, for the validator: its fields as those of a schema type, and the labels its constructors take.
     static func build(_ external: GesExternalDeclaration, of set: GesSchemaSet, _ handleTypes: [String: GesHandleType]) -> ExternalType {
         .init(record: record(external.name, set.scriptFields(of: external, handleTypes)), constructors: external.constructors.map { $0.arguments.map(\.name) })
-    }
-
-    // The same for one of the catalog, whose field types the validator does not know.
-    static func build(_ definition: GesExternalTypeDefinition) -> ExternalType {
-        let fields: [ScriptField] = definition.fields.map { ($0.name, "", nil, 0, false) }
-        return .init(record: record(definition.name, fields), constructors: definition.constructors.map { $0.parameters.map(\.name) })
     }
 
     private typealias ScriptField = (name: String, type: String, element: String?, bound: Int64, exact: Bool)

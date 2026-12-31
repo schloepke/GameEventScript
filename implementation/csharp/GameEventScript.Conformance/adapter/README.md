@@ -9,7 +9,7 @@ Compiler and Runtime, not the GES CLI, Bridge or Conformance parser/runner.
 or CLI release manifests. Outputs live under `artifacts/csharp/conformance-adapter`.
 
 Correctness scope: `bytecodeSnapshot`, `compileError`, `bytecode`,
-`compileMetadata`, `programBinary`, `loadError`, `externalTypeApi`, `valueApi`, `messageApi` cases, and single- and multi-Program `scriptApi`
+`compileMetadata`, `programBinary`, `loadError`, `valueApi`, `messageApi` cases, and single- and multi-Program `scriptApi`
 scenarios and native-only Hosts supported by Python preflight. Compiler options include
 ordered sources with their exact logical names, debug flags and binary
 roundtrip. Every compilation uses a new compiler. No GES source names are opened as

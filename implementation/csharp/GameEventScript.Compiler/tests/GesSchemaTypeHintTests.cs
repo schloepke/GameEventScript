@@ -36,14 +36,13 @@ public sealed class GesSchemaTypeHintTests
         Assert.IsNotNull(builder.AddScript("module main\non Go(escort as :Escort) { emit Out(value: escort.pilot.@id) }").Compile());
     }
 
-    // A catalog type named like a reachable schema type is a duplicate, as a script record is.
+    // An external type of GES named like a reachable schema type is a duplicate, as a script record is.
     [TestMethod]
-    public void ACatalogTypeNamedLikeASchemaTypeIsADuplicate()
+    public void AShippedTypeNamedLikeASchemaTypeIsADuplicate()
     {
-        var catalog = new GesDeclaredExternalTypeCatalog([new GesExternalTypeDefinition("SensorContact", [new GesExternalTypeFieldDefinition("x", "Number")], [])]);
-        var builder = new GesProgramBuilder().ImportHandles(Set).WithExternalTypeCatalog(catalog);
-        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.AddScript(Script).Compile());
-        Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics[0].Code);
+        var set = GesSchemaSet.Parse("schema :HostStorage as { free: :Number }\nschema :Hull as { storage: :HostStorage }\nhandle @Ship of :Hull with id :Text max 8");
+        var error = Assert.ThrowsExactly<GesCompileException>(() => new GesProgramBuilder().ImportHandles(set).WithImports("ges.host").AddScript("on Go { emit Out() }").Compile());
+        Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics.Single().Code);
     }
 
     // A store record field of a schema type counts its fields in `[:entryBytes]`, a List at its bound.

@@ -970,7 +970,6 @@ final class BuildContext {
         if !model && (generate.checkedExclusivity ?? defaults?.checkedExclusivity ?? false) { arguments.append("--checked-exclusivity") }
         let suffix = generate.messageSuffix ?? defaults?.messageSuffix ?? ""
         if !suffix.isEmpty { arguments += ["--message-suffix", suffix] }
-        if model && (generate.bindings ?? defaults?.bindings ?? false) { arguments.append("--bindings") }
         if model && (generate.documents ?? defaults?.documents ?? false) { arguments.append("--documents") }
         if model && (generate.stores ?? defaults?.stores ?? false) { arguments.append("--stores") }
         if let models = generate.models { arguments += ["--models", models] }

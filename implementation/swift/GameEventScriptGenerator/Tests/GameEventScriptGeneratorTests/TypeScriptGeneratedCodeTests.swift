@@ -90,7 +90,6 @@ final class TypeScriptGeneratedCodeTests: XCTestCase {
         XCTAssertEqual(wire(GesSchemaGenerateOptions(language: .typescript, models: "Models")), "generate.usage")
         XCTAssertEqual(wire(GesSchemaGenerateOptions(language: .typescript, imports: ["Shared"])), "generate.usage")
         XCTAssertEqual(wire(GesSchemaGenerateOptions(language: .typescript, namespace: "A.B", extendNamespace: "A")), "generate.usage")
-        XCTAssertEqual(models(GesSchemaGenerateOptions(language: .typescript, bindings: true)), "generate.usage")
         XCTAssertEqual(models(GesSchemaGenerateOptions(language: .typescript, documents: true)), "generate.usage")
         XCTAssertEqual(models(GesSchemaGenerateOptions(language: .typescript, stores: true)), "generate.usage")
         XCTAssertEqual(models(GesSchemaGenerateOptions(language: .typescript, schemaSet: "Schemas")), "generate.usage")

@@ -10,8 +10,8 @@ namespace GameEventScript.Api;
 /// <summary>
 /// The standard geometry library: the external types <c>:Box</c>, <c>:Poly</c> and <c>:Disc</c> over <see cref="GesBox"/>,
 /// <see cref="GesPoly"/> and <see cref="GesDisc"/>, and the extension functions <c>:geometry.*</c>, so that hosts and scripts compute alike. A host
-/// that wants it passes <see cref="Catalog"/> to the compiler and <see cref="ExternalTypes"/> and <see cref="Extensions"/> to
-/// the host, each in front of its own catalog or registry, which resolves what the library does not.
+/// that wants it gives <see cref="ExternalTypes"/> and <see cref="Extensions"/> to its builder, each in front of its own registry, which
+/// resolves what the library does not, and its scripts import the module <c>ges.geometry</c>, which every compiler ships.
 /// </summary>
 /// <remarks>
 /// <c>:Box(lower: p, upper: q)</c> takes two corners in any order, which its fields <c>lower</c> and <c>upper</c> return
@@ -52,7 +52,6 @@ public static class GesGeometryLibrary
     /// <summary>Gets the declarations of <c>:Box</c>, <c>:Poly</c> and <c>:Disc</c>.</summary>
     public static IReadOnlyList<GesExternalTypeDefinition> Types { get; } = new[] { BoxDefinition, PolyDefinition, DiscDefinition };
 
-    // The functions, which a compiler knows where its catalog offers the types.
     internal static IReadOnlyList<GesExtensionReference> Functions { get; } = new GesExtensionReference[]
     {
         new(Namespace, "size", ["_"]), new(Namespace, "center", ["_"]), new(Namespace, "bounds", ["_"]), new(Namespace, "area", ["_"]), new(Namespace, "centroid", ["_"]),
@@ -63,14 +62,6 @@ public static class GesGeometryLibrary
     /// <summary>Whether an extension namespace belongs to GES: <c>geometry</c> and every one below it.</summary>
     internal static bool Owns(string extensionName) => extensionName == Namespace || extensionName.StartsWith(Namespace + ".", StringComparison.Ordinal);
 
-    /// <summary>Whether a compiler catalog offers the library's types.</summary>
-    internal static bool IsOffered(IGesExternalTypeCatalog catalog) => ReferenceEquals(catalog.Resolve("Box"), BoxDefinition);
-
-    /// <summary>Creates the compiler catalog of the library in front of another one.</summary>
-    /// <param name="next">The catalog that resolves every other type, or null for none.</param>
-    /// <returns>The catalog.</returns>
-    public static IGesExternalTypeCatalog Catalog(IGesExternalTypeCatalog? next = null) => new CatalogOverlay(next);
-
     /// <summary>Creates the host registry of the library's constructors in front of another one.</summary>
     /// <param name="next">The registry that resolves every other constructor, or null for none.</param>
     /// <returns>The registry.</returns>
@@ -80,30 +71,6 @@ public static class GesGeometryLibrary
     /// <param name="next">The registry that resolves every other extension, or null for none.</param>
     /// <returns>The registry.</returns>
     public static IGesExtensionRegistry Extensions(IGesExtensionRegistry? next = null) => new ExtensionOverlay(next);
-
-    private sealed class CatalogOverlay(IGesExternalTypeCatalog? next) : IGesExternalTypeCatalog
-    {
-        private readonly List<GesExternalTypeDefinition> _types = Merge(next);
-
-        public IReadOnlyList<GesExternalTypeDefinition> Types => _types;
-
-        public GesExternalTypeDefinition? Resolve(string typeName) => typeName switch
-        {
-            "Box" => BoxDefinition,
-            "Poly" => PolyDefinition,
-            "Disc" => DiscDefinition,
-            _ => next?.Resolve(typeName)
-        };
-
-        private static List<GesExternalTypeDefinition> Merge(IGesExternalTypeCatalog? next)
-        {
-            var types = new List<GesExternalTypeDefinition> { BoxDefinition, PolyDefinition, DiscDefinition };
-            if (next is not null)
-                foreach (var type in next.Types)
-                    if (type.Name is not ("Box" or "Poly" or "Disc")) types.Add(type);
-            return types;
-        }
-    }
 
     private sealed class TypeOverlay(IGesExternalTypeRegistry? next) : IGesExternalTypeRegistry
     {

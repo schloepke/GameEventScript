@@ -226,11 +226,10 @@ It owns snapshots of all inputs needed after an operation returns.
 
 | Operation | Contract |
 | --- | --- |
-| construction | Returns an empty builder with debug information set to `All`, program version `0`, and no external-type catalog, schemas or imports. |
+| construction | Returns an empty builder with debug information set to `All`, program version `0`, and no schemas or imports. |
 | `AddScript(text, sourceName?)` | Adds one logical source in call order. Text is required and must be valid Unicode. The optional source name is diagnostic/debug identity, not a path to open; absence uses the implementation's stable unknown-source name. The builder retains its own source snapshot. |
 | `WithDebugInfo(options)` | Replaces the debug emission mask. `None`, `DebugSymbols`, `SourceMap`, and `SourceArchive` are independent flags; `All` is their union. |
 | `WithProgramVersion(version)` | Sets the exact unsigned 64-bit application program version; zero means development/unspecified. |
-| `WithExternalTypeCatalog(catalog)` | Sets the immutable declarative catalog used for compile-time resolution. The catalog is required when configured and contains no runtime callbacks. [Imports](#imports) bring external types without one; a type from both is `validate.duplicateType` at the import. |
 | `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, an empty list nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
 | `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`. The [modules of GES](Schemas.md#modules-of-ges), such as `"ges.geometry"`, need no `WithSchemas`. *Since: Unreleased.* |
 | `WithHandleAccess(access, names...)` | Marks what sources may do with the stores of the named [handle types](#handle-api), see [access marks](#access-marks). *Since: Unreleased.* |
@@ -259,14 +258,15 @@ let builder = GameEventScriptProgram.makeBuilder()
 ```
 
 - Scripts and schemas are enough to compile. The builder needs no host and no extension registry, and it reads no files. Imports bring
-  the [external types](Schemas.md#external-types) of the schemas as well; only a type that no schema declares needs `WithExternalTypeCatalog`.
+  the [external types](Schemas.md#external-types) and [extensions](Schemas.md#extensions) the sources use. A type or a call that no import brings is an error,
+  also in a builder without schemas ([undeclared extensions](Language.md#undeclared-extensions)).
 - `WithSchemas` and `WithImports` accept any text; `Compile` reports what is wrong with one as a diagnostic at source `open` or `imports`, its
   line being the place in the list, from one, in the [order of all diagnostics](Diagnostics.md#compiler-diagnostic-collection). C# rejects a null set, list
   element or import, and an unpaired surrogate, as an argument error.
 - `Imported` is empty before the first `Compile` and replaced by each one. After a failed compilation it holds what the valid imports bring,
   those of a source with other errors included, so an editor can offer names while a source is written.
-- Imports of messages and extensions make `Compile` judge handlers, sends and extension calls and report what does not fit them in `Warnings`
-  ([import warnings](Language.md#import-warnings)). A compilation without imports does none of this work.
+- Imports of messages make `Compile` judge handlers and sends and report what does not fit them in `Warnings`
+  ([import warnings](Language.md#import-warnings)).
 
 | | C# | Swift |
 | --- | --- | --- |
@@ -954,9 +954,9 @@ Game logic, such as rounded hulls, bearings or sensor sectors, stays in hosts.
   outline comes within the radius. Equality compares centre and radius.
 - All three convert to and from a `GesValue` like the spatial values, with an explicit unit, as the external values `:Box`,
   `:Poly` and `:Disc` of the library; another value or unit converts to absence.
-- **`GesGeometryLibrary`** provides `ExternalTypes(next)` and `Extensions(next)` for the host and
-  `Catalog(next)` for the compiler (Swift `externalTypes(next:)`, `extensions(next:)`, `catalog(next:)`), each resolving the library first and
-  everything else through `next`. A compilation that imports the module [`ges.geometry`](Schemas.md#modules-of-ges) needs no catalog (*Since: Unreleased*). Registering it takes the type names `Box`, `Poly` and `Disc`.
+- **`GesGeometryLibrary`** provides `ExternalTypes(next)` and `Extensions(next)` for the host
+  (Swift `externalTypes(next:)`, `extensions(next:)`), each resolving the library first and
+  everything else through `next`. A compilation imports the module [`ges.geometry`](Schemas.md#modules-of-ges) (*Since: Unreleased*).
   - `:Box(lower: p, upper: q)` takes two corners and `:Box(center: p, size: v)` a centre and a size, all of one unit, which
     the value keeps; its fields are `lower`, `upper`, `center` and `size`. `:Poly(points: [...])` takes a list of Points of
     one unit and has the field `points`. `:Disc(center: p, radius: r)` takes a centre and a radius of one unit and
@@ -976,7 +976,7 @@ Game logic, such as rounded hulls, bearings or sensor sectors, stays in hosts.
 | box | `readonly struct GesBox` with `Min`, `Max`, `Is2D`, `IsFinite`, `Size`, `Center`, `Contains`, `Intersects`, `Union`, `Inset`, `Clamp`, `ToValue`, `FromValue` | `struct GesBox` with `min`, `max`, `is2D`, `isFinite`, `size`, `center`, `contains(_:)`, `intersects(_:)`, `union(_:)`, `inset(by:)`, `clamp(_:)`, `value(unit:)`, `init?(_:unit:)` |
 | polygon | `sealed class GesPoly` with `Points`, `IsValid`, `Area`, `Bounds`, `Centroid`, `Contains`, `DistanceTo`, `Intersects`, `ToValue`, `FromValue` | `struct GesPoly` with `points`, `isValid`, `area`, `bounds`, `centroid`, `contains(_:)`, `distance(to:)`, `intersects(_:)`, `value(unit:)`, `init?(_:unit:)` |
 | disc | `readonly struct GesDisc` with `Center`, `Radius`, `IsValid`, `Area`, `Bounds`, `Contains`, `DistanceTo`, `Clamp`, `Inset`, `Intersects`, `ToValue`, `FromValue` | `struct GesDisc` with `center`, `radius`, `isValid`, `area`, `bounds`, `contains(_:)`, `distance(to:)`, `clamp(_:)`, `inset(by:)`, `intersects(_:)`, `value(unit:)`, `init?(_:unit:)` |
-| library | `static class GesGeometryLibrary` with `Namespace`, `Types`, `Catalog`, `ExternalTypes`, `Extensions` | `enum GesGeometryLibrary` with `namespace`, `types`, `catalog(next:)`, `externalTypes(next:)`, `extensions(next:)` |
+| library | `static class GesGeometryLibrary` with `Namespace`, `Types`, `ExternalTypes`, `Extensions` | `enum GesGeometryLibrary` with `namespace`, `types`, `externalTypes(next:)`, `extensions(next:)` |
 
 #### Literal parsing
 
@@ -1197,7 +1197,7 @@ depends on it, so a game never ships it. It is synchronous, reads no files and r
 | models | `ModelLayout(set, roots)`, `GenerateModels(set, roots, options)` | `modelLayout(_:roots:)`, `generateModels(_:roots:options:)` |
 | split files | `GenerateFiles(set, roots, parameters, options)`, `GenerateModelFiles(set, roots, options)`, returning `IReadOnlyList<GesGeneratedFile>` | `generateFiles(_:roots:parameters:options:)`, `generateModelFiles(_:roots:options:)`, returning `[GesGeneratedFile]` |
 | generated file | `sealed class GesGeneratedFile` with `Path`, `Text` | `struct GesGeneratedFile` with `path`, `text` |
-| options | `sealed class GesSchemaGenerateOptions` with `Language`, `Namespace`, `Access`, `Values`, `CheckedExclusivity`, `Bindings`, `Documents`, `Stores`, `Split`, `Models`, `ExtendNamespace`, `SchemaSet`, `UseSchemaSet`, `Imports`, `MessageSuffix`, `UseModels` (a list of `GesSchemaUsedModels`) | `struct GesSchemaGenerateOptions` with `init(language:namespace:access:values:checkedExclusivity:bindings:documents:stores:split:models:extendNamespace:schemaSet:useSchemaSet:imports:messageSuffix:useModels:)` and the same properties |
+| options | `sealed class GesSchemaGenerateOptions` with `Language`, `Namespace`, `Access`, `Values`, `CheckedExclusivity`, `Documents`, `Stores`, `Split`, `Models`, `ExtendNamespace`, `SchemaSet`, `UseSchemaSet`, `Imports`, `MessageSuffix`, `UseModels` (a list of `GesSchemaUsedModels`) | `struct GesSchemaGenerateOptions` with `init(language:namespace:access:values:checkedExclusivity:documents:stores:split:models:extendNamespace:schemaSet:useSchemaSet:imports:messageSuffix:useModels:)` and the same properties |
 | used models | `sealed class GesSchemaUsedModels(string @namespace, IReadOnlyList<string> roots)` with `Namespace` and `Roots` | `struct GesSchemaUsedModels` with `init(namespace:roots:)`, `namespace` and `roots` |
 | split | `enum GesSchemaSplit` with `None`, `Schema`, `File` | `enum GesSchemaSplit` with `none`, `schema`, `file` |
 | target language | `enum GesSchemaLanguage` with `CSharp`, `Swift`, `TypeScript` (*Since: 0.7.0*) | `enum GesSchemaLanguage` with `csharp`, `swift`, `typescript` (*Since: 0.7.0*) |
@@ -1216,7 +1216,7 @@ port.
 
 `TypeScript` writes [TypeScript code](Schemas.md#typescript) for the ES modules `@gameeventscript/runtime` and
 `@gameeventscript/network`; the C# and Swift generators write identical text. Its wire code takes no
-value conversion, schema set, model, import or checked-exclusivity options, and its models no bindings, documents, stores,
+value conversion, schema set, model, import or checked-exclusivity options, and its models no documents, stores,
 schema sets or shared models; those fail with `generate.usage`.
 `Warnings` lists what a wire generation with the same arguments succeeds with but supports only in part, in root order:
 `generate.clientOwnedStore` for each network whose client owns stores when TypeScript is generated (see
@@ -1239,7 +1239,7 @@ for `SetParty`, and every typed C# and Swift end of such a network gets `SetPart
 `ModelLayout` and `GenerateModels` write the [model layout](Schemas.md#model-layout) and the
 [model types](Schemas.md#model-types) of schema roots and the [model sets](Schemas.md#model-message-sets) of message set
 roots, where `Values` adds their plain values; any other root fails with `generate.usage`, and so do the wire-only options `CheckedExclusivity` and `Models`; `MessageSuffix` names the model messages as it names wire messages ([message type names](Schemas.md#message-type-names)); `Generate` rejects the model-only options
-`Bindings`, `Documents` and `Stores` with `generate.usage`. A reached type without a model type fails with `generate.unsupported`.
+`Documents` and `Stores` with `generate.usage`. A reached type without a model type fails with `generate.unsupported`.
 `Stores` (*Since: 0.7.0*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
 `ToStoredValue()` (Swift `toStoredValue()`, *Since: 0.7.0*) gives its value without computed fields, which a store
 resolver, `Commit` or `Put` takes as it is; `ToGesValue()` carries them ([handles](HostRuntime.md#handles)).
@@ -1898,7 +1898,7 @@ Invoke may throw `ExtensionFaultException` or an unanticipated exception; see
 
 ## External-type API
 
-### Declarative catalog
+### Type definitions
 
 `ExternalTypeDefinition` is immutable normalized data containing a type name,
 ordered unique fields, and ordered unique constructor signatures.
@@ -1932,13 +1932,6 @@ another type, and constructor parameters that are not declared fields.
 The resulting field, constructor, and parameter views must not expose mutable
 backing storage through collection adapters or auxiliary collection APIs.
 
-`ExternalTypeCatalog.Types` is immutable declaration order.
-`Resolve(typeName)` normalizes and returns a definition or absence. Catalog
-construction rejects duplicate type names. The catalog contains no constructor,
-field accessor, delegate, reflection object, or host instance.
-Its public enumeration and name lookup must continue to describe the same
-definitions after construction; accessing a collection view cannot alter either.
-
 ### Runtime bindings
 
 `ExternalTypeConstructorReference` is immutable normalized type name plus ordered
@@ -1955,8 +1948,7 @@ does not exactly match the import causes a stable link failure.
 types the registry offers, in no particular order, under the rules of `ExtensionRegistry.References`:
 its default is absence, which says that the registry cannot list them, and only the [registry
 check](#registry-check) reads it. A registry in front of another one lists the types of both, or
-gives absence when the other cannot. The Bridge registries list their types; in Swift a registry that
-is an `ExternalTypeCatalog` too lists that catalog's types by default. `GesGeometryLibrary` lists what
+gives absence when the other cannot. The Bridge registries list their types. `GesGeometryLibrary` lists what
 the registry behind it lists, without the types it answers itself.
 
 `ExternalTypeConstructor.Invoke(call)` is synchronous. The call exposes borrowed
@@ -2015,8 +2007,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   its part; `CreateAttached` takes them from a root handle. A keyed handle's `Id` is its root's id, `Part` its
   part (Nothing for a part-less keyed type) and `Version` its own; `CreateKeyed` takes the id from a root handle
   and ignores the root's version. `IsKeyed` tells the two apart; that of a handle type is also set for a [lease type](Schemas.md#leases). `HasPart` is set for every handle with a root. A handle names no root type, because its text form does
-  not: the compiler supplies the root type of `h.root` from the catalog. The factories check the text form's rules, that an integer id fits Int64,
-  and that a version is an integer or 20 or 32 bytes; they do not consult a catalog. Equality, hashing and order
+  not: the compiler supplies the root type of `h.root` from the schema set. The factories check the text form's rules, that an integer id fits Int64,
+  and that a version is an integer or 20 or 32 bytes; they do not consult a declaration. Equality, hashing and order
   follow [Language](Language.md#handles) and ignore version and ref.
 - `Parse` reads the [text form](Language.md#handle-text-form), refs included, and throws `ArgumentException`
   (Swift `GesApiError.invalidArgument`) for anything else; `ToString` writes the canonical form.
@@ -2101,7 +2093,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | commit writer *(Since: Unreleased)* | `GesHostBuilder.WithCommitWriter(writer, keepsTexts = true)` with `interface IGesCommitWriter { void Write(GesStorageCommit commit) }` ([commit writer](HostRuntime.md#commit-writer)) | `withCommitWriter(_:keepsTexts: = true) throws` with `protocol GesCommitWriter: AnyObject` and `write(_:) throws` |
 | commit *(Since: Unreleased)* | `sealed class GesStorageCommit` with `Host`, `Kind`, `TransactionId`, `Author`, `Types` (`IReadOnlyList<string>`), `Changes` (`IReadOnlyList<GesCommitChange>`), `PrintStores(types = null, format = null)` and `byte[] PrintStoresUtf8(types = null, format = null)`; `enum GesStorageCommitKind { Block, ChangeRequest, Compensation, Load }` | `final class GesStorageCommit` with `host`, `kind`, `transactionId`, `author`, `types` (`[String]`), `changes` (`[GesCommitChange]`), `printStores(_:format:) throws` and `printStoresUtf8(_:format:) throws -> [UInt8]`; `enum GesStorageCommitKind` with `block`, `changeRequest`, `compensation`, `load` |
 | committed change *(Since: Unreleased)* | `readonly struct GesCommitChange` with `Kind` (`GesHandleChangeKind`), `Handle`, `State` and `Revision` (`long`) | `struct GesCommitChange` with `kind`, `handle`, `state`, `revision` (`Int64`) |
-| host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
+| host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `extensions(next:)` |
 
 - A type takes one registration: `WithHandleResolver`, `WithHandleStorage` and `WithHandleSource` throw
   `ArgumentException` (Swift `GesApiError.invalidArgument`) for a type that already has one, an internal type, the
@@ -2133,8 +2125,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   `Commit` of a native source, `ExecuteFrame`, `RunToCompletion`, `Start`, `Reset`, `LoadStores`, `PrintStores` and
   `SnapshotStores` of the host are refused like in its other callbacks.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): `Extensions` goes to the host
-  in front of its own registry. The compiler knows the library by an import of the module [`ges.host`](Schemas.md#modules-of-ges) (*Since: Unreleased*) or by
-  `Catalog`, in front of the embedding's own catalog; without either a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
+  in front of its own registry. The compiler knows the library by an import of the module [`ges.host`](Schemas.md#modules-of-ges) (*Since: Unreleased*);
+  without it a `host` call is `validate.undeclaredExtension`. The Bridge extension registries reject an extension in the
   namespace `host` or one below it, such as `host.time`, at registration with `ArgumentException` (Swift
   `GesApiError.invalidArgument`), and `Extensions` never asks the registry behind it for one.
 - `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` makes a block that writes one
@@ -2413,8 +2405,8 @@ dependency on Compiler, a test framework, or Conformance.
 
 `GesProgramBuilder.addScript(_:sourceName:)` accepts source text and assigns
 an independent source ID to each addition, even when diagnostic names repeat.
-The builder supports `withDebugInfo`, `withProgramVersion`, and a declarative
-`withExternalTypeCatalog`. `compile(options:)` returns a reusable immutable
+The builder supports `withDebugInfo`, `withProgramVersion`, `withSchemas` and
+`withImports`. `compile(options:)` returns a reusable immutable
 Program; repeated compilation does not mutate earlier results. A supplied
 `GesCompileOptions` overrides the builder's options for that call.
 `GesDebugInfoOptions` independently selects symbols, source maps,
@@ -2519,8 +2511,8 @@ input dictionary. Native failures use `GesBridgeConversionError`.
 `GesBridgeTypeBinding<Root>` exposes only its declared KeyPath/getter fields
 and constructor closures. Constructor parameter labels refer to declared fields
 and inherit their type definitions. Call arguments follow the constructor's
-declared parameter order. A type-erased binding supplies a validated compiler
-catalog and a separate executable constructor registry. Programs contain only
+declared parameter order. A type-erased binding supplies a validated type definition
+and an executable constructor to the registry. Programs contain only
 the declarative transport data. Wrapped class roots preserve native identity;
 struct roots follow Swift value semantics. Unwrapping requires the exact binding
 descriptor that created the external value. Runtime field coercion and map
@@ -2729,7 +2721,7 @@ types, and their standard error transport. They must retain:
 - one serial, non-thread-affine Host execution domain;
 - synchronous callbacks and explicit outer synchronization;
 - idempotent lifecycle handles and enqueue-time snapshots;
-- separate declarative external catalogs and executable runtime registries;
+- declarative external types and extensions in schemas, separate from executable runtime registries;
 - fileless byte/text codec and Conformance operations;
 - identical diagnostics, result states, ordering, and canonical writer output.
 
@@ -2760,7 +2752,7 @@ duplicated as a second source of truth here.
 | FunctionCaller, PreparedFunction, FunctionArguments, FunctionResult/Status, MessageReceiver | Context, messaging, and execution results |
 | RandomGenerator | Random generator API |
 | ExtensionReference, ExtensionRegistry/Function, ExtensionCall | Extension API |
-| External definitions/catalog, constructor reference/registry/call, ExternalValue | External-type API |
+| External definitions, constructor reference/registry/call, ExternalValue | External-type API |
 | Diagnostic, codes/phase/symbol/location and failure transports | Diagnostics and failure transport |
 | CSharpBridge reflection, delegate, dictionary, and automatic-runner adapters | Language-binding requirements; non-portable |
 

@@ -494,7 +494,7 @@ error: { phase: validate, code: validate.invalidVerb, symbol: "scale", sourceNam
 
 ## Test: the host clock takes no argument
 
-`:host.now()` of the standard host library has no parameters, so a call with an argument names no function of the library.
+`:host.now()` of the standard host library has no parameters, so a call with an argument has no declaration.
 
 ### Case description
 
@@ -519,5 +519,5 @@ on Start {
 
 ```yaml
 gesBlock: expect
-error: { phase: validate, code: validate.missingCallable, symbol: "host.now", sourceName: host-now-argument.ges, line: 3, column: 17 }
+error: { phase: validate, code: validate.undeclaredExtension, symbol: "host.now(_)", sourceName: host-now-argument.ges, line: 3, column: 17 }
 ```

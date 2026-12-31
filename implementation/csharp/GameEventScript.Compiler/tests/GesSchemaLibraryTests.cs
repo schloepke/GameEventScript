@@ -103,22 +103,20 @@ public sealed class GesSchemaLibraryTests
 
         Assert.IsEmpty(host.CheckExternalTypes(new Listed(GesHostLibrary.Types, null)).Select(Text));
         Assert.IsEmpty(host.CheckExtensions(GesHostLibrary.Extensions()));
-        foreach (var function in host.Extensions) Assert.IsTrue(GesHostLibrary.HasFunction(function.Namespace, function.Name, function.Arguments.Count), function.Name);
         CollectionAssert.AreEqual(new[] { "host.storage()", "host.now()" }, host.Extensions.Select(function => function.Reference.SignatureId).ToArray());
 
         static string Text(GesExternalTypeIssue issue) => $"{issue.Kind} {issue.TypeName}.{issue.FieldName} {issue.Constructor?.SignatureId}";
     }
 
-    // The catalogs, a standard import and the library's own namespace and types give one Program; an `import` line changes only the debug sections.
+    // A whole module and its own namespaces and types give one Program; an `import` line changes only the debug sections.
     [TestMethod]
-    public void CatalogAndImportsGiveTheSameBytes()
+    public void EveryImportOfTheModulesGivesTheSameBytes()
     {
         const string script = Shapes + "on Look { emit Out(storage: :host.storage().free, now: :host.now()) }\n";
-        var catalog = new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog(GesGeometryLibrary.Catalog())).AddScript(script, "main.ges").Compile().Encode();
-        CollectionAssert.AreEqual(catalog, new GesProgramBuilder().WithImports("ges.geometry", "ges.host").AddScript(script, "main.ges").Compile().Encode());
-        CollectionAssert.AreEqual(catalog, new GesProgramBuilder().WithImports(":host", ":geometry, :Box, :Disc from ges.geometry").AddScript(script, "main.ges").Compile().Encode());
+        var modules = new GesProgramBuilder().WithImports("ges.geometry", "ges.host").AddScript(script, "main.ges").Compile().Encode();
+        CollectionAssert.AreEqual(modules, new GesProgramBuilder().WithImports(":host", ":geometry, :Box, :Disc from ges.geometry").AddScript(script, "main.ges").Compile().Encode());
 
-        var plain = new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog(GesGeometryLibrary.Catalog())).WithDebugInfo(GesDebugInfoOptions.None).AddScript(script, "main.ges").Compile().Encode();
+        var plain = new GesProgramBuilder().WithImports("ges.geometry", "ges.host").WithDebugInfo(GesDebugInfoOptions.None).AddScript(script, "main.ges").Compile().Encode();
         CollectionAssert.AreEqual(plain, new GesProgramBuilder().WithDebugInfo(GesDebugInfoOptions.None).AddScript("import ges.geometry\nimport ges.host\n" + script, "main.ges").Compile().Encode());
     }
 
@@ -148,9 +146,9 @@ public sealed class GesSchemaLibraryTests
             "Unknown type constructor ':Route'. game.navigation declares :Route, but it is not imported.",
             "Unknown type constructor ':Disc'. ges.geometry declares :Disc, but it is not imported.",
             "Unknown type constructor ':Mark'",
-            "':host.now' is not a function of the standard host library this compilation offers. ges.host declares :host.now, but it is not imported."
+            "No declaration has the extension :host.now(). ges.host declares :host.now, but it is not imported."
         }, Messages(new GesProgramBuilder().WithSchemas(schemas).AddScript(script)));
-        foreach (var message in Messages(new GesProgramBuilder().WithSchemas(schemas, []).AddScript(script))) Assert.DoesNotContain("declares", message);
+        foreach (var message in Messages(new GesProgramBuilder().WithSchemas(schemas, []).AddScript(script))) Assert.DoesNotContain("declares :", message);
 
         CollectionAssert.AreEqual(new[] { "No schemas are given that ':Discs' could be imported from. The closest is :Disc.", "ges.host has no type :Box; ges.geometry has it.",
                 "No schemas are given that ':Route' could be imported from." },
@@ -159,8 +157,7 @@ public sealed class GesSchemaLibraryTests
             Messages(new GesProgramBuilder().WithSchemas(schemas, []).AddScript("import :Discs\nimport :Box from ges.host\nimport :Disc from ges.geometri\non Go { }\n")));
 
         var builder = new GesProgramBuilder().WithSchemas(schemas).WithImports(":nav").AddScript("on Go(p) { emit Out(a: :geometry.size(p), b: p is :nav.far) }\n");
-        builder.Compile();
-        CollectionAssert.AreEqual(new[] { "No declaration has the extension :geometry.size(_). ges.geometry declares :geometry.size, but it is not imported." }, builder.Warnings.Select(warning => warning.Message).ToArray());
+        CollectionAssert.AreEqual(new[] { "No declaration has the extension :geometry.size(_). ges.geometry declares :geometry.size, but it is not imported." }, Messages(builder));
     }
 
     private static string[] Messages(GesProgramBuilder builder) => Assert.ThrowsExactly<GesCompileException>(() => builder.Compile()).Diagnostics.Select(item => item.Message).ToArray();

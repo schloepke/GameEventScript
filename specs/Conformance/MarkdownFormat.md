@@ -278,7 +278,6 @@ discriminator is `gesBlock: case`. It supports:
 | `networkApi` | mapping | `networkApi` only | Schema sources, a network, connection options and scripted session steps |
 | `functionApi` | mapping | `functionApi` only | A random seed and the scripted calls of exported functions |
 | `documentApi` | mapping | `documentApi` only | GES document text or root value, with optional printing |
-| `externalTypeApi` | mapping | `externalTypeApi` only | portable external-type catalog input |
 | `binaryFixture` | mapping | `programBinary` only | immutable `.gesb` fixture manifest entry |
 | `performance` | mapping | `performance` only | workload configuration |
 
@@ -1105,7 +1104,7 @@ last-entry-wins semantics before scalar-ordinal key sorting.
 ## Expectation fields by test kind
 
 Supported V1 kinds are `scriptApi`, `compileError`, `loadError`, `messageApi`,
-`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `externalTypeApi`, `compileMetadata`, `bytecode`,
+`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `compileMetadata`, `bytecode`,
 `performance`, and `bytecodeSnapshot`, and `programBinary`. A kind's
 required core capabilities are additive to explicit `requires.core`.
 
@@ -1687,22 +1686,6 @@ functionApi:
 functions:
   - "prepared damage(base,_)"
   - "completed 12"
-```
-
-### `externalTypeApi`
-
-Requires `external-types` and no GES source. V1 constructs a catalog from the
-ordered `typeNames` list. Its expectation contains either `typeCount` or the
-stable error `duplicateTypeName`.
-
-```yaml
-externalTypeApi:
-  typeNames: [Sample, Sample]
-```
-
-```yaml
-externalType:
-  error: duplicateTypeName
 ```
 
 ### `compileMetadata`

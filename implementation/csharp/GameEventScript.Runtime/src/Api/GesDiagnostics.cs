@@ -50,7 +50,7 @@ public static class GesDiagnosticCodes
     public const string ValidateUnreachableHandler = "validate.unreachableHandler";
     /// <summary>Warning: no handler of the program and no imported or known message takes a message the program sends.</summary>
     public const string ValidateUndeliverableSend = "validate.undeliverableSend";
-    /// <summary>Warning: no imported or built-in declaration has an extension the program calls.</summary>
+    /// <summary>No imported declaration has an extension the program calls.</summary>
     public const string ValidateUndeclaredExtension = "validate.undeclaredExtension";
     /// <summary>Two predicates share the same signature (name plus ordered argument labels).</summary>
     public const string ValidateDuplicatePredicate = "validate.duplicatePredicate";

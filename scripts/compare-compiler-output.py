@@ -161,18 +161,20 @@ def import_arguments(program, directory):
     return arguments
 
 
-# One CLI diagnostic line: source, optional (line,column), then "error <code>:"; messages are implementation text.
-DIAGNOSTIC = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: error (?P<code>[a-z]+\.[A-Za-z0-9.]+):", re.M)
+# One CLI diagnostic line: source, optional (line,column), then "error <code>:"; messages are implementation text, except that of
+# an undeclared extension, whose closest declaration both ports have to find. Both CLIs append context of their own to a text: the
+# position in C#, the program or symbol in Swift.
+CONTEXT = r"(?: \(line \d+, col \d+\)| \[[a-z]+=[^\]]*\])?\r?$"
+DIAGNOSTIC = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: error (?P<code>validate\.undeclaredExtension: .*?(?=" + CONTEXT + r")|[a-z]+\.[A-Za-z0-9.]+(?=:))", re.M)
 
 
 def diagnostics(stderr):
-    """Ordered (source, line, column, code) of every reported diagnostic; message text is not compared."""
+    """Ordered (source, line, column, code) of every reported diagnostic; the message text is compared for undeclared extensions only, behind the code."""
     return [(Path(m["source"]).name, m["line"], m["column"], m["code"]) for m in DIAGNOSTIC.finditer(stderr)]
 
 
-# One CLI warning line. Both CLIs append context of their own to a text: the position in C#, the module in Swift.
-WARNING = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: warning (?P<code>[a-z]+\.[A-Za-z0-9.]+): (?P<text>.*?)"
-                     r"(?: \(line \d+, col \d+\)| \[program=[^\]]*\])?\r?$", re.M)
+# One CLI warning line.
+WARNING = re.compile(r"^(?P<source>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?: warning (?P<code>[a-z]+\.[A-Za-z0-9.]+): (?P<text>.*?)" + CONTEXT, re.M)
 
 
 def warnings(stderr):
@@ -487,10 +489,39 @@ def compare_limits(args):
     return 1 if failures else 0
 
 
+EXTENSION_NAME = re.compile(r"(?<![\w:])(:[a-z][a-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+)(\(\s*[a-z_]\w*:)?")
+
+
+def mutate_extension(text, rng):
+    """Changes the name or the first label of one extension call, test or import: a letter, a segment, or the name of another call of the
+    source, so that the finding of a call no declaration has, its closest declaration and its place are compared."""
+    found = list(EXTENSION_NAME.finditer(text))
+    match = rng.choice(found)
+    name, label = match.group(1), match.group(2) or ""
+    segments = name[1:].split(".")
+    place = rng.randrange(len(segments))
+    kind = rng.randrange(6 if label else 5)
+    if kind == 0:
+        at = rng.randrange(len(segments[place])) + 1
+        segments[place] = segments[place][:at] + rng.choice("aexz") + segments[place][at:]
+    elif kind == 1 and len(segments[place]) > 1:
+        segments[place] = segments[place][:-1]
+    elif kind == 2:
+        segments.insert(place, rng.choice(["core", "deep", segments[place]]))
+    elif kind == 3 and len(segments) > 2:
+        del segments[place]
+    elif kind == 5:
+        label = label[:-1] + "x:"
+    else:
+        segments = rng.choice(found).group(1)[1:].split(".")
+    return text[:match.start()] + ":" + ".".join(segments) + label + text[match.end():]
+
+
 def compare_mutants(unique, results, args):
     """Seeded mutants of single-source programs, made by the syntax roundtrip's mutation, must compile to identical bytes and warnings
     or be rejected with equal diagnostics in both ports. A fifth more come from the programs with warnings, which few others keep,
-    and another fifth from the programs of several sources, each of which is mutated, so that several break at once.
+    and another fifth from the programs of several sources, each of which is mutated, so that several break at once. A last fifth changes
+    only the name or a label of an extension.
     They are not baselined: a difference fails at once."""
     import random
     spec = importlib.util.spec_from_file_location("syntax_roundtrip", ROOT / "scripts" / "test-syntax-roundtrip.py")
@@ -511,13 +542,21 @@ def compare_mutants(unique, results, args):
         if "setup" in program:
             mutant["setup"] = program["setup"]
         mutants[program_key(mutant)] = mutant
+    extended = [program for _, program in sorted(unique.items()) if any(EXTENSION_NAME.search(text) for _, text in program["sources"])]
+    for index in range(args.mutants // 5 if extended else 0):
+        program = rng.choice(extended)
+        place = rng.choice([place for place, (_, text) in enumerate(program["sources"]) if EXTENSION_NAME.search(text)])
+        mutant = dict(program, case=f"mutant/extension-{index:05d}", program="main",
+                      sources=[(name, mutate_extension(text, rng) if at == place else text) for at, (name, text) in enumerate(program["sources"])])
+        mutants[program_key(mutant)] = mutant
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         results = list(pool.map(lambda item: compare(item[0], item[1], ["dotnet", str(args.csharp)], [str(args.swift)]), mutants.items()))
     different = [result for result in results if result["verdict"] not in ("identical", "both-rejected")]
     for result in different[:40]:
         print(f"mutant difference: {result['case']} {result['verdict']} {result['workspace']}")
+    undeclared = sum(any(code.startswith("validate.undeclaredExtension") for *_, code in result["rejection"]) for result in results)
     broken = sum(len({source for source, _, _, code in result["rejection"] if code.startswith("parse.")}) > 1 for result in results)
-    print(f"{len(results)} mutants, {broken} with syntax errors in several sources: {len(results) - len(different)} agree, {len(different)} differ; {warned(results)}.")
+    print(f"{len(results)} mutants, {broken} with syntax errors in several sources, {undeclared} with undeclared extensions: {len(results) - len(different)} agree, {len(different)} differ; {warned(results)}.")
     return 1 if different else 0
 
 

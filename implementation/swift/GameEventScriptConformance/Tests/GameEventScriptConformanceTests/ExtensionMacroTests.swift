@@ -85,8 +85,35 @@ enum ArenaExtensions {
 final class ExtensionMacroTests: XCTestCase {
     enum Failure: Error { case deliberate }
 
+    private static let schemas = """
+        extension :arena {
+          function first(count: :Number) → :Text
+          function middle(count: :Number, _ offset: :Number) → :Text
+          function spawnSpots(count: :Number, margin: :Number, spacing: :Number) → :Text
+          function only() → :Number
+          function four(a: :Number, b: :Number, c: :Number, d: :Quantity(meter)) → :Number
+        }
+        extension :game {
+          function damage(_ amount: :Number) → :Number
+          function twice(_ amount: :Number) → :Number
+        }
+        extension :navigation {
+          function destination(from: :Point(meter), bearing: :Number, distance: :Quantity(meter)) → :Point(meter)
+          function gap(_ a: :Point(meter), _ b: :Point(meter)) → :Quantity(meter)
+          function kind(_ value: :Tag) → :Text
+          function fail() → :Number
+          predicate isFar(_ value: :Number)
+        }
+        extension :strict {
+          function maybe(_ value: :Number) → :Number
+          function whole(_ value: :Number) → :Number
+          function real(_ value: :Number) → :Number
+          function truth(_ value: :Boolean) → :Boolean
+        }
+        """
+
     private func run(_ body: String, _ registry: some GesExtensionRegistry, seed: Int64? = nil) throws -> (GameEventScriptMessage?, GesExecutionResult) {
-        let program = try GesProgramBuilder().addScript("on Start() {\n" + body + "\n}").compile()
+        let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: Self.schemas)).withImports(":arena", ":game", ":navigation", ":strict").addScript("on Start() {\n" + body + "\n}").compile()
         let builder = GameEventScriptHost.makeBuilder().withExtensionRegistry(registry)
         if let seed { _ = builder.withRandomSeed(seed) }
         let host = try builder.build()

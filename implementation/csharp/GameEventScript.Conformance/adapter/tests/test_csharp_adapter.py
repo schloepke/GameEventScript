@@ -218,24 +218,16 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])
         self.assertEqual(request, requests(cases))
 
-    def test_load_and_store_api_controls(self):
-        cases = [copy.deepcopy(c) for c in self.cases if c.kind in ('loadError', 'externalTypeApi')]
-        self.assertEqual(21, len(cases))
+    def test_load_api_controls(self):
+        cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'loadError']
+        self.assertEqual(18, len(cases))
         report = verify(cases, execute(self.command, requests(cases)))
-        self.assertEqual(21, report['summary']['passed'])
+        self.assertEqual(18, report['summary']['passed'])
         load = next(c for c in cases if c.kind == 'loadError' and 'runtimeLimits' in c.metadata)
         load.metadata['runtimeLimits'] = {}
         self.assertEqual(1, verify([load], execute(self.command, requests([load])))['summary']['failed'])
         load.sources[0]['text'] = 'on {'
         self.assertEqual(1, verify([load], execute(self.command, requests([load])))['summary']['error'])
-        store = next(c for c in cases if c.kind == 'externalTypeApi')
-        for names in ([], ['Sample', 'Other']):
-            store.metadata['externalTypeApi']['typeNames'] = names
-            store.expected['externalType'] = {'typeCount': len(names)}
-            self.assertEqual(1, verify([store], execute(self.command, requests([store])))['summary']['passed'])
-        store.metadata['externalTypeApi']['typeNames'] = ['sample', 'sample']
-        store.expected['externalType'] = {'error': 'duplicateTypeName'}
-        self.assertEqual(1, verify([store], execute(self.command, requests([store])))['summary']['error'])
 
     def test_conformance_message_comparisons_use_independent_oracle(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'messageApi' and 'compareConformanceMessage' in c.metadata['messageApi'] and supported(c)]

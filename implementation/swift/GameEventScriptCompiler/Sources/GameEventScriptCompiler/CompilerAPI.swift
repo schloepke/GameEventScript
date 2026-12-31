@@ -31,7 +31,6 @@ public struct GesCompileError: Error, Sendable {
 public final class GesProgramBuilder {
     var sources: [GesSource] = []
     var options = GesCompileOptions()
-    var catalog: (any GesExternalTypeCatalog)?
     var enumerableHandleTypes: Set<String>?
     // What the sources may do with the stores of external types, by name; a type without a mark is unknown.
     var handleAccess: [String: GesHandleAccess] = [:]
@@ -74,14 +73,6 @@ public final class GesProgramBuilder {
     /// Sets the application Program version. Returns this builder.
     @discardableResult public func withProgramVersion(_ version: UInt64) -> Self {
         options.programVersion = version
-        return self
-    }
-
-    /// Sets declarative external types for semantic validation. Imports bring external types as well, those that schemas declare and
-    /// those of `ges.geometry` and `ges.host`; the same type from both is a `validate.duplicateType` error at the import. Returns this
-    /// builder; executable bindings belong to the host.
-    @discardableResult public func withExternalTypeCatalog(_ catalog: any GesExternalTypeCatalog) -> Self {
-        self.catalog = catalog
         return self
     }
 
@@ -163,26 +154,23 @@ public final class GesProgramBuilder {
         imported = resolver.describe()
         // With a syntax error the rest of the program is unknown. Only the imports are checked beside it, since the schemas alone decide them.
         guard syntaxErrors.isEmpty else { throw GesCompileError(diagnostics: syntaxErrors + resolver.diagnostics) }
-        // The warnings of imports read what the binder notes; without an import it notes nothing.
-        let hasImports = !standardImports.isEmpty || sourceImports.contains { !$0.imports.isEmpty }
-        let notes: [GesExchangeNotes]? = hasImports ? sources.map { _ in GesExchangeNotes() } : nil
-        let modules = try sources.enumerated().map { try GesSyntaxBinder.bind(trees[$0.offset], $0.element, notes: notes?[$0.offset]) }
+        let notes = sources.map { _ in GesExchangeNotes() }
+        let modules = try sources.enumerated().map { try GesSyntaxBinder.bind(trees[$0.offset], $0.element, notes: notes[$0.offset]) }
         sourceDiagnostics += resolver.diagnostics
         let (importedTypes, importedOrder) = resolver.handleTypes()
         let validator = GesAstValidator(
             modules: modules,
-            catalog: catalog,
+            notes: notes,
             handleTypes: importedTypes,
             handleTypeOrder: importedOrder,
             imports: resolver,
             enumerableHandleTypes: enumerableHandleTypes,
             handleAccess: handleAccess,
-            hostLibrary: resolver.hasHostLibrary || catalog.map(GesHostLibrary.isOffered) ?? false,
             diagnostics: sourceDiagnostics
         )
         defer { warnings = validator.warnings + warnings }
         try validator.validate()
-        if let notes { warnings = GesImportCheck.warnings(resolver, catalog: catalog, received: hostReceived, taken: hostTaken, modules: modules, notes: notes) }
+        warnings = GesImportCheck.warnings(resolver, received: hostReceived, taken: hostTaken, modules: modules, notes: notes)
         return try GesCompiler(validator, sources: sources, options: configuration).compile()
     }
 

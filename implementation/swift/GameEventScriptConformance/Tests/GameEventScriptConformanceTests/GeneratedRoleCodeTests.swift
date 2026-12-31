@@ -227,7 +227,6 @@ final class GeneratedRoleCodeTests: XCTestCase {
 
     func testModelsCarryTheSchemaHashOfTheirWireRecords() {
         XCTAssertEqual(RolesModel.Panel_Report.schemaHash, RolesWire.Panel_Report.schemaHash)
-        XCTAssertEqual(RolesBound.Panel_Report.schemaHash, RolesModel.Panel_Report.schemaHash)
     }
 
     func testLetsAreStaticMembersInBaseUnits() {
@@ -249,8 +248,8 @@ final class GeneratedRoleCodeTests: XCTestCase {
         XCTAssertEqual(read, RolesModel.RadarView(range: 500, reach: 500, contacts: [], side: .right, lead: .right, active: true))
         let kept = try RolesModel.RadarView(gesValue: .map(keys: ["contacts", "side", "lead"], values: [.list([]), try .tag("right"), .nothing]))
         XCTAssertNil(kept.lead)
-        let bound = try RolesBound.RadarView(gesValue: .map(keys: ["range", "contacts"], values: [.float(7, unit: .meter), .list([])]))
-        XCTAssertEqual(bound.reach, 7)
+        let given = try RolesModel.RadarView(gesValue: .map(keys: ["range", "contacts"], values: [.float(7, unit: .meter), .list([])]))
+        XCTAssertEqual(given.reach, 7)
 
         var body = RolesWire.World_Body()
         try body.read(gesValue: .map(keys: ["mass"], values: [.integer(3, unit: .kilogram)]))
@@ -299,12 +298,5 @@ final class GeneratedRoleCodeTests: XCTestCase {
         body.mass = 200
         XCTAssertEqual(body.burden, 205)
         XCTAssertEqual(try body.toGesValue().asMap?.get("burden"), .integer(205, unit: .kilogram))
-    }
-
-    func testBoundModelsAlsoConvertToPlainValues() throws {
-        let value = report().toGesValue()
-        let bound = try RolesBound.Panel_Report(gesValue: value)
-        XCTAssertEqual(bound.toGesValue(), value)
-        XCTAssertEqual(RolesBound.Panel_Report(externalValue: bound.externalValue()), bound)
     }
 }

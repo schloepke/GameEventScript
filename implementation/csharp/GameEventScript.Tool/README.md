@@ -132,8 +132,9 @@ which `dump` lists.
 
 > **Since: Unreleased**
 
-Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`: types, external types, handle types,
-messages and extension namespaces. Two more options of `compile`, `check` and `run` take imports in the
+Sources know external types, handle types, messages and extension functions from the schemas of `--schema`, which they or the command line
+[import](../../../specs/Language.md#imports). A call of an extension no import brings is the error
+[`validate.undeclaredExtension`](../../../specs/Language.md#undeclared-extensions). Two more options of `compile`, `check` and `run` take imports in the
 same spelling, without the word `import`. Both are repeatable; quote them for the shell:
 
 ```sh
@@ -142,15 +143,17 @@ dotnet ges check drones/*.ges --schema contract.gess --open engine.perception --
 dotnet ges run shapes.ges --import ges.geometry
 ```
 
-- `--import` imports what it names for every source. Without it, `--schema` imports every handle type of the set; with it, only what the
-  options name. `--import ''` imports nothing, handle types neither, so the sources know what they import themselves.
+- `--import` imports what it names for every source. Without it, `--schema` imports every handle type, external type and extension namespace of
+  the set, what a host registers, but no message, since the CLI does not know its direction; with it, only what the
+  options name. `--import ''` imports nothing, so the sources know what they import themselves.
 - The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`, need no `--schema`, whether a source or `--import` names them.
-  Without an import, the sources do not know `:Box`, `:HostStorage` or `:host.now()`.
+  Without an import, also without `--schema`, the sources do not know `:Box`, `:HostStorage`, `:geometry.area` or `:host.now()`.
 - `--open` needs `--schema` and lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open.
   `--open ''` opens nothing. What `--schema` or `--import` imports is known to the sources whatever is open.
 
 An error in one is reported at `imports(N,column)` or `open(N,column)`, `N` being its place among the options of that name. No registry is
-needed to check imports. `run` applies the options to every compilation of the session, as `--schema`.
+needed to check imports. `run` applies the options to every compilation of the session, as `--schema`: console input, `:load`, `:reload`,
+edited drafts and scenarios too.
 
 Options may appear before, between, or after source paths. Use `--` before a source
 name beginning with `-`, or prefix it with `./`. For output paths beginning with
@@ -178,7 +181,7 @@ source path, line, and column, for example `game.ges(2,10): error parse.syntax: 
 The warnings of a successful compilation go to stderr too, also with `--quiet`, as
 `path(line,column): warning code: message`; they change neither the exit code nor
 stdout (Since: Unreleased). `check` and `run` print them in the same form.
-With messages or extensions imported, by the sources or `--import`, they include
+With messages imported, by the sources or `--import`, they include
 the [import warnings](../../../specs/Language.md#import-warnings). `run` knows its
 own `Main(args)`, `ConsoleOut`, `ConsoleErr` and `ErrorCode`; `check` and `compile`
 judge a program by its imports alone.
@@ -217,7 +220,7 @@ details as `compile`, and `--quiet` suppresses success output but not
 
 Checking verifies the source and Program contract; it does not establish that a
 particular host can satisfy extension imports or runtime resource requirements.
-Like `compile`, it has no configurable external-type catalog and resolves no
+Like `compile`, it knows extensions and external types from schemas only and resolves no
 handle state. Use `run` to also
 perform linking and execution in the CLI's host.
 
@@ -970,7 +973,7 @@ dotnet ges schema generate network.gess --root Game --param worldSize=2km --lang
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
 TypeScript modules for browser and Node clients (Since: 0.7.0; both CLIs write identical text, see
 [TypeScript](../../../specs/Schemas.md#typescript)), whose models always convert to GES values and whose wire code
-rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets
+rejects `--values` and `--models`; TypeScript rejects `--documents`, `--stores`, `--use-models` and schema sets
 and exports every type, so `--access` there only prints `warning cli.ignoredAccess: --access has no effect for TypeScript,
 whose generated modules export every type.`; TypeScript wire code for a network whose client owns stores prints
 `schema: warning generate.clientOwnedStore: ...`, since the TypeScript client answers those stores as an owner without
@@ -994,8 +997,7 @@ its wire members as `<Name>Wire` in the wire namespace: C# extension methods, Sw
 `Wire.MapPointWire.encoded(point)`.
 
 `--wire <group>` takes the roots that the schemas mark `wire(group)`, and `--model <group>` generates plain
-model types of the schemas marked `model(group)`, which are never encoded; `--bindings` also offers those models to
-scripts as external types, `--values` converts them to and from the plain values that wire records read and write, and
+model types of the schemas marked `model(group)`, which are never encoded; `--values` converts them to and from the plain values that wire records read and write, and
 `--documents` adds `FromDocument` (Swift `init(document:)`) per root and a `Document` type (`ModelDocument` without a namespace) that reads GES document
 text by its `:Schema(:Name)` header, checked against the embedded schemas, with errors at their line, column and field path.
 `--stores` (Since: 0.7.0) includes `--documents` and adds a typed store `<Name>Store` per handle type whose state

@@ -572,9 +572,9 @@ condition that holds by then fires it at once.
 ## External Type Boundary
 
 External types use two deliberately separate inputs. Compilation receives their
-declarations from [imported schemas](Schemas.md#external-types-in-scripts) (**Since: Unreleased**) or an
-`IGesExternalTypeCatalog`, containing only declarative type, field,
-constructor, parameter, and signature data. Neither contains executable
+declarations from [imported schemas](Schemas.md#external-types-in-scripts) (**Since: Unreleased**),
+which contain only declarative type, field,
+constructor, parameter, and signature data and no executable
 bindings. The resulting program stores only portable external-constructor import
 bindings; it never stores a declaration.
 
@@ -589,10 +589,10 @@ A constructor or a field accessor may likewise throw
 `GesExtensionFaultException` or an unanticipated exception; see
 [Diagnostics](Diagnostics.md) for the resulting codes and contract.
 
-The C# bridge may implement both inputs with one convenience object. Its
+The C# bridge implements the registry. Its
 reflection metadata, attributes, CLR instances, field delegates, conversion,
 and constructor invocation remain entirely inside `CSharpBridge`. Portable JSON
-conformance uses a manual catalog, constructor registry, and value
+conformance uses a fixture schema, a manual constructor registry, and a value
 implementation and therefore does not depend on C# reflection.
 
 ## Handles
@@ -664,6 +664,28 @@ values](Schemas.md#ids-of-several-values), or of one that takes such an id from 
 text. With any other Text it reads as *missing* without a call of the resolver, its [ref](#handles) finds no version, it has no parts, a
 subscription to it is refused, and a verb on it rejects the transaction with `#typeMismatch`, also in a change request. A
 resolver or source that lists one fails with `runtime.handleResolveFailed`; a change it reports for one is ignored.
+*Since: Unreleased —* A host whose scripts only read `@id` of such handles, never their state, still registers the type,
+because the Program does not hold the form of the id. A resolver that answers *missing* is enough, and it keeps the link check of
+the type:
+
+```csharp
+sealed class IdsOnly : IGesHandleResolver
+{
+    public void Resolve(GesHandleResolveCall call) => call.SetMissing();
+    public GesValue ResolveRef(GesHandle handle) => default;
+}
+
+builder.WithHandleResolver(schemas.HandleType("Stock"), new IdsOnly());
+```
+
+```swift
+struct IdsOnly: GesHandleResolver {
+    func resolve(_ call: GesHandleResolveCall) throws { try call.setMissing() }
+    func resolveRef(_ handle: GesHandle) -> GesValue { .nothing }
+}
+
+try builder.withHandleResolver(IdsOnly(), for: schemas.handleType("Stock"))
+```
 
 **Projections.** *Since: 0.7.0.* A handle that a parameter or field of type `@Name(:P)` bound carries the
 [projection](Schemas.md#projections) `P`; reading its state passes `P` to the resolver (C# `call.Projection`, Swift

@@ -68,7 +68,7 @@ final class ExtensionCheckTests: XCTestCase {
 
     func testNeitherALoadNorACallReadsTheList() throws {
         let registry = CountingRegistry()
-        let program = try GesProgramBuilder().addScript("on Start() { emit Done(value: :app.keep(7)) }").compile()
+        let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: "extension :app { function keep(_ value: :Number) → :Number }")).withImports(":app").addScript("on Start() { emit Done(value: :app.keep(7)) }").compile()
         let host = try GameEventScriptHost.makeBuilder().withExtensionRegistry(GesHostLibrary.extensions(next: GesGeometryLibrary.extensions(next: registry))).build().startForTest()
         _ = try host.load(program)
         XCTAssertTrue(try host.receive(.init(name: "Start")))

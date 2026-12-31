@@ -31,10 +31,10 @@ final class SchemaTypeHintTests: XCTestCase {
         XCTAssertNoThrow(try builder.addScript("module main\non Go(escort as :Escort) { emit Out(value: escort.pilot.@id) }").compile())
     }
 
-    // A catalog type named like a reachable schema type is a duplicate, as a script record is.
-    func testACatalogTypeNamedLikeASchemaTypeIsADuplicate() throws {
-        let catalog = try GesDeclaredExternalTypeCatalog([try GesExternalTypeDefinition(name: "SensorContact", fields: [.init(name: "x", kind: .float)], constructors: [])])
-        let builder = GesProgramBuilder().importHandles(try GesSchemaSet(parsing: Self.schemas)).withExternalTypeCatalog(catalog)
+    // A type of GES named like a reachable schema type is a duplicate, as a script record is.
+    func testAShippedTypeNamedLikeASchemaTypeIsADuplicate() throws {
+        let set = try GesSchemaSet(parsing: "schema :HostStorage as { free: :Number }\nschema :Hull as { storage: :HostStorage }\nhandle @Ship of :Hull with id :Text max 8")
+        let builder = GesProgramBuilder().importHandles(set).withImports("ges.host")
         XCTAssertEqual(try diagnostics { try builder.addScript(Self.script).compile() }.first?.code, GesDiagnosticCodes.validateDuplicateType)
     }
 

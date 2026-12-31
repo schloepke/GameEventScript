@@ -43,11 +43,9 @@ final class ExternalTypeCheckTests: XCTestCase {
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? { try HandwrittenRegistry().resolve(reference) }
     }
 
-    // A catalog and registry in one, as the Bridge's is, without a list of its own for the registry.
-    private struct CatalogRegistry: GesExternalTypeCatalog, GesExternalTypeRegistry {
-        let types: [GesExternalTypeDefinition]
-
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? { types.first { $0.name == typeName } }
+    // The geometry registry with a list of its types, which it has not itself.
+    private struct ListedGeometry: GesExternalTypeRegistry {
+        let types: [GesExternalTypeDefinition]? = GesGeometryLibrary.types
 
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? { try GesGeometryLibrary.externalTypes().resolve(reference) }
     }
@@ -97,7 +95,7 @@ final class ExternalTypeCheckTests: XCTestCase {
 
     func testNeitherALoadNorACallReadsTheList() throws {
         let registry = CountingRegistry()
-        let program = try GesProgramBuilder().withExternalTypeCatalog(GesDeclaredExternalTypeCatalog([Self.makeArc()])).addScript("on Start() { emit Done(value: :Arc(size: 7)) }").compile()
+        let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: Self.source)).withImports(":Arc").addScript("on Start() { emit Done(value: :Arc(size: 7)) }").compile()
         let host = try GameEventScriptHost.makeBuilder().withExternalTypeRegistry(GesGeometryLibrary.externalTypes(next: registry)).build().startForTest()
         _ = try host.load(program)
         XCTAssertTrue(try host.receive(.init(name: "Start")))
@@ -117,9 +115,7 @@ final class ExternalTypeCheckTests: XCTestCase {
         XCTAssertEqual(geometry.externalTypes.map(\.name), ["Box", "Poly", "Disc"])
         XCTAssertTrue(geometry.externalTypes.allSatisfy { $0.module == "ges.geometry" })
         XCTAssertEqual(try geometry.checkExternalTypes(GesGeometryLibrary.externalTypes()).count, 0, "The library resolves the constructors it does not list.")
-        let listed = CatalogRegistry(types: GesGeometryLibrary.types)
-        XCTAssertEqual((listed as any GesExternalTypeRegistry).types?.count, 3, "A registry that is a catalog lists the catalog's types.")
-        XCTAssertEqual(try geometry.checkExternalTypes(listed).count, 0)
+        XCTAssertEqual(try geometry.checkExternalTypes(ListedGeometry()).count, 0)
         // What extends the set is a project's source again.
         XCTAssertThrowsError(try GesSchemaSet(extending: geometry, sources: [GesSchemaSource(name: "own.gess", text: "module ges.geometry\nexternal :Other as {}")]))
     }

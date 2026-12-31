@@ -206,13 +206,14 @@ errors:
 
 ## Test: A field behind an extension call without parentheses is a longer path
 
-`:test.truth.id` names the function `id` in the namespace `test.truth`, not a field of what `:test.truth` gives; that needs `:test.truth().id`.
+`:test.truth.id` names the function `id` in the namespace `test.truth`, not a field of what `:test.truth` gives; that needs `:test.truth().id`. No schema can declare both, because a function has not the name of a namespace, so the call is undeclared.
 
 ### Case description
 
 ```yaml
 gesBlock: case
 id: missing-extension-field-path
+kind: compileError
 sources:
   - name: missing-extension-field-path.ges
     program: main
@@ -231,8 +232,8 @@ on Start {
 ```yaml
 gesBlock: expect
 errors:
-  - phase: link
-    code: link.missingExtension
+  - phase: validate
+    code: validate.undeclaredExtension
     symbol: test.truth.id()
     sourceName: missing-extension-field-path.ges
     line: 2

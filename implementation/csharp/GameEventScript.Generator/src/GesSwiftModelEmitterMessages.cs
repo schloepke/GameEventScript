@@ -226,7 +226,7 @@ internal static partial class GesSwiftModelEmitter
     private static string LazyEncode(GesModelPlanValue value, string owner, string expression, string helper, string support, HashSet<string> lazy, GesModelLayout layout, string scope,
         bool nullable = true)
     {
-        if (!HoldsLazy(value, lazy)) return Encode(value, owner, expression, helper, support, nullable, plain: true, stored: "false");
+        if (!HoldsLazy(value, lazy)) return Encode(value, owner, expression, helper, support, nullable, stored: "false");
         if (nullable && value.Nullable) return $"{support}.present({expression}, {{ {LazyEncode(value, owner, "$0", helper, support, lazy, layout, scope, false)} }})";
         if (value.Kind == GesModelKind.List) return $".list({expression}.map {{ {LazyEncode(value.Element!, owner, "$0", helper, support, lazy, layout, scope)} }})";
         return layout.Type(value.Model.Schema) is var schema && (schema.Open || GesModelPlanner.ChecksLazy(schema)) ? $"{scope}lazyValue({expression})" : $"try! .record({scope}{value.Model.Schema}__Source({expression}))";
@@ -334,7 +334,7 @@ internal static partial class GesSwiftModelEmitter
         {
             var at = index.ToString(CultureInfo.InvariantCulture);
             code.Line(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar
-                ? $"case {at}: {Encode(fields[index].Value, type.Name, "record." + Member(fields[index].Base), helper, support, plain: true)}"
+                ? $"case {at}: {Encode(fields[index].Value, type.Name, "record." + Member(fields[index].Base), helper, support)}"
                 : $"case {at}: value{at}");
         }
 

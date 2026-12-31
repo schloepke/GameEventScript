@@ -10,19 +10,6 @@ namespace GameEventScript.Tests.Native.Api;
 public sealed class GameEventScriptExternalTypeImmutabilityTests
 {
     [TestMethod]
-    public void CatalogEnumerationAndLookupRemainConsistent()
-    {
-        var original = Definition();
-        var catalog = new GesDeclaredExternalTypeCatalog([original]);
-
-        CollectionMutationProbe.ReplaceFirstIfWritable(catalog.Types, new GesExternalTypeDefinition("Other", [], []));
-
-        Assert.AreSame(original, catalog.Types.Single());
-        Assert.AreSame(original, catalog.Resolve(":Sample"));
-        Assert.IsNull(catalog.Resolve("Other"));
-    }
-
-    [TestMethod]
     public void FieldsRemainValidAfterCollectionMutationAttempts()
     {
         var definition = Definition();
@@ -65,17 +52,12 @@ public sealed class GameEventScriptExternalTypeImmutabilityTests
         var fields = new[] { new GesExternalTypeFieldDefinition("value", "Number") };
         var parameters = new[] { new GesExternalTypeParameterDefinition("value", "Number") };
         var constructors = new[] { new GesExternalTypeConstructorDefinition("Sample", parameters) };
-        var definitions = new[] { new GesExternalTypeDefinition("Sample", fields, constructors) };
-        var catalog = new GesDeclaredExternalTypeCatalog(definitions);
+        var retained = new GesExternalTypeDefinition("Sample", fields, constructors);
 
         fields[0] = new GesExternalTypeFieldDefinition("changed", "Text");
         parameters[0] = new GesExternalTypeParameterDefinition("changed", "Text");
         constructors[0] = new GesExternalTypeConstructorDefinition("Other", []);
-        definitions[0] = new GesExternalTypeDefinition("Other", [], []);
 
-        var retained = catalog.Types.Single();
-        Assert.AreSame(retained, catalog.Resolve("Sample"));
-        Assert.IsNull(catalog.Resolve("Other"));
         Assert.AreEqual("value", retained.Fields.Single().Name);
         Assert.AreEqual("Number", retained.Fields[0].TypeName);
         Assert.AreEqual("Sample", retained.Constructors.Single().TypeName);
@@ -84,7 +66,7 @@ public sealed class GameEventScriptExternalTypeImmutabilityTests
     }
 
     [TestMethod]
-    public void BridgeCatalogEnumerationAndConstructorLookupRemainConsistent()
+    public void BridgeTypeEnumerationAndConstructorLookupRemainConsistent()
     {
         var registry = GesBridgeExternalTypeRegistry.Create(typeof(SampleValue));
         var original = registry.Types.Single();
@@ -92,8 +74,6 @@ public sealed class GameEventScriptExternalTypeImmutabilityTests
         CollectionMutationProbe.ReplaceFirstIfWritable(registry.Types, new GesExternalTypeDefinition("Other", [], []));
 
         Assert.AreSame(original, registry.Types.Single());
-        Assert.AreSame(original, registry.Resolve("Sample"));
-        Assert.IsNull(registry.Resolve("Other"));
         var constructor = registry.Resolve(new GesExternalTypeConstructorReference("Sample", ["value"]));
         Assert.IsNotNull(constructor);
         Assert.AreEqual(original.Constructors[0].SignatureId, constructor.Definition.SignatureId);

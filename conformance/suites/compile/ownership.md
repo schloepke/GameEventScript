@@ -111,7 +111,7 @@ warnings: []
 ## Test: the host namespace has only the library's functions
 
 `host` belongs to GES: a function the [standard host library](../../../specs/Language.md#standard-host-library) does not
-have is `validate.missingCallable`, also when the compilation offers the library.
+have is `validate.undeclaredExtension`, also when the compilation offers the library.
 
 ### Case description
 
@@ -136,8 +136,8 @@ on Probe { emit Out(free: :host.memory()) }
 gesBlock: expect
 error:
   phase: validate
-  code: validate.missingCallable
-  symbol: host.memory
+  code: validate.undeclaredExtension
+  symbol: "host.memory()"
 ```
 
 ---
@@ -385,7 +385,7 @@ error: { phase: validate, code: validate.invalidVerb, sourceName: projection-ver
 
 ## Test: every namespace below host is reserved
 
-The namespaces below `host` belong to GES as well. The library has no function there, so a call or a test is `validate.missingCallable`; `:hosted` and `:app.host` are ordinary namespaces.
+The namespaces below `host` belong to GES as well. The library has no function there, so a call or a test is `validate.undeclaredExtension`; `:hosted` and `:app.host` are ordinary namespaces, which the environment declares.
 
 ### Case description
 
@@ -416,8 +416,8 @@ on Probe(value) {
 ```yaml
 gesBlock: expect
 errors:
-  - { phase: validate, code: validate.missingCallable, symbol: host.time.now, sourceName: nested-host-functions.ges, line: 3, column: 16 }
-  - { phase: validate, code: validate.missingCallable, symbol: host.host.storage, sourceName: nested-host-functions.ges, line: 4, column: 17 }
-  - { phase: validate, code: validate.missingCallable, symbol: host.now.deep.now, sourceName: nested-host-functions.ges, line: 5, column: 16 }
-  - { phase: validate, code: validate.missingCallable, symbol: host.time.late, sourceName: nested-host-functions.ges, line: 6, column: 17 }
+  - { phase: validate, code: validate.undeclaredExtension, symbol: "host.time.now()", sourceName: nested-host-functions.ges, line: 3, column: 16 }
+  - { phase: validate, code: validate.undeclaredExtension, symbol: "host.host.storage()", sourceName: nested-host-functions.ges, line: 4, column: 17 }
+  - { phase: validate, code: validate.undeclaredExtension, symbol: "host.now.deep.now(_)", sourceName: nested-host-functions.ges, line: 5, column: 16 }
+  - { phase: validate, code: validate.undeclaredExtension, symbol: "host.time.late(_)", sourceName: nested-host-functions.ges, line: 6, column: 17 }
 ```

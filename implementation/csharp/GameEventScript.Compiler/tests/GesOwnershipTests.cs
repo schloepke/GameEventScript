@@ -385,12 +385,12 @@ public sealed class GesOwnershipTests
     }
 
     [TestMethod]
-    public void TheHostNamespaceNeedsTheLibrary()
+    public void TheHostNamespaceNeedsItsModule()
     {
         const string Source = "on Go { emit Out(value: :host.storage().bytes as :Text) }";
         var exception = Assert.ThrowsExactly<GesCompileException>(() => new GesProgramBuilder().AddScript(Source).Compile());
-        Assert.AreEqual("validate.missingCallable", exception.Diagnostics[0].Code);
-        Assert.IsNotNull(new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog()).AddScript(Source).Compile());
+        Assert.AreEqual(GesDiagnosticCodes.ValidateUndeclaredExtension, exception.Diagnostics[0].Code);
+        Assert.IsNotNull(new GesProgramBuilder().WithImports("ges.host").AddScript(Source).Compile());
     }
 
     private static (GameEventScriptHost Host, List<string> Seen) Start(string script, Func<GesHostBuilder, GesHostBuilder> configure, GesHandleAccess access = GesHandleAccess.Unknown)

@@ -117,7 +117,7 @@ public sealed class GameEventScriptConsoleLifecycleTests
     public void FailedReloadPreservesTheEntireSession(string failure)
     {
         var first = Write("one.ges", "module one\non Start { emit ErrorCode(7) }");
-        var second = failure == "decode" ? Binary("two.gesb", "module two\non Other {}") : Write("two.ges", "module two\non Other {}");
+        var second = failure is "decode" or "link" ? Binary("two.gesb", "module two\non Other {}") : Write("two.ges", "module two\non Other {}");
         var session = Session();
         session.Inventory.Load(RunProgramFiles.ReadOne(first, null), [first]);
         session.Inventory.Load(RunProgramFiles.ReadOne(second, null), [second]);
@@ -128,7 +128,7 @@ public sealed class GameEventScriptConsoleLifecycleTests
         if (failure == "read") File.Delete(second);
         if (failure == "compile") File.WriteAllText(second, "on Broken(");
         if (failure == "decode") File.WriteAllBytes(second, [0xFF]);
-        if (failure == "link") File.WriteAllText(second, "on Start { emit ErrorCode(:missing.extension()) }");
+        if (failure == "link") File.WriteAllBytes(second, File.ReadAllBytes(Binary("unlinked.gesb", "module two\non Start { emit ErrorCode(:missing.extension()) }")));
         string? activePath = null;
         var exception = Assert.Throws<Exception>(() => session.Reload(ref activePath));
         var expectedType = failure switch
@@ -216,7 +216,7 @@ public sealed class GameEventScriptConsoleLifecycleTests
     private string Binary(string name, string source)
     {
         var path = Path.Combine(_directory, name);
-        File.WriteAllBytes(path, new GesProgramBuilder().AddScript(source).Compile().Encode());
+        File.WriteAllBytes(path, new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :missing { function extension() → :Number }")).WithImports(":missing").AddScript(source).Compile().Encode());
         return path;
     }
 

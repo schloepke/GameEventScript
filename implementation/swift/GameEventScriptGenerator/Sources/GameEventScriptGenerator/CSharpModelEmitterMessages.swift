@@ -15,7 +15,7 @@ extension GesCSharpModelEmitter {
     // The names a member of a set's Case cannot take: its own members and those of a subclass.
     private static let caseMembers = ["Case", "Selected", "From", "Value", "Equals", "GetHashCode", "ToString", "GetType"]
 
-    // The layout restricted to schemas, which bindings and documents concern.
+    // The layout restricted to schemas, which documents concern.
     static func schemasOnly(_ layout: GesModelLayout) -> GesModelLayout {
         let types = layout.types.filter { $0.kind == .schema }
         var plain = GesModelLayout(roots: layout.roots.filter { root in types.contains { $0.name == root } }, types: types)
@@ -378,7 +378,7 @@ extension GesCSharpModelEmitter {
         nullable: Bool = true
     ) -> String {
         guard holdsLazy(value, lazy) else {
-            return encode(value, owner, expression, qualifier, support, depth, nullable: nullable, plain: true, pattern: pattern, stored: "false")
+            return encode(value, owner, expression, qualifier, support, depth, nullable: nullable, pattern: pattern, stored: "false")
         }
         if nullable && value.nullable {
             return "\(expression) is { } \(pattern)\(depth) ? \(lazyEncode(value, owner, "\(pattern)\(depth)", qualifier, support, pattern, lazy, layout, depth + 1, nullable: false)) : GesValue.GesNothing()"
@@ -490,7 +490,7 @@ extension GesCSharpModelEmitter {
         for (index, field) in fields.enumerated() {
             code.line(
                 GesModelPlanner.sourceKind(field.value) == .scalar
-                    ? "\(index) => \(encode(field.value, type.name, "Field\(index)", qualifier, support, plain: true, pattern: "v\(index)_")),"
+                    ? "\(index) => \(encode(field.value, type.name, "Field\(index)", qualifier, support, pattern: "v\(index)_")),"
                     : "\(index) => Value\(index),"
             )
         }

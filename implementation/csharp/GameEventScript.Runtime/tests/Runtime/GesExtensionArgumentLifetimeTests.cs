@@ -16,7 +16,7 @@ public sealed class GesExtensionArgumentLifetimeTests
     public void RetainedArgumentsFailAfterTheirCall()
     {
         var extension = new RetainingExtension();
-        var program = new GesProgramBuilder().AddScript("on Start(a) { let value be :app.keep(a); emit Done(value: value) }\non Other(b) { let value be b + 1; emit Done(value: value) }").Compile();
+        var program = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :app { function keep(_ a: :Number) → :Number optional }")).WithImports(":app").AddScript("on Start(a) { let value be :app.keep(a); emit Done(value: value) }\non Other(b) { let value be b + 1; emit Done(value: value) }").Compile();
         var host = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(extension).Build();
         host.Load(program);
         host.Start();

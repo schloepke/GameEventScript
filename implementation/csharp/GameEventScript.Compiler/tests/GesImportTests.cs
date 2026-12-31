@@ -6,7 +6,7 @@ using GameEventScript.Api;
 namespace GameEventScript.Tests.Native.Compiler;
 
 // The Conformance suite compile.imports covers what imports bring and refuse; these tests cover what only the API shows: `Imported`,
-// also after a failure, equal bytes with debug sections, replaced sets, and a clash with the external type catalog.
+// also after a failure, equal bytes with debug sections, replaced sets, and a clash with a type of GES.
 [TestClass]
 public sealed class GesImportTests
 {
@@ -86,7 +86,7 @@ public sealed class GesImportTests
     [TestMethod]
     public void AMissingExternalConstructorNamesThoseOfTheType()
     {
-        var builder = new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog(GesGeometryLibrary.Catalog()))
+        var builder = new GesProgramBuilder().WithImports("ges.geometry", "ges.host")
             .AddScript("on Go(p) { emit Out(a: :Box(size: p, lower: p), b: :Disc(), c: :HostStorage()) }\n", "main.ges");
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
         CollectionAssert.AreEqual(new[]
@@ -115,15 +115,14 @@ public sealed class GesImportTests
     [TestMethod]
     public void WarningsNameTheClosestDeclaration()
     {
-        var warnings = Warnings(["inbound Hit partial leading (drone)", "outbound Fire, Orders", ":engine.math"], """
+        var warnings = Warnings(["inbound Hit partial leading (drone)", "outbound Fire, Orders"], """
             module main
             on Hit(part, damage) { emit Hit(part: #a) }
             on Hot() { emit Fire() }
             on Miss(x) { emit Orders(unit: 1, message: Fire(charge: #a)) }
             on Go(value) { emit Orders(units: 1) }
             on Hit as message { emit Miss() }
-            on Far as message { emit Go(value: :engine.math.near(a: 1)) }
-            on initialization { emit Go(value: [:engine.maths.near(a: 1, b: 2), :other.near(a: 1), :other.nope()]) }
+            on Far as message { emit Go(value: 1) }
             """);
         CollectionAssert.AreEqual(new[]
         {
@@ -134,11 +133,36 @@ public sealed class GesImportTests
             "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
             "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
             "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
-            "(7,36) No declaration has the extension :engine.math.near(a). The closest is :engine.math.near(a, b).",
-            "(8,37) No declaration has the extension :engine.maths.near(a, b). The closest is :engine.math.near(a, b).",
-            "(8,69) No declaration has the extension :other.near(a). The closest is :engine.math.near(a, b).",
-            "(8,88) No declaration has the extension :other.nope()."
         }, warnings);
+    }
+
+    // The error of a call no declaration has: the step that finds the closest one, and the way out where none is close. A closed
+    // declaration reads like one that does not exist.
+    [TestMethod]
+    public void UndeclaredCallsNameTheClosestDeclarationOrTheWayOut()
+    {
+        const string source = """
+            module main
+            on Far as message { emit Go(value: :engine.math.near(a: 1)) }
+            on initialization { emit Go(value: [:engine.maths.near(a: 1, b: 2), :other.near(a: 1), :other.nope(), :host.now()]) }
+            """;
+        const string wayOut = " A schema declares it, and an import brings it.";
+        CollectionAssert.AreEqual(new[]
+        {
+            "(2,36) No declaration has the extension :engine.math.near(a). The closest is :engine.math.near(a, b).",
+            "(3,37) No declaration has the extension :engine.maths.near(a, b). The closest is :engine.math.near(a, b).",
+            "(3,69) No declaration has the extension :other.near(a). The closest is :engine.math.near(a, b).",
+            "(3,88) No declaration has the extension :other.nope()." + wayOut,
+            "(3,103) No declaration has the extension :host.now(). ges.host declares :host.now, but it is not imported."
+        }, Errors([":engine.math"], source));
+        string[] closed =
+        [
+            "(2,36) No declaration has the extension :engine.math.near(a)." + wayOut, "(3,37) No declaration has the extension :engine.maths.near(a, b)." + wayOut,
+            "(3,69) No declaration has the extension :other.near(a)." + wayOut, "(3,88) No declaration has the extension :other.nope()." + wayOut,
+            "(3,103) No declaration has the extension :host.now()." + wayOut
+        ];
+        CollectionAssert.AreEqual(closed, Errors([], source, open: []));
+        Assert.AreEqual("(2,36) No declaration has the extension :engine.math.near(a). engine.damage declares :engine.math.near, but it is not imported.", Errors([], source)[0]);
     }
 
     // What the host does not open is never named, not even as the closest one; what is open but not imported is.
@@ -161,27 +185,31 @@ public sealed class GesImportTests
         }), string.Join("\n", Warnings([], source, open: ["inbound DamageEvents", "outbound DamageEvents, Fire", ":engine.math"])));
     }
 
-    // The standard libraries need no declaration, and an error leaves no warning of an import.
+    // The modules of GES are declared like every other one, and an error leaves no warning.
     [TestMethod]
-    public void WarningsKnowTheStandardLibraries()
+    public void UndeclaredCallsKnowTheShippedModules()
     {
-        var catalog = GesHostLibrary.Catalog(GesGeometryLibrary.Catalog());
         const string source = "on Go(a) { emit Out(all: [:host.now(), :geometry.area(a), :geometry.area(a, by: 1)]) }\n";
-        CollectionAssert.AreEqual(new[] { "(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)." }, Warnings([":engine.math"], source, catalog));
-        Assert.HasCount(0, Warnings([], source, catalog));
-        var plain = Warnings([":engine.math"], source.Replace(":host.now(), ", ""));
+        CollectionAssert.AreEqual(new[] { "(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)." }, Errors(["ges.geometry", "ges.host"], source));
         const string hint = " ges.geometry declares :geometry.area, but it is not imported.";
-        CollectionAssert.AreEqual(new[] { "(1,27) No declaration has the extension :geometry.area(_)." + hint, "(1,46) No declaration has the extension :geometry.area(_, by)." + hint }, plain);
-        Assert.HasCount(0, Warnings([":engine.math", ":geometry"], source.Replace(":host.now(), ", "").Replace(", :geometry.area(a, by: 1)", "")));
+        CollectionAssert.AreEqual(new[] { "(1,40) No declaration has the extension :geometry.area(_)." + hint, "(1,59) No declaration has the extension :geometry.area(_, by)." + hint }, Errors(["ges.host"], source));
         var failed = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound Hit").AddScript("on Never { emit Out(value: missing) }\n", "main.ges");
         Assert.ThrowsExactly<GesCompileException>(() => failed.Compile());
         Assert.HasCount(0, failed.Warnings);
     }
 
-    private static string[] Warnings(string[] imports, string source, IGesExternalTypeCatalog? catalog = null, string[]? open = null)
+    private static string[] Errors(string[] imports, string source, string[]? open = null)
     {
         var builder = new GesProgramBuilder().WithSchemas(Set, open).WithImports(imports).AddScript(source, "main.ges");
-        if (catalog is not null) builder.WithExternalTypeCatalog(catalog);
+        var diagnostics = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile()).Diagnostics;
+        Assert.HasCount(0, builder.Warnings);
+        foreach (var error in diagnostics) Assert.AreEqual((GesDiagnosticPhase.Validate, GesDiagnosticCodes.ValidateUndeclaredExtension, GesDiagnosticSymbolKind.Function), (error.Phase, error.Code, error.SymbolKind));
+        return diagnostics.Select(error => $"({error.SourceLocation?.Line},{error.SourceLocation?.Column}) {error.Message}").ToArray();
+    }
+
+    private static string[] Warnings(string[] imports, string source, string[]? open = null)
+    {
+        var builder = new GesProgramBuilder().WithSchemas(Set, open).WithImports(imports).AddScript(source, "main.ges");
         builder.Compile();
         return builder.Warnings.Select(warning => $"({warning.SourceLocation?.Line},{warning.SourceLocation?.Column}) {warning.Message}").ToArray();
     }
@@ -198,16 +226,17 @@ public sealed class GesImportTests
         Assert.IsEmpty(builder.Imported.Schemas);
     }
 
-    // The import that brings a type is what clashes with the catalog, a standard import at its place in the list.
+    // The import that brings a second type of a name is what clashes, a standard import at its place in the list. Only a module of GES
+    // can meet a type of the set.
     [TestMethod]
-    public void ACatalogTypeClashesAtTheImport()
+    public void AShippedTypeClashesAtTheImport()
     {
-        var catalog = new GesDeclaredExternalTypeCatalog([new GesExternalTypeDefinition("Report", [new GesExternalTypeFieldDefinition("x", "Number")], [])]);
-        var written = Assert.ThrowsExactly<GesCompileException>(() => new GesProgramBuilder().WithSchemas(Set).WithExternalTypeCatalog(catalog)
-            .AddScript("module main\nimport :Team, :Report\n", "main.ges").Compile()).Diagnostics.Single();
+        var set = GesSchemaSet.Parse("schema :HostStorage as { a: :Number }\nschema :Team as { a: :Number }");
+        var written = Assert.ThrowsExactly<GesCompileException>(() => new GesProgramBuilder().WithSchemas(set).WithImports(":HostStorage")
+            .AddScript("module main\nimport :Team\nimport ges.host\n", "main.ges").Compile()).Diagnostics.Single();
         Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, written.Code);
-        Assert.AreEqual("main.ges(2,15)", $"{written.SourceLocation?.SourceName}({written.SourceLocation?.Line},{written.SourceLocation?.Column})");
-        var standard = Assert.ThrowsExactly<GesCompileException>(() => new GesProgramBuilder().WithSchemas(Set).WithImports(":Team", ":Report").WithExternalTypeCatalog(catalog)
+        Assert.AreEqual("main.ges(3,8)", $"{written.SourceLocation?.SourceName}({written.SourceLocation?.Line},{written.SourceLocation?.Column})");
+        var standard = Assert.ThrowsExactly<GesCompileException>(() => new GesProgramBuilder().WithSchemas(set).WithImports(":HostStorage", "ges.host")
             .AddScript("module main\n", "main.ges").Compile()).Diagnostics.Single();
         Assert.AreEqual("imports(2,1)", $"{standard.SourceLocation?.SourceName}({standard.SourceLocation?.Line},{standard.SourceLocation?.Column})");
     }

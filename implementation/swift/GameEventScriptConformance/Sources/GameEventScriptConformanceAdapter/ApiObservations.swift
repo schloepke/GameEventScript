@@ -28,15 +28,6 @@ enum ApiObservations {
         case "schemaApi": return try SchemaApiObservations.run(input)
         case "functionApi": return try FunctionApiObservations.run(test)
         case "networkApi": return try NetworkApiObservations.run(input)
-        case "externalTypeApi":
-            let definitions = try input.values("typeNames").map { try GesExternalTypeDefinition(name: $0.stringValue!, fields: [], constructors: []) }
-            do {
-                let catalog = try GesDeclaredExternalTypeCatalog(definitions)
-                return ["status": "ok", "externalType": ["typeCount": catalog.types.count]]
-            } catch let error as GesApiError {
-                guard Set(definitions.map(\.name)).count != definitions.count else { throw error }
-                return ["status": "ok", "externalType": ["error": "duplicateTypeName"]]
-            }
         default:
             let host = try HostScenario.makeHost(input, observer: nil, publishSink: nil, handles: AdapterHandles.from(test))
             do {

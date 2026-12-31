@@ -82,7 +82,7 @@ public sealed class GesFailureValueTests
     public void AnExtensionGivesAFailure()
     {
         var host = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(new Failing()).Build();
-        host.Load(new GesProgramBuilder().AddScript("on Start() { let x be :app.path(1); emit Done(a: failure of x, b: failure details of x, c: failure of :app.path(2)) }").Compile());
+        host.Load(new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse("extension :app { function path(_ value: :Number) → :Number | :Failure }")).WithImports(":app").AddScript("on Start() { let x be :app.path(1); emit Done(a: failure of x, b: failure details of x, c: failure of :app.path(2)) }").Compile());
         GameEventScriptMessage? seen = null;
         host.Subscribe("Done", ["a", "b", "c"], new Handler(message => seen = message));
         host.Start();

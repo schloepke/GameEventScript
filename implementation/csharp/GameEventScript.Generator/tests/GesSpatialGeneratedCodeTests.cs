@@ -20,8 +20,8 @@ public sealed class GesSpatialGeneratedCodeTests
         return GesSchemaSet.Parse(new GesSchemaSource("spatial.gess", File.ReadAllText(fixture)));
     }
 
-    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space, bool bindings = false)
-        => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Bindings = bindings };
+    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space)
+        => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true };
 
     private static string Generated(string name) => File.ReadAllText(Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Generator", "tests", "Generated", name));
 
@@ -35,8 +35,8 @@ public sealed class GesSpatialGeneratedCodeTests
         var parameters = new GesSchemaParameters();
         Assert.AreEqual(Generated("SpatialWire.g.cs"), GesSchemaGenerator.Generate(set, wire, parameters, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Spatial.Wire")));
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "SpatialWire.swift")), GesSchemaGenerator.Generate(set, wire, parameters, Options(GesSchemaLanguage.Swift, "SpatialWire")));
-        Assert.AreEqual(Generated("SpatialModel.g.cs"), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Spatial.Model", bindings: true)));
-        Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "SpatialModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "SpatialModel", bindings: true)));
+        Assert.AreEqual(Generated("SpatialModel.g.cs"), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Spatial.Model")));
+        Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "SpatialModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "SpatialModel")));
     }
 
     [TestMethod]

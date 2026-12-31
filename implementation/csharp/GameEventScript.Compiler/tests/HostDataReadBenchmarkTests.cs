@@ -196,6 +196,11 @@ public sealed class HostDataReadBenchmarkTests
 
     private static bool Sparse(ReadPath path) => path is ReadPath.SparseResolver or ReadPath.SparseModel;
 
+    private const string ExternalSchemas = """
+        external :XVec as { x: :Number, y: :Number }
+        external :XBody as { position: :XVec, speed: :Number, heading: :Number, mass: :Number, energy: :Number }
+        """;
+
     private readonly record struct Sample(long Ticks, long Bytes);
 
     private static Sample Measure(ReadPath path, int handlers, bool reads)
@@ -207,7 +212,7 @@ public sealed class HostDataReadBenchmarkTests
         switch (path)
         {
             case ReadPath.External:
-                builder.WithExternalTypeCatalog(new GesDeclaredExternalTypeCatalog([BodyValue.Type, VecValue.Type]));
+                builder.WithSchemas(GesSchemaSet.Parse(ExternalSchemas)).WithImports(":XBody", ":XVec");
                 break;
             case ReadPath.Resolver or ReadPath.Model:
                 var set = GesSchemaSet.Parse([new GesSchemaSource("bots.gess", Schemas)]);

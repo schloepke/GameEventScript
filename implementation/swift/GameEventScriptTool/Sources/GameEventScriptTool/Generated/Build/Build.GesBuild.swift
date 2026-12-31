@@ -10,7 +10,7 @@ extension Build {
     /// The model of the schema `:GesBuild`: a plain value that is never encoded.
     struct GesBuild: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:GesBuild`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0x672607027838e97c
+        static let schemaHash: UInt64 = 0x7b18434c67fe9d74
         /// The name of the schema `:GesBuild`, which a resolver that answers this model names.
         static let schemaName = "GesBuild"
 
@@ -258,7 +258,7 @@ extension Build {
     /// The model of the schema `:GesBuild_Defaults`: a plain value that is never encoded.
     struct GesBuild_Defaults: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:GesBuild_Defaults`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0x16e91f4a28e27bc4
+        static let schemaHash: UInt64 = 0x10b6b5aa415c2fec
         /// The name of the schema `:GesBuild_Defaults`, which a resolver that answers this model names.
         static let schemaName = "GesBuild_Defaults"
 
@@ -444,7 +444,7 @@ extension Build {
     /// The model of the schema `:GesBuild_Generate`: a plain value that is never encoded.
     struct GesBuild_Generate: Hashable, Sendable, Codable, Identifiable, GesBuild_StepCommon, GesBuild_RootSelection, GesModel {
         /// The hash of the schema `:GesBuild_Generate`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0xff0923e6cb425439
+        static let schemaHash: UInt64 = 0x5d4a3e779b584be1
         /// The name of the schema `:GesBuild_Generate`, which a resolver that answers this model names.
         static let schemaName = "GesBuild_Generate"
 
@@ -493,9 +493,6 @@ extension Build {
         /// `stores: :Boolean optional`.
         var stores: Bool?
 
-        /// `bindings: :Boolean optional`.
-        var bindings: Bool?
-
         /// `checkedExclusivity: :Boolean optional`.
         var checkedExclusivity: Bool?
 
@@ -533,7 +530,7 @@ extension Build {
         var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String, roots: [String]? = nil, allRoots: Bool? = nil, wire: String? = nil, model: String? = nil, language: GesBuild_Language, namespace: String? = nil, access: GesBuild_Access? = nil, values: Bool? = nil, documents: Bool? = nil, stores: Bool? = nil, bindings: Bool? = nil, checkedExclusivity: Bool? = nil, messageSuffix: String? = nil, split: GesBuild_Split? = nil, schemaSet: String? = nil, useSchemas: String? = nil, useModels: [String]? = nil, models: String? = nil, extendNamespace: String? = nil, imports: [String]? = nil, output: String? = nil, folder: String? = nil) {
+        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String, roots: [String]? = nil, allRoots: Bool? = nil, wire: String? = nil, model: String? = nil, language: GesBuild_Language, namespace: String? = nil, access: GesBuild_Access? = nil, values: Bool? = nil, documents: Bool? = nil, stores: Bool? = nil, checkedExclusivity: Bool? = nil, messageSuffix: String? = nil, split: GesBuild_Split? = nil, schemaSet: String? = nil, useSchemas: String? = nil, useModels: [String]? = nil, models: String? = nil, extendNamespace: String? = nil, imports: [String]? = nil, output: String? = nil, folder: String? = nil) {
             self.name = name
             self.kind = kind
             self.after = after
@@ -549,7 +546,6 @@ extension Build {
             self.values = values
             self.documents = documents
             self.stores = stores
-            self.bindings = bindings
             self.checkedExclusivity = checkedExclusivity
             self.messageSuffix = messageSuffix
             self.split = split
@@ -597,7 +593,7 @@ extension Build {
     /// The model of the schema `:GesBuild_GenerateDefaults`: a plain value that is never encoded.
     struct GesBuild_GenerateDefaults: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:GesBuild_GenerateDefaults`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0x17261dd344c73365
+        static let schemaHash: UInt64 = 0x7e1e7dffa38d19ed
         /// The name of the schema `:GesBuild_GenerateDefaults`, which a resolver that answers this model names.
         static let schemaName = "GesBuild_GenerateDefaults"
 
@@ -613,9 +609,6 @@ extension Build {
         /// `stores: :Boolean optional`.
         var stores: Bool?
 
-        /// `bindings: :Boolean optional`.
-        var bindings: Bool?
-
         /// `checkedExclusivity: :Boolean optional`.
         var checkedExclusivity: Bool?
 
@@ -626,12 +619,11 @@ extension Build {
         var split: GesBuild_Split?
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(access: GesBuild_Access? = nil, values: Bool? = nil, documents: Bool? = nil, stores: Bool? = nil, bindings: Bool? = nil, checkedExclusivity: Bool? = nil, messageSuffix: String? = nil, split: GesBuild_Split? = nil) {
+        init(access: GesBuild_Access? = nil, values: Bool? = nil, documents: Bool? = nil, stores: Bool? = nil, checkedExclusivity: Bool? = nil, messageSuffix: String? = nil, split: GesBuild_Split? = nil) {
             self.access = access
             self.values = values
             self.documents = documents
             self.stores = stores
-            self.bindings = bindings
             self.checkedExclusivity = checkedExclusivity
             self.messageSuffix = messageSuffix
             self.split = split

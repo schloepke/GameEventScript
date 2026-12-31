@@ -318,9 +318,10 @@ public sealed class GameEventScriptCheckRunCommandTests
     public void CheckDoesNotLinkButRunReportsMissingExtensions()
     {
         Write("game.ges", "on initialization { publish Done(value: :probe.missing()) }\n");
-        var check = Run("check", "game.ges", "--quiet");
+        Write("probe.gess", "extension :probe { function missing() → :Number }\n");
+        var check = Run("check", "game.ges", "--quiet", "--schema", "probe.gess");
         Assert.AreEqual(0, check.ExitCode, check.StandardError);
-        var run = Run("run", "game.ges");
+        var run = Run("run", "game.ges", "--schema", "probe.gess");
         Assert.AreEqual(1, run.ExitCode);
         StringAssert.Contains(run.StandardError, "link.");
         Assert.AreEqual(string.Empty, run.StandardOutput);
@@ -331,7 +332,8 @@ public sealed class GameEventScriptCheckRunCommandTests
     public void RunReportsEveryMissingExtensionCallSite()
     {
         Write("game.ges", "on initialization {\n    publish First(value: :probe.missing(1))\n    publish Second(value: :probe.missing(2))\n}\n");
-        var run = Run("run", "game.ges");
+        Write("probe.gess", "extension :probe { function missing(_ value: :Number) → :Number }\n");
+        var run = Run("run", "game.ges", "--schema", "probe.gess");
         Assert.AreEqual(1, run.ExitCode);
         StringAssert.Contains(run.StandardError, "game.ges(2,26): error link.missingExtension: Unknown extension :probe.missing(_)");
         StringAssert.Contains(run.StandardError, "game.ges(3,27): error link.missingExtension: Unknown extension :probe.missing(_)");
@@ -811,9 +813,6 @@ public sealed class GameEventScriptCheckRunCommandTests
         var same = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.Data", "--namespace", "Game.Data", "--language", "csharp");
         Assert.AreEqual(1, same.ExitCode);
         StringAssert.Contains(same.StandardError, "error generate.nameCollision");
-        var bindings = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp");
-        Assert.AreEqual(1, bindings.ExitCode);
-        StringAssert.Contains(bindings.StandardError, "error generate.usage");
 
         // Several generations: each part comes from the first one that declares it, here the cargo from the data generation,
         // which itself takes the shape from the view generation.

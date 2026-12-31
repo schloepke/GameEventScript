@@ -286,7 +286,7 @@ case's numeric comparison mode. The `publishSink` input selects `accept` (defaul
 `absent`, `reject`, or `throw`; outbound observations retain every sink call even
 when it rejects or throws. No sink is installed for `absent`.
 
-## Load failures and external catalogs
+## Load failures
 
 `loadError` transmits `api: {limits, externalTypeRegistry}` and normal source/compile
 inputs. The adapter compiles first, then invokes `Host.Load` without starting the
@@ -294,14 +294,6 @@ Host. Registry modes are `environment`, `absent`, and the fixed `mismatch` fixtu
 Observations use `status: loaded` with empty diagnostics, or `status: loadError`
 with every structured link diagnostic in order. Compile failures and unrelated exceptions
 are execution errors; they cannot satisfy an expected link failure.
-
-`externalTypeApi` transmits `api: {typeNames: [...]}` without GES source. The
-adapter builds real definitions and a catalog and returns `externalType` with
-`typeCount` or `error: duplicateTypeName`. Definitions are constructed outside the
-catalog's duplicate-error boundary, so invalid type names cannot masquerade as
-duplicate failures. Python compares the outcome; expected errors/counts never
-reach the adapter. The original duplicate-name case now uses valid PascalCase
-names (`Sample`) to exercise the intended catalog validation.
 
 ## Value API
 

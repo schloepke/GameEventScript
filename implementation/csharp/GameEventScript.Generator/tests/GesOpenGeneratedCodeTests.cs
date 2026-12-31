@@ -41,7 +41,7 @@ public sealed class GesOpenGeneratedCodeTests
         var csharp = Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Generator", "tests", "Generated");
         var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptConformance", "Tests", "GameEventScriptConformanceTests", "Generated");
         var roots = GesSchemaGenerator.ModelRoots(Contract, "open");
-        GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Stores = true, Bindings = true };
+        GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Stores = true };
         Assert.AreEqual(File.ReadAllText(Path.Combine(csharp, "OpenModel.g.cs")), GesSchemaGenerator.GenerateModels(Contract, roots, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Open.Model")));
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "OpenModel.swift")), GesSchemaGenerator.GenerateModels(Contract, roots, Options(GesSchemaLanguage.Swift, "OpenModel")));
     }
@@ -154,7 +154,6 @@ public sealed class GesOpenGeneratedCodeTests
         var equip = new Model.Equip(components, 1);
         Assert.AreEqual(equip, Model.Equip.FromMessage(equip.ToMessage()));
         Assert.AreEqual(components, ((Model.Orders.Case.Equip)Model.Orders.FromMessage(equip.ToMessage()).Message).Value.Components);
-        Assert.AreEqual(components, Model.Components.FromExternalValue(components.ToExternalValue()));
 
         // A field that holds nothing is absent, and a closed neighbour takes none.
         Assert.AreEqual(plain, Model.Components.FromGesValue(GesValue.GesRecord("Components", ["heat", "slots", "tow"], [new Model.Heat(1).ToGesValue(), GesValue.GesInteger(3), GesValue.GesNothing()])));

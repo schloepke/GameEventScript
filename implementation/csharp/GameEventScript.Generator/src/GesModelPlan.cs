@@ -625,28 +625,6 @@ internal static partial class GesModelPlanner
         return significand.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    internal static List<GesModelType> DependencyOrder(GesModelLayout layout)
-    {
-        var ordered = new List<GesModelType>();
-        var seen = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var type in layout.Types) Visit(layout, type, seen, ordered);
-        return ordered;
-    }
-
-    private static void Visit(GesModelLayout layout, GesModelType type, HashSet<string> seen, List<GesModelType> ordered)
-    {
-        if (!seen.Add(type.Name)) return;
-        foreach (var field in type.Fields) References(layout, field.Value, seen, ordered);
-        ordered.Add(type);
-    }
-
-    private static void References(GesModelLayout layout, GesModelValue value, HashSet<string> seen, List<GesModelType> ordered)
-    {
-        if (value.Kind == GesModelKind.Schema) Visit(layout, layout.Type(value.Schema), seen, ordered);
-        if (value.Element is not null) References(layout, value.Element.Value, seen, ordered);
-        foreach (var alternative in value.Alternatives) References(layout, alternative.Value, seen, ordered);
-    }
-
     // The type that reads a document of any root of a generation: Document within a namespace, which qualifies it, and
     // ModelDocument without one, where Document would collide too easily. It must not take the name of a generated type.
     internal static string DocumentType(GesModelLayout layout, List<string> space)
@@ -689,32 +667,6 @@ internal static partial class GesModelPlanner
 
     private static bool UsesGeometry(GesModelValue value)
         => value.Kind is GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc || (value.Element is { } element && UsesGeometry(element.Value)) || value.Alternatives.Exists(alternative => UsesGeometry(alternative.Value));
-
-    // The type a script sees for a field: a built-in kind with its unit, or a type name; a union keeps its value as `Value`.
-    internal static (string? Kind, string Unit, string? TypeName) Declared(GesModelPlanValue value) => value.Kind switch
-    {
-        GesModelKind.Boolean => ("Boolean", "none", null),
-        GesModelKind.Number when value.Model.Type == "Percentage" => ("Percentage", "none", null),
-        GesModelKind.Number => ("Float", value.Model.Unit, null),
-        GesModelKind.Text => ("Text", "none", null),
-        GesModelKind.Bytes => ("Bytes", "none", null),
-        GesModelKind.Tag => ("Tag", "none", null),
-        GesModelKind.Flags => ("Map", "none", null),
-        GesModelKind.List or GesModelKind.Values => ("List", "none", null),
-        GesModelKind.Map or GesModelKind.HandleMap => ("Map", "none", null),
-        GesModelKind.Dice => ("Dice", "none", null),
-        GesModelKind.TypeValue => ("Type", "none", null),
-        GesModelKind.Handler => ("Handler", "none", null),
-        GesModelKind.HandlerSet => ("HandlerSet", "none", null),
-        GesModelKind.Point => ("Point", value.Model.Unit, null),
-        GesModelKind.Vector => ("Vector", value.Model.Unit, null),
-        GesModelKind.Box => (null, "none", "Box"),
-        GesModelKind.Poly => (null, "none", "Poly"),
-        GesModelKind.Disc => (null, "none", "Disc"),
-        GesModelKind.Schema => (null, "none", value.Model.Schema),
-        GesModelKind.Temporal => (value.Model.Temporal.ToString(), "none", null),
-        _ => (null, "none", "Value")
-    };
 
     // The declaration as a reader would write it, for documentation: `:Quantity(meter) between 0 and worldWidth step 0.01`.
     internal static string Describe(GesModelLayout layout, GesModelField field)

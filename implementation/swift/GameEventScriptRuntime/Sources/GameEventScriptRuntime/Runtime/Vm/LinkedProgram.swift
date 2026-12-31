@@ -301,7 +301,7 @@ final class GesLinkedProgram {
                     .init(
                         phase: .link,
                         code: GesDiagnosticCodes.linkMissingHandleResolver,
-                        message: "No resolver reads the state or the id of several values of @\(name).",
+                        message: "No resolver reads the state or the id of several values of @\(name). Register the handle type with the host; for its ids a resolver that answers every read as missing is enough.",
                         symbol: name,
                         sourceLocation: GesSourceCallSites.locateAddress(program, binding.entryAddress),
                         programName: program.moduleName

@@ -58,6 +58,7 @@ public sealed class GameEventScriptProgramFormatTests
             .Compile();
         var multiHash = Sha256(multipleSources.Encode());
         var nestedExtensionHash = Sha256(new GesProgramBuilder()
+            .WithSchemas(GesSchemaSet.Parse("extension :test.nested { function echo(_ value: :Number) → :Number optional }")).WithImports(":test.nested")
             .AddScript("module nestedextension\non Start(value) {\n  emit Done(value: :test.nested.echo(value))\n}\n")
             .WithDebugInfo(GesDebugInfoOptions.None)
             .Compile().Encode());

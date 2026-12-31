@@ -19,6 +19,8 @@ final class DispatchLifetimeTests: XCTestCase {
           emit Out(value: 0) }
         """
 
+    private static let schemas = "external :Tracked as { value: :List, constructor (value) }\nextension :app { function make(_ value: :Number) → :Tracked }"
+
     // A tracked value as a message argument, an extension result and a constructor's argument and result.
     private final class Tracked: GesExternalValue {
         nonisolated(unsafe) static let declaration = try! GesExternalTypeDefinition(
@@ -39,22 +41,19 @@ final class DispatchLifetimeTests: XCTestCase {
         init(_ value: Tracked) { self.value = value }
     }
 
-    private final class Embedding: GesExtensionRegistry, GesExtensionFunction, GesExternalTypeRegistry, GesExternalTypeConstructor, GesExternalTypeCatalog, GesNativeMessageHandler {
+    private final class Embedding: GesExtensionRegistry, GesExtensionFunction, GesExternalTypeRegistry, GesExternalTypeConstructor, GesNativeMessageHandler {
         var made: [Weak] = []
         var fails = false
         var outputs: [GesValue] = []
         weak var context: GesContext?
 
         var definition: GesExternalTypeConstructorDefinition { Tracked.declaration.constructors[0] }
-        var types: [GesExternalTypeDefinition] { [Tracked.declaration] }
 
         func make() -> GesValue {
             let value = Tracked()
             made.append(Weak(value))
             return .external(value)
         }
-
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? { typeName == "Tracked" ? Tracked.declaration : nil }
 
         func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? { self }
 
@@ -82,7 +81,7 @@ final class DispatchLifetimeTests: XCTestCase {
 
     private func started(_ embedding: Embedding, _ limits: GesRuntimeLimits = .init()) throws -> GameEventScriptHost {
         let host = try GameEventScriptHost.makeBuilder().withRuntimeLimits(limits).withExtensionRegistry(embedding).withExternalTypeRegistry(embedding).build()
-        _ = try host.load(try GesProgramBuilder().withExternalTypeCatalog(embedding).addScript(Self.source).compile())
+        _ = try host.load(try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: Self.schemas)).withImports(":Tracked", ":app").addScript(Self.source).compile())
         _ = try host.subscribeMessageName("Take", handler: embedding)
         _ = try host.subscribeMessageName("Out", handler: embedding)
         return try host.startForTest()

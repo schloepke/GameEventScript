@@ -44,7 +44,8 @@ public sealed class GesFunctionCallerTests
         on Third(value) { }
         """;
 
-    private static GameEventScriptProgram Program => new GesProgramBuilder().AddScript(Source, "calls.ges").Compile();
+    private static GameEventScriptProgram Program => new GesProgramBuilder().AddScript(Source, "calls.ges")
+        .WithSchemas(GesSchemaSet.Parse("extension :game { function outside(_ value: :Number) → :Number optional }")).WithImports(":game").Compile();
 
     [TestMethod]
     public void ArgumentsAreCheckedAndTheBufferKeepsThem()

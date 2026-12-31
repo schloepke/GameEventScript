@@ -87,6 +87,16 @@ final class SwiftBridgeIntegrationTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
+    private static let schemas = """
+        external :Player as { name: :Text, score: :Number integer, constructor (score, name), constructor () }
+        external :Reader as { value: :Number, constructor () }
+        external :Builder as { constructor () }
+        extension :app {
+          function double(_ value: :Number integer) → :Number integer
+          function fail() → :Number
+        }
+        """
+
     @GesType("Player")
     struct Player {
         @GesField
@@ -119,7 +129,7 @@ final class SwiftBridgeIntegrationTests: XCTestCase {
                 emit Done(name: player.name, score: player.score)
             }
             """
-        let compiled = try GesProgramBuilder().withExternalTypeCatalog(types).addScript(source).compile()
+        let compiled = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: Self.schemas)).withImports(":Player", ":Reader", ":Builder", ":app").addScript(source).compile()
         let bytes = try compiled.encode()
         let program = try GameEventScriptProgram.read(bytes)
         let host = try GameEventScriptHost.makeBuilder().withRandomSeed(1).withExtensionRegistry(extensions).withExternalTypeRegistry(types).build().startForTest()
@@ -152,7 +162,7 @@ final class SwiftBridgeIntegrationTests: XCTestCase {
             )
             let types = try GesBridgeExternalTypeRegistry([type.binding])
             for (expression, unexpected) in [(":app.fail()", "runtime.extensionCallFailed"), (":Player()", "runtime.externalConstructorFailed")] {
-                let program = try GesProgramBuilder().withExternalTypeCatalog(types).addScript("on Start() { emit Done(\(expression)) }").compile()
+                let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: Self.schemas)).withImports(":Player", ":Reader", ":Builder", ":app").addScript("on Start() { emit Done(\(expression)) }").compile()
                 let host = try GameEventScriptHost.makeBuilder().withRandomSeed(1).withExtensionRegistry(extensions).withExternalTypeRegistry(types).build().startForTest()
                 _ = try host.load(program)
                 try host.receive(.init(name: "Start"))
@@ -185,7 +195,7 @@ final class SwiftBridgeIntegrationTests: XCTestCase {
             "on Start() { emit Native() }",
         ]
         for source in sources {
-            let program = try GesProgramBuilder().withExternalTypeCatalog(types).addScript(source).compile()
+            let program = try GesProgramBuilder().withSchemas(GesSchemaSet(parsing: Self.schemas)).withImports(":Player", ":Reader", ":Builder", ":app").addScript(source).compile()
             let host = try GameEventScriptHost.makeBuilder().withRandomSeed(1).withExtensionRegistry(extensions).withExternalTypeRegistry(types).build().startForTest()
             _ = try host.subscribe(.init(name: "Native")) { _, _ in throw own }
             _ = try host.load(program)

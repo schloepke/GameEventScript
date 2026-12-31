@@ -2761,7 +2761,7 @@ Go_3:				MemberAccess r2, T_name, r0 // "name"
 
 ## Test: the same Program with every handle type imported by the host
 
-The `handles` mapping imports all handle types of its set and nothing else.
+The `handles` mapping imports all handle types of its set and nothing else, so the source imports the extension.
 
 ### Case description
 
@@ -2773,13 +2773,14 @@ sources:
   - name: bytes-handle-types.ges
     program: main
 compile: {debugInfo: []}
-handles: {schemas: ["module engine.world\nconstant $most be 100\ntags :Color as (#red, #blue)\ntype :Speed as :Number integer between 0 and 9\nabstract schema :Named as { name: :Text max 16 }\nwire schema :Size as { width: :Number integer between 0 and 99 }\nschema :TeamState as { title: :Text max 16 }\nschema :Obstacle as { hardness: :Number integer between 0 and 9 }\nopen schema :UnitState as { with :Named, size: :Size, owner: @Team, hp: :Number integer between 0 and $most }\nextend schema :UnitState with { shield: :Size optional }\nschema :Scan as { target: :Size | :Failure(#blocked) with :Obstacle }\nprojection :UnitDisplay of :UnitState as { name, owner }\nhandle @Team of :TeamState with id :Number integer between 1 and 9\nhandle @Hero of :UnitState with id :Number integer between 1 and 9\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\n"], resolvers: []}
+handles: {schemas: ["module engine.world\nconstant $most be 100\ntags :Color as (#red, #blue)\ntype :Speed as :Number integer between 0 and 9\nabstract schema :Named as { name: :Text max 16 }\nwire schema :Size as { width: :Number integer between 0 and 99 }\nschema :TeamState as { title: :Text max 16 }\nschema :Obstacle as { hardness: :Number integer between 0 and 9 }\nopen schema :UnitState as { with :Named, size: :Size, owner: @Team, hp: :Number integer between 0 and $most }\nextend schema :UnitState with { shield: :Size optional }\nschema :Scan as { target: :Size | :Failure(#blocked) with :Obstacle }\nprojection :UnitDisplay of :UnitState as { name, owner }\nhandle @Team of :TeamState with id :Number integer between 1 and 9\nhandle @Hero of :UnitState with id :Number integer between 1 and 9\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m) }\n"], resolvers: []}
 ```
 
 ### Source code under test
 
 ```ges
 module main
+import :navigation.core
 on Go(unit as @Unit, size as :Size) {
   emit Hit(part: unit.name, width: size.width, owner: unit.owner)
   emit Far(value: :navigation.core.distance(:Point(1m, 2m), to: :Point(1m, 2m)))

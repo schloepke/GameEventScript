@@ -68,11 +68,14 @@ extension ToolTests {
     }
 
     func testFailedReloadPreservesWholeSession() throws {
+        let schema = try file("missing.gess", "extension :missing { function extension() → :Number }\n")
+        let unlinked = try file("unlinked.ges", "module two\non Start { emit ConsoleOut(:missing.extension()) }")
+        XCTAssertEqual(run(["compile", unlinked, "--schema", schema, "-q"]).code, 0)
         for failure in ["read", "compile", "decode", "link"] {
             let one = try file("one.ges", "module one\non Start { emit ConsoleOut('old') }")
             let source = try file("two.ges", "module two\non Other {}")
             XCTAssertEqual(run(["compile", source, "-q"]).code, 0)
-            let two = failure == "decode" ? directory.appendingPathComponent("two.gesb").path : source
+            let two = failure == "decode" || failure == "link" ? directory.appendingPathComponent("two.gesb").path : source
             let result = run(
                 ["run", "--interactive", "-q"],
                 input: [":load \(one)", ":load \(two)", ":reload", ":list", "emit Start", "emit ConsoleOut('native')"],
@@ -83,7 +86,7 @@ extension ToolTests {
                     case "read": XCTAssertNoThrow(try FileManager.default.removeItem(atPath: two))
                     case "compile": XCTAssertNoThrow(try self.file("two.ges", "on Broken("))
                     case "decode": XCTAssertNoThrow(try Data([0xff]).write(to: URL(fileURLWithPath: two)))
-                    default: XCTAssertNoThrow(try self.file("two.ges", "on Start { emit ConsoleOut(:missing.extension()) }"))
+                    default: XCTAssertNoThrow(try Data(contentsOf: self.directory.appendingPathComponent("unlinked.gesb")).write(to: URL(fileURLWithPath: two)))
                     }
                 }
             )

@@ -252,8 +252,6 @@ GOLDENS = (
     (ROLES, ROLE_FILES, ["--model", "view", "--values"], "csharp", "GameEventScript.Tests.Generator.Roles.Model", CSHARP_GENERATED / "RolesModel.g.cs"),
     (ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "--values"], "swift", "RolesWire", SWIFT_GENERATED / "RolesWire.swift"),
     (ROLES, ROLE_FILES, ["--model", "view", "--values"], "swift", "RolesModel", SWIFT_GENERATED / "RolesModel.swift"),
-    (ROLES, ROLE_FILES, ["--model", "view", "--bindings", "--values"], "csharp", "GameEventScript.Tests.Generator.Roles.Bound", CSHARP_GENERATED / "RolesBound.g.cs"),
-    (ROLES, ROLE_FILES, ["--model", "view", "--bindings", "--values"], "swift", "RolesBound", SWIFT_GENERATED / "RolesBound.swift"),
     (TREE_FIXTURE.parent, [TREE_FIXTURE.name], ["--wire", "tree", "--values"], "csharp", "GameEventScript.Tests.Generator.Tree.Wire", CSHARP_GENERATED / "TreeWire.g.cs"),
     (TREE_FIXTURE.parent, [TREE_FIXTURE.name], ["--wire", "tree", "--values"], "swift", "TreeWire", SWIFT_GENERATED / "TreeWire.swift"),
     (TREE_FIXTURE.parent, [TREE_FIXTURE.name], ["--model", "tree", "--values"], "csharp", "GameEventScript.Tests.Generator.Tree.Model", CSHARP_GENERATED / "TreeModel.g.cs"),
@@ -268,20 +266,20 @@ GOLDENS = (
     (COMPUTED_FIXTURE.parent, [COMPUTED_FIXTURE.name], ["--model", "computed", "--values"], "swift", "ComputedModel", SWIFT_GENERATED / "ComputedModel.swift"),
     (SPATIAL_FIXTURE.parent, [SPATIAL_FIXTURE.name], ["--wire", "spatial", "--values"], "csharp", "GameEventScript.Tests.Generator.Spatial.Wire", CSHARP_GENERATED / "SpatialWire.g.cs"),
     (SPATIAL_FIXTURE.parent, [SPATIAL_FIXTURE.name], ["--wire", "spatial", "--values"], "swift", "SpatialWire", SWIFT_GENERATED / "SpatialWire.swift"),
-    (SPATIAL_FIXTURE.parent, [SPATIAL_FIXTURE.name], ["--model", "spatial", "--values", "--bindings"], "csharp", "GameEventScript.Tests.Generator.Spatial.Model", CSHARP_GENERATED / "SpatialModel.g.cs"),
-    (SPATIAL_FIXTURE.parent, [SPATIAL_FIXTURE.name], ["--model", "spatial", "--values", "--bindings"], "swift", "SpatialModel", SWIFT_GENERATED / "SpatialModel.swift"),
+    (SPATIAL_FIXTURE.parent, [SPATIAL_FIXTURE.name], ["--model", "spatial", "--values"], "csharp", "GameEventScript.Tests.Generator.Spatial.Model", CSHARP_GENERATED / "SpatialModel.g.cs"),
+    (SPATIAL_FIXTURE.parent, [SPATIAL_FIXTURE.name], ["--model", "spatial", "--values"], "swift", "SpatialModel", SWIFT_GENERATED / "SpatialModel.swift"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--wire", "geometry", "--values"], "csharp", "GameEventScript.Tests.Generator.Geometry.Wire", CSHARP_GENERATED / "GeometryWire.g.cs"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--wire", "geometry", "--values"], "swift", "GeometryWire", SWIFT_GENERATED / "GeometryWire.swift"),
-    (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.Geometry.Model", CSHARP_GENERATED / "GeometryModel.g.cs"),
-    (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry", "--bindings", "--documents"], "swift", "GeometryModel", SWIFT_GENERATED / "GeometryModel.swift"),
+    (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry", "--documents"], "csharp", "GameEventScript.Tests.Generator.Geometry.Model", CSHARP_GENERATED / "GeometryModel.g.cs"),
+    (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry", "--documents"], "swift", "GeometryModel", SWIFT_GENERATED / "GeometryModel.swift"),
     (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--wire", "failures", "--values"], "csharp", "GameEventScript.Tests.Generator.Failures.Wire", CSHARP_GENERATED / "FailuresWire.g.cs"),
     (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--wire", "failures", "--values"], "swift", "FailuresWire", SWIFT_GENERATED / "FailuresWire.swift"),
-    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.Failures.Model", CSHARP_GENERATED / "FailuresModel.g.cs"),
-    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures", "--bindings", "--documents"], "swift", "FailuresModel", SWIFT_GENERATED / "FailuresModel.swift"),
-    (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata", "--values", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.FreeData.Model", CSHARP_GENERATED / "FreeDataModel.g.cs"),
-    (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata", "--values", "--bindings", "--documents"], "swift", "FreeDataModel", SWIFT_GENERATED / "FreeDataModel.swift"),
-    (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views", "--values", "--bindings", "--documents"], "csharp", "GameEventScript.Tests.Generator.Views.Model", CSHARP_GENERATED / "ViewsModel.g.cs"),
-    (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views", "--values", "--bindings", "--documents"], "swift", "ViewsModel", SWIFT_GENERATED / "ViewsModel.swift"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures", "--documents"], "csharp", "GameEventScript.Tests.Generator.Failures.Model", CSHARP_GENERATED / "FailuresModel.g.cs"),
+    (FAILURES_FIXTURE.parent, [FAILURES_FIXTURE.name], ["--model", "failures", "--documents"], "swift", "FailuresModel", SWIFT_GENERATED / "FailuresModel.swift"),
+    (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata", "--values", "--documents"], "csharp", "GameEventScript.Tests.Generator.FreeData.Model", CSHARP_GENERATED / "FreeDataModel.g.cs"),
+    (FREEDATA_FIXTURE.parent, [FREEDATA_FIXTURE.name], ["--model", "freedata", "--values", "--documents"], "swift", "FreeDataModel", SWIFT_GENERATED / "FreeDataModel.swift"),
+    (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views", "--values", "--documents"], "csharp", "GameEventScript.Tests.Generator.Views.Model", CSHARP_GENERATED / "ViewsModel.g.cs"),
+    (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views", "--values", "--documents"], "swift", "ViewsModel", SWIFT_GENERATED / "ViewsModel.swift"),
     (PACKED_FIXTURE.parent, [PACKED_FIXTURE.name], ["--model", "packed", "--values"], "csharp", "GameEventScript.Tests.Generator.Packed.Model", CSHARP_GENERATED / "PackedModel.g.cs"),
     (PACKED_FIXTURE.parent, [PACKED_FIXTURE.name], ["--model", "packed", "--values"], "swift", "PackedModel", SWIFT_GENERATED / "PackedModel.swift"),
     (PACKED_FIXTURE.parent, [PACKED_FIXTURE.name], ["--wire", "packed", "--values", "--models", "GameEventScript.Tests.Generator.Packed.Model"], "csharp", "GameEventScript.Tests.Generator.Packed.Wire", CSHARP_GENERATED / "PackedWire.g.cs"),
@@ -347,8 +345,8 @@ GOLDENS = (
     (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal", "--values", "--models", "GameEventScript.Tests.Generator.Temporal.Model"], "csharp",
      "GameEventScript.Tests.Generator.Temporal.Wire", CSHARP_GENERATED / "TemporalWire.g.cs"),
     (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal", "--values", "--models", "TemporalModel"], "swift", "TemporalWire", SWIFT_GENERATED / "TemporalWire.swift"),
-    (OPEN, ["open.gess"], ["--model", "open", "--bindings", "--stores"], "csharp", OPEN_SPACE + "Model", CSHARP_GENERATED / "OpenModel.g.cs"),
-    (OPEN, ["open.gess"], ["--model", "open", "--bindings", "--stores"], "swift", "OpenModel", SWIFT_GENERATED / "OpenModel.swift"),
+    (OPEN, ["open.gess"], ["--model", "open", "--stores"], "csharp", OPEN_SPACE + "Model", CSHARP_GENERATED / "OpenModel.g.cs"),
+    (OPEN, ["open.gess"], ["--model", "open", "--stores"], "swift", "OpenModel", SWIFT_GENERATED / "OpenModel.swift"),
     (OPEN, ["open.gess", "openwire.gess"], ["--model", "openwire", "--values"], "csharp", OPEN_SPACE + "Full", CSHARP_GENERATED / "OpenFull.g.cs"),
     (OPEN, ["open.gess", "openwire.gess"], ["--model", "openwire", "--values"], "swift", "OpenFull", SWIFT_GENERATED / "OpenFull.swift"),
     (OPEN, ["open.gess", "openwire.gess"], ["--wire", "open", "--values", "--models", OPEN_SPACE + "Full"], "csharp", OPEN_SPACE + "Wire", CSHARP_GENERATED / "OpenWire.g.cs"),
@@ -434,8 +432,8 @@ def stale_goldens(csharp, swift):
 # Split output of the role fixture: (selection, language, namespace), each split by schema and by file.
 ROLE_SPLITS = ((["--wire", "world", "--param", "worldWidth=2000m", "--values"], "csharp", "Roles.Wire"),
                (["--wire", "world", "--param", "worldWidth=2000m", "--values"], "swift", "Roles.Wire"),
-               (["--model", "view", "--bindings", "--values"], "csharp", "Roles.Model"),
-               (["--model", "view", "--bindings", "--values"], "swift", "Roles.Model"),
+               (["--model", "view", "--values"], "csharp", "Roles.Model"),
+               (["--model", "view", "--values"], "swift", "Roles.Model"),
                # TypeScript imports per file what each one names, and its models hold their own value conversions.
                (["--wire", "world", "--param", "worldWidth=2000m"], "typescript", "Roles.Wire"),
                (["--model", "view"], "typescript", "Roles.Model"),
@@ -446,7 +444,7 @@ ROLE_SPLITS = ((["--wire", "world", "--param", "worldWidth=2000m", "--values"], 
 HANDLE_SPLIT = ROOT / "conformance/fixtures/SchemaGeneration/handlesplit"
 HANDLE_SPLIT_FILES = ["States.gess", "Handles.gess", "Commands.gess"]
 HANDLE_SPLITS = tuple(entry for language in ("csharp", "swift") for entry in (
-    (["--model", "commands", "--bindings", "--values"], language, "Handles.Model"),
+    (["--model", "commands", "--values"], language, "Handles.Model"),
     (["--wire", "commands", "--values"], language, "Handles.Wire"),
     (["--wire", "commands", "--values", "--models", "Handles.Model"], language, "Handles.Net"))) \
     + ((["--model", "commands", "--extend-namespace", "Handles"], "swift", "Handles.Copy"),
@@ -520,7 +518,7 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
             for selection, space in ((["--model", "default", "--values"], "ComponentModel"), (["--wire", "default", "--values", "--models", "ComponentModel"], "ComponentWire"))
             for language in ("csharp", "swift")) \
     + tuple((NAMES_FIXTURE.parent, [NAMES_FIXTURE.name], [*selection, *more], language, space)
-            for selection, more, space in ((["--model", "names"], ["--values"], "NamesModel"), (["--model", "names"], ["--values", "--bindings"], "NamesBound"),
+            for selection, more, space in ((["--model", "names"], ["--values"], "NamesModel"),
                                            (["--wire", "names"], ["--values", "--models", "NamesModel"], "NamesWire"))
             for language in ("csharp", "swift")) \
     + tuple((NAMES_FIXTURE.parent, [NAMES_FIXTURE.name], [role, "names"], "typescript", "") for role in ("--model", "--wire")) \

@@ -24,7 +24,8 @@ final class ExtensionArgumentLifetimeTests: XCTestCase {
 
     func testRetainedArgumentsReadAsEmptyAfterTheirCall() throws {
         let extensions = RetainingExtension()
-        let program = try GesProgramBuilder().addScript("on Start(a) { let value be :app.keep(a); emit Done(value: value) }\non Other(b) { let value be b + 1; emit Done(value: value) }").compile()
+        let schemas = try GesSchemaSet(parsing: "extension :app { function keep(_ value: :Number) → :Number }")
+        let program = try GesProgramBuilder().withSchemas(schemas).withImports(":app").addScript("on Start(a) { let value be :app.keep(a); emit Done(value: value) }\non Other(b) { let value be b + 1; emit Done(value: value) }").compile()
         let host = try GameEventScriptHost.makeBuilder().withExtensionRegistry(extensions).build().startForTest()
         _ = try host.load(program)
         XCTAssertTrue(try host.receive(.init(name: "Start", arguments: [.init(name: "a", value: .integer(7))])))

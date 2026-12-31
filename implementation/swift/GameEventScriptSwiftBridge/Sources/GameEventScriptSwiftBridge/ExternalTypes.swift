@@ -47,10 +47,10 @@ public struct GesBridgeConstructorBinding<Root> {
     }
 }
 
-/// Immutable explicit Swift binding, reusable for the compiler catalog and runtime registry.
+/// Immutable explicit Swift binding, reusable in any number of runtime registries.
 /// Struct roots keep Swift value semantics; class roots retain their original identity and remain host-owned.
 public final class GesBridgeTypeBinding<Root> {
-    /// Immutable portable declaration for the compiler catalog and runtime linker.
+    /// Immutable portable declaration for the runtime linker and the check against a schema.
     public let definition: GesExternalTypeDefinition
     private let fields: [String: GesBridgeFieldBinding<Root>]
     private let constructors: [GesBridgeConstructorBinding<Root>]
@@ -98,18 +98,19 @@ public struct GesBridgeAnyTypeBinding {
     fileprivate let constructors: [any GesExternalTypeConstructor]
 }
 
-/// One validated catalog for compilation and constructor registry for execution; no Compiler dependency.
-public struct GesBridgeExternalTypeRegistry: GesExternalTypeCatalog, GesExternalTypeRegistry {
-    private let catalog: GesDeclaredExternalTypeCatalog
+/// Constructor registry of external types for a host, built from explicit bindings; no Compiler dependency. Scripts know the types from
+/// `external` declarations of a schema, which ``GesSchemaSet/checkExternalTypes(_:types:)`` compares with ``types``.
+public struct GesBridgeExternalTypeRegistry: GesExternalTypeRegistry {
     private let constructors: [String: any GesExternalTypeConstructor]
     /// Portable type declarations in registration order.
-    public var types: [GesExternalTypeDefinition] { catalog.types }
+    public let types: [GesExternalTypeDefinition]?
 
-    /// Builds a compiler catalog and runtime constructor index from explicit bindings.
+    /// Builds the constructor index from explicit bindings.
     ///
     /// - Throws: An API error for duplicate type or constructor identities.
     public init(_ bindings: [GesBridgeAnyTypeBinding]) throws {
-        catalog = try .init(bindings.map(\.definition))
+        if Set(bindings.map(\.definition.name)).count != bindings.count { throw GesApiError.invalidArgument("Duplicate external type") }
+        types = bindings.map(\.definition)
         var constructors: [String: any GesExternalTypeConstructor] = [:]
         for binding in bindings {
             for constructor in binding.constructors { guard constructors.updateValue(constructor, forKey: constructor.definition.signatureID) == nil else { throw GesApiError.invalidArgument("Duplicate external constructor") } }
@@ -117,12 +118,7 @@ public struct GesBridgeExternalTypeRegistry: GesExternalTypeCatalog, GesExternal
         self.constructors = constructors
     }
 
-    /// Returns a type declaration for a normalized name or an executable constructor for an exact reference, otherwise
-    /// nil. The type-name overload throws for invalid identifiers.
-    public func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? { try catalog.resolve(typeName) }
-
-    /// Returns a type declaration for a normalized name or an executable constructor for an exact reference, otherwise
-    /// nil. The type-name overload throws for invalid identifiers.
+    /// Returns the executable constructor of an exact reference, otherwise nil.
     public func resolve(_ reference: GesExternalTypeConstructorReference) -> (any GesExternalTypeConstructor)? { constructors[reference.signatureID] }
 }
 

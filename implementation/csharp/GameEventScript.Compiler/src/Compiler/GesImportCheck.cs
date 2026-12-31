@@ -8,7 +8,7 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
-// What the binder notes of one source for the warnings of imports: every message and handler literal, every send and every
+// What the binder notes of one source for the check of what it exchanges with its host: every message and handler literal, every send and every
 // extension call, wherever it stands. Noting while binding misses no form of the language, which a walk over the semantic tree could.
 internal sealed class GesExchangeNotes
 {
@@ -95,8 +95,9 @@ internal sealed class GesExchangeNotes
     }
 }
 
-// The three warnings of imports (specs/Language.md#import-warnings): handlers no message reaches, sends nothing takes and extension
-// calls no declaration has. Each is judged only when something of its kind is imported, in a program without validation errors.
+// The two warnings of imports (specs/Language.md#import-warnings), handlers no message reaches and sends nothing takes, and the error of
+// an extension call no imported declaration has (specs/Language.md#undeclared-extensions). A warning is judged only when something of its
+// kind is imported, in a program without validation errors; the error always, with the other rules of its source.
 internal sealed class GesImportCheck
 {
     // Something a warning may suggest. Without labels it takes a message of its name with any.
@@ -109,13 +110,13 @@ internal sealed class GesImportCheck
 
     private GesImportCheck(GesImportResolver imports) => _imports = imports;
 
-    internal static void Warn(GesImportResolver imports, IGesExternalTypeCatalog catalog, IReadOnlyList<GesMessageSignature> received, IReadOnlyList<string> taken,
+    internal static void Warn(GesImportResolver imports, IReadOnlyList<GesMessageSignature> received, IReadOnlyList<string> taken,
         IReadOnlyList<GesParsedScript> modules, IReadOnlyList<GesExchangeNotes> notes, GesValidationErrors errors)
     {
         var check = new GesImportCheck(imports);
         var handlers = imports.HasInbound ? check.HandlerJudge(received, notes) : null;
         var sends = imports.HasOutbound ? check.SendJudge(taken, modules) : null;
-        var calls = imports.HasExtensions ? check.CallJudge(catalog) : null;
+        if (handlers is null && sends is null) return;
         for (var index = 0; index < modules.Count; index++)
         {
             check._findings.Clear();
@@ -123,8 +124,6 @@ internal sealed class GesImportCheck
                 foreach (var handler in modules[index].Handlers) handlers(handler);
             if (sends is not null)
                 foreach (var send in notes[index].Sends) sends(send);
-            if (calls is not null)
-                foreach (var (extensionName, functionName, labels, node) in notes[index].Calls) calls(extensionName, functionName, labels, node);
             check._findings.Sort(ByPosition);
             foreach (var finding in check._findings) errors.AddWarning(modules[index], finding.Message, finding.Symbol, finding.Kind, finding.Code, finding.Node);
         }
@@ -184,30 +183,54 @@ internal sealed class GesImportCheck
         };
     }
 
-    private Action<string, string, IReadOnlyList<string>, GesScriptNode> CallJudge(IGesExternalTypeCatalog catalog)
+    // Reports the extension calls of the sources that no imported declaration has, by position.
+    internal sealed class CallJudge
     {
-        var declared = new HashSet<string>(StringComparer.Ordinal);
-        var candidates = new List<Candidate>();
-        foreach (var reference in _imports.Extensions()) Declare(reference);
-        if (GesGeometryLibrary.IsOffered(catalog))
-            foreach (var reference in GesGeometryLibrary.Functions) Declare(reference);
-        return (extensionName, functionName, labels, node) =>
-        {
-            // `:host` belongs to GES and has an error of its own.
-            if (GesHostLibrary.Owns(extensionName)) return;
-            var path = extensionName + "." + functionName;
-            var signature = GesMessageSignature.JoinSignatureId(path, labels);
-            if (declared.Contains(signature)) return;
-            var open = _imports.OpenExtension(extensionName, functionName);
-            var suggestion = Suggestion(path, labels, candidates, open, ":" + path, "imported", "." + functionName);
-            Find(node, GesDiagnosticCodes.ValidateUndeclaredExtension, GesDiagnosticSymbolKind.Function, signature, $"No declaration has the extension :{Text(path, labels)}." + suggestion);
-        };
+        private readonly GesImportResolver _imports;
+        private readonly HashSet<string> _declared = new(StringComparer.Ordinal);
+        private readonly List<Candidate> _candidates = [];
 
-        void Declare(GesExtensionReference reference)
+        internal CallJudge(GesImportResolver imports)
         {
-            if (!declared.Add(reference.SignatureId)) return;
-            var path = reference.ExtensionName + "." + reference.FunctionName;
-            candidates.Add(new Candidate(path, reference.ArgumentLabels, ":" + Text(path, reference.ArgumentLabels)));
+            _imports = imports;
+            foreach (var reference in imports.Extensions())
+            {
+                if (!_declared.Add(reference.SignatureId)) continue;
+                var path = reference.ExtensionName + "." + reference.FunctionName;
+                _candidates.Add(new Candidate(path, reference.ArgumentLabels, ":" + Text(path, reference.ArgumentLabels)));
+            }
+        }
+
+        internal void Report(GesParsedScript module, GesExchangeNotes notes, GesValidationErrors errors)
+        {
+            var findings = new List<Finding>();
+            foreach (var (extensionName, functionName, labels, node) in notes.Calls)
+            {
+                var path = extensionName + "." + functionName;
+                var signature = GesMessageSignature.JoinSignatureId(path, labels);
+                if (_declared.Contains(signature) || !CanBeDeclared(path, labels)) continue;
+                var suggestion = Suggestion(path, labels, _candidates, _imports.OpenExtension(extensionName, functionName), ":" + path, "imported", "." + functionName);
+                if (suggestion.Length == 0) suggestion = " A schema declares it, and an import brings it.";
+                findings.Add(new Finding(node, GesDiagnosticCodes.ValidateUndeclaredExtension, GesDiagnosticSymbolKind.Function, signature, $"No declaration has the extension :{Text(path, labels)}." + suggestion, findings.Count));
+            }
+
+            findings.Sort(ByPosition);
+            foreach (var finding in findings) errors.Add(module, finding.Message, finding.Symbol, finding.Kind, finding.Code, finding.Node);
+        }
+
+        // A name or label no declaration can have, or a repeated label, is an error of its own.
+        private static bool CanBeDeclared(string path, IReadOnlyList<string> labels)
+        {
+            if (!GesText.IsExtensionNamespace(path)) return false;
+            for (var index = 0; index < labels.Count; index++)
+            {
+                if (labels[index] == GesMessageSignature.UnlabeledParameterName) continue;
+                if (!GesText.IsCallableName(labels[index])) return false;
+                for (var other = 0; other < index; other++)
+                    if (labels[other] == labels[index]) return false;
+            }
+
+            return true;
         }
     }
 
@@ -238,7 +261,7 @@ internal sealed class GesImportCheck
 
     private static string Text(string name, IReadOnlyList<string>? labels) => labels is null ? name : $"{name}({string.Join(", ", labels)})";
 
-    // The second sentence of a warning, or none. A known declaration of the name comes first; then one that only its import lacks,
+    // The second sentence of a finding, or none. A known declaration of the name comes first; then one that only its import lacks,
     // whose module is `open`; then one whose path ends alike, for extensions; then the closest name.
     private static string Suggestion(string name, IReadOnlyList<string>? labels, List<Candidate> candidates, string? open, string openText, string missing, string? ending = null)
     {

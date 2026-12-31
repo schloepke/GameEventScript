@@ -293,18 +293,24 @@ IMPORT_WARNING = ("drones/scout.ges(6,1): warning validate.unreachableHandler: N
 IMPORT_OPTIONS = ("--schema Perception.gess --schema Damage.gess --import @Target --import 'inbound DamageEvents leading (drone)' "
                   "--import 'outbound Ping' --open 'inbound Seen' -q")
 
-# `imports` without `set` names the modules that GES ships.
+# `imports` without `set` names the modules that GES ships. A step with a set and without `imports` imports its handle types, external
+# types and extension namespaces.
 SHIPPED = HEADER + """:Schema(:GesBuild)
+sets: [set #game, files: ['Game.gess']]
 steps: [
   scripts #clock, files: ['clock.ges'], imports: ['ges.host']
   scripts #none, files: ['clock.ges'], imports: ['ges.geometry']
   compile #program, files: ['own.ges'], folder: 'out'
+  scripts #everything, set: game, files: ['route.ges']
+  scripts #nothing, set: game, files: ['route.ges'], imports: []
 ]
 """
 
 SHIPPED_CLOCK = "on Go { emit Out(time: :host.now()) }\n"
 
-SHIPPED_FILES = {"build.gesd": SHIPPED, "clock.ges": HEADER + SHIPPED_CLOCK, "own.ges": HEADER + "import :host\n" + SHIPPED_CLOCK}
+SHIPPED_FILES = {"build.gesd": SHIPPED, "clock.ges": HEADER + SHIPPED_CLOCK, "own.ges": HEADER + "import :host\n" + SHIPPED_CLOCK,
+                 "Game.gess": HEADER + "external :Route as { length: :Number }\nextension :nav { function route(goal: :Number) → :Route }\n",
+                 "route.ges": HEADER + "on Go(goal) { emit Out(near: (:nav.route(goal: goal) as :Route).length) }\n"}
 
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)
@@ -1177,14 +1183,17 @@ build.gesd(8,105): error build.unknownVariable: 'other' names no variable; decla
         (["--plan"], 0, """ges check clock.ges --import ges.host -q
 ges check clock.ges --import ges.geometry -q
 ges compile own.ges -q -o out/own.gesb
+ges check route.ges --schema Game.gess -q
+ges check route.ges --schema Game.gess --import '' -q
 """, ""),
-        (["clock", "program"], 0, """Build build.gesd, step clock, step program: 2 steps.
+        (["clock", "program", "everything"], 0, """Build build.gesd, step clock, step program, step everything: 3 steps.
 scripts clock: 1 program checked.
 compile program: 1 file written to out.
-Built step clock, step program: 2 steps done (T).
+scripts everything: 1 program checked.
+Built step clock, step program, step everything: 3 steps done (T).
 """, ""),
         (["none"], 1, """Build build.gesd, step none: 1 step.
-""", """clock.ges(3,24): error validate.missingCallable: ':host.now' is not a function of the standard host library this compilation offers. ges.host declares :host.now, but it is not imported.
+""", """clock.ges(3,24): error validate.undeclaredExtension: No declaration has the extension :host.now(). ges.host declares :host.now, but it is not imported.
 scripts none: failed.
 build.gesd: error build.stepFailed: Build failed: 1 step failed (scripts none).
 """),

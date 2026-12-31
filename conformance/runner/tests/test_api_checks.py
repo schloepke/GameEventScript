@@ -12,7 +12,7 @@ class ApiChecksTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cases = [c for c in read_corpus(sorted((Path(__file__).resolve().parents[3] / 'conformance/suites').rglob('*.md')))
-                     if c.kind in ('loadError', 'externalTypeApi')]
+                     if c.kind == 'loadError']
 
     def test_load_results_require_link_phase_and_matching_context(self):
         case = copy.deepcopy(next(c for c in self.cases if c.kind == 'loadError'))
@@ -45,11 +45,6 @@ class ApiChecksTests(unittest.TestCase):
                 prepare(case)
 
     def test_closed_api_schemas(self):
-        store = copy.deepcopy(next(c for c in self.cases if c.kind == 'externalTypeApi'))
-        for expected in ({}, {'typeCount': True}, {'error': 'unknown'}, {'typeCount': 1, 'error': 'duplicateTypeName'}):
-            store.expected['externalType'] = expected
-            with self.assertRaises(InvalidDocument):
-                prepare(store)
         load = copy.deepcopy(next(c for c in self.cases if c.kind == 'loadError'))
         load.metadata['externalTypeRegistry'] = 'unknown'
         with self.assertRaises(InvalidDocument):

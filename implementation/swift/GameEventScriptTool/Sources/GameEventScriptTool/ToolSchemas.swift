@@ -19,7 +19,7 @@ extension ToolHelp {
           ges schema generate <schema.gess> [more.gess ...] (--root <Name> ... | --all-roots | --wire <group> | --model <group>)
                               [--param <name>=<literal> ...]
                               --language csharp|swift|typescript [--namespace <A.B>] [--access public|internal] [--values]
-                              [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>]
+                              [--checked-exclusivity] [--message-suffix <text>] [--documents] [--stores] [--models <namespace>]
                               [--use-models <group>=<namespace>] [--extend-namespace <A>]
                               [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                               [-o <file> | -d <dir> [--split schema|file]] [--check]
@@ -58,14 +58,13 @@ extension ToolHelp {
                                     and binds conversions, networks and documents for this and other generations.
           --use-schemas <A.Name>    Use the schema set type that another generation declares, instead of embedding the sources.
           --import <Module>         Import this Swift module in every generated file, such as the module of --use-schemas.
-          --bindings                Also offer generated model types to scripts as external types; only with --model.
           --documents               Also read model roots from GES document text; includes --values, only with --model.
           --stores                Also generate a typed store per handle type whose state is a model root; includes --documents.
           --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                                     convert wire records directly to and from the models of their schemas; only wire code.
           --use-models <group>=<namespace>
                                     Use the models that the generation of the model group in that namespace (empty for the top
-                                    level) declares alike, instead of generating them again; only model code, without --bindings.
+                                    level) declares alike, instead of generating them again; only model code.
                                     Repeatable: a part comes from the first generation that declares it.
           -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
           --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
@@ -121,7 +120,6 @@ extension Tool {
         var withValues = false
         var checkedExclusivity = false
         var extendNamespace: String?
-        var bindings = false
         var documents = false
         var stores = false
         var models: String?
@@ -157,8 +155,6 @@ extension Tool {
                 withValues = true
             } else if argument == "--checked-exclusivity" && command == "generate" {
                 checkedExclusivity = true
-            } else if argument == "--bindings" && command == "generate" {
-                bindings = true
             } else if argument == "--documents" && command == "generate" {
                 documents = true
             } else if argument == "--stores" && command == "generate" {
@@ -232,7 +228,6 @@ extension Tool {
             throw ToolError.usage("\(command) requires one of --root, --all-roots, --wire and --model.")
         }
         if modelGroup != nil && checkedExclusivity { throw ToolError.usage("--checked-exclusivity concerns wire code, not --model.") }
-        if bindings && modelGroup == nil { throw ToolError.usage("--bindings concerns model code and requires --model.") }
         if documents && modelGroup == nil { throw ToolError.usage("--documents concerns model code and requires --model.") }
         if stores && modelGroup == nil { throw ToolError.usage("--stores concerns model code and requires --model.") }
         if models != nil && modelGroup != nil { throw ToolError.usage("--models concerns wire code, not --model.") }
@@ -287,7 +282,6 @@ extension Tool {
                         access: access == "internal" ? .internal : .public,
                         values: withValues,
                         checkedExclusivity: checkedExclusivity,
-                        bindings: bindings,
                         documents: documents,
                         stores: stores,
                         split: outDir == nil ? .none : split == "file" ? .file : .schema,

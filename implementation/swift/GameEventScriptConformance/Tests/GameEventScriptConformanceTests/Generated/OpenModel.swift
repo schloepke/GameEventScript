@@ -100,15 +100,6 @@ extension OpenModel {
             if self.addedFields.length > 0 { try container.encode(self.addedFields, forKey: .addedFields) }
         }
 
-        /// The record as the external value `:Components` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Components__Value(self)) }
-
-        /// Reads a `:Components` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Components__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues10b70a34c269c32f.lazyValue(self) }
@@ -188,15 +179,6 @@ extension OpenModel {
             self.extras = extras
         }
 
-        /// The record as the external value `:Composition` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Composition__Value(self)) }
-
-        /// Reads a `:Composition` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Composition__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues10b70a34c269c32f.lazyValue(self) }
@@ -270,15 +252,6 @@ extension OpenModel {
         init(name: String, components: Components) {
             self.name = name
             self.components = components
-        }
-
-        /// The record as the external value `:CompositionView` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.CompositionView__Value(self)) }
-
-        /// Reads a `:CompositionView` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.CompositionView__Value else { return nil }
-            self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
@@ -400,15 +373,6 @@ extension OpenModel {
             if self.addedFields.length > 0 { try container.encode(self.addedFields, forKey: .addedFields) }
         }
 
-        /// The record as the external value `:Extras` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Extras__Value(self)) }
-
-        /// Reads a `:Extras` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Extras__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues10b70a34c269c32f.lazyValue(self) }
@@ -435,15 +399,6 @@ extension OpenModel {
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(limit: Int) {
             self.limit = limit
-        }
-
-        /// The record as the external value `:Heat` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Heat__Value(self)) }
-
-        /// Reads a `:Heat` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Heat__Value else { return nil }
-            self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
@@ -607,15 +562,6 @@ extension OpenModel {
             var container = encoder.container(keyedBy: __CodingKeys.self)
             try container.encode(self.red, forKey: .red)
             try container.encode(self.blue, forKey: .blue)
-        }
-
-        /// The record as the external value `:Tint` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Tint__Value(self)) }
-
-        /// Reads a `:Tint` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Tint__Value else { return nil }
-            self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
@@ -941,313 +887,6 @@ extension OpenModel {
                 }
             }
             return low
-        }
-    }
-
-    /// The model types for scripts as external types: pass one instance to the compiler as its catalog and to the host as
-    /// its external-type registry. Each type has its fields and one constructor that takes every field by name; a value that
-    /// does not convert, such as another unit or kind, constructs `nothing`. Types and constructors that this set does not
-    /// declare resolve through the next catalog and registry.
-    final class GesTypes: GesExternalTypeCatalog, GesExternalTypeRegistry {
-        /// The declarations of the generated types, each after the types it holds, then those of the next catalog.
-        let types: [GesExternalTypeDefinition]
-        private let nextCatalog: (any GesExternalTypeCatalog)?
-        private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [Heat__Value.definition, Tint__Value.definition, Components__Value.definition, Extras__Value.definition, Composition__Value.definition, CompositionView__Value.definition]
-
-        /// Creates the set in front of another catalog and registry.
-        /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
-        init(nextCatalog: (any GesExternalTypeCatalog)? = nil, nextRegistry: (any GesExternalTypeRegistry)? = nil) throws {
-            let others = nextCatalog?.types ?? []
-            if let clash = others.first(where: { other in Self.own.contains { $0.name == other.name } }) {
-                throw GesApiError.invalidArgument("The type :\(clash.name) is already declared.")
-            }
-            types = Self.own + others
-            self.nextCatalog = nextCatalog
-            self.nextRegistry = nextRegistry
-        }
-
-        /// Resolves a generated type, or asks the next catalog.
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? {
-            if let own = Self.own.first(where: { $0.name == typeName }) { return own }
-            return try nextCatalog?.resolve(typeName)
-        }
-
-        /// Resolves the constructor of a generated type, or asks the next registry.
-        func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
-            switch reference.signatureID {
-            case Heat__Value.definition.constructors[0].signatureID: return Heat__Constructor()
-            case Tint__Value.definition.constructors[0].signatureID: return Tint__Constructor()
-            case Components__Value.definition.constructors[0].signatureID: return Components__Constructor()
-            case Extras__Value.definition.constructors[0].signatureID: return Extras__Constructor()
-            case Composition__Value.definition.constructors[0].signatureID: return Composition__Constructor()
-            case CompositionView__Value.definition.constructors[0].signatureID: return CompositionView__Constructor()
-            default: return try nextRegistry?.resolve(reference)
-            }
-        }
-
-        /// A `:Heat` held by a script.
-        final class Heat__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Heat",
-                fields: [try! .init(name: "limit", kind: .float), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Heat", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["limit"]
-            let record: Heat
-
-            init(_ record: Heat) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "limit": .integer(Int64(record.limit), unit: .none)
-                case "fields": .map(keys: Self.names, values: [try field("limit")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Heat` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Heat__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Heat__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels10b70a34c269c32f.known(fields, Heat__Value.names),
-                    let field0 = __GesModels10b70a34c269c32f.integer(fields.get("limit") ?? .nothing, .none)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Heat__Value(Heat(limit: field0)))
-            }
-        }
-
-        /// A `:Tint` held by a script.
-        final class Tint__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Tint",
-                fields: [try! .init(name: "red", kind: .float), try! .init(name: "blue", kind: .float), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Tint", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["red", "blue"]
-            let record: Tint
-
-            init(_ record: Tint) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "red": .integer(Int64(record.red), unit: .none)
-                case "blue": .integer(Int64(record.blue), unit: .none)
-                case "fields": .map(keys: Self.names, values: [try field("red")!, try field("blue")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Tint` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Tint__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Tint__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels10b70a34c269c32f.known(fields, Tint__Value.names),
-                    let field0 = __GesModels10b70a34c269c32f.integer(fields.get("red") ?? .nothing, .none), Tint.fitsRed(field0),
-                    let field1 = __GesModels10b70a34c269c32f.integer(fields.get("blue") ?? .nothing, .none), Tint.fitsBlue(field1)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Tint__Value(Tint(red: field0, blue: field1)))
-            }
-        }
-
-        /// A `:Components` held by a script.
-        final class Components__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Components",
-                fields: [try! .init(name: "heat", typeName: "Heat"), try! .init(name: "slots", kind: .float), try! .init(name: "tint", typeName: "Tint"), try! .init(name: "room", kind: .float), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Components", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["heat", "slots", "tint"]
-            static let declared: [String] = ["heat", "slots", "tint", "room"]
-            let record: Components
-
-            init(_ record: Components) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "heat": __GesModels10b70a34c269c32f.present(record.heat, { $0.externalValue() })
-                case "slots": .integer(Int64(record.slots), unit: .none)
-                case "tint": __GesModels10b70a34c269c32f.present(record.tint, { $0.externalValue() })
-                case "room": GesComputed.gesValue(GesComputed.read(record.room), .none)
-                case "fields": __GesModels10b70a34c269c32f.withAdded(.map(keys: Self.names, values: [try field("heat")!, try field("slots")!, try field("tint")!]), Self.declared, record.addedFields)
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Components` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Components__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Components__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, let added = __GesModels10b70a34c269c32f.added(fields, Components__Value.declared),
-                    let field0 = __GesModels10b70a34c269c32f.optional(fields.get("heat") ?? .nothing, { Heat(externalValue: $0) }),
-                    let field1 = __GesModels10b70a34c269c32f.integer(fields.get("slots") ?? .integer(Int64(2), unit: .none), .none),
-                    let field2 = __GesModels10b70a34c269c32f.optional(fields.get("tint") ?? .nothing, { Tint(externalValue: $0) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Components__Value(Components(heat: field0, slots: field1, tint: field2, addedFields: added)))
-            }
-        }
-
-        /// A `:Extras` held by a script.
-        final class Extras__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Extras",
-                fields: [try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Extras", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names: [String] = []
-            static let declared: [String] = []
-            let record: Extras
-
-            init(_ record: Extras) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "fields": __GesModels10b70a34c269c32f.withAdded(.map(keys: Self.names, values: []), Self.declared, record.addedFields)
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Extras` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Extras__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Extras__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, let added = __GesModels10b70a34c269c32f.added(fields, Extras__Value.declared)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Extras__Value(Extras(addedFields: added)))
-            }
-        }
-
-        /// A `:Composition` held by a script.
-        final class Composition__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "Composition",
-                fields: [try! .init(name: "name", kind: .text), try! .init(name: "components", typeName: "Components"), try! .init(name: "spares", kind: .list), try! .init(name: "part", typeName: "Value"), try! .init(name: "extras", typeName: "Extras"), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "Composition", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["name", "components", "spares", "part", "extras"]
-            let record: Composition
-
-            init(_ record: Composition) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "name": .text(record.name)
-                case "components": record.components.externalValue()
-                case "spares": .list(record.spares.map { $0.externalValue() })
-                case "part": __GesModels10b70a34c269c32f.present(record.part, { GesTypes.value($0) })
-                case "extras": __GesModels10b70a34c269c32f.present(record.extras, { $0.externalValue() })
-                case "fields": .map(keys: Self.names, values: [try field("name")!, try field("components")!, try field("spares")!, try field("part")!, try field("extras")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:Composition` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Composition__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Composition__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels10b70a34c269c32f.known(fields, Composition__Value.names),
-                    let field0 = __GesModels10b70a34c269c32f.text(fields.get("name") ?? .nothing),
-                    let field1 = Components(externalValue: fields.get("components") ?? .nothing),
-                    let field2 = __GesModels10b70a34c269c32f.list(fields.get("spares") ?? .nothing, { Components(externalValue: $0) }),
-                    let field3 = __GesModels10b70a34c269c32f.optional(fields.get("part") ?? .nothing, { GesTypes.decodeCompositionPartAlternative($0) }),
-                    let field4 = __GesModels10b70a34c269c32f.optional(fields.get("extras") ?? .nothing, { Extras(externalValue: $0) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(Composition__Value(Composition(name: field0, components: field1, spares: field2, part: field3, extras: field4)))
-            }
-        }
-
-        static func value(_ value: Composition.PartAlternative) -> GesValue {
-            switch value {
-            case .heat(let alternative): alternative.externalValue()
-            case .components(let alternative): alternative.externalValue()
-            }
-        }
-
-        static func decodeCompositionPartAlternative(_ value: GesValue) -> Composition.PartAlternative? {
-            if let alternative = Heat(externalValue: value) { return .heat(alternative) }
-            if let alternative = Components(externalValue: value) { return .components(alternative) }
-            return nil
-        }
-
-        /// A `:CompositionView` held by a script.
-        final class CompositionView__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "CompositionView",
-                fields: [try! .init(name: "name", kind: .text), try! .init(name: "components", typeName: "Components"), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "CompositionView", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["name", "components"]
-            let record: CompositionView
-
-            init(_ record: CompositionView) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "name": .text(record.name)
-                case "components": record.components.externalValue()
-                case "fields": .map(keys: Self.names, values: [try field("name")!, try field("components")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:CompositionView` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct CompositionView__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { CompositionView__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels10b70a34c269c32f.known(fields, CompositionView__Value.names),
-                    let field0 = __GesModels10b70a34c269c32f.text(fields.get("name") ?? .nothing),
-                    let field1 = Components(externalValue: fields.get("components") ?? .nothing)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(CompositionView__Value(CompositionView(name: field0, components: field1)))
-            }
         }
     }
 

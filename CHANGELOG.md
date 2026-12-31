@@ -116,7 +116,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Schemas declare what a namespace offers with `extension :navigation.core { function distance(from: :Point(m), to: :Point(m)) → :Quantity(m) }`,
   also predicates, overloads by label and `optional` results (specs/Schemas.md#extensions). `ges schema check` and `format`, the
   highlighters and the editor bundles know the block, and `GesSchemaSet.Extensions` (Swift `extensions`) lists the declarations. The compiler
-  does not check calls against them, and no schema, binding or network hash changes. New error: `schema.invalidExtension`.
+  accepts only calls of declared and imported extensions (see Changed), and no schema, binding or network hash changes. New error: `schema.invalidExtension`.
   `GesSchemaSet.CheckExtensions(registry, namespaces)` (Swift `checkExtensions(_:namespaces:)`) compares the declarations with a registry,
   for a test of the game: it lists missing functions, and undeclared ones where the registry lists its members with the new
   `IGesExtensionRegistry.References` (Swift `references`). The Bridge registries do; others compile unchanged
@@ -135,7 +135,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   kinds and units that differ. Registries list their types with the new `IGesExternalTypeRegistry.Types` (Swift `types`); the Bridge registries do,
   others compile unchanged. `ges schema check` and `format`, the highlighters and the editors know the blocks. No schema, binding or network hash and no
   generated code changes. Scripts import the types with their fields and constructors, `import :Route` or its module (specs/Schemas.md#external-types-in-scripts), and
-  `GesImports.ExternalTypes` (Swift `externalTypes`) lists what came. A catalog still works beside imports; one type from both is `validate.duplicateType`.
+  `GesImports.ExternalTypes` (Swift `externalTypes`) lists what came. They replace the catalogs (see Changed).
 - Every compiler ships the modules `ges.geometry` (`:Box`, `:Poly`, `:Disc` and `:geometry.*`) and `ges.host` (`:HostStorage`, `:host.now()` and
   `:host.storage()`) for `import`, also without schemas (specs/Schemas.md#modules-of-ges). `--import ges.geometry` works without `--schema`, and `imports` of a
   build step without `set`; `ges run`, the console and `ges bench` register both libraries, and `ges schema builtin` prints the declarations. The
@@ -144,13 +144,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
   the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `Imported` tells what all of them brought (Swift
   `withSchemas(_:open:)`, `withImports(_:)`, `imported`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
-  known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages and extensions give three warnings in `Warnings`
-  (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches, `validate.undeliverableSend` for a
-  send nothing takes and `validate.undeclaredExtension` for an extension call without a declaration. An
+  known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages give two warnings in `Warnings`
+  (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches and
+  `validate.undeliverableSend` for a send nothing takes. An
   import changes no bytes of a Program but its embedded source text. New errors:
   `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`, also reported
   beside syntax errors. `compile`, `check` and `run` of both CLIs take
-  `--import` and `--open` beside `--schema`, and the `scripts` and `compile` steps of a build file have the fields `imports` and `open` for the same lists
+  `--import` and `--open` beside `--schema`; without `--import` they import all handle types, external types and extension namespaces of the
+  schemas. And the `scripts` and `compile` steps of a build file have the fields `imports` and `open` for the same lists
   (specs/Build.md#imports-of-scripts); an empty text or List means none. Highlighting, the editors and their completion know the form, and `ges-import` is
   its snippet.
 - `GesSchemaSet.Extend(baseSet, sources)`, Swift `GesSchemaSet(extending: baseSet, sources: sources)`, builds a new schema set over the
@@ -193,6 +194,26 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- Breaking: an extension call, a test such as `x is :sensor.visible` and `CallExternal` in inline assembly need a declaration that the program
+  imports (specs/Language.md#undeclared-extensions). Any other is the error `validate.undeclaredExtension` with the closest declaration, where
+  the compiler accepted every name before and `Host.Load` reported `link.missingExtension`. Unknown functions of `:host` are this error too, instead of
+  `validate.missingCallable`. Programs compiled before load as before, and their bytes do not change. To migrate:
+  - Declare the functions of the registry once in a `.gess` source: `extension :navigation { function distance(from: :Point(m), to: :Point(m)) → :Quantity(m) }`.
+  - Import them in code, `.WithSchemas(set).WithImports(":navigation")`, Swift `.withSchemas(set).withImports(":navigation")`, in a script with
+    `import :navigation`, or with `ges check --schema game.gess`, which imports them all.
+  - `:geometry.*` comes from `import ges.geometry`, and `:host.now()` and `:host.storage()` from `import ges.host`, or both by `WithImports`.
+- Breaking: catalogs are removed; scripts and the compiler know external types from the `external` declarations of schemas
+  (specs/Schemas.md#external-types-in-scripts). `GesExternalTypeDefinition` and the registries stay, for the host. Compiled bytes stay the same for the same types. What is gone:
+  - `GesProgramBuilder.WithExternalTypeCatalog`, `IGesExternalTypeCatalog` and `GesDeclaredExternalTypeCatalog` (Swift `withExternalTypeCatalog`,
+    `GesExternalTypeCatalog`, `GesDeclaredExternalTypeCatalog`), also as a role of the Bridge registries. Declare
+    `external :Route as { length: :Quantity(m), constructor (stops) }` in a schema and import it: `.WithSchemas(set).WithImports(":Route")`.
+    `set.CheckExternalTypes(registry)` compares both in a test.
+  - `GesGeometryLibrary.Catalog` and `GesHostLibrary.Catalog`: `.WithImports("ges.geometry", "ges.host")`, or the same `import` in the scripts.
+  - `ges schema generate --bindings`, its field `bindings` in a build file, and the generated `GesTypes`, `ToExternalValue` and `FromExternalValue` (Swift
+    `GesTypes`, `externalValue()`, `init(externalValue:)`): generate with `--values`, give models to scripts as Records with `ToGesValue()` (Swift `toGesValue()`),
+    and import the schema types for `as :SensorContact` and `is`. A type with functions behind its fields is an `external` declaration with a
+    registry of the Bridge.
+- `link.missingHandleResolver` names the way out: a resolver that answers every read as missing is enough where only the ids of a type are used.
 - Breaking: `GesProgramBuilder.WithHandleTypes` (Swift `withHandleTypes`) is removed in both forms; handle types come from
   imports only (specs/Language.md#imports). Compiled bytes stay the same for the same types. The replacements:
   - `.WithHandleTypes(set.HandleTypes)` becomes `.WithSchemas(set).WithImports("@Target", "@Drone")`, or a module, `.WithImports("engine.world")`. `WithSchemas`

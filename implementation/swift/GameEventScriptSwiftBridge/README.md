@@ -47,11 +47,21 @@ struct BotState {
 
 let bot = try BotState.createGesType()
 let registry = try GesBridgeExternalTypeRegistry([bot.binding])
+let schemas = try GesSchemaSet(parsing: """
+    external :BotState as {
+      energy: :Number
+      distance: :Quantity(m)
+      isNearWall: :Boolean
+      constructor (energy, distance)
+    }
+    """)
+let issues = try schemas.checkExternalTypes(registry) // Empty: the schema and BotState agree.
 let value = bot.wrap(BotState(energy: 100, distance: 4))
 ```
 
-Pass the same registry to the compiler's `withExternalTypeCatalog` and the host's
-`withExternalTypeRegistry`. Retain `bot`: each `createGesType()` creates a distinct
+Scripts know the type from the [schema](../../../specs/Schemas.md#external-types): give the compiler
+`withSchemas(schemas)` and `withImports(":BotState")`, and the registry to the host's
+`withExternalTypeRegistry`. [`checkExternalTypes`](../../../specs/PublicApi.md#registry-check) belongs into the application's tests. Retain `bot`: each `createGesType()` creates a distinct
 descriptor, and `unwrap` requires the original descriptor. No global registry or
 shared mutable binding cache is introduced.
 
@@ -173,6 +183,9 @@ let host = try GameEventScriptHost.makeBuilder().withRandomSeed(123).withExtensi
 // A loaded script can call :app.double(21).
 ```
 
+A script compiles only calls that a [schema declares](../../../specs/Schemas.md#extensions) and an import brings:
+`extension :app { function double(_ value: :Number integer) → :Number integer }` and `withImports(":app")`.
+
 Registration validates names, ordered argument labels and duplicate signatures.
 An optional fallback registry is consulted for signatures absent from the local
 registry. Linking resolves the callbacks once. The extension call and argument
@@ -205,9 +218,10 @@ let value = player.wrap(Player(name: "Ada", score: 42))
 let original = try player.unwrap(value)
 ```
 
-Pass the same `types` to the Compiler builder's `withExternalTypeCatalog(types)`.
+Declare the type for scripts, `external :Player as { name: :Text, score: :Number integer, constructor (name, score) }`,
+and give the Compiler builder the schema with `withImports(":Player")`.
 Scripts can then construct `:Player(name: "Ada", score: 42)` and read `player.name`.
-The catalog contains declarative definitions; the immutable compiled Program
+The schema contains declarations only; the immutable compiled Program
 never retains Swift closures, KeyPaths or native instances. Host linking uses
 the registry's separate constructor bindings.
 

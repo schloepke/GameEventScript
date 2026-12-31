@@ -138,10 +138,12 @@ enum ToolHelp {
 
         Options:
           -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
-          --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+          --schema <file.gess> Load a schema set and import its handle types, external types and
+                              extension namespaces. Repeatable.
           --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                               '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                              nothing. Repeatable.
+                              nothing. Without --schema it names the modules that GES ships,
+                              'ges.geometry' and 'ges.host'. Repeatable.
           --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                               Without it everything is open. Repeatable; needs --schema.
           --no-debug          Omit debug symbols, source map, and source archive.
@@ -162,10 +164,12 @@ enum ToolHelp {
           ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...] [-v | -q]
 
         Options:
-          --schema <file.gess> Load a schema set and import its handle types. Repeatable.
+          --schema <file.gess> Load a schema set and import its handle types, external types and
+                              extension namespaces. Repeatable.
           --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                               '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                              nothing. Repeatable.
+                              nothing. Without --schema it names the modules that GES ships,
+                              'ges.geometry' and 'ges.host'. Repeatable.
           --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                               Without it everything is open. Repeatable; needs --schema.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
@@ -207,13 +211,14 @@ enum ToolHelp {
           --interactive         Open the event console instead of Main. Initial files are optional.
 
         Compilation:
-          --schema <file.gess>  Load a schema set whose handle types every compilation knows, including
-                                scenarios, :load, :reload, :edit and console input. Repeatable; patterns
-                                expand as for sources. Binary programs must import matching handle types.
+          --schema <file.gess>  Load a schema set whose handle types, external types and extension
+                                namespaces every compilation imports, including scenarios, :load,
+                                :reload, :edit and console input. Repeatable; patterns expand as for
+                                sources. Binary programs must import matching handle types.
                                 :reload reads the schema files again.
-          --import '<import>'   Import what the text names, as 'import' does in a source, instead of every
-                                handle type, for all compilations; '' imports nothing. Without --schema it
-                                names the modules that GES ships, 'ges.geometry' and 'ges.host'. Repeatable.
+          --import '<import>'   Import what the text names instead, as 'import' does in a source,
+                                for all compilations; '' imports nothing. Without --schema it names
+                                the modules that GES ships, 'ges.geometry' and 'ges.host'. Repeatable.
           --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
                                 Without it everything is open. Repeatable; needs --schema.
 

@@ -31,15 +31,6 @@ extension ViewsModel {
             self.value = value
         }
 
-        /// The record as the external value `:UI_Argument` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.UI_Argument__Value(self)) }
-
-        /// Reads a `:UI_Argument` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.UI_Argument__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues4f315fed5fcced65.lazyValue(self) }
@@ -78,15 +69,6 @@ extension ViewsModel {
             self.event = event
             self.events = events
             self.held = held
-        }
-
-        /// The record as the external value `:UI_Binding` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.UI_Binding__Value(self)) }
-
-        /// Reads a `:UI_Binding` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.UI_Binding__Value else { return nil }
-            self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
@@ -155,15 +137,6 @@ extension ViewsModel {
             self.children = children
         }
 
-        /// The record as the external value `:UI_Node` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.UI_Node__Value(self)) }
-
-        /// Reads a `:UI_Node` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.UI_Node__Value else { return nil }
-            self = held.record
-        }
-
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth: a lazy Record over a copy of the record taken now.
         func toGesValue() -> GesValue { __GesModelValues4f315fed5fcced65.lazyValue(self) }
@@ -201,15 +174,6 @@ extension ViewsModel {
             self.name = name
             self.type = type
             self.initial = initial
-        }
-
-        /// The record as the external value `:UI_Variable` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.UI_Variable__Value(self)) }
-
-        /// Reads a `:UI_Variable` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.UI_Variable__Value else { return nil }
-            self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
@@ -250,15 +214,6 @@ extension ViewsModel {
             self.actions = actions
             self.state = state
             self.body = body
-        }
-
-        /// The record as the external value `:UI_View` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.UI_View__Value(self)) }
-
-        /// Reads a `:UI_View` that a script holds, or fails for another value.
-        init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.UI_View__Value else { return nil }
-            self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
@@ -374,269 +329,6 @@ extension ViewsModel {
 
         // The GES value of the handle; a field without a version drops it.
         func toValue(versioned: Bool) -> GesValue { .handle(toHandle()) }
-    }
-
-    /// The model types for scripts as external types: pass one instance to the compiler as its catalog and to the host as
-    /// its external-type registry. Each type has its fields and one constructor that takes every field by name; a value that
-    /// does not convert, such as another unit or kind, constructs `nothing`. Types and constructors that this set does not
-    /// declare resolve through the next catalog and registry.
-    final class GesTypes: GesExternalTypeCatalog, GesExternalTypeRegistry {
-        /// The declarations of the generated types, each after the types it holds, then those of the next catalog.
-        let types: [GesExternalTypeDefinition]
-        private let nextCatalog: (any GesExternalTypeCatalog)?
-        private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [UI_Argument__Value.definition, UI_Binding__Value.definition, UI_Node__Value.definition, UI_Variable__Value.definition, UI_View__Value.definition]
-
-        /// Creates the set in front of another catalog and registry.
-        /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
-        init(nextCatalog: (any GesExternalTypeCatalog)? = nil, nextRegistry: (any GesExternalTypeRegistry)? = nil) throws {
-            let others = nextCatalog?.types ?? []
-            if let clash = others.first(where: { other in Self.own.contains { $0.name == other.name } }) {
-                throw GesApiError.invalidArgument("The type :\(clash.name) is already declared.")
-            }
-            types = Self.own + others
-            self.nextCatalog = nextCatalog
-            self.nextRegistry = nextRegistry
-        }
-
-        /// Resolves a generated type, or asks the next catalog.
-        func resolve(_ typeName: String) throws -> GesExternalTypeDefinition? {
-            if let own = Self.own.first(where: { $0.name == typeName }) { return own }
-            return try nextCatalog?.resolve(typeName)
-        }
-
-        /// Resolves the constructor of a generated type, or asks the next registry.
-        func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
-            switch reference.signatureID {
-            case UI_Argument__Value.definition.constructors[0].signatureID: return UI_Argument__Constructor()
-            case UI_Binding__Value.definition.constructors[0].signatureID: return UI_Binding__Constructor()
-            case UI_Node__Value.definition.constructors[0].signatureID: return UI_Node__Constructor()
-            case UI_Variable__Value.definition.constructors[0].signatureID: return UI_Variable__Constructor()
-            case UI_View__Value.definition.constructors[0].signatureID: return UI_View__Constructor()
-            default: return try nextRegistry?.resolve(reference)
-            }
-        }
-
-        /// A `:UI_Argument` held by a script.
-        final class UI_Argument__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "UI_Argument",
-                fields: [try! .init(name: "name", kind: .text), try! .init(name: "value", typeName: "Value"), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "UI_Argument", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["name", "value"]
-            let record: UI_Argument
-
-            init(_ record: UI_Argument) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "name": .text(record.name)
-                case "value": record.value.toValue()
-                case "fields": .map(keys: Self.names, values: [try field("name")!, try field("value")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:UI_Argument` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct UI_Argument__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { UI_Argument__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_Argument__Value.names),
-                    let field0 = __GesModels4f315fed5fcced65.text(fields.get("name") ?? .nothing),
-                    let field1 = GesDataValue(value: fields.get("value") ?? .nothing)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(UI_Argument__Value(UI_Argument(name: field0, value: field1)))
-            }
-        }
-
-        /// A `:UI_Binding` held by a script.
-        final class UI_Binding__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "UI_Binding",
-                fields: [try! .init(name: "kind", kind: .type), try! .init(name: "event", kind: .handler), try! .init(name: "events", kind: .handlerSet), try! .init(name: "held", typeName: "Value"), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "UI_Binding", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["kind", "event", "events", "held"]
-            let record: UI_Binding
-
-            init(_ record: UI_Binding) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "kind": .type(record.kind)
-                case "event": .handler(record.event)
-                case "events": record.events.toValue()
-                case "held": record.held.toValue()
-                case "fields": .map(keys: Self.names, values: [try field("kind")!, try field("event")!, try field("events")!, try field("held")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:UI_Binding` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct UI_Binding__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { UI_Binding__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_Binding__Value.names),
-                    let field0 = (fields.get("kind") ?? .nothing).typeReference,
-                    let field1 = (fields.get("event") ?? .nothing).signatureValue,
-                    let field2 = GesHandlerSet(value: fields.get("events") ?? .nothing),
-                    let field3 = GesDataValue(value: fields.get("held") ?? .nothing)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(UI_Binding__Value(UI_Binding(kind: field0, event: field1, events: field2, held: field3)))
-            }
-        }
-
-        /// A `:UI_Node` held by a script.
-        final class UI_Node__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "UI_Node",
-                fields: [try! .init(name: "path", kind: .text), try! .init(name: "initial", typeName: "Value"), try! .init(name: "send", kind: .handler), try! .init(name: "arguments", kind: .list), try! .init(name: "children", kind: .list), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "UI_Node", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["path", "initial", "send", "arguments", "children"]
-            let record: UI_Node
-
-            init(_ record: UI_Node) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "path": __GesModels4f315fed5fcced65.present(record.path, { .text($0) })
-                case "initial": __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() })
-                case "send": __GesModels4f315fed5fcced65.present(record.send, { .handler($0) })
-                case "arguments": __GesModels4f315fed5fcced65.present(record.arguments, { .list($0.map { $0.externalValue() }) })
-                case "children": __GesModels4f315fed5fcced65.present(record.children, { .list($0.map { $0.externalValue() }) })
-                case "fields": .map(keys: Self.names, values: [try field("path")!, try field("initial")!, try field("send")!, try field("arguments")!, try field("children")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:UI_Node` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct UI_Node__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { UI_Node__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_Node__Value.names),
-                    let field0 = __GesModels4f315fed5fcced65.optional(fields.get("path") ?? .nothing, { __GesModels4f315fed5fcced65.text($0) }),
-                    let field1 = __GesModels4f315fed5fcced65.optional(fields.get("initial") ?? .nothing, { GesDataValue(value: $0) }),
-                    let field2 = __GesModels4f315fed5fcced65.optional(fields.get("send") ?? .nothing, { ($0).signatureValue }),
-                    let field3 = __GesModels4f315fed5fcced65.optional(fields.get("arguments") ?? .nothing, { __GesModels4f315fed5fcced65.list($0, { UI_Argument(externalValue: $0) }) }),
-                    let field4 = __GesModels4f315fed5fcced65.optional(fields.get("children") ?? .nothing, { __GesModels4f315fed5fcced65.list($0, { UI_Node(externalValue: $0) }) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(UI_Node__Value(UI_Node(path: field0, initial: field1, send: field2, arguments: field3, children: field4)))
-            }
-        }
-
-        /// A `:UI_Variable` held by a script.
-        final class UI_Variable__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "UI_Variable",
-                fields: [try! .init(name: "name", kind: .text), try! .init(name: "type", kind: .type), try! .init(name: "initial", typeName: "Value"), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "UI_Variable", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["name", "type", "initial"]
-            let record: UI_Variable
-
-            init(_ record: UI_Variable) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "name": .text(record.name)
-                case "type": .type(record.type)
-                case "initial": __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() })
-                case "fields": .map(keys: Self.names, values: [try field("name")!, try field("type")!, try field("initial")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:UI_Variable` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct UI_Variable__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { UI_Variable__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_Variable__Value.names),
-                    let field0 = __GesModels4f315fed5fcced65.text(fields.get("name") ?? .nothing),
-                    let field1 = (fields.get("type") ?? .nothing).typeReference,
-                    let field2 = __GesModels4f315fed5fcced65.optional(fields.get("initial") ?? .nothing, { GesDataValue(value: $0) })
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(UI_Variable__Value(UI_Variable(name: field0, type: field1, initial: field2)))
-            }
-        }
-
-        /// A `:UI_View` held by a script.
-        final class UI_View__Value: GesExternalValue {
-            nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
-                name: "UI_View",
-                fields: [try! .init(name: "source", kind: .type), try! .init(name: "actions", kind: .handlerSet), try! .init(name: "state", kind: .list), try! .init(name: "body", typeName: "UI_Node"), try! .init(name: "fields", kind: .map)],
-                constructors: [try! .init(typeName: "UI_View", parameters: [try! .init(name: "fields", kind: .map)])]
-            )
-            static let names = ["source", "actions", "state", "body"]
-            let record: UI_View
-
-            init(_ record: UI_View) { self.record = record }
-
-            var definition: GesExternalTypeDefinition { Self.definition }
-
-            func field(_ name: String) throws -> GesValue? {
-                switch name {
-                case "source": .type(record.source)
-                case "actions": __GesModels4f315fed5fcced65.present(record.actions, { $0.toValue() })
-                case "state": __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { $0.externalValue() }) })
-                case "body": record.body.externalValue()
-                case "fields": .map(keys: Self.names, values: [try field("source")!, try field("actions")!, try field("state")!, try field("body")!])
-                default: nil
-                }
-            }
-        }
-
-        /// Constructs a `:UI_View` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct UI_View__Constructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { UI_View__Value.definition.constructors[0] }
-
-            func invoke(_ call: GesExternalTypeConstructorCall) throws {
-                guard
-                    let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_View__Value.names),
-                    let field0 = (fields.get("source") ?? .nothing).typeReference,
-                    let field1 = __GesModels4f315fed5fcced65.optional(fields.get("actions") ?? .nothing, { GesHandlerSet(value: $0) }),
-                    let field2 = __GesModels4f315fed5fcced65.optional(fields.get("state") ?? .nothing, { __GesModels4f315fed5fcced65.list($0, { UI_Variable(externalValue: $0) }) }),
-                    let field3 = UI_Node(externalValue: fields.get("body") ?? .nothing)
-                else {
-                    call.setNothing()
-                    return
-                }
-                try call.setExternalValue(UI_View__Value(UI_View(source: field0, actions: field1, state: field2, body: field3)))
-            }
-        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

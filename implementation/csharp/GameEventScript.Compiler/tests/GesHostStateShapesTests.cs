@@ -199,7 +199,7 @@ public sealed class GesHostStateShapesTests
 
     private static (List<string> Seen, List<string> Codes) Run(GesValue? zone, GesValue? flat, GesValue version = default)
     {
-        var program = new GesProgramBuilder().ImportHandles(Set).WithExternalTypeCatalog(GesGeometryLibrary.Catalog())
+        var program = new GesProgramBuilder().ImportHandles(Set).WithImports("ges.geometry")
             .AddScript(Script).Compile();
         var seen = new List<string>();
         var codes = new List<string>();

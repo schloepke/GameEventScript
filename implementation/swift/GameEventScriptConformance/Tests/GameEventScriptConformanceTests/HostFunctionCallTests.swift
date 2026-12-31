@@ -25,6 +25,10 @@ final class HostFunctionCallTests: XCTestCase {
         handle @Crew of :Named keyed by @Ship with part :Number integer between 1 and 9 on remove cascade
         handle @Cargo of :Named keyed by @Ship on remove restrict
         handle @Note of :Named keyed by @Ship with part :Number integer between 1 and 9 on remove keep
+        extension :test {
+          function boom() → :Number
+          function next(_ depth: :Number) → :Number
+        }
         """
 
     private static let types = ["Ship", "Crew", "Cargo", "Note"]
@@ -50,7 +54,7 @@ final class HostFunctionCallTests: XCTestCase {
         return try [of(0, 1), of(0, 2), of(0, 3), of(1, 1, 1), of(1, 1, 2), of(1, 2, 1), of(2, 1), of(2, 2), of(2, 3), of(3, 1, 1), of(3, 2, 1), of(3, 3, 2)]
     }
 
-    private func compile(_ source: String) throws -> GameEventScriptProgram { try GesProgramBuilder().importHandles(set).addScript(source, sourceName: "calls.ges").compile() }
+    private func compile(_ source: String) throws -> GameEventScriptProgram { try GesProgramBuilder().importHandles(set).withImports(":test").addScript(source, sourceName: "calls.ges").compile() }
 
     private func message(_ name: String, _ index: Int) throws -> GameEventScriptMessage {
         try GameEventScriptMessage(name: name, arguments: zip(Self.labels, entries()).map { try GesMessageArgument(name: $0, value: $1) }, tags: ["n\(index)"])

@@ -16,7 +16,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild : IEquatable<GesBuild>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x672607027838e97cUL;
+        public const ulong SchemaHash = 0x7b18434c67fe9d74UL;
 
         /// <summary>The name of the schema <c>:GesBuild</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild";
@@ -518,7 +518,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild_Defaults : IEquatable<GesBuild_Defaults>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Defaults</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x16e91f4a28e27bc4UL;
+        public const ulong SchemaHash = 0x10b6b5aa415c2fecUL;
 
         /// <summary>The name of the schema <c>:GesBuild_Defaults</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Defaults";
@@ -924,7 +924,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild_Generate : IEquatable<GesBuild_Generate>, IGesBuild_StepCommon, IGesBuild_RootSelection, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Generate</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0xff0923e6cb425439UL;
+        public const ulong SchemaHash = 0x5d4a3e779b584be1UL;
 
         /// <summary>The name of the schema <c>:GesBuild_Generate</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Generate";
@@ -968,7 +968,6 @@ namespace GameEventScript.Tool.Build
         /// <param name="values">The field <c>values</c>.</param>
         /// <param name="documents">The field <c>documents</c>.</param>
         /// <param name="stores">The field <c>stores</c>.</param>
-        /// <param name="bindings">The field <c>bindings</c>.</param>
         /// <param name="checkedExclusivity">The field <c>checkedExclusivity</c>.</param>
         /// <param name="messageSuffix">The field <c>messageSuffix</c>.</param>
         /// <param name="split">The field <c>split</c>.</param>
@@ -980,7 +979,7 @@ namespace GameEventScript.Tool.Build
         /// <param name="imports">The field <c>imports</c>.</param>
         /// <param name="output">The field <c>output</c>.</param>
         /// <param name="folder">The field <c>folder</c>.</param>
-        public GesBuild_Generate(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string set, List<string>? roots, bool? allRoots, string? wire, string? model, GesBuild_Language language, string? @namespace, GesBuild_Access? access, bool? values, bool? documents, bool? stores, bool? bindings, bool? checkedExclusivity, string? messageSuffix, GesBuild_Split? split, string? schemaSet, string? useSchemas, List<string>? useModels, string? models, string? extendNamespace, List<string>? imports, string? output, string? folder)
+        public GesBuild_Generate(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string set, List<string>? roots, bool? allRoots, string? wire, string? model, GesBuild_Language language, string? @namespace, GesBuild_Access? access, bool? values, bool? documents, bool? stores, bool? checkedExclusivity, string? messageSuffix, GesBuild_Split? split, string? schemaSet, string? useSchemas, List<string>? useModels, string? models, string? extendNamespace, List<string>? imports, string? output, string? folder)
         {
             Name = name;
             Kind = kind;
@@ -997,7 +996,6 @@ namespace GameEventScript.Tool.Build
             Values = values;
             Documents = documents;
             Stores = stores;
-            Bindings = bindings;
             CheckedExclusivity = checkedExclusivity;
             MessageSuffix = messageSuffix;
             Split = split;
@@ -1056,9 +1054,6 @@ namespace GameEventScript.Tool.Build
         /// <summary><c>stores: :Boolean optional</c></summary>
         public bool? Stores { get; set; }
 
-        /// <summary><c>bindings: :Boolean optional</c></summary>
-        public bool? Bindings { get; set; }
-
         /// <summary><c>checkedExclusivity: :Boolean optional</c></summary>
         public bool? CheckedExclusivity { get; set; }
 
@@ -1114,7 +1109,6 @@ namespace GameEventScript.Tool.Build
                 && EqualityComparer<bool?>.Default.Equals(Values, other.Values)
                 && EqualityComparer<bool?>.Default.Equals(Documents, other.Documents)
                 && EqualityComparer<bool?>.Default.Equals(Stores, other.Stores)
-                && EqualityComparer<bool?>.Default.Equals(Bindings, other.Bindings)
                 && EqualityComparer<bool?>.Default.Equals(CheckedExclusivity, other.CheckedExclusivity)
                 && EqualityComparer<string?>.Default.Equals(MessageSuffix, other.MessageSuffix)
                 && EqualityComparer<GesBuild_Split?>.Default.Equals(Split, other.Split)
@@ -1152,7 +1146,6 @@ namespace GameEventScript.Tool.Build
                 hash = (hash * 31) + (Values?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Documents?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Stores?.GetHashCode() ?? 0);
-                hash = (hash * 31) + (Bindings?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (CheckedExclusivity?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (MessageSuffix?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Split?.GetHashCode() ?? 0);
@@ -1208,7 +1201,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild_GenerateDefaults : IEquatable<GesBuild_GenerateDefaults>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_GenerateDefaults</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x17261dd344c73365UL;
+        public const ulong SchemaHash = 0x7e1e7dffa38d19edUL;
 
         /// <summary>The name of the schema <c>:GesBuild_GenerateDefaults</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_GenerateDefaults";
@@ -1241,17 +1234,15 @@ namespace GameEventScript.Tool.Build
         /// <param name="values">The field <c>values</c>.</param>
         /// <param name="documents">The field <c>documents</c>.</param>
         /// <param name="stores">The field <c>stores</c>.</param>
-        /// <param name="bindings">The field <c>bindings</c>.</param>
         /// <param name="checkedExclusivity">The field <c>checkedExclusivity</c>.</param>
         /// <param name="messageSuffix">The field <c>messageSuffix</c>.</param>
         /// <param name="split">The field <c>split</c>.</param>
-        public GesBuild_GenerateDefaults(GesBuild_Access? access, bool? values, bool? documents, bool? stores, bool? bindings, bool? checkedExclusivity, string? messageSuffix, GesBuild_Split? split)
+        public GesBuild_GenerateDefaults(GesBuild_Access? access, bool? values, bool? documents, bool? stores, bool? checkedExclusivity, string? messageSuffix, GesBuild_Split? split)
         {
             Access = access;
             Values = values;
             Documents = documents;
             Stores = stores;
-            Bindings = bindings;
             CheckedExclusivity = checkedExclusivity;
             MessageSuffix = messageSuffix;
             Split = split;
@@ -1268,9 +1259,6 @@ namespace GameEventScript.Tool.Build
 
         /// <summary><c>stores: :Boolean optional</c></summary>
         public bool? Stores { get; set; }
-
-        /// <summary><c>bindings: :Boolean optional</c></summary>
-        public bool? Bindings { get; set; }
 
         /// <summary><c>checkedExclusivity: :Boolean optional</c></summary>
         public bool? CheckedExclusivity { get; set; }
@@ -1292,7 +1280,6 @@ namespace GameEventScript.Tool.Build
                 && EqualityComparer<bool?>.Default.Equals(Values, other.Values)
                 && EqualityComparer<bool?>.Default.Equals(Documents, other.Documents)
                 && EqualityComparer<bool?>.Default.Equals(Stores, other.Stores)
-                && EqualityComparer<bool?>.Default.Equals(Bindings, other.Bindings)
                 && EqualityComparer<bool?>.Default.Equals(CheckedExclusivity, other.CheckedExclusivity)
                 && EqualityComparer<string?>.Default.Equals(MessageSuffix, other.MessageSuffix)
                 && EqualityComparer<GesBuild_Split?>.Default.Equals(Split, other.Split);
@@ -1311,7 +1298,6 @@ namespace GameEventScript.Tool.Build
                 hash = (hash * 31) + (Values?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Documents?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Stores?.GetHashCode() ?? 0);
-                hash = (hash * 31) + (Bindings?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (CheckedExclusivity?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (MessageSuffix?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Split?.GetHashCode() ?? 0);

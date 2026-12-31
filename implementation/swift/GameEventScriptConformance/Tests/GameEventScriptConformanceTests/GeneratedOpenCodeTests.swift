@@ -139,7 +139,6 @@ final class GeneratedOpenCodeTests: XCTestCase {
         let equip = OpenModel.Equip(components: components, count: 1)
         XCTAssertEqual(try OpenModel.Equip(message: equip.toMessage()), equip)
         XCTAssertEqual(try OpenModel.Orders(message: equip.toMessage()).message, .equip(equip))
-        XCTAssertEqual(OpenModel.Components(externalValue: components.externalValue()), components)
 
         // A field that holds nothing is absent, and a closed neighbour takes none.
         let heat = OpenModel.Heat(limit: 1)

@@ -1,15 +1,27 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import CardGameEnvironment
+@testable import CardGameEnvironment
 import Foundation
+import GameEventScriptRuntime
 import XCTest
 
 final class CardGameTests: XCTestCase {
-    private var rules: String {
-        get throws {
-            let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            return try String(contentsOf: root.appendingPathComponent("games/mau-mau/mau-mau.ges"), encoding: .utf8)
+    private var rules: String { get throws { try example("games/mau-mau/mau-mau.ges") } }
+
+    private func example(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    func testTheBoardSchemaDeclaresTheBoardFunctions() throws {
+        XCTAssertTrue(try example("environment/board.gess").hasSuffix(BoardSchema.source), "board.gess and BoardSchema.source differ.")
+        let bindings = Bindings(playerCount: 2)
+        let declared = try GesSchemaSet(parsing: BoardSchema.source).extensions.map(\.reference)
+        for reference in declared { XCTAssertNotNil(try bindings.resolve(reference), reference.signatureID) }
+        XCTAssertEqual(declared.count, BoardExtension.signatures.count + 2, "The signatures and the two forms with a player.")
+        for game in ["blackjack/blackjack", "high-card/high-card", "mau-mau/mau-mau", "skat/skat"] {
+            XCTAssertNoThrow(try BoardSchema.makeProgramBuilder().addScript(example("games/\(game).ges"), sourceName: game).compile(), game)
         }
     }
 

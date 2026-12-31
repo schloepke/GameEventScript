@@ -377,7 +377,7 @@ final class TransactionTests: XCTestCase {
     }
 
     func testTheHostReadsItsWallClockOncePerLogicalMessage() throws {
-        let program = try GesProgramBuilder().withExternalTypeCatalog(GesHostLibrary.catalog()).addScript(
+        let program = try GesProgramBuilder().withImports("ges.host").addScript(
             """
             on Go(key) { emit Seen(reason: :host.now().iso) }
             on Go(key) { emit Seen(reason: :host.now().iso) }

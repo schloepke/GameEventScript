@@ -8,10 +8,11 @@
 // together with the declaration checks of its GesProgramBuilder. Every rule reports into one ordered diagnostic list
 // instead of stopping at the first error: the sources' own rules from the Syntax validator, program-wide duplicates and
 // conflicts, then per module the rules of its records, predicates, functions and handlers that need other sources or
-// the catalog, and last the module name.
+// the imports, and last the module name.
 final class GesAstValidator {
     let modules: [GesModule]
-    let catalog: (any GesExternalTypeCatalog)?
+    // What the binder noted of each module.
+    let notes: [GesExchangeNotes]
     // The handle types by name without `@`; the validator checks every `@Name` against it.
     private(set) var handleTypes: [String: GesHandleType]
     // The handle type names in the order of the schema set.
@@ -26,7 +27,7 @@ final class GesAstValidator {
     // The imported schema types (specs/Schemas.md#schema-types-in-scripts): a script names them
     // like records and the validator knows their fields, but they have no constructor and never enter the Program.
     private(set) var schemaTypes: [String: GesRecord] = [:]
-    // The external types of the catalog and of the imports. They never enter the Program either, only the calls of their constructors.
+    // The external types of the imports. They never enter the Program either, only the calls of their constructors.
     private(set) var externalTypes: [String: GesSchemaTypeDefinitions.ExternalType] = [:]
     private var diagnostics: [GesDiagnostic] = []
     // The handle types the host enumerates, or nil when the compilation does not know; a store read of any other
@@ -34,8 +35,6 @@ final class GesAstValidator {
     let enumerableHandleTypes: Set<String>?
     // What the host's sources may do with external stores; a type without a mark is unknown.
     let handleAccess: [String: GesHandleAccess]
-    // Whether the compiler catalog or an import offers the standard host library, without which `:host` has no function.
-    let hostLibrary: Bool
     // Diagnostics that do not fail the compilation, in report order.
     private(set) var warnings: [GesDiagnostic] = []
     // The types that already have a change request handler in this Program.
@@ -46,20 +45,18 @@ final class GesAstValidator {
 
     init(
         modules: [GesModule],
-        catalog: (any GesExternalTypeCatalog)?,
+        notes: [GesExchangeNotes] = [],
         handleTypes: [String: GesHandleType] = [:],
         handleTypeOrder: [String]? = nil,
         imports: GesImportResolver? = nil,
         enumerableHandleTypes: Set<String>? = nil,
         handleAccess: [String: GesHandleAccess] = [:],
-        hostLibrary: Bool = false,
         diagnostics: [GesDiagnostic] = []
     ) {
         self.modules = modules
         self.handleAccess = handleAccess
-        self.hostLibrary = hostLibrary
         self.enumerableHandleTypes = enumerableHandleTypes
-        self.catalog = catalog
+        self.notes = notes
         self.handleTypes = handleTypes
         self.handleTypeOrder = handleTypeOrder ?? handleTypes.keys.sorted(by: GesText.scalarLess)
         self.imports = imports
@@ -68,7 +65,14 @@ final class GesAstValidator {
 
     func validate() throws {
         declarations()
-        for module in modules { validate(module) }
+        var calls: GesImportCheck.CallJudge?
+        for (index, module) in modules.enumerated() {
+            validate(module)
+            guard let imports, index < notes.count, !notes[index].calls.isEmpty else { continue }
+            let judge = calls ?? GesImportCheck.CallJudge(imports)
+            calls = judge
+            diagnostics += judge.undeclared(notes[index])
+        }
         try throwIfAny()
         resolveModuleName()
         try throwIfAny()
@@ -93,13 +97,6 @@ final class GesAstValidator {
         for module in modules {
             for record in module.records {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
-            }
-        }
-        for type in catalog?.types ?? [] {
-            if let record = records[type.name] {
-                report("validate.duplicateType", record.location, symbol: type.name, kind: .type)
-            } else {
-                externalTypes[type.name] = GesSchemaTypeDefinitions.build(type)
             }
         }
         importedTypes()
@@ -143,20 +140,14 @@ final class GesAstValidator {
             let external = (name: type.name, external: GesSchemaTypeDefinitions.ExternalType?.some(GesSchemaTypeDefinitions.build(type, of: set, handleTypes)), place: GesSourceLocation?.some(place))
             if isShipped { shipped.append(external) } else { project.append(external) }
         }
-        let projectNames = Set(project.map(\.name))
         let sorted = project.sorted { GesText.scalarLess($0.name, $1.name) } + shipped.sorted { GesText.scalarLess($0.name, $1.name) }
-        for (index, (name, external, place)) in sorted.enumerated() {
+        for (name, external, place) in sorted {
             let kind = external == nil ? "schema type" : "external type"
             if let record = records[name] {
                 let message = "Type '\(name)' is defined both as a script record and an imported \(kind)."
                 report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
             } else if externalTypes[name] != nil || schemaTypes[name] != nil {
-                // The import that brought the type is what clashes with the catalog or another import.
-                let isShipped = index >= project.count && projectNames.contains(name)
-                let message =
-                    isShipped
-                    ? "Type '\(name)' is imported both from the schemas and from a module of GES."
-                    : "Type '\(name)' is defined both as an external type of the catalog and an imported \(kind)."
+                let message = "Type '\(name)' is imported both from the schemas and from a module of GES."
                 report("validate.duplicateType", place ?? GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
             } else if let external {
                 externalTypes[name] = external
@@ -169,12 +160,6 @@ final class GesAstValidator {
     // What an unknown type lacks when only an import is missing, as a sentence behind the error, or nothing.
     private func typeHint(_ name: String, isConstructor: Bool = false) -> String {
         imports?.openType(name, isConstructor: isConstructor).map { GesImportCheck.notImported($0, ":" + name, "imported") } ?? ""
-    }
-
-    // The same for a function of `:host`, where nothing offers the library.
-    private func hostHint(_ namespace: String, _ function: String) -> String {
-        if hostLibrary { return "" }
-        return imports?.openExtension(namespace, function).map { GesImportCheck.notImported($0, ":\(namespace).\(function)", "imported") } ?? ""
     }
 
     // Adds the built-in `@Transaction` and `@Conflict` and the internal types the sources declare with `handle`
@@ -691,15 +676,7 @@ final class GesAstValidator {
     // Forms whose operands are visited without further checks.
     private func operands(_ e: GesExpression, _ types: [String: String]) {
         switch e.kind {
-        case .unary(let op, let a):
-            // `host` belongs to GES and has no predicate.
-            if op == .predicate, case .extensionCall(let ns, let function, let args) = a.kind, GesHostLibrary.owns(ns) {
-                let message = "':\(ns).\(function)' is not a predicate of the standard host library"
-                report("validate.missingCallable", e.location, symbol: "\(ns).\(function)", kind: .predicate, message: message)
-                arguments(args, types)
-            } else {
-                expression(a, types)
-            }
+        case .unary(_, let a): expression(a, types)
         case .binary(_, let a, let b):
             expression(a, types)
             expression(b, types)
@@ -715,13 +692,7 @@ final class GesAstValidator {
             expression(from, types)
             expression(to, types)
         case .combined(_, let items), .list(let items): for item in items { expression(item, types) }
-        case .extensionCall(let ns, let function, let args):
-            // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
-            if GesHostLibrary.owns(ns) && !(hostLibrary && GesHostLibrary.hasFunction(ns, function, args.count)) {
-                let message = "':\(ns).\(function)' is not a function of the standard host library this compilation offers." + hostHint(ns, function)
-                report("validate.missingCallable", e.location, symbol: "\(ns).\(function)", kind: .function, message: message)
-            }
-            for argument in args { expression(argument.value, types) }
+        case .extensionCall(_, _, let args): for argument in args { expression(argument.value, types) }
         case .assembly(let block): for line in block.lines { for operand in line.operands { expression(operand, types) } }
         default: preconditionFailure()
         }

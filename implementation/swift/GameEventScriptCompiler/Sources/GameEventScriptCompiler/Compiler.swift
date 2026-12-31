@@ -158,7 +158,7 @@ final class GesScope {
 final class GesCompiler {
     var modules: [GesModule]
     let sources: [GesSource], options: GesCompileOptions
-    // The external types of the catalog and of the imports; the validator has checked their constructors.
+    // The external types of the imports; the validator has checked their constructors.
     let externalTypeNames: Set<String>
     // The handle types by name without `@`, and the handle types the Program names, imported as HandleType bindings.
     let handleTypes: [String: GesHandleType]

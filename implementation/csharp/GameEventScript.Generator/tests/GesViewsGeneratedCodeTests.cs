@@ -19,7 +19,7 @@ public sealed class GesViewsGeneratedCodeTests
         return GesSchemaSet.Parse(new GesSchemaSource("views.gess", File.ReadAllText(fixture)));
     }
 
-    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Bindings = true, Documents = true };
+    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Documents = true };
 
     private static GesMessageSignature Signature(string name, params string[] labels) => GesMessageSignature.Create(name, labels);
 
@@ -138,11 +138,18 @@ public sealed class GesViewsGeneratedCodeTests
     [TestMethod]
     public void DataValuesHoldNoExternalValues()
     {
-        var external = new Model.UI_Binding().ToExternalValue();
+        var external = GesValue.GesExternal(new Foreign());
         Assert.ThrowsExactly<ArgumentException>(() => new GesDataValue(GesValue.GesList([external])));
         Assert.IsNull(GesDataValue.FromValue(external));
         Assert.AreEqual(GesDataValue.Nothing, default(GesDataValue));
         Assert.IsTrue(GesDataValue.Nothing.ToValue().IsNothing);
         Assert.AreEqual("3", new GesDataValue(GesValue.GesInteger(3)).ToString());
+    }
+
+    private sealed class Foreign : IGesExternalValue
+    {
+        public GesExternalTypeDefinition Definition { get; } = new("Foreign", [], []);
+
+        public GesValue? GetField(string fieldName) => null;
     }
 }

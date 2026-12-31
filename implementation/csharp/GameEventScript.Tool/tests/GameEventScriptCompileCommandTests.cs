@@ -218,9 +218,11 @@ public sealed class GameEventScriptCompileCommandTests
         const string source = "module cli\non Start(value) { emit Done(result: :test.vectorSum value) }\non Ping as message { emit Pong() }\n";
         var path = Path.Combine(_directory, "source.ges");
         File.WriteAllText(path, source);
-        var result = Run("compile", "source.ges", "--no-debug", option);
+        const string schema = "extension :test { function vectorSum(_ value: :Number) → :Number }\n";
+        File.WriteAllText(Path.Combine(_directory, "test.gess"), schema);
+        var result = Run("compile", "source.ges", "--no-debug", option, "--schema", "test.gess");
         AssertSuccess(result);
-        var expected = new GesProgramBuilder().AddScript(source, "source.ges").WithDebugInfo(GesDebugInfoOptions.None).Compile();
+        var expected = new GesProgramBuilder().WithSchemas(GesSchemaSet.Parse(schema)).WithImports(":test").AddScript(source, "source.ges").WithDebugInfo(GesDebugInfoOptions.None).Compile();
         var bytes = File.ReadAllBytes(Path.Combine(_directory, "source.gesb"));
         CollectionAssert.AreEqual(expected.Encode(), bytes);
         if (quiet) Assert.AreEqual(string.Empty, result.StandardOutput);

@@ -119,7 +119,7 @@ final class GeneratedViewsCodeTests: XCTestCase {
     }
 
     func testDataValuesHoldNoExternalValues() throws {
-        let external = ViewsModel.UI_Binding(kind: type(":Number"), event: signature("Stop")).externalValue()
+        let external = GesValue.external(ForeignValue())
         XCTAssertThrowsError(try GesDataValue(.list([external])))
         XCTAssertNil(GesDataValue(value: external))
         XCTAssertEqual(GesDataValue.nothing, GesDataValue())

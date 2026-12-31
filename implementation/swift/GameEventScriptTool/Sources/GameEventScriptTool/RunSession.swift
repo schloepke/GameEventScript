@@ -19,7 +19,7 @@ final class RunSession {
         self.io = io
         let clock = RunClock()
         observer = RunObserver(io: io, options: options, clock: clock)
-        let builder = GameEventScriptHost.makeBuilder().withClock(clock).withRuntimeLimits(options.limits).withRuntimeObserver(observer)
+        let builder = ToolFiles.hostBuilder().withClock(clock).withRuntimeLimits(options.limits).withRuntimeObserver(observer)
         if let seed = options.seed { builder.withRandomSeed(seed) }
         if let profiler { builder.withProfiler(profiler) }
         host = try builder.build()

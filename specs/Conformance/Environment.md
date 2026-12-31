@@ -3,11 +3,26 @@
 
 # Conformance environment specification
 
-This document defines the small, deterministic catalog used by portable
+This document defines the small, deterministic set of extensions and external types used by portable
 Conformance Markdown cases. It is test infrastructure, not an extension bundle
 that a product Host must install. Every language port advertising the relevant
 capability must provide equivalent definitions and behavior to its conformance
 runner without Reflection or arbitrary code embedded in a test document.
+
+## Declarations for the compiler
+
+> **Since: Unreleased**
+
+`conformance/fixtures/Environment/environment.gess` declares the external types and extensions of this document in the
+[module](../Schemas.md#schema-modules) `conformance.environment`. The compiler gets
+
+- for a case without `handles`, `schemas`, `imports` and `open`: the set of this one source, everything open, and the
+  [standard imports](../Language.md#imports-of-the-host) `conformance.environment`, `ges.geometry` and `ges.host`;
+- for a case with `handles`: the set of its schemas, everything open, and as standard imports every handle type of it, `ges.geometry` and `ges.host`;
+- for a case with `schemas`, `imports` or `open`: just what these say ([import setup](MarkdownFormat.md#import-setup)).
+
+An adapter adds no other declaration and no catalog. The file and the registry of an adapter agree, except that the declarations
+know no variable number of arguments and leave out `:math.max`; the union `:Environment_Value` stands there for every value.
 
 ## Extension operations
 
@@ -45,17 +60,16 @@ fault keeps its own stable code and phase instead of that generic code.
 The variants with an open random scope verify that boundary cleanup preserves
 the original diagnostic and restores the parent random stream.
 
-## External type `aim`
+## External type `Aim`
 
-The compiler has the external-type catalog of this document in the kinds `scriptApi`, `functionApi`, `loadError`, `compileError` and
-`bytecodeSnapshot`. The fixed V1 external-type catalog declares `aim` with this constructor:
+`Aim` has this constructor:
 
 ```text
-aim(bearing: Float<Degree>, range: Float<Meter>,
+Aim(bearing: Float<Degree>, range: Float<Meter>,
     steps: Float<Meter>, direction: Vector<Meter>)
 ```
 
-Its fields, in catalog order, are:
+Its fields, in declaration order, are:
 
 ```text
 bearing: Float<Degree>
@@ -73,7 +87,7 @@ case must not depend on a language-specific backing object.
 
 ## External type `ReadProbe`
 
-The fixed V1 external-type catalog also declares `ReadProbe(failOther: Boolean)` with
+The environment also declares `ReadProbe(failOther: Boolean)` with
 fields `failOther: Boolean`, `count: Float<UnitNone>` and `other: Float<UnitNone>` in
 that order, so a case can observe which getters run. `failOther` retains the
 constructor input. Every read of `count` returns one more than the read before it,
@@ -84,14 +98,14 @@ starting at 1. Reading `other` raises an unanticipated platform failure when
 
 > **Since: 0.5.0**
 
-The fixed V1 external-type catalog also declares `NumberProbe(value: Float<UnitNone>)` with fields
+The environment also declares `NumberProbe(value: Float<UnitNone>)` with fields
 `value: Float<UnitNone>` and `stored: Float<UnitNone>` in that order. `value` retains the converted
 constructor input; `stored` returns the Integer quantity `3m`, so a case can observe that a Number
 declaration without a unit keeps a Quantity's unit and makes the value binary64.
 
 ## External type `CallbackProbe`
 
-The fixed V1 external-type catalog also declares
+The environment also declares
 `CallbackProbe(failure: Text, context: Text)` with fields `failure: Text`,
 `context: Text`, and `value: Float<UnitNone>` in that order. The first two fields
 retain the constructor inputs. The fixture provides controlled callback failures
@@ -123,7 +137,7 @@ supplying explicit context. No Reflection or host-bound CLR object is required.
 
 ## External type `SpatialProbe`
 
-The fixed catalog declares `SpatialProbe(vector: Vector, point: Point)` with
+The environment declares `SpatialProbe(vector: Vector, point: Point)` with
 four fields, in order: `vector: Vector`, `point: Point`, `storedVector: Vector`,
 and `storedPoint: Point`. None of these declarations or constructor parameters
 specifies a unit constraint. The constructor retains the converted arguments
@@ -134,7 +148,7 @@ must preserve the units as required by the external-type API contract.
 
 ## External type `OptionalProbe`
 
-The fixed catalog declares
+The environment declares
 `OptionalProbe(mount: Tag, label: Text, armed: Boolean, share: Percentage, power: Float<Watt>)`
 with six fields, in order: the five constructor parameters with the same
 declarations, followed by `stall: Tag`. The constructor retains the converted
@@ -144,7 +158,7 @@ value. The fixture covers how declared types treat Nothing and Tag values.
 
 ## External type `DeclaredProbe`
 
-The fixed catalog declares `DeclaredProbe(name: Text)` with seven fields, in
+The environment declares `DeclaredProbe(name: Text)` with seven fields, in
 order: `name: Text`, `power: Float<Watt>`, `heading: Vector<Meter>`,
 `ratio: Percentage`, `label: Text`, `kind: Tag` and `ready: Boolean`. The
 constructor retains the converted argument as `name`. The other fields return
@@ -157,10 +171,9 @@ their declared types.
 
 > **Since: 0.5.0**
 
-The environment includes the standard [geometry library](../PublicApi.md#geometry-library): its catalog resolves `:Box`,
-`:Poly` and `:Disc` in front of the fixture types above, and its constructor and extension registries resolve `:geometry.*`
-in front of the fixture registries. The names `Box`, `Poly` and `Disc` are therefore taken in script cases, as they are for
-every host that registers the library.
+The host of every case includes the standard [geometry library](../PublicApi.md#geometry-library): its registries resolve the
+constructors of `:Box`, `:Poly` and `:Disc` and the functions `:geometry.*` in front of the fixture registries. The compiler knows
+them by the import of `ges.geometry`, which cases with an import setup write themselves.
 
 ## Declarative Host environment
 

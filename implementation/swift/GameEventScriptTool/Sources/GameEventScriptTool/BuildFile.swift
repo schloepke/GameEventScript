@@ -750,11 +750,11 @@ final class BuildFile {
         }
     }
 
-    // `imports` and `open` name declarations of a set. Their spelling is the compiler's to check, except for texts that the options
+    // `imports` names declarations of the step's set or of the modules that GES ships, `open` limits what the set opens. Their spelling is the compiler's to check, except for texts that the options
     // of the commands would not take as an import.
     private func importList(_ step: Step, _ field: String, _ entries: [Text]?) {
         guard let entries else { return }
-        if step.set == nil { error(Self.start(Self.field(step.node, field), step.node), "build.invalidStep", "\(step.title): \(field) names declarations of a set and needs set.") }
+        if step.set == nil && field == "open" { error(Self.start(Self.field(step.node, field), step.node), "build.invalidStep", "\(step.title): open limits what a set opens and needs set.") }
         for entry in entries where entry.value.hasPrefix("-") || entry.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             error(entry.offset, "build.invalidStep", "\(step.title): the \(field) entry '\(entry.value)' is no import.")
         }

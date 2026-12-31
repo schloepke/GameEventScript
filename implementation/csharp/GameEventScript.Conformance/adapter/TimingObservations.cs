@@ -64,8 +64,9 @@ internal static class TimingObservations
         var limits = RuntimeObservations.CreateLimits(test.GetProperty("runtime").GetProperty("limits"));
         GesProgramBuilder Builder()
         {
-            var builder = new GesProgramBuilder().WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
-            handles?.Configure(builder);
+            var builder = new GesProgramBuilder();
+            if (handles is not null) handles.Configure(builder);
+            else GameEventScript.Tests.Conformance.GameEventScriptConformanceEnvironment.Configure(builder);
             foreach (var source in sources) builder.AddScript(source.Text, source.Name);
             return builder;
         }

@@ -12,6 +12,8 @@
         <ProjectReference Include="../../GameEventScript.Network/src/GameEventScript.Network.csproj" />
         <ProjectReference Include="../../GameEventScript.Generator/src/GameEventScript.Generator.csproj" />
         <Compile Include="../fixtures/GameEventScriptConformanceExternalTypes.cs" Link="Fixtures/ExternalTypes.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceEnvironment.cs" Link="Fixtures/Environment.cs" />
+        <EmbeddedResource Include="../../../../conformance/fixtures/Environment/environment.gess" LogicalName="environment.gess" />
         <Compile Include="../fixtures/GameEventScriptConformanceCallbackProbe.cs" Link="Fixtures/CallbackProbe.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceChangeOwner.cs" Link="Fixtures/ChangeOwner.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceChangeRequests.cs" Link="Fixtures/ChangeRequests.cs" />

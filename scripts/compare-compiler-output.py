@@ -15,9 +15,10 @@ A program that only one compiler accepts, that compiles to different bytes or se
 whose rejection reports different codes or positions, or whose warnings differ, is a difference. Checked-in example binaries must also match
 a fresh C# compilation of their source without debug information. Differences are ratcheted against
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
-with --update-baseline. The handle types and schemas of a case reach both CLIs as --schema, --import and --open. What the CLIs
-have no option for, the access marks and enumerable types of a case and the external types of the adapters, is not compared:
-the summary counts the programs whose expected outcome depends on it. --limits adds generated programs just below and just above each numeric limit of the format
+with --update-baseline. The handle types and schemas of a case reach both CLIs as --schema, --import and --open. A case without
+either imports the declarations of the Conformance environment, and it and a case with handle types the modules that GES ships, as in
+the adapters. What the CLIs have no option for, the access marks and enumerable types of a case, is not compared: the summary counts
+the programs whose expected outcome depends on it. --limits adds generated programs just below and just above each numeric limit of the format
 (specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here, and dumps the largest with both CLIs. Reports and workspaces stay below artifacts/compiler-comparison.
 """
 
@@ -86,39 +87,40 @@ def programs(requests):
         debug = bool((case.get("compile") or {}).get("debugInfo", ["debugSymbols"]))
         for name, sources in groups.items():
             program = {"case": case["id"], "program": name, "sources": sources, "debug": debug, "rejects": case.get("kind") == "compileError"}
-            if setup := case_setup(case):
-                program["setup"] = setup
+            program["setup"] = case_setup(case)
             unique.setdefault(program_key(program), program)
     return unique
 
 
+# What a case without schemas of its own compiles with (specs/Conformance/Environment.md), and the modules that GES ships.
+ENVIRONMENT = ROOT / "conformance/fixtures/Environment/environment.gess"
+MODULES = ["ges.geometry", "ges.host"]
+HANDLE_TYPE = re.compile(r"^\s*(?:\w+\s+)*?handle\s+@(\w+)", re.M)
+
+
 def case_setup(case):
-    """What a case gives its compiler beside the sources, or None. `imports` is None where every handle type of the
-    schemas is imported, which is what --schema without --import does. `marks` holds what no CLI option expresses."""
+    """What a case gives its compiler beside the sources. `marks` holds what no CLI option expresses."""
     handles = case.get("handles")
     if handles:
         if case.get("schemas") or case.get("imports"):
             raise ValueError(f"{case['id']}: handles beside an import setup have no equal CLI options")
         marks = {field: handles[field] for field in ("access", "enumerable") if handles.get(field)}
-        return {"schemas": handles["schemas"], "imports": None, "open": None} | ({"marks": marks} if marks else {})
-    if case.get("schemas"):
-        return {field: case[field] for field in ("schemas", "imports", "open")}
-    if case.get("imports"):
-        return {"schemas": [], "imports": None, "open": None, "marks": {"imports": case["imports"]}}  # --import needs --schema.
-    return None
+        types = ["@" + name for text in handles["schemas"] for name in HANDLE_TYPE.findall(text)]
+        return {"schemas": handles["schemas"], "imports": types + MODULES, "open": None} | ({"marks": marks} if marks else {})
+    if case.get("schemas") or case.get("imports"):
+        return {"schemas": case.get("schemas") or [], "imports": case["imports"], "open": case.get("open")}
+    return {"schemas": [ENVIRONMENT.read_text(encoding="utf-8")], "imports": ["conformance.environment"] + MODULES, "open": None}
 
 
 def uncovered(program, result):
     """Why the run of a program does not show what its case compiles, although both CLIs agree, or None."""
     marks = program.get("setup", {}).get("marks", {})
-    if "imports" in marks:
-        return "imports without schemas"
     if "enumerable" in marks:
         return "warnings of enumerable types"
     if "access" in marks and program["rejects"]:
         return "rejection with access marks"
     if result["verdict"] == "both-rejected" and not program["rejects"]:
-        return "external type catalog"
+        return "unexpected rejection"
     return "rejection without an option" if result["verdict"] == "identical" and program["rejects"] else None
 
 
@@ -130,12 +132,12 @@ def coverage(unique, results):
         if result["uncovered"]:
             reasons[result["uncovered"]] = reasons.get(result["uncovered"], 0) + 1
     detail = ", ".join(f"{reason} {count}" for reason, count in sorted(reasons.items()))
-    setups = sum("setup" in program for program in unique.values())
-    return f"{setups} programs with schemas or handle types; {sum(reasons.values())} programs not covered as their case sets them up" + (f": {detail}" if detail else "")
+    environment = sum(program["setup"]["imports"][:1] == ["conformance.environment"] for program in unique.values())
+    return f"{len(unique) - environment} programs with a setup of their own; {sum(reasons.values())} programs not covered as their case sets them up" + (f": {detail}" if detail else "")
 
 
 def program_key(program):
-    """Identity of what is compiled: the sources, the debug option and, where the case has one, the import setup."""
+    """Identity of what is compiled: the sources, the debug option and, where it has one, the import setup."""
     parts = [program["sources"], program["debug"]] + ([program["setup"]] if "setup" in program else [])
     return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
 
@@ -149,10 +151,9 @@ def import_arguments(program, directory):
     for index, text in enumerate(setup["schemas"], 1):
         (directory / f"schemas-{index}.gess").write_text(text, encoding="utf-8")
         arguments += ["--schema", f"schemas-{index}.gess"]
-    if setup["imports"] is not None:
-        # An empty text imports nothing; without the option every handle type would be imported.
-        for text in setup["imports"] or [""]:
-            arguments += ["--import", text]
+    # An empty text imports nothing; without the option every handle type would be imported.
+    for text in setup["imports"] or [""]:
+        arguments += ["--import", text]
     if setup["open"] is not None:
         # An empty text opens nothing.
         for text in setup["open"] or [""]:

@@ -98,7 +98,7 @@ struct AdapterHandles {
     // host enumerates.
     func configure(_ builder: GesProgramBuilder) throws {
         let schemas = try Self.parse(store.required("schemas"))
-        builder.withSchemas(schemas).withImports(schemas.handleTypes.map { "@" + $0.name })
+        ConformanceEnvironment.configure(builder, handles: schemas)
         for mark in try store.required("access").objectValue ?? [] { builder.withHandleAccess(try Self.access(mark.value.stringValue), for: [mark.key]) }
         let enumerable = try store.required("enumerable")
         if enumerable != .null { builder.withEnumerableHandleTypes(try Validation.strings(enumerable)) }

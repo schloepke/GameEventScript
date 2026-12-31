@@ -171,8 +171,9 @@ decides what a name means:
 
 | Import | Brings |
 | --- | --- |
-| `engine.damage` | the schemas, projections, handle types and extension declarations of the [module](Schemas.md#schema-modules), without its messages |
+| `engine.damage` | the schemas, projections, handle types and extension declarations of the [module](Schemas.md#schema-modules), its [external types](Schemas.md#external-types) included, without its messages |
 | `:SensorContact` | the schema or projection, and every schema its fields reach, the details of failures included; no handle type |
+| `:Route` | the [external type](Schemas.md#external-types), and every external type and schema its fields and constructors name, with what those reach; no handle type |
 | `@Target` | the [handle type](#handles) with its state and projections, the schemas they reach, and its root types |
 | `:navigation.core` | the functions and predicates that [`extension` blocks](Schemas.md#extensions) declare in exactly this namespace |
 | `inbound Hit` | a message the host delivers |
@@ -184,9 +185,10 @@ decides what a name means:
   continues on the next line after a comma. The import ends with its line or a `;`.
 - A message set stands for each of its messages; a set with parameters is the one message that carries them. One message may be imported in both
   directions.
-- An import of a message brings no types: a script that names `:DamageKind` imports it or its module.
+- [Modules of GES](Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`, need no schema set. A name without `from` is searched in the set first and then in them.
+- An import of a message or an extension namespace brings no types: a script that names `:DamageKind` imports it or its module.
 - [Added fields](Schemas.md#added-fields) belong to what is brought.
-- Networks, abstract schemas, [external types](Schemas.md#external-types), tag sets, named types and constants cannot be imported. A module import skips them.
+- Networks, abstract schemas, tag sets, named types and constants cannot be imported. A module import skips them.
 
 `import`, `inbound`, `outbound`, `partial` and `leading` are contextual words: they are keywords in an import only, and names elsewhere. `inbound`
 and `outbound` are a direction only before a message name or a sigil, so a module may be called `inbound.core`. An import after another declaration is
@@ -196,10 +198,12 @@ and `outbound` are a direction only before a message name or a sigil, so a modul
 The declarations of an import are known by their name alone, and the module plays no part afterwards.
 
 **What an import does.** Types and handle types become names of the script. How a script uses a schema type is defined in
-[schema types in scripts](Schemas.md#schema-types-in-scripts), a handle type under [handles](#handles). Messages and extension
+[schema types in scripts](Schemas.md#schema-types-in-scripts), an external type under
+[external types in scripts](Schemas.md#external-types-in-scripts), a handle type under [handles](#handles). Messages and extension
 declarations say what the compilation may exchange with its host; handlers, sends and calls compile with and without them, and
-[warnings](#import-warnings) tell what does not fit them. An imported name clashes with a script's own: a record or catalog type with the name of an imported schema type is
-`validate.duplicateType`, located at the record or, for a catalog type, at the import, and an internal store `handle @X` beside an imported `@X` is
+[warnings](#import-warnings) tell what does not fit them. An imported name clashes with a script's own: a record with the name of an imported type is
+`validate.duplicateType`, located at the record. So is a type that both the compiler's catalog and an import bring, or both the schema set and a
+module of GES, located at the import, that of the module in the latter case. An internal store `handle @X` beside an imported `@X` is
 `validate.invalidHandleDeclaration`. Handlers of imported messages, and functions that are called like a declared extension function, do not clash.
 
 Importing `:UnitDisplay`, a projection, alone makes the type known, but it does not tell the host how to project: `x as :UnitDisplay` projects
@@ -207,12 +211,12 @@ another Record only on a host that has a resolver for a handle type with that pr
 ([projections](#projections)). Importing `@Unit` brings both.
 
 **Scripts and schemas are enough.** Compiling and checking need no host and no registry of extensions, whatever is imported. A registry is
-needed to link and run a Program. [External types](PublicApi.md#external-type-api) have no declaration in schemas; they come from the compiler's catalog, beside all imports.
+needed to link and run a Program. An embedding may also give [external types](PublicApi.md#external-type-api) by a catalog, beside all imports.
 
 **The Program** keeps no trace of imports. A source that compiles without an import gives the same Program with it, apart from the debug sections
 that describe its text (SourceMap and SourceArchive) and two effects of a handle type: a member read behind a field of that type becomes a typed read of its state, and
 `value as :P` names the first known handle type with the projection `:P`. Whether an import stands in a source or comes from the host makes no
-difference, and neither does the order of imports.
+difference, and neither does the order of imports, nor whether an external type comes from an import or the catalog.
 
 #### How the host delivers a message
 
@@ -237,7 +241,7 @@ one is reported at source `imports`, its line being the place in the list.
 
 #### What is open
 
-The host may also list what sources import themselves, in the same spelling. Without a list everything in the set is open; an empty list opens
+The host may also list what sources import themselves, in the same spelling. Without a list everything in the set is open, and the modules of GES are; an empty list opens
 nothing. Standard imports are not bound by the list.
 
 - An entry opens exactly what the same import brings: a module its types, handle types and extensions, not its messages; `:X`, `@X` or a
@@ -255,7 +259,7 @@ is no protection, since linking decides what a Program can reach.
 
 | Code | When |
 | --- | --- |
-| `validate.unknownImport` | the set has no such module or name, `from` names another module than the one that has it, or no set is given |
+| `validate.unknownImport` | the set has no such module or name, `from` names another module than the one that has it, or neither the set nor, without one, a module of GES has it |
 | `validate.importNotOpen` | the set has it, and the host does not open it |
 | `validate.invalidImport` | a message without a direction, a direction before anything else, a kind that cannot be imported, a module that has only messages, `partial` or `leading` outside an inbound import, or a wrong `leading` label |
 | `validate.conflictingImport` | one message inbound with different `leading` lists or only once with `partial` |
@@ -295,8 +299,8 @@ when a handler of the program has exactly its signature or takes its name with `
 play no part. For a message set with parameters the arguments of its envelope message are judged, not the message it carries. Other sends are not judged.
 
 **An extension** is known when an imported declaration has its namespace, name and argument labels, called or tested with `is`, in inline assembly too. Function
-or predicate makes no difference. Functions of the [geometry library](PublicApi.md#geometry-library) are known where the compiler's catalog offers its types; `:host` and the namespaces below
-it have an [error](#standard-host-library) of their own.
+or predicate makes no difference. Functions of the [geometry library](PublicApi.md#geometry-library) are known by an import
+of `ges.geometry` or `:geometry`, or where the compiler's catalog offers its types; `:host` and the namespaces below it have an [error](#standard-host-library) of their own.
 
 The text names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
 handlers of the program after it: of the declarations with the same name the one whose labels need the fewest single insertions, removals and
@@ -2187,7 +2191,7 @@ not local variable bindings; repeated `_` labels are allowed.
 immutable typed data directly. It does not require a Record definition or invoke
 its constructor. `:Hit(...)` retains the ordinary declared constructor behavior.
 A constructor of an [external type](PublicApi.md#external-type-api) takes its arguments by label, in any order, and needs exactly the labels of one constructor the
-type declares; `:Box(lower: a, size: b)` is `validate.invalidTypeConstructor`, although both are fields of the type.
+type declares, in its [schema](Schemas.md#external-types) or in the compiler's catalog; `:Box(lower: a, size: b)` is `validate.invalidTypeConstructor`, although both are fields of the type.
 Arguments in a source expression evaluate in source order, whatever order a declaration has. Invalid constructor
 shapes are compile diagnostics; invalid converted values produce `nothing`.
 Runtime recognition and execution from Text are owned by
@@ -4342,9 +4346,10 @@ result. Only the namespace `host`, which GES owns, is checked when compiling.
 
 > **Since: 0.7.0**
 
-The extension namespace `host` belongs to GES. A host that offers the *standard host library* gives the compiler its
-catalog and the host its function; without it, and for every name the library does not have, a `:host` call is
-`validate.missingCallable`. An embedding cannot register its own extension in it: the Bridge registries reject one at
+The extension namespace `host` belongs to GES. Its functions, the *standard host library*, are known to a compilation that
+[imports](#imports) `ges.host` or `:host` (**Since: Unreleased**) or has the library's catalog, and the host registers them. Otherwise, and for every name
+the library does not have, a `:host` call is `validate.missingCallable`. `import ges.host` also brings the type `:HostStorage`, which a script that only
+calls the functions does not name. An embedding cannot register its own extension in it: the Bridge registries reject one at
 registration ([Public API](PublicApi.md#handle-sources)). Every namespace below `host`, such as `host.time`, belongs to GES
 as well and follows the same rules (**Since: Unreleased**); the library has no function there. `hosted` and `app.host` are
 ordinary namespaces.

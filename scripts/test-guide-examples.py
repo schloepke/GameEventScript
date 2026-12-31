@@ -117,7 +117,7 @@ def csharp():
     # IMPORTS checks a source against IMPORT_SCHEMAS. FRAGMENTS evaluates each `expression // result` line against its comment.
     expectations = ["Damage: 42", "42\n42", "gold 8", "no weapon: #unarmed #civil\narmed: false, with bare hands", CHECK, "8 4 1", "Damage: 120",
                     "Due 2026-12-16, week 51, remind on 2026-12-13, meeting at 2026-12-16T08:30Z", CHECK, "Hello, player", "Energy: 100000W", "No player supplied",
-                    "[20, 60, 40]\nTotal: 60", "160, 60", CHECK, "clubs 7\nclubs A\nhearts 7\nhearts A", CHECK, IMPORTS,
+                    "[20, 60, 40]\nTotal: 60", "160, 60", CHECK, "clubs 7\nclubs A\nhearts 7\nhearts A", CHECK, IMPORTS, CHECK,
                     "Ready", FRAGMENTS]
     examples = blocks("Language.md", "ges")
     if len(examples) != len(expectations):

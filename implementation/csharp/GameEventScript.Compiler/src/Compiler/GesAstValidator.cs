@@ -79,9 +79,9 @@ internal static class GesAstValidator
     internal static void ValidateModules(IReadOnlyList<GesParsedScript> modules, IReadOnlyDictionary<string, GesCallableDefinition> definitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
-        bool hostLibrary, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, GesValidationErrors errors)
+        bool hostLibrary, GesImportResolver imports, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, GesValidationErrors errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, schemaTypeNames, recordDefinitions, constants);
+        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, imports, schemaTypeNames, recordDefinitions, constants);
         var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < modules.Count; index++)
         {
@@ -166,10 +166,10 @@ internal static class GesAstValidator
                 if (GesHandleTypeNames.IsHandleType(field.TypeName))
                     ValidateHandleTypeName(parsedScript, field.TypeName, callables.HandleTypes, errors, field);
                 else if (!IsKnownType(field.TypeName, typeDefinitions))
-                    errors.Add(parsedScript, $"Field '{field.Name}' uses unknown type ':{field.TypeName}'", field.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, field);
+                    errors.Add(parsedScript, $"Field '{field.Name}' uses unknown type ':{field.TypeName}'" + callables.TypeHint(field.TypeName), field.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, field);
 
                 if (field.ElementTypeName is { } element && !IsKnownType(element, typeDefinitions))
-                    errors.Add(parsedScript, $"Field '{field.Name}' uses unknown element type ':{element}'", element, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, field);
+                    errors.Add(parsedScript, $"Field '{field.Name}' uses unknown element type ':{element}'" + callables.TypeHint(element), element, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, field);
 
                 if (field.MinimumExpression is not null) ValidateExpressionReferences(parsedScript, field.MinimumExpression, callables, typeDefinitions, errors, BuildDeclaredTypeMap([], constants));
 
@@ -184,7 +184,7 @@ internal static class GesAstValidator
         for (var predicateIndex = 0; predicateIndex < parsedScript.PredicateDefinitions.Count; predicateIndex++)
         {
             var predicateDefinition = parsedScript.PredicateDefinitions[predicateIndex];
-            ValidateParameterTypeHints(parsedScript, "Predicate", predicateDefinition.Name, predicateDefinition.ParameterList, typeDefinitions, callables.HandleTypes, errors);
+            ValidateParameterTypeHints(parsedScript, "Predicate", predicateDefinition.Name, predicateDefinition.ParameterList, typeDefinitions, callables, errors);
             var predicateScope = ValidationScope.Create(predicateDefinition.ParameterList, constants, predicateDefinition.Name);
             foreach (var statement in predicateDefinition.Statements) ValidateStatementReferences(parsedScript, statement, callables, typeDefinitions, errors, predicateScope);
         }
@@ -192,7 +192,7 @@ internal static class GesAstValidator
         for (var functionIndex = 0; functionIndex < parsedScript.FunctionDefinitions.Count; functionIndex++)
         {
             var functionDefinition = parsedScript.FunctionDefinitions[functionIndex];
-            ValidateParameterTypeHints(parsedScript, "Function", functionDefinition.Name, functionDefinition.ParameterList, typeDefinitions, callables.HandleTypes, errors);
+            ValidateParameterTypeHints(parsedScript, "Function", functionDefinition.Name, functionDefinition.ParameterList, typeDefinitions, callables, errors);
             var functionScope = ValidationScope.Create(functionDefinition.ParameterList, constants);
             foreach (var statement in functionDefinition.Statements) ValidateStatementReferences(parsedScript, statement, callables, typeDefinitions, errors, functionScope);
         }
@@ -200,7 +200,7 @@ internal static class GesAstValidator
         for (var handlerIndex = 0; handlerIndex < parsedScript.Handlers.Count; handlerIndex++)
         {
             var handler = parsedScript.Handlers[handlerIndex];
-            if (handler.DispatchKind != GesEventHandlerDispatchKind.ChangeRequest) ValidateParameterTypeHints(parsedScript, "Handler", handler.Message, handler.ParameterList, typeDefinitions, callables.HandleTypes, errors);
+            if (handler.DispatchKind != GesEventHandlerDispatchKind.ChangeRequest) ValidateParameterTypeHints(parsedScript, "Handler", handler.Message, handler.ParameterList, typeDefinitions, callables, errors);
             var handlerScope = ValidationScope.Create(handler.ParameterList, constants);
             for (var statementIndex = 0; statementIndex < handler.Statements.Count; statementIndex++)
             {
@@ -420,7 +420,7 @@ internal static class GesAstValidator
         string declarationName,
         IReadOnlyList<GesParameterNode> parameters,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
-        IReadOnlyDictionary<string, GesHandleType> handleTypes,
+        ValidationCallables callables,
         GesValidationErrors errors)
     {
         for (var index = 0; index < parameters.Count; index++)
@@ -449,7 +449,7 @@ internal static class GesAstValidator
 
             if (GesHandleTypeNames.IsHandleType(parameter.DeclaredType))
             {
-                ValidateHandleTypeName(parsedScriptContext, parameter.DeclaredType!, handleTypes, errors, parameter);
+                ValidateHandleTypeName(parsedScriptContext, parameter.DeclaredType!, callables.HandleTypes, errors, parameter);
                 continue;
             }
 
@@ -462,7 +462,7 @@ internal static class GesAstValidator
 
             errors.Add(
                 parsedScriptContext,
-                $"{declarationKind} '{declarationName}' parameter '{parameter.LocalName}' uses unknown type ':{parameter.DeclaredType}'",
+                $"{declarationKind} '{declarationName}' parameter '{parameter.LocalName}' uses unknown type ':{parameter.DeclaredType}'" + callables.TypeHint(parameter.DeclaredType!),
                 parameter.DeclaredType!,
                 GesDiagnosticSymbolKind.Type,
                 GesDiagnosticCodes.ValidateInvalidTypeConstructor,
@@ -503,7 +503,7 @@ internal static class GesAstValidator
     // only on the callee, so every later classification reuses it instead of classifying the callee again.
     private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
         HashSet<string>? enumerableHandleTypes = null,
-        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, HashSet<string>? schemaTypeNames = null,
+        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, GesImportResolver? imports = null, HashSet<string>? schemaTypeNames = null,
         IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null, IReadOnlyDictionary<string, GesExpressionNode>? constants = null)
     {
         public IReadOnlyDictionary<string, GesExpressionNode> Constants { get; } = constants ?? NoConstants;
@@ -514,8 +514,16 @@ internal static class GesAstValidator
         // The imported schema types, which a script names like a record but cannot construct.
         public bool IsSchemaType(string name) => schemaTypeNames is not null && schemaTypeNames.Contains(name);
 
-        // Whether the compiler catalog offers the standard host library, without which `:host` has no function.
+        // Whether the compiler catalog or an import offers the standard host library, without which `:host` has no function.
         public bool HostLibrary { get; } = hostLibrary;
+
+        // What an unknown type lacks when only an import is missing, as a sentence behind the error, or nothing.
+        public string TypeHint(string name, bool isConstructor = false)
+            => imports?.OpenType(name, isConstructor) is { } module ? "." + GesImportCheck.NotImported(module, ":" + name, "imported") : string.Empty;
+
+        // The same for a function of `:host`, where nothing offers the library.
+        public string HostHint(string extensionName, string functionName)
+            => !HostLibrary && imports?.OpenExtension(extensionName, functionName) is { } module ? "." + GesImportCheck.NotImported(module, $":{extensionName}.{functionName}", "imported") : string.Empty;
 
         // The handle types the host enumerates, or null when the compilation does not know; a store read of any other
         // declared type warns.
@@ -1178,7 +1186,7 @@ internal static class GesAstValidator
                 case GesExtensionCallExpressionNode extensionCall:
                     // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
                     if (GesHostLibrary.Owns(extensionCall.ExtensionName) && !(callables.HostLibrary && GesHostLibrary.HasFunction(extensionCall.ExtensionName, extensionCall.FunctionName, extensionCall.Arguments.Count)))
-                        errors.Add(parsedScriptContext, $"':{extensionCall.ExtensionName}.{extensionCall.FunctionName}' is not a function of the standard host library this compilation offers",
+                        errors.Add(parsedScriptContext, $"':{extensionCall.ExtensionName}.{extensionCall.FunctionName}' is not a function of the standard host library this compilation offers{callables.HostHint(extensionCall.ExtensionName, extensionCall.FunctionName)}",
                             $"{extensionCall.ExtensionName}.{extensionCall.FunctionName}", GesDiagnosticSymbolKind.Function, GesDiagnosticCodes.ValidateMissingCallable, extensionCall);
                     for (var argumentIndex = 0; argumentIndex < extensionCall.Arguments.Count; argumentIndex++)
                     {
@@ -1714,7 +1722,7 @@ internal static class GesAstValidator
 
         if (!typeDefinitions.TryGetValue(constructor.TypeName, out var typeDefinition))
         {
-            AddTypeConstructorError(parsedScriptContext, constructor, $"Unknown type constructor ':{constructor.TypeName}'", errors);
+            AddTypeConstructorError(parsedScriptContext, constructor, $"Unknown type constructor ':{constructor.TypeName}'" + callables.TypeHint(constructor.TypeName, true), errors);
             return;
         }
 
@@ -1743,15 +1751,14 @@ internal static class GesAstValidator
         }
 
         // An unlabeled, unknown or repeated label is reported for itself.
-        if (typeDefinition.ExternalType is { } externalType && known.Count == constructor.Arguments.Count && !externalType.HasConstructor(known))
-            AddTypeConstructorError(parsedScriptContext, constructor, MissingConstructorText(externalType, constructor.Arguments), errors);
+        if (typeDefinition.ExternalConstructors is { } constructors && known.Count == constructor.Arguments.Count && !constructors.Any(labels => labels.Count == known.Count && known.IsSupersetOf(labels)))
+            AddTypeConstructorError(parsedScriptContext, constructor, MissingConstructorText(constructor, constructors), errors);
     }
 
-    private static string MissingConstructorText(GesExternalTypeDefinition type, IReadOnlyList<GesArgumentNode> arguments)
+    private static string MissingConstructorText(GesTypeConstructorExpressionNode call, IReadOnlyList<IReadOnlyList<string>> constructors)
     {
-        if (type.Constructors.Count == 0) return $"External type ':{type.Name}' has no constructor.";
-        var declared = type.Constructors.Select(static constructor => $"({string.Join(", ", constructor.Parameters.Select(static parameter => parameter.Name))})");
-        return $"External type ':{type.Name}' has no constructor ({string.Join(", ", arguments.Select(static argument => argument.Name))}). It has {string.Join(", ", declared)}.";
+        if (constructors.Count == 0) return $"External type ':{call.TypeName}' has no constructor.";
+        return $"External type ':{call.TypeName}' has no constructor ({string.Join(", ", call.Arguments.Select(static argument => argument.Name))}). It has {string.Join(", ", constructors.Select(static labels => $"({string.Join(", ", labels)})"))}.";
     }
 
     private static void ValidateBuiltinTypeConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesValidationErrors errors)

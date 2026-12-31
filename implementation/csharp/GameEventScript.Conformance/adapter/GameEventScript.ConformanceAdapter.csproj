@@ -12,6 +12,8 @@
     <ItemGroup>
         <AssemblyMetadata Include="BuildSdkVersion" Value="$(NETCoreSdkVersion)" />
         <Compile Include="../fixtures/GameEventScriptConformanceExternalTypes.cs" Link="Fixtures/GameEventScriptConformanceExternalTypes.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceEnvironment.cs" Link="Fixtures/GameEventScriptConformanceEnvironment.cs" />
+        <EmbeddedResource Include="../../../../conformance/fixtures/Environment/environment.gess" LogicalName="environment.gess" />
         <Compile Include="../fixtures/GameEventScriptConformanceCallbackProbe.cs" Link="Fixtures/GameEventScriptConformanceCallbackProbe.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceChangeOwner.cs" Link="Fixtures/GameEventScriptConformanceChangeOwner.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceChangeRequests.cs" Link="Fixtures/GameEventScriptConformanceChangeRequests.cs" />

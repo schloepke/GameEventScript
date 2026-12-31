@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Tool) import GameEventScriptCompiler
 @_spi(Generator) @_spi(Builtin) import GameEventScriptRuntime
 
 // GES's own schemas that the CLI embeds (specs/Build.md#built-in-schemas): an ordered list of providers, each a name and
@@ -8,10 +9,11 @@
 // first, if it declares the name, and then from the providers in order. A later schema library plugs in as one more
 // provider. A source the CLI reads is GES's own when its text is a provider's embedded source, so that `schema check`,
 // `schema generate` and --schema accept the shipped `.gess` files; every other source may not declare names that begin
-// with Ges and an uppercase letter (schema.reservedName).
+// with Ges and an uppercase letter (schema.reservedName). The modules that the compiler ships, `ges.geometry` and `ges.host`, are
+// providers without schemas: they are listed, printed and recognized, but no document header finds anything in them.
 enum ToolBuiltinSchemas {
     struct Provider: Sendable {
-        // The name that `schema builtin` lists, which is also the name of its document root.
+        // The name that `schema builtin` lists, which is also the name of its document root or of its module.
         let name: String
         private let load: @Sendable () throws -> GesSchemaSet
 
@@ -27,12 +29,14 @@ enum ToolBuiltinSchemas {
         func declares(_ schema: String) throws -> Bool { try ToolBuiltinSchemas.declares(set, schema) }
     }
 
-    static let providers: [Provider] = [Provider("GesBuild") { try Build.GesBuildSchemas.set }]
+    private static let schemas = [Provider("GesBuild") { try Build.GesBuildSchemas.set }]
+
+    static let providers: [Provider] = schemas + GesSchemaLibrary.modules.map { module in Provider(module.module) { try GesSchemaSet(builtinSources: [module.source]) } }
 
     // The provider whose set declares the schema, or nil; two providers that both declare it are ambiguous.
     static func find(_ schema: String) throws -> Provider? {
         var found: Provider?
-        for provider in providers where try provider.declares(schema) {
+        for provider in schemas where try provider.declares(schema) {
             if let found { throw ToolError.schema("schema.ambiguousName", "The built-in schemas \(found.name) and \(provider.name) both declare ':\(schema)'.") }
             found = provider
         }
@@ -64,7 +68,8 @@ enum ToolBuiltinSchemas {
 
     private static func isBuiltin(_ text: String) throws -> Bool {
         let normalized = text.replacingCRLF()
-        for provider in providers {
+        if GesSchemaLibrary.modules.contains(where: { $0.source.text.utf8.elementsEqual(normalized.utf8) }) { return true }
+        for provider in schemas {
             for source in try provider.set.sources where source.text.utf8.elementsEqual(normalized.utf8) { return true }
         }
         return false

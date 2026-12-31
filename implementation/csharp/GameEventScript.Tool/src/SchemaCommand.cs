@@ -38,7 +38,8 @@ Commands:
   dump       List each field of binary data with its bit offset, width and value.
   layout     Print the language-neutral generation layout of the roots and every type they reach as JSON.
   generate   Generate C#, Swift or TypeScript code that writes and reads the records of the roots and every type they reach.
-  builtin    List the built-in schemas that documents name without --schema, or print the source of one, such as GesBuild.
+  builtin    List the built-in schemas that documents name without --schema and the schema modules that every compiler
+             ships, or print the source of one, such as GesBuild or ges.geometry.
 
 Options:
   --root <Name>             The schema, message or message set; layout and generate accept several and a network.

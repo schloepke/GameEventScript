@@ -43,7 +43,7 @@ internal static partial class GesCompiler
                 "CreatePoint" => value is GesTypeConstructorExpressionNode { TypeName: "point" } point && GetSpatialConstructorStageShape(point.Arguments) is not null,
                 "CreateRecord" => value is GesTypeConstructorExpressionNode record && module.TypeDefinitions.ContainsKey(record.TypeName),
                 "CreateExternalType" => value is GesTypeConstructorExpressionNode external && !module.TypeDefinitions.ContainsKey(external.TypeName)
-                    && module.ExternalTypeDefinitions.Resolve(external.TypeName) is not null,
+                    && module.ExternalTypeNames.Contains(external.TypeName),
                 "ConstructData" => value is GesTypeConstructorExpressionNode data && IsAssemblyDataConstructor(data),
                 _ => false
             };

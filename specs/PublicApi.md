@@ -226,13 +226,13 @@ It owns snapshots of all inputs needed after an operation returns.
 
 | Operation | Contract |
 | --- | --- |
-| construction | Returns an empty builder with debug information set to `All`, program version `0`, and no external-type catalog. |
+| construction | Returns an empty builder with debug information set to `All`, program version `0`, and no external-type catalog, schemas or imports. |
 | `AddScript(text, sourceName?)` | Adds one logical source in call order. Text is required and must be valid Unicode. The optional source name is diagnostic/debug identity, not a path to open; absence uses the implementation's stable unknown-source name. The builder retains its own source snapshot. |
 | `WithDebugInfo(options)` | Replaces the debug emission mask. `None`, `DebugSymbols`, `SourceMap`, and `SourceArchive` are independent flags; `All` is their union. |
 | `WithProgramVersion(version)` | Sets the exact unsigned 64-bit application program version; zero means development/unspecified. |
-| `WithExternalTypeCatalog(catalog)` | Sets the immutable declarative catalog used for compile-time resolution. The catalog is required when configured and contains no runtime callbacks. |
+| `WithExternalTypeCatalog(catalog)` | Sets the immutable declarative catalog used for compile-time resolution. The catalog is required when configured and contains no runtime callbacks. [Imports](#imports) bring external types without one; a type from both is `validate.duplicateType` at the import. |
 | `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, an empty list nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
-| `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`. *Since: Unreleased.* |
+| `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`. The [modules of GES](Schemas.md#modules-of-ges), such as `"ges.geometry"`, need no `WithSchemas`. *Since: Unreleased.* |
 | `WithHandleAccess(access, names...)` | Marks what sources may do with the stores of the named [handle types](#handle-api), see [access marks](#access-marks). *Since: Unreleased.* |
 | `Imported` | After `Compile`, what all imports brought together; see [imports](#imports). *Since: Unreleased.* |
 | `Warnings` | The warnings of the last `Compile`, in report order, which never fail it: `validate.handleTypeNotEnumerable` and `validate.unreachableStatement` (*Since: 0.7.0*), then the [import warnings](Language.md#import-warnings) (*Since: Unreleased*). |
@@ -258,8 +258,8 @@ let builder = GameEventScriptProgram.makeBuilder()
     .addScript(text, sourceName: "Carrier.ges")
 ```
 
-- Scripts and schemas are enough to compile. The builder needs no host and no extension registry, and it reads no files. External types
-  come from `WithExternalTypeCatalog`, since schemas do not declare them.
+- Scripts and schemas are enough to compile. The builder needs no host and no extension registry, and it reads no files. Imports bring
+  the [external types](Schemas.md#external-types) of the schemas as well; only a type that no schema declares needs `WithExternalTypeCatalog`.
 - `WithSchemas` and `WithImports` accept any text; `Compile` reports what is wrong with one as a diagnostic at source `open` or `imports`, its
   line being the place in the list, from one, in the [order of all diagnostics](Diagnostics.md#compiler-diagnostic-collection). C# rejects a null set, list
   element or import, and an unpaired surrogate, as an argument error.
@@ -272,12 +272,13 @@ let builder = GameEventScriptProgram.makeBuilder()
 | --- | --- | --- |
 | the result | `sealed class GesImports` | `struct GesImports` |
 | schemas and projections a script may name, those that others reach included | `Schemas` (`IReadOnlyList<GesSchema>`) | `schemas` |
+| external types a script may name, those that others reach included | `ExternalTypes` (`IReadOnlyList<GesExternalDeclaration>`) | `externalTypes` |
 | handle types, roots included | `HandleTypes` (`IReadOnlyList<GesHandleType>`) | `handleTypes` |
 | functions and predicates | `Extensions` (`IReadOnlyList<GesExtensionDeclaration>`) | `extensions` |
 | messages by direction | `Inbound`, `Outbound` (`IReadOnlyList<GesImportedMessage>`) | `inbound`, `outbound` |
 | one message | `sealed class GesImportedMessage` with `Schema`, `Signature` (the `leading` labels, then the declared ones; for a set with parameters that of its envelope message), `IsPartial`, `Leading`, `ToString()` | `final class GesImportedMessage` with `schema`, `signature`, `isPartial`, `leading`, `description` |
 
-Every list follows the order of the declarations in the schema set.
+Every list follows the order of the declarations in the schema set, with those of the modules of GES behind it.
 
 #### Access marks
 
@@ -953,9 +954,9 @@ Game logic, such as rounded hulls, bearings or sensor sectors, stays in hosts.
   outline comes within the radius. Equality compares centre and radius.
 - All three convert to and from a `GesValue` like the spatial values, with an explicit unit, as the external values `:Box`,
   `:Poly` and `:Disc` of the library; another value or unit converts to absence.
-- **`GesGeometryLibrary`** provides `Catalog(next)` for the compiler and `ExternalTypes(next)` and `Extensions(next)` for
-  the host (Swift `catalog(next:)`, `externalTypes(next:)`, `extensions(next:)`), each resolving the library first and
-  everything else through `next`. Registering it takes the type names `Box`, `Poly` and `Disc`.
+- **`GesGeometryLibrary`** provides `ExternalTypes(next)` and `Extensions(next)` for the host and
+  `Catalog(next)` for the compiler (Swift `externalTypes(next:)`, `extensions(next:)`, `catalog(next:)`), each resolving the library first and
+  everything else through `next`. A compilation that imports the module [`ges.geometry`](Schemas.md#modules-of-ges) needs no catalog (*Since: Unreleased*). Registering it takes the type names `Box`, `Poly` and `Disc`.
   - `:Box(lower: p, upper: q)` takes two corners and `:Box(center: p, size: v)` a centre and a size, all of one unit, which
     the value keeps; its fields are `lower`, `upper`, `center` and `size`. `:Poly(points: [...])` takes a list of Points of
     one unit and has the field `points`. `:Disc(center: p, radius: r)` takes a centre and a radius of one unit and
@@ -2131,9 +2132,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
   bytes belong to the caller. During `Write`, and during the
   `Commit` of a native source, `ExecuteFrame`, `RunToCompletion`, `Start`, `Reset`, `LoadStores`, `PrintStores` and
   `SnapshotStores` of the host are refused like in its other callbacks.
-- `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
-  `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
-  catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
+- `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): `Extensions` goes to the host
+  in front of its own registry. The compiler knows the library by an import of the module [`ges.host`](Schemas.md#modules-of-ges) (*Since: Unreleased*) or by
+  `Catalog`, in front of the embedding's own catalog; without either a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
   namespace `host` or one below it, such as `host.time`, at registration with `ArgumentException` (Swift
   `GesApiError.invalidArgument`), and `Extensions` never asks the registry behind it for one.
 - `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` makes a block that writes one

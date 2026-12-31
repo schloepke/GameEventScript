@@ -1336,6 +1336,7 @@ sealed class GameEventScript.Api.GesImportedMessage
   property System.Collections.Generic.IReadOnlyList<System.String> Leading { get }
 sealed class GameEventScript.Api.GesImports
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionDeclaration> Extensions { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalDeclaration> ExternalTypes { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> HandleTypes { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesImportedMessage> Inbound { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesImportedMessage> Outbound { get }

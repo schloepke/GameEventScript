@@ -254,7 +254,7 @@ Options:
     private static (GameEventScriptHost Host, Recorder Recorder) CreateHost(GameEventScriptProgram program, Options options)
     {
         var recorder = new Recorder();
-        var builder = GameEventScriptHost.CreateBuilder()
+        var builder = ToolSchemas.HostBuilder()
             .WithRuntimeObserver(recorder)
             .WithRuntimeLimits(new GesRuntimeLimits { MaxProcessedMessagesPerRun = options.MaxMessages, MaxExecutionSteps = options.MaxSteps });
         if (options.Seed is { } seed) builder.WithRandomSeed(seed);

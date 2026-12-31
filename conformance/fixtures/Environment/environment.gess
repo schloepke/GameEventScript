@@ -1,0 +1,126 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// What the Conformance environment declares (specs/Conformance/Environment.md). Cases without schemas of their own import it.
+module conformance.environment
+
+external :Aim as {
+  bearing: :Quantity(deg)
+  range: :Quantity(m)
+  steps: :Quantity(m)
+  direction: :Vector(m)
+  checksum: :Number
+  constructor (bearing, range, steps, direction)
+}
+
+external :ReadProbe as {
+  failOther: :Boolean
+  count: :Number
+  other: :Number
+  constructor (failOther)
+}
+
+external :NumberProbe as {
+  value: :Number
+  stored: :Number
+  constructor (value)
+}
+
+external :CallbackProbe as {
+  failure: :Text
+  context: :Text
+  value: :Number
+  constructor (failure, context)
+}
+
+external :SpatialProbe as {
+  vector: :Vector
+  point: :Point
+  storedVector: :Vector
+  storedPoint: :Point
+  constructor (vector, point)
+}
+
+external :OptionalProbe as {
+  mount: :Tag optional
+  label: :Text optional
+  armed: :Boolean optional
+  share: :Percentage optional
+  power: :Quantity(W) optional
+  stall: :Tag optional
+  constructor (mount, label, armed, share, power)
+}
+
+external :DeclaredProbe as {
+  name: :Text
+  power: :Quantity(W)
+  heading: :Vector(m)
+  ratio: :Percentage
+  label: :Text
+  kind: :Tag
+  ready: :Boolean
+  constructor (name)
+}
+
+// No type names every value, which these functions take and give; the usual kinds stand for all.
+type :Environment_Value as :Boolean | :Number | :Percentage | :Text | :Tag | :List | :Map | :Range | :Dice
+
+extension :math {
+  function floor(_ value: :Environment_Value) → :Environment_Value optional
+}
+
+extension :nav {
+  function shortestTurn(from: :Quantity(deg), to: :Quantity(deg)) → :Quantity(deg)
+  predicate isNorth(_ angle: :Quantity(deg))
+}
+
+extension :nav.core {
+  function shortestTurn(from: :Quantity(deg), to: :Quantity(deg)) → :Quantity(deg)
+  predicate isNorth(_ angle: :Quantity(deg))
+}
+
+extension :test {
+  function vectorSum(_ vector: :Vector(unit)) → :Quantity(unit) optional
+  function failing(_ tag: :Text, _ details: :Environment_Value optional) → :Environment_Value optional
+  function toJson(_ value: :Environment_Value optional) → :Text
+  function fromJson(_ json: :Text) → :Environment_Value optional
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+  function notify(_ value: :Environment_Value optional) → :Environment_Value optional
+  function truth() → :Boolean
+  function fail() → :Environment_Value optional
+  function declaredFault() → :Environment_Value optional
+  function failWithRandomScope() → :Environment_Value optional
+  function declaredFaultWithRandomScope() → :Environment_Value optional
+}
+
+extension :test.nested {
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :test.nested.deep {
+  function truth() → :Boolean
+}
+
+extension :test.if {
+  function empty(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :test.length {
+  function distance(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :count {
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+  predicate isNorth(_ angle: :Quantity(deg))
+}
+
+extension :zip {
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :split {
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+}
+
+extension :shuffle.nested {
+  function echo(_ value: :Environment_Value optional) → :Environment_Value optional
+}

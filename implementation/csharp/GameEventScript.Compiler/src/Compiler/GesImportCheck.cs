@@ -243,7 +243,7 @@ internal sealed class GesImportCheck
     private static string Suggestion(string name, IReadOnlyList<string>? labels, List<Candidate> candidates, string? open, string openText, string missing, string? ending = null)
     {
         var closest = Best(labels, candidates, candidate => candidate.Name == name);
-        if (closest is null && open is not null) return $" {(open.Length == 0 ? "The schemas declare" : open + " declares")} {openText}, but it is not {missing}.";
+        if (closest is null && open is not null) return NotImported(open, openText, missing);
         if (closest is null && ending is not null) closest = Best(labels, candidates, candidate => candidate.Name.EndsWith(ending, StringComparison.Ordinal));
         if (closest is null)
         {
@@ -254,6 +254,9 @@ internal sealed class GesImportCheck
 
         return closest is null ? string.Empty : $" The closest is {closest}.";
     }
+
+    // The sentence for what only its import lacks, whose module is `open`.
+    internal static string NotImported(string open, string openText, string missing) => $" {(open.Length == 0 ? "The schemas declare" : open + " declares")} {openText}, but it is not {missing}.";
 
     // The first of the candidates whose labels need the fewest changes.
     private static string? Best(IReadOnlyList<string>? labels, List<Candidate> candidates, Predicate<Candidate> isMeant)

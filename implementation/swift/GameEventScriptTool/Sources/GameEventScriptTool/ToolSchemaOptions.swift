@@ -5,18 +5,18 @@ import Foundation
 @_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptRuntime
 
-// The schema set of `--schema` with what the sources of a command import from it: every handle type (nil), or with `--import` just
-// what that names, and what `--open` lets them import themselves; nil opens everything.
+// The schema set of `--schema`, nil without the option, with what the sources of a command import: every handle type of the set (nil),
+// or with `--import` just what that names, and what `--open` lets them import themselves; nil opens everything.
 struct ToolSchemaSet {
-    let set: GesSchemaSet
+    let set: GesSchemaSet?
     var imports: [String]?
     var open: [String]?
 
-    func handleType(_ name: String) -> GesHandleType? { set.handleTypes.first { $0.name == name } }
+    func handleType(_ name: String) -> GesHandleType? { set?.handleTypes.first { $0.name == name } }
 
     func apply(to builder: GesProgramBuilder) {
-        builder.withSchemas(set, open: open)
-        builder.withImports(imports ?? set.handleTypes.map { "@" + $0.name })
+        if let set { builder.withSchemas(set, open: open) }
+        builder.withImports(imports ?? set?.handleTypes.map { "@" + $0.name } ?? [])
     }
 }
 
@@ -50,19 +50,20 @@ struct ToolSchemaOptions {
         return true
     }
 
-    // Fails when an option needs another one.
+    // Fails when an option needs another one. `--import` alone names the modules that GES ships.
     func check() throws {
-        guard schemas.isEmpty, imports != nil || open != nil else { return }
-        throw ToolError.usage("\(imports == nil ? "--open" : "--import") needs the schemas of --schema.")
+        guard schemas.isEmpty, open != nil else { return }
+        throw ToolError.usage("--open needs the schemas of --schema.")
     }
 
-    // The schemas, or nil without `--schema`.
+    // What the sources import, or nil without `--schema` and `--import`.
     func load() throws -> ToolSchemaSet? {
         var activePath = ""
         return try load(activePath: &activePath)
     }
 
     func load(activePath: inout String) throws -> ToolSchemaSet? {
-        try ToolFiles.schemaSources(schemas, activePath: &activePath).map { ToolSchemaSet(set: try ToolBuiltinSchemas.parse($0), imports: imports, open: open) }
+        if let sources = try ToolFiles.schemaSources(schemas, activePath: &activePath) { return ToolSchemaSet(set: try ToolBuiltinSchemas.parse(sources), imports: imports, open: open) }
+        return imports == nil ? nil : ToolSchemaSet(set: nil, imports: imports, open: open)
     }
 }

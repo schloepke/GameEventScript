@@ -126,7 +126,7 @@ enum ToolStores {
             throw ToolError.usage("--program accepts either source files compiled together or binary files; inputs cannot be mixed.")
         }
         let programs = binaries == 0 ? [try ToolFiles.compile(paths, schemas: schemas)] : try paths.map { try ToolFiles.readBinary($0, schemas: schemas) }
-        let builder = GameEventScriptHost.makeBuilder()
+        let builder = ToolFiles.hostBuilder()
         var linked = Set<String>()
         for program in programs {
             for entry in program.bindings where entry.kind == .handleType {

@@ -293,6 +293,19 @@ IMPORT_WARNING = ("drones/scout.ges(6,1): warning validate.unreachableHandler: N
 IMPORT_OPTIONS = ("--schema Perception.gess --schema Damage.gess --import @Target --import 'inbound DamageEvents leading (drone)' "
                   "--import 'outbound Ping' --open 'inbound Seen' -q")
 
+# `imports` without `set` names the modules that GES ships.
+SHIPPED = HEADER + """:Schema(:GesBuild)
+steps: [
+  scripts #clock, files: ['clock.ges'], imports: ['ges.host']
+  scripts #none, files: ['clock.ges'], imports: ['ges.geometry']
+  compile #program, files: ['own.ges'], folder: 'out'
+]
+"""
+
+SHIPPED_CLOCK = "on Go { emit Out(time: :host.now()) }\n"
+
+SHIPPED_FILES = {"build.gesd": SHIPPED, "clock.ges": HEADER + SHIPPED_CLOCK, "own.ges": HEADER + "import :host\n" + SHIPPED_CLOCK}
+
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)
 steps: [
@@ -1151,14 +1164,29 @@ scripts closed: failed.
 build.gesd: error build.stepFailed: Build failed: 3 steps failed (scripts lists, scripts none, scripts closed).
 """),
         ("write", "build.gesd", IMPORTS_INVALID),
-        ([], 1, "", """build.gesd(7,49): error build.invalidStep: scripts a: imports names declarations of a set and needs set.
-build.gesd(7,68): error build.invalidStep: scripts a: open names declarations of a set and needs set.
+        ([], 1, "", """build.gesd(7,68): error build.invalidStep: scripts a: open limits what a set opens and needs set.
 build.gesd(8,80): error build.invalidStep: compile b: the imports entry ' ' is no import.
 build.gesd(8,91): error build.invalidStep: compile b: the imports entry '-q' is no import.
 build.gesd(8,105): error build.unknownVariable: 'other' names no variable; declare it under variables.
 """),
         ("write", "build.gesd", IMPORTS_INVALID.replace("  scripts #a,", "  scripts #a, set: contract,").replace("'{blank}', '-q'", "").replace("'{other}'", "")),
         (["c"], 1, "", """build.gesd(9,62): error build.missingVariable: 'unset' has no value on <system>; add it to build.local.gesd or pass --set unset=….
+"""),
+    ]),
+    ("shipped-modules", SHIPPED_FILES, ".", [
+        (["--plan"], 0, """ges check clock.ges --import ges.host -q
+ges check clock.ges --import ges.geometry -q
+ges compile own.ges -q -o out/own.gesb
+""", ""),
+        (["clock", "program"], 0, """Build build.gesd, step clock, step program: 2 steps.
+scripts clock: 1 program checked.
+compile program: 1 file written to out.
+Built step clock, step program: 2 steps done (T).
+""", ""),
+        (["none"], 1, """Build build.gesd, step none: 1 step.
+""", """clock.ges(3,24): error validate.missingCallable: ':host.now' is not a function of the standard host library this compilation offers. ges.host declares :host.now, but it is not imported.
+scripts none: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (scripts none).
 """),
     ]),
     ("warnings", WARNED_FILES, ".", [

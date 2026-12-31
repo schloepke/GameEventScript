@@ -736,7 +736,7 @@ extension GesCompiler {
         if type == "record" || type == "series" || type == "handlerSet" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
         if type == "vector" || type == "point" { return try spatial(type, arguments, d, r, scope) }
         if let record = records[type] { return try recordConstructor(type, record, arguments, d, r, scope) }
-        if type.first?.isUppercase == true, try catalog?.resolve(type) != nil { return try externalConstructor(type, arguments, d, r, scope) }
+        if type.first?.isUppercase == true, externalTypeNames.contains(type) { return try externalConstructor(type, arguments, d, r, scope) }
         guard arguments.count == 1 else { throw compileError("compile.invalidArity", r.location, symbol: type, phase: .compile) }
         try cast(d, expression(arguments[0].value, r, scope), type, r)
     }

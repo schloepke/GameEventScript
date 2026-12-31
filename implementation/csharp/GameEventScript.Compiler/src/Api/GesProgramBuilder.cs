@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameEventScript.Compiler;
 using GameEventScript.Runtime;
 using GameEventScript.Syntax;
@@ -65,7 +66,9 @@ public sealed class GesProgramBuilder
     }
 
     /// <summary>
-    /// Configures the declarative external GameEventScript types that may be referenced by compiled scripts.
+    /// Configures the declarative external GameEventScript types that may be referenced by compiled scripts. Imports bring external types
+    /// as well, those that schemas declare and those of <c>ges.geometry</c> and <c>ges.host</c>; the same type from both is a
+    /// <see cref="GesDiagnosticCodes.ValidateDuplicateType"/> error at the import.
     /// </summary>
     /// <param name="catalog">The portable external type catalog to use during compilation.</param>
     /// <returns>The current builder instance.</returns>
@@ -78,12 +81,12 @@ public sealed class GesProgramBuilder
     /// <summary>
     /// Gives the compiler the schemas that imports name, those written in the sources and those of <see cref="WithImports"/>
     /// (specs/Language.md#imports). A compilation has one set; a later call replaces it and its open list. The set alone brings
-    /// nothing into the sources. Neither a host nor an extension registry is needed to compile with it.
+    /// nothing into the sources. The modules <c>ges.geometry</c> and <c>ges.host</c> need no set. Neither a host nor an extension registry is needed to compile with it.
     /// </summary>
     /// <param name="schemas">The schema set.</param>
     /// <param name="open">What the sources may import themselves, each entry spelled as an import without the word <c>import</c>, such as
     /// <c>engine.damage</c>, <c>@Target</c> or <c>inbound DamageEvents leading (drone)</c>. An entry opens exactly what the same import
-    /// brings. <see langword="null"/> opens everything, an empty list nothing. An entry with an error is reported by <see cref="Compile"/> at source
+    /// brings. <see langword="null"/> opens everything, the modules that GES ships included, an empty list nothing. An entry with an error is reported by <see cref="Compile"/> at source
     /// <c>open</c>, its line being the place in the list.</param>
     /// <returns>The current builder instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="schemas"/> or an element of <paramref name="open"/> is <see langword="null"/>.</exception>
@@ -263,6 +266,9 @@ public sealed class GesProgramBuilder
         _imported = resolved.Describe();
         var importedHandleTypes = resolved.HandleTypes();
         var importedSchemas = resolved.Schemas();
+        var externalTypeNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in _externalTypeCatalog.Types) externalTypeNames.Add(type.Name);
+        foreach (var (external, _, _) in resolved.Externals()) externalTypeNames.Add(external.Syntax.Name);
         var constants = BuildConstantDefinitionMap(modules, errors);
         var typeDefinitions = BuildTypeDefinitionMap(modules, errors);
         var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, importedHandleTypes, importedSchemas, resolved, modules, errors, out var schemaTypeNames);
@@ -290,7 +296,7 @@ public sealed class GesProgramBuilder
         }
 
         var handleTypes = BuildHandleTypeMap(importedHandleTypes, modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, typeDefinitions, errors);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, resolved.HasHostLibrary || GesHostLibrary.IsOffered(_externalTypeCatalog), resolved, schemaTypeNames, typeDefinitions, errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
         errors.ThrowIfAny();
@@ -301,7 +307,7 @@ public sealed class GesProgramBuilder
             var source = _sources[index];
             sourceDocuments[index] = new GesSourceDocument(checked((uint)index), string.IsNullOrEmpty(source.SourceName) ? "UnknownSource" : source.SourceName!, source.Text);
         }
-        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments, handleTypes, modules.Length > 0 ? modules[0].SourceRange : null)
+        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, externalTypeNames, sourceDocuments, handleTypes, modules.Length > 0 ? modules[0].SourceRange : null)
         {
             ImportedSchemas = importedSchemas
         };
@@ -434,7 +440,7 @@ public sealed class GesProgramBuilder
         return map;
     }
 
-    // The script records, the catalog's external types and the imported schema types; a name of
+    // The script records, the catalog's external types and the imported types of schemas; a name of
     // two kinds is validate.duplicateType. The schema type names come out separately, because none has a constructor.
     private static IReadOnlyDictionary<string, GesTypeDefinitionNode> BuildValidationTypeDefinitionMap(IReadOnlyDictionary<string, GesTypeDefinitionNode> scriptTypes, IGesExternalTypeCatalog externalTypes,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesSchema> importedSchemas, GesImportResolver imports, IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors, out HashSet<string> schemaTypeNames)
@@ -442,7 +448,12 @@ public sealed class GesProgramBuilder
         var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes, importedSchemas);
         var names = new HashSet<string>(StringComparer.Ordinal);
         schemaTypeNames = names;
-        if (externalTypes.Types.Count == 0 && schemaTypes.Count == 0) return scriptTypes;
+        var imported = new List<(string Name, GesTypeDefinitionNode Type, string Kind, GesSourceLocation Place)>(schemaTypes.Count);
+        var shipped = new List<(string Name, GesTypeDefinitionNode Type, string Kind, GesSourceLocation Place)>();
+        foreach (var (name, type) in schemaTypes) imported.Add((name, type, "schema type", imports.PlaceOf(name)));
+        foreach (var (external, isShipped, place) in imports.Externals())
+            (isShipped ? shipped : imported).Add((external.Syntax.Name, GesSchemaTypeDefinitions.Build(external, handleTypes), "external type", place));
+        if (externalTypes.Types.Count == 0 && imported.Count == 0 && shipped.Count == 0) return scriptTypes;
         var map = new Dictionary<string, GesTypeDefinitionNode>(scriptTypes, StringComparer.Ordinal);
         for (var externalTypeIndex = 0; externalTypeIndex < externalTypes.Types.Count; externalTypeIndex++)
         {
@@ -461,29 +472,38 @@ public sealed class GesProgramBuilder
                 fields[index] = new GesTypeFieldDefinitionNode(field.Name, field.TypeName, null, null, null, field.Name);
             }
 
-            map[externalType.Name] = new GesTypeDefinitionNode(externalType.Name, fields) { ExternalType = externalType };
+            map[externalType.Name] = new GesTypeDefinitionNode(externalType.Name, fields)
+            {
+                ExternalConstructors = externalType.Constructors.Select(static constructor => constructor.Parameters.Select(static parameter => parameter.Name).ToArray()).ToArray()
+            };
         }
 
-        var schemaNames = new List<string>(schemaTypes.Keys);
-        schemaNames.Sort(GesText.ScalarComparer);
-        foreach (var name in schemaNames)
+        // The names of the project's set are unique in it; one of GES's modules may meet one of the project.
+        var projectTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in imported) projectTypes.Add(type.Name);
+        imported.Sort(static (left, right) => GesText.ScalarComparer.Compare(left.Name, right.Name));
+        shipped.Sort(static (left, right) => GesText.ScalarComparer.Compare(left.Name, right.Name));
+        imported.AddRange(shipped);
+        for (var index = 0; index < imported.Count; index++)
         {
+            var (name, type, kind, place) = imported[index];
             if (map.ContainsKey(name))
             {
                 var module = FindModuleWithType(modules, name);
-                // The import that brought the type is what clashes with the catalog; the record is what clashes with the import.
-                var message = $"Type '{name}' is defined both as {(module is null ? "an external type" : "a script record")} and an imported schema type";
-                if (module is null)
+                // The import that brought the type is what clashes with the catalog or another import; the record is what clashes with the import.
+                if (module is not null) errors.Add(module, $"Type '{name}' is defined both as a script record and an imported {kind}", name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
+                else
                 {
-                    var place = imports.PlaceOf(name);
+                    var message = index >= imported.Count - shipped.Count && projectTypes.Contains(name) ? $"Type '{name}' is imported both from the schemas and from a module of GES"
+                        : $"Type '{name}' is defined both as an external type of the catalog and an imported {kind}";
                     errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, ValidateDuplicateType, message, name, GesDiagnosticSymbolKind.Type, place, place.ModuleName));
                 }
-                else errors.Add(module, message, name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
+
                 continue;
             }
 
-            map[name] = schemaTypes[name];
-            names.Add(name);
+            map[name] = type;
+            if (kind == "schema type") names.Add(name);
         }
 
         return map;

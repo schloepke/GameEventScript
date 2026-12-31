@@ -202,10 +202,10 @@ class AdapterTests(unittest.TestCase):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'scriptApi'
                  and ('external-types' in c.metadata.get('requires', {}).get('core', [])
                       or c.id == 'runtime.control-flow/case-0006')]
-        self.assertEqual(18, len(cases))
+        self.assertEqual(20, len(cases))
         request = requests(cases)
         observed = execute(self.command, request)
-        self.assertEqual(18, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(20, verify(cases, observed)['summary']['passed'])
         queue = next(c for c in cases if c.id == 'runtime.control-flow/case-0006')
         events = observed['observations'][queue.id]['runtime']['hosts'][0]['steps']['step-0001']['trace']
         rejected = next(e for e in events if e['event'] == 'emit' and e['message']['name'] == 'C')
@@ -220,9 +220,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_load_and_store_api_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind in ('loadError', 'externalTypeApi')]
-        self.assertEqual(20, len(cases))
+        self.assertEqual(21, len(cases))
         report = verify(cases, execute(self.command, requests(cases)))
-        self.assertEqual(20, report['summary']['passed'])
+        self.assertEqual(21, report['summary']['passed'])
         load = next(c for c in cases if c.kind == 'loadError' and 'runtimeLimits' in c.metadata)
         load.metadata['runtimeLimits'] = {}
         self.assertEqual(1, verify([load], execute(self.command, requests([load])))['summary']['failed'])

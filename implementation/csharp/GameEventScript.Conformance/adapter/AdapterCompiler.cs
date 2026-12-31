@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using GameEventScript.Api;
+using GameEventScript.Tests.Conformance;
 
 internal static class AdapterCompiler
 {
@@ -12,13 +13,13 @@ internal static class AdapterCompiler
     internal static GameEventScriptProgram Compile(JsonElement test, out IReadOnlyList<GesDiagnostic> warnings, ulong programVersion = 0, string? programId = null)
     {
         var builder = new GesProgramBuilder();
-        if (test.GetProperty("kind").GetString() is "scriptApi" or "compileError" or "bytecodeSnapshot" or "loadError" or "functionApi") builder.WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
         if (AdapterHandles.From(test) is { } handles) handles.Configure(builder);
-        if (test.TryGetProperty("schemas", out var schemas))
+        else if (test.TryGetProperty("schemas", out var schemas))
         {
             if (Texts(schemas) is { } texts) builder.WithSchemas(GesSchemaSet.Parse(texts.Select((text, index) => new GesSchemaSource($"schemas-{index + 1}.gess", text)).ToArray()), Texts(test.GetProperty("open")));
             builder.WithImports(Texts(test.GetProperty("imports"))!);
         }
+        else GameEventScriptConformanceEnvironment.Configure(builder);
         foreach (var source in test.GetProperty("sources").EnumerateArray())
             if (programId is null || source.GetProperty("program").GetString() == programId) builder.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
         var options = test.GetProperty("compile");

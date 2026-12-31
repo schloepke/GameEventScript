@@ -60,16 +60,17 @@ public sealed class GesImportedMessage
 
 /// <summary>
 /// What the imports of a compilation bring, those written in its sources and those of the host together (specs/Language.md#imports).
-/// Declarations stand in the order of the schema set.
+/// Declarations stand in the order of the schema set, and behind them those of the modules that GES ships.
 /// </summary>
 public sealed class GesImports
 {
-    internal static readonly GesImports Empty = new([], [], [], [], []);
+    internal static readonly GesImports Empty = new([], [], [], [], [], []);
 
-    internal GesImports(IReadOnlyList<GesSchema> schemas, IReadOnlyList<GesHandleType> handleTypes, IReadOnlyList<GesExtensionDeclaration> extensions, IReadOnlyList<GesImportedMessage> inbound,
-        IReadOnlyList<GesImportedMessage> outbound)
+    internal GesImports(IReadOnlyList<GesSchema> schemas, IReadOnlyList<GesExternalDeclaration> externalTypes, IReadOnlyList<GesHandleType> handleTypes, IReadOnlyList<GesExtensionDeclaration> extensions,
+        IReadOnlyList<GesImportedMessage> inbound, IReadOnlyList<GesImportedMessage> outbound)
     {
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);
+        ExternalTypes = new GesReadOnlyArray<GesExternalDeclaration>(externalTypes);
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
         Extensions = new GesReadOnlyArray<GesExtensionDeclaration>(extensions);
         Inbound = new GesReadOnlyArray<GesImportedMessage>(inbound);
@@ -78,6 +79,9 @@ public sealed class GesImports
 
     /// <summary>Gets the schemas and projections a script may name, those that imported ones reach included.</summary>
     public IReadOnlyList<GesSchema> Schemas { get; }
+
+    /// <summary>Gets the external types a script may name, those that imported ones reach included.</summary>
+    public IReadOnlyList<GesExternalDeclaration> ExternalTypes { get; }
 
     /// <summary>Gets the handle types a script may name, their roots included.</summary>
     public IReadOnlyList<GesHandleType> HandleTypes { get; }

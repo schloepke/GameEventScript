@@ -571,11 +571,12 @@ condition that holds by then fires it at once.
 
 ## External Type Boundary
 
-External types use two deliberately separate inputs. Compilation receives an
-`IGesExternalTypeCatalog` containing only declarative type, field,
-constructor, parameter, and signature data. It does not contain executable
+External types use two deliberately separate inputs. Compilation receives their
+declarations from [imported schemas](Schemas.md#external-types-in-scripts) (**Since: Unreleased**) or an
+`IGesExternalTypeCatalog`, containing only declarative type, field,
+constructor, parameter, and signature data. Neither contains executable
 bindings. The resulting program stores only portable external-constructor import
-bindings; it never stores the catalog or its definitions.
+bindings; it never stores a declaration.
 
 Host linking receives an `IGesExternalTypeRegistry` that resolves a
 constructor import to an `IGesExternalTypeConstructor`. A resolved

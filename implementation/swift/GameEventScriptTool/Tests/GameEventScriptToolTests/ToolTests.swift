@@ -1083,18 +1083,35 @@ final class ToolTests: XCTestCase {
             let empty = run([command, pass, "--schema", schema, "--import", ""])
             XCTAssertTrue(empty.error.contains("validate.unknownHandleType"), empty.error)
             XCTAssertEqual(run([command, imports, "--schema", schema, "--import", "", "--quiet"]).code, 0)
-            XCTAssertEqual(run([command, imports, "--import", ""]).code, 2)
-            for option in ["--import", "--open"] {
-                for arguments in [[command, pass, option, "@Target"], [command, pass, "--schema", schema, option]] {
-                    let usage = run(arguments)
-                    XCTAssertEqual(usage.code, 2)
-                    XCTAssertTrue(usage.error.contains("cli.usage"), usage.error)
-                }
+            let alone = run([command, pass, "--import", "@Target"])
+            XCTAssertTrue(alone.error.contains("imports(1,1): error validate.unknownImport"), alone.error)
+            for arguments in [[command, pass, "--open", "@Target"], [command, pass, "--schema", schema, "--import"], [command, pass, "--schema", schema, "--open"]] {
+                let usage = run(arguments)
+                XCTAssertEqual(usage.code, 2)
+                XCTAssertTrue(usage.error.contains("cli.usage"), usage.error)
             }
         }
         let interactive = run(["run", "--interactive", "--schema", schema, "--import", ":Note", "--quiet"], input: ["emit ConsoleOut(nothing is :Note)", ":load \(imports)", "emit Main(args: 1)", ":reload", "emit Ping(level: 2)"])
         XCTAssertEqual(interactive.code, 0, interactive.error)
         XCTAssertEqual(interactive.output, "false\nfalse\n2\n")
+    }
+
+    // The modules GES ships need no --schema, and a run and a measurement offer what they declare.
+    func testShippedModulesNeedNoSchema() throws {
+        let body = "on Main(args) { let disc be :Disc(radius: 2m)\n emit ConsoleOut(:geometry.bounds(disc).upper, :host.storage().bytes, :host.now() is :Instant) }\n"
+        let written = try file("written.ges", "import ges.geometry\nimport ges.host\n" + body)
+        let plain = try file("plain.ges", body)
+        let binary = directory.appendingPathComponent("shapes.gesb").path
+        for arguments in [[written], [plain, "--import", "ges.geometry", "--import", "ges.host"]] {
+            XCTAssertEqual(run(["check"] + arguments + ["--quiet"]).code, 0)
+            XCTAssertEqual(run(["compile"] + arguments + ["-o", binary, "--quiet"]).code, 0)
+            for result in [run(["run"] + arguments + ["--quiet"]), run(["run", binary, "--quiet"])] { XCTAssertEqual(result.output, ":Point(x: 2m, y: 2m, z: 0m)0true\n", result.error) }
+        }
+        XCTAssertEqual(run(["bench", binary, "--warmup", "1", "--iterations", "1"]).code, 0)
+        let missing = run(["check", plain])
+        XCTAssertEqual(missing.code, 1)
+        XCTAssertTrue(missing.error.contains("ges.geometry declares :Disc, but it is not imported."), missing.error)
+        XCTAssertTrue(missing.error.contains("ges.host declares :host.now, but it is not imported."), missing.error)
     }
 
     func testSchemaOptionChecksBinaryHandleImports() throws {

@@ -9,7 +9,7 @@ import GameEventScriptRuntime
 enum CompileBenchmark {
     private struct Unit {
         let sources: [(text: String, name: String)]
-        let externalTypes: Bool
+        let environment: Bool
         let options: GesCompileOptions
     }
 
@@ -36,24 +36,24 @@ enum CompileBenchmark {
                 let entry = (text: try source.text("text"), name: try source.text("name"))
                 if let index = groups.firstIndex(where: { $0.program == program }) { groups[index].sources.append(entry) } else { groups.append((program, [entry])) }
             }
-            for group in groups { units.append(Unit(sources: group.sources, externalTypes: ["scriptApi", "loadError"].contains(kind), options: options)) }
+            for group in groups { units.append(Unit(sources: group.sources, environment: ["scriptApi", "loadError"].contains(kind), options: options)) }
         }
 
-        let failures = compileAll(units)
+        let failures = try compileAll(units)
         var nanoseconds: [UInt64] = []
         for _ in 0..<rounds {
             let start = DispatchTime.now().uptimeNanoseconds
-            _ = compileAll(units)
+            _ = try compileAll(units)
             nanoseconds.append(DispatchTime.now().uptimeNanoseconds - start)
         }
         return ["units": units.count, "failures": failures, "nanoseconds": nanoseconds, "allocatedBytes": NSNull()]
     }
 
-    private static func compileAll(_ units: [Unit]) -> Int {
+    private static func compileAll(_ units: [Unit]) throws -> Int {
         var failures = 0
         for unit in units {
             let builder = GesProgramBuilder()
-            if unit.externalTypes { builder.withExternalTypeCatalog(RuntimeFixtures.catalog) }
+            if unit.environment { try ConformanceEnvironment.configure(builder) }
             for source in unit.sources { builder.addScript(source.text, sourceName: source.name) }
             do { _ = try builder.compile(options: unit.options) } catch { failures += 1 }
         }

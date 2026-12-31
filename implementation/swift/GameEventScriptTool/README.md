@@ -155,7 +155,8 @@ limits (Since: Unreleased).
 A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
 checked against it without `--schema` (Since: 0.7.0), so `ges document check build.gesd` checks a build file;
 `document format` and the console's `:show` use them too, and a schema of `--schema` with the same name comes first.
-`ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source. Only GES's own
+`ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source, as `ges.geometry` and `ges.host` print those of the
+[modules](../../../specs/Schemas.md#modules-of-ges) that scripts import (Since: Unreleased). Only GES's own
 schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the CLI reads a `.gess`
 file as GES's own when its text is a source it embeds. See [Built-in schemas](../../../specs/Build.md#built-in-schemas).
 
@@ -198,10 +199,12 @@ handle state fails to load with `link.missingHandleResolver`.
 
 Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`. `--import '<import>'` gives standard imports and
 `--open '<import>'` limits what sources import, for `compile`, `check` and `run`, as the
-[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe; an empty text imports or opens nothing:
+[C# CLI's imports](../../csharp/GameEventScript.Tool/README.md#imports) describe; an empty text imports or opens nothing. The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`,
+need no `--schema`, and `run` and `bench` register the libraries behind them:
 
 ```sh
 ges check drones/*.ges --schema contract.gess --import '@Target' --import 'inbound DamageEvents leading (drone)'
+ges run shapes.ges --import ges.geometry
 ```
 
 ## Event console

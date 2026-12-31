@@ -7,16 +7,16 @@ using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Tool;
 
-// The schema set of `--schema` with what the sources of a command import from it: every handle type (null), or with `--import` just
-// what that names, and what `--open` lets them import themselves; null opens everything.
-internal sealed class ToolSchemaSet(GesSchemaSet set, IReadOnlyList<string>? imports, IReadOnlyList<string>? open)
+// The schema set of `--schema`, null without the option, with what the sources of a command import: every handle type of the set (null),
+// or with `--import` just what that names, and what `--open` lets them import themselves; null opens everything.
+internal sealed class ToolSchemaSet(GesSchemaSet? set, IReadOnlyList<string>? imports, IReadOnlyList<string>? open)
 {
-    internal GesSchemaSet Set { get; } = set;
+    internal GesSchemaSet? Set { get; } = set;
 
     internal GesProgramBuilder Apply(GesProgramBuilder builder)
     {
-        builder.WithSchemas(Set, open);
-        return builder.WithImports([.. imports ?? Set.HandleTypes.Select(type => "@" + type.Name)]);
+        if (Set is not null) builder.WithSchemas(Set, open);
+        return builder.WithImports([.. imports ?? Set?.HandleTypes.Select(type => "@" + type.Name) ?? []]);
     }
 }
 
@@ -53,8 +53,8 @@ internal sealed class ToolSchemaOptions
         return true;
     }
 
-    // The usage error of options that need others, or null.
-    internal string? Error => _schemas.Count == 0 && (_imports is not null || _open is not null) ? $"{(_imports is not null ? "--import" : "--open")} needs the schemas of --schema." : null;
+    // The usage error of options that need others, or null. `--import` alone names the modules that GES ships.
+    internal string? Error => _schemas.Count == 0 && _open is not null ? "--open needs the schemas of --schema." : null;
 
     internal ToolSchemaSet? Load(ref string? activePath)
         => ToolSchemas.Load(_schemas, ref activePath, _imports, _open);
@@ -67,7 +67,7 @@ internal static class ToolSchemas
     internal const string Option = "--schema";
 
     internal static ToolSchemaSet? Load(IReadOnlyList<string> arguments, ref string? activePath, IReadOnlyList<string>? imports = null, IReadOnlyList<string>? open = null)
-        => Sources(arguments, ref activePath) is { } sources ? new ToolSchemaSet(ToolBuiltinSchemas.Parse(sources), imports, open) : null;
+        => Sources(arguments, ref activePath) is { } sources ? new ToolSchemaSet(ToolBuiltinSchemas.Parse(sources), imports, open) : imports is null ? null : new ToolSchemaSet(null, imports, open);
 
     // The strict UTF-8 sources of `--schema`, each named by its path as given or expanded; null without the option.
     internal static GesSchemaSource[]? Sources(IReadOnlyList<string> arguments, ref string? activePath)
@@ -96,25 +96,29 @@ internal static class ToolSchemas
         return schemas?.Apply(builder) ?? builder;
     }
 
+    // A host with the native parts of the modules that GES ships, so that it loads what a compilation with `ges.geometry` and `ges.host` accepts.
+    internal static GesHostBuilder HostBuilder()
+        => GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(GesGeometryLibrary.ExternalTypes()).WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions()));
+
     // Checks every handle type a binary Program imports against the schemas of `--schema`. A type the schemas declare
     // links on a throwaway host whose resolvers are never called, so the comparison is the runtime's own; a type they
     // do not declare fails with the same code. Without `--schema` nothing is checked.
     internal static void CheckImports(GameEventScriptProgram program, ToolSchemaSet? schemas)
     {
-        if (schemas is null) return;
+        if (schemas?.Set is not { } set) return;
         GesHostBuilder? builder = null;
         foreach (var bind in program.Bindings.Entries)
         {
             if (bind.Kind != GesBinaryBindKind.HandleType) continue;
             var name = program.StringConstants.Resolve(bind.Name);
-            var type = schemas.Set.HandleTypes.FirstOrDefault(candidate => candidate.Name == name)
+            var type = set.HandleTypes.FirstOrDefault(candidate => candidate.Name == name)
                 ?? throw new GesDynamicLinkException(new GesDiagnostic(
                     GesDiagnosticPhase.Link,
                     GesDiagnosticCodes.LinkMismatchedHandleType,
                     $"The schemas declare no handle type @{name}, which the Program was compiled with.",
                     name,
                     ProgramName: program.ModuleName));
-            builder ??= GameEventScriptHost.CreateBuilder();
+            builder ??= HostBuilder();
             builder.WithHandleResolver(type, UnusedResolver.Instance);
         }
         builder?.Build().Load(program);
@@ -124,14 +128,14 @@ internal static class ToolSchemas
     // Program imports links to a resolver that is never called, as for the import check.
     internal static GameEventScriptHost ProgramHost(IReadOnlyList<GameEventScriptProgram> programs, ToolSchemaSet? schemas)
     {
-        var builder = GameEventScriptHost.CreateBuilder();
+        var builder = HostBuilder();
         var linked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var program in programs)
             foreach (var bind in program.Bindings.Entries)
             {
                 if (bind.Kind != GesBinaryBindKind.HandleType) continue;
                 var name = program.StringConstants.Resolve(bind.Name);
-                if (schemas?.Set.HandleTypes.FirstOrDefault(candidate => candidate.Name == name) is { } type && linked.Add(name))
+                if (schemas?.Set?.HandleTypes.FirstOrDefault(candidate => candidate.Name == name) is { } type && linked.Add(name))
                     builder.WithHandleResolver(type, UnusedResolver.Instance);
             }
         var host = builder.Build();

@@ -1620,47 +1620,6 @@ errors:
 
 ---
 
-## Test: an external type is not imported
-
-A script cannot import an external type of a schema yet; it is known, but of a kind that no import takes.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: no-import-external
-sources:
-  - name: no-import-external.ges
-    program: main
-schemas: ["module engine.navigation\nexternal :Route as { length: :Quantity(m), constructor (length) }\n"]
-```
-
-### Source code under test
-
-```ges
-module main
-import :Route
-on Go(value) { emit Out(value: value) }
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-errors:
-  - phase: validate
-    code: validate.invalidImport
-    symbol: ":Route"
-    symbolKind: type
-    sourceName: no-import-external.ges
-    line: 2
-    column: 8
-    endLine: 2
-    endColumn: 14
-```
-
----
-
 ## Test: a module with nothing but messages cannot be imported
 
 A module import leaves the messages out, because the direction is missing, so it would bring nothing.

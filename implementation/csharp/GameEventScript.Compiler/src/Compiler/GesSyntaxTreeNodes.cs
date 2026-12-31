@@ -147,8 +147,8 @@ internal sealed record GesEventHandlerNode(
 
 internal sealed record GesTypeDefinitionNode(string Name, IReadOnlyList<GesTypeFieldDefinitionNode> Fields) : GesScriptNode
 {
-    // The external type this node describes to the validator, null for a record or a schema type.
-    public GesExternalTypeDefinition? ExternalType { get; init; }
+    // The labels of each constructor of the external type this node describes to the validator, null for a record or a schema type.
+    public IReadOnlyList<IReadOnlyList<string>>? ExternalConstructors { get; init; }
 }
 
 internal sealed record GesTypeFieldDefinitionNode(string Name, string TypeName, GesExpressionNode? MinimumExpression, GesExpressionNode? MaximumExpression, GesExpressionNode? ComputedExpression, string? ConstructorLabel,

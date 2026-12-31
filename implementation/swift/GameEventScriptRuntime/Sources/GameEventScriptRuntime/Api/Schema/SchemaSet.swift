@@ -38,8 +38,8 @@ public final class GesSchemaSet: @unchecked Sendable {
     private var unionNames: Set<String> = []
     private var networkSources: [String: (name: String, module: String)] = [:]
     private var networksByName: [String: GesNetwork] = [:]
-    // The names of the external types with their modules.
-    private var externalModules: [String: String] = [:]
+    // The external types, whose resolved fields a compiler reads.
+    private(set) var externals = GesExternalNames()
     // Handle types, always written with `@`, have a namespace of their own.
     private var handles: [String: GesResolvedHandle] = [:]
     // The names the set declares, which document checking looks up.
@@ -167,7 +167,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         if !isPlain {
             for file in files { try file.resolveExtends(declarations, &additions) }
         }
-        externalModules = externals.byName.mapValues(\.scope.module)
+        self.externals = externals
         for file in files {
             try file.resolveExternals(declarations)
             try file.resolveExtensions(declarations)
@@ -222,7 +222,11 @@ public final class GesSchemaSet: @unchecked Sendable {
             return schema
         }
         self.extensions = try extensions.ordered.map(GesExtensionDeclaration.init)
-        externalTypes = try externals.ordered.map(GesExternalDeclaration.init)
+        externalTypes = try externals.ordered.map { external in
+            let declaration = try GesExternalDeclaration(external)
+            external.declaration = declaration
+            return declaration
+        }
         let cycles = Self.cycleLinks(ordered, orderedHandles)
         for schema in schemas { try schema.complete(cycles[ObjectIdentifier(schema.declaration)] ?? []) }
         for type in handleTypes {
@@ -579,14 +583,13 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// The module of whatever declares a name of the data namespace, a schema, projection, tag set, named type, network or external
     /// type, without `:`; empty when its source names none and nil when nothing declares it.
     @_spi(Compiler) public func typeModule(of name: String) -> String? {
-        declarations[name]?.scope.module ?? networkSources[name]?.module ?? tagSetSources[name]?.module ?? externalModules[name]
+        declarations[name]?.scope.module ?? networkSources[name]?.module ?? tagSetSources[name]?.module ?? externals.byName[name]?.scope.module
     }
 
     /// What an import finds under a name of the data namespace: a concrete schema or projection, or the kind of another declaration,
-    /// which no import brings (specs/Language.md#imports). Both are nil when nothing declares it.
+    /// which no import brings (specs/Language.md#imports). Both are nil when nothing declares it or it is an external type.
     @_spi(Compiler) public func importableType(_ name: String) -> (schema: GesSchema?, otherKind: String?) {
         if let declaration = declarations[name] { return declaration.isAbstract ? (nil, "an abstract schema") : (declaration.schema, nil) }
-        if externalModules[name] != nil { return (nil, "an external type") }
         return (nil, networkSources[name] != nil ? "a network" : unionNames.contains(name) ? "a named type" : tagSetSources[name] != nil ? "a tag set" : nil)
     }
 
@@ -646,7 +649,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     // The error of a root, written as `written`, that names no schema: a named union, tag set or network gets the kind it is,
     // which shares the namespace of schemas, and otherwise a message or message set named `:Name` a hint at its spelling.
     private func noSchema(_ written: String, _ name: String) -> GesSchemaError {
-        if externalModules[name] != nil {
+        if externals.byName[name] != nil {
             return GesSchemaError(code: Code.invalidExternal, sourceName: "", line: 0, column: 0, message: "'\(written)' is an external type, not a schema.")
         }
         let message: String
@@ -1203,7 +1206,7 @@ final class GesFileScope {
         if module == "ges" || module.hasPrefix("ges.") { throw error(Code.reservedName, syntax.moduleOffset, "The module '\(module)' belongs to GES.") }
         for declaration in syntax.declarations {
             if declaration.kind == .extension {
-                if GesHostLibrary.owns(declaration.name) { throw error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") }
+                if GesHostLibrary.owns(declaration.name) || GesGeometryLibrary.owns(declaration.name) { throw error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") }
                 continue
             }
             if declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .extend || !Self.isReservedName(declaration.name) { continue }

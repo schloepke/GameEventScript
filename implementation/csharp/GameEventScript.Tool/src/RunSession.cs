@@ -25,7 +25,7 @@ internal sealed class RunSession
         _interactive = interactive;
         var clock = new RunClock();
         Observer = new RunObserver(verbose, color, interactive, clock);
-        var builder = GameEventScriptHost.CreateBuilder().WithClock(clock).WithRuntimeObserver(Observer).WithRuntimeLimits(limits);
+        var builder = ToolSchemas.HostBuilder().WithClock(clock).WithRuntimeObserver(Observer).WithRuntimeLimits(limits);
         if (profiler is not null) builder.WithProfiler(profiler);
         if (seed is { } configuredSeed) builder.WithRandomSeed(configuredSeed);
         Host = builder.Build();

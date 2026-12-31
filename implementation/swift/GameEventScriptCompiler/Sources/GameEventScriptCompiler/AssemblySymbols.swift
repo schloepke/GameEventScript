@@ -66,7 +66,7 @@ extension GesCompiler {
             case ("CreateVector", .constructor(let type, _)): valid = type == "vector"
             case ("CreatePoint", .constructor(let type, _)): valid = type == "point"
             case ("CreateRecord", .constructor(let type, _)): valid = records[type] != nil
-            case ("CreateExternalType", .constructor(let type, _)): valid = try records[type] == nil && type.first?.isUppercase == true && catalog?.resolve(type) != nil
+            case ("CreateExternalType", .constructor(let type, _)): valid = records[type] == nil && type.first?.isUppercase == true && externalTypeNames.contains(type)
             case ("ConstructData", .constructor(let type, let args)):
                 valid =
                     ["record", "series", "handlerSet"].contains(type)

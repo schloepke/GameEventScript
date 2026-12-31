@@ -13,9 +13,10 @@ struct GesImportForm: Equatable {
 }
 
 // What a list of imports brings, or what is open to scripts. Everything stands under its declaration, so the names of an import
-// play no part here. A schema keeps the place of the first import that brought it.
+// play no part here. A type keeps the place of the first import that brought it.
 struct GesImportReach {
     var schemas: [ObjectIdentifier: GesSourceLocation] = [:]
+    var externals: [ObjectIdentifier: GesSourceLocation] = [:]
     var handles: Set<ObjectIdentifier> = []
     var extensions: Set<ObjectIdentifier> = []
     var inbound: [ObjectIdentifier: GesImportForm] = [:]
@@ -24,9 +25,9 @@ struct GesImportReach {
     func messages(_ inbound: Bool) -> [ObjectIdentifier: GesImportForm] { inbound ? self.inbound : outbound }
 }
 
-// Resolves the imports of a compilation against its one schema set (specs/Language.md#imports): first what the host opens, then its
-// standard imports, then those of the sources. The result are tables for the validator; only handle types and the fields of
-// schema types reach lowering.
+// Resolves the imports of a compilation against its one schema set and, for a name the set does not have, the modules of GES
+// (specs/Language.md#imports): first what the host opens, then its standard imports, then those of the sources. The result are tables
+// for the validator; only handle types, the fields of schema types and the names of external types reach lowering.
 final class GesImportResolver {
     // A text of a host list with its position in the list, from one.
     struct HostImport {
@@ -66,7 +67,7 @@ final class GesImportResolver {
     private var sourceID: UInt32?
     private var line = 0
 
-    // Whether everything the set declares is open to scripts.
+    // Whether everything the set and GES declare is open to scripts.
     var opensEverything: Bool { !hasOpenList }
 
     var hasInbound: Bool { !imported.inbound.isEmpty }
@@ -74,6 +75,9 @@ final class GesImportResolver {
     var hasOutbound: Bool { !imported.outbound.isEmpty }
 
     var hasExtensions: Bool { !imported.extensions.isEmpty }
+
+    // Whether an import brings the functions of `:host`.
+    var hasHostLibrary: Bool { extensionDeclarations.contains { GesHostLibrary.owns($0.namespace) } }
 
     // Whether an import had an error, so that what is imported is incomplete.
     var hasErrors: Bool { !diagnostics.isEmpty }
@@ -120,6 +124,29 @@ final class GesImportResolver {
     // The place of the first import that brought a schema of this name, or nil.
     func place(of typeName: String) -> GesSourceLocation? { set?.importableType(typeName).schema.flatMap { imported.schemas[ObjectIdentifier($0)] } }
 
+    // The sets an import looks in, the project's before the modules of GES. Those are read only when a caller goes on to them.
+    private var sets: some Sequence<GesSchemaSet> {
+        sequence(state: 0) { [set] (state: inout Int) -> GesSchemaSet? in
+            defer { state += 1 }
+            if state == 0, let set { return set }
+            state = max(state, 1)
+            return state == 1 ? GesSchemaLibrary.set : nil
+        }
+    }
+
+    // The imported external types in the order of the set, then those of GES, each with the place of the import that brought it.
+    var externals: [(type: GesExternalDeclaration, set: GesSchemaSet, isShipped: Bool, place: GesSourceLocation)] {
+        var result: [(type: GesExternalDeclaration, set: GesSchemaSet, isShipped: Bool, place: GesSourceLocation)] = []
+        if imported.externals.isEmpty { return result }
+        for candidates in sets {
+            for external in candidates.externalTypes {
+                if let place = imported.externals[ObjectIdentifier(external)] { result.append((external, candidates, candidates !== set, place)) }
+            }
+            if result.count == imported.externals.count { break }
+        }
+        return result
+    }
+
     // What is imported of a kind, in the order of the set.
     func messages(_ inbound: Bool) -> [GesImportedMessage] {
         let messages = imported.messages(inbound)
@@ -127,7 +154,17 @@ final class GesImportResolver {
         return set?.schemas.compactMap { schema in messages[ObjectIdentifier(schema)].map { .init(schema, isPartial: $0.isPartial, leading: $0.leading) } } ?? []
     }
 
-    var extensions: [GesExtensionReference] { hasExtensions ? set?.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) }.map(\.reference) ?? [] : [] }
+    var extensions: [GesExtensionReference] { extensionDeclarations.map(\.reference) }
+
+    private var extensionDeclarations: [GesExtensionDeclaration] {
+        var result: [GesExtensionDeclaration] = []
+        if !hasExtensions { return result }
+        for candidates in sets {
+            result += candidates.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) }
+            if result.count == imported.extensions.count { break }
+        }
+        return result
+    }
 
     // The module of a message of exactly this name that a script may import in a direction, empty for one of a source without a
     // module, or nil. A set that stands for its messages is none.
@@ -137,14 +174,28 @@ final class GesImportResolver {
     }
 
     // The same for the extension functions of a namespace.
-    func openExtension(_ namespace: String, _ name: String) -> String? { set?.extensions.first { $0.name == name && $0.namespace == namespace && isVisible($0) }?.module }
+    func openExtension(_ namespace: String, _ name: String) -> String? {
+        for candidates in sets {
+            if let found = candidates.extensions.first(where: { $0.name == name && $0.namespace == namespace && isVisible($0) }) { return found.module }
+        }
+        return nil
+    }
+
+    // The same for a type of this name, for a constructor call only an external type.
+    func openType(_ name: String, isConstructor: Bool) -> String? {
+        for candidates in sets {
+            let isOpen = if let external = candidates.findExternal(name) { isVisible(external) } else { !isConstructor && candidates.importableType(name).schema.map { isVisible($0) } ?? false }
+            if isOpen { return candidates.typeModule(of: name) }
+        }
+        return nil
+    }
 
     func describe() -> GesImports {
-        guard let set else { return .empty }
-        return GesImports(
+        GesImports(
             schemas: schemas,
-            handleTypes: set.handleTypes.filter { imported.handles.contains(ObjectIdentifier($0)) },
-            extensions: set.extensions.filter { imported.extensions.contains(ObjectIdentifier($0)) },
+            externalTypes: externals.map(\.type),
+            handleTypes: imported.handles.isEmpty ? [] : set?.handleTypes.filter { imported.handles.contains(ObjectIdentifier($0)) } ?? [],
+            extensions: extensionDeclarations,
             inbound: messages(true),
             outbound: messages(false)
         )
@@ -153,11 +204,12 @@ final class GesImportResolver {
     // What one item brings.
     private struct Brought {
         var schemas: [GesSchema] = []
+        var externals: [GesExternalDeclaration] = []
         var handles: [GesHandleType] = []
         var extensions: [GesExtensionDeclaration] = []
         var messages: [GesSchema] = []
 
-        var isEmpty: Bool { schemas.isEmpty && handles.isEmpty && extensions.isEmpty && messages.isEmpty }
+        var isEmpty: Bool { schemas.isEmpty && externals.isEmpty && handles.isEmpty && extensions.isEmpty && messages.isEmpty }
 
         mutating func add(_ type: GesHandleType) {
             var current: GesHandleType? = type
@@ -168,6 +220,13 @@ final class GesImportResolver {
                 }
                 current = handle.root
             }
+        }
+
+        // Adds an external type with every external type and schema that its fields and constructors reach.
+        mutating func add(_ type: GesExternalDeclaration, of set: GesSchemaSet) {
+            let reached = set.reachedTypes(from: type)
+            externals += reached.externals
+            schemas += reached.schemas
         }
 
         // A message set stands for its members, and one with parameters for the envelope message that carries them.
@@ -202,7 +261,7 @@ final class GesImportResolver {
             }
             form.leading.append(label.text)
         }
-        if let set, let origin = syntax.origin, !set.modules.contains(origin.text) {
+        if set != nil, let origin = syntax.origin, setOf(origin.text) == nil {
             fail(GesDiagnosticCodes.validateUnknownImport, origin, .globalDefinition, "The schemas have no module \(origin.text)." + closest(origin.text, .module, syntax.direction, nil))
             return
         }
@@ -219,10 +278,6 @@ final class GesImportResolver {
             return
         }
         let from = syntax.origin?.text
-        guard let set else {
-            fail(GesDiagnosticCodes.validateUnknownImport, item, "No schemas are given that '\(item.place.text)' could be imported from.")
-            return
-        }
 
         func isFrom(_ module: String?) -> Bool { module != nil && (from == nil || module == from) }
 
@@ -230,16 +285,17 @@ final class GesImportResolver {
         var otherKind: String?
         switch item.kind {
         case .module:
-            guard set.modules.contains(item.name) else { break }
-            for schema in set.schemas where schema.module == item.name && schema.kind == .schema && !schema.isAbstract { brought.schemas += schema.reachedSchemas() }
-            for type in set.handleTypes where type.module == item.name { brought.add(type) }
-            brought.extensions = set.extensions.filter { $0.module == item.name }
+            guard let owner = setOf(item.name) else { break }
+            for schema in owner.schemas where schema.module == item.name && schema.kind == .schema && !schema.isAbstract { brought.schemas += schema.reachedSchemas() }
+            for external in owner.externalTypes where external.module == item.name { brought.add(external, of: owner) }
+            for type in owner.handleTypes where type.module == item.name { brought.add(type) }
+            brought.extensions = owner.extensions.filter { $0.module == item.name }
             if !brought.isEmpty { break }
             if isClosed(visibleNames(.module, syntax.direction, nil).contains(item.name)) {
                 failNotOpen(syntax, item)
                 return
             }
-            let hasMessages = set.schemas.contains { $0.kind != .schema && $0.module == item.name }
+            let hasMessages = owner.schemas.contains { $0.kind != .schema && $0.module == item.name }
             fail(
                 GesDiagnosticCodes.validateInvalidImport,
                 item,
@@ -249,16 +305,24 @@ final class GesImportResolver {
             )
             return
         case .message:
-            if let message = set.findMessage(item.name), isFrom(message.module) { brought.addMessage(message) }
+            if let message = set?.findMessage(item.name), isFrom(message.module) { brought.addMessage(message) }
         case .type:
-            guard isFrom(set.typeModule(of: item.name)) else { break }
-            let found = set.importableType(item.name)
-            otherKind = found.otherKind
-            brought.schemas = found.schema?.reachedSchemas() ?? []
+            for candidates in sets where isFrom(candidates.typeModule(of: item.name)) {
+                if let external = candidates.findExternal(item.name) {
+                    brought.add(external, of: candidates)
+                } else {
+                    let found = candidates.importableType(item.name)
+                    otherKind = found.otherKind
+                    brought.schemas = found.schema?.reachedSchemas() ?? []
+                }
+                break
+            }
         case .handle:
-            if let handle = set.findHandleType(item.name), isFrom(handle.module) { brought.add(handle) }
+            if let handle = set?.findHandleType(item.name), isFrom(handle.module) { brought.add(handle) }
         case .extension:
-            brought.extensions = set.extensions.filter { $0.namespace == item.name && isFrom($0.module) }
+            for candidates in sets where brought.extensions.isEmpty {
+                brought.extensions = candidates.extensions.filter { $0.namespace == item.name && isFrom($0.module) }
+            }
         }
 
         if brought.isEmpty && otherKind == nil {
@@ -311,6 +375,7 @@ final class GesImportResolver {
     private func add(_ brought: Brought, _ messages: [(id: ObjectIdentifier, form: GesImportForm)], _ inbound: Bool, _ place: GesSourceLocation) {
         func add(to target: inout GesImportReach) {
             for schema in brought.schemas where target.schemas[ObjectIdentifier(schema)] == nil { target.schemas[ObjectIdentifier(schema)] = place }
+            for external in brought.externals where target.externals[ObjectIdentifier(external)] == nil { target.externals[ObjectIdentifier(external)] = place }
             for type in brought.handles { target.handles.insert(ObjectIdentifier(type)) }
             for declaration in brought.extensions { target.extensions.insert(ObjectIdentifier(declaration)) }
             for (id, form) in messages {
@@ -321,6 +386,9 @@ final class GesImportResolver {
         if side == .open { add(to: &opened) } else { add(to: &imported) }
     }
 
+    // The first set with a module of this name, or nil.
+    private func setOf(_ module: String) -> GesSchemaSet? { sets.first { $0.modules.contains(module) } }
+
     // Whether an import of a script names something the host does not open; its own lists are not bound by that.
     private func isClosed(_ isVisible: Bool) -> Bool { side == .script && hasOpenList && !isVisible }
 
@@ -328,6 +396,10 @@ final class GesImportResolver {
     private var seesEverything: Bool { side != .script || !hasOpenList }
 
     private func isVisible(_ schema: GesSchema) -> Bool { seesEverything || opened.schemas[ObjectIdentifier(schema)] != nil || imported.schemas[ObjectIdentifier(schema)] != nil }
+
+    private func isVisible(_ external: GesExternalDeclaration) -> Bool {
+        seesEverything || opened.externals[ObjectIdentifier(external)] != nil || imported.externals[ObjectIdentifier(external)] != nil
+    }
 
     private func isVisible(_ type: GesHandleType) -> Bool {
         seesEverything || opened.handles.contains(ObjectIdentifier(type)) || imported.handles.contains(ObjectIdentifier(type))
@@ -345,13 +417,12 @@ final class GesImportResolver {
     }
 
     private func isVisible(_ brought: Brought, _ direction: GesImportDirection) -> Bool {
-        brought.schemas.allSatisfy { isVisible($0) } && brought.handles.allSatisfy { isVisible($0) } && brought.extensions.allSatisfy { isVisible($0) } && brought.messages.allSatisfy { isVisible($0, direction) }
+        brought.schemas.allSatisfy { isVisible($0) } && brought.externals.allSatisfy { isVisible($0) } && brought.handles.allSatisfy { isVisible($0) }
+            && brought.extensions.allSatisfy { isVisible($0) } && brought.messages.allSatisfy { isVisible($0, direction) }
     }
 
-    // The visible names of a kind in the order of the set, those of one module when it is given.
+    // The visible names of a kind in the order of the set, then of GES's modules, those of one module when it is given.
     private func visibleNames(_ kind: GesImportItemKind, _ direction: GesImportDirection, _ from: String?) -> [String] {
-        guard let set else { return [] }
-        if kind == .module && seesEverything { return set.modules }
         var names: [String] = []
 
         func note(_ name: String, _ module: String, _ isVisible: Bool) {
@@ -360,17 +431,26 @@ final class GesImportResolver {
             if !noted.isEmpty && !names.contains(noted) { names.append(noted) }
         }
 
-        for schema in set.schemas {
-            let isMessage = schema.kind != .schema
-            if kind == .module || kind == (isMessage ? .message : .type) {
-                note(schema.name, schema.module, !schema.isAbstract && (isMessage ? isVisible(schema, direction) : isVisible(schema)))
+        for candidates in sets {
+            if kind == .module && seesEverything {
+                names += candidates.modules
+                continue
             }
-        }
-        if kind == .module || kind == .handle {
-            for type in set.handleTypes { note(type.name, type.module, isVisible(type)) }
-        }
-        if kind == .module || kind == .extension {
-            for declaration in set.extensions { note(declaration.namespace, declaration.module, isVisible(declaration)) }
+            for schema in candidates.schemas {
+                let isMessage = schema.kind != .schema
+                if kind == .module || kind == (isMessage ? .message : .type) {
+                    note(schema.name, schema.module, !schema.isAbstract && (isMessage ? isVisible(schema, direction) : isVisible(schema)))
+                }
+            }
+            if kind == .module || kind == .type {
+                for external in candidates.externalTypes { note(external.name, external.module, isVisible(external)) }
+            }
+            if kind == .module || kind == .handle {
+                for type in candidates.handleTypes { note(type.name, type.module, isVisible(type)) }
+            }
+            if kind == .module || kind == .extension {
+                for declaration in candidates.extensions { note(declaration.namespace, declaration.module, isVisible(declaration)) }
+            }
         }
         return names
     }
@@ -399,8 +479,9 @@ final class GesImportResolver {
 
     private func failUnknown(_ syntax: GesImportSyntax, _ item: GesImportItem) {
         let missing = "no \(Self.noun(item.kind)) \(item.place.text)"
-        guard let origin = syntax.origin?.text else {
-            fail(GesDiagnosticCodes.validateUnknownImport, item, "The schemas have \(missing)." + closest(item.name, item.kind, syntax.direction, nil))
+        guard let origin = syntax.origin?.text, set != nil || setOf(origin) != nil else {
+            let start = set == nil ? "No schemas are given that '\(item.place.text)' could be imported from." : "The schemas have \(missing)."
+            fail(GesDiagnosticCodes.validateUnknownImport, item, start + (syntax.origin == nil ? closest(item.name, item.kind, syntax.direction, nil) : ""))
             return
         }
         let message: String
@@ -416,9 +497,9 @@ final class GesImportResolver {
     private func visibleModule(_ item: GesImportItem, _ direction: GesImportDirection) -> String? {
         switch item.kind {
         case .message: set?.findMessage(item.name).flatMap { isVisible($0, direction) ? $0.module : nil }
-        case .type: set?.importableType(item.name).schema.flatMap { isVisible($0) ? $0.module : nil }
+        case .type: openType(item.name, isConstructor: false)
         case .handle: set?.findHandleType(item.name).flatMap { isVisible($0) ? $0.module : nil }
-        case .extension, .module: set?.extensions.first { $0.namespace == item.name && isVisible($0) }?.module
+        case .extension, .module: sets.lazy.compactMap { $0.extensions.first { $0.namespace == item.name && self.isVisible($0) }?.module }.first { _ in true }
         }
     }
 

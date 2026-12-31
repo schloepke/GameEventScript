@@ -6,7 +6,7 @@
 private typealias Code = GesSchemaDiagnostic
 
 /// A type of the application that an `external` block of a schema source declares: the fields a script reads and the constructors
-/// it calls. A declaration describes; it has no encoding, and no Program, Host or registry reads it
+/// it calls. A declaration describes; it has no encoding, a compiler imports it, and no Program, Host or registry reads it
 /// (specs/Schemas.md#external-types).
 public final class GesExternalDeclaration: Sendable {
     /// The module of the source that declares it; empty when that source names none (specs/Schemas.md#schema-modules).
@@ -70,6 +70,39 @@ public struct GesExternalTypeIssue: Sendable {
 }
 
 extension GesSchemaSet {
+    /// The external type of this name without `:`, or nil.
+    @_spi(Compiler) public func findExternal(_ name: String) -> GesExternalDeclaration? { externals.byName[name]?.declaration }
+
+    /// An external type of this set with every external type and schema that its fields and constructors reach, each once. A schema
+    /// reaches no external type.
+    @_spi(Compiler) public func reachedTypes(from external: GesExternalDeclaration) -> (externals: [GesExternalDeclaration], schemas: [GesSchema]) {
+        var result: [GesExternalDeclaration] = []
+        var schemas: [GesResolvedDeclaration] = []
+        var visited: Set<String> = []
+        var pending = [external.name]
+
+        func reach(_ type: GesResolvedType) {
+            if type.kind == .external { pending.append(type.referenceName) }
+            if type.kind == .reference || type.kind == .failure, let reference = type.reference { schemas.append(reference) }
+            for alternative in type.element ?? [] { reach(alternative) }
+        }
+
+        while let name = pending.popLast() {
+            guard visited.insert(name).inserted, let resolved = externals.byName[name], let declaration = resolved.declaration else { continue }
+            result.append(declaration)
+            for field in resolved.fields + resolved.constructors.joined() { field.alternatives.forEach(reach) }
+        }
+        return (result, GesSchema.reached(from: schemas))
+    }
+
+    /// The fields of an external type of this set as `GesHandleType.scriptFields(of:_:)` gives those of a schema.
+    @_spi(Compiler) public func scriptFields(
+        of external: GesExternalDeclaration,
+        _ types: [String: GesHandleType]
+    ) -> [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] {
+        externals.byName[external.name].map { GesHandleType.scriptFields($0.fields, types) } ?? []
+    }
+
     /// Compares the declared ``externalTypes`` with what a registry offers: the types, their fields and constructors and the kind and
     /// unit of each field and argument (specs/PublicApi.md#registry-check). Meant for a test of the embedding; no host calls it.
     ///
@@ -180,6 +213,8 @@ final class GesResolvedExternal {
     var fields: [GesResolvedField] = []
     // The arguments of each constructor.
     var constructors: [[GesResolvedField]] = []
+    // The public object, once the set is read.
+    var declaration: GesExternalDeclaration?
 
     init(_ syntax: GesSchemaDeclarationSyntax, _ scope: GesFileScope) {
         self.syntax = syntax

@@ -732,12 +732,12 @@ internal sealed class BuildFile
         }
     }
 
-    // `imports` and `open` name declarations of a set. Their spelling is the compiler's to check, except for texts that the options
+    // `imports` names declarations of the step's set or of the modules that GES ships, `open` limits what the set opens. Their spelling is the compiler's to check, except for texts that the options
     // of the commands would not take as an import.
     private void ImportList(Step step, string field, List<Text>? entries)
     {
         if (entries is null) return;
-        if (step.Set is null) Error(Start(Field(step.Node, field), step.Node), "build.invalidStep", $"{step.Title}: {field} names declarations of a set and needs set.");
+        if (step.Set is null && field == "open") Error(Start(Field(step.Node, field), step.Node), "build.invalidStep", $"{step.Title}: open limits what a set opens and needs set.");
         foreach (var entry in entries)
             if (string.IsNullOrWhiteSpace(entry.Value) || entry.Value.StartsWith('-'))
                 Error(entry.Offset, "build.invalidStep", $"{step.Title}: the {field} entry '{entry.Value}' is no import.");

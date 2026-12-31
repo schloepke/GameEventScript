@@ -4,6 +4,7 @@
 using System.Text.Json;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Tests.Conformance;
 
 // The per-case handle setup: the handle types the compiler and the host know, and the scripted resolver answers
 // (specs/Conformance/MarkdownFormat.md#handle-setup).
@@ -134,12 +135,11 @@ internal sealed class AdapterHandles
         if (store.GetProperty("stores").ValueKind is not (JsonValueKind.Null or JsonValueKind.Object)) throw new ArgumentException("Invalid host stores.");
     }
 
-    // Imports every handle type of the case's schemas and tells the compiler the access marks and, when the case says so, the types the
+    // Imports every handle type of the case's schemas and the modules that GES ships and tells the compiler the access marks and, when the case says so, the types the
     // host enumerates.
     internal void Configure(GesProgramBuilder builder)
     {
-        var schemas = Parse(_store.GetProperty("schemas"));
-        builder.WithSchemas(schemas).WithImports([.. schemas.HandleTypes.Select(type => "@" + type.Name)]);
+        GameEventScriptConformanceEnvironment.Configure(builder, Parse(_store.GetProperty("schemas")));
         foreach (var mark in _store.GetProperty("access").EnumerateObject()) builder.WithHandleAccess(Access(mark.Value.GetString()), mark.Name);
         var enumerable = _store.GetProperty("enumerable");
         if (enumerable.ValueKind == JsonValueKind.Array) builder.WithEnumerableHandleTypes(enumerable.EnumerateArray().Select(name => name.GetString()!));

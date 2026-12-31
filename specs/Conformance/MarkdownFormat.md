@@ -502,7 +502,7 @@ messages record calls handed to the sink, regardless of acceptance.
 `externalTypeRegistry` leaves the runner environment's registry unchanged for
 `environment`, installs no runtime registry for `absent`, and installs a fixed
 constructor with a deliberately different definition for `mismatch`. The
-compiler still uses the environment's portable catalog in all three modes.
+compiler still has the environment's [declarations](Environment.md#declarations-for-the-compiler) in all three modes.
 
 `stepActions` is a mapping from an existing Step ID to the same ordered,
 closed host-action sequence used by native handlers. These actions execute
@@ -920,7 +920,8 @@ open: ["engine.damage"]
 | `imports` | sequence of strings | the [standard imports](../Language.md#imports-of-the-host), in order; default none |
 | `open` | sequence of strings | what the sources may import; absent opens everything, `[]` nothing; needs `schemas` |
 
-A case with one of them passes all three to the adapter, an absent `schemas` or `open` as null. All programs of the case are compiled with them. Beside a
+Such a case gets nothing else, not the [environment's declarations](Environment.md#declarations-for-the-compiler) either; the [modules of GES](../Schemas.md#modules-of-ges) need no
+`schemas`. A case with one of the fields passes all three to the adapter, an absent `schemas` or `open` as null. All programs of the case are compiled with them. Beside a
 `handles` mapping, whose schemas are the compiler's one set, a case has no `schemas` and no `open`.
 
 ### Handle setup
@@ -947,7 +948,7 @@ handles:
 
 | Field | Value | Required | Meaning |
 | --- | --- | --- | --- |
-| `schemas` | non-empty sequence of strings | yes | [Schema](../Schemas.md) sources of the compiler's one set; every handle type of it is a [standard import](../Language.md#imports-of-the-host) |
+| `schemas` | non-empty sequence of strings | yes | [Schema](../Schemas.md) sources of the compiler's one set; every handle type of it is a [standard import](../Language.md#imports-of-the-host), beside the [modules of GES](Environment.md#declarations-for-the-compiler) |
 | `hostSchemas` | non-empty sequence of strings | no | sources of the host's handle types; default `schemas` |
 | `resolvers` | sequence of distinct type names without `@` | no | host types that get a resolver; omitted means every host type, `[]` none |
 | `answers` | sequence | no | scripted resolver answers for states and refs; only `scriptApi` cases |

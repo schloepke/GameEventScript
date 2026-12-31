@@ -21,14 +21,16 @@ enum CompilerObservations {
     static func compileWithWarnings(_ test: Input, programID: String? = nil, version: UInt64 = 0) throws -> (program: GameEventScriptProgram, warnings: [GesDiagnostic]) {
         if ForeignPrograms.inputs != nil { return (try ForeignPrograms.read(test, group: programID), []) }
         let builder = GesProgramBuilder()
-        if ["scriptApi", "compileError", "bytecodeSnapshot", "loadError", "functionApi"].contains(test["kind"]?.stringValue ?? "") { builder.withExternalTypeCatalog(RuntimeFixtures.catalog) }
-        if let handles = AdapterHandles.from(test) { try handles.configure(builder) }
-        if let schemas = test["schemas"] {
+        if let handles = AdapterHandles.from(test) {
+            try handles.configure(builder)
+        } else if let schemas = test["schemas"] {
             if let texts = try Self.texts(schemas) {
                 let sources = texts.enumerated().map { GesSchemaSource(name: "schemas-\($0.offset + 1).gess", text: $0.element) }
                 builder.withSchemas(try GesSchemaSet(sources: sources), open: try Self.texts(test.required("open")))
             }
             builder.withImports(try Self.texts(test.required("imports")) ?? [])
+        } else {
+            try ConformanceEnvironment.configure(builder)
         }
         for source in test.values("sources") where programID == nil || source["program"]?.stringValue == programID {
             builder.addScript(try source.text("text"), sourceName: try source.text("name"))

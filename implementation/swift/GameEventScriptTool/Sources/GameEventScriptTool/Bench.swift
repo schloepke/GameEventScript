@@ -195,7 +195,7 @@ extension Tool {
         var limits = GesRuntimeLimits()
         limits.maxProcessedMessagesPerRun = options.maxMessages
         limits.maxExecutionSteps = options.maxSteps
-        let builder = GameEventScriptHost.makeBuilder().withRuntimeObserver(recorder).withRuntimeLimits(limits)
+        let builder = ToolFiles.hostBuilder().withRuntimeObserver(recorder).withRuntimeLimits(limits)
         if let seed = options.seed { builder.withRandomSeed(seed) }
         let host = try builder.build()
         for endpoint in ["ConsoleOut", "ConsoleErr", "ErrorCode"] { _ = try host.subscribeMessageName(endpoint, handler: recorder) }

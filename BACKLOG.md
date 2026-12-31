@@ -59,8 +59,9 @@ here.
   ([import warnings](specs/Language.md#import-warnings)). Open steps:
   - check the types of arguments and results against imported messages and
     [extension declarations](specs/Schemas.md#extensions);
-  - import the [external types](specs/Schemas.md#external-types) that schemas declare,
-    instead of a catalog given with `WithExternalTypeCatalog`;
+  - remove `WithExternalTypeCatalog`, the catalogs and the generated `GesTypes`, now that scripts
+    import [external types](specs/Schemas.md#external-types), and make a call of an undeclared
+    extension an error;
   - use imported schemas as the source of record shapes, so the compiler checks
     field names, Tag sets and `:Flags` members (for example a misspelled
     `#enmy`);

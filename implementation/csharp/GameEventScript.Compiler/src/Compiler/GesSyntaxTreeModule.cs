@@ -20,7 +20,7 @@ internal sealed class GesSyntaxTreeModule
         IReadOnlyDictionary<string, GesExpressionNode> constants,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesCallableDefinition> callables,
         IReadOnlyDictionary<string, IReadOnlyList<GesEventHandlerNode>> handlers,
-        IGesExternalTypeCatalog? externalTypeDefinitions = null,
+        HashSet<string>? externalTypeNames = null,
         IReadOnlyList<GesSourceDocument>? sources = null,
         IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
         GesSourceLocation? sourceRange = null)
@@ -30,7 +30,7 @@ internal sealed class GesSyntaxTreeModule
         TypeDefinitions = typeDefinitions ?? throw new ArgumentNullException(nameof(typeDefinitions));
         Callables = callables ?? throw new ArgumentNullException(nameof(callables));
         Handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
-        ExternalTypeDefinitions = externalTypeDefinitions ?? GesEmptyExternalTypeCatalog.Instance;
+        ExternalTypeNames = externalTypeNames ?? [];
         Sources = sources ?? [];
         HandleTypes = handleTypes ?? NoHandleTypes;
         SourceRange = sourceRange;
@@ -44,7 +44,8 @@ internal sealed class GesSyntaxTreeModule
 
     internal IReadOnlyDictionary<string, GesTypeDefinitionNode> TypeDefinitions { get; }
 
-    internal IGesExternalTypeCatalog ExternalTypeDefinitions { get; }
+    // The external types of the catalog and of the imports; the validator has checked their constructors.
+    internal HashSet<string> ExternalTypeNames { get; }
 
     internal IReadOnlyDictionary<string, GesCallableDefinition> Callables { get; }
 

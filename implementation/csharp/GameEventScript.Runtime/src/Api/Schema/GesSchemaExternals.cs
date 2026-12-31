@@ -11,7 +11,7 @@ namespace GameEventScript.Api;
 
 /// <summary>
 /// A type of the application that an <c>external</c> block of a schema source declares: the fields a script reads and the
-/// constructors it calls. A declaration describes; it has no encoding, and no Program, Host or registry reads it
+/// constructors it calls. A declaration describes; it has no encoding, a compiler imports it, and no Program, Host or registry reads it
 /// (specs/Schemas.md#external-types).
 /// </summary>
 public sealed class GesExternalDeclaration
@@ -96,6 +96,11 @@ public readonly struct GesExternalTypeIssue
 public sealed partial class GesSchemaSet
 {
     private readonly GesExternalNames _externals = new();
+
+    // The external types in source order, as an import brings them.
+    internal IReadOnlyList<GesResolvedExternal> Externals => _externals.Ordered;
+
+    internal GesResolvedExternal? FindExternal(string name) => _externals.ByName.TryGetValue(name, out var external) ? external : null;
 
     /// <summary>Gets the external types that the <c>external</c> blocks of all sources declare, in source order. They are no schemas:
     /// <see cref="Schemas"/> does not list them, and no hash or generated code contains them.</summary>
@@ -237,6 +242,8 @@ internal sealed class GesResolvedExternal
 
     // The arguments of each constructor.
     internal GesResolvedField[][] Constructors { get; set; } = [];
+
+    internal GesExternalDeclaration Public { get; set; } = null!;
 }
 
 // The external types of a set, in source order and by name.

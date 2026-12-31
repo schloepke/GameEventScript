@@ -1328,7 +1328,21 @@ for issue in try schemas.checkExternalTypes(types, types: ["Route"]) {
 }
 ```
 
-Scripts still learn such a type from the registry you give the compiler; the block does not replace it yet.
+Scripts import such a type by its name or module, and the compiler then knows its fields and constructors:
+
+```ges
+import :Route
+import :navigation
+
+on Go(start, goal) {
+    let route be :navigation.route(from: start, to: goal)
+    emit Planned(length: route.length)
+}
+```
+
+GES itself declares its shapes and host functions this way. `import ges.geometry` brings `:Box`, `:Poly`, `:Disc` and `:geometry.*`, and
+`import ges.host` brings `:host.now()` and `:host.storage()`; neither needs a schema. Print the declarations with
+`ges schema builtin ges.geometry`.
 
 See [Extensions](../../specs/Schemas.md#extensions), [External types](../../specs/Schemas.md#external-types) and the
 [registry check](../../specs/PublicApi.md#registry-check).

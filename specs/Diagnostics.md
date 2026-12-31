@@ -170,12 +170,12 @@ stops at the end of that phase.
   a call's or literal's name before repeated labels, these before each
   argument's label; a variable's spelling before its resolution). Then the
   imports (**Since: Unreleased**): those of the host's `open` list, its standard imports, and those of each source in input order. Then the
-  program-wide rules: repeated constants, repeated record types and record types
-  that an external type also declares, repeated predicate signatures, repeated
+  program-wide rules: repeated constants, repeated record types, record types
+  that an external type also declares and types that two imports or an import and the catalog bring, repeated predicate signatures, repeated
   function signatures and predicate/function name conflicts, each group in source
   order;
   then, module by module in source order, the rules that need other sources or
-  the host's catalog (unknown types, calls and predicate tests, constructors,
+  the imports and the host's catalog (unknown types, calls and predicate tests, constructors,
   predicate results, seeds and send delays) for its records, predicates,
   functions and handlers; and finally a module-name mismatch between sources
   (`validate.invalidIdentifierCase` at the differing module declaration),

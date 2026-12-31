@@ -60,6 +60,9 @@ public static class GesGeometryLibrary
         new(Namespace, "nearest", ["_", "_"]), new(Namespace, "distance", ["_", "_"])
     };
 
+    /// <summary>Whether an extension namespace belongs to GES: <c>geometry</c> and every one below it.</summary>
+    internal static bool Owns(string extensionName) => extensionName == Namespace || extensionName.StartsWith(Namespace + ".", StringComparison.Ordinal);
+
     /// <summary>Whether a compiler catalog offers the library's types.</summary>
     internal static bool IsOffered(IGesExternalTypeCatalog catalog) => ReferenceEquals(catalog.Resolve("Box"), BoxDefinition);
 

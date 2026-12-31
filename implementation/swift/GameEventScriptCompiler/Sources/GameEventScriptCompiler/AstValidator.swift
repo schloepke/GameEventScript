@@ -26,13 +26,15 @@ final class GesAstValidator {
     // The imported schema types (specs/Schemas.md#schema-types-in-scripts): a script names them
     // like records and the validator knows their fields, but they have no constructor and never enter the Program.
     private(set) var schemaTypes: [String: GesRecord] = [:]
+    // The external types of the catalog and of the imports. They never enter the Program either, only the calls of their constructors.
+    private(set) var externalTypes: [String: GesSchemaTypeDefinitions.ExternalType] = [:]
     private var diagnostics: [GesDiagnostic] = []
     // The handle types the host enumerates, or nil when the compilation does not know; a store read of any other
     // declared type warns.
     let enumerableHandleTypes: Set<String>?
     // What the host's sources may do with external stores; a type without a mark is unknown.
     let handleAccess: [String: GesHandleAccess]
-    // Whether the compiler catalog offers the standard host library, without which `:host` has no function.
+    // Whether the compiler catalog or an import offers the standard host library, without which `:host` has no function.
     let hostLibrary: Bool
     // Diagnostics that do not fail the compilation, in report order.
     private(set) var warnings: [GesDiagnostic] = []
@@ -93,22 +95,14 @@ final class GesAstValidator {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
             }
         }
-        let known = GesSchemaTypeDefinitions.build(handleTypes, imports?.schemas ?? [])
         for type in catalog?.types ?? [] {
-            if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
-        }
-        for name in known.keys.sorted(by: GesText.scalarLess) {
-            if let record = records[name] {
-                let message = "Type '\(name)' is defined both as a script record and an imported schema type."
-                report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
-            } else if catalog?.types.contains(where: { $0.name == name }) == true {
-                let message = "Type '\(name)' is defined both as an external type and an imported schema type."
-                // The import that brought the type is what clashes with the catalog.
-                report("validate.duplicateType", imports?.place(of: name) ?? GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
+            if let record = records[type.name] {
+                report("validate.duplicateType", record.location, symbol: type.name, kind: .type)
             } else {
-                schemaTypes[name] = known[name]
+                externalTypes[type.name] = GesSchemaTypeDefinitions.build(type)
             }
         }
+        importedTypes()
         var predicates: [String: GesDefinition] = [:]
         var functions: [String: GesDefinition] = [:]
         var functionOrder: [String] = []
@@ -137,6 +131,50 @@ final class GesAstValidator {
         definitions = predicates
         for (signature, function) in functions where definitions[signature] == nil { definitions[signature] = function }
         buildHandleTypes()
+    }
+
+    // The imported types of schemas. The names of the project's set are unique in it; one of GES's modules may meet one of the project.
+    private func importedTypes() {
+        guard let imports else { return }
+        let known = GesSchemaTypeDefinitions.build(handleTypes, imports.schemas)
+        var project = known.keys.map { (name: $0, external: GesSchemaTypeDefinitions.ExternalType?.none, place: imports.place(of: $0)) }
+        var shipped: [(name: String, external: GesSchemaTypeDefinitions.ExternalType?, place: GesSourceLocation?)] = []
+        for (type, set, isShipped, place) in imports.externals {
+            let external = (name: type.name, external: GesSchemaTypeDefinitions.ExternalType?.some(GesSchemaTypeDefinitions.build(type, of: set, handleTypes)), place: GesSourceLocation?.some(place))
+            if isShipped { shipped.append(external) } else { project.append(external) }
+        }
+        let projectNames = Set(project.map(\.name))
+        let sorted = project.sorted { GesText.scalarLess($0.name, $1.name) } + shipped.sorted { GesText.scalarLess($0.name, $1.name) }
+        for (index, (name, external, place)) in sorted.enumerated() {
+            let kind = external == nil ? "schema type" : "external type"
+            if let record = records[name] {
+                let message = "Type '\(name)' is defined both as a script record and an imported \(kind)."
+                report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
+            } else if externalTypes[name] != nil || schemaTypes[name] != nil {
+                // The import that brought the type is what clashes with the catalog or another import.
+                let isShipped = index >= project.count && projectNames.contains(name)
+                let message =
+                    isShipped
+                    ? "Type '\(name)' is imported both from the schemas and from a module of GES."
+                    : "Type '\(name)' is defined both as an external type of the catalog and an imported \(kind)."
+                report("validate.duplicateType", place ?? GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
+            } else if let external {
+                externalTypes[name] = external
+            } else {
+                schemaTypes[name] = known[name]
+            }
+        }
+    }
+
+    // What an unknown type lacks when only an import is missing, as a sentence behind the error, or nothing.
+    private func typeHint(_ name: String, isConstructor: Bool = false) -> String {
+        imports?.openType(name, isConstructor: isConstructor).map { GesImportCheck.notImported($0, ":" + name, "imported") } ?? ""
+    }
+
+    // The same for a function of `:host`, where nothing offers the library.
+    private func hostHint(_ namespace: String, _ function: String) -> String {
+        if hostLibrary { return "" }
+        return imports?.openExtension(namespace, function).map { GesImportCheck.notImported($0, ":\(namespace).\(function)", "imported") } ?? ""
     }
 
     // Adds the built-in `@Transaction` and `@Conflict` and the internal types the sources declare with `handle`
@@ -266,10 +304,10 @@ final class GesAstValidator {
                 if GesHandleTypeNames.isHandleType(field.type) {
                     handleTypeName(field.type, field.location)
                 } else if !knownType(field.type) {
-                    report("validate.invalidTypeConstructor", field.location, symbol: field.type, kind: .type, message: "Unknown type ':\(field.type)' in this program.")
+                    report("validate.invalidTypeConstructor", field.location, symbol: field.type, kind: .type, message: "Unknown type ':\(field.type)' in this program." + typeHint(field.type))
                 }
                 if let element = field.elementType, !knownType(element) {
-                    report("validate.invalidTypeConstructor", field.location, symbol: element, kind: .type, message: "Field '\(field.name)' uses unknown element type ':\(element)'.")
+                    report("validate.invalidTypeConstructor", field.location, symbol: element, kind: .type, message: "Field '\(field.name)' uses unknown element type ':\(element)'." + typeHint(element))
                 }
                 for value in [field.minimum, field.maximum, field.computed, field.fallback].compactMap({ $0 }) { expression(value, [:]) }
             }
@@ -364,7 +402,7 @@ final class GesAstValidator {
             if let type = p.type, GesHandleTypeNames.isHandleType(type) {
                 handleTypeName(type, p.location)
             } else if let type = p.type, !parameterType(type) {
-                report("validate.invalidTypeConstructor", p.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program.")
+                report("validate.invalidTypeConstructor", p.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program." + typeHint(type))
             }
         }
     }
@@ -384,9 +422,9 @@ final class GesAstValidator {
     }
 
     // A parameter hint names a type a value can be converted to, as in C#: a built-in constructor type, a quantity with
-    // a known unit, a script record or a catalog type; `:Record` and the numeric helpers are no conversion targets.
+    // a known unit, a script record, a schema type or an external type; `:Record` and the numeric helpers are no conversion targets.
     func parameterType(_ type: String) -> Bool {
-        Self.builtinConstructorType(type) || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
+        Self.builtinConstructorType(type) || records[type] != nil || schemaTypes[type] != nil || externalTypes[type] != nil
     }
 
     // A built-in constructor type or a quantity with a known unit.
@@ -404,7 +442,7 @@ final class GesAstValidator {
             "time", "yearWeek", "yearMonth", "duration",
         ].contains(type)
             || type.hasPrefix("quantity:")
-            || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
+            || records[type] != nil || schemaTypes[type] != nil || externalTypes[type] != nil
     }
 
     // MARK: Statements
@@ -680,7 +718,7 @@ final class GesAstValidator {
         case .extensionCall(let ns, let function, let args):
             // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
             if GesHostLibrary.owns(ns) && !(hostLibrary && GesHostLibrary.hasFunction(ns, function, args.count)) {
-                let message = "':\(ns).\(function)' is not a function of the standard host library this compilation offers"
+                let message = "':\(ns).\(function)' is not a function of the standard host library this compilation offers." + hostHint(ns, function)
                 report("validate.missingCallable", e.location, symbol: "\(ns).\(function)", kind: .function, message: message)
             }
             for argument in args { expression(argument.value, types) }
@@ -1216,16 +1254,16 @@ final class GesAstValidator {
             return
         }
         // Script records and external types take their constructor fields by label; unlabeled fields take positions.
-        let external = records[type] == nil ? catalog?.types.first { $0.name == type } : nil
+        let external = records[type] == nil ? externalTypes[type] : nil
         let labels: [String]
         if let record = records[type] {
             labels = record.fields.compactMap(\.label)
         } else if let external {
-            labels = external.fields.map(\.name)
+            labels = external.record.fields.map(\.name)
         } else if schemaTypes[type] != nil {
             return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Schema type ':\(type)' has no constructor.")
         } else {
-            return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program.")
+            return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program." + typeHint(type, isConstructor: true))
         }
         if args.filter({ $0.label == "_" }).count > labels.filter({ $0 == "_" }).count { invalid() }
         let named = Set(labels.filter { $0 != "_" })
@@ -1238,14 +1276,14 @@ final class GesAstValidator {
         }
         // An unlabeled, unknown or repeated label is reported for itself.
         let known = Set(args.map(\.label)).intersection(named)
-        if let external, known.count == args.count, !external.constructors.contains(where: { $0.parameters.count == known.count && $0.parameters.allSatisfy { known.contains($0.name) } }) {
-            report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: Self.missingConstructorText(external, args))
+        if let external, known.count == args.count, !external.constructors.contains(where: { $0.count == known.count && $0.allSatisfy(known.contains) }) {
+            report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: Self.missingConstructorText(type, external.constructors, args))
         }
     }
 
-    private static func missingConstructorText(_ type: GesExternalTypeDefinition, _ args: [GesArgument]) -> String {
-        if type.constructors.isEmpty { return "External type ':\(type.name)' has no constructor." }
-        let declared = type.constructors.map { "(" + $0.parameters.map(\.name).joined(separator: ", ") + ")" }
-        return "External type ':\(type.name)' has no constructor (\(args.map(\.label).joined(separator: ", "))). It has \(declared.joined(separator: ", "))."
+    private static func missingConstructorText(_ type: String, _ constructors: [[String]], _ args: [GesArgument]) -> String {
+        if constructors.isEmpty { return "External type ':\(type)' has no constructor." }
+        let declared = constructors.map { "(" + $0.joined(separator: ", ") + ")" }
+        return "External type ':\(type)' has no constructor (\(args.map(\.label).joined(separator: ", "))). It has \(declared.joined(separator: ", "))."
     }
 }

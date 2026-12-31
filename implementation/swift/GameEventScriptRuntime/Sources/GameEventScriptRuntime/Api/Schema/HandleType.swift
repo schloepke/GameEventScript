@@ -329,8 +329,16 @@ public final class GesHandleType: @unchecked Sendable {
         _ types: [String: GesHandleType]
     ) -> [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] {
         let declaration = schema.declaration
+        var fields = scriptFields(declaration.fields, types)
+        for computed in declaration.computed where !fields.contains(where: { $0.name == computed.name }) {
+            fields.append((computed.name, computedTypeName(computed), nil, 0, false))
+        }
+        return fields
+    }
+
+    static func scriptFields(_ declared: [GesResolvedField], _ types: [String: GesHandleType]) -> [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] {
         var fields: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] = []
-        for field in declaration.fields {
+        for field in declared {
             let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
             if let single, single.kind == .list, let element = single.element, element.count == 1, !scriptTypeName(element[0], types).isEmpty {
                 fields.append((field.name, "list", scriptTypeName(element[0], types), single.max ?? 0, single.exact))
@@ -338,15 +346,14 @@ public final class GesHandleType: @unchecked Sendable {
                 fields.append((field.name, single.map { scriptTypeName($0, types) } ?? "", nil, 0, false))
             }
         }
-        for computed in declaration.computed where !fields.contains(where: { $0.name == computed.name }) {
-            fields.append((computed.name, computedTypeName(computed), nil, 0, false))
-        }
         return fields
     }
 
-    // The script type of a schema type; empty where no script type name says the same.
+    // The script type of a schema type; empty where no script type name says the same, as with the unit word `unit`.
     private static func scriptTypeName(_ type: GesResolvedType, _ types: [String: GesHandleType]) -> String {
-        switch type.kind {
+        if type.freeUnit { return "" }
+        return switch type.kind {
+        case .external: type.referenceName
         case .boolean: "boolean"
         case .number: "number"
         case .percentage: "percentage"

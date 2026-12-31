@@ -28,10 +28,12 @@ internal sealed record GesImportForm(bool IsPartial, IReadOnlyList<string> Leadi
 }
 
 // What a list of imports brings, or what is open to scripts. Everything stands under its declaration, so the names of an import
-// play no part here. A schema keeps the place of the first import that brought it.
+// play no part here. A type keeps the place of the first import that brought it.
 internal sealed class GesImportReach
 {
     internal Dictionary<GesSchema, GesSourceLocation> Schemas { get; } = [];
+
+    internal Dictionary<GesResolvedExternal, GesSourceLocation> Externals { get; } = [];
 
     internal HashSet<GesHandleType> Handles { get; } = [];
 
@@ -44,9 +46,9 @@ internal sealed class GesImportReach
     internal Dictionary<GesSchema, GesImportForm> Messages(bool inbound) => inbound ? Inbound : Outbound;
 }
 
-// Resolves the imports of a compilation against its one schema set (specs/Language.md#imports): first what the host opens, then its
-// standard imports, then those of the sources. The result are tables for the validator; only handle types and the fields of
-// schema types reach lowering.
+// Resolves the imports of a compilation against its one schema set and, for a name the set does not have, the modules of GES
+// (specs/Language.md#imports): first what the host opens, then its standard imports, then those of the sources. The result are tables
+// for the validator; only handle types, the fields of schema types and the names of external types reach lowering.
 internal sealed class GesImportResolver
 {
     // A text of a host list with its position in the list, from one.
@@ -87,7 +89,7 @@ internal sealed class GesImportResolver
     // What the host opens; meaningless without its list, when everything is open.
     internal GesImportReach Opened { get; } = new();
 
-    // Whether everything the set declares is open to scripts.
+    // Whether everything the set and GES declare is open to scripts.
     internal bool OpensEverything => !_hasOpenList;
 
     internal bool HasInbound => Imported.Inbound.Count > 0;
@@ -95,6 +97,17 @@ internal sealed class GesImportResolver
     internal bool HasOutbound => Imported.Outbound.Count > 0;
 
     internal bool HasExtensions => Imported.Extensions.Count > 0;
+
+    // Whether an import brings the functions of `:host`.
+    internal bool HasHostLibrary
+    {
+        get
+        {
+            foreach (var extension in Imported.Extensions)
+                if (GesHostLibrary.Owns(extension.Namespace)) return true;
+            return false;
+        }
+    }
 
     // Whether an import had an error, so that what is imported is incomplete.
     internal bool HasErrors { get; private set; }
@@ -144,6 +157,27 @@ internal sealed class GesImportResolver
     // The place of the first import that brought the imported schema of this name.
     internal GesSourceLocation PlaceOf(string typeName) => Imported.Schemas[_set!.ImportableType(typeName).Schema!];
 
+    // The sets an import looks in, the project's before the modules of GES. Those are read only when a caller goes on to them.
+    private IEnumerable<GesSchemaSet> Sets()
+    {
+        if (_set is not null) yield return _set;
+        yield return GesSchemaLibrary.Set;
+    }
+
+    // The imported external types in the order of the set, then those of GES, each with the place of the import that brought it.
+    internal IEnumerable<(GesResolvedExternal Type, bool IsShipped, GesSourceLocation Place)> Externals()
+    {
+        var left = Imported.Externals.Count;
+        if (left == 0) yield break;
+        foreach (var set in Sets())
+            foreach (var external in set.Externals)
+            {
+                if (!Imported.Externals.TryGetValue(external, out var place)) continue;
+                yield return (external, set != _set, place);
+                if (--left == 0) yield break;
+            }
+    }
+
     // What is imported of a kind, in the order of the set.
     internal IEnumerable<GesImportedMessage> Messages(bool inbound)
     {
@@ -155,9 +189,20 @@ internal sealed class GesImportResolver
 
     internal IEnumerable<GesExtensionReference> Extensions()
     {
-        if (!HasExtensions) yield break;
-        foreach (var extension in _set!.Extensions)
-            if (Imported.Extensions.Contains(extension)) yield return extension.Reference;
+        foreach (var extension in ImportedExtensions()) yield return extension.Reference;
+    }
+
+    private IEnumerable<GesExtensionDeclaration> ImportedExtensions()
+    {
+        var left = Imported.Extensions.Count;
+        if (left == 0) yield break;
+        foreach (var set in Sets())
+            foreach (var extension in set.Extensions)
+            {
+                if (!Imported.Extensions.Contains(extension)) continue;
+                yield return extension;
+                if (--left == 0) yield break;
+            }
     }
 
     // The module of a message of exactly this name that a script may import in a direction, empty for one of a source without a
@@ -170,21 +215,29 @@ internal sealed class GesImportResolver
     // The same for the extension functions of a namespace.
     internal string? OpenExtension(string extensionName, string functionName)
     {
-        foreach (var extension in _set?.Extensions ?? [])
-            if (extension.Name == functionName && extension.Namespace == extensionName && IsVisible(extension)) return extension.Module;
+        foreach (var set in Sets())
+            foreach (var extension in set.Extensions)
+                if (extension.Name == functionName && extension.Namespace == extensionName && IsVisible(extension)) return extension.Module;
+        return null;
+    }
+
+    // The same for a type of this name, for a constructor call only an external type.
+    internal string? OpenType(string name, bool isConstructor)
+    {
+        foreach (var set in Sets())
+            if (set.FindExternal(name) is { } external ? IsVisible(external) : !isConstructor && set.ImportableType(name).Schema is { } schema && IsVisible(schema)) return set.TypeModule(name);
         return null;
     }
 
     internal GesImports Describe()
     {
-        if (_set is null) return GesImports.Empty;
         var handles = new List<GesHandleType>(Imported.Handles.Count);
-        foreach (var type in _set.HandleTypes)
-            if (Imported.Handles.Contains(type)) handles.Add(type);
-        var extensions = new List<GesExtensionDeclaration>(Imported.Extensions.Count);
-        foreach (var extension in _set.Extensions)
-            if (Imported.Extensions.Contains(extension)) extensions.Add(extension);
-        return new GesImports(Schemas(), handles, extensions, [.. Messages(true)], [.. Messages(false)]);
+        if (Imported.Handles.Count > 0)
+            foreach (var type in _set!.HandleTypes)
+                if (Imported.Handles.Contains(type)) handles.Add(type);
+        var externals = new List<GesExternalDeclaration>(Imported.Externals.Count);
+        foreach (var (external, _, _) in Externals()) externals.Add(external.Public);
+        return new GesImports(Schemas(), externals, handles, [.. ImportedExtensions()], [.. Messages(true)], [.. Messages(false)]);
     }
 
     // What one item brings.
@@ -192,13 +245,15 @@ internal sealed class GesImportResolver
     {
         internal HashSet<GesSchema> Schemas { get; } = [];
 
+        internal HashSet<GesResolvedExternal> Externals { get; } = [];
+
         internal List<GesHandleType> Handles { get; } = [];
 
         internal List<GesExtensionDeclaration> Extensions { get; } = [];
 
         internal List<GesSchema> Messages { get; } = [];
 
-        internal bool IsEmpty => Schemas.Count == 0 && Handles.Count == 0 && Extensions.Count == 0 && Messages.Count == 0;
+        internal bool IsEmpty => Schemas.Count == 0 && Externals.Count == 0 && Handles.Count == 0 && Extensions.Count == 0 && Messages.Count == 0;
 
         internal void Add(GesHandleType type)
         {
@@ -208,6 +263,23 @@ internal sealed class GesImportResolver
                 Handles.Add(current);
                 AddTypes(current, Schemas);
             }
+        }
+
+        // Adds an external type with every external type and schema that its fields and constructors reach. A schema reaches no external type.
+        internal void Add(GesResolvedExternal external)
+        {
+            var pending = new Stack<GesResolvedExternal>();
+            var schemas = new Stack<GesResolvedDeclaration>();
+            pending.Push(external);
+            while (pending.Count > 0)
+            {
+                var type = pending.Pop();
+                if (!Externals.Add(type)) continue;
+                Reach(type.Fields, schemas, pending);
+                foreach (var arguments in type.Constructors) Reach(arguments, schemas, pending);
+            }
+
+            AddReached(schemas, Schemas);
         }
 
         // A message set stands for its members, and one with parameters for the envelope message that carries them.
@@ -231,19 +303,30 @@ internal sealed class GesImportResolver
     {
         var pending = new Stack<GesResolvedDeclaration>();
         pending.Push(schema.Declaration);
+        AddReached(pending, schemas);
+    }
+
+    private static void AddReached(Stack<GesResolvedDeclaration> pending, HashSet<GesSchema> schemas)
+    {
         while (pending.Count > 0)
         {
             var declaration = pending.Pop();
             if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract || !schemas.Add(declaration.Public)) continue;
-            foreach (var field in declaration.Fields)
-                foreach (var alternative in field.Alternatives) Reach(alternative, pending);
+            Reach(declaration.Fields, pending, null);
         }
     }
 
-    private static void Reach(GesResolvedType type, Stack<GesResolvedDeclaration> pending)
+    private static void Reach(GesResolvedField[] fields, Stack<GesResolvedDeclaration> pending, Stack<GesResolvedExternal>? externals)
+    {
+        foreach (var field in fields)
+            foreach (var alternative in field.Alternatives) Reach(alternative, pending, externals);
+    }
+
+    private static void Reach(GesResolvedType type, Stack<GesResolvedDeclaration> pending, Stack<GesResolvedExternal>? externals)
     {
         if (type is { Kind: GesSchemaTypeKind.Reference or GesSchemaTypeKind.Failure, Reference: { } reference }) pending.Push(reference);
-        foreach (var alternative in type.Element ?? []) Reach(alternative, pending);
+        else if (type.External is { } external) externals!.Push(external);
+        foreach (var alternative in type.Element ?? []) Reach(alternative, pending, externals);
     }
 
     private void ResolveHost(Side side, string sourceName, HostImport import, GesImportReach target)
@@ -282,7 +365,7 @@ internal sealed class GesImportResolver
             form = new GesImportForm(import.Partial is not null, labels);
         }
 
-        if (_set is not null && import.Origin is { } origin && !HasModule(origin.Text))
+        if (_set is not null && import.Origin is { } origin && SetOf(origin.Text) is null)
         {
             Fail(ValidateUnknownImport, origin, GesDiagnosticSymbolKind.GlobalDefinition, $"The schemas have no module {origin.Text}." + Closest(origin.Text, ItemKind.Module, import.Direction, null));
             return;
@@ -306,23 +389,19 @@ internal sealed class GesImportResolver
         }
 
         var from = import.Origin?.Text;
-        if (_set is null)
-        {
-            Fail(ValidateUnknownImport, item, $"No schemas are given that '{item.Place.Text}' could be imported from.");
-            return;
-        }
-
         var brought = new Brought();
         string? otherKind = null;
         switch (item.Kind)
         {
             case ItemKind.Module:
-                if (!HasModule(item.Name)) break;
-                foreach (var schema in _set.Schemas)
+                if (SetOf(item.Name) is not { } owner) break;
+                foreach (var schema in owner.Schemas)
                     if (schema.Module == item.Name && schema.Kind == GesSchemaKind.Schema && !schema.IsAbstract) AddReached(schema, brought.Schemas);
-                foreach (var type in _set.HandleTypes)
+                foreach (var external in owner.Externals)
+                    if (external.Scope.Module == item.Name) brought.Add(external);
+                foreach (var type in owner.HandleTypes)
                     if (type.Module == item.Name) brought.Add(type);
-                foreach (var extension in _set.Extensions)
+                foreach (var extension in owner.Extensions)
                     if (extension.Module == item.Name) brought.Extensions.Add(extension);
                 if (!brought.IsEmpty) break;
                 if (IsClosed(VisibleNames(ItemKind.Module, import.Direction, null).Contains(item.Name)))
@@ -331,25 +410,35 @@ internal sealed class GesImportResolver
                     return;
                 }
 
-                Fail(ValidateInvalidImport, item, HasMessages(item.Name)
+                Fail(ValidateInvalidImport, item, HasMessages(owner, item.Name)
                     ? $"The module {item.Name} has only messages, which an import names with their direction: 'inbound ...' or 'outbound ...'."
                     : $"The module {item.Name} declares nothing that an import brings.");
                 return;
             case ItemKind.Message:
-                if (_set.FindMessage(item.Name) is { } message && IsFrom(message.Module, from)) brought.AddMessage(message);
+                if (_set?.FindMessage(item.Name) is { } message && IsFrom(message.Module, from)) brought.AddMessage(message);
                 break;
             case ItemKind.Type:
-                var (found, other) = _set.ImportableType(item.Name);
-                if (!IsFrom(_set.TypeModule(item.Name), from)) break;
-                otherKind = other;
-                if (found is not null) AddReached(found, brought.Schemas);
+                foreach (var set in Sets())
+                {
+                    if (!IsFrom(set.TypeModule(item.Name), from)) continue;
+                    if (set.FindExternal(item.Name) is { } external) brought.Add(external);
+                    else if (set.ImportableType(item.Name) is var (found, other) && found is not null) AddReached(found, brought.Schemas);
+                    else otherKind = other;
+                    break;
+                }
+
                 break;
             case ItemKind.Handle:
-                if (_set.FindHandle(item.Name)?.Public is { } handle && IsFrom(handle.Module, from)) brought.Add(handle);
+                if (_set?.FindHandle(item.Name)?.Public is { } handle && IsFrom(handle.Module, from)) brought.Add(handle);
                 break;
             default:
-                foreach (var extension in _set.Extensions)
-                    if (extension.Namespace == item.Name && IsFrom(extension.Module, from)) brought.Extensions.Add(extension);
+                foreach (var set in Sets())
+                {
+                    foreach (var extension in set.Extensions)
+                        if (extension.Namespace == item.Name && IsFrom(extension.Module, from)) brought.Extensions.Add(extension);
+                    if (brought.Extensions.Count > 0) break;
+                }
+
                 break;
         }
 
@@ -406,6 +495,7 @@ internal sealed class GesImportResolver
 
         var place = Location(item.Place);
         foreach (var schema in brought.Schemas) target.Schemas.TryAdd(schema, place);
+        foreach (var external in brought.Externals) target.Externals.TryAdd(external, place);
         foreach (var type in brought.Handles) target.Handles.Add(type);
         foreach (var extension in brought.Extensions) target.Extensions.Add(extension);
         foreach (var (schema, effective) in messages) target.Messages(inbound).TryAdd(schema, effective);
@@ -413,16 +503,18 @@ internal sealed class GesImportResolver
 
     private static bool IsFrom(string? module, string? from) => module is not null && (from is null || module == from);
 
-    private bool HasModule(string name)
+    // The first set with a module of this name, or null.
+    private GesSchemaSet? SetOf(string module)
     {
-        foreach (var module in _set!.Modules)
-            if (module == name) return true;
-        return false;
+        foreach (var set in Sets())
+            foreach (var name in set.Modules)
+                if (name == module) return set;
+        return null;
     }
 
-    private bool HasMessages(string module)
+    private static bool HasMessages(GesSchemaSet set, string module)
     {
-        foreach (var schema in _set!.Schemas)
+        foreach (var schema in set.Schemas)
             if (schema.Kind != GesSchemaKind.Schema && schema.Module == module) return true;
         return false;
     }
@@ -434,6 +526,8 @@ internal sealed class GesImportResolver
     private bool SeesEverything => _side != Side.Script || !_hasOpenList;
 
     private bool IsVisible(GesSchema schema) => SeesEverything || Opened.Schemas.ContainsKey(schema) || Imported.Schemas.ContainsKey(schema);
+
+    private bool IsVisible(GesResolvedExternal external) => SeesEverything || Opened.Externals.ContainsKey(external) || Imported.Externals.ContainsKey(external);
 
     private bool IsVisible(GesHandleType type) => SeesEverything || Opened.Handles.Contains(type) || Imported.Handles.Contains(type);
 
@@ -457,6 +551,8 @@ internal sealed class GesImportResolver
     {
         foreach (var schema in brought.Schemas)
             if (!IsVisible(schema)) return false;
+        foreach (var external in brought.Externals)
+            if (!IsVisible(external)) return false;
         foreach (var type in brought.Handles)
             if (!IsVisible(type)) return false;
         foreach (var extension in brought.Extensions)
@@ -466,27 +562,33 @@ internal sealed class GesImportResolver
         return true;
     }
 
-    // The visible names of a kind in the order of the set, those of one module when it is given.
+    // The visible names of a kind in the order of the set, then of GES's modules, those of one module when it is given.
     private List<string> VisibleNames(ItemKind kind, Direction direction, string? from)
     {
         var names = new List<string>();
-        if (kind == ItemKind.Module && SeesEverything)
+        foreach (var set in Sets())
         {
-            names.AddRange(_set!.Modules);
-            return names;
+            if (kind == ItemKind.Module && SeesEverything)
+            {
+                names.AddRange(set.Modules);
+                continue;
+            }
+
+            foreach (var schema in set.Schemas)
+            {
+                var isMessage = schema.Kind != GesSchemaKind.Schema;
+                if (kind == ItemKind.Module || kind == (isMessage ? ItemKind.Message : ItemKind.Type))
+                    Note(schema.Name, schema.Module, !schema.IsAbstract && (isMessage ? IsVisible(schema, direction) : IsVisible(schema)));
+            }
+
+            if (kind is ItemKind.Module or ItemKind.Type)
+                foreach (var external in set.Externals) Note(external.Syntax.Name, external.Scope.Module, IsVisible(external));
+            if (kind is ItemKind.Module or ItemKind.Handle)
+                foreach (var type in set.HandleTypes) Note(type.Name, type.Module, IsVisible(type));
+            if (kind is ItemKind.Module or ItemKind.Extension)
+                foreach (var extension in set.Extensions) Note(extension.Namespace, extension.Module, IsVisible(extension));
         }
 
-        foreach (var schema in _set!.Schemas)
-        {
-            var isMessage = schema.Kind != GesSchemaKind.Schema;
-            if (kind == ItemKind.Module || kind == (isMessage ? ItemKind.Message : ItemKind.Type))
-                Note(schema.Name, schema.Module, !schema.IsAbstract && (isMessage ? IsVisible(schema, direction) : IsVisible(schema)));
-        }
-
-        if (kind is ItemKind.Module or ItemKind.Handle)
-            foreach (var type in _set.HandleTypes) Note(type.Name, type.Module, IsVisible(type));
-        if (kind is ItemKind.Module or ItemKind.Extension)
-            foreach (var extension in _set.Extensions) Note(extension.Namespace, extension.Module, IsVisible(extension));
         return names;
 
         void Note(string name, string module, bool isVisible)
@@ -519,9 +621,10 @@ internal sealed class GesImportResolver
     private void FailUnknown(GesImportSyntax import, GesImportItem item)
     {
         var missing = $"no {Noun(item.Kind)} {item.Place.Text}";
-        if (import.Origin is not { } origin)
+        if (import.Origin is not { } origin || _set is null && SetOf(origin.Text) is null)
         {
-            Fail(ValidateUnknownImport, item, $"The schemas have {missing}." + Closest(item.Name, item.Kind, import.Direction, null));
+            var start = _set is null ? $"No schemas are given that '{item.Place.Text}' could be imported from." : $"The schemas have {missing}.";
+            Fail(ValidateUnknownImport, item, start + (import.Origin is null ? Closest(item.Name, item.Kind, import.Direction, null) : string.Empty));
             return;
         }
 
@@ -537,14 +640,15 @@ internal sealed class GesImportResolver
         switch (item.Kind)
         {
             case ItemKind.Message:
-                return _set!.FindMessage(item.Name) is { } message && IsVisible(message, direction) ? message.Module : null;
+                return _set?.FindMessage(item.Name) is { } message && IsVisible(message, direction) ? message.Module : null;
             case ItemKind.Type:
-                return _set!.ImportableType(item.Name).Schema is { } schema && IsVisible(schema) ? schema.Module : null;
+                return OpenType(item.Name, false);
             case ItemKind.Handle:
-                return _set!.FindHandle(item.Name)?.Public is { } type && IsVisible(type) ? type.Module : null;
+                return _set?.FindHandle(item.Name)?.Public is { } type && IsVisible(type) ? type.Module : null;
             default:
-                foreach (var extension in _set!.Extensions)
-                    if (extension.Namespace == item.Name && IsVisible(extension)) return extension.Module;
+                foreach (var set in Sets())
+                    foreach (var extension in set.Extensions)
+                        if (extension.Namespace == item.Name && IsVisible(extension)) return extension.Module;
                 return null;
         }
     }

@@ -2412,7 +2412,7 @@ internal static partial class GesCompiler
                 return;
             }
 
-            if (module.ExternalTypeDefinitions.Resolve(constructor.TypeName) is not null)
+            if (module.ExternalTypeNames.Contains(constructor.TypeName))
             {
                 var argumentNames = ReadArgumentNames(constructor.Arguments);
                 EmitStageArgumentNodes(constructor.Arguments, context, state);

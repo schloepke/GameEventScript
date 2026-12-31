@@ -174,7 +174,9 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(try warnings([":engine.math"], source, catalog: catalog), ["(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)."])
         XCTAssertEqual(try warnings([], source, catalog: catalog), [])
         let plain = try warnings([":engine.math"], "on Go(a) { emit Out(all: [:geometry.area(a), :geometry.area(a, by: 1)]) }\n")
-        XCTAssertEqual(plain, ["(1,27) No declaration has the extension :geometry.area(_).", "(1,46) No declaration has the extension :geometry.area(_, by)."])
+        let hint = " ges.geometry declares :geometry.area, but it is not imported."
+        XCTAssertEqual(plain, ["(1,27) No declaration has the extension :geometry.area(_)." + hint, "(1,46) No declaration has the extension :geometry.area(_, by)." + hint])
+        XCTAssertEqual(try warnings([":engine.math", ":geometry"], "on Go(a) { emit Out(all: [:geometry.area(a)]) }\n"), [])
         let failed = GesProgramBuilder().withSchemas(try set()).withImports("inbound Hit").addScript("on Never { emit Out(value: missing) }\n", sourceName: "main.ges")
         XCTAssertThrowsError(try failed.compile())
         XCTAssertTrue(failed.warnings.isEmpty)

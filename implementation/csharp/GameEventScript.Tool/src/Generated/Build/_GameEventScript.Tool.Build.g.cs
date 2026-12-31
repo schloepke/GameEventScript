@@ -2960,7 +2960,7 @@ namespace GameEventScript.Tool.Build
         private static GesSchemaSet? __set;
 
         /// <summary>Gets the FNV-1a 64 hash over the embedded sources and the parameter values.</summary>
-        public static ulong Hash => 0x04befb174dda6f13UL;
+        public static ulong Hash => 0x6734d71e69c085f5UL;
 
         /// <summary>Gets the embedded schema sources, parsed on first access.</summary>
         /// <exception cref="GesSchemaException">The runtime no longer parses the sources.</exception>
@@ -3063,7 +3063,8 @@ namespace GameEventScript.Tool.Build
                 "",
                 "// What the sources of a check or compilation import from the declarations of `set`, each entry spelled as after the word",
                 "// `import` (specs/Language.md#imports): `imports` for every source, all handle types of the set without it, and `open`, what a source",
-                "// may import itself, everything without it. An empty list imports or opens nothing. Both need `set`.",
+                "// may import itself, everything without it. An empty list imports or opens nothing. `open` needs `set`.",
+                "// Without `set`, `imports` names the modules that GES ships, `ges.geometry` and `ges.host`.",
                 "abstract schema :GesBuild_Imports as {",
                 "  imports: :List(:GesBuild_Text) max 64 optional",
                 "  open: :List(:GesBuild_Text) max 64 optional",

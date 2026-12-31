@@ -77,8 +77,9 @@ public final class GesProgramBuilder {
         return self
     }
 
-    /// Sets declarative external types for semantic validation. Returns this builder; executable bindings belong to the
-    /// host.
+    /// Sets declarative external types for semantic validation. Imports bring external types as well, those that schemas declare and
+    /// those of `ges.geometry` and `ges.host`; the same type from both is a `validate.duplicateType` error at the import. Returns this
+    /// builder; executable bindings belong to the host.
     @discardableResult public func withExternalTypeCatalog(_ catalog: any GesExternalTypeCatalog) -> Self {
         self.catalog = catalog
         return self
@@ -86,13 +87,13 @@ public final class GesProgramBuilder {
 
     /// Gives the compiler the schemas that imports name, those written in the sources and those of `withImports(_:)`
     /// (specs/Language.md#imports). A compilation has one set; a later call replaces it and its open list. The set alone brings nothing
-    /// into the sources. Neither a host nor an extension registry is needed to compile with it.
+    /// into the sources. The modules `ges.geometry` and `ges.host` need no set. Neither a host nor an extension registry is needed to compile with it.
     ///
     /// - Parameters:
     ///   - schemas: The schema set.
     ///   - open: What the sources may import themselves, each entry spelled as an import without the word `import`, such as `engine.damage`,
     ///     `@Target` or `inbound DamageEvents leading (drone)`. An entry opens exactly what the same import brings. nil opens everything,
-    ///     an empty list nothing. An entry with an error is reported by `compile(options:)` at source `open`, its line being the place in the
+    ///     the modules that GES ships included, an empty list nothing. An entry with an error is reported by `compile(options:)` at source `open`, its line being the place in the
     ///     list.
     /// - Returns: This builder.
     @discardableResult public func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self {
@@ -176,7 +177,7 @@ public final class GesProgramBuilder {
             imports: resolver,
             enumerableHandleTypes: enumerableHandleTypes,
             handleAccess: handleAccess,
-            hostLibrary: catalog.map(GesHostLibrary.isOffered) ?? false,
+            hostLibrary: resolver.hasHostLibrary || catalog.map(GesHostLibrary.isOffered) ?? false,
             diagnostics: sourceDiagnostics
         )
         defer { warnings = validator.warnings + warnings }

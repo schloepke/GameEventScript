@@ -18,7 +18,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
     private GesSyntaxTreeModule OptimizeModule(GesSyntaxTreeModule module)
     {
         var knownTypeNames = new HashSet<string>(module.TypeDefinitions.Keys, StringComparer.Ordinal);
-        for (var externalTypeIndex = 0; externalTypeIndex < module.ExternalTypeDefinitions.Types.Count; externalTypeIndex++) knownTypeNames.Add(module.ExternalTypeDefinitions.Types[externalTypeIndex].Name);
+        knownTypeNames.UnionWith(module.ExternalTypeNames);
 
         var optimizedTypes = new Dictionary<string, GesTypeDefinitionNode>(module.TypeDefinitions.Count, StringComparer.Ordinal);
         foreach (var pair in module.TypeDefinitions) optimizedTypes.Add(pair.Key, OptimizeTypeDefinition(pair.Value, knownTypeNames));
@@ -35,7 +35,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             optimizedHandlers.Add(pair.Key, handlers);
         }
 
-        return new GesSyntaxTreeModule(module.ModuleName, module.Constants, optimizedTypes, optimizedCallables, optimizedHandlers, module.ExternalTypeDefinitions, module.Sources, module.HandleTypes, module.SourceRange) { ImportedSchemas = module.ImportedSchemas };
+        return new GesSyntaxTreeModule(module.ModuleName, module.Constants, optimizedTypes, optimizedCallables, optimizedHandlers, module.ExternalTypeNames, module.Sources, module.HandleTypes, module.SourceRange) { ImportedSchemas = module.ImportedSchemas };
     }
 
     private GesTypeDefinitionNode OptimizeTypeDefinition(GesTypeDefinitionNode definition, ISet<string> knownTypeNames)

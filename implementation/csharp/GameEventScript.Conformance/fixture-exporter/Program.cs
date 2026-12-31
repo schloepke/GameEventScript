@@ -45,19 +45,16 @@ foreach (var testCase in requests.RootElement.EnumerateArray())
     if (groups.Length == 0) rows.Add(string.Join('\t', identity, "", "", "", documentHash));
     foreach (var group in groups)
     {
-        var builder = new GesProgramBuilder().WithExternalTypeCatalog(GameEventScriptConformanceExternalTypes.Catalog);
+        var builder = new GesProgramBuilder();
         foreach (var source in group) builder.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
         var handleSchemas = testCase.GetProperty("handleSchemas").EnumerateArray().Select((text, index) => new GesSchemaSource($"handles-{index + 1}.gess", text.GetString()!)).ToArray();
-        if (handleSchemas.Length > 0)
-        {
-            var handles = GesSchemaSet.Parse(handleSchemas);
-            builder.WithSchemas(handles).WithImports([.. handles.HandleTypes.Select(type => "@" + type.Name)]);
-        }
-        if (testCase.GetProperty("importSetup") is { ValueKind: JsonValueKind.Object } imports)
+        if (handleSchemas.Length > 0) GameEventScriptConformanceEnvironment.Configure(builder, GesSchemaSet.Parse(handleSchemas));
+        else if (testCase.GetProperty("importSetup") is { ValueKind: JsonValueKind.Object } imports)
         {
             if (Texts(imports.GetProperty("schemas")) is { } schemas) builder.WithSchemas(GesSchemaSet.Parse(schemas.Select((text, index) => new GesSchemaSource($"schemas-{index + 1}.gess", text)).ToArray()), Texts(imports.GetProperty("open")));
             builder.WithImports(Texts(imports.GetProperty("imports"))!);
         }
+        else GameEventScriptConformanceEnvironment.Configure(builder);
 
         var debug = GesDebugInfoOptions.None;
         foreach (var option in testCase.GetProperty("debugInfo").EnumerateArray())

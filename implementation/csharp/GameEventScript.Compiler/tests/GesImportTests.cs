@@ -170,7 +170,9 @@ public sealed class GesImportTests
         CollectionAssert.AreEqual(new[] { "(1,59) No declaration has the extension :geometry.area(_, by). The closest is :geometry.area(_)." }, Warnings([":engine.math"], source, catalog));
         Assert.HasCount(0, Warnings([], source, catalog));
         var plain = Warnings([":engine.math"], source.Replace(":host.now(), ", ""));
-        CollectionAssert.AreEqual(new[] { "(1,27) No declaration has the extension :geometry.area(_).", "(1,46) No declaration has the extension :geometry.area(_, by)." }, plain);
+        const string hint = " ges.geometry declares :geometry.area, but it is not imported.";
+        CollectionAssert.AreEqual(new[] { "(1,27) No declaration has the extension :geometry.area(_)." + hint, "(1,46) No declaration has the extension :geometry.area(_, by)." + hint }, plain);
+        Assert.HasCount(0, Warnings([":engine.math", ":geometry"], source.Replace(":host.now(), ", "").Replace(", :geometry.area(a, by: 1)", "")));
         var failed = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound Hit").AddScript("on Never { emit Out(value: missing) }\n", "main.ges");
         Assert.ThrowsExactly<GesCompileException>(() => failed.Compile());
         Assert.HasCount(0, failed.Warnings);

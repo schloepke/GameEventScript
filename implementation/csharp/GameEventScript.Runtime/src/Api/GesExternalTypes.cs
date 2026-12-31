@@ -303,20 +303,6 @@ public sealed class GesExternalTypeDefinition
 
     internal int[] CanonicalPositions { get; }
 
-    internal bool HasConstructor(IReadOnlyCollection<string> argumentLabels)
-    {
-        var signatureId = GesExternalTypeConstructorReference.CreateSignatureId(Name, argumentLabels);
-        for (var index = 0; index < Constructors.Count; index++)
-        {
-            if (string.Equals(Constructors[index].SignatureId, signatureId, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private void ValidateFields(IReadOnlyList<GesExternalTypeFieldDefinition> fields)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);

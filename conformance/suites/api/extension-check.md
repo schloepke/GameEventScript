@@ -382,38 +382,6 @@ schema:
 
 ---
 
-## Test: a schema that declares functions of the geometry library
-
-The library resolves its own functions, so a declaration of one is implemented.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: declared-geometry
-requires:
-  optional: [extension-check]
-schemaApi:
-  sources: ["extension :geometry {\n  function area(_ shape: :Poly) -> :Number optional\n  function tile(_ at: :Point) -> :Text\n}\n"]
-  checkExtensions:
-    - {"resolves": ["geometry.tile(_)"], "lists": ["geometry.tile(_)"], "behind": ["geometry"]}
-    - {"behind": ["geometry"]}
-    - {"resolves": ["geometry.tile(_)"], "lists": ["geometry.tile(_)"]}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema:
-  extensionIssues:
-    - []
-    - ["missing geometry.tile(_)"]
-    - ["missing geometry.area(_)"]
-```
-
----
-
 ## Test: a set without extensions
 
 Nothing can be missing, everything listed is undeclared, and every namespace is unknown.

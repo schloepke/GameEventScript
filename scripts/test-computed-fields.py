@@ -16,7 +16,7 @@ which gives the value a schema gives.
 Closed tags and handles, which computed fields compare with `=` and `<>`, become Tag fields and internal handles of the
 script, whose identity a handle compares as a schema handle does; a version is left out, since equality ignores it.
 Date and time fields become fields of the same type, constructed from their text.
-Records with spatial fields are counted apart: the CLIs register no geometry library, so the corpus suite
+Records with spatial fields are counted apart: this check does not translate them, so the corpus suite
 runtime.computed-spatial-records runs their expressions as script records on both virtual machines instead.
 --self-test qualifies the comparison with negative controls.
 """

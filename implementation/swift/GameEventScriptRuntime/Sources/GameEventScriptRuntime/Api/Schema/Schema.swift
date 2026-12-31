@@ -557,10 +557,12 @@ public final class GesSchema: @unchecked Sendable {
     @_spi(Compiler) public func narrows(_ other: GesSchema) -> Bool { declaration.narrows(other.declaration) }
 
     /// This schema with every schema its fields reach, the details of failures included, each once.
-    @_spi(Compiler) public func reachedSchemas() -> [GesSchema] {
+    @_spi(Compiler) public func reachedSchemas() -> [GesSchema] { Self.reached(from: [declaration]) }
+
+    static func reached(from declarations: [GesResolvedDeclaration]) -> [GesSchema] {
         var result: [GesSchema] = []
         var visited = Set<ObjectIdentifier>()
-        var pending = [declaration]
+        var pending = declarations
 
         func reach(_ type: GesResolvedType) {
             if type.kind == .reference || type.kind == .failure, let reference = type.reference { pending.append(reference) }

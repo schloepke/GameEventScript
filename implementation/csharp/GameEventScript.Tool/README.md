@@ -110,7 +110,7 @@ truncate an existing output.
 
 Debug symbols, source maps, and the source archive are included by default.
 `--no-debug` omits all three. Program version remains the compiler default `0`.
-External type catalogs are not configurable through this command yet.
+External types come from [imports](#imports).
 
 ### Handle types
 
@@ -132,18 +132,21 @@ which `dump` lists.
 
 > **Since: Unreleased**
 
-Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`: types, handle types,
+Sources may [import](../../../specs/Language.md#imports) declarations of the schemas of `--schema`: types, external types, handle types,
 messages and extension namespaces. Two more options of `compile`, `check` and `run` take imports in the
-same spelling, without the word `import`. Both are repeatable and need `--schema`; quote them for the shell:
+same spelling, without the word `import`. Both are repeatable; quote them for the shell:
 
 ```sh
 dotnet ges check drones/*.ges --schema contract.gess --import '@Target' --import 'inbound DamageEvents leading (drone)'
 dotnet ges check drones/*.ges --schema contract.gess --open engine.perception --open 'inbound DamageEvents'
+dotnet ges run shapes.ges --import ges.geometry
 ```
 
 - `--import` imports what it names for every source. Without it, `--schema` imports every handle type of the set; with it, only what the
   options name. `--import ''` imports nothing, handle types neither, so the sources know what they import themselves.
-- `--open` lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open.
+- The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`, need no `--schema`, whether a source or `--import` names them.
+  Without an import, the sources do not know `:Box`, `:HostStorage` or `:host.now()`.
+- `--open` needs `--schema` and lists what the sources may import themselves ([what is open](../../../specs/Language.md#what-is-open)). Without it everything is open.
   `--open ''` opens nothing. What `--schema` or `--import` imports is known to the sources whatever is open.
 
 An error in one is reported at `imports(N,column)` or `open(N,column)`, `N` being its place among the options of that name. No registry is
@@ -658,8 +661,9 @@ reports `cli.runtimeLimit` with the limit name and value and exits with code `1`
 The CLI does not automatically resume past a safety boundary or drain a cyclic
 message chain indefinitely. Already printed events are not rolled back.
 
-Only the three native CLI handlers are registered; no custom extensions,
-external types or handle resolvers are registered. Programs requiring unavailable
+Only the three native CLI handlers, the [geometry library](../../../specs/PublicApi.md#geometry-library) and the
+[standard host library](../../../specs/Language.md#standard-host-library) are registered (the libraries Since: Unreleased, also for `bench`
+and the console); no custom extensions, external types or handle resolvers are. Programs requiring unavailable
 imports fail during linking with the existing `link.*` diagnostic.
 
 `--schema <file.gess>` (repeatable, see [Handle types](#handle-types)) declares
@@ -777,7 +781,8 @@ does `--param` without `--schema` or not written `name=literal` (`cli.usage`).
 The CLI knows GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`. A header that
 names one is checked against it without `--schema`, so `dotnet ges document check build.gesd` checks a build file;
 `document format --blocks` and the console's `:show` use them too. A schema of `--schema` with the same name comes
-first. `dotnet ges schema builtin` lists the built-in schemas and `dotnet ges schema builtin GesBuild` prints the source.
+first. `dotnet ges schema builtin` lists the built-in schemas and `dotnet ges schema builtin GesBuild` prints the source,
+as `ges.geometry` and `ges.host` print those of the [modules](../../../specs/Schemas.md#modules-of-ges) that scripts import (Since: Unreleased).
 Only GES's own schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the
 CLI reads a `.gess` file as GES's own when its text is a source it embeds. See
 [Built-in schemas](../../../specs/Build.md#built-in-schemas).

@@ -134,7 +134,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `checkExternalTypes(_:types:)`) compares them with a registry, for a test of the game: missing and undeclared types, fields and constructors, and
   kinds and units that differ. Registries list their types with the new `IGesExternalTypeRegistry.Types` (Swift `types`); the Bridge registries do,
   others compile unchanged. `ges schema check` and `format`, the highlighters and the editors know the blocks. No schema, binding or network hash and no
-  generated code changes, and scripts still learn external types from the catalog given to the compiler.
+  generated code changes. Scripts import the types with their fields and constructors, `import :Route` or its module (specs/Schemas.md#external-types-in-scripts), and
+  `GesImports.ExternalTypes` (Swift `externalTypes`) lists what came. A catalog still works beside imports; one type from both is `validate.duplicateType`.
+- Every compiler ships the modules `ges.geometry` (`:Box`, `:Poly`, `:Disc` and `:geometry.*`) and `ges.host` (`:HostStorage`, `:host.now()` and
+  `:host.storage()`) for `import`, also without schemas (specs/Schemas.md#modules-of-ges). `--import ges.geometry` works without `--schema`, and `imports` of a
+  build step without `set`; `ges run`, the console and `ges bench` register both libraries, and `ges schema builtin` prints the declarations. The
+  extension namespace `geometry` and those below it are reserved in schemas, like `host`.
 - Scripts import declarations of schemas: `import engine.damage`, `import :SensorContact, @Target from engine.perception`, `import :navigation.core`,
   `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
   the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `Imported` tells what all of them brought (Swift

@@ -47,6 +47,9 @@ public enum GesGeometryLibrary {
         ]
     )
 
+    /// Whether an extension namespace belongs to GES: `geometry` and every one below it.
+    static func owns(_ extensionName: String) -> Bool { extensionName == namespace || extensionName.hasPrefix(namespace + ".") }
+
     /// The declarations of `:Box`, `:Poly` and `:Disc`.
     public static var types: [GesExternalTypeDefinition] { [boxDefinition, polyDefinition, discDefinition] }
 

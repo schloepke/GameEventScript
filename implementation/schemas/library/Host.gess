@@ -1,0 +1,17 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The standard host library (specs/Language.md#standard-host-library), which every compiler ships: `import ges.host`.
+module ges.host
+
+// What the host's own storage holds, in logical bytes, read once per call. Without a limit `free` and `limit` are nothing.
+external :HostStorage as {
+  free: :Number integer optional
+  bytes: :Number integer
+  limit: :Number integer optional
+}
+
+extension :host {
+  function storage() → :HostStorage
+  // The host's wall clock, the same for every call while one message is handled; nothing outside the years 0001 to 9999.
+  function now() → :Instant optional
+}

@@ -76,7 +76,7 @@ class CompilerOutputTests(unittest.TestCase):
             return {"id": name, "kind": kind, "sources": [{"name": "a.ges", "text": "on Go {}"}], **setup}
 
         def handles(**marks):
-            return {"schemas": ["one", "two"], "access": {}, "enumerable": None, **marks}
+            return {"schemas": ["handle @One of :S", "// handle @No\n  handle @Two of :S"], "access": {}, "enumerable": None, **marks}
 
         cases = [case("plain"), case("handles", handles=handles()), case("same", handles=handles()),
                  case("marked", handles=handles(access={"A": "cached"})), case("enumerable", handles=handles(enumerable=["A"])),
@@ -88,8 +88,10 @@ class CompilerOutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             arguments = {name: compare.import_arguments(program, folder) for name, program in found.items()}
-            self.assertEqual("two", (folder / "schemas-2.gess").read_text(encoding="utf-8"))
-        self.assertEqual({"plain": [], "handles": schemas, "marked": schemas, "enumerable": schemas, "alone": [],
+        modules = ["--import", "ges.geometry", "--import", "ges.host"]
+        schemas += ["--import", "@One", "--import", "@Two", *modules]
+        self.assertEqual({"plain": [*schemas[:2], "--import", "conformance.environment", *modules], "handles": schemas, "marked": schemas,
+                          "enumerable": schemas, "alone": ["--import", "@A"],
                           "nothing": [*schemas[:2], "--import", "", "--open", ""], "listed": [*schemas[:2], "--import", "@A"]}, arguments)
         with self.assertRaises(ValueError):
             compare.programs({"cases": [case("both", handles=handles(), schemas=["one"], imports=[], open=None)]})
@@ -104,13 +106,12 @@ class CompilerOutputTests(unittest.TestCase):
         self.assertIsNone(reason("different:code"))
         self.assertEqual("rejection with access marks", reason("identical", True, access={"A": "cached"}))
         self.assertEqual("warnings of enumerable types", reason("identical", enumerable=["A"]))
-        self.assertEqual("imports without schemas", reason("identical", imports=["@A"]))
-        self.assertEqual("external type catalog", reason("both-rejected"))
+        self.assertEqual("unexpected rejection", reason("both-rejected"))
         self.assertEqual("rejection without an option", reason("identical", True))
-        programs = {"a": {"rejects": False}, "b": {"rejects": False, "setup": {"schemas": []}}}
+        programs = {"a": {"rejects": False, "setup": compare.case_setup({})}, "b": {"rejects": False, "setup": {"imports": []}}}
         results = [{"verdict": "both-rejected"}, {"verdict": "identical"}]
-        self.assertEqual("1 programs with schemas or handle types; 1 programs not covered as their case sets them up: external type catalog 1", compare.coverage(programs, results))
-        self.assertEqual(["external type catalog", None], [result["uncovered"] for result in results])
+        self.assertEqual("1 programs with a setup of their own; 1 programs not covered as their case sets them up: unexpected rejection 1", compare.coverage(programs, results))
+        self.assertEqual(["unexpected rejection", None], [result["uncovered"] for result in results])
 
     def test_ratchet_reports_new_and_resolved_differences(self):
         result = {"case": "suite/case", "program": "main", "debug": True, "verdict": "different:code"}

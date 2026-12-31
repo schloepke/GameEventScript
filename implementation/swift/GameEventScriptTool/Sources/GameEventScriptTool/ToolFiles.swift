@@ -96,7 +96,7 @@ enum ToolFiles {
     // links on a throwaway host whose resolvers are never called, so the comparison is the runtime's own; a type they
     // do not declare fails with the same code. Without `--schema` nothing is checked.
     static func checkImports(_ program: GameEventScriptProgram, schemas: ToolSchemaSet?) throws {
-        guard let schemas else { return }
+        guard let schemas, schemas.set != nil else { return }
         var builder: GesHostBuilder?
         for entry in program.bindings where entry.kind == .handleType {
             let name = program.stringConstants.resolve(entry.name)
@@ -111,9 +111,15 @@ enum ToolFiles {
                     )
                 )
             }
-            builder = try (builder ?? GameEventScriptHost.makeBuilder()).withHandleResolver(UnusedResolver(), for: type)
+            builder = try (builder ?? hostBuilder()).withHandleResolver(UnusedResolver(), for: type)
         }
         if let builder { _ = try builder.build().load(program) }
+    }
+
+    // A host with the native parts of the modules that GES ships, so that it loads what a compilation with `ges.geometry` and `ges.host`
+    // accepts.
+    static func hostBuilder() -> GesHostBuilder {
+        GameEventScriptHost.makeBuilder().withExternalTypeRegistry(GesGeometryLibrary.externalTypes()).withExtensionRegistry(GesHostLibrary.extensions(next: GesGeometryLibrary.extensions()))
     }
 
     struct UnusedResolver: GesHandleResolver {

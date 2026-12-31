@@ -116,10 +116,17 @@ public sealed class GameEventScriptBuiltinSchemaTests
     {
         var list = Run("schema", "builtin");
         Assert.AreEqual(0, list.ExitCode, list.StandardError);
-        Assert.AreEqual("GesBuild" + Environment.NewLine, list.StandardOutput);
+        Assert.AreEqual(string.Join(Environment.NewLine, "GesBuild", "ges.geometry", "ges.host", ""), list.StandardOutput);
         var source = File.ReadAllText(Path.Combine(BuildDirectory, "GesBuild.gess")).Replace("\r\n", "\n", StringComparison.Ordinal);
         Assert.AreEqual(source, Run("schema", "builtin", "GesBuild").StandardOutput.Replace("\r\n", "\n", StringComparison.Ordinal));
         Assert.AreEqual(source, Run("schema", "builtin", ":GesBuild_Run").StandardOutput.Replace("\r\n", "\n", StringComparison.Ordinal));
+        foreach (var (module, file) in new[] { ("ges.geometry", "Geometry.gess"), ("ges.host", "Host.gess") })
+        {
+            var path = Path.Combine(BuildDirectory, "..", "library", file);
+            Assert.AreEqual(File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal), Run("schema", "builtin", module).StandardOutput.Replace("\r\n", "\n", StringComparison.Ordinal));
+            Assert.AreEqual(0, Run("schema", "check", path).ExitCode);
+        }
+
         var unknown = Run("schema", "builtin", "Nothing");
         Assert.AreEqual(1, unknown.ExitCode);
         Assert.AreEqual("schema: error schema.unknownName: No built-in schema is named 'Nothing'." + Environment.NewLine, unknown.StandardError);

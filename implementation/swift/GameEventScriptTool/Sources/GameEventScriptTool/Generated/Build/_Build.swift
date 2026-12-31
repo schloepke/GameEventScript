@@ -2410,7 +2410,7 @@ extension Build {
         }
 
         /// The FNV-1a 64 hash over the embedded sources and the parameter values.
-        static let hash: UInt64 = 0x04befb174dda6f13
+        static let hash: UInt64 = 0x6734d71e69c085f5
 
         private static let __set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(builtinSources: [
@@ -2511,7 +2511,8 @@ extension Build {
                     "",
                     "// What the sources of a check or compilation import from the declarations of `set`, each entry spelled as after the word",
                     "// `import` (specs/Language.md#imports): `imports` for every source, all handle types of the set without it, and `open`, what a source",
-                    "// may import itself, everything without it. An empty list imports or opens nothing. Both need `set`.",
+                    "// may import itself, everything without it. An empty list imports or opens nothing. `open` needs `set`.",
+                    "// Without `set`, `imports` names the modules that GES ships, `ges.geometry` and `ges.host`.",
                     "abstract schema :GesBuild_Imports as {",
                     "  imports: :List(:GesBuild_Text) max 64 optional",
                     "  open: :List(:GesBuild_Text) max 64 optional",

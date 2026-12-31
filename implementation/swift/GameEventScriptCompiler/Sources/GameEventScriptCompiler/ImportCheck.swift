@@ -220,10 +220,15 @@ struct GesImportCheck {
     // whose module is `open`; then one whose path ends alike, for extensions; then the closest name.
     private static func suggestion(_ name: String, _ labels: [String]?, _ candidates: [Candidate], open: String?, _ openText: String, missing: String, ending: String? = nil) -> String {
         var closest = best(labels, candidates) { $0.name == name }
-        if closest == nil, let open { return " \(open.isEmpty ? "The schemas declare" : open + " declares") \(openText), but it is not \(missing)." }
+        if closest == nil, let open { return notImported(open, openText, missing) }
         if closest == nil, let ending { closest = best(labels, candidates) { $0.name.hasSuffix(ending) } }
         if closest == nil, let other = GesNameDistance.closest(name, candidates.map(\.name)) { closest = best(labels, candidates) { $0.name == other } }
         return closest.map { " The closest is \($0)." } ?? ""
+    }
+
+    // The sentence for what only its import lacks, whose module is `open`.
+    static func notImported(_ open: String, _ openText: String, _ missing: String) -> String {
+        " \(open.isEmpty ? "The schemas declare" : open + " declares") \(openText), but it is not \(missing)."
     }
 
     // The first of the candidates whose labels need the fewest changes.

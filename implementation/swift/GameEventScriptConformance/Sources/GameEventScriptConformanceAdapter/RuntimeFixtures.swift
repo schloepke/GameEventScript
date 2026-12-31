@@ -3,13 +3,10 @@
 
 import GameEventScriptRuntime
 
-/// The fixed, language-neutral fixture catalog specified by Conformance/Environment.md.
+/// The fixed, language-neutral fixtures specified by Conformance/Environment.md.
 struct RuntimeFixtures: GesExtensionRegistry, GesExternalTypeRegistry {
-    // This fixed catalog contains only deeply immutable descriptor values, no callbacks or host state.
-    // Reuse it like the C# fixture catalog instead of rebuilding test infrastructure for each compilation.
-    // The fixtures follow the standard host and geometry libraries, which resolve :HostStorage, :Box, :Poly and :Disc in front of them.
-    nonisolated(unsafe) static let fixtures = try! GesDeclaredExternalTypeCatalog([aim(), probe(), spatialProbe(), optionalProbe(), declaredProbe(), readProbe(), numberProbe()])
-    nonisolated(unsafe) static let catalog = GesHostLibrary.catalog(next: GesGeometryLibrary.catalog(next: fixtures))
+    // Only deeply immutable descriptor values, no callbacks or host state.
+    nonisolated(unsafe) static let types = try! [aim(), probe(), spatialProbe(), optionalProbe(), declaredProbe(), readProbe(), numberProbe()]
     // The functions of nested namespaces and of those spelled like selector words do what a one-level function does.
     static let nested = [
         "test.nested.echo": "test.echo", "test.if.empty": "test.echo", "test.length.distance": "test.echo", "count.echo": "test.echo", "zip.echo": "test.echo", "split.echo": "test.echo",
@@ -37,7 +34,7 @@ struct RuntimeFixtures: GesExtensionRegistry, GesExternalTypeRegistry {
 
     func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
         if mismatch { return FixtureConstructor(definition: try .init(typeName: "Mismatch", parameters: [.init(name: "value", kind: .float)])) }
-        for definition in Self.fixtures.types { for constructor in definition.constructors where constructor.signatureID == reference.signatureID { return FixtureConstructor(definition: constructor) } }
+        for definition in Self.types { for constructor in definition.constructors where constructor.signatureID == reference.signatureID { return FixtureConstructor(definition: constructor) } }
         return nil
     }
 

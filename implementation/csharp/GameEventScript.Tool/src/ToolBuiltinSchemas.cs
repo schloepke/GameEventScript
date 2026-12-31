@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using GameEventScript.Api;
+using GameEventScript.Compiler;
 
 namespace GameEventScript.Tool;
 
@@ -10,14 +11,15 @@ namespace GameEventScript.Tool;
 // first, if it declares the name, and then from the providers in order. A later schema library plugs in as one more
 // provider. A source the CLI reads is GES's own when its text is a provider's embedded source, so that `schema check`,
 // `schema generate` and --schema accept the shipped `.gess` files; every other source may not declare names that begin
-// with Ges and an uppercase letter (schema.reservedName).
+// with Ges and an uppercase letter (schema.reservedName). The modules that the compiler ships, `ges.geometry` and `ges.host`, are
+// providers without schemas: they are listed, printed and recognized, but no document header finds anything in them.
 internal static class ToolBuiltinSchemas
 {
     internal sealed class Provider(string name, Func<GesSchemaSet> set)
     {
         private GesSchemaSet? _set;
 
-        // The name that `schema builtin` lists, which is also the name of its document root.
+        // The name that `schema builtin` lists, which is also the name of its document root or of its module.
         internal string Name { get; } = name;
 
         // The embedded schema set, parsed on first use.
@@ -32,13 +34,16 @@ internal static class ToolBuiltinSchemas
         }
     }
 
-    internal static IReadOnlyList<Provider> Providers { get; } = [new Provider("GesBuild", () => Build.GesBuildSchemas.Set)];
+    private static readonly Provider[] Schemas = [new Provider("GesBuild", () => Build.GesBuildSchemas.Set)];
+
+    internal static IReadOnlyList<Provider> Providers { get; } =
+        [.. Schemas, .. GesSchemaLibrary.Modules.Select(module => new Provider(module.Module, () => GesSchemaSet.ParseBuiltin(module.Source)))];
 
     // The provider whose set declares the schema, or null; two providers that both declare it are ambiguous.
     internal static Provider? Find(string schema)
     {
         Provider? found = null;
-        foreach (var provider in Providers)
+        foreach (var provider in Schemas)
         {
             if (!provider.Declares(schema)) continue;
             if (found is not null)
@@ -72,7 +77,9 @@ internal static class ToolBuiltinSchemas
     private static bool IsBuiltin(string text)
     {
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
-        foreach (var provider in Providers)
+        foreach (var module in GesSchemaLibrary.Modules)
+            if (module.Source.Text == normalized) return true;
+        foreach (var provider in Schemas)
             foreach (var source in provider.Set.Sources)
                 if (source.Text == normalized) return true;
         return false;

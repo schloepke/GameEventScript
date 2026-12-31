@@ -81,7 +81,7 @@ the steps whose changed output `restart`s it under `ges launch --watch` ([Watchi
 
 > **Since: Unreleased**
 
-A `scripts` or `compile` step with `set` gives its sources declarations of the set. Two optional Lists of at most 64 texts choose which, each
+A `scripts` or `compile` step gives its sources declarations of its `set` and of the [modules of GES](Schemas.md#modules-of-ges). Two optional Lists of at most 64 texts choose which, each
 entry spelled as an [`import`](Language.md#imports) without that word:
 
 ```gesd
@@ -97,7 +97,7 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
 
 - They are the options `--import` and `--open` of `ges check` and `ges compile`, one per entry in their order; an empty List is the option with
   an empty text, `--import ''` or `--open ''`.
-- Either field without `set`, and an entry that is blank or begins with `-`, is `build.invalidStep`. Entries are `:GesBuild_Text`, so they may name
+- `imports` without `set` names the modules of GES, such as `'ges.geometry'`. `open` without `set`, and an entry that is blank or begins with `-`, is `build.invalidStep`. Entries are `:GesBuild_Text`, so they may name
   [variables](#variables).
 - What an entry names is checked when the step runs, by the compiler. An error in one is reported at source `imports` or `open` with its place in
   the List as the line, once per step however many files the step checks, before the line `<kind> <name>: failed.` that names the step:
@@ -649,7 +649,8 @@ more provider without changing this resolution.
 
 `ges schema builtin` lists the providers by name; `ges schema builtin <Name>` prints the source of the provider of that
 name, or of the provider that declares the schema `Name`, so that other tools can generate their own models from it.
-An unknown name is `schema.unknownName` with exit code 1.
+An unknown name is `schema.unknownName` with exit code 1. The list also has the [modules of GES](Schemas.md#modules-of-ges) for scripts, `ges.geometry` and
+`ges.host` (*Since: Unreleased*). They describe no documents, so a header never names one of their types.
 
 ### GES's own sources
 

@@ -402,11 +402,10 @@ public sealed partial class GesSchemaSet
             : _externals.ByName.TryGetValue(name, out var external) ? external.Scope.Module : null;
 
     // What an import finds under a name of the data namespace: a concrete schema or projection, or the kind of another declaration,
-    // which no import brings (specs/Language.md#imports). Both null when nothing declares it.
+    // which no import brings (specs/Language.md#imports). Both null when nothing declares it or it is an external type.
     internal (GesSchema? Schema, string? OtherKind) ImportableType(string name)
         => _declarations.TryGetValue(name, out var declaration) ? declaration.Abstract ? (null, "an abstract schema") : (declaration.Public, null)
-            : (null, _networkSources.ContainsKey(name) ? "a network" : _unionNames.Contains(name) ? "a named type" : _tagSetSources.ContainsKey(name) ? "a tag set"
-                : _externals.ByName.ContainsKey(name) ? "an external type" : null);
+            : (null, _networkSources.ContainsKey(name) ? "a network" : _unionNames.Contains(name) ? "a named type" : _tagSetSources.ContainsKey(name) ? "a tag set" : null);
 
     // A message or message set by its name without parentheses, or null.
     internal GesSchema? FindMessage(string name) => _messages.TryGetValue(name, out var declaration) ? declaration.Public : null;
@@ -536,7 +535,7 @@ public sealed partial class GesSchemaSet
 
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);
         Extensions = new GesReadOnlyArray<GesExtensionDeclaration>(_extensions.Ordered.ConvertAll(extension => new GesExtensionDeclaration(extension)));
-        ExternalTypes = new GesReadOnlyArray<GesExternalDeclaration>(_externals.Ordered.ConvertAll(external => new GesExternalDeclaration(external)));
+        ExternalTypes = new GesReadOnlyArray<GesExternalDeclaration>(_externals.Ordered.ConvertAll(external => external.Public = new GesExternalDeclaration(external)));
         var networks = new List<GesNetwork>();
         foreach (var file in files)
         {
@@ -779,6 +778,9 @@ internal sealed class GesResolvedType
     internal GesResolvedDeclaration? Within { get; init; }
 
     internal string ReferenceName { get; init; } = "";
+
+    // The external type that a type of kind External names.
+    internal GesResolvedExternal? External { get; init; }
 
     // The named tag set a Tag takes its members from, or empty.
     internal string TagSet { get; init; } = "";
@@ -1262,7 +1264,7 @@ internal sealed partial class GesFileScope
         if (Module == "ges" || Module.StartsWith("ges.", StringComparison.Ordinal)) throw Error(Code.ReservedName, _syntax.ModuleOffset, $"The module '{Module}' belongs to GES.");
         foreach (var declaration in _syntax.Declarations)
         {
-            if (declaration.Kind == GesSchemaDeclarationKind.Extension && GesHostLibrary.Owns(declaration.Name))
+            if (declaration.Kind == GesSchemaDeclarationKind.Extension && (GesHostLibrary.Owns(declaration.Name) || GesGeometryLibrary.Owns(declaration.Name)))
                 throw Error(Code.ReservedName, declaration.Offset, $"The namespace ':{declaration.Name}' belongs to GES.");
             if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.Extend || !IsReservedName(declaration.Name)) continue;
             var written = declaration.Kind == GesSchemaDeclarationKind.Handle ? "@" + declaration.Name
@@ -2430,7 +2432,8 @@ internal sealed partial class GesFileScope
                 : throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named type of several alternatives, which stands only where a union does.");
         if (type.Kind == GesSchemaTypeKind.Reference)
         {
-            if (_inInterface && _externals.ByName.ContainsKey(type.Name)) return new GesResolvedType { Kind = GesSchemaTypeKind.External, ReferenceName = type.Name, Offset = type.Offset };
+            if (_inInterface && _externals.ByName.TryGetValue(type.Name, out var external))
+                return new GesResolvedType { Kind = GesSchemaTypeKind.External, External = external, ReferenceName = type.Name, Offset = type.Offset };
             RefuseExternal(type.Name, type.Offset);
         }
 

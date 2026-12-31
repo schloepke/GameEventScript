@@ -76,12 +76,31 @@ public sealed class GameEventScriptSchemaOptionTests
         // An empty import imports nothing, not even the handle types; sources still import themselves.
         StringAssert.Contains(Run(command, "pass.ges", "--schema", "contract.gess", "--import", "").StandardError, "validate.unknownHandleType");
         Assert.AreEqual(0, Run(command, "imports.ges", "--schema", "contract.gess", "--import", "", "--quiet").ExitCode);
-        Assert.AreEqual(2, Run(command, "imports.ges", "--import", "").ExitCode);
-        foreach (var option in new[] { "--import", "--open" })
+        Assert.AreEqual(2, Run(command, "pass.ges", "--open", "@Target").ExitCode);
+        StringAssert.Contains(Run(command, "pass.ges", "--import", "@Target").StandardError, "imports(1,1): error validate.unknownImport");
+        foreach (var option in new[] { "--import", "--open" }) Assert.AreEqual(2, Run(command, "pass.ges", "--schema", "contract.gess", option).ExitCode);
+    }
+
+    /// <summary>Checks that the modules GES ships need no <c>--schema</c>, and that a run and the console offer what they declare.</summary>
+    [TestMethod]
+    public void ShippedModulesNeedNoSchema()
+    {
+        const string body = "on Main(args) { let disc be :Disc(radius: 2m)\n emit ConsoleOut(:geometry.bounds(disc).upper, :host.storage().bytes, :host.now() is :Instant) }\n";
+        Write("written.ges", "import ges.geometry\nimport ges.host\n" + body);
+        Write("plain.ges", body);
+        var expected = Lines(":Point(x: 2m, y: 2m, z: 0m)0true");
+        foreach (var arguments in new[] { new[] { "written.ges" }, ["plain.ges", "--import", "ges.geometry", "--import", "ges.host"] })
         {
-            Assert.AreEqual(2, Run(command, "pass.ges", option, "@Target").ExitCode);
-            Assert.AreEqual(2, Run(command, "pass.ges", "--schema", "contract.gess", option).ExitCode);
+            Assert.AreEqual(0, Run(["check", .. arguments, "--quiet"]).ExitCode);
+            Assert.AreEqual(0, Run(["compile", .. arguments, "-o", "shapes.gesb", "--quiet"]).ExitCode);
+            foreach (var run in new[] { Run(["run", .. arguments, "--quiet"]), Run("run", "shapes.gesb", "--quiet") }) Assert.AreEqual(expected, run.StandardOutput, run.StandardError);
         }
+
+        Assert.AreEqual(0, Run("bench", "shapes.gesb", "--warmup", "1", "--iterations", "1").ExitCode);
+        var missing = Run("check", "plain.ges");
+        Assert.AreEqual(1, missing.ExitCode);
+        StringAssert.Contains(missing.StandardError, "ges.geometry declares :Disc, but it is not imported.");
+        StringAssert.Contains(missing.StandardError, "ges.host declares :host.now, but it is not imported.");
     }
 
     /// <summary>Checks that a program passing handles runs and that one reading handle state fails to link without a resolver.</summary>

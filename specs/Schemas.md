@@ -394,8 +394,8 @@ followed by a lowercase letter, a digit or `_`, as in `:Gesture` or `:Ges_Port`,
 and fields are not covered. GES's own schemas are read by the tools that ship them, which recognize their sources; no
 option of the API or the CLI lifts the rule (the [CLI reads](Build.md#built-in-schemas) a source as GES's own when its
 text is one that it embeds). The error stands at the declaration. *Since: 0.7.0.* An [extension](#extensions) block of the
-namespace `host` or one below it, such as `:host.time`, is `schema.reservedName` as well; `:hosts` is free. *Since:
-Unreleased.* A block that [adds fields](#added-fields) names a schema and declares none, so `extend schema :GesName` is no reserved
+namespace `host` or one below it, such as `:host.time`, or of `geometry` or one below it is `schema.reservedName` as well, since the [modules of GES](#modules-of-ges) declare
+them; `:hosts` is free. *Since: Unreleased.* A block that [adds fields](#added-fields) names a schema and declares none, so `extend schema :GesName` is no reserved
 name; it needs an `open` schema like every other. The [module](#schema-modules) `ges` and every module below it, such as `ges.build`, are
 `schema.reservedName` at the module declaration; `gesture` and `engine.ges` are free. *Since: Unreleased.*
 
@@ -1005,8 +1005,8 @@ The rules come from the virtual machine, which is the reference: `scripts/test-c
 with computed fields into a script record and requires both virtual machines to print the bits that the value paths of both
 runtimes and the generated code of both languages give, within the ULPs a corpus case allows for the functions of the
 platform's math library; date and time fields become script record fields of the same type, constructed from their text.
-Records with spatial values need the geometry library, which the CLIs do not register; the corpus
-suite `runtime.computed-spatial-records` runs their expressions as script records on both virtual machines instead.
+It leaves out records with spatial values; the corpus suite `runtime.computed-spatial-records` runs their expressions as script
+records on both virtual machines instead.
 
 #### Computed spatial values
 
@@ -1785,7 +1785,7 @@ are overloads. It is `schema.duplicateName`, at the later declaration and with t
   namespace comes later, the error stands at its block.
 
 An argument name that repeats within a signature is `schema.duplicateName` too, also behind `_`. These names meet no name of
-a schema, message or script. The namespace `host` and every namespace below it are [reserved](#reserved-names).
+a schema, message or script. The namespaces `host` and `geometry` and every namespace below them are [reserved](#reserved-names).
 
 #### The unit word
 
@@ -1826,10 +1826,9 @@ schema :Nav_Mark as { name: :Text, position: :Point(m) }
 extension :navigation { function route(to: :Point(m)) → :Route optional }
 ```
 
-Like an extension block, a declaration describes. Tools list it, and an embedding reads it with
-[`GesSchemaSet.ExternalTypes`](#description). The compiler and the host do not read it yet: a script still learns the type from the
-[catalog](PublicApi.md#declarative-catalog) that the embedding gives the compiler, and an [import](Language.md#imports) of it is
-`validate.invalidImport`. Whether a registry offers what a set declares is the [registry check](PublicApi.md#registry-check).
+Like an extension block, a declaration describes. Tools list it, an embedding reads it with
+[`GesSchemaSet.ExternalTypes`](#description), and a script that [imports](Language.md#imports) it [knows the type](#external-types-in-scripts).
+No Program holds a declaration, and the host reads none: it links the constructors a Program calls with its registry. Whether a registry offers what a set declares is the [registry check](PublicApi.md#registry-check).
 
 **Form.** Members are fields and constructors in any order, separated like the fields of a schema. A type may have no constructor, when
 only the application makes its values, no field, when it is opaque to scripts, or neither: `external :Token as {}`. Parentheses
@@ -1856,6 +1855,55 @@ a network it is `schema.invalidExternal`, at the name, and so is a root of the A
 A block changes no [canonical form](#canonical-form) and no hash of a schema, binding, handle type or network, and no layout or generated
 code has a part for it. Generated code that embeds its sources carries the text, and the `Hash` of a [schema set type](#schema-sets)
 covers it, as for an extension block.
+
+#### External types in scripts
+
+An [import](Language.md#imports) of the type or its module makes it a type name of the script, for parameter hints, fields of records, `is`, `as` and
+[constructor calls](Language.md#explicit-data-constructors), with the same Program as a type of the compiler's [catalog](PublicApi.md#declarative-catalog):
+
+```ges
+import :Route from game.navigation
+
+on Ordered(route as :Route) {
+  emit Planned(length: route.length, next: :Route(stops: [route.stops[0]]))
+}
+```
+
+- The import also brings the external types and schemas that fields and constructors name, and what those reach, but no handle type.
+- The compiler knows a field's type under the rules of [schema types](#schema-types-in-scripts). A field with several alternatives or with the
+  unit `unit` reads as unknown.
+- A call needs exactly the labels of one declared constructor, in any order, else it is `validate.invalidTypeConstructor`. Types and units of
+  arguments are not checked; the host converts them when it calls the constructor.
+- The host needs a registry with the constructors a Program calls, or `Load` reports `link.missingExternalTypeConstructor`.
+
+### Modules of GES
+
+> **Since: Unreleased**
+
+Every compiler ships two modules, whose declarations a script imports like those of a project, also in a compilation without a schema set:
+
+| Module | External types | Extensions |
+| --- | --- | --- |
+| `ges.geometry` | `:Box`, `:Poly`, `:Disc` | `:geometry`, the [geometry library](PublicApi.md#geometry-library) |
+| `ges.host` | `:HostStorage` | `:host`, the [standard host library](Language.md#standard-host-library) |
+
+```ges
+import ges.geometry
+import :host
+
+on Placed(at) {
+  let area be :Disc(center: at, radius: 5m)
+  emit Marked(bounds: :geometry.bounds(area), time: :host.now())
+}
+```
+
+- The [open list](Language.md#what-is-open) of a host limits them like modules of its own: without a list they are open, with one only what it names.
+- They are no part of the set: no hash, no layout, no generated code and no list of the [description](#description) has them. A name without
+  `from` is searched in the set first. A project may declare an external type `:HostStorage` of its own; importing both is `validate.duplicateType` at the
+  import of `ges.host`.
+- They declare and register nothing. The host gives Programs the implementation with `GesGeometryLibrary` and `GesHostLibrary`; the CLIs
+  do so in every run.
+- The sources stand in `implementation/schemas/library`; [`ges schema builtin`](Build.md#built-in-schemas) prints them.
 
 ### Added fields
 
@@ -2511,7 +2559,7 @@ the other declaration.*
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, a schema, message or message set takes the name of a built-in type or `Record`, or an [external type](#external-types) a field, an argument or a set of labels, or an [extension](#extensions) repeats a signature, an argument name, or a name as function and predicate or as function and namespace, or an [added field](#added-fields) a name its schema has (all *Since: Unreleased*) |
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: 0.7.0*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
-| `schema.reservedName` | a schema, external type, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host` or one below it, or a source the [module](#schema-modules) `ges` or one below it (both *Since: Unreleased*) |
+| `schema.reservedName` | a schema, external type, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0*, or an [extension](#extensions) block the namespace `host`, `geometry` or one below them, or a source the [module](#schema-modules) `ges` or one below it (both *Since: Unreleased*) |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, a [computed field](#computed-field-order) needs itself through a recursive List, or an [added field](#added-fields) closes a cycle or nests too deep, then at that field (*Since: Unreleased*) |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |

@@ -43,10 +43,12 @@ public final class GesImportedMessage: CustomStringConvertible, Sendable {
 }
 
 /// What the imports of a compilation bring, those written in its sources and those of the host together (specs/Language.md#imports).
-/// Declarations stand in the order of the schema set.
+/// Declarations stand in the order of the schema set, and behind them those of the modules that GES ships.
 public struct GesImports: Sendable {
     /// The schemas and projections a script may name, those that imported ones reach included.
     public let schemas: [GesSchema]
+    /// The external types a script may name, those that imported ones reach included.
+    public let externalTypes: [GesExternalDeclaration]
     /// The handle types a script may name, their roots included.
     public let handleTypes: [GesHandleType]
     /// The imported extension functions and predicates.
@@ -56,5 +58,5 @@ public struct GesImports: Sendable {
     /// The messages the host accepts, by `emit` or `publish` alike.
     public let outbound: [GesImportedMessage]
 
-    static let empty = GesImports(schemas: [], handleTypes: [], extensions: [], inbound: [], outbound: [])
+    static let empty = GesImports(schemas: [], externalTypes: [], handleTypes: [], extensions: [], inbound: [], outbound: [])
 }

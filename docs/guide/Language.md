@@ -502,12 +502,26 @@ on Hit(drone, part, damage) {
 }
 ```
 
-- A name without a sigil is a module of the schemas and brings its types, handle types and extensions. `:Name` is a type, `@Name` a handle type, and
+- A name without a sigil is a module of the schemas and brings its types, handle types and extensions. `:Name` is a type of the schemas or of the game, `@Name` a handle type, and
   `:navigation.core` an extension namespace.
 - Messages need a direction: `inbound` for what the host delivers, `outbound` for what it accepts. `leading (drone)` tells that this host puts
   `drone` before the declared arguments; ask the author of the host.
 - Import `@Unit` rather than only a projection such as `:UnitDisplay`. The handle type brings its projections, and it is what tells the host how
   to turn a unit into one.
+
+GES has two modules of its own, which need no schemas:
+
+```ges
+import ges.geometry
+import ges.host
+
+on Placed(at) {
+    let area be :Disc(center: at, radius: 5m)
+    emit Marked(bounds: :geometry.bounds(area), time: :host.now())
+}
+```
+
+The game has to offer the [geometry library](../../specs/PublicApi.md#geometry-library) to run this; `ges run` does.
 
 Imports hold for all sources that are compiled together. The host may import for every script and limit what scripts import themselves:
 

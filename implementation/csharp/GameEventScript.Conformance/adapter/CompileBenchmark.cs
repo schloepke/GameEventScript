@@ -57,7 +57,7 @@ internal static class CompileBenchmark
         foreach (var unit in units)
         {
             var builder = new GesProgramBuilder();
-            if (unit.ExternalTypes) builder.WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
+            if (unit.Environment) GameEventScript.Tests.Conformance.GameEventScriptConformanceEnvironment.Configure(builder);
             foreach (var (text, name) in unit.Sources) builder.AddScript(text, name);
             try
             {
@@ -72,5 +72,5 @@ internal static class CompileBenchmark
         return failures;
     }
 
-    private sealed record Unit(List<(string Text, string Name)> Sources, bool ExternalTypes, GesCompileOptions Options);
+    private sealed record Unit(List<(string Text, string Name)> Sources, bool Environment, GesCompileOptions Options);
 }

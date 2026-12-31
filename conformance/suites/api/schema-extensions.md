@@ -2815,6 +2815,27 @@ schema: {"error": {"code": "schema.reservedName", "line": 1, "column": 1, "sourc
 
 ---
 
+## Test: the namespace of the geometry library
+
+`:geometry` and what is below it belong to the module `ges.geometry`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: extension-reserved-geometry
+schemaApi: {"sources": ["extension :hosts { function find() -> :Number }\nextension :geometry.shapes { function find() -> :Number }\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.reservedName", "line": 2, "column": 1, "source": "schema0.gess"}}
+```
+
+---
+
 ## Test: a namespace that only begins like `:host`
 
 Whole segments count.
@@ -2824,14 +2845,14 @@ Whole segments count.
 ```yaml
 gesBlock: case
 id: extension-reserved-near
-schemaApi: {"sources": ["extension :hosts { function find() -> :Number }\nextension :area.host { function find() -> :Number }\n"], "extensions": true}
+schemaApi: {"sources": ["extension :hosts { function find() -> :Number }\nextension :area.host { function find() -> :Number }\nextension :area.geometry { function find() -> :Number }\n"], "extensions": true}
 ```
 
 ### Expectation
 
 ```yaml
 gesBlock: expect
-schema: {"extensions": [{"signature": "hosts.find()"}, {"signature": "area.host.find()"}]}
+schema: {"extensions": [{"signature": "hosts.find()"}, {"signature": "area.host.find()"}, {"signature": "area.geometry.find()"}]}
 ```
 
 ---

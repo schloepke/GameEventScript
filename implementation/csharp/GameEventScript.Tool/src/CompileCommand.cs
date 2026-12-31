@@ -19,9 +19,10 @@ Options:
   --schema <file.gess> Load a schema set and import its handle types. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                       '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                      nothing. Repeatable.
+                      nothing. Without --schema it names the modules that GES ships,
+                      'ges.geometry' and 'ges.host'. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
-                      Without it everything is open. Repeatable. Both need --schema.
+                      Without it everything is open. Repeatable; needs --schema.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress success output. Errors and warnings are still reported.
   -h, --help          Show this help.
@@ -42,9 +43,10 @@ Options:
   --schema <file.gess> Load a schema set and import its handle types. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                       '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                      nothing. Repeatable.
+                      nothing. Without --schema it names the modules that GES ships,
+                      'ges.geometry' and 'ges.host'. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
-                      Without it everything is open. Repeatable. Both need --schema.
+                      Without it everything is open. Repeatable; needs --schema.
   --no-debug          Omit debug symbols, source map, and source archive.
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress successful compilation output. Errors and warnings are still reported.

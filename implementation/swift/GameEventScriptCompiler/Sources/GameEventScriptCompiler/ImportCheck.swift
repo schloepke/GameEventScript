@@ -24,14 +24,20 @@ final class GesExchangeNotes {
     private(set) var literals: Set<String> = []
     private(set) var literalNames: Set<String> = []
     private(set) var sends: [Send] = []
+    // The sends whose message nobody can tell from the source, each with the name it sends, if it is one.
+    private(set) var unfollowed: [(name: String?, location: GesSourceLocation)] = []
     private(set) var calls: [Call] = []
 
     // Whether a message may arise whose signature stands nowhere in the source, so that no handler can be called unreachable.
     private(set) var hidesMessages = false
 
-    // The names a declaration binds once to a message that stands elsewhere, each with its literal if there is one, and those it sends.
+    // The names a declaration binds once to a message that stands elsewhere, each with its literal if there is one, and those it sends with
+    // the places of the sends.
     private var known: [String: Send?] = [:]
-    private var sentNames: Set<String> = []
+    private var sentNames: [String: [GesSourceLocation]] = [:]
+
+    // The sends of the current declaration whose message no name and no literal tells.
+    private var unknownSends: [GesSourceLocation] = []
 
     // For each `if` around the current statement in whose first body it stands, the signatures its condition proves for a name, one of which
     // that name has there. The tests of a name go when it is sent, because each is noted once.
@@ -82,9 +88,14 @@ final class GesExchangeNotes {
     func send(_ operand: GesExpression, _ location: GesSourceLocation) {
         switch operand.kind {
         case .message(let name, let arguments): sends.append(.init(name: name, labels: arguments.map(\.label), location: location))
-        case .name(let name): if !isGuarded(name) { sentNames.insert(name) }
-        default: hidesMessages = true
+        case .name(let name): if !isGuarded(name) { sentNames[name, default: []].append(location) }
+        default: sendUnknown(location)
         }
+    }
+
+    private func sendUnknown(_ location: GesSourceLocation) {
+        hidesMessages = true
+        unknownSends.append(location)
     }
 
     // Whether a condition around the send proves signatures for the name. They are what is sent then, those of the innermost one, and count
@@ -152,7 +163,7 @@ final class GesExchangeNotes {
         return result
     }
 
-    func assemblyLine(_ opcode: String, _ operands: [GesExpression]) {
+    func assemblyLine(_ opcode: String, _ operands: [GesExpression], _ location: GesSourceLocation) {
         if opcode == "ParseLiteral" { hidesMessages = true }
         if opcode == "CastCustom" { for case .literal(let value) in operands.map(\.kind) { if value.valueKind == .text, let name = value.textValue { type(name) } } }
         guard opcode.hasPrefix("Emit") || opcode.hasPrefix("Publish") else { return }
@@ -161,7 +172,7 @@ final class GesExchangeNotes {
             send(operand, operand.location)
             return
         }
-        hidesMessages = true
+        sendUnknown(location)
     }
 
     // A name bound by `let` to a value, noted when that is a message literal.
@@ -174,23 +185,27 @@ final class GesExchangeNotes {
     func received(_ name: String) { known[name] = .some(nil) }
 
     // A sent name gives a known message when that is the only binding of the name in the whole declaration. Its literal is what is sent then,
-    // once.
-    func endDeclaration(_ tree: GesSyntaxTree, _ declaration: GesSyntaxNode) {
+    // once. In a declaration with a syntax error a name may be bound, or a send may stand, elsewhere than it seems.
+    func endDeclaration(_ tree: GesSyntaxTree, _ declaration: GesSyntaxNode, isBroken: Bool) {
         if !sentNames.isEmpty {
             var bound: Set<String> = []
             var rebound: Set<String> = []
             for index in declaration.firstToken..<declaration.endToken where Self.binds(tree.roles[index]) {
                 let name = tree.tokens[index].text
-                if sentNames.contains(name) && !bound.insert(name).inserted { rebound.insert(name) }
+                if sentNames[name] != nil && !bound.insert(name).inserted { rebound.insert(name) }
             }
-            for name in sentNames {
+            for (name, places) in sentNames {
                 if let literal = known[name], !rebound.contains(name) {
                     if let literal { sends.append(literal) }
-                } else {
-                    hidesMessages = true
+                    continue
                 }
+                hidesMessages = true
+                // A name without a binding is an error of its own.
+                if !isBroken && bound.contains(name) { unfollowed += places.map { (name, $0) } }
             }
         }
+        if !isBroken { unfollowed += unknownSends.map { (nil, $0) } }
+        unknownSends.removeAll()
         sentNames.removeAll()
         known.removeAll()
         tests.removeAll()
@@ -208,9 +223,8 @@ final class GesExchangeNotes {
     }
 }
 
-// The two warnings of imports (specs/Language.md#import-warnings), handlers no message reaches and sends nothing takes, and the error of
-// an extension call no imported declaration has (specs/Language.md#undeclared-extensions). A warning is judged only when something of its
-// kind is imported; the error always.
+// The message checks (specs/Language.md#message-checks), handlers no message reaches, sends nothing takes and sends nobody can follow, and
+// the error of an extension call no imported declaration has (specs/Language.md#undeclared-extensions).
 struct GesImportCheck {
     // Something a finding may suggest. Without labels it takes a message of its name with any.
     private struct Candidate {
@@ -225,19 +239,19 @@ struct GesImportCheck {
         }
     }
 
-    // What the findings of one kind may suggest, with the words for what only its import lacks and for the import that brings it.
+    // What the findings of one kind may suggest, with the words for what only its import lacks and the sentence for the way out.
     private struct Candidates {
         private let imports: GesImportResolver
         private let missing: String
-        private let `import`: String
+        private let wayOut: String
         private var all: [Candidate] = []
         private var known: Set<String> = []
         private var names: [String] = []
 
-        init(_ imports: GesImportResolver, missing: String, import: String) {
+        init(_ imports: GesImportResolver, missing: String, wayOut: String) {
             self.imports = imports
             self.missing = missing
-            self.import = `import`
+            self.wayOut = wayOut
         }
 
         mutating func add(_ name: String, _ labels: [String]?, prefix: String = "") {
@@ -255,15 +269,21 @@ struct GesImportCheck {
                 if isKnown { closest = best(labels, all) { $0.name == name } } else if let ending { closest = best(labels, all) { $0.name.hasSuffix(ending) } }
                 if closest == nil, let other = GesNameDistance.closest(name, names) { closest = best(labels, all) { $0.name == other } }
             }
-            return closest.map { " The closest is \($0)." } ?? " A schema declares it, and \(`import`) brings it."
+            return closest.map { " The closest is \($0)." } ?? wayOut
         }
     }
 
-    static func warn(_ imports: GesImportResolver, received: [GesMessageSignature], taken: [String], modules: [GesModule], notes: [GesExchangeNotes], _ findings: GesFindings) {
-        var reaching = Candidates(imports, missing: "imported inbound", import: "an inbound import")
-        var takers = Candidates(imports, missing: "imported outbound", import: "an outbound import")
-        let handlers = imports.hasInbound && !notes.contains(where: \.hidesMessages) ? handlerJudge(imports.messages(true), received, notes, &reaching) : nil
-        let sends = imports.hasOutbound ? sendJudge(imports.messages(false), taken, modules, &takers) : nil
+    private static let unfollowedText =
+        "The compiler cannot tell which message this sends, so nothing checks that it is taken. Send a message literal, a name bound once to one, or a name inside an 'if' that tests it, such as 'if message is Ping()'."
+
+    static func judge(_ imports: GesImportResolver, _ strictness: GesMessageStrictness, modules: [GesModule], notes: [GesExchangeNotes], _ findings: GesFindings) {
+        if strictness == .off { return }
+        let isStrict = strictness == .error
+        let severity: GesDiagnosticSeverity = isStrict ? .error : .warning
+        var reaching = Candidates(imports, missing: "imported inbound", wayOut: " If the host sends it, a schema declares it and an inbound import brings it.")
+        var takers = Candidates(imports, missing: "imported outbound", wayOut: " If the host takes it, a schema declares it and an outbound import brings it.")
+        let handlers = isStrict || !notes.contains(where: \.hidesMessages) ? handlerJudge(imports.messages(true), notes, &reaching) : nil
+        let sends = sendJudge(imports.messages(false), modules, &takers)
         for (module, note) in zip(modules, notes) {
             if let handlers {
                 for handler in module.definitions {
@@ -271,36 +291,36 @@ struct GesImportCheck {
                     let name = handler.name
                     let text = "No message reaches the handler \(text(name, labels))."
                     findings.add(
-                        diagnostic(GesDiagnosticCodes.validateUnreachableHandler, handler.location, signature, .handler, text, .warning),
+                        diagnostic(GesDiagnosticCodes.validateUnreachableHandler, handler.location, signature, .handler, text, severity),
                         missing: .sender,
                         name: name,
                         ending: { [reaching] in reaching.suggestion(name, labels, open: imports.openMessage(name, inbound: true), name) }
                     )
                 }
             }
-            if let sends {
-                for send in note.sends {
-                    guard let signature = sends(send) else { continue }
-                    findings.add(
-                        diagnostic(GesDiagnosticCodes.validateUndeliverableSend, send.location, signature, .message, "Nothing takes the message \(text(send.name, send.labels)).", .warning),
-                        missing: .receiver,
-                        name: send.name,
-                        ending: { [takers] in takers.suggestion(send.name, send.labels, open: imports.openMessage(send.name, inbound: false), send.name) }
-                    )
-                }
+            for send in note.sends {
+                guard let signature = sends(send) else { continue }
+                findings.add(
+                    diagnostic(GesDiagnosticCodes.validateUndeliverableSend, send.location, signature, .message, "Nothing takes the message \(text(send.name, send.labels)).", severity),
+                    missing: .receiver,
+                    name: send.name,
+                    ending: { [takers] in takers.suggestion(send.name, send.labels, open: imports.openMessage(send.name, inbound: false), send.name) }
+                )
+            }
+            if !isStrict { continue }
+            for (name, location) in note.unfollowed {
+                findings.add(diagnostic(GesDiagnosticCodes.validateUnfollowedSend, location, name, name == nil ? .message : .variable, unfollowedText, .warning))
             }
         }
     }
 
     // Finds the labels, if they count, and the signature of a handler that nothing reaches.
-    private static func handlerJudge(_ inbound: [GesImportedMessage], _ received: [GesMessageSignature], _ notes: [GesExchangeNotes], _ candidates: inout Candidates) -> (GesDefinition) -> (labels: [String]?, signature: String)? {
+    private static func handlerJudge(_ inbound: [GesImportedMessage], _ notes: [GesExchangeNotes], _ candidates: inout Candidates) -> (GesDefinition) -> (labels: [String]?, signature: String)? {
         for message in inbound { candidates.add(message.signature.name, Array(message.signature.parameters)) }
-        for signature in received { candidates.add(signature.name, Array(signature.parameters)) }
         return { handler in
             guard let labels = receives(handler) else { return nil }
             let signature = labels.map { callableSignature(handler.name, $0) } ?? handler.name
             if notes.contains(where: { labels == nil ? $0.literalNames.contains(handler.name) : $0.literals.contains(signature) }) { return nil }
-            if received.contains(where: { $0.name == handler.name && (labels == nil || Array($0.parameters) == labels) }) { return nil }
             for message in inbound where message.signature.name == handler.name {
                 guard let labels else { return nil }
                 let given = Array(message.signature.parameters)
@@ -311,13 +331,12 @@ struct GesImportCheck {
     }
 
     // Finds the signature of a send that nothing takes.
-    private static func sendJudge(_ outbound: [GesImportedMessage], _ taken: [String], _ modules: [GesModule], _ candidates: inout Candidates) -> (GesExchangeNotes.Send) -> String? {
-        var receivers = Set(taken)
+    private static func sendJudge(_ outbound: [GesImportedMessage], _ modules: [GesModule], _ candidates: inout Candidates) -> (GesExchangeNotes.Send) -> String? {
+        var receivers: Set<String> = []
         for message in outbound {
             candidates.add(message.signature.name, message.isByName ? nil : Array(message.signature.parameters))
             if message.isByName { receivers.insert(message.signature.name) }
         }
-        for name in taken { candidates.add(name, nil) }
         for module in modules {
             for handler in module.definitions {
                 guard let labels = receives(handler) else { continue }
@@ -340,7 +359,7 @@ struct GesImportCheck {
 
         init(_ imports: GesImportResolver) {
             self.imports = imports
-            candidates = Candidates(imports, missing: "imported", import: "an import")
+            candidates = Candidates(imports, missing: "imported", wayOut: " A schema declares it, and an import brings it.")
             for reference in imports.extensions where declared.insert(reference.signatureID).inserted {
                 candidates.add(reference.extensionName + "." + reference.functionName, reference.argumentLabels, prefix: ":")
             }
@@ -379,7 +398,7 @@ struct GesImportCheck {
         }
     }
 
-    private static func diagnostic(_ code: String, _ location: GesSourceLocation, _ symbol: String, _ kind: GesDiagnosticSymbolKind, _ message: String, _ severity: GesDiagnosticSeverity = .error)
+    private static func diagnostic(_ code: String, _ location: GesSourceLocation, _ symbol: String?, _ kind: GesDiagnosticSymbolKind, _ message: String, _ severity: GesDiagnosticSeverity = .error)
         -> GesDiagnostic
     {
         .init(phase: .validate, code: code, message: message, symbol: symbol, symbolKind: kind, sourceLocation: location, programName: location.moduleName, severity: severity)

@@ -34,6 +34,10 @@ Compilation:
                         the modules that GES ships, 'ges.geometry' and 'ges.host'. Repeatable.
   --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
                         Without it everything is open. Repeatable; needs --schema.
+  --messages <level>    Report handlers of the sources that no message reaches and sends that
+                        nothing takes: 'off' not at all, 'warn' as warnings (default),
+                        'error' as errors. The messages of 'run' itself are always known.
+                        Only when running Main.
 
 Main arguments (always Text, in command-line order):
   --arg <text>          Append exactly one value, even if it looks like an option.
@@ -200,6 +204,9 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
 
         if (schemaOptions.Error is { } missingSchema) return UsageError(missingSchema);
 
+        if (schemaOptions.Messages is not null && (interactive || scenarios.Count > 0)) return UsageError("--messages is available only when running Main; a scenario or the console exchanges further messages.");
+
+        var showsNote = !quiet && schemaOptions.Messages is null;
         string? activePath = null;
         try
         {
@@ -216,7 +223,11 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
                     programs.Add(RunProgramFiles.ReadBinary(path, schemas));
                 }
             }
-            else if (paths.Count > 0) programs.Add(RunProgramFiles.Compile(paths, schemas, ref activePath, printWarnings: !interactive && scenarios.Count == 0));
+            else if (paths.Count > 0)
+            {
+                var judges = !interactive && scenarios.Count == 0;
+                programs.Add(RunProgramFiles.Compile(paths, schemas, ref activePath, judges ? schemaOptions.Messages ?? GesMessageStrictness.Warn : GesMessageStrictness.Off, printsWarnings: judges, showsNote));
+            }
 
             IReadOnlyList<string> scenarioPaths = scenarios.Count == 0 ? [] : CompileSources.Expand(scenarios);
             var scenario = scenarioPaths.Count == 0 ? null : RunProgramFiles.Compile(scenarioPaths, schemas, ref activePath);
@@ -274,6 +285,7 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
         catch (GesCompileException exception)
         {
             foreach (var diagnostic in exception.Diagnostics) RunObserver.WriteDiagnostic(diagnostic, "compile");
+            if (showsNote) CompileReport.WriteNote(exception.Diagnostics);
             return 1;
         }
         catch (GesProgramFormatException exception)

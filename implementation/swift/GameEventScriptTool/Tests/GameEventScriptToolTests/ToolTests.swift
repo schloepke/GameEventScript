@@ -43,11 +43,11 @@ final class ToolTests: XCTestCase {
         let scenario = try file("scenario.ges", "module scenario\non initialization { emit ConsoleOut('scenario') }\n")
         let warning = "\(source)(4,3): warning validate.unreachableStatement: No path reaches this statement after 'accept'.\n"
         for command in [["check", other, source], ["compile", other, source, "-o", directory.appendingPathComponent("m.gesb").path]] {
-            let quiet = run(command + ["--schema", schema, "--quiet"])
+            let quiet = run(command + ["--schema", schema, "--messages", "off", "--quiet"])
             XCTAssertEqual(quiet.code, 0)
             XCTAssertEqual(quiet.output, "")
             XCTAssertEqual(quiet.error, warning)
-            let report = run(command + ["--schema", schema])
+            let report = run(command + ["--schema", schema, "--messages", "off"])
             XCTAssertEqual(report.code, 0)
             XCTAssertEqual(report.error, warning)
             XCTAssertFalse(report.output.contains("warning"), report.output)
@@ -55,7 +55,7 @@ final class ToolTests: XCTestCase {
 
         // The CLI registers no source for @Target, so the program compiles with its warning and does not link.
         let link = "link: error link.invalidChangeRequestHandler: "
-        let linked = run(["run", source, "--schema", schema, "--quiet"])
+        let linked = run(["run", source, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(linked.code, 1)
         XCTAssertEqual(linked.output, "")
         XCTAssertTrue(linked.error.hasPrefix(warning + link), linked.error)
@@ -67,41 +67,71 @@ final class ToolTests: XCTestCase {
 
         // Errors and warnings stand in one list by position; the script fails for its error.
         _ = try file("a.ges", "module m\non changeRequest(request) for @Target {\n  accept\n  reject\n}\non Main(args) { emit ConsoleOut(missing) }\n")
-        let failed = run(["check", source, "--schema", schema, "--quiet"])
+        let failed = run(["check", source, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(failed.code, 1)
         XCTAssertTrue(failed.error.hasPrefix(warning + "\(source)(6,33): error validate.unresolvedVariable: "), failed.error)
-        let ranges = run(["check", source, "--schema", schema, "--quiet", "--ranges"])
+        let ranges = run(["check", source, "--schema", schema, "--messages", "off", "--quiet", "--ranges"])
         XCTAssertTrue(ranges.error.hasPrefix("\(source)(4,3,4,9): warning "), ranges.error)
         XCTAssertTrue(ranges.error.contains("\(source)(6,33,6,40): error "), ranges.error)
     }
 
-    // `run` knows its own messages; check and compile judge a program by its imports alone. The console and scenarios print none.
-    func testImportWarningsKnowTheMessagesOfRun() throws {
+    // What the CLI imports by itself, the levels of --messages and the note about them; the console and scenarios judge no message.
+    func testMessagesAreJudgedAgainstWhatTheCliImports() throws {
         let schema = try file("contract.gess", "module contract\nmessage Hit(part: :Text)\n")
         let source = try file(
             "a.ges",
             "module m\nimport inbound Hit from contract\nimport outbound Hit from contract\non Main(args) { emit ConsoleOut('a')\n  emit ErrorCode(0)\n  emit Lost() }\non Main { emit ConsoleErr('b') }\n"
         )
         let scenario = try file("scenario.ges", "module scenario\non initialization { emit Main(args: []) }\n")
-        let options = ["--schema", schema, "--quiet"]
-        let lost = "\(source)(6,8): warning validate.undeliverableSend: Nothing takes the message Lost(). The closest is Hit(part).\n"
-        let main = "\(source)(7,1): warning validate.unreachableHandler: No message reaches the handler Main(). The closest is "
-        let ran = run(["run", source] + options)
-        XCTAssertEqual(ran.code, 0)
-        XCTAssertEqual(ran.output, "a\n")
-        XCTAssertEqual(ran.error, lost + main + "Main(args).\n")
-        for mode in [["--interactive"], ["--scenario", scenario]] { XCTAssertEqual(run(["run", source] + options + mode, input: [":quit"]).error, "") }
-        let checked = run(["check", source] + options)
-        XCTAssertEqual(checked.code, 0)
-        let codes = checked.error.split(separator: "\n").map { $0.dropFirst(source.count).split(separator: ".")[0...1].joined(separator: ".") }
-        XCTAssertEqual(
-            codes,
-            [
-                "(4,1): warning validate.unreachableHandler: No message reaches the handler Main(args)", "(4,22): warning validate.undeliverableSend: Nothing takes the message ConsoleOut(_)",
-                "(5,8): warning validate.undeliverableSend: Nothing takes the message ErrorCode(_)", "(6,8): warning validate.undeliverableSend: Nothing takes the message Lost()",
-                "(7,1): warning validate.unreachableHandler: No message reaches the handler Main()", "(7,16): warning validate.undeliverableSend: Nothing takes the message ConsoleErr(_)",
-            ]
-        )
+        let options = [source, "--schema", schema]
+
+        func report(_ severity: String) -> String {
+            "\(source)(6,8): \(severity) validate.undeliverableSend: Nothing takes the message Lost(). If the host takes it, a schema declares it and an outbound import brings it.\n"
+                + "\(source)(7,1): \(severity) validate.unreachableHandler: No message reaches the handler Main(). The closest is Main(args).\n"
+        }
+
+        let note = "note: Messages are checked against what schemas declare and imports bring. '--messages off' turns that off.\n"
+
+        func check(_ arguments: [String], _ code: Int, _ output: String, _ error: String, line: UInt = #line) {
+            let result = run(arguments)
+            XCTAssertEqual(Int(result.code), code, "\(arguments)", line: line)
+            XCTAssertEqual(result.output, output, "\(arguments)", line: line)
+            XCTAssertEqual(result.error, error, "\(arguments)", line: line)
+        }
+
+        for command in ["check", "compile", "run"] {
+            let output = command == "run" ? "a\n" : ""
+            check([command] + options + ["--quiet"], 0, output, report("warning"))
+            check([command] + options + ["--quiet", "--messages", "warn"], 0, output, report("warning"))
+            check([command] + options + ["--quiet", "--messages", "off"], 0, output, "")
+            // An error names its program, handler and arguments behind the text.
+            let refused = run([command] + options + ["--quiet", "--messages", "error"])
+            XCTAssertEqual(refused.code, 1)
+            XCTAssertEqual(refused.output, "")
+            XCTAssertEqual(refused.error.split(separator: "\n").map { String($0.prefix { $0 != "[" }).trimmingCharacters(in: .whitespaces) }, report("error").split(separator: "\n").map(String.init))
+            XCTAssertTrue(run([command] + options).error.contains(report("warning") + note), command)
+            XCTAssertFalse(run([command] + options + ["--messages", "warn"]).error.contains("note:"), command)
+        }
+
+        // A list of imports is the whole list for check and compile; run knows its own messages always.
+        let listed = run(["check"] + options + ["--quiet", "--import", ""]).error.split(separator: "\n").map { String($0.dropFirst(source.count).prefix { $0 != ")" }) }
+        XCTAssertEqual(listed, ["(4,1", "(4,22", "(5,8", "(6,8", "(7,1", "(7,16"])
+        check(["check"] + options + ["--quiet", "--import", "inbound Main from ges.cli", "--import", "outbound Console by name from ges.cli"], 0, "", report("warning"))
+        check(["run"] + options + ["--quiet", "--import", ""], 0, "a\n", report("warning"))
+
+        // Scenarios and the console send what they like, so nothing is judged, and a level is no option there. A binary is not judged again.
+        for mode in [["--interactive"], ["--scenario", scenario]] {
+            XCTAssertEqual(run(["run"] + options + ["--quiet"] + mode, input: [":quit"]).error, "")
+            let refused = run(["run"] + options + mode + ["--messages", "warn"])
+            XCTAssertEqual(refused.code, 2)
+            XCTAssertTrue(refused.error.contains("error cli.usage: --messages is available only when running Main; a scenario or the console exchanges further messages."), refused.error)
+        }
+        check(["run", source + "b", "--messages", "error", "--quiet"], 0, "a\n", "")
+        for (level, message) in [(["--messages", "strict"], "Specify off, warn or error after --messages."), (["--messages", "off", "--messages", "off"], "Specify --messages only once.")] {
+            let refused = run(["check"] + options + level)
+            XCTAssertEqual(refused.code, 2)
+            XCTAssertTrue(refused.error.contains("error cli.usage: \(message)"), refused.error)
+        }
     }
 
     func testNumericProgramSelectorsAndLegacyAliases() throws {
@@ -1046,16 +1076,16 @@ final class ToolTests: XCTestCase {
         let unknown = run(["check", pass])
         XCTAssertEqual(unknown.code, 1)
         XCTAssertTrue(unknown.error.contains("validate.unknownHandleType"), unknown.error)
-        XCTAssertEqual(run(["check", pass, "--schema", schema, "--quiet"]).code, 0)
+        XCTAssertEqual(run(["check", pass, "--schema", schema, "--messages", "off", "--quiet"]).code, 0)
         let binary = directory.appendingPathComponent("reads.gesb").path
         let compile = run(["compile", reads, "--schema", directory.appendingPathComponent("*.gess").path, "-o", binary, "--quiet"])
         XCTAssertEqual(compile.code, 0, compile.error)
         let dump = run(["dump", binary])
         XCTAssertTrue(dump.output.contains("HandleType") && dump.output.contains("\"@Target\""), dump.output)
-        let passing = run(["run", pass, "--schema", schema, "--quiet"])
+        let passing = run(["run", pass, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(passing.code, 0, passing.error)
         XCTAssertEqual(passing.output, "false\n")
-        let reading = run(["run", reads, "--schema", schema, "--quiet"])
+        let reading = run(["run", reads, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(reading.code, 1)
         XCTAssertTrue(reading.error.contains("link.missingHandleResolver"), reading.error)
         XCTAssertEqual(reading.output, "")
@@ -1094,7 +1124,7 @@ final class ToolTests: XCTestCase {
             XCTAssertTrue(other.error.contains("validate.unknownHandleType"), other.error)
             let bad = run([command, pass, "--schema", schema, "--import", "@Target", "--import", ":Nothere"])
             XCTAssertTrue(bad.error.contains("imports(2,1): error validate.unknownImport"), bad.error)
-            XCTAssertEqual(run([command, imports, "--schema", schema, "--quiet"]).code, 0)
+            XCTAssertEqual(run([command, imports, "--schema", schema, "--messages", "off", "--quiet"]).code, 0)
             XCTAssertEqual(run([command, imports, "--schema", schema, "--open", "@Target", "--open", ":Note", "--open", "inbound Ping", "--quiet"]).code, 0)
             let closed = run([command, imports, "--schema", schema, "--open", ":Note"])
             XCTAssertEqual(closed.code, 1)
@@ -1145,9 +1175,9 @@ final class ToolTests: XCTestCase {
             try file("other.gess", "schema :Contact as { label: :Text max 16 }\n" + Self.otherHandleText),
             try file("empty.gess", "schema :Contact as { label: :Text max 16 }\n"),
         ]
-        let compile = run(["compile", pass, "--schema", schema, "--quiet"])
+        let compile = run(["compile", pass, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(compile.code, 0, compile.error)
-        let matching = run(["run", binary, "--schema", schema, "--quiet"])
+        let matching = run(["run", binary, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(matching.code, 0, matching.error)
         XCTAssertEqual(matching.output, "false\n")
         XCTAssertEqual(run(["run", binary, "--quiet"]).code, 0)
@@ -1169,7 +1199,7 @@ final class ToolTests: XCTestCase {
         let schema = try file("handles.gess", Self.schemaText)
         let pass = try file("pass.ges", Self.passingText)
         let binary = directory.appendingPathComponent("pass.gesb").path
-        let compile = run(["compile", pass, "--schema", schema, "--quiet"])
+        let compile = run(["compile", pass, "--schema", schema, "--messages", "off", "--quiet"])
         XCTAssertEqual(compile.code, 0, compile.error)
         var replacements = [Self.narrowerSchemaText, "bad\n", Self.schemaText + Self.otherHandleText]
         let step = [":reload", "emit Seen(target: nothing)"]

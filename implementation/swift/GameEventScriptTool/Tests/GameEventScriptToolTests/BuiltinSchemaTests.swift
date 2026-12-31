@@ -102,11 +102,11 @@ final class BuiltinSchemaTests: XCTestCase {
     func testSchemaBuiltinListsAndPrintsTheSchemas() throws {
         let list = tool.run(["schema", "builtin"])
         XCTAssertEqual(list.code, 0, list.error)
-        XCTAssertEqual(list.output, "GesBuild\nges.geometry\nges.host\n")
+        XCTAssertEqual(list.output, "GesBuild\nges.cli\nges.geometry\nges.host\n")
         let source = try String(contentsOf: build.appendingPathComponent("GesBuild.gess"), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
         XCTAssertEqual(tool.run(["schema", "builtin", "GesBuild"]).output, source)
         XCTAssertEqual(tool.run(["schema", "builtin", ":GesBuild_Run"]).output, source)
-        for (module, file) in [("ges.geometry", "Geometry.gess"), ("ges.host", "Host.gess")] {
+        for (module, file) in [("ges.geometry", "Geometry.gess"), ("ges.host", "Host.gess"), ("ges.cli", "../cli/Cli.gess")] {
             let path = build.deletingLastPathComponent().appendingPathComponent("library/\(file)")
             XCTAssertEqual(tool.run(["schema", "builtin", module]).output, try String(contentsOf: path, encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n"))
             XCTAssertEqual(tool.run(["schema", "check", path.path]).code, 0)

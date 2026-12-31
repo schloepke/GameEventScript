@@ -66,7 +66,8 @@ enum Validation {
             }
             try require(kind == "scriptApi" || programs.count <= 1)
             let options = try test.required("compile")
-            try self.fields(options, ["debugInfo", "binaryRoundTrip"])
+            try self.fields(options, ["debugInfo", "binaryRoundTrip"], optional: ["messages"])
+            _ = try CompilerObservations.strictness(options)
             try require(options["binaryRoundTrip"]?.boolValue != nil)
             let debug = try strings(options.required("debugInfo"))
             try require(Set(debug).count == debug.count && Set(debug).isSubset(of: ["debugSymbols", "sourceMap", "sourceArchive"]))

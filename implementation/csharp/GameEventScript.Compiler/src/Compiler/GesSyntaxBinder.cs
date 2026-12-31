@@ -21,7 +21,7 @@ internal sealed partial class GesSyntaxBinder
     private readonly IReadOnlyList<GesToken> _tokens;
     private readonly string _sourceName;
     private readonly uint? _sourceId;
-    // What the warnings of imports read; null for a compilation without imports.
+    // What the message checks and the check of extension calls read.
     private readonly GesExchangeNotes? _notes;
     private string _moduleName = string.Empty;
     // Whether the blocks of the current declaration may be other ones, because of a syntax error in or beside it.
@@ -259,7 +259,7 @@ internal sealed partial class GesSyntaxBinder
                 default: throw Mismatch(node.FirstToken);
             }
 
-            _notes?.EndDeclaration(_tree, node);
+            _notes?.EndDeclaration(_tree, node, _isBroken);
             c.SkipSeparators();
         }
 

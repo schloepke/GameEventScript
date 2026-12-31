@@ -14,17 +14,21 @@ internal static class CompileCommand
     private const string CheckHelpText = """
 Usage:
   dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...]
-                   [--ranges] [-v | -q]
+                   [--messages off|warn|error] [--ranges] [-v | -q]
 
 Options:
   --schema <file.gess> Load a schema set and import its handle types, external types and
                       extension namespaces. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                       '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                      nothing. Without --schema it names the modules that GES ships,
-                      'ges.geometry' and 'ges.host'. Repeatable.
+                      nothing. It also replaces the messages of 'run', which are imported
+                      otherwise: 'inbound Main' and 'outbound Console by name'. Without
+                      --schema it names the modules of GES and the CLI, 'ges.geometry',
+                      'ges.host' and 'ges.cli'. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                       Without it everything is open. Repeatable; needs --schema.
+  --messages <level>  Report handlers that no message reaches and sends that nothing takes:
+                      'off' not at all, 'warn' as warnings (default), 'error' as errors.
   --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
   -q, --quiet         Suppress success output. Errors and warnings are still reported.
@@ -39,7 +43,8 @@ Checking does not resolve host extensions, external types or handle resolvers ag
     private const string HelpText = """
 Usage:
   dotnet ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...]
-                     [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [--ranges] [-v | -q]
+                     [--import '<import>' ...] [--open '<import>' ...] [--messages off|warn|error]
+                     [--no-debug] [--ranges] [-v | -q]
 
 Options:
   -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
@@ -47,10 +52,14 @@ Options:
                       extension namespaces. Repeatable.
   --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                       '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                      nothing. Without --schema it names the modules that GES ships,
-                      'ges.geometry' and 'ges.host'. Repeatable.
+                      nothing. It also replaces the messages of 'run', which are imported
+                      otherwise: 'inbound Main' and 'outbound Console by name'. Without
+                      --schema it names the modules of GES and the CLI, 'ges.geometry',
+                      'ges.host' and 'ges.cli'. Repeatable.
   --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                       Without it everything is open. Repeatable; needs --schema.
+  --messages <level>  Report handlers that no message reaches and sends that nothing takes:
+                      'off' not at all, 'warn' as warnings (default), 'error' as errors.
   --no-debug          Omit debug symbols, source map, and source archive.
   --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
   -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
@@ -131,6 +140,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         if (verbose && quiet) return UsageError("--verbose and --quiet cannot be combined.");
         if (schemaOptions.Error is { } missingSchema) return UsageError(missingSchema);
 
+        var showsNote = !quiet && schemaOptions.Messages is null;
         string? activeSourcePath = null;
         try
         {
@@ -145,13 +155,13 @@ The schema files of --schema are read as one set; file-name patterns expand as f
                     if (string.Equals(Path.GetFullPath(sourcePath), outputPath, outputPathComparison)) return UsageError("Source and output must be different files.");
             }
 
-            var builder = ToolSchemas.Builder(schemaOptions.Load(ref activeSourcePath)).WithDebugInfo(debugInfo);
+            var builder = ToolSchemas.Builder(schemaOptions.Load(ref activeSourcePath), schemaOptions.Messages ?? GesMessageStrictness.Warn, isRun: false).WithDebugInfo(debugInfo);
             foreach (var sourcePath in sourcePaths)
             {
                 activeSourcePath = sourcePath;
                 builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(sourcePath)), sourcePath);
             }
-            var program = CompileReport.Compile(builder, printsWarnings: true, ranges);
+            var program = CompileReport.Compile(builder, printsWarnings: true, ranges, showsNote);
             if (checkOnly)
             {
                 stopwatch.Stop();
@@ -166,7 +176,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
         }
         catch (GesCompileException exception)
         {
-            CompileReport.Write(exception.Diagnostics, ranges);
+            CompileReport.Write(exception.Diagnostics, ranges, showsNote);
             return 1;
         }
         catch (GesSchemaException exception)

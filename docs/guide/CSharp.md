@@ -234,6 +234,10 @@ Compile during your content build instead of inside the shipped application:
 dotnet ges compile damage.ges -o artifacts/damage.gesb
 ```
 
+It warns that nothing sends `Calculate` and nothing takes `Done`, because only your application knows them. The program is written all the
+same. [Declare them in a schema and import them](Language.md#import-from-schemas), or add `--messages off`; in code `.WithMessageStrictness(GesMessageStrictness.Off)`
+turns the check off.
+
 Read the file in your application and pass its bytes to Runtime:
 
 ```csharp

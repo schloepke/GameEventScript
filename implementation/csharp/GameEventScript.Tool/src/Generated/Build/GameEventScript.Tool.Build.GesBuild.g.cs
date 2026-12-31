@@ -16,7 +16,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild : IEquatable<GesBuild>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x7b18434c67fe9d74UL;
+        public const ulong SchemaHash = 0xd05f9c8a72d21d5bUL;
 
         /// <summary>The name of the schema <c>:GesBuild</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild";
@@ -172,7 +172,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild_Compile : IEquatable<GesBuild_Compile>, IGesBuild_StepCommon, IGesBuild_Imports, IGesBuild_Files, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Compile</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x08cacffcd556420cUL;
+        public const ulong SchemaHash = 0xf198455cf1ceace5UL;
 
         /// <summary>The name of the schema <c>:GesBuild_Compile</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Compile";
@@ -209,13 +209,14 @@ namespace GameEventScript.Tool.Build
         /// <param name="set">The field <c>set</c>.</param>
         /// <param name="imports">The field <c>imports</c>.</param>
         /// <param name="open">The field <c>open</c>.</param>
+        /// <param name="messages">The field <c>messages</c>.</param>
         /// <param name="files">The field <c>files</c>.</param>
         /// <param name="exclude">The field <c>exclude</c>.</param>
         /// <param name="together">The field <c>together</c>.</param>
         /// <param name="debug">The field <c>debug</c>.</param>
         /// <param name="output">The field <c>output</c>.</param>
         /// <param name="folder">The field <c>folder</c>.</param>
-        public GesBuild_Compile(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<string>? imports, List<string>? open, List<GesBuild_Input> files, List<string>? exclude, bool together, bool debug, string? output, string? folder)
+        public GesBuild_Compile(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<string>? imports, List<string>? open, GesBuild_Messages? messages, List<GesBuild_Input> files, List<string>? exclude, bool together, bool debug, string? output, string? folder)
         {
             Name = name;
             Kind = kind;
@@ -224,6 +225,7 @@ namespace GameEventScript.Tool.Build
             Set = set;
             Imports = imports;
             Open = open;
+            Messages = messages;
             Files = files;
             Exclude = exclude;
             Together = together;
@@ -252,6 +254,9 @@ namespace GameEventScript.Tool.Build
 
         /// <summary><c>open: :List(:Text max 1024) max 64 optional</c></summary>
         public List<string>? Open { get; set; }
+
+        /// <summary><c>messages: :Tag(#off, #warn, #error) optional</c></summary>
+        public GesBuild_Messages? Messages { get; set; }
 
         /// <summary><c>files: :List(:Text max 256 | :GesBuild_Optional) max 64</c></summary>
         public List<GesBuild_Input> Files { get; set; }
@@ -285,6 +290,7 @@ namespace GameEventScript.Tool.Build
                 && EqualityComparer<string?>.Default.Equals(Set, other.Set)
                 && __GesModels93ea4b826a97615a.ListEquals(Imports, other.Imports, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Open, other.Open, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && EqualityComparer<GesBuild_Messages?>.Default.Equals(Messages, other.Messages)
                 && __GesModels93ea4b826a97615a.ListEquals(Files, other.Files, (x0, y0) => EqualityComparer<GesBuild_Input>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Exclude, other.Exclude, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && EqualityComparer<bool>.Default.Equals(Together, other.Together)
@@ -309,6 +315,7 @@ namespace GameEventScript.Tool.Build
                 hash = (hash * 31) + (Set?.GetHashCode() ?? 0);
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Imports, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Open, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + (Messages?.GetHashCode() ?? 0);
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Files, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Exclude, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + Together.GetHashCode();
@@ -518,7 +525,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild_Defaults : IEquatable<GesBuild_Defaults>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Defaults</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x10b6b5aa415c2fecUL;
+        public const ulong SchemaHash = 0xeae746f257d11a8fUL;
 
         /// <summary>The name of the schema <c>:GesBuild_Defaults</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Defaults";
@@ -548,13 +555,18 @@ namespace GameEventScript.Tool.Build
 
         /// <summary>Creates a record from its fields.</summary>
         /// <param name="generate">The field <c>generate</c>.</param>
-        public GesBuild_Defaults(GesBuild_GenerateDefaults? generate)
+        /// <param name="messages">The field <c>messages</c>.</param>
+        public GesBuild_Defaults(GesBuild_GenerateDefaults? generate, GesBuild_Messages? messages)
         {
             Generate = generate;
+            Messages = messages;
         }
 
         /// <summary><c>generate: :GesBuild_GenerateDefaults optional</c></summary>
         public GesBuild_GenerateDefaults? Generate { get; set; }
+
+        /// <summary><c>messages: :Tag(#off, #warn, #error) optional</c></summary>
+        public GesBuild_Messages? Messages { get; set; }
 
         /// <summary>Compares every field by value.</summary>
         /// <param name="other">The other record.</param>
@@ -563,7 +575,8 @@ namespace GameEventScript.Tool.Build
         {
             if (other is null) return false;
             if (ReferenceEquals(this, other)) return true;
-            return EqualityComparer<GesBuild_GenerateDefaults?>.Default.Equals(Generate, other.Generate);
+            return EqualityComparer<GesBuild_GenerateDefaults?>.Default.Equals(Generate, other.Generate)
+                && EqualityComparer<GesBuild_Messages?>.Default.Equals(Messages, other.Messages);
         }
 
         /// <inheritdoc />
@@ -576,6 +589,7 @@ namespace GameEventScript.Tool.Build
             {
                 var hash = 17;
                 hash = (hash * 31) + (Generate?.GetHashCode() ?? 0);
+                hash = (hash * 31) + (Messages?.GetHashCode() ?? 0);
                 return hash;
             }
         }
@@ -2578,7 +2592,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild_Scripts : IEquatable<GesBuild_Scripts>, IGesBuild_StepCommon, IGesBuild_Imports, IGesBuild_Files, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild_Scripts</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x2eea6ef1fa26b8e7UL;
+        public const ulong SchemaHash = 0x2afe3caa6454e938UL;
 
         /// <summary>The name of the schema <c>:GesBuild_Scripts</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild_Scripts";
@@ -2615,10 +2629,11 @@ namespace GameEventScript.Tool.Build
         /// <param name="set">The field <c>set</c>.</param>
         /// <param name="imports">The field <c>imports</c>.</param>
         /// <param name="open">The field <c>open</c>.</param>
+        /// <param name="messages">The field <c>messages</c>.</param>
         /// <param name="files">The field <c>files</c>.</param>
         /// <param name="exclude">The field <c>exclude</c>.</param>
         /// <param name="together">The field <c>together</c>.</param>
-        public GesBuild_Scripts(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<string>? imports, List<string>? open, List<GesBuild_Input> files, List<string>? exclude, bool together = false)
+        public GesBuild_Scripts(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, string? set, List<string>? imports, List<string>? open, GesBuild_Messages? messages, List<GesBuild_Input> files, List<string>? exclude, bool together = false)
         {
             Name = name;
             Kind = kind;
@@ -2627,6 +2642,7 @@ namespace GameEventScript.Tool.Build
             Set = set;
             Imports = imports;
             Open = open;
+            Messages = messages;
             Files = files;
             Exclude = exclude;
             Together = together;
@@ -2653,6 +2669,9 @@ namespace GameEventScript.Tool.Build
         /// <summary><c>open: :List(:Text max 1024) max 64 optional</c></summary>
         public List<string>? Open { get; set; }
 
+        /// <summary><c>messages: :Tag(#off, #warn, #error) optional</c></summary>
+        public GesBuild_Messages? Messages { get; set; }
+
         /// <summary><c>files: :List(:Text max 256 | :GesBuild_Optional) max 64</c></summary>
         public List<GesBuild_Input> Files { get; set; }
 
@@ -2676,6 +2695,7 @@ namespace GameEventScript.Tool.Build
                 && EqualityComparer<string?>.Default.Equals(Set, other.Set)
                 && __GesModels93ea4b826a97615a.ListEquals(Imports, other.Imports, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Open, other.Open, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && EqualityComparer<GesBuild_Messages?>.Default.Equals(Messages, other.Messages)
                 && __GesModels93ea4b826a97615a.ListEquals(Files, other.Files, (x0, y0) => EqualityComparer<GesBuild_Input>.Default.Equals(x0, y0))
                 && __GesModels93ea4b826a97615a.ListEquals(Exclude, other.Exclude, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
                 && EqualityComparer<bool>.Default.Equals(Together, other.Together);
@@ -2697,6 +2717,7 @@ namespace GameEventScript.Tool.Build
                 hash = (hash * 31) + (Set?.GetHashCode() ?? 0);
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Imports, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Open, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + (Messages?.GetHashCode() ?? 0);
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Files, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Exclude, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + Together.GetHashCode();
@@ -3155,6 +3176,9 @@ namespace GameEventScript.Tool.Build
 
         /// <summary><c>open: :List(:Text max 1024) max 64 optional</c></summary>
         List<string>? Open { get; }
+
+        /// <summary><c>messages: :Tag(#off, #warn, #error) optional</c></summary>
+        GesBuild_Messages? Messages { get; }
     }
 
     /// <summary>The fields of the schema <c>:GesBuild_RootSelection</c>, which every model type that takes them unchanged with <c>with</c> has.</summary>
@@ -3192,6 +3216,17 @@ namespace GameEventScript.Tool.Build
         Linux,
         /// <summary>The tag <c>#windows</c>.</summary>
         Windows,
+    }
+
+    /// <summary>The tag set <c>:GesBuild_Messages</c>, in declared order.</summary>
+    internal enum GesBuild_Messages
+    {
+        /// <summary>The tag <c>#off</c>.</summary>
+        Off,
+        /// <summary>The tag <c>#warn</c>.</summary>
+        Warn,
+        /// <summary>The tag <c>#error</c>.</summary>
+        Error,
     }
 
     /// <summary>The tag set <c>:GesBuild_Language</c>, in declared order.</summary>

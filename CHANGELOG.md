@@ -145,16 +145,21 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   only what another error may have caused (specs/Diagnostics.md#hidden-findings) and never throws for what a script contains. `Compile(validation, options)`
   generates its Program without checking again. A `GesDiagnostic` has a `Severity` (`GesDiagnosticSeverity`), and where a finding ends is now
   as portable as where it starts. `--ranges` of `check` and `compile` prints both, `path(line,column,endLine,endColumn)`, in both CLIs.
+- The compiler checks which messages a program exchanges (specs/Language.md#message-checks), with the closest declaration or the way out in the text:
+  `validate.unreachableHandler` for a handler no message reaches and `validate.undeliverableSend` for a send nothing takes. A message is known when the
+  program itself has it or an inbound or outbound import brings it from a schema. `GesProgramBuilder.WithMessageStrictness(GesMessageStrictness)`, Swift
+  `withMessageStrictness(_:)`, says whether they are warnings (`Warn`, the default), errors (`Error`) or not looked for (`Off`); the bytes of a Program are the same.
+  At `Error` programs with `parse` are judged too, and `validate.unfollowedSend` warns of a send whose message the compiler cannot tell. It follows
+  `let m be Hit(part: 1)` to `emit m`, and a test that guards the send, `if m is Hit(part) or m is Gone(_) { emit m }` (specs/Language.md#guarded-sends).
+  `--messages off|warn|error` of `check`, `compile` and `run`, and `messages` of `scripts` and `compile` steps and of `defaults` in a build file
+  (specs/Build.md#checked-messages) set the level. The CLIs declare the messages of `ges run`, `Main(args)`, `ConsoleOut`, `ConsoleErr` and `ErrorCode`, in a
+  module of their own, `ges.cli` (specs/Schemas.md#the-module-of-the-clis), which they import by themselves without `--import`, `run` always.
 - Scripts import declarations of schemas: `import engine.damage`, `import :SensorContact, @Target from engine.perception`, `import :navigation.core`,
   `import inbound DamageEvents leading (drone)`, `import outbound LocomotionCommands` (specs/Language.md#imports). `GesProgramBuilder.WithSchemas(set, open)` gives
   the schemas and what scripts may import, `WithImports("@Target", ...)` imports for every source, and `GesScriptValidation.Imports` tells what all of them brought (Swift
   `withSchemas(_:open:)`, `withImports(_:)`, `imports`). Scripts and schemas are enough to compile, without a host or a registry. Schema types may now be
-  known without a handle type, for `as :SensorContact`, `is` and checked field reads. Imported messages give two warnings in `Warnings`
-  (specs/Language.md#import-warnings), each with the closest declaration: `validate.unreachableHandler` for a handler no message reaches and
-  `validate.undeliverableSend` for a send nothing takes, or with the way out when none is close. They follow `let m be Hit(part: 1)` to `emit m`, and a
-  test that guards the send, `if m is Hit(part) or m is Gone(_) { emit m }` (specs/Language.md#guarded-sends). `import outbound ConsoleOut by name` says that
-  the host takes a message with any arguments. An
-  import changes no bytes of a Program but its embedded source text. New errors:
+  known without a handle type, for `as :SensorContact`, `is` and checked field reads. An import changes no bytes of a Program but its embedded
+  source text. `import outbound ConsoleOut by name` says that the host takes a message with any arguments. New errors:
   `validate.unknownImport`, `validate.importNotOpen`, `validate.invalidImport`, `validate.conflictingImport`, also reported
   beside syntax errors. `compile`, `check` and `run` of both CLIs take
   `--import` and `--open` beside `--schema`; without `--import` they import all handle types, external types and extension namespaces of the
@@ -206,6 +211,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- Scripts whose messages no schema declares now give warnings, in `Warnings`, `Validate()` and on the standard error of `ges check`, `compile`, `run` and build steps,
+  which then run with every build. They compile to the same bytes. Declare the messages of the host in a schema, `message Hit(part: :Text)`, and import them with their
+  direction, `.WithImports("inbound Hit", "outbound Fire")`, or turn the check off with `WithMessageStrictness(GesMessageStrictness.Off)`, `--messages off` or
+  `defaults: [messages: #off]`.
 - Breaking: an extension call, a test such as `x is :sensor.visible` and `CallExternal` in inline assembly need a declaration that the program
   imports (specs/Language.md#undeclared-extensions). Any other is the error `validate.undeclaredExtension` with the closest declaration, where
   the compiler accepted every name before and `Host.Load` reported `link.missingExtension`. Unknown functions of `:host` are this error too, instead of

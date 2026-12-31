@@ -40,9 +40,9 @@ public sealed class GesScriptValidationTests
         var builder = Builder(Faulty);
         var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
         CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.ValidateUnresolvedVariable, GesDiagnosticCodes.ValidateUnresolvedConstant }, error.Diagnostics.Select(item => item.Code).ToArray());
-        CollectionAssert.AreEqual(new[] { (GesDiagnosticCodes.ValidateUnreachableHandler, 2), (GesDiagnosticCodes.ValidateUnreachableHandler, 3) },
+        CollectionAssert.AreEqual(new[] { (GesDiagnosticCodes.ValidateUnreachableHandler, 2), (GesDiagnosticCodes.ValidateUndeliverableSend, 2), (GesDiagnosticCodes.ValidateUnreachableHandler, 3), (GesDiagnosticCodes.ValidateUndeliverableSend, 3) },
             builder.Warnings.Select(item => (item.Code, item.SourceLocation?.Line ?? 0)).ToArray());
-        CollectionAssert.AreEqual(new[] { 2, 2, 3, 3 }, builder.Validate().Diagnostics.Select(item => item.SourceLocation?.Line ?? 0).ToArray());
+        CollectionAssert.AreEqual(new[] { 2, 2, 2, 3, 3, 3 }, builder.Validate().Diagnostics.Select(item => item.SourceLocation?.Line ?? 0).ToArray());
         Assert.IsTrue(builder.Warnings.All(item => item.Severity == GesDiagnosticSeverity.Warning));
     }
 
@@ -69,6 +69,6 @@ public sealed class GesScriptValidationTests
         var source = string.Concat(Enumerable.Range(0, 60).Select(index => $"on M{index}(a) {{ emit Out(value: f{index}(a), other: g{index}()) }}\nfunction f{index}(_ x) be f{(index + 1) % 60}(x)\n"));
         var first = Builder(source).Validate().Diagnostics.Select(item => item.ToString()).ToArray();
         for (var run = 0; run < 5; run++) CollectionAssert.AreEqual(first, Builder(source).Validate().Diagnostics.Select(item => item.ToString()).ToArray());
-        Assert.HasCount(61, first);
+        Assert.HasCount(181, first);
     }
 }

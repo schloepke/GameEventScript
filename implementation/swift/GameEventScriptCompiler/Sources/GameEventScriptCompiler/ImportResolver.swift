@@ -60,6 +60,8 @@ final class GesImportResolver {
     }
 
     private let set: GesSchemaSet?
+    // A second set, whose messages a tool exchanges with every script, or nil.
+    private let hostSet: GesSchemaSet?
     private let findings: GesFindings
     // Whether the host gives a list of what is open, which replaces what the sets of imports say, and whether any list decides: a set
     // among the standard imports closes whatever it does not open.
@@ -114,14 +116,11 @@ final class GesImportResolver {
         return true
     }
 
-    var hasInbound: Bool { !imported.inbound.isEmpty }
-
-    var hasOutbound: Bool { !imported.outbound.isEmpty }
-
     // `openCount` is the number of texts in the list of what is open, nil without that list. `unread` says which lists of the host have a
     // text with a syntax error, which is not among their imports.
-    init(_ set: GesSchemaSet?, openCount: Int?, open: [HostImport], standard: [HostImport], sources: [SourceImports], findings: GesFindings, unread: (open: Bool, standard: Bool)) {
+    init(_ set: GesSchemaSet?, _ hostSet: GesSchemaSet?, openCount: Int?, open: [HostImport], standard: [HostImport], sources: [SourceImports], findings: GesFindings, unread: (open: Bool, standard: Bool)) {
         self.set = set
+        self.hostSet = hostSet
         self.findings = findings
         self.unread = unread
         self.openCount = openCount ?? 0
@@ -167,12 +166,18 @@ final class GesImportResolver {
 
     // The sets an import looks in, the project's before the modules of GES. Those are read only when a caller goes on to them.
     private var sets: some Sequence<GesSchemaSet> {
-        sequence(state: 0) { [set] (state: inout Int) -> GesSchemaSet? in
+        sequence(state: 0) { [messageSets] (state: inout Int) -> GesSchemaSet? in
             defer { state += 1 }
-            if state == 0, let set { return set }
-            state = max(state, 1)
-            return state == 1 ? GesSchemaLibrary.set : nil
+            return state < messageSets.count ? messageSets[state] : state == messageSets.count ? GesSchemaLibrary.set : nil
         }
+    }
+
+    // The sets that declare messages. The modules of the compiler have none.
+    private var messageSets: [GesSchemaSet] { [set, hostSet].compactMap { $0 } }
+
+    // The first message of this name, from a module if one is given.
+    private func findMessage(_ name: String, from: String? = nil) -> GesSchema? {
+        messageSets.lazy.compactMap { $0.findMessage(name) }.first { from == nil || $0.module == from }
     }
 
     // The imported external types in the order of the set, then those of GES, each with the place of the import that brought it.
@@ -192,7 +197,7 @@ final class GesImportResolver {
     func messages(_ inbound: Bool) -> [GesImportedMessage] {
         let messages = imported.messages(inbound)
         if messages.isEmpty { return [] }
-        return set?.schemas.compactMap { schema in messages[ObjectIdentifier(schema)].map { .init(schema, isPartial: $0.isPartial, leading: $0.leading, isByName: $0.isByName) } } ?? []
+        return messageSets.flatMap(\.schemas).compactMap { schema in messages[ObjectIdentifier(schema)].map { .init(schema, isPartial: $0.isPartial, leading: $0.leading, isByName: $0.isByName) } }
     }
 
     var extensions: [GesExtensionReference] { extensionDeclarations.map(\.reference) }
@@ -210,8 +215,7 @@ final class GesImportResolver {
     // The module of a message of exactly this name that a script may import in a direction, empty for one of a source without a
     // module, or nil. A set that stands for its messages is none.
     func openMessage(_ name: String, inbound: Bool) -> String? {
-        guard let message = set?.findMessage(name), message.kind != .messages || !message.fields.isEmpty, isVisible(message, inbound ? .inbound : .outbound) else { return nil }
-        return message.module
+        messageSets.lazy.compactMap { $0.findMessage(name) }.first { ($0.kind != .messages || !$0.fields.isEmpty) && self.isVisible($0, inbound ? .inbound : .outbound) }?.module
     }
 
     // The same for the extension functions of a namespace.
@@ -366,7 +370,7 @@ final class GesImportResolver {
             )
             return
         case .message:
-            if let message = set?.findMessage(item.name), isFrom(message.module) { brought.addMessage(message) }
+            if let message = findMessage(item.name, from: from) { brought.addMessage(message) }
         case .type:
             for candidates in sets where isFrom(candidates.typeModule(of: item.name)) {
                 if let external = candidates.findExternal(item.name) {
@@ -413,7 +417,7 @@ final class GesImportResolver {
 
     // For a name of the host that is no message, the closest set of imports.
     private func closestSet(_ name: String) -> String {
-        if side == .script || set?.findMessage(name) != nil || !maySearch() { return "" }
+        if side == .script || findMessage(name) != nil || !maySearch() { return "" }
         return GesNameDistance.closest(name, sets.flatMap { $0.importSets.map(\.name) }).map { " The closest set of imports is \($0)." } ?? ""
     }
 
@@ -604,7 +608,7 @@ final class GesImportResolver {
     // The module of a visible declaration with this name, empty for one of a source without a module, or nil.
     private func visibleModule(_ item: GesImportItem, _ direction: GesImportDirection) -> String? {
         switch item.kind {
-        case .message: set?.findMessage(item.name).flatMap { isVisible($0, direction) ? $0.module : nil }
+        case .message: messageSets.lazy.compactMap { $0.findMessage(item.name) }.first { self.isVisible($0, direction) }?.module
         case .type: openType(item.name, isConstructor: false)
         case .handle: set?.findHandleType(item.name).flatMap { isVisible($0) ? $0.module : nil }
         case .extension, .module: sets.lazy.compactMap { $0.extensions.first { $0.namespace == item.name && self.isVisible($0) }?.module }.first { _ in true }

@@ -25,6 +25,8 @@ public sealed class GesProgramBuilder
     private GesSchemaSet? _schemas;
     private string[]? _open;
     private readonly List<string> _imports = [];
+    private GesSchemaSet? _hostSchemas;
+    private GesMessageStrictness _messageStrictness = GesMessageStrictness.Warn;
     private IReadOnlyList<GesDiagnostic> _warnings = [];
 
     /// <summary>
@@ -105,18 +107,28 @@ public sealed class GesProgramBuilder
         return this;
     }
 
-    // The messages a host without schemas delivers and takes, such as those of `ges run`; the warnings of imports know them, but they
-    // turn no check on. Those it takes are known by name, with any arguments.
-    internal GesProgramBuilder WithHostMessages(IReadOnlyList<GesMessageSignature> received, IReadOnlyList<string> taken)
+    // Gives the compiler a second set, with the messages that a tool exchanges with every script, such as `ges.cli`. It stands beside that of
+    // WithSchemas, which is searched first, and brings nothing by itself either.
+    internal GesProgramBuilder WithHostSchemas(GesSchemaSet schemas)
     {
-        HostReceived = received;
-        HostTaken = taken;
+        _hostSchemas = schemas;
         return this;
     }
 
-    internal IReadOnlyList<GesMessageSignature> HostReceived { get; private set; } = [];
-
-    internal IReadOnlyList<string> HostTaken { get; private set; } = [];
+    /// <summary>
+    /// Says how the validation judges the messages that the sources exchange with the host and with each other (specs/Language.md#message-checks):
+    /// a handler that no message reaches (<see cref="GesDiagnosticCodes.ValidateUnreachableHandler"/>) and a send that nothing takes
+    /// (<see cref="GesDiagnosticCodes.ValidateUndeliverableSend"/>). Without this call they are warnings. The compiled Program is the same at every level.
+    /// </summary>
+    /// <param name="strictness">Whether a finding is an error, a warning or none.</param>
+    /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="strictness"/> is no defined value.</exception>
+    public GesProgramBuilder WithMessageStrictness(GesMessageStrictness strictness)
+    {
+        if (strictness is < GesMessageStrictness.Off or > GesMessageStrictness.Error) throw new ArgumentOutOfRangeException(nameof(strictness));
+        _messageStrictness = strictness;
+        return this;
+    }
 
     /// <summary>
     /// Tells the compiler what the sources may do with the stores of external handle types (specs/Language.md#ownership): a transaction
@@ -204,7 +216,7 @@ public sealed class GesProgramBuilder
             modules[index] = GesSyntaxBinder.Bind(tree, name, checked((uint)index), notes[index]);
         }
 
-        var resolved = GesImportResolver.Resolve(_schemas, _open?.Length, open, standardImports, sourceImports, findings, (open.Count < (_open?.Length ?? 0), standardImports.Count < _imports.Count));
+        var resolved = GesImportResolver.Resolve(_schemas, _hostSchemas, _open?.Length, open, standardImports, sourceImports, findings, (open.Count < (_open?.Length ?? 0), standardImports.Count < _imports.Count));
         var importedHandleTypes = resolved.HandleTypes();
         var importedSchemas = resolved.Schemas();
         var externalTypeNames = new HashSet<string>(StringComparer.Ordinal);
@@ -219,7 +231,7 @@ public sealed class GesProgramBuilder
         var handleTypes = BuildHandleTypeMap(importedHandleTypes, modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, findings);
         var moduleName = ResolveModuleName(modules, findings);
         GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, resolved, schemaTypeNames, typeDefinitions, notes, unbound, findings);
-        GesImportCheck.Warn(resolved, HostReceived, HostTaken, modules, notes, findings);
+        GesImportCheck.Judge(resolved, _messageStrictness, modules, notes, findings);
 
         var diagnostics = findings.Finish();
         var hasErrors = false;

@@ -618,6 +618,7 @@ Outside a change request handler, and inside one where no operand follows it on 
 ```yaml
 gesBlock: case
 id: refuse-as-name
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: refuse-as-name.ges

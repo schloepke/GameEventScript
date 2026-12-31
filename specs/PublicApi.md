@@ -233,6 +233,7 @@ It owns snapshots of all inputs needed after an operation returns.
 | `WithProgramVersion(version)` | Sets the exact unsigned 64-bit application program version; zero means development/unspecified. |
 | `WithSchemas(schemas, open?)` | Sets the one schema set that [imports](Language.md#imports) name, and what sources may import themselves: `open` lists it in the spelling of an import without the word `import`; absent opens everything, or what [sets of imports](Language.md#sets-of-imports) among the standard imports open; an empty list opens nothing ([what is open](Language.md#what-is-open)). A later call replaces both. The set alone brings nothing into the sources. *Since: Unreleased.* |
 | `WithImports(imports...)` | Adds [standard imports](Language.md#imports-of-the-host) in the same spelling, such as `"@Target"` or `"inbound DamageEvents leading (drone)"`, or by the name of a [set of imports](Schemas.md#sets-of-imports) of the schemas, such as `"DroneScripts"`. The [modules of GES](Schemas.md#modules-of-ges), such as `"ges.geometry"`, need no `WithSchemas`. *Since: Unreleased.* |
+| `WithMessageStrictness(strictness)` | Says what a handler no message reaches and a send nothing takes are: `GesMessageStrictness.Off` nothing, `Warn` warnings, the default, `Error` errors, with a warning for each send the compiler cannot judge ([message checks](Language.md#message-checks)). The Program has the same bytes at every level. *Since: Unreleased.* |
 | `WithHandleAccess(access, names...)` | Marks what sources may do with the stores of the named [handle types](#handle-api), see [access marks](#access-marks). *Since: Unreleased.* |
 | `Validate()` | Checks all added sources as one compilation and returns every error and warning as a [validation](#validation), without generating a Program. *Since: Unreleased.* |
 | `Compile(validation, options)` | Generates the Program of a [validation](#validation) of this builder, without checking its sources again. *Since: Unreleased.* |
@@ -298,8 +299,9 @@ let builder = GameEventScriptProgram.makeBuilder()
   element or import, and an unpaired surrogate, as an argument error.
 - `Imports` of a [validation](#validation) holds what the valid imports bring, also beside errors,
   so an editor can offer names while a source is written.
-- Imports of messages make the validation judge handlers and sends and warn of what does not fit them
-  ([import warnings](Language.md#import-warnings)).
+- Imports of messages are what the validation judges handlers and sends against ([message checks](Language.md#message-checks)). An embedding whose
+  schemas do not declare its messages yet turns that off with `WithMessageStrictness(GesMessageStrictness.Off)`, Swift
+  `withMessageStrictness(.off)`; one that declares them all takes `Error`, so that a misspelled message is found before the script runs.
 
 | | C# | Swift |
 | --- | --- | --- |

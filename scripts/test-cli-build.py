@@ -228,7 +228,7 @@ sets: [set #contract, files: ['Perception.gess', 'Damage.gess']]
 steps: [
   scripts #drones, set: contract, files: ['drones/*.ges'],
     imports: ['@Target', 'inbound DamageEvents leading ({first})', 'outbound Ping'], open: ['inbound Seen']
-  compile #guard, set: contract, files: ['drones/guard.ges'], folder: 'out', imports: [], open: []
+  compile #guard, set: contract, files: ['drones/guard.ges'], folder: 'out', imports: [], open: [], messages: #off
 ]
 targets: [target #default { drones, guard }]
 launches: [
@@ -239,6 +239,7 @@ launches: [
 """
 
 IMPORTS_WRONG = HEADER + """:Schema(:GesBuild)
+defaults: [messages: #off]
 sets: [set #contract, files: ['Perception.gess', 'Damage.gess']]
 steps: [
   scripts #lists, set: contract, files: ['drones/*.ges'], imports: ['@Target', ':Nothere'], open: ['Seen']
@@ -287,8 +288,12 @@ messages DamageEvents as (Hit)
     "named/named.ges": HEADER + "module named\n\non Look(at as @Target) {\n  emit ConsoleOut(at)\n}\n",
 }
 
+# What a build says once when a step without a level of its own had a finding about its messages.
+MESSAGE_NOTE = ("note: Messages are checked against what schemas declare and imports bring. "
+                "'messages: #off' in a step or in defaults turns that off.\n")
+
 IMPORT_WARNING = ("drones/scout.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part). "
-                  "The closest is Hit(drone, part, force).\n")
+                  "The closest is Hit(drone, part, force).\n" + MESSAGE_NOTE)
 
 IMPORT_OPTIONS = ("--schema Perception.gess --schema Damage.gess --import @Target --import 'inbound DamageEvents leading (drone)' "
                   "--import 'outbound Ping' --open 'inbound Seen' -q")
@@ -317,6 +322,7 @@ IMPORTS_WRITTEN_OUT = "imports: ['@Target', 'inbound DamageEvents leading (drone
 # `imports` without `set` names the modules that GES ships. A step with a set and without `imports` imports its handle types, external
 # types and extension namespaces.
 SHIPPED = HEADER + """:Schema(:GesBuild)
+defaults: [messages: #off]
 sets: [set #game, files: ['Game.gess']]
 steps: [
   scripts #clock, files: ['clock.ges'], imports: ['ges.host']
@@ -332,6 +338,24 @@ SHIPPED_CLOCK = "on Go { emit Out(time: :host.now()) }\n"
 SHIPPED_FILES = {"build.gesd": SHIPPED, "clock.ges": HEADER + SHIPPED_CLOCK, "own.ges": HEADER + "import :host\n" + SHIPPED_CLOCK,
                  "Game.gess": HEADER + "external :Route as { length: :Number }\nextension :nav { function route(goal: :Number) → :Route }\n",
                  "route.ges": HEADER + "on Go(goal) { emit Out(near: (:nav.route(goal: goal) as :Route).length) }\n"}
+
+# The level of the message checks: that of the step, else that of the defaults, else none given, which is `warn`. `Main` and ConsoleOut are
+# known without `imports`; a level changes the key of its step but no byte of its output.
+MESSAGES = HEADER + """:Schema(:GesBuild)
+defaults: [messages: #error]
+steps: [
+  scripts #strict, files: ['bot.ges']
+  scripts #loose, files: ['lost.ges'], messages: #warn
+  compile #quiet, files: ['lost.ges'], folder: 'out', messages: #off
+  scripts #fails, files: ['lost.ges']
+]
+targets: [target #default { strict, loose, quiet }]
+"""
+
+MESSAGES_FILES = {"build.gesd": MESSAGES, "bot.ges": BOT, "lost.ges": HEADER + "on Main(args) { emit Lost() }\n"}
+
+LOST = ("lost.ges(3,22): {} validate.undeliverableSend: Nothing takes the message Lost(). "
+        "If the host takes it, a schema declares it and an outbound import brings it.\n")
 
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)
@@ -533,8 +557,8 @@ ges schema generate schemas/World.gess --root Pose --param worldWidth=500m --lan
 ges schema layout schemas/World.gess --model view -o out/types.json
 ges schema hash schemas/World.gess --root Pose --param worldWidth=500m > out/pose.hash
 ges document check data/crew.gesd data/status.gesd --schema schemas/World.gess --schema schemas/Crew.gess --param worldWidth=500m -q
-ges check scripts/bots/guard.ges --schema schemas/World.gess --schema schemas/Crew.gess --import @Crew --open '' -q
-ges check scripts/bots/scout.ges --schema schemas/World.gess --schema schemas/Crew.gess --import @Crew --open '' -q
+ges check scripts/bots/guard.ges --schema schemas/World.gess --schema schemas/Crew.gess --import @Crew --import 'inbound Main from ges.cli' --import 'outbound Console by name from ges.cli' --open '' -q
+ges check scripts/bots/scout.ges --schema schemas/World.gess --schema schemas/Crew.gess --import @Crew --import 'inbound Main from ges.cli' --import 'outbound Console by name from ges.cli' --open '' -q
 ges compile scripts/bots/guard.ges --no-debug -q -o out/programs/bots/guard.gesb
 ges compile scripts/bots/scout.ges --no-debug -q -o out/programs/bots/scout.gesb
 ges store export data/crew.gesd --schema schemas/World.gess --schema schemas/Crew.gess -o out/crew.json
@@ -1110,7 +1134,7 @@ process shown: ended with exit code 0.
     ("imports", IMPORTS_FILES, ".", [
         (["--plan"], 0, f"""ges check drones/guard.ges {IMPORT_OPTIONS}
 ges check drones/scout.ges {IMPORT_OPTIONS}
-ges compile drones/guard.ges --schema Perception.gess --schema Damage.gess --import '' --open '' -q -o out/guard.gesb
+ges compile drones/guard.ges --schema Perception.gess --schema Damage.gess --import '' --open '' --messages off -q -o out/guard.gesb
 """, ""),
         ([], 0, """Build build.gesd, target default: 2 steps.
 scripts drones: 2 programs checked.
@@ -1144,12 +1168,12 @@ scripts drones: 2 programs checked.
 Built step drones: 1 step done (T).
 """, """drones/guard.ges(5,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part, force). The closest is Hit(unit, part, force).
 drones/scout.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part, force). The closest is Hit(unit, part, force).
-"""),
+""" + MESSAGE_NOTE),
         (["drones"], 0, """Build build.gesd, step drones: 1 step.
 scripts drones: 2 programs checked.
 Built step drones: 1 step done (T).
 """, ""),
-        ("write", "build.gesd", IMPORTS.replace("open: ['inbound Seen']", "open: ['inbound Seen', ':Contact']").replace("imports: []", "imports: ['@Target']")),
+        ("write", "build.gesd", IMPORTS.replace("open: ['inbound Seen']", "open: ['inbound Seen', ':Contact']").replace("imports: [], open: [], messages: #off", "imports: ['@Target'], open: [], messages: #off")),
         ([], 0, """Build build.gesd, target default: 2 steps.
 scripts drones: 2 programs checked.
 compile guard: out unchanged (1 file).
@@ -1237,11 +1261,11 @@ build.gesd: error build.stepFailed: Build failed: 3 steps failed (schemas contra
 """),
     ]),
     ("shipped-modules", SHIPPED_FILES, ".", [
-        (["--plan"], 0, """ges check clock.ges --import ges.host -q
-ges check clock.ges --import ges.geometry -q
-ges compile own.ges -q -o out/own.gesb
-ges check route.ges --schema Game.gess -q
-ges check route.ges --schema Game.gess --import '' -q
+        (["--plan"], 0, """ges check clock.ges --import ges.host --messages off -q
+ges check clock.ges --import ges.geometry --messages off -q
+ges compile own.ges --messages off -q -o out/own.gesb
+ges check route.ges --schema Game.gess --messages off -q
+ges check route.ges --schema Game.gess --import '' --messages off -q
 """, ""),
         (["clock", "program", "everything"], 0, """Build build.gesd, step clock, step program, step everything: 3 steps.
 scripts clock: 1 program checked.
@@ -1253,6 +1277,41 @@ Built step clock, step program, step everything: 3 steps done (T).
 """, """clock.ges(3,24): error validate.undeclaredExtension: No declaration has the extension :host.now(). ges.host declares :host.now, but it is not imported.
 scripts none: failed.
 build.gesd: error build.stepFailed: Build failed: 1 step failed (scripts none).
+"""),
+    ]),
+    ("messages", MESSAGES_FILES, ".", [
+        (["--plan", "default", "fails"], 0, """ges check bot.ges --messages error -q
+ges check lost.ges --messages warn -q
+ges compile lost.ges --messages off -q -o out/lost.gesb
+ges check lost.ges --messages error -q
+""", ""),
+        ([], 0, """Build build.gesd, target default: 3 steps.
+scripts strict: 1 program checked.
+scripts loose: 1 program checked.
+compile quiet: 1 file written to out.
+Built target default: 3 steps done (T).
+""", LOST.format("warning")),
+        ([], 0, """Build build.gesd, target default: 3 steps.
+scripts strict: up to date.
+scripts loose: 1 program checked.
+compile quiet: up to date.
+Built target default: 1 step done, 2 up to date (T).
+""", LOST.format("warning")),
+        (["fails"], 1, "Build build.gesd, step fails: 1 step.\n", LOST.format("error") + """scripts fails: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (scripts fails).
+"""),
+        # Without a level the command's own holds, and the note names the way to another; the key of a step holds what the file gives.
+        ("write", "build.gesd", MESSAGES.replace("defaults: [messages: #error]\n", "").replace("messages: #off", "messages: #warn")),
+        (["--plan", "strict"], 0, "ges check bot.ges -q\n", ""),
+        (["default", "fails"], 0, """Build build.gesd, target default, step fails: 4 steps.
+scripts strict: 1 program checked.
+scripts loose: 1 program checked.
+compile quiet: out unchanged (1 file).
+scripts fails: 1 program checked.
+Built target default, step fails: 4 steps done (T).
+""", LOST.format("warning") * 3 + MESSAGE_NOTE),
+        ("write", "build.gesd", MESSAGES.replace("#error", "#strict")),
+        (["--plan"], 1, "", """build.gesd(4,22): error document.fieldType: The document breaks its schema (document.fieldType) at line 4, column 22.
 """),
     ]),
     ("warnings", WARNED_FILES, ".", [

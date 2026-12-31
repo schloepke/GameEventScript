@@ -70,6 +70,8 @@ internal sealed class GesImportResolver
     }
 
     private readonly GesSchemaSet? _set;
+    // A second set, whose messages a tool exchanges with every script, or null.
+    private readonly GesSchemaSet? _hostSet;
     private readonly GesFindings _findings;
     // Whether the host gives a list of what is open, which replaces what the sets of imports say, and whether any list decides: a set
     // among the standard imports closes whatever it does not open.
@@ -100,11 +102,12 @@ internal sealed class GesImportResolver
     private readonly HashSet<(GesImportSet Set, bool IsOpen)> _taken = [];
     private readonly HashSet<(string Code, GesSourceLocation Place)> _reported = [];
 
-    private GesImportResolver(GesSchemaSet? set, int? openCount, GesFindings findings, (bool Open, bool Standard) unread)
+    private GesImportResolver(GesSchemaSet? set, GesSchemaSet? hostSet, int? openCount, GesFindings findings, (bool Open, bool Standard) unread)
     {
         _unread = unread;
         _openCount = openCount ?? 0;
         _set = set;
+        _hostSet = hostSet;
         _isOpenFinal = _hasOpenList = openCount is not null;
         _findings = findings;
     }
@@ -120,16 +123,12 @@ internal sealed class GesImportResolver
     // Whether one more finding may look for the closest name.
     internal bool MaySearch() => _searches < MaximumSearches && ++_searches > 0;
 
-    internal bool HasInbound => Imported.Inbound.Count > 0;
-
-    internal bool HasOutbound => Imported.Outbound.Count > 0;
-
     // `openCount` is the number of texts in the list of what is open, null without that list. `unread` says which lists of the host have a
     // text with a syntax error, which is not among their imports.
-    internal static GesImportResolver Resolve(GesSchemaSet? set, int? openCount, IReadOnlyList<HostImport> open, IReadOnlyList<HostImport> standard,
+    internal static GesImportResolver Resolve(GesSchemaSet? set, GesSchemaSet? hostSet, int? openCount, IReadOnlyList<HostImport> open, IReadOnlyList<HostImport> standard,
         IReadOnlyList<(string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)> sources, GesFindings findings, (bool Open, bool Standard) unread)
     {
-        var resolver = new GesImportResolver(set, openCount, findings, unread);
+        var resolver = new GesImportResolver(set, hostSet, openCount, findings, unread);
         foreach (var import in open) resolver.ResolveHost(Side.Open, OpenSource, import, resolver.Opened);
         foreach (var import in standard) resolver.ResolveHost(Side.Standard, ImportsSource, import, resolver.Imported);
         resolver._side = Side.Script;
@@ -174,8 +173,23 @@ internal sealed class GesImportResolver
     // The sets an import looks in, the project's before the modules of GES. Those are read only when a caller goes on to them.
     private IEnumerable<GesSchemaSet> Sets()
     {
-        if (_set is not null) yield return _set;
+        foreach (var set in MessageSets()) yield return set;
         yield return GesSchemaLibrary.Set;
+    }
+
+    // The sets that declare messages. The modules of the compiler have none.
+    private IEnumerable<GesSchemaSet> MessageSets()
+    {
+        if (_set is not null) yield return _set;
+        if (_hostSet is not null) yield return _hostSet;
+    }
+
+    // The first message of this name, from a module if one is given.
+    private GesSchema? FindMessage(string name, string? from = null)
+    {
+        foreach (var set in MessageSets())
+            if (set.FindMessage(name) is { } message && IsFrom(message.Module, from)) return message;
+        return null;
     }
 
     // The imported external types in the order of the set, then those of GES, each with the place of the import that brought it.
@@ -197,8 +211,9 @@ internal sealed class GesImportResolver
     {
         var messages = Imported.Messages(inbound);
         if (messages.Count == 0) yield break;
-        foreach (var schema in _set!.Schemas)
-            if (messages.TryGetValue(schema, out var form)) yield return new GesImportedMessage(schema, form.IsPartial, form.Leading, form.IsByName);
+        foreach (var set in MessageSets())
+            foreach (var schema in set.Schemas)
+                if (messages.TryGetValue(schema, out var form)) yield return new GesImportedMessage(schema, form.IsPartial, form.Leading, form.IsByName);
     }
 
     internal IEnumerable<GesExtensionReference> Extensions()
@@ -222,9 +237,11 @@ internal sealed class GesImportResolver
     // The module of a message of exactly this name that a script may import in a direction, empty for one of a source without a
     // module, or null. A set that stands for its messages is none.
     internal string? OpenMessage(string name, bool inbound)
-        => _set?.FindMessage(name) is { } message && (message.Kind != GesSchemaKind.Messages || message.Fields.Count > 0) && IsVisible(message, inbound ? Direction.Inbound : Direction.Outbound)
-            ? message.Module
-            : null;
+    {
+        foreach (var set in MessageSets())
+            if (set.FindMessage(name) is { } message && (message.Kind != GesSchemaKind.Messages || message.Fields.Count > 0) && IsVisible(message, inbound ? Direction.Inbound : Direction.Outbound)) return message.Module;
+        return null;
+    }
 
     // The same for the extension functions of a namespace.
     internal string? OpenExtension(string extensionName, string functionName)
@@ -454,7 +471,7 @@ internal sealed class GesImportResolver
                     : $"The module {item.Name} declares nothing that an import brings.");
                 return;
             case ItemKind.Message:
-                if (_set?.FindMessage(item.Name) is { } message && IsFrom(message.Module, from)) brought.AddMessage(message);
+                if (FindMessage(item.Name, from) is { } message) brought.AddMessage(message);
                 break;
             case ItemKind.Type:
                 foreach (var set in Sets())
@@ -553,7 +570,7 @@ internal sealed class GesImportResolver
     // For a name of the host that is no message, the closest set of imports.
     private string ClosestSet(string name)
     {
-        if (_side == Side.Script || _set?.FindMessage(name) is not null || !MaySearch()) return string.Empty;
+        if (_side == Side.Script || FindMessage(name) is not null || !MaySearch()) return string.Empty;
         var names = new List<string>();
         foreach (var set in Sets())
             foreach (var importSet in set.ImportSets) names.Add(importSet.Name);
@@ -740,7 +757,9 @@ internal sealed class GesImportResolver
         switch (item.Kind)
         {
             case ItemKind.Message:
-                return _set?.FindMessage(item.Name) is { } message && IsVisible(message, direction) ? message.Module : null;
+                foreach (var set in MessageSets())
+                    if (set.FindMessage(item.Name) is { } message && IsVisible(message, direction)) return message.Module;
+                return null;
             case ItemKind.Type:
                 return OpenType(item.Name, false);
             case ItemKind.Handle:

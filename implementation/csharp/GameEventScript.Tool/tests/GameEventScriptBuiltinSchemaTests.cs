@@ -12,6 +12,7 @@ namespace GameEventScript.Tests.Native.Tool;
 public sealed class GameEventScriptBuiltinSchemaTests
 {
     private static readonly string BuildDirectory = Path.Combine(TestRepositoryPaths.Root, "implementation", "schemas", "build");
+    private static readonly string CliSource = Path.Combine(TestRepositoryPaths.Root, "implementation", "schemas", "cli", "Cli.gess");
     private string _directory = null!;
 
     /// <summary>Creates an isolated directory for document files.</summary>
@@ -62,6 +63,31 @@ public sealed class GameEventScriptBuiltinSchemaTests
             }
 
             Assert.AreEqual(0, ToolGeneratedDirectory.Check(directory, files), $"{directory} is outdated; run the test with GES_UPDATE_BUILTIN_SCHEMAS=1.");
+        }
+    }
+
+    /// <summary>Verifies that the module <c>ges.cli</c> in both CLIs is that of its file. With GES_UPDATE_BUILTIN_SCHEMAS=1 the test writes it instead.</summary>
+    [TestMethod]
+    public void TheEmbeddedCliModuleIsCurrent()
+    {
+        var text = File.ReadAllText(CliSource).Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.DoesNotContain("\\", text);
+        CollectionAssert.AreEqual(new[] { "ges.cli" }, ToolBuiltinSchemas.ParseOwn([new GesSchemaSource("ges.cli", text)]).Modules.ToArray());
+        // Both languages write such a literal alike; the last line break of the text needs an empty line.
+        var literal = "\"\"\"\n" + string.Concat(text.Split('\n').Select(line => (line.Length == 0 ? "" : "        " + line) + "\n")) + "        \"\"\"";
+        const string header = "// Copyright 2026 Stephan Schlöpke\n// SPDX-License-Identifier: Apache-2.0\n\n";
+        const string origin = "// Written from implementation/schemas/cli/Cli.gess by the C# test GameEventScriptBuiltinSchemaTests with GES_UPDATE_BUILTIN_SCHEMAS=1.\n// Do not edit.\n";
+        (string Path, string Text)[] outputs =
+        [
+            (Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Tool", "src", "ToolCliSchema.cs"),
+                header + "namespace GameEventScript.Tool;\n\n" + origin + "internal static class ToolCliSchema\n{\n    internal const string Text =\n        " + literal + ";\n}\n"),
+            (Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptTool", "Sources", "GameEventScriptTool", "ToolCliSchema.swift"),
+                header + origin + "enum ToolCliSchema {\n    static let text = " + literal + "\n}\n")
+        ];
+        foreach (var (path, expected) in outputs)
+        {
+            if (Environment.GetEnvironmentVariable("GES_UPDATE_BUILTIN_SCHEMAS") == "1") File.WriteAllText(path, expected);
+            else Assert.AreEqual(expected, File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal), $"{path} is not current; run this test with GES_UPDATE_BUILTIN_SCHEMAS=1.");
         }
     }
 
@@ -116,11 +142,11 @@ public sealed class GameEventScriptBuiltinSchemaTests
     {
         var list = Run("schema", "builtin");
         Assert.AreEqual(0, list.ExitCode, list.StandardError);
-        Assert.AreEqual(string.Join(Environment.NewLine, "GesBuild", "ges.geometry", "ges.host", ""), list.StandardOutput);
+        Assert.AreEqual(string.Join(Environment.NewLine, "GesBuild", "ges.cli", "ges.geometry", "ges.host", ""), list.StandardOutput);
         var source = File.ReadAllText(Path.Combine(BuildDirectory, "GesBuild.gess")).Replace("\r\n", "\n", StringComparison.Ordinal);
         Assert.AreEqual(source, Run("schema", "builtin", "GesBuild").StandardOutput.Replace("\r\n", "\n", StringComparison.Ordinal));
         Assert.AreEqual(source, Run("schema", "builtin", ":GesBuild_Run").StandardOutput.Replace("\r\n", "\n", StringComparison.Ordinal));
-        foreach (var (module, file) in new[] { ("ges.geometry", "Geometry.gess"), ("ges.host", "Host.gess") })
+        foreach (var (module, file) in new[] { ("ges.geometry", "Geometry.gess"), ("ges.host", "Host.gess"), ("ges.cli", "../cli/Cli.gess") })
         {
             var path = Path.Combine(BuildDirectory, "..", "library", file);
             Assert.AreEqual(File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal), Run("schema", "builtin", module).StandardOutput.Replace("\r\n", "\n", StringComparison.Ordinal));

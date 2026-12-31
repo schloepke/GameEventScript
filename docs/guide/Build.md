@@ -105,13 +105,16 @@ $ ges build drones
 Build build.gesd, step drones: 1 step.
 Drones/scout.ges(3,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, part). The closest is Hit(drone, part, force).
 scripts drones: 1 program checked.
+note: Messages are checked against what schemas declare and imports bring. 'messages: #off' in a step or in defaults turns that off.
 Built step drones: 1 step done (0.1 s).
 ```
 
-A warning does not fail the build, but the step runs again and repeats it until you repair the script. An error in a list
+A warning does not fail the build, but the step runs again and repeats it until you repair the script. With `messages: #error` the step fails
+instead, with `messages: #off` it checks no messages, and `defaults: [messages: #error]` says it for every step. Scripts that send to each other
+belong into one step with `together: true`; checked one by one, each misses what the others send. An error in a list
 names the list and the place in it, such as `imports(2,1)`, above the line `scripts drones: failed.`
 
-Without `imports` the scripts know every handle type, external type and extension of the set, without `open` they may import everything. An empty list means
+Without `imports` the scripts know every handle type, external type and extension of the set and the messages of `ges run`, without `open` they may import everything. An empty list means
 none: with `imports: []` a script knows only what it imports itself, and with `open: []` it can import nothing.
 
 If the schemas have a [set of imports](Language.md#import-from-schemas), its name replaces both lists: `imports: ['CarrierScripts']`.

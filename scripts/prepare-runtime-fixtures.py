@@ -42,6 +42,7 @@ def prepare(corpus):
                  programVersion=case.metadata.get('binaryFixture', {}).get('programVersion', 0),
                  handleSchemas=handle_schemas(case),
                  importSetup=import_setup.prepare(case),
+                 messages=case.metadata.get('compile', {}).get('messages', 'warn'),
                  documentSha256=case.document.digest.upper())
             for case in cases if case.kind in
             {'scriptApi', 'loadError', 'performance', 'bytecodeSnapshot', 'programBinary'}]

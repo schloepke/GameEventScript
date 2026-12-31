@@ -8,10 +8,13 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tool;
 
 // The schema set of `--schema`, null without the option, with what the sources of a command import: what a host registers of the set
-// (null), or with `--import` just what that names, and what `--open` lets them import themselves; null opens everything.
+// (null), or with `--import` just what that names, and what `--open` lets them import themselves; null opens everything. Imports of
+// `--import` also replace those of the CLI's own messages.
 internal sealed class ToolSchemaSet(GesSchemaSet? set, IReadOnlyList<string>? imports, IReadOnlyList<string>? open)
 {
     internal GesSchemaSet? Set { get; } = set;
+
+    internal bool HasImports => imports is not null;
 
     internal GesProgramBuilder Apply(GesProgramBuilder builder)
     {
@@ -24,7 +27,7 @@ internal sealed class ToolSchemaSet(GesSchemaSet? set, IReadOnlyList<string>? im
         => Set is null ? [] : Set.HandleTypes.Select(type => "@" + type.Name).Concat(Set.ExternalTypes.Select(type => ":" + type.Name)).Concat(Set.Extensions.Select(extension => ":" + extension.Namespace).Distinct());
 }
 
-// The options `--schema`, `--import` and `--open` of the commands that compile. The given schema sources are read as one schema
+// The options `--schema`, `--import`, `--open` and `--messages` of the commands that compile. The given schema sources are read as one schema
 // set. The CLI registers no resolver, so only programs that do not read handle state can load.
 internal sealed class ToolSchemaOptions
 {
@@ -32,11 +35,27 @@ internal sealed class ToolSchemaOptions
     private List<string>? _imports;
     private List<string>? _open;
 
+    // The level of `--messages`, or null without the option.
+    internal GesMessageStrictness? Messages { get; private set; }
+
     // Reads one of the options at `index` and its value; false for any other argument. An error is a usage error.
     internal bool Read(string[] arguments, ref int index, out string? error)
     {
         error = null;
         var option = arguments[index];
+        if (option == "--messages")
+        {
+            if (Messages is not null) error = "Specify --messages only once.";
+            else if (index + 1 == arguments.Length || Level(arguments[index + 1]) is not { } level) error = "Specify off, warn or error after --messages.";
+            else
+            {
+                Messages = level;
+                index++;
+            }
+
+            return true;
+        }
+
         if (option is not (ToolSchemas.Option or "--import" or "--open")) return false;
         if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || option == ToolSchemas.Option && string.IsNullOrWhiteSpace(arguments[index + 1]))
         {
@@ -56,6 +75,14 @@ internal sealed class ToolSchemaOptions
 
         return true;
     }
+
+    private static GesMessageStrictness? Level(string text) => text switch
+    {
+        "off" => GesMessageStrictness.Off,
+        "warn" => GesMessageStrictness.Warn,
+        "error" => GesMessageStrictness.Error,
+        _ => null
+    };
 
     // The usage error of options that need others, or null. `--import` alone names the modules that GES ships.
     internal string? Error => _schemas.Count == 0 && _open is not null ? "--open needs the schemas of --schema." : null;
@@ -94,10 +121,16 @@ internal static class ToolSchemas
         Console.Error.WriteLine($"{place}: error {exception.Code}: {exception.Message}");
     }
 
-    internal static GesProgramBuilder Builder(ToolSchemaSet? schemas)
+    // The messages of the CLI (`ges.cli`), which its sources handle and send without an import of their own.
+    private static readonly string[] CliImports = ["inbound Main from ges.cli", "outbound Console by name from ges.cli"];
+
+    // A compilation with the schemas and imports of the options. The CLI's own messages come with them unless `--import` names all
+    // imports; `run` exchanges them with every program and brings them always. Their module can be imported in any case.
+    internal static GesProgramBuilder Builder(ToolSchemaSet? schemas, GesMessageStrictness messages, bool isRun)
     {
-        var builder = new GesProgramBuilder();
-        return schemas?.Apply(builder) ?? builder;
+        var builder = new GesProgramBuilder().WithHostSchemas(ToolBuiltinSchemas.Cli).WithMessageStrictness(messages);
+        schemas?.Apply(builder);
+        return isRun || schemas is not { HasImports: true } ? builder.WithImports(CliImports) : builder;
     }
 
     // A host with the native parts of the modules that GES ships, so that it loads what a compilation with `ges.geometry` and `ges.host` accepts.

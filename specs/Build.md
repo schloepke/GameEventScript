@@ -74,6 +74,8 @@ with `program`, `arguments`, `directory`, `environment`, `systems`, whether it t
 the steps whose changed output `restart`s it under `ges launch --watch` ([Watching](#watching)).
 
 `variables` declare per-machine values: `variable #godot, environment: 'GODOT', macos: '/Applications/Godot.app'`.
+`defaults.messages` is the [level of the message checks](#checked-messages) of every `scripts` and `compile` step that gives none.
+
 `:GesBuild_Local`, a Map of variable values, is the schema of an optional local file beside a build file
 ([Variables](#variables)).
 
@@ -92,13 +94,13 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
 
 | Field | Absent | `[]` | With entries |
 | --- | --- | --- | --- |
-| `imports`, the [standard imports](Language.md#imports-of-the-host) of every source | every handle type, external type and extension namespace of the set, without its messages | nothing | just what the entries name |
+| `imports`, the [standard imports](Language.md#imports-of-the-host) of every source | every handle type, external type and extension namespace of the set, without its messages, and the messages of `ges run` | nothing | just what the entries name |
 | `open`, what a source may [import itself](Language.md#what-is-open) | everything, or what the [sets of imports](Language.md#sets-of-imports) in `imports` open | nothing | just what the entries name |
 
 - An entry may name a [set of imports](Schemas.md#sets-of-imports) of the schemas, as in `imports: ['DroneScripts']`; without `open` the set says what is open.
 - They are the options `--import` and `--open` of `ges check` and `ges compile`, one per entry in their order; an empty List is the option with
   an empty text, `--import ''` or `--open ''`.
-- `imports` without `set` names the modules of GES, such as `'ges.geometry'`. `open` without `set`, and an entry that is blank or begins with `-`, is `build.invalidStep`. Entries are `:GesBuild_Text`, so they may name
+- `imports` without `set` names the modules of GES, such as `'ges.geometry'`, and the [module of the CLIs](Schemas.md#the-module-of-the-clis), `ges.cli`. `open` without `set`, and an entry that is blank or begins with `-`, is `build.invalidStep`. Entries are `:GesBuild_Text`, so they may name
   [variables](#variables).
 - What an entry names is checked when the step runs, by the compiler. An error in one is reported at source `imports` or `open` with its place in
   the List as the line, once per step however many files the step checks, before the line `<kind> <name>: failed.` that names the step:
@@ -111,11 +113,31 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
   One in an entry of a set of imports names the schema source instead, such as `Contract/Scripts.gess(4,3)`.
 
 - A call of an extension that no import brings is the error [`validate.undeclaredExtension`](Language.md#undeclared-extensions).
-- With messages imported, the [import warnings](Language.md#import-warnings) apply, and the step runs again with every build until
-  they are repaired ([Incremental builds](#incremental-builds)). A step judges scripts by its imports alone: the messages `ges run`
-  exchanges with every program, such as `Main(args)` and `ConsoleOut`, are unknown here unless the set declares them and the step imports them.
+- Messages of the set reach a script only by an import with their direction, and the [message checks](#checked-messages) judge handlers and
+  sends against what is imported. Without `imports` these are the messages `ges run` exchanges with every program, such as `Main(args)` and
+  `ConsoleOut`; a step with `imports` that needs them names them, as in `'inbound Main from ges.cli'` and `'outbound Console by name from ges.cli'`.
 
 The field `imports` of a `generate` step is another: it names Swift modules.
+
+### Checked messages
+
+> **Since: Unreleased**
+
+`messages` of a `scripts` or `compile` step is the level of the [message checks](Language.md#message-checks), `#off`, `#warn` or `#error`, and
+`defaults.messages` the level of the steps that give none. Without both it is the one of the CLI, `#warn`:
+
+```gesd
+defaults: [messages: #error]
+steps: [
+  scripts #drones, set: contract, files: ['Drones/**/*.ges'], together: true, imports: ['DroneScripts']
+  scripts #sketches, files: ['Sketches/*.ges'], messages: #off
+]
+```
+
+- It is the option `--messages` of `ges check` and `ges compile`, which `--plan` shows and the key of the step holds only where the file gives a level.
+- A step with warnings runs again with every build until they are repaired ([Incremental builds](#incremental-builds)); at `#error` it fails.
+- Files that send to each other are judged apart unless `together` is true, so each needs an import of what the other sends or takes.
+- A build in which steps without a level warn of messages says once, before its summary, how to turn that off.
 
 ### Paths and file lists
 
@@ -224,7 +246,7 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
 | `hash` | `schema hash --root root`, printed into `output` |
 | `schemas` | `schema check` |
 | `documents` | `document check` on `files` with `--schema` of the set's sources, `--param` of every parameter value of the set and `--store` of `stores`; store files and state documents have the [limits of a host's stores](Documents.md#limits), other documents their own |
-| `scripts` | `check` on each file, or on all `together`, with `--schema` of the set's sources and `--import` and `--open` of [`imports` and `open`](#imports-of-scripts) |
+| `scripts` | `check` on each file, or on all `together`, with `--schema` of the set's sources, `--import` and `--open` of [`imports` and `open`](#imports-of-scripts) and `--messages` of the [level](#checked-messages) |
 | `compile` | with the same options, `compile` of each file into `folder`, keeping its path below the directory before the pattern's first wildcard segment, with `.gesb` instead of its extension; with `together`, one Program into `output`; `--no-debug` when `debug` is false |
 | `export` | `store export` into `output`, with the limits of a host's stores |
 
@@ -653,7 +675,7 @@ more provider without changing this resolution.
 
 `ges schema builtin` lists the providers by name; `ges schema builtin <Name>` prints the source of the provider of that
 name, or of the provider that declares the schema `Name`, so that other tools can generate their own models from it.
-An unknown name is `schema.unknownName` with exit code 1. The list also has the [modules of GES](Schemas.md#modules-of-ges) for scripts, `ges.geometry` and
+An unknown name is `schema.unknownName` with exit code 1. The list also has the [modules](Schemas.md#modules-of-ges) for scripts, `ges.cli`, `ges.geometry` and
 `ges.host` (*Since: Unreleased*). They describe no documents, so a header never names one of their types.
 
 ### GES's own sources

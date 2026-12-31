@@ -133,6 +133,10 @@ Precompile content with the Swift CLI:
 ges compile damage.ges -o artifacts/damage.gesb
 ```
 
+It warns that nothing sends `Calculate` and nothing takes `Done`, because only your application knows them. The program is written all the
+same. [Declare them in a schema and import them](Language.md#import-from-schemas), or add `--messages off`; in code `.withMessageStrictness(.off)`
+turns the check off.
+
 Then load bytes provided by your application using
 `try GameEventScriptProgram.read(bytes)`, where `bytes` is `[UInt8]`.
 Your app performs file or network I/O before this call. The reader and host

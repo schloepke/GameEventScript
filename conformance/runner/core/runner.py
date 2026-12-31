@@ -115,12 +115,13 @@ def case_request(case, fixtures):
     closed(case.metadata, fields | ({'binaryFixture', 'runtimeLimits'} if binary is not None else set()), 'case metadata')
     compile_options = {'debugInfo': ['debugSymbols', 'sourceMap', 'sourceArchive'], 'binaryRoundTrip': False}
     overrides = case.metadata.get('compile', {})
-    closed(overrides, set(compile_options), 'compile options')
+    closed(overrides, {*compile_options, 'messages'}, 'compile options')
     compile_options.update(overrides)
     debug = compile_options['debugInfo']
     if (not isinstance(debug, list) or any(not isinstance(x, str) for x in debug)
             or len(set(debug)) != len(debug) or set(debug) - {'debugSymbols', 'sourceMap', 'sourceArchive'}
-            or type(compile_options['binaryRoundTrip']) is not bool):
+            or type(compile_options['binaryRoundTrip']) is not bool
+            or compile_options.get('messages', 'warn') not in ('off', 'warn', 'error')):
         raise InvalidDocument('Invalid compile options')
     if binary is not None and compile_options['binaryRoundTrip']:
         raise InvalidDocument('Binary fixture cannot request a second roundtrip')

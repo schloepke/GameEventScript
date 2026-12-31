@@ -56,6 +56,8 @@ foreach (var testCase in requests.RootElement.EnumerateArray())
         }
         else GameEventScriptConformanceEnvironment.Configure(builder);
 
+        builder.WithMessageStrictness(GameEventScriptConformanceEnvironment.Strictness(testCase));
+
         var debug = GesDebugInfoOptions.None;
         foreach (var option in testCase.GetProperty("debugInfo").EnumerateArray())
             debug |= option.GetString() switch

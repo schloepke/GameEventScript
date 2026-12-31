@@ -123,15 +123,16 @@ Validation uses the following semantic codes:
   source `imports` or `open` and the place in the list as its line; so has a `parse.syntax` in one. One in a
   [set of imports](Language.md#sets-of-imports) stands at the entry in the schema source; **Since: Unreleased** — imports.
 
-A validation may also find warnings, which never keep a script from compiling. They stand among the errors in the
+A validation may also find warnings, which never keep a script from compiling. Each finding has its severity, `error` or `warning`, in
+`GesDiagnostic.Severity`; only the [message checks](Language.md#message-checks) can have the one or the other, as the embedding chooses. The warnings stand among the errors in the
 [order of the findings](#order-of-the-findings), and `GesProgramBuilder.Warnings` (Swift `warnings`) gives those of the last validation alone,
 also after a failed compilation. The warning codes are `validate.handleTypeNotEnumerable`, a store read of a type the
 host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read, and
 `validate.unreachableStatement`, a statement after `accept` or `reject` in the same block of a
 [change request handler](Language.md#change-requests), located at that statement;
-**Since: 0.7.0**; and `validate.unreachableHandler` and `validate.undeliverableSend`, a
-handler and a message literal that do not fit what is imported
-([import warnings](Language.md#import-warnings)); **Since: Unreleased** — imports. The `check` and `compile` commands of both CLIs, and `run` for the sources it compiles without
+**Since: 0.7.0**; and those of the [message checks](Language.md#message-checks), `validate.unreachableHandler` and `validate.undeliverableSend`, a
+handler no message reaches and a message literal nothing takes, which are errors at the level `error`, and `validate.unfollowedSend`, at that level only
+and always a warning, a send whose message the compiler cannot tell; **Since: Unreleased** — message checks. The `check` and `compile` commands of both CLIs, and `run` for the sources it compiles without
 `--scenario` and `--interactive`, print them to standard error as `path(line,column): warning code: message`, also with
 `--quiet`, and keep the exit code; **Since: Unreleased** — warnings of the CLIs.
 
@@ -177,7 +178,7 @@ A finding that another error may have caused is left out, because it would vanis
 finding is never an acceptance: the error that hides it always stands in the list.
 
 A **broken part** is what the parser could not read: a whole declaration, or a statement inside one that is otherwise sound. It **may declare** its first
-two names, of which the first may be a misspelled keyword, and what stands behind each declaration keyword in it, because an unclosed brace
+two names, of which the first may be a misspelled keyword, each `$name` in front of `be`, and what stands behind each declaration keyword in it, because an unclosed brace
 swallows the declarations behind it. Where such a keyword has no name behind it, any declaration of its kind may be there. A name it merely uses counts for nothing.
 
 - **H1: names of broken parts.** A missing function, predicate, constant, record type, handle type or extension function, or an overload with other labels, is not reported when a broken
@@ -185,10 +186,13 @@ swallows the declarations behind it. Where such a keyword has no name behind it,
   names it or may bind any name, or when the declaration or its neighbour is broken and binds the name elsewhere, so that a
   missing or additional brace may have moved the binding.
 - **H2: messages of broken parts.** Beside a syntax error no `validate.unreachableHandler` is reported, because the broken part may send any
-  message. `validate.undeliverableSend` is left out when a broken part names the message, or when it has an `on` without a readable handler.
+  message. `validate.undeliverableSend` is left out when a broken part names the message, stands right behind its name, so that its arguments may be there, or
+  has an `on` without a readable handler. This holds at every
+  [level](Language.md#message-checks) and with any imports: the other sends are judged beside a syntax error.
 - **H3: the end of a broken declaration.** In a declaration with a broken statement, or next to a broken declaration, nothing is reported that depends on
   all its statements: a missing decision of a change request handler, an unreachable statement, the result of a
-  predicate, a [cycle](Language.md#functions-and-predicates) through it and the draw of a routine that a change request handler calls. The other
+  predicate, a [cycle](Language.md#functions-and-predicates) through it, the draw of a routine that a change request handler calls and an unfollowed
+  send, whose name a lost statement may bind to a message. The other
   rules hold for its other statements.
 - **H4: failed imports.** An import that fails for a type or handle type hides missing types and handle types, one for an extension the missing extensions, one for a module or a set of imports
   all three and messages. A failed `inbound` import hides `validate.unreachableHandler`, a failed `outbound` one `validate.undeliverableSend`. An import that cannot be read, or a broken line
@@ -218,7 +222,7 @@ columns. A diagnostic points at the most specific source construct that causes i
   predicate test, constructor or reference;
 - `validate.cyclicCallGraph` once for each group of routines that all reach each other, at the earliest declaration of the group;
 - `validate.forbiddenInChangeRequest` for a draw in a called routine at the first draw there;
-- `validate.undeliverableSend` for a message that a [guard](Language.md#import-warnings) names at the whole test;
+- `validate.undeliverableSend` for a message that a [guard](Language.md#guarded-sends) names at the whole test;
 - `compile.numericLimitExceeded` at the declaration that passes the limit, or at the Program's first source for a limit of all
   declarations together, and the other `compile.*` diagnostics at the assembly line that is being lowered.
 

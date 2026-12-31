@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using GameEventScript.Api;
+using GameEventScript.Tests.Conformance;
 
 const int maxBytes = 32 * 1024 * 1024;
 var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing", "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records", "message-derivation", "temporal", "commit-writer", "extension-check", "external-declarations", "function-calls", "message-check" };
@@ -249,7 +250,8 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     if (allocation && Text(test.GetProperty("measurement"), "profile") == TimingObservations.Profile) TimingObservations.Validate(test);
     else if (allocation) AllocationObservations.Validate(test);
     var options = test.GetProperty("compile");
-    Fields(options, "debugInfo", "binaryRoundTrip");
+    Fields(options, ["debugInfo", "binaryRoundTrip", .. options.TryGetProperty("messages", out _) ? ["messages"] : Array.Empty<string>()]);
+    _ = GameEventScriptConformanceEnvironment.Strictness(options);
     _ = options.GetProperty("binaryRoundTrip").GetBoolean();
     var debug = options.GetProperty("debugInfo");
     var names = new HashSet<string>(StringComparer.Ordinal);

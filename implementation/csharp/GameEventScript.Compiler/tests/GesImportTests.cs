@@ -215,7 +215,7 @@ public sealed class GesImportTests
             "(4,1) No message reaches the handler Miss(x). engine.damage declares Miss, but it is not imported inbound.",
             "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
             "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
-            "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
+            "(7,1) No message reaches the handler Far. If the host sends it, a schema declares it and an inbound import brings it.",
         }, warnings);
         warnings = Warnings(["inbound Hit", "outbound Fire by name"], """
             module main
@@ -226,8 +226,8 @@ public sealed class GesImportTests
         {
             "(2,1) No message reaches the handler Hit(message). The closest is Hit(part, _).",
             "(2,22) Nothing takes the message Fier(a). The closest is Fire.",
-            "(2,44) Nothing takes the message Xylophone(). A schema declares it, and an outbound import brings it.",
-            "(3,1) No message reaches the handler Somewhere(). A schema declares it, and an inbound import brings it."
+            "(2,44) Nothing takes the message Xylophone(). If the host takes it, a schema declares it and an outbound import brings it.",
+            "(3,1) No message reaches the handler Somewhere(). If the host sends it, a schema declares it and an inbound import brings it."
         }, warnings);
     }
 
@@ -240,7 +240,7 @@ public sealed class GesImportTests
         var warnings = Warnings(["inbound Hit", "outbound Fire"], handlers + "on Miss(x) { }\n");
         Assert.HasCount(121, warnings);
         for (var index = 0; index < 100; index++) StringAssert.EndsWith(warnings[index], index % 2 == 0 ? " The closest is Hit(part, _)." : " The closest is Fire(charge).");
-        for (var index = 100; index < 120; index++) StringAssert.EndsWith(warnings[index], $" A schema declares it, and an {(index % 2 == 0 ? "inbound" : "outbound")} import brings it.");
+        for (var index = 100; index < 120; index++) StringAssert.EndsWith(warnings[index], index % 2 == 0 ? " If the host sends it, a schema declares it and an inbound import brings it." : " If the host takes it, a schema declares it and an outbound import brings it.");
         StringAssert.EndsWith(warnings[120], " engine.damage declares Miss, but it is not imported inbound.");
         var calls = Errors([":engine.math"], $"on Go(a) {{ emit Out(all: [{string.Join(", ", Enumerable.Range(0, 101).Select(index => $":engine.math.near(a{index}: 1)"))}, :host.now()]) }}\n");
         Assert.HasCount(102, calls);
@@ -293,8 +293,8 @@ public sealed class GesImportTests
             on Hit(part) { }
             on Hot(part) { emit Fire(charge: #a) }
             """;
-        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). A schema declares it, and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."];
-        Assert.AreEqual(string.Join("\n", texts[0] + " The closest is Miss().", texts[1], texts[2] + " The closest is Miss()."), string.Join("\n", Warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"])));
+        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). If the host sends it, a schema declares it and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."];
+        Assert.AreEqual(string.Join("\n", texts[0] + " If the host sends it, a schema declares it and an inbound import brings it.", texts[1], texts[2] + " If the host takes it, a schema declares it and an outbound import brings it."), string.Join("\n", Warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"])));
         Assert.AreEqual(string.Join("\n", new[]
         {
             texts[0] + " engine.damage declares Hit, but it is not imported inbound.", texts[1], texts[2] + " engine.damage declares Fire, but it is not imported outbound."
@@ -311,12 +311,12 @@ public sealed class GesImportTests
         CollectionAssert.AreEqual(new[] { "(1,40) No declaration has the extension :geometry.area(_)." + hint, "(1,59) No declaration has the extension :geometry.area(_, by)." + hint }, Errors(["ges.host"], source));
         var failed = new GesProgramBuilder().WithSchemas(Set).WithImports("inbound Hit").AddScript("on Never { emit Out(value: missing) }\n", "main.ges");
         Assert.ThrowsExactly<GesCompileException>(() => failed.Compile());
-        Assert.AreEqual(GesDiagnosticCodes.ValidateUnreachableHandler, failed.Warnings.Single().Code);
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.ValidateUnreachableHandler, GesDiagnosticCodes.ValidateUndeliverableSend }, failed.Warnings.Select(item => item.Code).ToArray());
     }
 
     private static string[] Errors(string[] imports, string source, string[]? open = null)
     {
-        var builder = new GesProgramBuilder().WithSchemas(Set, open).WithImports(imports).AddScript(source, "main.ges");
+        var builder = new GesProgramBuilder().WithSchemas(Set, open).WithImports(imports).WithMessageStrictness(GesMessageStrictness.Off).AddScript(source, "main.ges");
         var diagnostics = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile()).Diagnostics;
         Assert.HasCount(0, builder.Warnings);
         foreach (var error in diagnostics) Assert.AreEqual((GesDiagnosticPhase.Validate, GesDiagnosticCodes.ValidateUndeclaredExtension, GesDiagnosticSymbolKind.Function), (error.Phase, error.Code, error.SymbolKind));
@@ -328,6 +328,44 @@ public sealed class GesImportTests
         var builder = new GesProgramBuilder().WithSchemas(Set, open).WithImports(imports).AddScript(source, "main.ges");
         builder.Compile();
         return builder.Warnings.Select(warning => $"({warning.SourceLocation?.Line},{warning.SourceLocation?.Column}) {warning.Message}").ToArray();
+    }
+
+    // A program has the same bytes at every level; a level that does not exist is refused.
+    [TestMethod]
+    public void TheLevelOfMessagesChangesNoByte()
+    {
+        const string source = "module main\nimport inbound Hit\non Hit as hit { emit Fire(charge: #a) }\non Relay(message) { emit message }\n";
+        GesProgramBuilder Builder(GesMessageStrictness level) => new GesProgramBuilder().WithSchemas(Set).WithMessageStrictness(level).AddScript(source, "main.ges");
+        var off = Builder(GesMessageStrictness.Off);
+        var expected = off.Compile().Encode();
+        Assert.IsEmpty(off.Warnings);
+        var warn = Builder(GesMessageStrictness.Warn);
+        CollectionAssert.AreEqual(expected, warn.Compile().Encode());
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.ValidateUndeliverableSend }, warn.Warnings.Select(item => item.Code).ToArray());
+        CollectionAssert.AreEqual(expected, new GesProgramBuilder().WithSchemas(Set).AddScript(source, "main.ges").Compile().Encode());
+        var strict = Builder(GesMessageStrictness.Error).WithImports("outbound Fire").AddScript("module main\non initialization { emit Relay(message: 1) }\n", "start.ges");
+        Assert.IsNotNull(strict.Compile());
+        Assert.AreEqual("The compiler cannot tell which message this sends, so nothing checks that it is taken. Send a message literal, a name bound once to one, or a name inside an 'if' that tests it, such as 'if message is Ping()'.",
+            strict.Warnings.Single().Message);
+        Assert.HasCount(2, Assert.ThrowsExactly<GesCompileException>(() => Builder(GesMessageStrictness.Error).Compile()).Diagnostics);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesProgramBuilder().WithMessageStrictness((GesMessageStrictness)3));
+    }
+
+    // A tool's set stands beside that of the application: `from` tells them apart, a name both declare is the one of the application, and neither replaces the other.
+    [TestMethod]
+    public void AToolAddsASetOfItsOwn()
+    {
+        var tool = GesSchemaSet.Parse("module tool.cli\nmessage Hit(code: :Number)\nmessage Stop()\n");
+        string[] Codes(string source, params string[] imports)
+        {
+            var builder = new GesProgramBuilder().WithSchemas(Set).WithHostSchemas(tool).WithImports(imports).AddScript(source, "main.ges");
+            return builder.Validate().Diagnostics.Select(item => item.Code).ToArray();
+        }
+
+        Assert.IsEmpty(Codes("on Hit(code) { }\non Stop() { }\n", "inbound Hit from tool.cli", "inbound Stop"));
+        Assert.IsEmpty(Codes("on Hit as hit { }\n", "inbound Hit"));
+        Assert.IsEmpty(Codes("on Hit as hit { }\n", "inbound Hit from engine.damage"));
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.ValidateUnreachableHandler }, Codes("on Stop() { }\n"));
     }
 
     // The builder has one set; a later one replaces it together with what is open.
@@ -398,7 +436,7 @@ public sealed class GesImportTests
     public void AMarkOfATypeThatIsNotImportedHasNoEffect()
     {
         var set = GesSchemaSet.Parse(Fleet);
-        var quiet = new GesProgramBuilder().WithHandleAccess(GesHandleAccess.ReadOnly, "Ship", "Nowhere", "").AddScript("on Go { emit Out() }\n");
+        var quiet = new GesProgramBuilder().WithHandleAccess(GesHandleAccess.ReadOnly, "Ship", "Nowhere", "").WithMessageStrictness(GesMessageStrictness.Off).AddScript("on Go { emit Out() }\n");
         Assert.IsNotNull(quiet.Compile());
         Assert.HasCount(0, quiet.Warnings);
         Assert.IsNotNull(quiet.WithSchemas(set).WithImports("@Team").Compile());

@@ -23,6 +23,7 @@ internal static class AdapterCompiler
         foreach (var source in test.GetProperty("sources").EnumerateArray())
             if (programId is null || source.GetProperty("program").GetString() == programId) builder.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
         var options = test.GetProperty("compile");
+        builder.WithMessageStrictness(GameEventScriptConformanceEnvironment.Strictness(options));
         var debug = GesDebugInfoOptions.None;
         foreach (var item in options.GetProperty("debugInfo").EnumerateArray())
             debug |= item.GetString() switch

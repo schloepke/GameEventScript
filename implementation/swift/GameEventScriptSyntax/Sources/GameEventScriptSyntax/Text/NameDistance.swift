@@ -18,13 +18,13 @@
         return Array(left.utf16).withUnsafeBufferPointer { left in Array(right.utf16).withUnsafeBufferPointer { distance(left, $0, limit) } }
     }
 
-    /// The first of the closest candidates below the limit, or nil.
+    /// The first of the closest candidates below the limit, or nil. One that differs in more than half of its characters is only a short name.
     @_spi(Syntax) public static func closest(_ name: String, _ candidates: some Sequence<String>) -> String? {
         var best: String?
         var bestDistance = limit
         for candidate in candidates {
             let found = distance(name, candidate, bestDistance)
-            if found >= bestDistance { continue }
+            if found >= bestDistance || found * 2 > max(name.utf16.count, candidate.utf16.count) { continue }
             best = candidate
             bestDistance = found
         }

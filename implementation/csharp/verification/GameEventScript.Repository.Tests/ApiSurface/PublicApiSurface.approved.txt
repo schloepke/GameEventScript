@@ -852,6 +852,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateUndecidedChangeRequest
   field static System.String ValidateUndeclaredExtension
   field static System.String ValidateUndeliverableSend
+  field static System.String ValidateUnfollowedSend
   field static System.String ValidateUnknownHandleType
   field static System.String ValidateUnknownImport
   field static System.String ValidateUnreachableHandler
@@ -1467,6 +1468,10 @@ static class GameEventScript.Api.GesMessageSignatureExtensions
   method static GameEventScript.Api.GameEventScriptMessage CreateMessage(GameEventScript.Api.GesMessageSignature signature, System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments, GameEventScript.Api.GesMessageTags tags)
   method static GameEventScript.Api.GameEventScriptMessage WithArguments(GameEventScript.Api.GesMessageSignature signature, GameEventScript.Runtime.Values.GesValue[] arguments)
   method static System.Boolean Matches(GameEventScript.Api.GesMessageSignature signature, GameEventScript.Api.GameEventScriptMessage message)
+enum GameEventScript.Api.GesMessageStrictness
+  enum-field Off = 0
+  enum-field Warn = 1
+  enum-field Error = 2
 sealed class GameEventScript.Api.GesMessageTags
   method System.Boolean Equals(GameEventScript.Api.GesMessageTags other)
   method System.Boolean Equals(System.Object obj)
@@ -1610,6 +1615,7 @@ sealed class GameEventScript.Api.GesProgramBuilder
   method GameEventScript.Api.GesProgramBuilder WithEnumerableHandleTypes(System.Collections.Generic.IEnumerable<System.String> names)
   method GameEventScript.Api.GesProgramBuilder WithHandleAccess(GameEventScript.Api.GesHandleAccess access, System.String[] names)
   method GameEventScript.Api.GesProgramBuilder WithImports(System.String[] imports)
+  method GameEventScript.Api.GesProgramBuilder WithMessageStrictness(GameEventScript.Api.GesMessageStrictness strictness)
   method GameEventScript.Api.GesProgramBuilder WithProgramVersion(System.UInt64 version)
   method GameEventScript.Api.GesProgramBuilder WithSchemas(GameEventScript.Api.GesSchemaSet schemas, System.Collections.Generic.IEnumerable<System.String> open)
   method GameEventScript.Api.GesScriptValidation Validate()

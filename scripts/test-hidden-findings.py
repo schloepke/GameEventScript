@@ -8,7 +8,7 @@ The compiler validates a source with syntax errors too and leaves out what a syn
 (specs/Diagnostics.md#hidden-findings). This check takes programs of the corpus that compile, removes a bracket or another token,
 or misspells a keyword, and compiles the result. The program is right except for this place, so every error or
 warning beside the syntax errors that the unbroken program does not have is wrong: it would vanish with the repair. With both ports the
-complete lists must agree too. A misspelled keyword that reads like a variable is rightly reported as one. Breaks that leave no syntax error are not judged.
+complete lists must agree too. Messages are judged at the strictest level, which finds the most. A misspelled keyword that reads like a variable is rightly reported as one. Breaks that leave no syntax error are not judged.
 """
 
 import argparse
@@ -143,7 +143,11 @@ def main():
     valid = programs(json.loads(requests.read_text(encoding="utf-8"))["cases"])
     ports = args.port or ["csharp"]
     originals = observe(ADAPTERS[ports[0]], valid, "bytecode")
-    valid = [(case, observed.get("warnings", [])) for case, observed in zip(valid, originals) if observed["status"] == "ok"]
+    valid = [case for case, observed in zip(valid, originals) if observed["status"] == "ok"]
+    for case in valid:
+        case["compile"] = dict(case["compile"], messages="error")
+    rejected, compiled = (observe(ADAPTERS[ports[0]], valid, kind) for kind in ("compileError", "bytecode"))
+    valid = [(case, first.get("diagnostics") or second.get("warnings", [])) for case, first, second in zip(valid, rejected, compiled)]
     cases = breaks([case for case, _ in valid], args.breaks)
     observed = {port: observe(ADAPTERS[port], [case for case, _ in cases], "compileError") for port in ports}
     failures = []

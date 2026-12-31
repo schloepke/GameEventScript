@@ -12,7 +12,8 @@ namespace GameEventScript.Tool;
 // provider. A source the CLI reads is GES's own when its text is a provider's embedded source, so that `schema check`,
 // `schema generate` and --schema accept the shipped `.gess` files; every other source may not declare names that begin
 // with Ges and an uppercase letter (schema.reservedName). The modules that the compiler ships, `ges.geometry` and `ges.host`, are
-// providers without schemas: they are listed, printed and recognized, but no document header finds anything in them.
+// providers without schemas, like the CLI's own messages (`ges.cli`): they are listed, printed and recognized, but no document
+// header finds anything in them.
 internal static class ToolBuiltinSchemas
 {
     internal sealed class Provider(string name, Func<GesSchemaSet> set)
@@ -36,8 +37,13 @@ internal static class ToolBuiltinSchemas
 
     private static readonly Provider[] Schemas = [new Provider("GesBuild", () => Build.GesBuildSchemas.Set)];
 
+    private static readonly Provider CliProvider = new("ges.cli", () => GesSchemaSet.ParseBuiltin(new GesSchemaSource("ges.cli", ToolCliSchema.Text)));
+
+    // The messages that `run` exchanges with every program.
+    internal static GesSchemaSet Cli => CliProvider.Set;
+
     internal static IReadOnlyList<Provider> Providers { get; } =
-        [.. Schemas, .. GesSchemaLibrary.Modules.Select(module => new Provider(module.Module, () => GesSchemaSet.ParseBuiltin(module.Source)))];
+        [.. Schemas, CliProvider, .. GesSchemaLibrary.Modules.Select(module => new Provider(module.Module, () => GesSchemaSet.ParseBuiltin(module.Source)))];
 
     // The provider whose set declares the schema, or null; two providers that both declare it are ambiguous.
     internal static Provider? Find(string schema)
@@ -79,6 +85,7 @@ internal static class ToolBuiltinSchemas
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         foreach (var module in GesSchemaLibrary.Modules)
             if (module.Source.Text == normalized) return true;
+        if (ToolCliSchema.Text == normalized) return true;
         foreach (var provider in Schemas)
             foreach (var source in provider.Set.Sources)
                 if (source.Text == normalized) return true;

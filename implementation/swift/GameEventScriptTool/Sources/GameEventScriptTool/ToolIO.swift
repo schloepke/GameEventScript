@@ -18,6 +18,8 @@ final class ToolIO {
     var errorContext = true
     // Whether findings of the compiler say where they end too.
     var ranges = false
+    // Whether findings about messages end with how to turn them off.
+    var showsMessageNote = false
     let noColor: Bool
     private(set) var outputError: (any Error)?
 
@@ -62,6 +64,12 @@ final class ToolIO {
         for warning in warnings { line("\(place(warning, "compile")): warning \(warning.code): \(warning.message)", toError: true) }
     }
 
+    // Tells how to turn the message checks off, when one of them is among the findings.
+    func messageNote(_ findings: [GesDiagnostic]) {
+        guard showsMessageNote, findings.contains(where: { [GesDiagnosticCodes.validateUnreachableHandler, GesDiagnosticCodes.validateUndeliverableSend].contains($0.code) }) else { return }
+        line("note: Messages are checked against what schemas declare and imports bring. '--messages off' turns that off.", toError: true)
+    }
+
     // Where a finding points: path(line,column), with `ranges` path(line,column,endLine,endColumn).
     private func place(_ finding: GesDiagnostic, _ fallback: String) -> String {
         guard let location = finding.sourceLocation else { return fallback }
@@ -75,7 +83,9 @@ final class ToolIO {
 
     func report(_ failure: any Error, fallback: String = "compile", argumentCode: String = "cli.usage") {
         switch failure {
-        case let error as GesCompileError: for value in error.diagnostics { diagnostic(value, fallback: fallback) }
+        case let error as GesCompileError:
+            for value in error.diagnostics { diagnostic(value, fallback: fallback) }
+            messageNote(error.diagnostics)
         case let error as GesDynamicLinkError: for value in error.diagnostics { diagnostic(value, fallback: "link") }
         case let error as GesProgramFormatError:
             line("\(fallback): error decode.\(error.code): \(error.message)", toError: true)

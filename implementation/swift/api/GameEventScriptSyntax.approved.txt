@@ -392,6 +392,7 @@ symbol {"access":"public","declaration":"static let validateShadowedVariable: St
 symbol {"access":"public","declaration":"static let validateUndecidedChangeRequest: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUndecidedChangeRequest"}
 symbol {"access":"public","declaration":"static let validateUndeclaredExtension: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUndeclaredExtension"}
 symbol {"access":"public","declaration":"static let validateUndeliverableSend: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUndeliverableSend"}
+symbol {"access":"public","declaration":"static let validateUnfollowedSend: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUnfollowedSend"}
 symbol {"access":"public","declaration":"static let validateUnknownHandleType: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUnknownHandleType"}
 symbol {"access":"public","declaration":"static let validateUnknownImport: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUnknownImport"}
 symbol {"access":"public","declaration":"static let validateUnreachableHandler: String","kind":"swift.type.property","path":"GameEventScriptSyntax.GesDiagnosticCodes.validateUnreachableHandler"}

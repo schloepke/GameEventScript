@@ -348,6 +348,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
 
         // Whether a command of the running step succeeded with diagnostics on stderr: its warnings.
         private bool _printedWarnings;
+
+        // Whether a step whose level nobody chose had a finding about its messages.
+        private bool _judgedMessages;
         private Process? _program;
         private volatile bool _cancelled;
 
@@ -723,6 +726,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 lock (_gate) RemoveTemporary();
             }
             if (_cancelled) return 130;
+            if (_judgedMessages) Console.Error.WriteLine("note: Messages are checked against what schemas declare and imports bring. 'messages: #off' in a step or in defaults turns that off.");
             var notRun = selection.Count - done - upToDate - skipped - failed.Count - outdated.Count;
             if (failed.Count == 0 && outdated.Count == 0)
             {
@@ -1001,6 +1005,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var declarations = new List<string>(schemas);
             AddImports(declarations, "--import", step.Imports);
             AddImports(declarations, "--open", step.Open);
+            if (LevelOf(step) is { } level) declarations.AddRange(["--messages", level.ToString().ToLowerInvariant()]);
             var invocations = new List<Invocation>();
             switch (step.Model)
             {
@@ -1056,6 +1061,11 @@ and a changed build file is read again, an invalid one leaving the previous in u
             }
             return invocations;
         }
+
+        private static readonly string[] MessageFindings = [$" warning {GesDiagnosticCodes.ValidateUnreachableHandler}: ", $" warning {GesDiagnosticCodes.ValidateUndeliverableSend}: "];
+
+        // How a scripts or compile step judges messages, or null where the file leaves it to the commands.
+        private GesBuild_Messages? LevelOf(BuildFile.Step step) => step.Messages ?? file.Model.Defaults?.Messages;
 
         private static void AddImports(List<string> arguments, string option, List<BuildFile.Text>? entries)
         {
@@ -1232,6 +1242,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 }
             }
             Console.Error.Write(findings.ToString());
+            if (LevelOf(step) is null && MessageFindings.Any(finding => findings.ToString().Contains(finding, StringComparison.Ordinal))) _judgedMessages = true;
             if (failed)
             {
                 Console.Error.WriteLine($"{step.Title}: failed.");

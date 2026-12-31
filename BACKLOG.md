@@ -60,7 +60,7 @@ here.
   Scripts import them ([imports](specs/Language.md#imports)), an extension call without a
   declaration is an [error](specs/Language.md#undeclared-extensions), and the compiler warns
   about handlers and sends that do not fit them
-  ([import warnings](specs/Language.md#import-warnings)). Open steps:
+  ([message checks](specs/Language.md#message-checks)). Open steps:
   - check the types of arguments and results against imported messages and
     [extension declarations](specs/Schemas.md#extensions);
   - use imported schemas as the source of record shapes, so the compiler checks

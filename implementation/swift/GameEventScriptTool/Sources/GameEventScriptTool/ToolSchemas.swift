@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import GameEventScriptCompiler
+@_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptGenerator
 @_spi(Tool) @_spi(Generator) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
@@ -423,7 +423,7 @@ extension Tool {
 
         var printed: Set<Printed> = []
         for importSet in set.importSets {
-            for finding in GesProgramBuilder().withSchemas(set).withImports(importSet.name).validate().diagnostics where printed.insert(.init(code: finding.code, place: finding.sourceLocation)).inserted {
+            for finding in GesProgramBuilder().withSchemas(set).withHostSchemas(ToolBuiltinSchemas.cli).withImports(importSet.name).validate().diagnostics where printed.insert(.init(code: finding.code, place: finding.sourceLocation)).inserted {
                 let place = finding.sourceLocation.map { "\($0.sourceName)(\($0.line ?? 1),\($0.column ?? 1))" } ?? "compile"
                 io.line("\(place): error \(finding.code): \(finding.message)", toError: true)
             }

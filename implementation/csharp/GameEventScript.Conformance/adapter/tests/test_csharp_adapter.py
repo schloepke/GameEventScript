@@ -418,7 +418,8 @@ class AdapterTests(unittest.TestCase):
         for modify in [lambda x: x['cases'][0].update(kind='scriptApi'),
                        lambda x: x['cases'][0].update(expected='must never reach adapter'),
                        lambda x: x['cases'].append(x['cases'][0]),
-                       lambda x: x['cases'][0]['compile'].update(debugInfo=['unknown'])]:
+                       lambda x: x['cases'][0]['compile'].update(debugInfo=['unknown']),
+                       lambda x: x['cases'][0]['compile'].update(messages='strict'), lambda x: x['cases'][0]['compile'].update(messages=None)]:
             request = requests(self.cases[:1])
             modify(request)
             with self.assertRaises(InvalidDocument):

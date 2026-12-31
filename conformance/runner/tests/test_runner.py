@@ -82,7 +82,7 @@ class RunnerTests(unittest.TestCase):
     def test_unsupported_kinds_and_options_rejected(self):
         with self.assertRaises(InvalidDocument):
             requests([next(case for case in self.cases if case.kind == 'performance')])
-        for options in [{'debugInfo': ['unknown']}, {'binaryRoundTrip': 1}, {'unknown': True}]:
+        for options in [{'debugInfo': ['unknown']}, {'binaryRoundTrip': 1}, {'messages': 'strict'}, {'messages': False}, {'unknown': True}]:
             cases = copy.deepcopy(self.snapshots[:1])
             cases[0].metadata['compile'] = options
             with self.assertRaises(InvalidDocument):

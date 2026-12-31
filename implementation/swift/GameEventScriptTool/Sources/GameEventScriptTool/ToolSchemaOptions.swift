@@ -6,7 +6,8 @@ import Foundation
 import GameEventScriptRuntime
 
 // The schema set of `--schema`, nil without the option, with what the sources of a command import: what a host registers of the set
-// (nil), or with `--import` just what that names, and what `--open` lets them import themselves; nil opens everything.
+// (nil), or with `--import` just what that names, and what `--open` lets them import themselves; nil opens everything. Imports of
+// `--import` also replace those of the CLI's own messages.
 struct ToolSchemaSet {
     let set: GesSchemaSet?
     var imports: [String]?
@@ -28,16 +29,27 @@ struct ToolSchemaSet {
     }
 }
 
-// The options `--schema`, `--import` and `--open` of the commands that compile. The given schema sources are read as one schema
+// The options `--schema`, `--import`, `--open` and `--messages` of the commands that compile. The given schema sources are read as one schema
 // set. The CLI registers no resolver, so only programs that do not read handle state can load.
 struct ToolSchemaOptions {
     private var schemas: [String] = []
     private var imports: [String]?
     private var open: [String]?
 
+    // The level of `--messages`, or nil without the option.
+    private(set) var messages: GesMessageStrictness?
+
     // Reads one of the options at `index` and its value; false for any other argument.
     mutating func read(_ arguments: [String], at index: inout Int) throws -> Bool {
         let option = arguments[index]
+        if option == "--messages" {
+            guard messages == nil else { throw ToolError.usage("Specify --messages only once.") }
+            let levels: [String: GesMessageStrictness] = ["off": .off, "warn": .warn, "error": .error]
+            guard index + 1 < arguments.count, let level = levels[arguments[index + 1]] else { throw ToolError.usage("Specify off, warn or error after --messages.") }
+            messages = level
+            index += 1
+            return true
+        }
         guard ["--schema", "--import", "--open"].contains(option) else { return false }
         let value = index + 1 < arguments.count ? arguments[index + 1] : "-"
         let isBlank = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -98,8 +98,19 @@ internal sealed class GesHiddenNames
     private void AddErrorsIn(GesSyntaxTree tree, GesSyntaxNode node)
     {
         foreach (var child in node.Children)
-            if (child.Kind == GesSyntaxNodeKind.Error) AddError(tree, child, isDeclaration: false);
-            else AddErrorsIn(tree, child);
+        {
+            if (child.Kind != GesSyntaxNodeKind.Error)
+            {
+                AddErrorsIn(tree, child);
+                continue;
+            }
+
+            AddError(tree, child, isDeclaration: false);
+            // The arguments of a message right in front of the error may stand in it.
+            var before = child.FirstToken - 1;
+            while (before > node.FirstToken && tree.Tokens[before].Kind == GesTokenKind.NewLine) before--;
+            if (before >= node.FirstToken && tree.Tokens[before].Kind == GesTokenKind.Message) _words.Add(tree.Tokens[before].Text);
+        }
     }
 
     // A broken declaration may declare its first two names, of which one may be its misspelled keyword. An unclosed brace also swallows
@@ -121,7 +132,8 @@ internal sealed class GesHiddenNames
             if (NameOf(token) is not { } name) continue;
             _words.Add(name);
             if (token.Kind == GesTokenKind.Selector) continue;
-            if (names > 0) _declarations.Add(name);
+            // `$name be` stands only in a constant, whose misspelled keyword may belong to the line above.
+            if (names > 0 || token.Kind == GesTokenKind.ConstantReference && tree.Tokens[Significant(tree, index + 1)].Kind == GesTokenKind.Be) _declarations.Add(name);
             names--;
         }
     }
@@ -139,8 +151,10 @@ internal sealed class GesHiddenNames
     private static bool IsHandler(GesSyntaxTree tree, int keyword)
     {
         var name = Significant(tree, keyword + 1);
-        return tree.Tokens[name].Kind == GesTokenKind.Message &&
-            tree.Tokens[Significant(tree, name + 1)].Kind is GesTokenKind.LeftParen or GesTokenKind.LeftBrace or GesTokenKind.As or GesTokenKind.Matching or GesTokenKind.Without;
+        var next = Significant(tree, name + 1);
+        return tree.Tokens[name].Kind == GesTokenKind.Message && (tree.Tokens[next].Kind == GesTokenKind.As
+            ? tree.Tokens[Significant(tree, next + 1)].Kind == GesTokenKind.Identifier
+            : tree.Tokens[next].Kind is GesTokenKind.LeftParen or GesTokenKind.LeftBrace or GesTokenKind.Matching or GesTokenKind.Without);
     }
 
     // The next token that is no line break, at most the last one of the source.

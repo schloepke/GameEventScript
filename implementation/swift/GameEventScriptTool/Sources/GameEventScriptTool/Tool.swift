@@ -107,7 +107,8 @@ final class Tool {
             try ToolFiles.ensureDistinct(output!, from: paths)
         }
         let schemas = try schemaOptions.load()
-        let program = try ToolFiles.compile(paths, schemas: schemas, debug: debug, findingsTo: io)
+        io.showsMessageNote = !quiet && schemaOptions.messages == nil
+        let program = try ToolFiles.compile(paths, schemas: schemas, debug: debug, messages: schemaOptions.messages ?? .warn, isRun: false, findingsTo: io)
         var fileSize = 0
         if let output {
             let bytes = try program.encode()

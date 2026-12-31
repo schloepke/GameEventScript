@@ -23,6 +23,16 @@ internal static class GameEventScriptConformanceEnvironment
     /// <summary>The setup of a case with handle types: all of them and the modules that GES ships.</summary>
     internal static GesProgramBuilder Configure(GesProgramBuilder builder, GesSchemaSet handles) => builder.WithSchemas(handles).WithImports([.. handles.HandleTypes.Select(type => "@" + type.Name), .. Modules]);
 
+    /// <summary>How a case judges its messages: `messages` of its options, or the default of the compiler.</summary>
+    internal static GesMessageStrictness Strictness(System.Text.Json.JsonElement options)
+        => !options.TryGetProperty("messages", out var level) ? GesMessageStrictness.Warn : level.GetString() switch
+        {
+            "off" => GesMessageStrictness.Off,
+            "warn" => GesMessageStrictness.Warn,
+            "error" => GesMessageStrictness.Error,
+            _ => throw new ArgumentException("Unknown message strictness.")
+        };
+
     private static GesSchemaSet Read()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("environment.gess")!;

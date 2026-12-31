@@ -10,20 +10,28 @@ namespace GameEventScript.Tool;
 internal static class CompileReport
 {
     // Prints findings of the compiler to stderr in the given order, also under --quiet; warnings never change the exit code.
-    internal static void Write(IReadOnlyList<GesDiagnostic> findings, bool ranges = false)
+    // `showsNote` tells how to turn the message checks off, when one of them is among the findings.
+    internal static void Write(IReadOnlyList<GesDiagnostic> findings, bool ranges = false, bool showsNote = false)
     {
         foreach (var finding in findings) Console.Error.WriteLine($"{Place(finding, ranges)}: {Severity(finding)} {finding.Code}: {finding.Message}");
+        if (showsNote) WriteNote(findings);
+    }
+
+    internal static void WriteNote(IReadOnlyList<GesDiagnostic> findings)
+    {
+        if (findings.Any(finding => finding.Code is GesDiagnosticCodes.ValidateUnreachableHandler or GesDiagnosticCodes.ValidateUndeliverableSend))
+            Console.Error.WriteLine("note: Messages are checked against what schemas declare and imports bring. '--messages off' turns that off.");
     }
 
     internal static string Severity(GesDiagnostic finding) => finding.Severity == GesDiagnosticSeverity.Warning ? "warning" : "error";
 
     // Compiles the sources of a builder. With `printsWarnings` a failed validation throws all its findings, so that the caller prints one
     // list, and the warnings of a successful one are printed.
-    internal static GameEventScriptProgram Compile(GesProgramBuilder builder, bool printsWarnings, bool ranges = false)
+    internal static GameEventScriptProgram Compile(GesProgramBuilder builder, bool printsWarnings, bool ranges = false, bool showsNote = false)
     {
         var validation = builder.Validate();
         if (validation.HasErrors) throw new GesCompileException(printsWarnings ? validation.Diagnostics : validation.Diagnostics.Where(finding => finding.Severity == GesDiagnosticSeverity.Error).ToArray());
-        if (printsWarnings) Write(validation.Diagnostics, ranges);
+        if (printsWarnings) Write(validation.Diagnostics, ranges, showsNote);
         return builder.Compile(validation);
     }
 

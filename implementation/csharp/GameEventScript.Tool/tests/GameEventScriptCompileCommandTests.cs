@@ -253,7 +253,7 @@ public sealed class GameEventScriptCompileCommandTests
     public void ExportedFunctionsAreReportedWithWhatTheyNeed()
     {
         File.WriteAllText(Path.Combine(_directory, "source.ges"), "export function half(_ value) be value / 2\nexport function shout(base) {\n    emit Said(text: base)\n}\nexport function later() {\n    emit after 1s Said(text: 1)\n}\n");
-        var check = Run("check", "source.ges", "--verbose");
+        var check = Run("check", "source.ges", "--verbose", "--messages", "off");
         AssertSuccess(check);
         StringAssert.Contains(check.StandardOutput.ReplaceLineEndings("\n"), "Exported functions (3):\n  half(_) needs nothing\n  later() needs a host for a delayed send of Said at source.ges:6:5\n  shout(base) needs a context for a send of Said at source.ges:3:5\n");
         AssertSuccess(Run("compile", "source.ges"));
@@ -367,7 +367,9 @@ public sealed class GameEventScriptCompileCommandTests
         Assert.AreEqual(Source, File.ReadAllText(Path.Combine(_directory, "first.ges")));
     }
 
-    private DotNetProcessResult Run(params string[] arguments) => ToolProcess.Execute(_directory, arguments);
+    // The scripts of these tests exchange messages nothing declares; the level has its own test beside those of check and run.
+    private DotNetProcessResult Run(params string[] arguments)
+        => ToolProcess.Execute(_directory, arguments[0] == "compile" ? ["compile", "--messages", "off", .. arguments[1..]] : arguments);
 
     private static void AssertSuccess(DotNetProcessResult result)
     {

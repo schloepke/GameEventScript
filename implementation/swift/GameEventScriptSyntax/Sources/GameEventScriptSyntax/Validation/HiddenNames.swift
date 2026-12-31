@@ -94,7 +94,17 @@
     }
 
     private func addErrors(in node: GesSyntaxNode, _ tree: GesSyntaxTree) {
-        for child in node.children { if child.kind == .error { addError(tree, child, isDeclaration: false) } else { addErrors(in: child, tree) } }
+        for child in node.children {
+            if child.kind != .error {
+                addErrors(in: child, tree)
+                continue
+            }
+            addError(tree, child, isDeclaration: false)
+            // The arguments of a message right in front of the error may stand in it.
+            var before = child.firstToken - 1
+            while before > node.firstToken && tree.tokens[before].kind == .newLine { before -= 1 }
+            if before >= node.firstToken && tree.tokens[before].kind == .message { words.insert(tree.tokens[before].text) }
+        }
     }
 
     // A broken declaration may declare its first two names, of which one may be its misspelled keyword. An unclosed brace also swallows
@@ -116,7 +126,8 @@
             guard let name = Self.name(of: token) else { continue }
             words.insert(name)
             if token.kind == .selector { continue }
-            if names > 0 { declarations.insert(name) }
+            // `$name be` stands only in a constant, whose misspelled keyword may belong to the line above.
+            if names > 0 || token.kind == .constantReference && tree.tokens[Self.significant(tree, index + 1)].kind == .be { declarations.insert(name) }
             names -= 1
         }
     }
@@ -134,8 +145,10 @@
     private static func isHandler(_ tree: GesSyntaxTree, _ keyword: Int) -> Bool {
         let name = significant(tree, keyword + 1)
         if tree.tokens[name].kind != .message { return false }
-        switch tree.tokens[significant(tree, name + 1)].kind {
-        case .leftParen, .leftBrace, .as, .matching, .without: return true
+        let next = significant(tree, name + 1)
+        switch tree.tokens[next].kind {
+        case .as: return tree.tokens[significant(tree, next + 1)].kind == .identifier
+        case .leftParen, .leftBrace, .matching, .without: return true
         default: return false
         }
     }

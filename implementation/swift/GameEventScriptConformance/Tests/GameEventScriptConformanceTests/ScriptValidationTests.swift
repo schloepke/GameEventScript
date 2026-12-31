@@ -37,9 +37,9 @@ final class ScriptValidationTests: XCTestCase {
     func testAFailureKeepsItsWarnings() throws {
         let builder = try builder(Self.faulty)
         XCTAssertEqual(errors { try builder.compile() }.map(\.code), [GesDiagnosticCodes.validateUnresolvedVariable, GesDiagnosticCodes.validateUnresolvedConstant])
-        XCTAssertEqual(builder.warnings.map(\.code), [GesDiagnosticCodes.validateUnreachableHandler, GesDiagnosticCodes.validateUnreachableHandler])
-        XCTAssertEqual(builder.warnings.map { $0.sourceLocation?.line }, [2, 3])
-        XCTAssertEqual(builder.validate().diagnostics.map { $0.sourceLocation?.line }, [2, 2, 3, 3])
+        XCTAssertEqual(builder.warnings.map(\.code), [2, 3].flatMap { _ in [GesDiagnosticCodes.validateUnreachableHandler, GesDiagnosticCodes.validateUndeliverableSend] })
+        XCTAssertEqual(builder.warnings.map { $0.sourceLocation?.line }, [2, 2, 3, 3])
+        XCTAssertEqual(builder.validate().diagnostics.map { $0.sourceLocation?.line }, [2, 2, 2, 3, 3, 3])
         XCTAssertTrue(builder.warnings.allSatisfy { $0.severity == .warning })
     }
 
@@ -63,6 +63,6 @@ final class ScriptValidationTests: XCTestCase {
         let source = (0..<60).map { "on M\($0)(a) { emit Out(value: f\($0)(a), other: g\($0)()) }\nfunction f\($0)(_ x) be f\(($0 + 1) % 60)(x)\n" }.joined()
         let first = texts(try builder(source).validate().diagnostics)
         for _ in 0..<5 { XCTAssertEqual(texts(try builder(source).validate().diagnostics), first) }
-        XCTAssertEqual(first.count, 61)
+        XCTAssertEqual(first.count, 181)
     }
 }

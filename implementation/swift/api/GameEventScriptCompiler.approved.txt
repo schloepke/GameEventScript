@@ -10,14 +10,22 @@ relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesCompileOp
 relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesImportedMessage :: final class GesImportedMessage","target":"Swift.CustomStringConvertible"}
 relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesImportedMessage :: final class GesImportedMessage","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesImports :: struct GesImports","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesMessageStrictness :: enum GesMessageStrictness","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesMessageStrictness :: enum GesMessageStrictness","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptCompiler.GesMessageStrictness :: enum GesMessageStrictness","target":"Swift.Sendable"}
 symbol {"access":"public","declaration":"@discardableResult func addScript(_ text: String, sourceName: String? = nil) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.addScript(_:sourceName:)"}
 symbol {"access":"public","declaration":"@discardableResult func withDebugInfo(_ options: GesDebugInfoOptions = .all) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withDebugInfo(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withEnumerableHandleTypes(_ names: some Sequence<String>) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withEnumerableHandleTypes(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"some Sequence<String>","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"(some Sequence<String>).Element","rhs":"String","rhsPrecise":"s:SS"}]}}
 symbol {"access":"public","declaration":"@discardableResult func withHandleAccess(_ access: GesHandleAccess, for names: [String]) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withHandleAccess(_:for:)"}
 symbol {"access":"public","declaration":"@discardableResult func withImports(_ imports: String...) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withImports(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withImports(_ imports: some Sequence<String>) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withImports(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"some Sequence<String>","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"(some Sequence<String>).Element","rhs":"String","rhsPrecise":"s:SS"}]}}
+symbol {"access":"public","declaration":"@discardableResult func withMessageStrictness(_ strictness: GesMessageStrictness) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withMessageStrictness(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withProgramVersion(_ version: UInt64) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withProgramVersion(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self","kind":"swift.method","path":"GameEventScriptCompiler.GesProgramBuilder.withSchemas(_:open:)"}
+symbol {"access":"public","declaration":"case error","kind":"swift.enum.case","path":"GameEventScriptCompiler.GesMessageStrictness.error"}
+symbol {"access":"public","declaration":"case off","kind":"swift.enum.case","path":"GameEventScriptCompiler.GesMessageStrictness.off"}
+symbol {"access":"public","declaration":"case warn","kind":"swift.enum.case","path":"GameEventScriptCompiler.GesMessageStrictness.warn"}
+symbol {"access":"public","declaration":"enum GesMessageStrictness","kind":"swift.enum","path":"GameEventScriptCompiler.GesMessageStrictness"}
 symbol {"access":"public","declaration":"final class GesImportedMessage","kind":"swift.class","path":"GameEventScriptCompiler.GesImportedMessage"}
 symbol {"access":"public","declaration":"final class GesProgramBuilder","kind":"swift.class","path":"GameEventScriptCompiler.GesProgramBuilder"}
 symbol {"access":"public","declaration":"final class GesScriptValidation","kind":"swift.class","path":"GameEventScriptCompiler.GesScriptValidation"}

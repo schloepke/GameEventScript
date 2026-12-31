@@ -47,10 +47,22 @@ enum CompilerObservations {
             default: throw ConformanceExecutionError.invalidInput("Unknown debug flag")
             }
         }
+        if let compile = test["compile"] { builder.withMessageStrictness(try strictness(compile)) }
         let validation = builder.validate()
         findings = validation.diagnostics
         let program = try builder.compile(validation, options: options)
         return test["compile"]?["binaryRoundTrip"]?.boolValue == true ? try GameEventScriptProgram.read(program.encode()) : program
+    }
+
+    // How a case judges its messages: `messages` of its compile options, or the default of the compiler.
+    static func strictness(_ options: Input) throws -> GesMessageStrictness {
+        guard let level = options["messages"] else { return .warn }
+        switch level.stringValue {
+        case "off": return .off
+        case "warn": return .warn
+        case "error": return .error
+        default: throw ConformanceExecutionError.invalidInput("Unknown message strictness")
+        }
     }
 
     // The texts of a list of the import setup, or nil without it.

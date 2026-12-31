@@ -60,7 +60,7 @@ public sealed class GameEventScriptCheckRunCommandTests
         Write("b.ges", "module check\nconstant $answer be 42\n");
         var previous = new byte[] { 1, 2, 3 };
         File.WriteAllBytes(Path.Combine(_directory, "a.gesb"), previous);
-        var result = Run("check", "*.ges", "a.ges", option);
+        var result = Run("check", "*.ges", "a.ges", option, "--messages", "off");
         Assert.AreEqual(0, result.ExitCode, result.StandardError);
         Assert.AreEqual(string.Empty, result.StandardError);
         CollectionAssert.AreEqual(previous, File.ReadAllBytes(Path.Combine(_directory, "a.gesb")));
@@ -86,16 +86,16 @@ public sealed class GameEventScriptCheckRunCommandTests
         var warning = "a.ges(4,3): warning validate.unreachableStatement: No path reaches this statement after 'accept'." + Environment.NewLine;
         foreach (var command in new[] { new[] { "check", "b.ges", "a.ges" }, ["compile", "b.ges", "a.ges", "-o", "m.gesb"] })
         {
-            var quiet = Run([.. command, "--schema", "target.gess", "--quiet"]);
+            var quiet = Run([.. command, "--schema", "target.gess", "--quiet", "--messages", "off"]);
             Assert.AreEqual((0, string.Empty, warning), (quiet.ExitCode, quiet.StandardOutput, quiet.StandardError));
-            var report = Run([.. command, "--schema", "target.gess"]);
+            var report = Run([.. command, "--schema", "target.gess", "--messages", "off"]);
             Assert.AreEqual((0, warning), (report.ExitCode, report.StandardError));
             Assert.IsFalse(report.StandardOutput.Contains("warning", StringComparison.Ordinal), report.StandardOutput);
         }
 
         // The CLI registers no source for @Target, so the program compiles with its warning and does not link.
         const string link = "link: error link.invalidChangeRequestHandler: ";
-        var run = Run("run", "a.ges", "--schema", "target.gess", "--quiet");
+        var run = Run("run", "a.ges", "--schema", "target.gess", "--quiet", "--messages", "off");
         Assert.AreEqual((1, string.Empty), (run.ExitCode, run.StandardOutput));
         Assert.IsTrue(run.StandardError.StartsWith(warning + link, StringComparison.Ordinal), run.StandardError);
         foreach (var mode in new[] { new[] { "--interactive" }, ["--scenario", "scenario.ges"] })
@@ -115,27 +115,56 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.IsTrue(ranges.StandardError.Contains("a.ges(6,33,6,40): error ", StringComparison.Ordinal), ranges.StandardError);
     }
 
-    /// <summary>Verifies that run knows its own messages, that check judges a program by its imports alone, and that the console and scenarios print no warning.</summary>
+    /// <summary>Verifies what the CLI imports by itself, the levels of --messages, the note about them, and that the console and scenarios judge no message.</summary>
     [TestMethod]
-    public void ImportWarningsKnowTheMessagesOfRun()
+    public void MessagesAreJudgedAgainstWhatTheCliImports()
     {
         Write("contract.gess", "module contract\nmessage Hit(part: :Text)\n");
         Write("a.ges", "module m\nimport inbound Hit from contract\nimport outbound Hit from contract\non Main(args) { emit ConsoleOut('a')\n  emit ErrorCode(0)\n  emit Lost() }\non Main { emit ConsoleErr('b') }\n");
         Write("scenario.ges", "module scenario\non initialization { emit Main(args: []) }\n");
-        string[] options = ["a.ges", "--schema", "contract.gess", "--quiet"];
-        const string lost = "a.ges(6,8): warning validate.undeliverableSend: Nothing takes the message Lost(). The closest is Hit(part).";
-        const string main = "a.ges(7,1): warning validate.unreachableHandler: No message reaches the handler Main(). The closest is Main(args).";
-        var ran = Run(["run", .. options]);
-        Assert.AreEqual((0, "a" + Environment.NewLine, lost + Environment.NewLine + main + Environment.NewLine), (ran.ExitCode, ran.StandardOutput, ran.StandardError));
-        foreach (var mode in new[] { new[] { "--interactive" }, ["--scenario", "scenario.ges"] }) Assert.AreEqual(string.Empty, ToolProcess.ExecuteWithInput(_directory, ":quit\n", ["run", .. options, .. mode]).StandardError);
-        var check = Run(["check", .. options]);
-        Assert.AreEqual(0, check.ExitCode);
-        CollectionAssert.AreEqual(new[]
+        string[] options = ["a.ges", "--schema", "contract.gess"];
+        static string Report(string severity) => string.Concat(new[]
         {
-            "a.ges(4,1): warning validate.unreachableHandler: No message reaches the handler Main(args)", "a.ges(4,22): warning validate.undeliverableSend: Nothing takes the message ConsoleOut(_)",
-            "a.ges(5,8): warning validate.undeliverableSend: Nothing takes the message ErrorCode(_)", "a.ges(6,8): warning validate.undeliverableSend: Nothing takes the message Lost()",
-            "a.ges(7,1): warning validate.unreachableHandler: No message reaches the handler Main()", "a.ges(7,16): warning validate.undeliverableSend: Nothing takes the message ConsoleErr(_)"
-        }, check.StandardError.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line[..(line.IndexOf(").", StringComparison.Ordinal) + 1)]).ToArray());
+            $"a.ges(6,8): {severity} validate.undeliverableSend: Nothing takes the message Lost(). If the host takes it, a schema declares it and an outbound import brings it.",
+            $"a.ges(7,1): {severity} validate.unreachableHandler: No message reaches the handler Main(). The closest is Main(args)."
+        }.Select(line => line + Environment.NewLine));
+        var note = "note: Messages are checked against what schemas declare and imports bring. '--messages off' turns that off." + Environment.NewLine;
+        (int, string, string) Observe(params string[] arguments) => Run(arguments) is var result ? (result.ExitCode, result.StandardOutput, result.StandardError) : default;
+        foreach (var command in new[] { "check", "compile", "run" })
+        {
+            var output = command == "run" ? "a" + Environment.NewLine : string.Empty;
+            Assert.AreEqual((0, output, Report("warning")), Observe([command, .. options, "--quiet"]), command);
+            Assert.AreEqual((0, output, Report("warning")), Observe([command, .. options, "--quiet", "--messages", "warn"]), command);
+            Assert.AreEqual((0, output, string.Empty), Observe([command, .. options, "--quiet", "--messages", "off"]), command);
+            // An error of run names its program and symbol behind the text.
+            var (code, printed, errors) = Observe([command, .. options, "--quiet", "--messages", "error"]);
+            Assert.AreEqual((1, string.Empty, Report("error")), (code, printed, string.Concat(errors.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(" [")[0] + Environment.NewLine))), command);
+            StringAssert.Contains(Observe([command, .. options]).Item3, Report("warning") + note, command);
+            Assert.IsFalse(Observe([command, .. options, "--messages", "warn"]).Item3.Contains("note:", StringComparison.Ordinal), command);
+        }
+
+        // A list of imports is the whole list for check and compile; run knows its own messages always.
+        var listed = Observe(["check", .. options, "--quiet", "--import", ""]).Item3;
+        CollectionAssert.AreEqual(new[] { "4,1", "4,22", "5,8", "6,8", "7,1", "7,16" }, listed.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line[6..line.IndexOf(')')]).ToArray());
+        Assert.AreEqual(Report("warning"), Observe(["check", .. options, "--quiet", "--import", "inbound Main from ges.cli", "--import", "outbound Console by name from ges.cli"]).Item3);
+        Assert.AreEqual(Report("warning"), Observe(["run", .. options, "--quiet", "--import", ""]).Item3);
+
+        // Scenarios and the console send what they like, so nothing is judged, and a level is no option there. A binary is not judged again.
+        foreach (var mode in new[] { new[] { "--interactive" }, ["--scenario", "scenario.ges"] })
+        {
+            Assert.AreEqual(string.Empty, ToolProcess.ExecuteWithInput(_directory, ":quit\n", ["run", .. options, "--quiet", .. mode]).StandardError);
+            var refused = Observe(["run", .. options, .. mode, "--messages", "warn"]);
+            Assert.AreEqual(2, refused.Item1);
+            StringAssert.Contains(refused.Item3, "error cli.usage: --messages is available only when running Main; a scenario or the console exchanges further messages.");
+        }
+
+        Assert.AreEqual((0, "a" + Environment.NewLine, string.Empty), Observe("run", "a.gesb", "--messages", "error", "--quiet"));
+        foreach (var (level, message) in new[] { (new[] { "--messages", "strict" }, "Specify off, warn or error after --messages."), (["--messages", "off", "--messages", "off"], "Specify --messages only once.") })
+        {
+            var refused = Observe(["check", .. options, .. level]);
+            Assert.AreEqual(2, refused.Item1);
+            StringAssert.Contains(refused.Item3, "error cli.usage: " + message);
+        }
     }
 
     /// <summary>Verifies source and precompiled execution through a separately compiled scenario.</summary>

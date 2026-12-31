@@ -10,7 +10,8 @@
 // provider. A source the CLI reads is GES's own when its text is a provider's embedded source, so that `schema check`,
 // `schema generate` and --schema accept the shipped `.gess` files; every other source may not declare names that begin
 // with Ges and an uppercase letter (schema.reservedName). The modules that the compiler ships, `ges.geometry` and `ges.host`, are
-// providers without schemas: they are listed, printed and recognized, but no document header finds anything in them.
+// providers without schemas, like the CLI's own messages (`ges.cli`): they are listed, printed and recognized, but no document
+// header finds anything in them.
 enum ToolBuiltinSchemas {
     struct Provider: Sendable {
         // The name that `schema builtin` lists, which is also the name of its document root or of its module.
@@ -31,7 +32,10 @@ enum ToolBuiltinSchemas {
 
     private static let schemas = [Provider("GesBuild") { try Build.GesBuildSchemas.set }]
 
-    static let providers: [Provider] = schemas + GesSchemaLibrary.modules.map { module in Provider(module.module) { try GesSchemaSet(builtinSources: [module.source]) } }
+    // The messages that `run` exchanges with every program.
+    static let cli = try! GesSchemaSet(builtinSources: [GesSchemaSource(name: "ges.cli", text: ToolCliSchema.text)])
+
+    static let providers: [Provider] = schemas + [Provider("ges.cli") { cli }] + GesSchemaLibrary.modules.map { module in Provider(module.module) { try GesSchemaSet(builtinSources: [module.source]) } }
 
     // The provider whose set declares the schema, or nil; two providers that both declare it are ambiguous.
     static func find(_ schema: String) throws -> Provider? {
@@ -68,7 +72,7 @@ enum ToolBuiltinSchemas {
 
     private static func isBuiltin(_ text: String) throws -> Bool {
         let normalized = text.replacingCRLF()
-        if GesSchemaLibrary.modules.contains(where: { $0.source.text.utf8.elementsEqual(normalized.utf8) }) { return true }
+        if GesSchemaLibrary.modules.contains(where: { $0.source.text.utf8.elementsEqual(normalized.utf8) }) || ToolCliSchema.text.utf8.elementsEqual(normalized.utf8) { return true }
         for provider in schemas {
             for source in try provider.set.sources where source.text.utf8.elementsEqual(normalized.utf8) { return true }
         }

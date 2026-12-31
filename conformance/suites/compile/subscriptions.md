@@ -35,6 +35,7 @@ compilation marks `cached` rejects verbs and change request handlers.
 ```yaml
 gesBlock: case
 id: forms-compile
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: forms-compile.ges
@@ -79,6 +80,7 @@ root handle in its last register.
 ```yaml
 gesBlock: case
 id: inline-assembly-modes
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: inline-assembly-modes.ges
@@ -122,6 +124,7 @@ An operand whose type is known only at run time compiles; a value that is no han
 ```yaml
 gesBlock: case
 id: unknown-operand-compiles
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: unknown-operand-compiles.ges

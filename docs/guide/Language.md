@@ -568,7 +568,7 @@ Then the name is enough: `.WithSchemas(contract).WithImports("CarrierScripts")`,
 itself; everything else is closed. A set may include another by its name. `ges schema check` tells whether everything in it exists. A
 script cannot name a set. See [Sets of imports](../../specs/Schemas.md#sets-of-imports).
 
-What is imported also tells the compiler what can happen, so it warns about what cannot:
+A schema and an import say which messages your game sends and takes, so the compiler warns about a handler nothing reaches and a message nothing takes:
 
 ```text
 carrier.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, damage). The closest is Hit(drone, part, damage).
@@ -580,8 +580,19 @@ carrier.ges(9,11): warning validate.undeliverableSend: Nothing takes the message
 - A send warns when neither a handler of the script nor an imported outbound message takes it. Optional arguments may be left out. A host that takes a
   message with any arguments is imported so: `import outbound ConsoleOut by name`.
 
-Each warning needs an import of its direction, so import both directions to have handlers and sends checked. The script compiles all the same, and a warning
-never stops a build. A script that uses `parse` or sends a message it got as a value gets no warnings for its handlers, because such a message could be anything. A script that
+The script compiles all the same. A message your game knows but no schema declares gives a warning too. Declare it, `message Turn(angle: :Quantity(rad))`, and
+import it, or turn the check off while you are trying things out:
+
+```sh
+ges check carrier.ges --messages off
+ges check carrier.ges --schema contract.gess --import CarrierScripts --messages error
+```
+
+With `error` such a script does not compile, which suits the build of a game whose schemas declare every message. In code it is
+`.WithMessageStrictness(GesMessageStrictness.Error)`, Swift `.withMessageStrictness(.error)`. `ges check`, `ges compile` and `ges run` know `Main(args)`,
+`ConsoleOut`, `ConsoleErr` and `ErrorCode` by themselves; with `--import`, `check` and `compile` know only what you name, such as `'inbound Main from ges.cli'`.
+
+A script that uses `parse` or sends a message it got as a value gets no warnings for its handlers, because such a message could be anything; with `error` they are judged, and each such send is a warning. A script that
 passes on what it receives keeps them when it first tests what the value is; the compiler then checks each of these messages:
 
 ```ges
@@ -590,7 +601,7 @@ on Relay(message) {
 }
 ```
 
-See [guarded sends](../../specs/Language.md#guarded-sends).
+See [message checks](../../specs/Language.md#message-checks) and [guarded sends](../../specs/Language.md#guarded-sends).
 
 An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.
 

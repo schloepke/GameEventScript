@@ -78,6 +78,7 @@ A `set` on `@Target` marked `acceptsChanges` compiles: another host owns the typ
 ```yaml
 gesBlock: case
 id: accepts-changes-mark-compiles-block
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: accepts-changes-mark-compiles-block.ges
@@ -188,6 +189,7 @@ its path in the state.
 ```yaml
 gesBlock: case
 id: projection-verb-nested-field
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: projection-verb-nested-field.ges
@@ -229,6 +231,7 @@ A field an `extend schema` block adds has no position both sides know, so every 
 ```yaml
 gesBlock: case
 id: added-field-verb
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: added-field-verb.ges
@@ -278,6 +281,7 @@ The position of a declared field counts only declared fields, so the Program run
 ```yaml
 gesBlock: case
 id: added-field-declared-verb
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: added-field-declared-verb.ges

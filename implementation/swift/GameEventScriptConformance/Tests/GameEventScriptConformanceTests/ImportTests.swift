@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptCompiler
+@_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptRuntime
 import XCTest
 
@@ -9,6 +9,9 @@ import XCTest
 /// also after a failure, equal bytes with debug sections, replaced sets, and a clash with the external type catalog. Mirrors the C#
 /// tests.
 final class ImportTests: XCTestCase {
+    private static let inboundWayOut = " If the host sends it, a schema declares it and an inbound import brings it."
+    private static let outboundWayOut = " If the host takes it, a schema declares it and an outbound import brings it."
+
     private static let world = """
         module engine.world
         schema :Team as { title: :Text }
@@ -224,7 +227,7 @@ final class ImportTests: XCTestCase {
                 "(4,1) No message reaches the handler Miss(x). engine.damage declares Miss, but it is not imported inbound.",
                 "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
                 "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
-                "(7,1) No message reaches the handler Far. The closest is Hit(drone, part, _).",
+                "(7,1) No message reaches the handler Far. If the host sends it, a schema declares it and an inbound import brings it.",
             ]
         )
         found = try warnings(
@@ -240,8 +243,8 @@ final class ImportTests: XCTestCase {
             [
                 "(2,1) No message reaches the handler Hit(message). The closest is Hit(part, _).",
                 "(2,22) Nothing takes the message Fier(a). The closest is Fire.",
-                "(2,44) Nothing takes the message Xylophone(). A schema declares it, and an outbound import brings it.",
-                "(3,1) No message reaches the handler Somewhere(). A schema declares it, and an inbound import brings it.",
+                "(2,44) Nothing takes the message Xylophone(). If the host takes it, a schema declares it and an outbound import brings it.",
+                "(3,1) No message reaches the handler Somewhere(). If the host sends it, a schema declares it and an inbound import brings it.",
             ]
         )
     }
@@ -253,7 +256,7 @@ final class ImportTests: XCTestCase {
         let warnings = try warnings(["inbound Hit", "outbound Fire"], handlers + "on Miss(x) { }\n")
         XCTAssertEqual(warnings.count, 121)
         for index in 0..<100 { XCTAssertTrue(warnings[index].hasSuffix(index % 2 == 0 ? " The closest is Hit(part, _)." : " The closest is Fire(charge)."), warnings[index]) }
-        for index in 100..<120 { XCTAssertTrue(warnings[index].hasSuffix(" A schema declares it, and an \(index % 2 == 0 ? "inbound" : "outbound") import brings it."), warnings[index]) }
+        for index in 100..<120 { XCTAssertTrue(warnings[index].hasSuffix(index % 2 == 0 ? Self.inboundWayOut : Self.outboundWayOut), warnings[index]) }
         XCTAssertTrue(warnings[120].hasSuffix(" engine.damage declares Miss, but it is not imported inbound."), warnings[120])
         let values = (0..<101).map { ":engine.math.near(a\($0): 1)" }.joined(separator: ", ")
         let calls = try errors([":engine.math"], "on Go(a) { emit Out(all: [\(values), :host.now()]) }\n")
@@ -311,8 +314,8 @@ final class ImportTests: XCTestCase {
             on Hit(part) { }
             on Hot(part) { emit Fire(charge: #a) }
             """
-        let texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). A schema declares it, and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."]
-        XCTAssertEqual(try warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"]), [texts[0] + " The closest is Miss().", texts[1], texts[2] + " The closest is Miss()."])
+        let texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part)." + Self.inboundWayOut, "(6,21) Nothing takes the message Fire(charge)."]
+        XCTAssertEqual(try warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"]), [texts[0] + Self.inboundWayOut, texts[1], texts[2] + Self.outboundWayOut])
         XCTAssertEqual(
             try warnings([], source, open: ["inbound DamageEvents", "outbound DamageEvents, Fire", ":engine.math"]),
             [texts[0] + " engine.damage declares Hit, but it is not imported inbound.", texts[1], texts[2] + " engine.damage declares Fire, but it is not imported outbound."]
@@ -330,11 +333,52 @@ final class ImportTests: XCTestCase {
         )
         let failed = GesProgramBuilder().withSchemas(try set()).withImports("inbound Hit").addScript("on Never { emit Out(value: missing) }\n", sourceName: "main.ges")
         XCTAssertThrowsError(try failed.compile())
-        XCTAssertEqual(failed.warnings.map(\.code), [GesDiagnosticCodes.validateUnreachableHandler])
+        XCTAssertEqual(failed.warnings.map(\.code), [GesDiagnosticCodes.validateUnreachableHandler, GesDiagnosticCodes.validateUndeliverableSend])
+    }
+
+    // A program has the same bytes at every level.
+    func testTheLevelOfMessagesChangesNoByte() throws {
+        let source = "module main\nimport inbound Hit\non Hit as hit { emit Fire(charge: #a) }\non Relay(message) { emit message }\n"
+        let set = try set()
+
+        func builder(_ level: GesMessageStrictness) -> GesProgramBuilder { GesProgramBuilder().withSchemas(set).withMessageStrictness(level).addScript(source, sourceName: "main.ges") }
+
+        let off = builder(.off)
+        let expected = try off.compile().encode()
+        XCTAssertTrue(off.warnings.isEmpty)
+        let warn = builder(.warn)
+        XCTAssertEqual(try warn.compile().encode(), expected)
+        XCTAssertEqual(warn.warnings.map(\.code), [GesDiagnosticCodes.validateUndeliverableSend])
+        XCTAssertEqual(try GesProgramBuilder().withSchemas(set).addScript(source, sourceName: "main.ges").compile().encode(), expected)
+        let strict = builder(.error).withImports("outbound Fire").addScript("module main\non initialization { emit Relay(message: 1) }\n", sourceName: "start.ges")
+        _ = try strict.compile()
+        XCTAssertEqual(
+            strict.warnings.map(\.message),
+            [
+                "The compiler cannot tell which message this sends, so nothing checks that it is taken. Send a message literal, a name bound once to one, or a name inside an 'if' that tests it, such as 'if message is Ping()'."
+            ]
+        )
+        XCTAssertEqual(diagnostics(builder(.error)).count, 2)
+    }
+
+    // A tool's set stands beside that of the application: `from` tells them apart, a name both declare is the one of the application, and neither replaces the other.
+    func testAToolAddsASetOfItsOwn() throws {
+        let tool = try GesSchemaSet(parsing: "module tool.cli\nmessage Hit(code: :Number)\nmessage Stop()\n")
+
+        func codes(_ source: String, _ imports: String...) throws -> [String] {
+            let builder = GesProgramBuilder().withSchemas(try set()).withHostSchemas(tool).addScript(source, sourceName: "main.ges")
+            for text in imports { builder.withImports(text) }
+            return builder.validate().diagnostics.map(\.code)
+        }
+
+        XCTAssertEqual(try codes("on Hit(code) { }\non Stop() { }\n", "inbound Hit from tool.cli", "inbound Stop"), [])
+        XCTAssertEqual(try codes("on Hit as hit { }\n", "inbound Hit"), [])
+        XCTAssertEqual(try codes("on Hit as hit { }\n", "inbound Hit from engine.damage"), [])
+        XCTAssertEqual(try codes("on Stop() { }\n"), [GesDiagnosticCodes.validateUnreachableHandler])
     }
 
     private func errors(_ imports: [String], _ source: String, open: [String]? = nil) throws -> [String] {
-        let builder = GesProgramBuilder().withSchemas(try set(), open: open).addScript(source, sourceName: "main.ges")
+        let builder = GesProgramBuilder().withSchemas(try set(), open: open).withMessageStrictness(.off).addScript(source, sourceName: "main.ges")
         for text in imports { builder.withImports(text) }
         let errors = diagnostics(builder)
         XCTAssertTrue(builder.warnings.isEmpty)
@@ -409,7 +453,7 @@ final class ImportTests: XCTestCase {
     // script is told depends on it: not even that a type the host does not open exists.
     func testAMarkOfATypeThatIsNotImportedHasNoEffect() throws {
         let set = try GesSchemaSet(parsing: Self.fleet)
-        let quiet = GesProgramBuilder().withHandleAccess(.readOnly, for: ["Ship", "Nowhere", ""]).addScript("on Go { emit Out() }\n")
+        let quiet = GesProgramBuilder().withHandleAccess(.readOnly, for: ["Ship", "Nowhere", ""]).withMessageStrictness(.off).addScript("on Go { emit Out() }\n")
         _ = try quiet.compile()
         XCTAssertTrue(quiet.warnings.isEmpty)
         _ = try quiet.withSchemas(set).withImports("@Team").compile()

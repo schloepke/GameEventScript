@@ -287,6 +287,7 @@ Compile options are:
 compile:
   debugInfo: [debugSymbols, sourceMap, sourceArchive]
   binaryRoundTrip: false
+  messages: warn
 ```
 
 `debugInfo` is a sequence containing each listed value at most once. An empty
@@ -294,6 +295,9 @@ sequence means no debug segments. Its default is all three values.
 `binaryRoundTrip` defaults to `false`; when true, the compiled program is
 written as canonical `.gesb`, read again, and only then used by the test.
 Enabling it implicitly requires the core capability `program-binary`.
+`messages` is `off`, `warn` or `error`, the level of the [message checks](../Language.md#message-checks) for every
+compilation of the case (Since: Unreleased). Its default is `warn`, that of the compiler; the adapter gets the field only when the case has it.
+A case that pins `warnings` and does not test messages takes `off`; one that does not compare warnings needs no level.
 
 `runtimeLimits` uses the exact portable names `maxProcessedMessagesPerRun`,
 `maxQueuedMessages`, `maxExecutionSteps`, `maxRegisterValues`,

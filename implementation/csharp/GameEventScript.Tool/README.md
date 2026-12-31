@@ -144,8 +144,8 @@ dotnet ges run shapes.ges --import ges.geometry
 ```
 
 - `--import` imports what it names for every source. Without it, `--schema` imports every handle type, external type and extension namespace of
-  the set, what a host registers, but no message, since the CLI does not know its direction; with it, only what the
-  options name. `--import ''` imports nothing, so the sources know what they import themselves.
+  the set, what a host registers, but no message of the set, since the CLI does not know its direction; with it, only what the
+  options name. The messages of `run` come on top without `--import`, see [checked messages](#checked-messages). `--import ''` imports nothing, so the sources know what they import themselves.
 - The [modules of GES](../../../specs/Schemas.md#modules-of-ges), `ges.geometry` and `ges.host`, need no `--schema`, whether a source or `--import` names them.
   Without an import, also without `--schema`, the sources do not know `:Box`, `:HostStorage`, `:geometry.area` or `:host.now()`.
 - `--import` and `--open` take the name of a [set of imports](../../../specs/Schemas.md#sets-of-imports) of the schemas too: `--import DroneScripts` imports and opens
@@ -157,6 +157,32 @@ dotnet ges run shapes.ges --import ges.geometry
 An error in one is reported at `imports(N,column)` or `open(N,column)`, `N` being its place among the options of that name. No registry is
 needed to check imports. `run` applies the options to every compilation of the session, as `--schema`: console input, `:load`, `:reload`,
 edited drafts and scenarios too.
+
+### Checked messages
+
+> **Since: Unreleased**
+
+`compile`, `check` and `run` judge every handler and every send against the messages that schemas declare and imports bring
+([message checks](../../../specs/Language.md#message-checks)). `--messages <level>` says what a finding is:
+
+| Level | Meaning |
+| --- | --- |
+| `off` | messages are not checked |
+| `warn` | the default: a handler no message reaches and a send nothing takes is a warning |
+| `error` | both are errors, also in programs with `parse`, and a send whose message the compiler cannot tell is a warning |
+
+```sh
+dotnet ges check game.ges --messages off
+dotnet ges check drones/*.ges --schema contract.gess --import DroneScripts --messages error
+```
+
+- `run` sends `Main(args)` and takes `ConsoleOut`, `ConsoleErr` and `ErrorCode`. The CLI declares them in its module
+  [`ges.cli`](../../../specs/Schemas.md#the-module-of-the-clis) and imports them as `inbound Main from ges.cli` and `outbound Console by name from ges.cli`: for `run` always,
+  for `compile` and `check` without `--import`. With `--import`, also with `--import ''`, these two know only what the options name.
+- After warnings about messages a line on stderr names the option, unless `--messages` is given or `--quiet`.
+- `--scenario` and `--interactive` exchange further messages, so nothing is judged there and `--messages` is an error (`cli.usage`), as it
+  is with another value or given twice. Neither the console with `:load`, `:reload` and drafts nor `document check --program` and `schema check` judge messages.
+- A `.gesb` file is not judged again.
 
 Options may appear before, between, or after source paths. Use `--` before a source
 name beginning with `-`, or prefix it with `./`. For output paths beginning with
@@ -185,10 +211,7 @@ Every error of all sources is reported, and the warnings among them in the same 
 `path(line,column): warning code: message`; warnings alone change neither the exit code nor
 stdout (Since: Unreleased). `check` and `run` print the same lines. `--ranges` of `compile` and `check` also prints where each
 finding ends, `game.ges(2,10,2,14): error …` (Since: Unreleased).
-With messages imported, by the sources or `--import`, they include
-the [import warnings](../../../specs/Language.md#import-warnings). `run` knows its
-own `Main(args)`, `ConsoleOut`, `ConsoleErr` and `ErrorCode`; `check` and `compile`
-judge a program by its imports alone.
+They include the findings of the [message checks](#checked-messages).
 File failures use `cli.io`, invalid UTF-8 uses `cli.invalidEncoding`, and compile
 argument errors use `cli.usage`.
 
@@ -789,7 +812,7 @@ The CLI knows GES's own schemas, today the [build file](../../../specs/Build.md)
 names one is checked against it without `--schema`, so `dotnet ges document check build.gesd` checks a build file;
 `document format --blocks` and the console's `:show` use them too. A schema of `--schema` with the same name comes
 first. `dotnet ges schema builtin` lists the built-in schemas and `dotnet ges schema builtin GesBuild` prints the source,
-as `ges.geometry` and `ges.host` print those of the [modules](../../../specs/Schemas.md#modules-of-ges) that scripts import (Since: Unreleased).
+as `ges.cli`, `ges.geometry` and `ges.host` print those of the [modules](../../../specs/Schemas.md#modules-of-ges) that scripts import (Since: Unreleased).
 Only GES's own schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the
 CLI reads a `.gess` file as GES's own when its text is a source it embeds. See
 [Built-in schemas](../../../specs/Build.md#built-in-schemas).

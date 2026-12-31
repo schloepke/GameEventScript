@@ -37,7 +37,7 @@ internal static class GesNameDistance
         return Math.Min(limit, cells[right.Length - left.Length + width]);
     }
 
-    // The first of the closest candidates below the limit, or null.
+    // The first of the closest candidates below the limit, or null. One that differs in more than half of its characters is only a short name.
     internal static string? Closest(string name, System.Collections.Generic.IEnumerable<string> candidates)
     {
         string? best = null;
@@ -45,7 +45,7 @@ internal static class GesNameDistance
         foreach (var candidate in candidates)
         {
             var distance = Distance(name, candidate, bestDistance);
-            if (distance >= bestDistance) continue;
+            if (distance >= bestDistance || distance * 2 > Math.Max(name.Length, candidate.Length)) continue;
             best = candidate;
             bestDistance = distance;
         }

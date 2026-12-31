@@ -200,8 +200,8 @@ The declarations of an import are known by their name alone, and the module play
 **What an import does.** Types and handle types become names of the script. How a script uses a schema type is defined in
 [schema types in scripts](Schemas.md#schema-types-in-scripts), an external type under
 [external types in scripts](Schemas.md#external-types-in-scripts), a handle type under [handles](#handles). Extension
-declarations say what a script may [call](#undeclared-extensions). Messages say what the compilation exchanges with its host; handlers and sends compile
-with and without them, and [warnings](#import-warnings) tell what does not fit them. An imported name clashes with a script's own: a record with the name of an imported type is
+declarations say what a script may [call](#undeclared-extensions). Messages say what the compilation exchanges with its host; the
+[message checks](#message-checks) tell which handlers and sends do not fit them, also where nothing is imported. An imported name clashes with a script's own: a record with the name of an imported type is
 `validate.duplicateType`, located at the record. So is a type that both the schema set and a module of GES bring, located at the import of the
 module. An internal store `handle @X` beside an imported `@X` is
 `validate.invalidHandleDeclaration`. Handlers of imported messages, and functions that are called like a declared extension function, do not clash.
@@ -243,7 +243,7 @@ handler `on ConsoleOut as message` does. A schema cannot declare that, because e
 import outbound ConsoleOut, ConsoleErr by name
 ```
 
-It holds for every message of the import, stands before `from`, and only turns off the check of the labels of a [send](#import-warnings). A message
+It holds for every message of the import, stands before `from`, and only turns off the check of the labels of a [send](#message-checks). A message
 imported with it and without it is taken by name; the two do not conflict. In another import than an outbound one it is
 `validate.invalidImport`.
 
@@ -317,17 +317,29 @@ The text tells the way out:
 The error comes with the other [validation errors](Diagnostics.md#compiler-diagnostic-collection). A name that is spelled wrong or repeats a label has only the error for
 that.
 
-#### Import warnings
+#### Message checks
 
-The imported messages are what the program can exchange with its host, so the validation judges its handlers and sends
-against them, also beside errors. A finding is a warning and changes nothing in the Program; one that an error may have caused is [left out](Diagnostics.md#hidden-findings). Each of the two is judged only when the imports, those of the host included, bring
-something of its kind: an inbound message or an outbound message. Joint sources are one program: an import or a message of
-one counts for all.
+A program exchanges with its host only what its imports, those of the host included, bring: a schema declares the message, and an inbound or an
+outbound import brings it. The validation judges every handler and every send against that and against the messages of the program itself, also
+beside errors and also without any import. Joint sources are one program: an import or a message of one counts for all.
 
 | Code | When | Located at, with the symbol |
 | --- | --- | --- |
 | `validate.unreachableHandler` | no message reaches a handler | the handler, its signature, or its name with `as` |
 | `validate.undeliverableSend` | nothing takes a message the program sends | the message, its signature |
+| `validate.unfollowedSend` | a send whose message the compiler cannot tell, only at the level `error` | the sent name, with it as the symbol, or the sent value without one, in inline assembly the instruction |
+
+The embedding chooses the level (`GesProgramBuilder.WithMessageStrictness`, the option `--messages` of the CLIs, `messages` in
+[build files](Build.md#checked-messages)):
+
+| Level | Unreachable handlers and undeliverable sends | Programs with `parse` or an unfollowed send | Unfollowed sends |
+| --- | --- | --- | --- |
+| `off` | not judged | | not judged |
+| `warn`, the default | warnings | their handlers are not judged | not reported |
+| `error` | errors | judged like every other program | warnings |
+
+The level changes neither the places, symbols and order of the findings nor a byte of the Program. A finding that an error may have caused is
+[left out](Diagnostics.md#hidden-findings) at every level. `Main` is a message like any other: a tool that sends it declares and imports it.
 
 **A handler** `on Hit(labels)` is reached when an inbound message has this signature, its `leading` labels in front, or is `partial` and has each label the
 handler names, or when a message or handler literal of the program has this signature. `on Hit as message` is reached by any of these with the name.
@@ -335,19 +347,21 @@ Every literal counts, wherever it stands and whether or not it is sent: in a han
 `:Handler(...)`, `:HandlerSet(...)` and inline assembly. A test such as `message is Hit(part)` is none, unless it [guards a send](#guarded-sends). Two kinds are never judged: `initialization` and
 `undeliverable`, and [change request handlers](#change-requests).
 
-No handler is judged in a program where a message may arise that stands nowhere in its sources, since a wrong warning is worse than a missing one. That is a
-program that
+At the level `warn` no handler is judged in a program where a message may arise that stands nowhere in its sources, since a wrong warning is worse than a missing
+one. At `error` such a message has to be declared and imported inbound too. That is a program that
 
 - contains `parse` or `parse strict`, or `ParseLiteral` in inline assembly, whatever the text is, or
 - sends anything but a message literal, a followed name or a [guarded name](#guarded-sends): a parameter, the result of a call, a choice, a read, `:Message(value, tags)`, or a register in inline
   assembly. A name is followed when the handler or routine binds it exactly once, by `let`, also in an `if`, to a message literal or as the message of an `on Name as name` or `on undeliverable as name` handler.
+  A send of anything else is an *unfollowed send*.
 
 **A send** is judged where `emit` or `publish` stands before a message literal, delayed, repeated, named, on a condition and in inline assembly alike. A
 followed name is judged at the literal it is bound to, once however often it is sent: `let m be Hti(part: 1)` is the place of the mistake, not `emit m`. A guarded
 name is judged at the tests of its guard. Something takes a message
 when a handler of the program has exactly its signature or takes its name with `as`, or when an outbound message is imported [`by name`](#a-message-with-any-arguments) or accepts its labels by the rule of the
 [lenient read](Schemas.md#lenient-read): they stand in the declared order, and only optional arguments and those with a default are left out. `undeliverable` takes nothing, and tags
-play no part. For a message set with parameters the arguments of its envelope message are judged, not the message it carries. Other sends are not judged.
+play no part. For a message set with parameters the arguments of its envelope message are judged, not the message it carries. An unfollowed send is not judged: at the level
+`error` it is `validate.unfollowedSend` instead, a warning, because nothing shows that something takes its message.
 
 ##### Guarded sends
 
@@ -369,23 +383,23 @@ Parentheses change nothing, and conditions separated by `;` count like `and`. Of
 is proved by `is not` and `not`, in the `else` branch and its `else if`s, by `type of name in ...`, by a variable that holds the result of a test, by the condition of a choice, or for
 another name with the same message.
 
-Each proved signature then is a message the program sends: something has to take it, otherwise the warning stands at the whole test, once however often the body sends
+Each proved signature then is a message the program sends: something has to take it, otherwise the finding stands at the whole test, once however often the body sends
 the name, and it reaches the handler of this signature. A test without such a send counts for neither.
 
 #### The closest declaration
 
-The text of an undeclared extension and of both warnings names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
+The text of an undeclared extension, of an unreachable handler and of an undeliverable send names the closest declaration, if there is one, among what is imported for the kind, in the order of the schema set, and for a send among the
 handlers of the program after it: of the declarations with the same name the one whose labels need the fewest single insertions, removals and
 replacements; without one a declaration of exactly this name that a source could import, with its module; then, for an extension, the same function in another
-namespace; then the closest name with fewer than four changes. Of equal ones the first wins. Without any the text
-of a warning says the way out: `A schema declares it, and an inbound import brings it.`, for a send `an outbound import`. No text names a declaration that is neither open nor imported.
+namespace; then the closest name with fewer than four changes, but only when they change at most half of the longer name's characters. Of equal ones the first wins. Without any the text
+of a message check says the way out: `If the host sends it, a schema declares it and an inbound import brings it.`, for a send `If the host takes it, a schema declares it and an outbound import brings it.` No text names a declaration that is neither open nor imported.
 
 A compilation looks for a closest declaration, or for the closest name of an [import error](#import-errors), at most 100 times, in the order of its diagnostics. A
 later text says only what needs no comparison: the declaration that is not imported, or the way out.
 
-The import warnings follow those of the validation, source by source and there by position. They cannot know a message from another Program of the host, or one that the
-host sends without declaring it or in another form than the import says; such a message belongs into the schemas or, as `partial` or `leading`, into the
-import.
+The checks cannot know a message from another Program of the host, or one that the host sends without declaring it or in another form than the import says;
+such a message belongs into the schemas or, as `partial` or `leading`, into the import. Sources that send messages to each other and are compiled apart need the
+same, or are compiled together.
 
 ### Functions and predicates
 

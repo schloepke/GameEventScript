@@ -83,6 +83,8 @@ final class BuildFile {
         // What a scripts or compile step imports for every source and lets its sources import, or nil without the field.
         var imports: [Text]?
         var open: [Text]?
+        // How a scripts or compile step judges messages, or nil without the field.
+        var messages: Build.GesBuild_Messages?
         var outputs: [Output] = []
         var dependencies: [Edge] = []
         // The variables without a value that the step's texts name.
@@ -407,6 +409,7 @@ final class BuildFile {
 
             func importsOf(_ value: any Build.GesBuild_Imports) {
                 if let imports = value.imports { step.imports = texts(imports, Self.field(node, "imports"), node, &step.missing) }
+                step.messages = value.messages
                 if let open = value.open { step.open = texts(open, Self.field(node, "open"), node, &step.missing) }
             }
 
@@ -750,7 +753,7 @@ final class BuildFile {
         }
     }
 
-    // `imports` names declarations of the step's set or of the modules that GES ships, `open` limits what the set opens. Their spelling is the compiler's to check, except for texts that the options
+    // `imports` names declarations of the step's set or of a module of GES or the CLI, `open` limits what the set opens. Their spelling is the compiler's to check, except for texts that the options
     // of the commands would not take as an import.
     private func importList(_ step: Step, _ field: String, _ entries: [Text]?) {
         guard let entries else { return }

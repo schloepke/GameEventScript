@@ -284,6 +284,8 @@ final class BuildContext {
     private var temporary: String?
     // Whether a command of the running step succeeded with diagnostics on stderr: its warnings.
     private var printedWarnings = false
+    // Whether a step whose level nobody chose had a finding about its messages.
+    private var judgedMessages = false
     private var program: Int32 = 0
     private var isCancelled = false
     // Under --watch the watch handles the signals and cancels the build instead of the build exiting with 130.
@@ -643,6 +645,7 @@ final class BuildContext {
             }
         }
         if cancelled { return 130 }
+        if judgedMessages { io.line("note: Messages are checked against what schemas declare and imports bring. 'messages: #off' in a step or in defaults turns that off.", toError: true) }
         let notRun = selection.count - done - upToDate - skipped - failed.count - outdated.count
         if failed.isEmpty && outdated.isEmpty {
             let seconds = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), ProcessInfo.processInfo.systemUptime - started)
@@ -864,7 +867,7 @@ final class BuildContext {
         let files = inputs.map { show($0.path) }
         let schemas = setFiles.flatMap { ["--schema", $0] }
         // The declarations of the set that a check or compilation gives its sources; an empty text says that a list is empty.
-        let declarations = schemas + Self.imports("--import", step.imports) + Self.imports("--open", step.open)
+        let declarations = schemas + Self.imports("--import", step.imports) + Self.imports("--open", step.open) + (level(of: step).map { ["--messages", $0.rawValue] } ?? [])
         var invocations: [Invocation] = []
         switch step.model {
         case .gesBuild_Generate(let generate):
@@ -927,6 +930,11 @@ final class BuildContext {
         if let wire = selection.wire { arguments += ["--wire", wire] }
         if let model = selection.model { arguments += ["--model", model] }
     }
+
+    private static let messageFindings = [GesDiagnosticCodes.validateUnreachableHandler, GesDiagnosticCodes.validateUndeliverableSend].map { " warning \($0): " }
+
+    // How a scripts or compile step judges messages, or nil where the file leaves it to the commands.
+    private func level(of step: BuildFile.Step) -> Build.GesBuild_Messages? { step.messages ?? file.model.defaults?.messages }
 
     // The parameter values of the step's set that its roots, a selection or one root, reach, in name order; model code,
     // without either, takes none. Without a set that reads, every value is passed, and the command reports the schema error.
@@ -1080,6 +1088,7 @@ final class BuildContext {
             }
         }
         io.write(findings, toError: true)
+        if level(of: step) == nil, Self.messageFindings.contains(where: { findings.contains($0) }) { judgedMessages = true }
         if failed {
             io.line("\(step.title): failed.", toError: true)
             return .failed

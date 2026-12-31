@@ -486,7 +486,7 @@ Options:
     {
         var printed = new HashSet<(string, GesSourceLocation?)>();
         foreach (var importSet in set.ImportSets)
-            foreach (var finding in new GesProgramBuilder().WithSchemas(set).WithImports(importSet.Name).Validate().Diagnostics)
+            foreach (var finding in new GesProgramBuilder().WithSchemas(set).WithHostSchemas(ToolBuiltinSchemas.Cli).WithImports(importSet.Name).Validate().Diagnostics)
                 if (printed.Add((finding.Code, finding.SourceLocation))) CompileReport.Write([finding]);
 
         return printed.Count == 0;

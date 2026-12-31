@@ -59,23 +59,28 @@ enum ToolFiles {
         return sources
     }
 
-    // With `isRun` the builder knows the messages `run` itself delivers and takes, which programs handle and send without any import.
-    static func builder(_ schemas: ToolSchemaSet?, isRun: Bool = false) -> GesProgramBuilder {
-        let builder = GesProgramBuilder()
-        if isRun { builder.withHostMessages(received: [mainSignature], taken: ["ConsoleOut", "ConsoleErr", "ErrorCode"]) }
+    // The messages of the CLI (`ges.cli`), which its sources handle and send without an import of their own.
+    private static let cliImports = ["inbound Main from ges.cli", "outbound Console by name from ges.cli"]
+
+    // A compilation with the schemas and imports of the options. The CLI's own messages come with them unless `--import` names all
+    // imports; `run` exchanges them with every program and brings them always. Their module can be imported in any case. Messages are
+    // judged only for `check`, `compile` and a run of Main: programs that a scenario, the console or another program meets exchange
+    // further ones.
+    static func builder(_ schemas: ToolSchemaSet?, messages: GesMessageStrictness = .off, isRun: Bool = true) -> GesProgramBuilder {
+        let builder = GesProgramBuilder().withHostSchemas(ToolBuiltinSchemas.cli).withMessageStrictness(messages)
         schemas?.apply(to: builder)
+        if isRun || schemas?.imports == nil { builder.withImports(cliImports) }
         return builder
     }
 
-    private static let mainSignature = try! GesMessageSignature(name: "Main", parameters: ["args"])
-
     // With `findingsTo` the warnings are printed there, and a failed validation throws all its findings, so that the caller prints one list.
-    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, isRun: Bool = false, findingsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
-        let builder = builder(schemas, isRun: isRun).withDebugInfo(debug ? .all : .none)
+    static func compile(_ paths: [String], schemas: ToolSchemaSet? = nil, debug: Bool = true, messages: GesMessageStrictness = .off, isRun: Bool = true, findingsTo io: ToolIO? = nil) throws -> GameEventScriptProgram {
+        let builder = builder(schemas, messages: messages, isRun: isRun).withDebugInfo(debug ? .all : .none)
         for path in paths { builder.addScript(try source(path), sourceName: path) }
         let validation = builder.validate()
         if validation.hasErrors { throw GesCompileError(diagnostics: io == nil ? validation.diagnostics.filter { $0.severity == .error } : validation.diagnostics) }
         io?.warnings(validation.diagnostics)
+        io?.messageNote(validation.diagnostics)
         return try builder.compile(validation)
     }
 

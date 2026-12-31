@@ -145,6 +145,7 @@ Functions and predicates are called or tested with `is` alike, by name, in any s
 ```yaml
 gesBlock: case
 id: declared
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: declared-1.ges

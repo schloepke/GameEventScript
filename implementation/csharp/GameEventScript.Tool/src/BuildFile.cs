@@ -77,6 +77,9 @@ internal sealed class BuildFile
 
         internal List<Text>? Open { get; set; }
 
+        // How a scripts or compile step judges messages, or null without the field.
+        internal GesBuild_Messages? Messages { get; set; }
+
         internal List<Output> Outputs { get; } = [];
 
         internal List<Edge> Dependencies { get; } = [];
@@ -464,6 +467,7 @@ internal sealed class BuildFile
         void ImportsOf(Step step, IGesBuild_Imports imports)
         {
             if (imports.Imports is not null) step.Imports = Texts(imports.Imports, Field(step.Node, "imports"), step.Node, step.Missing);
+            step.Messages = imports.Messages;
             if (imports.Open is not null) step.Open = Texts(imports.Open, Field(step.Node, "open"), step.Node, step.Missing);
         }
 
@@ -732,7 +736,7 @@ internal sealed class BuildFile
         }
     }
 
-    // `imports` names declarations of the step's set or of the modules that GES ships, `open` limits what the set opens. Their spelling is the compiler's to check, except for texts that the options
+    // `imports` names declarations of the step's set or of a module of GES or the CLI, `open` limits what the set opens. Their spelling is the compiler's to check, except for texts that the options
     // of the commands would not take as an import.
     private void ImportList(Step step, string field, List<Text>? entries)
     {

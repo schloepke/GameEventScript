@@ -140,7 +140,7 @@ final class GesSyntaxBinder {
     let tree: GesSyntaxTree
     let tokens: [GesToken]
     let source: GesSource
-    // What the warnings of imports read; nil for a compilation without imports.
+    // What the message checks and the check of extension calls read.
     let notes: GesExchangeNotes?
     var module = ""
     // Whether the blocks of the current declaration may be other ones, because of a syntax error in or beside it.
@@ -263,7 +263,7 @@ final class GesSyntaxBinder {
             case .importDeclaration, .error: break
             default: throw Mismatch(token: declaration.firstToken)
             }
-            notes?.endDeclaration(tree, declaration)
+            notes?.endDeclaration(tree, declaration, isBroken: isBroken)
             try c.separators()
         }
         guard c.is(.endOfFile) else { throw Mismatch(token: c.position) }
@@ -1074,8 +1074,8 @@ final class GesSyntaxBinder {
                         }
                     } while try c.match(.comma)
                 }
-                notes?.assemblyLine(name, operands)
                 let place = location(token, c.previous)
+                notes?.assemblyLine(name, operands, place)
                 if GesSyntaxValidator.isRandomInstruction(name) { notes?.draw(place) }
                 lines.append(.init(name: name, label: false, operands: operands, location: place))
             }

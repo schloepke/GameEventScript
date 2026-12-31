@@ -134,7 +134,8 @@ enum ToolHelp {
     static let compile = #"""
         Usage:
           ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...]
-                      [--import '<import>' ...] [--open '<import>' ...] [--no-debug] [--ranges] [-v | -q]
+                      [--import '<import>' ...] [--open '<import>' ...] [--messages off|warn|error]
+                      [--no-debug] [--ranges] [-v | -q]
 
         Options:
           -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
@@ -142,10 +143,14 @@ enum ToolHelp {
                               extension namespaces. Repeatable.
           --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                               '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                              nothing. Without --schema it names the modules that GES ships,
-                              'ges.geometry' and 'ges.host'. Repeatable.
+                              nothing. It also replaces the messages of 'run', which are imported
+                              otherwise: 'inbound Main' and 'outbound Console by name'. Without
+                              --schema it names the modules of GES and the CLI, 'ges.geometry',
+                              'ges.host' and 'ges.cli'. Repeatable.
           --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                               Without it everything is open. Repeatable; needs --schema.
+          --messages <level>  Report handlers that no message reaches and sends that nothing takes:
+                              'off' not at all, 'warn' as warnings (default), 'error' as errors.
           --no-debug          Omit debug symbols, source map, and source archive.
           --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
@@ -163,17 +168,21 @@ enum ToolHelp {
     static let check = #"""
         Usage:
           ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...]
-                    [--ranges] [-v | -q]
+                    [--messages off|warn|error] [--ranges] [-v | -q]
 
         Options:
           --schema <file.gess> Load a schema set and import its handle types, external types and
                               extension namespaces. Repeatable.
           --import '<import>' Import what the text names instead, as 'import' does in a source, such as
                               '@Target' or 'inbound DamageEvents leading (drone)'. '' imports
-                              nothing. Without --schema it names the modules that GES ships,
-                              'ges.geometry' and 'ges.host'. Repeatable.
+                              nothing. It also replaces the messages of 'run', which are imported
+                              otherwise: 'inbound Main' and 'outbound Console by name'. Without
+                              --schema it names the modules of GES and the CLI, 'ges.geometry',
+                              'ges.host' and 'ges.cli'. Repeatable.
           --open '<import>'   Let sources import only what the given texts name; '' opens nothing.
                               Without it everything is open. Repeatable; needs --schema.
+          --messages <level>  Report handlers that no message reaches and sends that nothing takes:
+                              'off' not at all, 'warn' as warnings (default), 'error' as errors.
           --ranges            Print where each error and warning ends too: path(line,column,endLine,endColumn).
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress success output. Errors and warnings are still reported.
@@ -224,6 +233,10 @@ enum ToolHelp {
                                 the modules that GES ships, 'ges.geometry' and 'ges.host'. Repeatable.
           --open '<import>'     Let sources import only what the given texts name; '' opens nothing.
                                 Without it everything is open. Repeatable; needs --schema.
+          --messages <level>    Report handlers of the sources that no message reaches and sends that
+                                nothing takes: 'off' not at all, 'warn' as warnings (default),
+                                'error' as errors. The messages of 'run' itself are always known.
+                                Only when running Main.
 
         Main arguments (always Text, in command-line order):
           --arg <text>          Append exactly one value, even if it looks like an option.

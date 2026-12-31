@@ -83,6 +83,15 @@ class CompilerOutputTests(unittest.TestCase):
         self.assertEqual(compare.findings(csharp), compare.findings(swift))
         self.assertEqual("diagnostics", compare.rejection_verdict(compare.findings(csharp), compare.findings(swift.replace(":a.c", ":a.d"))))
 
+    def test_the_level_of_messages_is_compared(self):
+        # At `error` the findings about messages are errors whose texts name declarations as those of the warnings do.
+        text = "validate.undeliverableSend: Nothing takes the message Hit(). The closest is Hit(a)."
+        self.assertEqual([("a.ges", "4,3", "4,7", "error", text)], compare.findings(f"a.ges(4,3,4,7): error {text} [symbol=Hit()]\n"))
+        case = {"id": "s/c", "kind": "bytecode", "sources": [{"name": "a.ges", "text": "on Go {}"}]}
+        cases = [case] + [dict(case, compile={"debugInfo": [], "messages": level}) for level in ("off", "warn", "error")]
+        found = compare.programs({"cases": cases + [dict(case, compile={"debugInfo": []})]})
+        self.assertEqual({None, "off", "warn", "error"}, {program.get("messages") for program in found.values()})
+
     def test_extension_mutants_change_one_name_or_label(self):
         source = "import :nav.core\non Go(x) { emit Out(a: :nav.core.near(from: x), b: x is :nav.far, c: ':no.text' ) }\n"
         rng = random.Random(1)

@@ -1881,7 +1881,7 @@ on Ordered(route as :Route) {
 
 > **Since: Unreleased**
 
-Every compiler ships two modules, whose declarations a script imports like those of a project, also in a compilation without a schema set:
+Every compiler ships two modules (the CLIs have a third one, [`ges.cli`](#the-module-of-the-clis)), whose declarations a script imports like those of a project, also in a compilation without a schema set:
 
 | Module | External types | Extensions |
 | --- | --- | --- |
@@ -1905,6 +1905,21 @@ on Placed(at) {
 - They declare and register nothing. The host gives Programs the implementation with `GesGeometryLibrary` and `GesHostLibrary`; the CLIs
   do so in every run.
 - The sources stand in `implementation/schemas/library`; [`ges schema builtin`](Build.md#built-in-schemas) prints them.
+
+#### The module of the CLIs
+
+The two CLIs also ship `ges.cli`, whose messages `ges run` exchanges with the scripts it compiles. No compiler of an embedding knows it.
+
+| Message | Direction | What it is |
+| --- | --- | --- |
+| `Main(args)` | inbound | sent once to start the program, with a List of the texts of `--arg` and `--args` |
+| `ConsoleOut`, `ConsoleErr` | outbound, `by name` | print their arguments, any number of any values |
+| `ErrorCode(code)` | outbound, `by name` | sets the exit code |
+| `Console` | outbound, `by name` | the set of these three |
+
+`ges check`, `ges compile` and `ges run` import `inbound Main from ges.cli` and `outbound Console by name from ges.cli` by themselves, `check` and `compile` only
+without `--import`. In a list a script or a `--import` names them so. A project may declare messages of these names: `from` tells them apart, and without `from` the name is
+that of the project. The source is `implementation/schemas/cli/Cli.gess`.
 
 ### Sets of imports
 

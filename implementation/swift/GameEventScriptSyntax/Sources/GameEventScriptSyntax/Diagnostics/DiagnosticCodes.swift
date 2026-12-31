@@ -31,11 +31,15 @@ public enum GesDiagnosticCodes {
     /// Two imports of one message differ in `partial` or `leading`, or two schema sets declare an imported handle type differently.
     public static let validateConflictingImport = "validate.conflictingImport"
 
-    /// Warning: no imported or known message and no message of the program reaches a handler.
+    /// No imported message and no message of the program reaches a handler. A warning, or an error when the compiler is told so.
     public static let validateUnreachableHandler = "validate.unreachableHandler"
 
-    /// Warning: no handler of the program and no imported or known message takes a message the program sends.
+    /// No handler of the program and no imported message takes a message the program sends. A warning, or an error when the compiler is told so.
     public static let validateUndeliverableSend = "validate.undeliverableSend"
+
+    /// Warning: the compiler cannot tell which message is sent, so nothing checks that it is taken. Reported only where the two findings
+    /// above are errors.
+    public static let validateUnfollowedSend = "validate.unfollowedSend"
 
     /// No imported declaration has an extension the program calls.
     public static let validateUndeclaredExtension = "validate.undeclaredExtension"

@@ -1467,6 +1467,7 @@ When the host names the types whose resolvers enumerate, a store read of another
 ```yaml
 gesBlock: case
 id: store-read-not-enumerable
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: store-read-not-enumerable.ges
@@ -1512,6 +1513,7 @@ Store reads lower to one opcode per selector; the parts of one root take the roo
 ```yaml
 gesBlock: case
 id: store-read-enumerable
+compile: {messages: off}
 kind: bytecode
 sources:
   - name: store-read-enumerable.ges

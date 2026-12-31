@@ -481,8 +481,8 @@ internal sealed partial class GesSyntaxBinder
                     do operands.Add(BindAssemblyOperand(ref c)); while (c.Match(Comma));
                 }
 
-                _notes?.AssemblyLine(name, operands);
                 var line = Set(new GesAssemblyLine(name, false, operands), token, c.Previous);
+                _notes?.AssemblyLine(line);
                 lines.Add(GesSyntaxValidator.IsRandomInstruction(name) ? Drawing(line) : line);
             }
 

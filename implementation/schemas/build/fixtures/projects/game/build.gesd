@@ -20,7 +20,8 @@ steps: [
   layout #types, set: world, model: 'view', output: 'out/types.json'
   hash #pin, set: world, root: 'Pose', output: 'out/pose.hash'
   documents #data, set: all, files: ['data/*.gesd', [optional: 'data/local.gesd']]
-  scripts #bots, set: all, files: ['scripts/**/*.ges'], imports: ['@Crew'], open: []
+  scripts #bots, set: all, files: ['scripts/**/*.ges'], imports: ['@Crew', 'inbound Main from ges.cli', 'outbound Console by name from ges.cli'],
+    open: []
   compile #programs, files: ['scripts/**/*.ges'], folder: 'out/programs', debug: false
   export #crew, set: all, files: ['data/crew.gesd'], output: 'out/crew.json'
   run #bundle, program: 'npm', arguments: ['run', 'build'], systems: [#windows]

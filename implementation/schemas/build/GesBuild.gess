@@ -17,6 +17,7 @@ tags :GesBuild_System as (#macos, #linux, #windows)
 tags :GesBuild_Language as (#csharp, #swift, #typescript)
 tags :GesBuild_Access as (#public, #internal)
 tags :GesBuild_Split as (#schema, #file)
+tags :GesBuild_Messages as (#off, #warn, #error)
 type :GesBuild_Step as :GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents
   | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy
 
@@ -92,16 +93,21 @@ abstract schema :GesBuild_Files as {
 }
 
 // What the sources of a check or compilation import from the declarations of `set`, each entry spelled as after the word
-// `import` (specs/Language.md#imports): `imports` for every source, all handle types of the set without it, and `open`, what a source
-// may import itself, everything without it. An empty list imports or opens nothing. `open` needs `set`.
-// Without `set`, `imports` names the modules that GES ships, `ges.geometry` and `ges.host`.
+// `import` (specs/Language.md#imports). `imports` is for every source; without it that is all handle types, external types and extension
+// namespaces of the set and the messages of `ges run`, `inbound Main` and `outbound Console by name`. `open` is what a source may import
+// itself, everything without it. An empty list imports or opens nothing. `open` needs `set`. Without `set`, `imports` names the modules
+// of GES and the CLI, `ges.geometry`, `ges.host` and `ges.cli`. `messages` says whether a handler that no message reaches and a send that
+// nothing takes is an error, a warning or nothing (specs/Language.md#message-checks); without it `defaults` say it, else they are warnings.
 abstract schema :GesBuild_Imports as {
   imports: :List(:GesBuild_Text) max 64 optional
   open: :List(:GesBuild_Text) max 64 optional
+  messages: :GesBuild_Messages optional
 }
 
+// What the steps of the file do that say nothing else: the options of `generate` steps, and `messages` of `scripts` and `compile` steps.
 schema :GesBuild_Defaults as {
   generate: :GesBuild_GenerateDefaults optional
+  messages: :GesBuild_Messages optional
 }
 
 schema :GesBuild_GenerateDefaults as {

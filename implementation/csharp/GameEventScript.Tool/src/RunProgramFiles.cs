@@ -10,21 +10,18 @@ internal static class RunProgramFiles
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    // The messages `run` itself delivers and takes, which programs handle and send without any import.
-    private static readonly GesMessageSignature[] Received = [GesMessageSignature.Create("Main", ["args"])];
-    private static readonly string[] Taken = ["ConsoleOut", "ConsoleErr", "ErrorCode"];
+    // Messages are judged only for a run of Main: programs that a scenario, the console or another program meets exchange further ones.
+    internal static GesProgramBuilder Builder(ToolSchemaSet? schemas, GesMessageStrictness messages = GesMessageStrictness.Off) => ToolSchemas.Builder(schemas, messages, isRun: true);
 
-    internal static GesProgramBuilder Builder(ToolSchemaSet? schemas) => ToolSchemas.Builder(schemas).WithHostMessages(Received, Taken);
-
-    internal static GameEventScriptProgram Compile(IReadOnlyList<string> paths, ToolSchemaSet? schemas, ref string? activePath, bool printWarnings = false)
+    internal static GameEventScriptProgram Compile(IReadOnlyList<string> paths, ToolSchemaSet? schemas, ref string? activePath, GesMessageStrictness messages = GesMessageStrictness.Off, bool printsWarnings = false, bool showsNote = false)
     {
-        var builder = Builder(schemas);
+        var builder = Builder(schemas, messages);
         foreach (var path in paths)
         {
             activePath = path;
             builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(path)), path);
         }
-        return CompileReport.Compile(builder, printWarnings);
+        return CompileReport.Compile(builder, printsWarnings, showsNote: showsNote);
     }
 
     internal static GameEventScriptProgram ReadOne(string path, ToolSchemaSet? schemas)

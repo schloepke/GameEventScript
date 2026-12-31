@@ -8,7 +8,7 @@ Both compilers must produce byte-identical Programs for the same sources and deb
 BuildMetadata section differs by design, because it names the producing implementation; every other section
 is compared byte for byte. The findings of a program, errors and warnings in one list, must match in order, severity, source,
 start, end and code (specs/Diagnostics.md#order-of-the-findings), whether both compile or both reject it; the texts of warnings and
-of undeclared extensions must match too. A rejection counts only when the CLI exits with 1 and reports
+of undeclared extensions and unknown messages must match too. A rejection counts only when the CLI exits with 1 and reports
 compiler errors; a crash, timeout, CLI error, silent failure or a violated invariant of the compiler is a process failure and always a difference.
 A program that only one compiler accepts, that compiles to different bytes or sections in a different order,
 or whose findings differ, is a difference. Checked-in example binaries must also match
@@ -16,7 +16,8 @@ a fresh C# compilation of their source without debug information. Differences ar
 scripts/compiler-output-baseline.txt: a new or resolved difference fails until the baseline is regenerated
 with --update-baseline. The handle types and schemas of a case reach both CLIs as --schema, --import and --open. A case without
 either imports the declarations of the Conformance environment, and it and a case with handle types the modules that GES ships, as in
-the adapters. What the CLIs have no option for, the access marks and enumerable types of a case, is not compared: the summary counts
+the adapters. `messages` of its compile options reaches them as --messages; without it messages are judged as warnings, so that their
+texts are compared for the whole corpus. What the CLIs have no option for, the access marks and enumerable types of a case, is not compared: the summary counts
 the programs whose expected outcome depends on it. --limits adds generated programs just below and just above each numeric limit of the format
 (specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here, and dumps the largest with both CLIs. Reports and workspaces stay below artifacts/compiler-comparison.
 """
@@ -87,6 +88,8 @@ def programs(requests):
         for name, sources in groups.items():
             program = {"case": case["id"], "program": name, "sources": sources, "debug": debug, "rejects": case.get("kind") == "compileError"}
             program["setup"] = case_setup(case)
+            if "messages" in (case.get("compile") or {}):
+                program["messages"] = case["compile"]["messages"]
             unique.setdefault(program_key(program), program)
     return unique
 
@@ -136,8 +139,8 @@ def coverage(unique, results):
 
 
 def program_key(program):
-    """Identity of what is compiled: the sources, the debug option and, where it has one, the import setup."""
-    parts = [program["sources"], program["debug"]] + ([program["setup"]] if "setup" in program else [])
+    """Identity of what is compiled: the sources, the debug option and, where it has them, the import setup and how messages are judged."""
+    parts = [program["sources"], program["debug"]] + [program[part] for part in ("setup", "messages") if part in program]
     return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
 
 
@@ -166,11 +169,15 @@ FINDING = re.compile(r"^(?P<source>.*?)(?:\((?P<start>\d+,\d*),(?P<end>\d*,\d*)\
                      r"(?P<text>.*?)(?: \(line \d+, col \d+\)| \[[a-z]+=[^\]]*\])?\r?$", re.M)
 
 
+SUGGESTING = ("validate.undeclaredExtension", "validate.unreachableHandler", "validate.undeliverableSend")
+
+
 def findings(stderr):
     """Ordered (source, start, end, severity, code) of every reported finding. The texts are those of each implementation, except of a
-    warning and of an undeclared extension, whose closest declaration both ports have to find: these stand behind the code."""
+    warning, of an undeclared extension and of a message nobody sends or takes, whose closest declaration both ports have to find: these
+    stand behind the code."""
     return [(Path(m["source"]).name, m["start"], m["end"], m["severity"],
-             f"{m['code']}: {m['text']}" if m["severity"] == "warning" or m["code"] == "validate.undeclaredExtension" else m["code"])
+             f"{m['code']}: {m['text']}" if m["severity"] == "warning" or m["code"] in SUGGESTING else m["code"])
             for m in FINDING.finditer(stderr)]
 
 
@@ -199,6 +206,8 @@ def compile_with(command, directory, program, label):
     if not program["debug"]:
         arguments.append("--no-debug")
     arguments += import_arguments(program, directory)
+    if "messages" in program:
+        arguments += ["--messages", program["messages"]]
     try:
         result = subprocess.run(arguments, cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
@@ -458,7 +467,7 @@ def dump_failure(args, source):
     (directory / "limit.ges").write_text(source, encoding="utf-8")
     csharp = ["dotnet", str(args.csharp)]
     try:
-        subprocess.run([*csharp, "compile", "limit.ges", "-q"], cwd=directory, check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
+        subprocess.run([*csharp, "compile", "limit.ges", "-q", "--messages", "off"], cwd=directory, check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
         texts = [subprocess.run([*command, "dump", "limit.gesb"], cwd=directory, check=True, capture_output=True, timeout=TIMEOUT_SECONDS).stdout
                  for command in (csharp, [str(args.swift)])]
     except subprocess.SubprocessError as error:
@@ -476,7 +485,7 @@ def compare_limits(args):
         name, source, position = case
         # Without debug symbols, whose limit the names of so many arguments would pass first.
         debug = not name.startswith("registers")
-        result = compare(f"limit-{name}", {"case": f"limit/{name}", "program": "main", "sources": [("limit.ges", source)], "debug": debug},
+        result = compare(f"limit-{name}", {"case": f"limit/{name}", "program": "main", "sources": [("limit.ges", source)], "debug": debug, "messages": "off"},
                          ["dotnet", str(args.csharp)], [str(args.swift)])
         return name, limit_failure(name, position, result) or (dump_failure(args, source) if name in DUMPED_LIMITS else None)
 
@@ -541,6 +550,9 @@ def compare_mutants(unique, results, args):
         mutant = {"case": f"mutant/{index:05d}", "program": "main", "sources": sources, "debug": program["debug"]}
         if "setup" in program:
             mutant["setup"] = program["setup"]
+        # The strict level reports more, and all of it beside the syntax errors.
+        if index % 2:
+            mutant["messages"] = "error"
         mutants[program_key(mutant)] = mutant
     extended = [program for _, program in sorted(unique.items()) if any(EXTENSION_NAME.search(text) for _, text in program["sources"])]
     for index in range(args.mutants // 5 if extended else 0):

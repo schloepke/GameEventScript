@@ -87,6 +87,7 @@ struct RunOptions {
         guard !(verbose && quiet) else { throw ToolError.usage("--verbose and --quiet cannot be combined.") }
         guard !(interactive && !scenarios.isEmpty) else { throw ToolError.usage("--interactive and --scenario cannot be combined.") }
         guard !(suppliedArguments && (interactive || !scenarios.isEmpty)) else { throw ToolError.usage("--arg, --args, and -- are available only when running Main.") }
+        guard !(schemas.messages != nil && (interactive || !scenarios.isEmpty)) else { throw ToolError.usage("--messages is available only when running Main; a scenario or the console exchanges further messages.") }
     }
 
     static func integerSpelling(_ value: String, signed: Bool) -> Bool {
@@ -123,7 +124,9 @@ extension Tool {
                 }
             }
         } else if !paths.isEmpty {
-            programs.append(try ToolFiles.compile(paths, schemas: schemas, isRun: true, findingsTo: options.interactive || !options.scenarios.isEmpty ? nil : io))
+            let judges = !options.interactive && options.scenarios.isEmpty
+            io.showsMessageNote = judges && !options.quiet && options.schemas.messages == nil
+            programs.append(try ToolFiles.compile(paths, schemas: schemas, messages: judges ? options.schemas.messages ?? .warn : .off, findingsTo: judges ? io : nil))
         }
         let scenarios = try ToolFiles.expand(options.scenarios)
         let scenario = scenarios.isEmpty ? nil : try ToolFiles.compile(scenarios, schemas: schemas)

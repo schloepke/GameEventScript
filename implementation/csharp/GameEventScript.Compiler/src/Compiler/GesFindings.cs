@@ -29,8 +29,11 @@ internal sealed class GesFindings
     internal void Add(GesParsedScript module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? node, GesMissing missing = GesMissing.None, string? name = null, Func<string>? ending = null)
         => Add(Diagnostic(module, message, symbol, symbolKind, code, node), NoRank, missing, name ?? symbol, ending);
 
-    internal void AddWarning(GesParsedScript module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? node, GesMissing missing = GesMissing.None, string? name = null, Func<string>? ending = null)
-        => Add(Diagnostic(module, message, symbol, symbolKind, code, node) with { Severity = GesDiagnosticSeverity.Warning }, NoRank, missing, name ?? symbol, ending);
+    internal void AddWarning(GesParsedScript module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? node)
+        => Add(GesDiagnosticSeverity.Warning, module, message, symbol, symbolKind, code, node);
+
+    internal void Add(GesDiagnosticSeverity severity, GesParsedScript module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? node, GesMissing missing = GesMissing.None, string? name = null, Func<string>? ending = null)
+        => Add(Diagnostic(module, message, symbol, symbolKind, code, node) with { Severity = severity }, NoRank, missing, name ?? symbol, ending);
 
     internal void Add(GesDiagnostic diagnostic, int rank = NoRank, GesMissing missing = GesMissing.None, string? name = null, Func<string>? ending = null)
     {

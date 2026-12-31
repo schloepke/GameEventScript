@@ -33,7 +33,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(body['implementation']['id'], 'swift')
         observation = body['observations']['adapter/control']
         self.assertEqual(set(observation), {'status', 'dump', 'warnings'})
-        self.assertEqual(observation['warnings'], [])
+        self.assertEqual([item['code'] for item in observation['warnings']], ['validate.unreachableHandler', 'validate.undeliverableSend'])
         self.assertIn('EmitMessage', observation['dump'])
 
     def test_input_compile_errors_preserve_batch_and_expected_compile_errors(self):
@@ -77,6 +77,8 @@ class AdapterTests(unittest.TestCase):
                      lambda r: r['cases'][0].update(expect={}),
                      lambda r: r['cases'][0].update(kind='unknown'),
                      lambda r: r['cases'][0]['compile'].update(debugInfo=['unknown']),
+                     lambda r: r['cases'][0]['compile'].update(messages='strict'),
+                     lambda r: r['cases'][0]['compile'].update(messages=None),
                      lambda r: r['cases'][0]['compile'].update(binaryRoundTrip='true'),
                      lambda r: r['cases'].append(copy.deepcopy(r['cases'][0])),
                      lambda r: r['cases'][0]['sources'][0].update(text=None),

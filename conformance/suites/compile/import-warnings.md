@@ -1,14 +1,14 @@
 ---
 formatVersion: 1
 suiteId: compile.import-warnings
-title: "Warnings of imports"
+title: "Handlers no message reaches and sends nothing takes"
 kind: bytecode
 level: atomic
 categories: [conformance, compiler]
 tags: [imports, schemas, diagnostics, warnings]
 ---
 
-# Warnings of imports
+# Handlers no message reaches and sends nothing takes
 
 > [!CAUTION]
 > **Executable Conformance Test Markdown**
@@ -19,8 +19,8 @@ tags: [imports, schemas, diagnostics, warnings]
 
 > **Since: Unreleased**
 
-These cases verify the two [warnings of imports](../../../specs/Language.md#import-warnings), `validate.unreachableHandler` and `validate.undeliverableSend`: what turns
-each on, what each judges, what keeps it silent, and their places and order. Every program compiles. An extension call without a declaration is an error, which
+These cases verify two [message checks](../../../specs/Language.md#message-checks), `validate.unreachableHandler` and `validate.undeliverableSend`, at the default level
+`warn`: what each judges, what keeps it silent, and their places and order; [message-strictness](message-strictness.md) verifies the levels. Every program compiles. An extension call without a declaration is an error, which
 [undeclared-extensions](undeclared-extensions.md) verifies. The case setup is described
 under [import setup](../../../specs/Conformance/MarkdownFormat.md#import-setup). Most cases share the same schemas: `engine.damage` with messages, a handle type and extensions,
 `engine.secret` and one source without a module.
@@ -138,7 +138,8 @@ warnings:
 ## Test: messages of the program reach its handlers
 
 Every message and handler literal counts, wherever it stands and whether it is sent or not: sends at once, delayed, repeated and on change, a stored message, an argument, functions, an
-exported function, `:Handler(...)`, `:HandlerSet(...)`, a handler literal given away and inline assembly. A literal of the name with other labels does not reach a signature, and a test such as `is Asked(a)` is no message.
+exported function, `:Handler(...)`, `:HandlerSet(...)`, a handler literal given away and inline assembly. A literal of the name with other labels does not reach a signature, and a test such as `is Asked(a)` is no message. Nothing takes the message
+`Subscribe` itself.
 
 ### Case description
 
@@ -203,6 +204,15 @@ gesBlock: expect
 opcodes:
   contains: ["ReturnVoid"]
 warnings:
+  - phase: validate
+    code: validate.undeliverableSend
+    symbol: "Subscribe(answer,set,typed,nested)"
+    symbolKind: message
+    sourceName: own-messages-reach.ges
+    line: 13
+    column: 11
+    endLine: 13
+    endColumn: 126
   - phase: validate
     code: validate.unreachableHandler
     symbol: "Other(b)"
@@ -742,9 +752,9 @@ warnings:
 
 ---
 
-## Test: nothing is judged without an import
+## Test: messages are judged without an import
 
-The schemas alone turn no warning on.
+No import is needed: a program that exchanges messages with the host declares them, whether it has one import or none.
 
 ### Case description
 
@@ -771,137 +781,32 @@ on initialization { publish Nowhere(a: 1) }
 gesBlock: expect
 opcodes:
   contains: ["ReturnVoid"]
-warnings: []
-```
-
----
-
-## Test: an import of types judges nothing
-
-Each warning needs an import of its kind; types and handle types are of none.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: types-only
-sources:
-  - name: types-only.ges
-    program: main
-schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-```
-
-### Source code under test
-
-```ges
-module main
-import :UnitState, @Unit from engine.damage
-on Arrived() { }
-on initialization { publish Nowhere(a: 1) }
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-opcodes:
-  contains: ["ReturnVoid"]
-warnings: []
-```
-
----
-
-## Test: an inbound import judges handlers alone
-
-Sends stay unjudged.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: inbound-only
-sources:
-  - name: inbound-only.ges
-    program: main
-schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-```
-
-### Source code under test
-
-```ges
-module main
-import inbound Hit from engine.damage
-on Arrived() { }
-on initialization { publish Nowhere(a: 1) }
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-opcodes:
-  contains: ["ReturnVoid"]
 warnings:
   - phase: validate
     code: validate.unreachableHandler
     symbol: "Arrived()"
     symbolKind: handler
-    sourceName: inbound-only.ges
-    line: 3
+    sourceName: nothing-imported.ges
+    line: 2
     column: 1
-    endLine: 3
+    endLine: 2
     endColumn: 17
-```
-
----
-
-## Test: an outbound import judges sends alone
-
-Handlers stay unjudged.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: outbound-only
-sources:
-  - name: outbound-only.ges
-    program: main
-schemas: ["module engine.damage\nmessage Hit(part: :Text max 8, force: :Number optional)\nmessage Gone(_ part: :Text max 8)\nmessage Score(points: :Number, note: :Text max 9 optional, bonus: :Number default 0)\nmessage Ping(bearing: :Number, width: :Number)\nmessages Events as (Hit, Gone)\nmessages Commands(ids: :List(:Number) max 4, mode: :Number optional) as (Score)\nschema :UnitState as { hp: :Number }\nhandle @Unit of :UnitState with id :Number integer between 1 and 9\nextension :navigation.core { function distance(_ from: :Point(m), to: :Point(m)) -> :Quantity(m)\n  predicate near(_ from: :Point(m)) }\nextension :navigation.radio { function volume() -> :Number }\n", "module engine.secret\nmessage Hidden(a: :Number)\nmessage Hiddem(a: :Number)\nextension :secret { function peek() -> :Number }\n", "message Loose(a: :Number)\n"]
-```
-
-### Source code under test
-
-```ges
-module main
-import outbound Hit from engine.damage
-on Arrived() { }
-on initialization { publish Nowhere(a: 1) }
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-opcodes:
-  contains: ["ReturnVoid"]
-warnings:
   - phase: validate
     code: validate.undeliverableSend
     symbol: "Nowhere(a)"
     symbolKind: message
-    sourceName: outbound-only.ges
-    line: 4
+    sourceName: nothing-imported.ges
+    line: 3
     column: 29
-    endLine: 4
+    endLine: 3
     endColumn: 42
 ```
 
 ---
 
-## Test: a module import judges nothing
+## Test: a module import brings no message
 
-A module brings its types and extensions and no message, so no handler and no send is judged.
+A module brings its types and extensions only, so its messages reach no handler and take no send.
 
 ### Case description
 
@@ -929,7 +834,25 @@ on initialization { publish Nowhere(a: 1) }
 gesBlock: expect
 opcodes:
   contains: ["ReturnVoid"]
-warnings: []
+warnings:
+  - phase: validate
+    code: validate.unreachableHandler
+    symbol: "Arrived()"
+    symbolKind: handler
+    sourceName: module-import.ges
+    line: 3
+    column: 1
+    endLine: 3
+    endColumn: 17
+  - phase: validate
+    code: validate.undeliverableSend
+    symbol: "Nowhere(a)"
+    symbolKind: message
+    sourceName: module-import.ges
+    line: 4
+    column: 29
+    endLine: 4
+    endColumn: 42
 ```
 
 ---

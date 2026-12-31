@@ -127,9 +127,7 @@ usage returns 2. Diagnostics, event traces and run summaries go to stderr.
 [order](../../../specs/Diagnostics.md#order-of-the-findings) as `path(line,column): warning code: message`, also with `--quiet`; warnings alone leave exit code
 and stdout the same, and `--scenario` and `--interactive` print none (Since: Unreleased). `--ranges` of `compile` and `check` also prints where each
 finding ends, `path(line,column,endLine,endColumn)` (Since: Unreleased).
-With messages imported, by the sources or `--import`, they include the
-[import warnings](../../../specs/Language.md#import-warnings). `run` knows its own `Main(args)`,
-`ConsoleOut`, `ConsoleErr` and `ErrorCode`; `check` and `compile` judge a program by its imports alone.
+They include the findings of the [message checks](../../../specs/Language.md#message-checks), as `--messages off`, `warn` or `error` says ([checked messages](#checked-messages)).
 Compilation/check reports and ordinary dumps go to stdout.
 
 `schema generate --language typescript` exports every type, so `--access` there only prints
@@ -156,7 +154,7 @@ limits (Since: Unreleased).
 A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
 checked against it without `--schema` (Since: 0.7.0), so `ges document check build.gesd` checks a build file;
 `document format` and the console's `:show` use them too, and a schema of `--schema` with the same name comes first.
-`ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source, as `ges.geometry` and `ges.host` print those of the
+`ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source, as `ges.cli`, `ges.geometry` and `ges.host` print those of the
 [modules](../../../specs/Schemas.md#modules-of-ges) that scripts import (Since: Unreleased). Only GES's own
 schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the CLI reads a `.gess`
 file as GES's own when its text is a source it embeds. See [Built-in schemas](../../../specs/Build.md#built-in-schemas).
@@ -207,6 +205,19 @@ need no `--schema`, and `run` and `bench` register the libraries behind them:
 ```sh
 ges check drones/*.ges --schema contract.gess --import '@Target' --import 'inbound DamageEvents leading (drone)'
 ges run shapes.ges --import ges.geometry
+```
+
+### Checked messages
+
+> **Since: Unreleased**
+
+`compile`, `check` and `run` judge handlers and sends against the messages that schemas declare and imports bring; `--messages off` turns that off, `warn` is the
+default, and `error` makes the findings errors. The CLI imports `Main(args)`, `ConsoleOut`, `ConsoleErr` and `ErrorCode` from its module `ges.cli` by itself, for `check` and
+`compile` only without `--import`. The [C# CLI's checked messages](../../csharp/GameEventScript.Tool/README.md#checked-messages) describe the rest:
+
+```sh
+ges check game.ges --messages off
+ges check drones/*.ges --schema contract.gess --import DroneScripts --messages error
 ```
 
 ## Event console

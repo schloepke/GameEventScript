@@ -38,10 +38,8 @@ public final class GesProgramBuilder {
     private var schemas: GesSchemaSet?
     private var open: [String]?
     private var imports: [String] = []
-    // The messages a host without schemas delivers and takes, such as those of `ges run`; they are known, not imported, so they turn no
-    // check on. Those it takes are known by name, with any arguments.
-    private(set) var hostReceived: [GesMessageSignature] = []
-    private(set) var hostTaken: [String] = []
+    private var hostSchemas: GesSchemaSet?
+    private var messageStrictness = GesMessageStrictness.warn
 
     /// The warnings of the last validation, that of `validate()` or `compile(options:)`, in the order of its findings and also when it found
     /// errors; empty before the first one.
@@ -102,10 +100,18 @@ public final class GesProgramBuilder {
         return self
     }
 
-    /// Names the messages a host without schemas delivers, and by name those it takes. They are not imported.
-    @_spi(Tool) @discardableResult public func withHostMessages(received: [GesMessageSignature], taken: [String]) -> Self {
-        hostReceived = received
-        hostTaken = taken
+    /// Gives the compiler a second set, with the messages that a tool exchanges with every script, such as `ges.cli`. It stands beside that of
+    /// `withSchemas(_:open:)`, which is searched first, and brings nothing by itself either.
+    @_spi(Tool) @discardableResult public func withHostSchemas(_ schemas: GesSchemaSet) -> Self {
+        hostSchemas = schemas
+        return self
+    }
+
+    /// Says how the validation judges the messages that the sources exchange with the host and with each other (specs/Language.md#message-checks):
+    /// a handler that no message reaches (`validate.unreachableHandler`) and a send that nothing takes (`validate.undeliverableSend`). Without
+    /// this call they are warnings. The compiled Program is the same at every level. Returns this builder.
+    @discardableResult public func withMessageStrictness(_ strictness: GesMessageStrictness) -> Self {
+        messageStrictness = strictness
         return self
     }
 
@@ -150,7 +156,7 @@ public final class GesProgramBuilder {
             unbound.append(names)
         }
         let unread = (open: openImports.count < (open?.count ?? 0), standard: standardImports.count < imports.count)
-        let resolver = GesImportResolver(schemas, openCount: open?.count, open: openImports, standard: standardImports, sources: sourceImports, findings: findings, unread: unread)
+        let resolver = GesImportResolver(schemas, hostSchemas, openCount: open?.count, open: openImports, standard: standardImports, sources: sourceImports, findings: findings, unread: unread)
         let model = GesAstValidator(
             modules: modules,
             notes: notes,
@@ -161,7 +167,7 @@ public final class GesProgramBuilder {
             findings: findings
         )
         model.validate()
-        GesImportCheck.warn(resolver, received: hostReceived, taken: hostTaken, modules: modules, notes: notes, findings)
+        GesImportCheck.judge(resolver, messageStrictness, modules: modules, notes: notes, findings)
         let diagnostics = findings.finish()
         warnings = diagnostics.filter { $0.severity == .warning }
         return .init(self, diagnostics, resolver.describe(), sources, warnings.count == diagnostics.count ? model : nil)

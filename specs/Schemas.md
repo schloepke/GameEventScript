@@ -1961,13 +1961,26 @@ the block. [Sets of imports](Language.md#sets-of-imports) of the language says w
   [reserved names](#reserved-names). A schema, handle type or network may have the same name. A set belongs to the
   [module](#schema-modules) of its source, takes no [role](#roles) (`schema.invalidRole`) and is no root (`schema.unknownName`).
 - **Errors.** An entry that is no import is `schema.syntax` at the place where it stops being one. What an entry names is looked up when a
-  compilation uses the set: a name the schemas do not declare is an [import error](Language.md#import-errors) located at the entry. `ges schema check`
-  resolves every set of its files, as a host that names it alone would, and reports these errors, each once.
+  compilation uses the set: a name the schemas do not declare is an [import error](Language.md#import-errors) located at the entry. A
+  [check of the sets](#check-of-sets-of-imports) finds them without a script.
 - `imports` is a word only before the name of a set; fields, arguments and modules may be named `imports` and `open`.
 
 A set is no part of a [canonical form](#canonical-form), hash, [layout](#generation-layout) or generated code. As for an extension
 block, only the text of a [schema set type](#schema-sets) and its `Hash` contain it. The set names what others declare, so it may stand in a source of its own,
 also in one that [builds on another set](#building-on-a-set).
+
+#### Check of sets of imports
+
+> **Since: Unreleased**
+
+`CheckImportSets()` of a schema set (Swift `checkImportSets()`) resolves every set of imports of all its sources, as a host that names it alone in `WithImports` would,
+and returns what is wrong with what they name, with `validate.*` codes at places in the schemas. The list is empty when a host can use every set.
+
+- An error in a set that others include is one error: of several at one place with one code the first counts.
+- The errors stand in the order of the sources as given, in each by place, then by code.
+- Loading and [validating](#source-errors) sources do not check this, because a name may come from a source that only the host's whole set has. So a
+  source with such an error loads, and the check needs a set that loads. An editor shows the errors of the sources and, when there are none, those of this check.
+- `ges schema check` reports both and knows the [module of the CLIs](#the-module-of-the-clis) too; for `CheckImportSets` a name in `ges.cli` is unknown.
 
 ### Added fields
 

@@ -29,6 +29,9 @@ public struct GesSchemaError: Error, Sendable, Equatable {
 
     var first: Finding { findings[0] }
 
+    /// For each of `diagnostics` the position of its source.
+    var diagnosticSources: [Int] { findings.map(\.source) }
+
     struct Finding: Sendable, Equatable {
         let code: String
         let message: String

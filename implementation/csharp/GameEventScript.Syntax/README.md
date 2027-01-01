@@ -62,6 +62,14 @@ foreach (var finding in new GesSyntaxHighlighter().Highlight(validation, "Carrie
 `validation.Diagnostics` also holds the findings in other sources and in the texts of `WithImports`, and `validation.Imports` the names the script may
 use. A script without errors can only fail to compile for a limit of the whole Program or inline assembly.
 
+Schemas are checked and shown the same way. `CheckImportSets` then finds wrong names in `imports` blocks, when the schemas have no other error:
+
+```csharp
+var check = GesSchemaSet.Validate(new GesSchemaSource("contract.gess", contractText), new GesSchemaSource("world.gess", worldText));
+var shown = new GesSyntaxHighlighter(GesSyntaxLanguage.Gess).Highlight(check, "world.gess").Diagnostics;
+var imports = check.Schemas?.CheckImportSets() ?? [];
+```
+
 ## GESA
 
 ```csharp

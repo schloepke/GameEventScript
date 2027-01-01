@@ -110,7 +110,7 @@ scripts #drones, set: contract, files: ['Drones/**/*.ges'],
   scripts drones: failed.
   ```
 
-  One in an entry of a set of imports names the schema source instead, such as `Contract/Scripts.gess(4,3)`.
+  One in an entry of a set of imports names the schema source instead, such as `Contract/Scripts.gess(4,3)`, and stands [once in a build](#running-a-build).
 
 - A call of an extension that no import brings is the error [`validate.undeclaredExtension`](Language.md#undeclared-extensions).
 - Messages of the set reach a script only by an import with their direction, and the [message checks](#checked-messages) judge handlers and
@@ -398,7 +398,8 @@ The header names what was selected (`target dist`, `step pin`, or `all steps`); 
 A step line reports what the step did: `N schemas checked`, `N documents checked`, `N programs checked`,
 `N files checked as one program`, `<file> written` or `unchanged`, or for a folder `N files written to <folder>[, K removed]`
 or `<folder> unchanged (N files)`, counted over the files of its generation manifest. A failing step prints the
-diagnostics of its commands and `<kind> <name>: failed.`; the steps that depend on it do not run, and without
+diagnostics of its commands and `<kind> <name>: failed.`; an error at a place in a schema stands once in a build, at the first step
+that finds it, and another step that fails for it prints only its own line (*Since: Unreleased*). The steps that depend on a failed step do not run, and without
 `--keep-going` neither does any later step. An outdated step prints `<kind> <name>: outdated (N files).` and the
 `cli.outdated` lines; it blocks no other step. A failed build ends with
 

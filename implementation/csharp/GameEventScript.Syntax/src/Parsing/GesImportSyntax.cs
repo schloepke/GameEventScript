@@ -160,7 +160,7 @@ internal sealed class GesImportSyntax
     internal static GesImportSyntax? Parse(string text, out GesSyntaxDiagnostic? error, int firstLine = 1, int firstColumn = 1)
     {
         const string word = "import ";
-        var tree = GesSyntaxParser.Parse(word + text);
+        var tree = GesSyntaxParser.Parse(word + text, singleImport: true);
         error = tree.Diagnostics.Count > 0 ? tree.Diagnostics[0] : null;
         var result = error is null && tree.Root.Children.Count == 1 && tree.Root.Children[0].Kind == GesSyntaxNodeKind.ImportDeclaration ? Read(tree, tree.Root.Children[0]) : null;
         if (error is null && result is null)

@@ -91,6 +91,7 @@ final class GesAnchorNeed {
     static func check(_ ordered: [GesResolvedDeclaration], isWhole: Bool) {
         // The clauses with an error, none of whose needs is judged any more.
         var broken: Set<GesAnchorClause> = []
+        for declaration in ordered { declaration.indexNames() }
         // An abstract schema's fields are checked in the schemas that take them.
         for declaration in ordered { declaration.openAnchors = declaration.isAbstract ? [] : local(declaration, &broken) }
         var tagNeeds: [GesAnchorNeed] = []
@@ -505,7 +506,7 @@ final class GesAnchorNeed {
     private static func pathOf(_ field: GesResolvedField) -> GesResolvedType? { field.alternatives.first { $0.anchor == .path } }
 
     // The field a clause names; an added field is none, or another source would change what a clause means.
-    private static func find(_ declaration: GesResolvedDeclaration, _ name: String) -> GesResolvedField? { declaration.declared.first { $0.name == name } }
+    private static func find(_ declaration: GesResolvedDeclaration, _ name: String) -> GesResolvedField? { declaration.findDeclared(name) }
 
     /// The declarations a declaration's fields reach directly, in field order, each once.
     private static func children(_ declaration: GesResolvedDeclaration) -> [GesResolvedDeclaration] {

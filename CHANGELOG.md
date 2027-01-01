@@ -72,7 +72,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   from another error is left out (specs/Schemas.md#hidden-errors). `GesSchemaSet.Validate(sources)` and `Validate(baseSet, sources)` (Swift
   `validate(sources:)`, `validate(extending:sources:)`) give them as a `GesSchemaValidation` with `Diagnostics`, `HasErrors` and the set in `Schemas`,
   without an exception, for editors and tools that link only the Syntax module. Each error has its range, `GesSchemaException.Diagnostics` (Swift `GesSchemaError.diagnostics`)
-  lists them too, and the highlighter marks all of them in `.gess` sources. `GesDiagnostic` has the new phase `Schema` and `Other`, the place of the earlier
+  lists them too. `GesSyntaxHighlighter.Highlight(validation, sourceName)` (Swift `highlight(_:sourceName:)`) shows them in a `.gess` source, and without a validation
+  the highlighter marks all syntax errors. `GesSchemaSet.CheckImportSets()` (Swift `checkImportSets()`) finds wrong names in sets of imports
+  (specs/Schemas.md#check-of-sets-of-imports), as `ges schema check` does. `GesDiagnostic` has the new phase `Schema` and `Other`, the place of the earlier
   declaration of a conflict.
 - `GesSchemaValues.CheckMessage(schema, message, parameters)` (Swift `checkMessage(_:_:parameters:)`) checks a message as it was sent against its
   schema and lists every issue at once: labels, kinds, units, ranges, lengths, tags and what stands inside Records and Lists
@@ -227,7 +229,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 
 ### Changed
 - `ges schema check` and every other command that reads schemas print one line for each error of all files, where they stopped at the first
-  (specs/Schemas.md#source-errors); exit codes stay. What changes for code that reads schemas:
+  (specs/Schemas.md#source-errors); exit codes stay. `ges build` prints each error of a schema once, at the first step that finds it; further
+  steps that fail for it print only their line `failed.`. What changes for code that reads schemas:
   - Breaking: with several errors, `Code`, `Line` and the other members of the thrown error describe the first in the order of sources and places, which may be another
     than before, where it was the first that loading met.
   - Breaking: a cycle of schemas, named types, sets of imports or defaults is one error at the first declaration in it; some stood at another one.

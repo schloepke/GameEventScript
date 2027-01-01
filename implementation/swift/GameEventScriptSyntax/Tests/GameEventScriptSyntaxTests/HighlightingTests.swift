@@ -23,7 +23,11 @@ final class HighlightingTests: XCTestCase {
             let length = (source as NSString).length
             let highlighter = try GesSyntaxHighlighter(language: GesSyntaxLanguage(rawValue: data["language"] as! String)!)
             let setup = data["validation"] as? [String: Any]
-            let result = try setup.map { try highlighter.highlight(validate(source, $0), sourceName: "source.ges") } ?? highlighter.highlight(source)
+            let result =
+                try setup.map {
+                    try highlighter.language == .gess
+                        ? highlighter.highlight(validateSchemas(source, $0), sourceName: "source.gess") : highlighter.highlight(validate(source, $0), sourceName: "source.ges")
+                } ?? highlighter.highlight(source)
             XCTAssertTrue(result.isComplete, name)
             guard result.isComplete else { continue }
             let units = expand(result.spans, length: length)
@@ -49,6 +53,11 @@ final class HighlightingTests: XCTestCase {
         }
     }
 
+    private func validateSchemas(_ source: String, _ setup: [String: Any]) -> GesSchemaValidation {
+        let others = (setup["sources"] as? [String: String] ?? [:]).map { GesSchemaSource(name: $0.key, text: $0.value) }
+        return GesSchemaSet.validate(sources: [GesSchemaSource(name: "source.gess", text: source)] + others)
+    }
+
     private func validate(_ source: String, _ setup: [String: Any]) throws -> GesScriptValidation {
         let validator = GesScriptValidator()
         if let schemas = setup["schemas"] as? [String] {
@@ -69,6 +78,35 @@ final class HighlightingTests: XCTestCase {
         XCTAssertThrowsError(try highlighter.highlight(validation, sourceName: "b.ges"))
         XCTAssertThrowsError(try GesSyntaxHighlighter(language: .gesa).highlight(validation, sourceName: "a.ges"))
         XCTAssertFalse(try GesSyntaxHighlighter(maxInputLength: 4).highlight(validation, sourceName: "a.ges").isComplete)
+    }
+
+    func testAValidationOfSchemasShowsOnlyASourceItHas() throws {
+        let set = try GesSchemaSet(sources: [.init(name: "base.gess", text: "schema :A as { b: :Boolean }")])
+        let sources = [
+            GesSchemaSource(name: "x.gess", text: "schema :B as { a: :A, c: :C }"), GesSchemaSource(name: "x.gess", text: "schema :D as { e: :E, f: :F }"), GesSchemaSource(name: "y.gess", text: ""),
+        ]
+        let validation = GesSchemaSet.validate(extending: set, sources: sources)
+        let highlighter = try GesSyntaxHighlighter(language: .gess)
+        XCTAssertEqual(validation.diagnostics.count, 3)
+        // The first source with the name, with its own errors alone.
+        let shown = try highlighter.highlight(validation, sourceName: "x.gess").diagnostics
+        XCTAssertEqual(shown.map(\.start), [(sources[0].text as NSString).range(of: ":C").location])
+        XCTAssertEqual(shown.map(\.length), [2])
+        XCTAssertTrue(try highlighter.highlight(validation, sourceName: "y.gess").spans.isEmpty)
+        XCTAssertTrue(try highlighter.highlight(validation, sourceName: "base.gess").diagnostics.isEmpty)
+        XCTAssertThrowsError(try highlighter.highlight(validation, sourceName: "z.gess"))
+        XCTAssertThrowsError(try GesSyntaxHighlighter().highlight(validation, sourceName: "x.gess"))
+        XCTAssertFalse(try GesSyntaxHighlighter(language: .gess, maxInputLength: 4).highlight(validation, sourceName: "x.gess").isComplete)
+        XCTAssertTrue(try highlighter.highlight(GesSchemaSet.validate(extending: set, sources: []), sourceName: "base.gess").diagnostics.isEmpty)
+    }
+
+    // Each error is placed from the one before, whatever of them share a line or a place.
+    func testAValidationOfSchemasPlacesEveryError() throws {
+        let line = (0..<5000).map { "schema :A\($0) as { b: :B } " }.joined()
+        let shown = try GesSyntaxHighlighter(language: .gess, maxInputLength: 1 << 20).highlight(GesSchemaSet.validate(sources: [.init(name: "x.gess", text: line)]), sourceName: "x.gess").diagnostics
+        XCTAssertEqual(shown.count, 5000)
+        let bytes = Array(line.utf8)
+        XCTAssertTrue(shown.allSatisfy { $0.length == 2 && bytes[$0.start..<$0.start + 3].elementsEqual(":B ".utf8) })
     }
 
     func testAByteOrderMarkMovesNoFindingOfAValidation() throws {

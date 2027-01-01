@@ -161,6 +161,7 @@ run_conformance() {
     ges_step "python3 test-hidden-findings.py --self-test" python3 "$ges_root/scripts/test-hidden-findings.py" --self-test
     ges_step "python3 test-hidden-findings.py --breaks 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --port csharp --port swift --breaks 10000
     ges_step "python3 test-hidden-findings.py --schemas --breaks 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --schemas --port csharp --port swift --breaks 10000
+    ges_step "python3 test-hidden-findings.py --mutants 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --port csharp --port swift --mutants 10000
 
     ges_step "python3 test-binary-reader-fuzz-controls.py" python3 "$ges_root/scripts/test-binary-reader-fuzz-controls.py"
     ges_step "python3 test-binary-reader-fuzz.py --skip-build" python3 "$ges_root/scripts/test-binary-reader-fuzz.py" --skip-build

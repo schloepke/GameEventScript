@@ -83,11 +83,12 @@ internal sealed partial class GesFileScope
 
     // What a name inside an expression can mean: the schema's fields and earlier computed fields, the lets of the schema that
     // wrote the expression, the constants of its file, and the variable of the projection being checked.
-    private sealed class ComputedContext(GesResolvedDeclaration declaration, List<GesResolvedComputed> earlier, GesResolvedComputed current)
+    private sealed class ComputedContext(GesResolvedDeclaration declaration, int earlier, GesResolvedComputed current)
     {
         internal GesResolvedDeclaration Declaration { get; } = declaration;
 
-        internal List<GesResolvedComputed> Earlier { get; } = earlier;
+        // How many of the schema's computed fields stand before the current one.
+        internal int Earlier { get; } = earlier;
 
         internal GesResolvedComputed Current { get; } = current;
 
@@ -157,14 +158,14 @@ internal sealed partial class GesFileScope
         Dictionary<GesResolvedComputed, GesSchemaException> errors)
     {
         if (declaration.Computed.Length == 0) return;
-        var earlier = new List<GesResolvedComputed>();
-        foreach (var entry in declaration.Computed)
+        declaration.IndexNames();
+        for (var index = 0; index < declaration.Computed.Length; index++)
         {
-            var context = new ComputedContext(declaration, earlier, entry);
+            var entry = declaration.Computed[index];
+            var context = new ComputedContext(declaration, index, entry);
             try { entry.Scope.CheckComputed(entry, context); }
             catch (GesSchemaException error) { errors.Add(entry, error); }
             reads[entry] = context.Reads;
-            earlier.Add(entry);
         }
     }
 
@@ -209,7 +210,7 @@ internal sealed partial class GesFileScope
             Scope = this,
             Syntax = new GesSchemaFieldSyntax { Computed = syntax.Filter, Offset = syntax.FilterOffset }
         };
-        var context = new ComputedContext(source, new List<GesResolvedComputed>(source.Computed), rule);
+        var context = new ComputedContext(source, source.Computed.Length, rule);
         var result = RuleExpression(syntax.Filter!, context);
         if (result.Type != GesComputedType.Boolean)
             throw Error(Code.InvalidExpression, syntax.Filter!.Offset, $"The rule of '{projection.Name}' gives a {Describe(result)}; a rule is a Boolean.");
@@ -247,7 +248,7 @@ internal sealed partial class GesFileScope
             Scope = this,
             Syntax = new GesSchemaFieldSyntax { Computed = syntax, Offset = offset }
         };
-        var context = new ComputedContext(state, new List<GesResolvedComputed>(state.Computed), rule) { Visibility = new VisibilityContext(handle, network, parties) };
+        var context = new ComputedContext(state, state.Computed.Length, rule) { Visibility = new VisibilityContext(handle, network, parties) };
         var result = RuleExpression(syntax, context);
         if (result.Type != GesComputedType.Boolean)
             throw Error(Code.InvalidExpression, syntax.Offset, $"The {name} rule of '@{handle.Name}' gives a {Describe(result)}; a rule is a Boolean.");
@@ -612,7 +613,7 @@ internal sealed partial class GesFileScope
     }
 
     private static bool IsTaken(ComputedContext context, string name)
-        => Array.Exists(context.Declaration.Declared, field => field.Name == name) || context.Earlier.Exists(field => field.Name == name)
+        => context.Declaration.FindDeclared(name) is not null || context.Declaration.IndexOfComputed(name) is var index and >= 0 && index < context.Earlier
             || context.Current.Name == name || Array.Exists(context.Current.Lets, let => let.Name == name);
 
     // An element of a list as the projection variable: a record of a schema or a number.
@@ -626,14 +627,16 @@ internal sealed partial class GesFileScope
     {
         var name = syntax.Name;
         if (context.Variable.Length > 0 && name == context.Variable) return context.Element!.Value;
-        if (Array.Find(context.Declaration.Declared, field => field.Name == name) is { } stored) return Reach(stored, GesComputedOp.Field, [name], syntax.Offset);
-        if (context.Earlier.Find(field => field.Name == name) is { } earlier)
+        if (context.Declaration.FindDeclared(name) is { } stored) return Reach(stored, GesComputedOp.Field, [name], syntax.Offset);
+        var index = context.Declaration.IndexOfComputed(name);
+        if (index >= 0 && index < context.Earlier)
         {
+            var earlier = context.Declaration.Computed[index];
             context.Reads.Add((earlier, syntax.Offset));
             return Reach(earlier, GesComputedOp.Field, [name]);
         }
 
-        if (Array.Exists(context.Declaration.Computed, field => field.Name == name))
+        if (index >= 0)
             throw Error(Code.InvalidExpression, syntax.Offset, $"'{name}' is computed after '{context.Current.Name}'; a computed field reads only fields and the computed fields before it.");
         if (Array.Find(context.Current.Lets, let => let.Name == name) is { } let) return new Checked(Literal(let.Value, let.Unit, let.Kind == GesSchemaTypeKind.Percentage));
         throw MissingField(context.Declaration, name, Code.UnknownName, syntax.Offset, $"'{name}' is neither a field nor a let of '{context.Declaration.Name}'.");

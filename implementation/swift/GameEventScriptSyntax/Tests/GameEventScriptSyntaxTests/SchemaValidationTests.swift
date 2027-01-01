@@ -50,6 +50,17 @@ final class SchemaValidationTests: XCTestCase {
         XCTAssertEqual("", diagnostic.other?.moduleName)
     }
 
+    // The check of sets of imports is a call of its own on a set that loads: with the sources of a base set, in the order of all sources.
+    func testSetsOfImportsAreCheckedOnALoadedSet() throws {
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "b.gess", text: "imports A { :Nothing, inbound Gone }")])
+        let further = try GesSchemaSet(extending: set, sources: [GesSchemaSource(name: "a.gess", text: "imports B {\n  A\n  @None\n}")])
+        let wrong = further.checkImportSets()
+        XCTAssertEqual(["b.gess 1:13-1:21", "b.gess 1:31-1:35", "a.gess 3:3-3:8"], wrong.map(Self.place))
+        XCTAssertTrue(wrong.allSatisfy { $0.code == "validate.unknownImport" && $0.phase == .validate && $0.severity == .error })
+        XCTAssertEqual(wrong.map(\.message), further.checkImportSets().map(\.message))
+        XCTAssertTrue(try GesSchemaSet(parsing: "schema :A as { b: :Boolean }").checkImportSets().isEmpty)
+    }
+
     func testAnErrorOfABindingIsItsOneDiagnostic() throws {
         let schemas = try GesSchemaSet(parsing: "parameter most: :Number\nwire schema :A as { x: :Number integer between 0 and most }")
         XCTAssertThrowsError(try schemas.schemas[0].bind()) { thrown in

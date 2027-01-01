@@ -17,7 +17,8 @@ A diagnostic is an error unless its `severity` says `warning`.
 `validation`, when present, highlights the source as `source.ges` of a validation instead of alone, by
 [the rules for findings](../../specs/SyntaxHighlighting.md#findings-of-a-validation): `schemas` are the texts of its
 schema set, `open`, `imports` and `messages` (`off`, `warn` or `error`) what the host sets, and `sources` maps the
-names of further sources, which stand behind it, to their texts.
+names of further sources, which stand behind it, to their texts. A schema is highlighted as `source.gess` of a validation of schemas, which takes
+only `sources`.
 Cases without the key `diagnostics` do not check them; most are fragments, not programs. Adapters additionally verify
 complete coverage, that each span lists exactly the diagnostics overlapping it,
 and ANSI text preservation.
@@ -668,4 +669,16 @@ and ANSI text preservation.
 
 ```highlight
 {"name":"syntax errors of a validation","language":"ges","source":"on Go() { let be 1 }\non Out() { emit Next() }","validation":{"imports":["nothing.known"],"messages":"error"},"expect":[{"text":"Next","kind":"message"}],"diagnostics":[{"text":"be","code":"parse.syntax"},{"text":"Next()","code":"validate.undeliverableSend"}]}
+```
+
+```highlight
+{"name":"rule errors of a validation of schemas","language":"gess","source":"﻿// 😀\r\nschema :Boat as {\r\n  hull: :Hull, mast: :Mast\r\n  sail: :Number betwen 1 and 2\r\n  crew: :Crew\r\n}\r\nmessage Sink(boat: :Boat, hull: :Hul)\r\n","validation":{"sources":{"hull.gess":"schema :Hull as { length: :Lenght }\n"}},"expect":[{"text":"// 😀","kind":"comment"},{"text":":Hull","kind":"type"}],"diagnostics":[{"text":":Mast","code":"schema.unknownName"},{"text":"betwen","code":"schema.syntax"},{"text":":Crew","code":"schema.unknownName"},{"text":":Hul","occurrence":1,"code":"schema.unknownName"}]}
+```
+
+```highlight
+{"name":"a name that another schema source declares too","language":"gess","source":"message Hit()\nmessage Gone()\n","validation":{"sources":{"other.gess":"message Gone()\nmessage Hit()\n"}},"expect":[{"text":"Hit","kind":"message"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"a validation of schemas without errors","language":"gess","source":"schema :A as { b: :B }\nmessage C(a: :A)\n","validation":{"sources":{"b.gess":"schema :B as { c: :Boolean }\n"}},"expect":[{"text":":B","kind":"type"}],"diagnostics":[]}
 ```

@@ -65,6 +65,20 @@ public sealed class GesSchemaValidationTests
         Assert.AreEqual(exception.Line > 0, exception.Diagnostics.Single().SourceLocation is not null);
     }
 
+    // The check of sets of imports is a call of its own on a set that loads: with the sources of a base set, in the order of all sources.
+    [TestMethod]
+    public void SetsOfImportsAreCheckedOnALoadedSet()
+    {
+        var validation = GesSchemaSet.Validate(new GesSchemaSource("b.gess", "imports A { :Nothing, inbound Gone }"));
+        Assert.IsFalse(validation.HasErrors);
+        var further = GesSchemaSet.Extend(validation.Schemas!, new GesSchemaSource("a.gess", "imports B {\n  A\n  @None\n}"));
+        var wrong = further.CheckImportSets();
+        CollectionAssert.AreEqual(new[] { "b.gess 1:13-1:21", "b.gess 1:31-1:35", "a.gess 3:3-3:8" }, wrong.Select(Place).ToArray());
+        Assert.IsTrue(wrong.All(diagnostic => diagnostic is { Code: "validate.unknownImport", Phase: GesDiagnosticPhase.Validate, Severity: GesDiagnosticSeverity.Error }));
+        CollectionAssert.AreEqual(wrong.ToArray(), further.CheckImportSets().ToArray());
+        Assert.IsEmpty(GesSchemaSet.Parse("schema :A as { b: :Boolean }").CheckImportSets());
+    }
+
     // Every cut and every lost character of a source: reading ends, the findings stand in order, and there is a set exactly without one.
     [TestMethod]
     public void EveryBrokenSourceGivesFindingsInOrder()

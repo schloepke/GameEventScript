@@ -42,6 +42,7 @@ internal static class SchemaApiObservations
             "modules",
             "checkExtensions",
             "checkExternalTypes",
+            "checkImportSets",
             "checkMessages",
             "format",
             "document",
@@ -121,6 +122,7 @@ internal static class SchemaApiObservations
             if (input.GetProperty("modules").GetBoolean()) result["modules"] = Modules(set);
             if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks) result["extensionIssues"] = checks.EnumerateArray().Select(check => CheckExtensions(set, check)).ToArray();
             if (input.GetProperty("checkExternalTypes") is { ValueKind: JsonValueKind.Array } types) result["externalIssues"] = types.EnumerateArray().Select(check => CheckExternalTypes(set, check)).ToArray();
+            if (input.GetProperty("checkImportSets").GetBoolean()) result["importSetIssues"] = set.CheckImportSets().Select(Describe).ToArray();
             if (input.GetProperty("format").GetBoolean()) result["formatted"] = sources.Select(source => GesSchemaFormatter.Print(GesSchemaSourceReader.Read(source.Text))).ToArray();
             var parameters = new GesSchemaParameters();
             foreach (var parameter in input.GetProperty("parameters").EnumerateArray())
@@ -205,25 +207,27 @@ internal static class SchemaApiObservations
         {
             var error = new Dictionary<string, object?> { ["code"] = exception.Code, ["line"] = exception.Line, ["column"] = exception.Column, ["source"] = exception.SourceName };
             if (exception.Other is { } other) error["other"] = new { source = other.SourceName, line = other.Line, column = other.Column };
-            var errors = exception.Diagnostics.Select(static diagnostic =>
-            {
-                var location = diagnostic.SourceLocation;
-                var entry = new Dictionary<string, object?>
-                {
-                    ["code"] = diagnostic.Code,
-                    ["source"] = location?.SourceName ?? "",
-                    ["line"] = location?.Line ?? 0,
-                    ["column"] = location?.Column ?? 0,
-                    ["endLine"] = location?.EndLine ?? 0,
-                    ["endColumn"] = location?.EndColumn ?? 0
-                };
-                if (diagnostic.Other is { } first) entry["other"] = new { source = first.SourceName, line = first.Line, column = first.Column };
-                return entry;
-            }).ToArray();
+            var errors = exception.Diagnostics.Select(Describe).ToArray();
             return new { status = "ok", schema = new { error, errors, syntaxErrors = input.GetProperty("sources").EnumerateArray().Sum(static source => GesSchemaSourceReader.Read(source.GetString()!).Errors.Length) } };
         }
 
         return new { status = "ok", schema = result };
+    }
+
+    private static Dictionary<string, object?> Describe(GesDiagnostic diagnostic)
+    {
+        var location = diagnostic.SourceLocation;
+        var entry = new Dictionary<string, object?>
+        {
+            ["code"] = diagnostic.Code,
+            ["source"] = location?.SourceName ?? "",
+            ["line"] = location?.Line ?? 0,
+            ["column"] = location?.Column ?? 0,
+            ["endLine"] = location?.EndLine ?? 0,
+            ["endColumn"] = location?.EndColumn ?? 0
+        };
+        if (diagnostic.Other is { } first) entry["other"] = new { source = first.SourceName, line = first.Line, column = first.Column };
+        return entry;
     }
 
     // The modules of the set and that of each declaration with a public description, by the name it is written with.

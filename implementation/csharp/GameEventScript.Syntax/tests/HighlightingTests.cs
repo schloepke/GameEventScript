@@ -27,7 +27,7 @@ public sealed class HighlightingTests
             var source = data.GetProperty("source").GetString()!;
             var language = data.GetProperty("language").GetString() switch { "ges" => GesSyntaxLanguage.Ges, "gesd" => GesSyntaxLanguage.Gesd, "gess" => GesSyntaxLanguage.Gess, _ => GesSyntaxLanguage.Gesa };
             var highlighter = new GesSyntaxHighlighter(language);
-            var result = data.TryGetProperty("validation", out var validation) ? highlighter.Highlight(Validate(source, validation), "source.ges") : highlighter.Highlight(source);
+            var result = data.TryGetProperty("validation", out var validation) ? language == GesSyntaxLanguage.Gess ? highlighter.Highlight(ValidateSchemas(source, validation), "source.gess") : highlighter.Highlight(Validate(source, validation), "source.ges") : highlighter.Highlight(source);
             Assert.IsTrue(result.IsComplete, name);
             var units = Expand(result.Spans, source.Length);
             foreach (var expected in data.GetProperty("expect").EnumerateArray())
@@ -60,6 +60,13 @@ public sealed class HighlightingTests
         }
     }
 
+    private static GesSchemaValidation ValidateSchemas(string source, JsonElement validation)
+    {
+        var sources = new List<GesSchemaSource> { new("source.gess", source) };
+        if (validation.TryGetProperty("sources", out var others)) sources.AddRange(others.EnumerateObject().Select(static other => new GesSchemaSource(other.Name, other.Value.GetString()!)));
+        return GesSchemaSet.Validate(sources.ToArray());
+    }
+
     private static GesScriptValidation Validate(string source, JsonElement setup)
     {
         var validator = new GesScriptValidator();
@@ -83,6 +90,39 @@ public sealed class HighlightingTests
         Assert.ThrowsExactly<ArgumentException>(() => highlighter.Highlight(validation, "b.ges"));
         Assert.ThrowsExactly<InvalidOperationException>(() => new GesSyntaxHighlighter(GesSyntaxLanguage.Gesa).Highlight(validation, "a.ges"));
         Assert.IsFalse(new GesSyntaxHighlighter(maxInputLength: 4).Highlight(validation, "a.ges").IsComplete);
+    }
+
+    [TestMethod]
+    public void AValidationOfSchemasShowsOnlyASourceItHas()
+    {
+        var set = GesSchemaSet.Parse(new GesSchemaSource("base.gess", "schema :A as { b: :Boolean }"));
+        GesSchemaSource[] sources = [new("x.gess", "schema :B as { a: :A, c: :C }"), new("x.gess", "schema :D as { e: :E, f: :F }"), new("y.gess", "")];
+        var validation = GesSchemaSet.Validate(set, sources);
+        var highlighter = new GesSyntaxHighlighter(GesSyntaxLanguage.Gess);
+        Assert.HasCount(3, validation.Diagnostics);
+        // The first source with the name, with its own errors alone.
+        var shown = highlighter.Highlight(validation, "x.gess").Diagnostics.Single();
+        Assert.AreEqual((sources[0].Text.IndexOf(":C", StringComparison.Ordinal), 2), (shown.Start, shown.Length));
+        Assert.IsEmpty(highlighter.Highlight(validation, "y.gess").Spans);
+        Assert.IsEmpty(highlighter.Highlight(validation, "base.gess").Diagnostics);
+        Assert.ThrowsExactly<ArgumentException>(() => highlighter.Highlight(validation, "z.gess"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => highlighter.Highlight((GesSchemaValidation)null!, "x.gess"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => new GesSyntaxHighlighter().Highlight(validation, "x.gess"));
+        Assert.IsFalse(new GesSyntaxHighlighter(GesSyntaxLanguage.Gess, maxInputLength: 4).Highlight(validation, "x.gess").IsComplete);
+        // A valid set, and a text that no UTF-8 file holds.
+        Assert.IsEmpty(highlighter.Highlight(GesSchemaSet.Validate(set), "base.gess").Diagnostics);
+        Assert.HasCount(1, highlighter.Highlight(GesSchemaSet.Validate(new GesSchemaSource("x.gess", "// \ud800\nschema :A as { b: :B }")), "x.gess").Diagnostics);
+    }
+
+    // Each error is placed from the one before, whatever of them share a line or a place.
+    [TestMethod]
+    public void AValidationOfSchemasPlacesEveryError()
+    {
+        var line = string.Concat(Enumerable.Range(0, 20000).Select(static index => $"schema :A{index} as {{ b: :B }} "));
+        var validation = GesSchemaSet.Validate(new GesSchemaSource("x.gess", line));
+        var shown = new GesSyntaxHighlighter(GesSyntaxLanguage.Gess, maxInputLength: 1 << 20).Highlight(validation, "x.gess").Diagnostics;
+        Assert.HasCount(20000, shown);
+        Assert.IsTrue(shown.All(diagnostic => diagnostic.Length == 2 && line.AsSpan(diagnostic.Start, 3) is ":B "));
     }
 
     [TestMethod]

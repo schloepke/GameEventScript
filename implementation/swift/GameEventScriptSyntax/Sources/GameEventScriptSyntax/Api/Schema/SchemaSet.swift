@@ -123,12 +123,12 @@ public final class GesSchemaSet: @unchecked Sendable {
 
     /// Reads and validates one or several sources as `init(sources:)` does and returns what is wrong with them instead of throwing it: every
     /// syntax error and every broken rule of every source, without what another error may have caused (specs/Schemas.md#hidden-errors).
-    public static func validate(sources: [GesSchemaSource]) -> GesSchemaValidation { GesSchemaValidation { try GesSchemaSet(sources: sources) } }
+    public static func validate(sources: [GesSchemaSource]) -> GesSchemaValidation { GesSchemaValidation(sources) { try GesSchemaSet(sources: sources) } }
 
     /// Reads and validates further sources together with those of a set as `init(extending:sources:)` does and returns what is wrong with
     /// them instead of throwing it.
     public static func validate(extending base: GesSchemaSet, sources: [GesSchemaSource]) -> GesSchemaValidation {
-        GesSchemaValidation { try GesSchemaSet(extending: base, sources: sources) }
+        GesSchemaValidation(base.sources + sources) { try GesSchemaSet(extending: base, sources: sources) }
     }
 
     private func load() throws {
@@ -1210,7 +1210,10 @@ struct GesFieldAddition {
     @_spi(Syntax) public let tags: [String]
     /// The fields a value or document may hold: the declared ones, then those that `extend schema` blocks add, in source order.
     @_spi(Syntax) public var fields: [GesResolvedField] = [] {
-        didSet { canonicalFieldOrder = fields.indices.sorted { GesText.scalarLess(fields[$0].name, fields[$1].name) } }
+        didSet {
+            canonicalFieldOrder = fields.indices.sorted { GesText.scalarLess(fields[$0].name, fields[$1].name) }
+            positions = nil
+        }
     }
     /// The indexes of the fields in the canonical order of a Record's keys, by Unicode scalars; the content hash writes them so.
     @exclusivity(unchecked) @usableFromInline var _canonicalFieldOrder: [Int] = []
@@ -1243,6 +1246,30 @@ struct GesFieldAddition {
     }
     // The declared fields once a block added others; nil while there are none.
     private var ownFields: [GesResolvedField]?
+    /// Where the fields and the computed fields of a name stand, of a schema with very many of them alone: the checks that look each
+    /// other field up would compare every pair. Made before those checks and only read later, as threads share the set.
+    private var positions: (declared: [String: Int], computed: [String: Int])?
+
+    func indexNames() {
+        if positions != nil || declared.count + computed.count < 256 { return }
+        positions = (
+            Dictionary(declared.indices.map { (declared[$0].name, $0) }, uniquingKeysWith: { first, _ in first }),
+            Dictionary(computed.indices.map { (computed[$0].name, $0) }, uniquingKeysWith: { first, _ in first })
+        )
+    }
+
+    /// The declared field of a name, or nil.
+    func findDeclared(_ name: String) -> GesResolvedField? {
+        if let positions { return positions.declared[name].map { declared[$0] } }
+        return declared.first { $0.name == name }
+    }
+
+    /// The position of the computed field of a name, or nil.
+    func indexOfComputed(_ name: String) -> Int? {
+        if let positions { return positions.computed[name] }
+        return computed.firstIndex { $0.name == name }
+    }
+
     /// What a broken part of an incomplete declaration may declare: names, or any (specs/Schemas.md#hidden-errors).
     private var possible: Set<String> = []
     private var mayHaveAny = false

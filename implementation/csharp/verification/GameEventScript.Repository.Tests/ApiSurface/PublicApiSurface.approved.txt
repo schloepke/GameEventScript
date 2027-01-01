@@ -1994,6 +1994,7 @@ sealed class GameEventScript.Api.GesSchemaSet
   method GameEventScript.Api.GesHandleType HandleType(System.String name)
   method GameEventScript.Api.GesNetwork Network(System.String name)
   method GameEventScript.Api.GesSchema Schema(System.String name)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> CheckImportSets()
   method static GameEventScript.Api.GesSchemaSet Extend(GameEventScript.Api.GesSchemaSet baseSet, GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)
@@ -3476,6 +3477,7 @@ sealed class GameEventScript.Syntax.GesHighlightSpan
   property System.Int32 Start { get }
 sealed class GameEventScript.Syntax.GesSyntaxHighlighter
   ctor GesSyntaxHighlighter(GameEventScript.Syntax.GesSyntaxLanguage language, System.Int32 maxInputLength)
+  method GameEventScript.Syntax.GesHighlightResult Highlight(GameEventScript.Api.GesSchemaValidation validation, System.String sourceName)
   method GameEventScript.Syntax.GesHighlightResult Highlight(GameEventScript.Api.GesScriptValidation validation, System.String sourceName)
   method GameEventScript.Syntax.GesHighlightResult Highlight(System.String text)
   property GameEventScript.Syntax.GesSyntaxLanguage Language { get }

@@ -1402,9 +1402,13 @@ sources declare and requires the optional capability `external-declarations`. It
 its `name` and any of `fields` and `constructors`; a constructor has its `signature` and `arguments`, and fields and arguments are written as in a
 `description`. A type with the word `unit` has `freeUnit: true`, and one of the kind `External` its name in `external`.
 
+*Since: Unreleased —* sets of imports. `importSets: true` observes the [sets of imports](../Schemas.md#sets-of-imports) of all sources; its expectation
+`importSets` lists them in order, each with exactly `module`, `name`, `imports` and `open`. `checkImportSets: true` [checks what they
+name](../Schemas.md#check-of-sets-of-imports); its expectation `importSetIssues` is the complete list, each with exactly `code`, `source`, `line`, `column`, `endLine` and
+`endColumn`, and empty when nothing is wrong.
+
 *Since: Unreleased —* modules. `modules: true` observes the [modules](../Schemas.md#schema-modules) of the set. Its expectation
-`importSets: true` observes the [sets of imports](../Schemas.md#sets-of-imports) of all sources; its expectation `importSets` lists them in order, each
-with exactly `module`, `name`, `imports` and `open`. `modules` has `names`, the modules in order, and `declarations`, the module or an empty text for each schema `:Name`, message or
+`modules` has `names`, the modules in order, and `declarations`, the module or an empty text for each schema `:Name`, message or
 message set `Name()`, handle type `@Name`, network `:Name`, external type `:Name` and extension signature `:namespace.name(labels)`.
 
 *Since: Unreleased —* `checkExtensions` lists [registry checks](../PublicApi.md#registry-check) of the set and requires the optional

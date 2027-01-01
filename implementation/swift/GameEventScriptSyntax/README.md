@@ -90,6 +90,14 @@ for finding in try highlighter.highlight(validation, sourceName: "Carrier.ges").
 `validation.diagnostics` also holds the findings in other sources and in the texts of `withImports`, and `validation.imports` the names the script may
 use. A script without errors can only fail to compile for a limit of the whole Program or inline assembly.
 
+Schemas are checked and shown the same way. `checkImportSets()` then finds wrong names in `imports` blocks, when the schemas have no other error:
+
+```swift
+let check = GesSchemaSet.validate(sources: [.init(name: "contract.gess", text: contractText), .init(name: "world.gess", text: worldText)])
+let shown = try GesSyntaxHighlighter(language: .gess).highlight(check, sourceName: "world.gess").diagnostics
+let imports = check.schemas?.checkImportSets() ?? []
+```
+
 ## Terminal and GESA
 
 ```swift

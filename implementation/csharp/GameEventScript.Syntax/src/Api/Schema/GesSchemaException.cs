@@ -38,6 +38,9 @@ public sealed class GesSchemaException : Exception
     // The position of the source in its set, which orders the errors of a set that loads.
     internal int SourceIndex { get; init; }
 
+    // For each of Diagnostics the position of its source, when the sources of a set have errors.
+    internal int[] DiagnosticSources { get; init; } = [];
+
     // The errors of sources, at least one, in their order.
     internal GesSchemaException(GesDiagnostic[] diagnostics) : base(diagnostics[0].Message)
     {

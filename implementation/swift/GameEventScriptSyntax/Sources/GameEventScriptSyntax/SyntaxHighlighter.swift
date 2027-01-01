@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// Reusable GES, GESA and GES document highlighting, without a Compiler, Runtime, UI or terminal dependency.
+/// Reusable highlighting of GES, GESA, GES documents and GES schemas, without a Compiler, Runtime, UI or terminal dependency.
 public final class GesSyntaxHighlighter: Sendable {
     /// The language this highlighter reads.
     public let language: GesSyntaxLanguage
@@ -48,8 +48,8 @@ public final class GesSyntaxHighlighter: Sendable {
             return spans.finish(diagnostics)
         }
         if language == .gess {
-            let diagnostics = GesSchemaHighlighting.highlight(text, &spans)
-            return spans.finish(diagnostics)
+            GesSchemaHighlighting.highlight(&spans)
+            return spans.finish(GesSchemaHighlighting.diagnostics(text))
         }
         GesAssemblyHighlighting.highlight(&spans)
         return spans.finish([])
@@ -71,7 +71,26 @@ public final class GesSyntaxHighlighter: Sendable {
         guard source.givenText.utf16.count <= maxInputLength else { return .init(spans: [], diagnostics: [], isComplete: false) }
         var spans = GesSpanBuilder(Array(source.givenText.utf8))
         GesSourceHighlighting.highlight(source.givenText, offset: 0, &spans)
-        return spans.finish(GesSourceHighlighting.findings(spans.bytes, validation.diagnostics, sourceID: source.id))
+        return spans.finish(GesSourceHighlighting.findings(spans.bytes, validation.diagnostics) { validation.diagnostics[$0].sourceLocation?.sourceID == source.id })
+    }
+
+    /// Highlights one source of a validation of schemas with its errors, those included that need other sources
+    /// (specs/SyntaxHighlighting.md#findings-of-a-validation). The categories are those of `highlight(_:)`.
+    /// - Parameters:
+    ///   - validation: The findings of the sources, one of which is shown.
+    ///   - sourceName: The name of the source. Of several sources with one name the first is shown.
+    /// - Returns: The highlighted text. Errors in other sources are left to the caller.
+    /// - Throws: `GesApiError` if the validation has no source of this name or this highlighter reads another language than GES schemas.
+    public func highlight(_ validation: GesSchemaValidation, sourceName: String) throws -> GesHighlightResult {
+        guard language == .gess else { throw GesApiError.invalidArgument("Only a highlighter of GES schemas shows a validation of schemas.") }
+        guard let source = validation.sources.firstIndex(where: { GesText.scalarEqual($0.name, sourceName) }) else {
+            throw GesApiError.invalidArgument("The validation has no source '\(sourceName)'.")
+        }
+        let text = validation.sources[source].text
+        guard text.utf16.count <= maxInputLength else { return .init(spans: [], diagnostics: [], isComplete: false) }
+        var spans = GesSpanBuilder(Array(text.utf8))
+        GesSchemaHighlighting.highlight(&spans)
+        return spans.finish(GesSourceHighlighting.findings(spans.bytes, validation.diagnostics) { validation.diagnosticSources[$0] == source })
     }
 }
 
@@ -196,17 +215,24 @@ enum GesSourceHighlighting {
         }
     }
 
-    // The findings of a validation in one source, whose lines and columns a byte order mark does not move.
-    static func findings(_ bytes: [UInt8], _ diagnostics: [GesDiagnostic], sourceID: UInt32) -> [GesSpanBuilder.Diagnostic] {
+    // The findings of a validation that stand in one source, whose lines and columns a byte order mark does not move. They come in source
+    // order, so each place is counted from the one before.
+    static func findings(_ bytes: [UInt8], _ diagnostics: [GesDiagnostic], isShown: (Int) -> Bool) -> [GesSpanBuilder.Diagnostic] {
         var found: [GesSpanBuilder.Diagnostic] = []
-        var lines: [Int]?
-        for diagnostic in diagnostics {
-            guard let place = diagnostic.sourceLocation, place.sourceID == sourceID else { continue }
-            let starts = lines ?? lineStarts(bytes)
-            lines = starts
-            let start = position(bytes, starts, place.line ?? 1, place.column ?? 1)
-            let end = place.endLine.map { max(start, position(bytes, starts, $0, place.endColumn ?? 1)) } ?? start
-            found.append(.init(code: diagnostic.code, message: diagnostic.message, start: start, end: end, severity: diagnostic.severity))
+        var lines: [Int] = []
+        var last = (line: 0, column: 1, position: 0)
+
+        func position(_ line: Int, _ column: Int) -> Int {
+            line != last.line || column < last.column ? Self.position(bytes, lines, line, column) : advance(bytes, last.position, column - last.column)
+        }
+
+        for index in diagnostics.indices where isShown(index) {
+            if lines.isEmpty { lines = lineStarts(bytes) }
+            let diagnostic = diagnostics[index]
+            let place = diagnostic.sourceLocation!
+            last = (place.line ?? 1, place.column ?? 1, position(place.line ?? 1, place.column ?? 1))
+            let end = place.endLine.map { max(last.position, position($0, place.endColumn ?? 1)) } ?? last.position
+            found.append(.init(code: diagnostic.code, message: diagnostic.message, start: last.position, end: end, severity: diagnostic.severity))
         }
         return found
     }
@@ -348,8 +374,12 @@ enum GesSourceHighlighting {
     private static func position(_ bytes: [UInt8], _ lines: [Int], _ line: Int?, _ column: Int?) -> Int {
         guard let line, line >= 1 else { return 0 }
         guard line <= lines.count else { return bytes.count }
-        var position = lines[line - 1]
-        var scalars = max((column ?? 1) - 1, 0)
+        return advance(bytes, lines[line - 1], (column ?? 1) - 1)
+    }
+
+    private static func advance(_ bytes: [UInt8], _ start: Int, _ count: Int) -> Int {
+        var position = start
+        var scalars = count
         while scalars > 0 && position < bytes.count {
             position += 1
             while position < bytes.count && bytes[position] & 0xC0 == 0x80 { position += 1 }

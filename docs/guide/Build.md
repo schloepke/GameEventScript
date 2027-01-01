@@ -112,7 +112,8 @@ Built step drones: 1 step done (0.1 s).
 A warning does not fail the build, but the step runs again and repeats it until you repair the script. With `messages: #error` the step fails
 instead, with `messages: #off` it checks no messages, and `defaults: [messages: #error]` says it for every step. Scripts that send to each other
 belong into one step with `together: true`; checked one by one, each misses what the others send. An error in a list
-names the list and the place in it, such as `imports(2,1)`, above the line `scripts drones: failed.`
+names the list and the place in it, such as `imports(2,1)`, above the line `scripts drones: failed.` An error in a schema stands once in the output,
+also when several steps fail for it.
 
 Without `imports` the scripts know every handle type, external type and extension of the set and the messages of `ges run`, without `open` they may import everything. An empty list means
 none: with `imports: []` a script knows only what it imports itself, and with `open: []` it can import nothing.

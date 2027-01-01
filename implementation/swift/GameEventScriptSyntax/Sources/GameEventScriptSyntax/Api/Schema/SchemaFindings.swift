@@ -20,16 +20,20 @@ final class GesSchemaFindings {
         if let error = error as? GesSchemaError { add(error.first) }
     }
 
-    /// Throws all errors by source, place and code, each once: a field that ten schemas take is wrong in one place.
+    /// Throws all errors, or nothing without one.
     func throwAll() throws {
-        if found.isEmpty { return }
+        if !found.isEmpty { throw GesSchemaError(ordered().map(\.finding)) }
+    }
+
+    /// All errors by source, place and code, each once: a field that ten schemas take is wrong in one place. `sequence` counts them as they were noted.
+    func ordered() -> [(sequence: Int, finding: GesSchemaError.Finding)] {
         found.sort { left, right in
             if Self.isBefore(left.finding, right.finding) { return true }
             return !Self.isBefore(right.finding, left.finding) && left.sequence < right.sequence
         }
-        var findings: [GesSchemaError.Finding] = []
-        for (_, finding) in found where findings.isEmpty || Self.isBefore(findings[findings.count - 1], finding) { findings.append(finding) }
-        throw GesSchemaError(findings)
+        var result: [(sequence: Int, finding: GesSchemaError.Finding)] = []
+        for entry in found where result.isEmpty || Self.isBefore(result[result.count - 1].finding, entry.finding) { result.append(entry) }
+        return result
     }
 
     private static func isBefore(_ left: GesSchemaError.Finding, _ right: GesSchemaError.Finding) -> Bool {

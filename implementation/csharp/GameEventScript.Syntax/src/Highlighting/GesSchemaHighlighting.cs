@@ -8,7 +8,7 @@ using Code = GameEventScript.Syntax.GesSchemaDiagnostic;
 namespace GameEventScript.Syntax;
 
 // Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
-// comments. The diagnostics are the reader's.
+// comments. The diagnostics, when requested, are the reader's.
 internal static class GesSchemaHighlighting
 {
     private static readonly HashSet<string> Keywords = new(System.StringComparer.Ordinal)
@@ -21,7 +21,7 @@ internal static class GesSchemaHighlighting
         "latest", "bulk", "at", "most", "every", "handle", "attached", "keyed", "versioned", "owns", "subscribes", "projection", "sending", "accepting", "conflicts", "where"
     };
 
-    internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics)
+    internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic>? diagnostics)
     {
         var position = 0;
         var previous = "";
@@ -271,6 +271,7 @@ internal static class GesSchemaHighlighting
             spans.Add(start, position - start, kind);
         }
 
+        if (diagnostics is null) return;
         foreach (var error in GesSchemaSourceReader.Read(text).Errors) diagnostics.Add(new GesHighlightDiagnostic(error.Code, error.Message, error.Offset, error.End - error.Offset));
     }
 

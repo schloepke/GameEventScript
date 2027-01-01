@@ -28,15 +28,23 @@ internal sealed class GesSchemaFindings
         if (!error.IsHidden) Add(error.SourceIndex, error.Diagnostics[0]);
     }
 
-    // All errors by source, place and code, each once: a field that ten schemas take is wrong in one place.
+    // Throws all errors, or nothing without one.
     internal void Throw()
     {
-        if (_found is not { } found) return;
+        if (_found is null) return;
+        var found = Ordered();
+        throw new GesSchemaException(found.ConvertAll(static entry => entry.Diagnostic).ToArray()) { DiagnosticSources = found.ConvertAll(static entry => entry.Source).ToArray() };
+    }
+
+    // All errors by source, place and code, each once: a field that ten schemas take is wrong in one place.
+    internal List<(int Source, int Sequence, GesDiagnostic Diagnostic)> Ordered()
+    {
+        if (_found is not { } found) return [];
         found.Sort(static (left, right) => Compare(left, right) is var order && order != 0 ? order : left.Sequence.CompareTo(right.Sequence));
-        var diagnostics = new List<GesDiagnostic>(found.Count);
-        for (var index = 0; index < found.Count; index++)
-            if (index == 0 || Compare(found[index - 1], found[index]) != 0) diagnostics.Add(found[index].Diagnostic);
-        throw new GesSchemaException(diagnostics.ToArray());
+        var result = new List<(int Source, int Sequence, GesDiagnostic Diagnostic)>(found.Count);
+        foreach (var entry in found)
+            if (result.Count == 0 || Compare(result[^1], entry) != 0) result.Add(entry);
+        return result;
     }
 
     private static int Compare((int Source, int Sequence, GesDiagnostic Diagnostic) left, (int Source, int Sequence, GesDiagnostic Diagnostic) right)

@@ -565,7 +565,8 @@ imports CarrierScripts {
 ```
 
 Then the name is enough: `.WithSchemas(contract).WithImports("CarrierScripts")`, or `--import CarrierScripts`. What stands behind `open` a script may import
-itself; everything else is closed. A set may include another by its name. `ges schema check` tells whether everything in it exists. A
+itself; everything else is closed. A set may include another by its name. `ges schema check` tells whether everything in it exists, and so does
+`schemas.CheckImportSets()` in a test (Swift `checkImportSets()`). A
 script cannot name a set. See [Sets of imports](../../specs/Schemas.md#sets-of-imports).
 
 An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.

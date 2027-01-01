@@ -18,10 +18,11 @@ internal sealed partial class GesSyntaxParser
     private const int MaximumStatementDepth = 32;
 
     // A fragment may also hold statements outside a handler, as editor input does; the Compiler never parses fragments.
-    internal static GesSyntaxTree Parse(string text, bool fragment = false)
+    // A single import is one that the host or a schema writes: an error in it ends the parsing, and the rest of the text is its error node.
+    internal static GesSyntaxTree Parse(string text, bool fragment = false, bool singleImport = false)
     {
         _ = text ?? throw new ArgumentNullException(nameof(text));
-        var parser = new GesSyntaxParser(new GesTokenReader(new GesLexer(text)), text.Length) { _fragment = fragment };
+        var parser = new GesSyntaxParser(new GesTokenReader(new GesLexer(text)), text.Length) { _fragment = fragment, _singleImport = singleImport };
         try
         {
             parser.ParseScript();
@@ -46,6 +47,7 @@ internal sealed partial class GesSyntaxParser
     private readonly List<(int Depth, GesSyntaxTreeBuilder.Checkpoint Start)> _recoveryPoints = [];
     private string _moduleName = string.Empty;
     private bool _fragment;
+    private bool _singleImport;
 
     // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
     private bool _inChangeRequest;
@@ -271,6 +273,7 @@ internal sealed partial class GesSyntaxParser
             var isImport = IsWord("import");
             var isLateImport = isImport && !importsAllowed;
             importsAllowed = importsAllowed && (isImport || Is(Module));
+            ParseException? failure = null;
             EnterRecoveryPoint();
             try
             {
@@ -291,7 +294,7 @@ internal sealed partial class GesSyntaxParser
                 }
 
                 if (Match(Module)) throw new ParseException("A module declaration must precede all other declarations and appear once.", Previous);
-                if (isImport) ParseImportDeclaration(isLateImport);
+                if (isImport) failure = ParseImportDeclaration(isLateImport);
                 else if (Match(Constant)) ParseConstantDefinition();
                 else if (Match(Record)) ParseTypeDefinition();
                 else if (IsHandleDefinitionStart()) ParseHandleDefinition();
@@ -300,16 +303,29 @@ internal sealed partial class GesSyntaxParser
                 else if (IsWord("export")) throw new ParseException("Only a function can be exported: export function name(...)", Current);
                 else if (IsChangeRequestHandlerStart()) ParseChangeRequestHandler();
                 else ParseEventHandler();
-                _tree.FinishNode();
-
-                RequireHandlerSeparatorOrEndOfFile();
-                SkipStatementSeparators();
+                if (failure is null)
+                {
+                    _tree.FinishNode();
+                    RequireHandlerSeparatorOrEndOfFile();
+                    SkipStatementSeparators();
+                }
             }
             catch (ParseException ex)
             {
-                AddParseError(ex);
+                failure = ex;
+            }
+
+            if (failure is not null)
+            {
+                AddParseError(failure);
                 RecoverInto(() =>
                 {
+                    if (_singleImport)
+                    {
+                        while (!Is(EndOfFile)) Advance();
+                        return true;
+                    }
+
                     // A declaration that fails on its first token must still move on, or recovery would stop there again.
                     if (Current.Line == declarationStart.Line && Current.Column == declarationStart.Column) Advance();
                     SynchronizeTopLevel();
@@ -372,42 +388,43 @@ internal sealed partial class GesSyntaxParser
 
     // `import` of a module, of names or of messages with their direction (specs/Language.md#imports). It ends at the line, but for a
     // list, which goes on after a comma. Whether the words fit the names is for the Compiler to decide.
-    private void ParseImportDeclaration(bool isLate)
+    // Its failures are results, not exceptions: a schema source can hold hundreds of thousands of broken imports, and each is parsed alone.
+    private ParseException? ParseImportDeclaration(bool isLate)
     {
         AdvanceKeyword();
-        if (isLate) throw new ParseException("An import must follow the module declaration and precede all other declarations.", Previous);
-        ThrowIfIllegalToken();
+        if (isLate) return new ParseException("An import must follow the module declaration and precede all other declarations.", Previous);
+        if (Is(Illegal)) return IllegalToken();
         if (IsImportDirection()) AdvanceKeyword();
         if (IsModuleSegment(Current))
         {
-            ParseImportModule();
-            if (!IsImportEnd()) throw new ParseException($"Expected the end of the import but found {Current.Kind}. An import names one module, and a direction stands before message names.", Current);
-            return;
+            if (ParseImportModule() is { } wrongModule) return wrongModule;
+            return IsImportEnd() ? null : new ParseException($"Expected the end of the import but found {Current.Kind}. An import names one module, and a direction stands before message names.", Current);
         }
 
-        ParseImportItem();
+        if (ParseImportItem() is { } wrongItem) return wrongItem;
         while (Match(Comma))
         {
             SkipNewLines();
-            ParseImportItem();
+            if (ParseImportItem() is { } wrongNext) return wrongNext;
         }
 
         MatchWord("partial");
         if (MatchWord("leading"))
         {
-            Expect(LeftParen);
+            if (!Match(LeftParen)) return Missing(nameof(LeftParen));
             do
             {
-                ExpectArgumentLabel();
+                if (!IsArgumentLabelKind(Current.Kind)) return Missing("argument label");
+                Advance();
                 Role(GesSyntaxRole.Parameter);
             } while (Match(Comma));
 
-            Expect(RightParen);
+            if (!Match(RightParen)) return Missing(nameof(RightParen));
         }
 
-        if (MatchWord("by") && !MatchWord("name")) throw new ParseException($"Expected 'name' after 'by' but found {Current.Kind}", Current);
-        if (MatchWord("from")) ParseImportModule();
-        if (!IsImportEnd()) throw new ParseException($"Expected the end of the import but found {Current.Kind}. After the names stand 'partial', 'leading (...)', 'by name' and 'from', in this order.", Current);
+        if (MatchWord("by") && !MatchWord("name")) return new ParseException($"Expected 'name' after 'by' but found {Current.Kind}", Current);
+        if (MatchWord("from") && ParseImportModule() is { } wrongOrigin) return wrongOrigin;
+        return IsImportEnd() ? null : new ParseException($"Expected the end of the import but found {Current.Kind}. After the names stand 'partial', 'leading (...)', 'by name' and 'from', in this order.", Current);
     }
 
     // Behind an unclosed parenthesis of an earlier declaration line ends are no tokens, so the line decides too.
@@ -417,35 +434,44 @@ internal sealed partial class GesSyntaxParser
     private bool IsImportDirection()
         => (IsWord("inbound") || IsWord("outbound")) && (_reader.Peek(1).Kind is Message or TypeName or HandleTypeName || IsSelectorKind(_reader.Peek(1).Kind));
 
-    private void ParseImportItem()
+    private ParseException? ParseImportItem()
     {
-        ThrowIfIllegalToken();
+        if (Is(Illegal)) return IllegalToken();
         if (Match(Message))
         {
             Role(GesSyntaxRole.MessageName);
-            return;
+            return null;
         }
 
-        if (Match(TypeName, HandleTypeName)) return;
-        if (!IsSelectorKind(Current.Kind)) throw new ParseException($"Expected a module, message, type, handle type or extension namespace but found {Current.Kind}", Current);
+        if (Match(TypeName, HandleTypeName)) return null;
+        if (!IsSelectorKind(Current.Kind)) return new ParseException($"Expected a module, message, type, handle type or extension namespace but found {Current.Kind}", Current);
         var start = Advance();
         while (Match(Dot))
         {
             var dot = Previous;
-            var segment = ExpectExtensionFunctionName();
-            if (!IsContiguous(TokenAt(PreviousIndex - 2), dot) || !IsContiguous(dot, segment)) throw new ParseException("Extension names must be contiguous: :namespace.name.", start);
+            if (!IsExtensionFunctionNameKind(Current.Kind)) return Missing("extension function name");
+            var segment = Advance();
+            if (!IsContiguous(TokenAt(PreviousIndex - 2), dot) || !IsContiguous(dot, segment)) return new ParseException("Extension names must be contiguous: :namespace.name.", start);
         }
+
+        return null;
     }
 
-    private void ParseImportModule()
+    private ParseException? ParseImportModule()
     {
         do
         {
-            ThrowIfIllegalToken();
-            if (!IsModuleSegment(Current)) throw new ParseException($"Expected module segment but found {Current.Kind}", Current);
+            if (Is(Illegal)) return IllegalToken();
+            if (!IsModuleSegment(Current)) return new ParseException($"Expected module segment but found {Current.Kind}", Current);
             Advance();
         } while (Match(Dot));
+
+        return null;
     }
+
+    private ParseException Missing(string expected) => Is(Illegal) ? IllegalToken() : new ParseException($"Expected {expected} but found {Current.Kind}", Current);
+
+    private ParseException IllegalToken() => new($"Illegal token '{Current.Text}'", Current);
 
     // A segment of an imported module: any lowercase word, those of the language included, since schema sources have others.
     private static bool IsModuleSegment(GesToken token)
@@ -1784,7 +1810,7 @@ internal sealed partial class GesSyntaxParser
 
     private void ThrowIfIllegalToken()
     {
-        if (Current.Kind == Illegal) throw new ParseException($"Illegal token '{Current.Text}'", Current);
+        if (Is(Illegal)) throw IllegalToken();
     }
 
     private void SkipNewLines()

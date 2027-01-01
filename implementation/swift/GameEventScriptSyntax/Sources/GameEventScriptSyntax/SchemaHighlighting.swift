@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
-// comments. The diagnostic is the reader's.
+// comments.
 enum GesSchemaHighlighting {
     private static let keywords: Set<String> = [
         "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta", "within", "integer", "optional", "key", "max", "exactly", "depth", "tags",
@@ -12,7 +12,7 @@ enum GesSchemaHighlighting {
         "network", "client", "server", "sends", "publishes", "reliable", "latest", "bulk", "at", "most", "every", "handle", "attached", "keyed", "versioned", "owns", "subscribes", "projection", "sending", "accepting", "conflicts", "where",
     ]
 
-    static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
+    static func highlight(_ spans: inout GesSpanBuilder) {
         let bytes = spans.bytes
         var position = 0
         var previous = ""
@@ -252,7 +252,11 @@ enum GesSchemaHighlighting {
             }
             spans.add(start, position, kind)
         }
-        return GesSchemaSourceReader.read(text).errors.map { .init(code: $0.code, message: $0.message, start: $0.offset, end: $0.end) }
+    }
+
+    /// What the reader finds in the text.
+    static func diagnostics(_ text: String) -> [GesSpanBuilder.Diagnostic] {
+        GesSchemaSourceReader.read(text).errors.map { .init(code: $0.code, message: $0.message, start: $0.offset, end: $0.end) }
     }
 
     /// The end of a name in backticks on one line, or nil where the backtick closes none.

@@ -35,7 +35,8 @@ ges schema check game.gess
 ```
 
 It lists every error of every file, without those that only follow from another one. An editor gets the same list with the
-range of each error from `GesSchemaSet.Validate` in C# or `GesSchemaSet.validate(sources:)` in Swift *(Since: Unreleased)*.
+range of each error from `GesSchemaSet.Validate` in C# or `GesSchemaSet.validate(sources:)` in Swift, and the highlighter shows them
+in a source: `new GesSyntaxHighlighter(GesSyntaxLanguage.Gess).Highlight(validation, "game.gess")` *(Since: Unreleased)*.
 
 A range and a step decide how many bits a field takes. A record holds only these bits, with no
 field names, type tags or units:

@@ -85,7 +85,8 @@ extension GesFileScope {
     /// that wrote the expression, the constants of its file, and the variable of the projection being checked.
     private final class Context {
         @_spi(Syntax) public let declaration: GesResolvedDeclaration
-        let earlier: [GesResolvedComputed]
+        /// How many of the schema's computed fields stand before the current one.
+        let earlier: Int
         let current: GesResolvedComputed
         var variable = ""
         @exclusivity(unchecked) @usableFromInline var _element: Checked?
@@ -98,7 +99,7 @@ extension GesFileScope {
         /// The entry and the network of a visibility rule, which alone reads `self` and `party.name`; nil elsewhere.
         let visibility: VisibilityContext?
 
-        init(_ declaration: GesResolvedDeclaration, _ earlier: [GesResolvedComputed], _ current: GesResolvedComputed, visibility: VisibilityContext? = nil) {
+        init(_ declaration: GesResolvedDeclaration, _ earlier: Int, _ current: GesResolvedComputed, visibility: VisibilityContext? = nil) {
             self.declaration = declaration
             self.earlier = earlier
             self.current = current
@@ -139,7 +140,7 @@ extension GesFileScope {
             syntax: GesSchemaFieldSyntax(offset: offset, computed: syntax),
             lets: []
         )
-        let context = Context(state, state.computed, rule, visibility: VisibilityContext(handle: handle, network: network, parties: parties))
+        let context = Context(state, state.computed.count, rule, visibility: VisibilityContext(handle: handle, network: network, parties: parties))
         let result = try ruleExpression(syntax, context)
         if result.type != .boolean {
             throw error(Code.invalidExpression, syntax.offset, "The \(name) rule of '@\(handle.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
@@ -205,12 +206,11 @@ extension GesFileScope {
         _ reads: inout [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]],
         _ errors: inout [ObjectIdentifier: any Error]
     ) {
-        var earlier: [GesResolvedComputed] = []
-        for entry in declaration.computed {
-            let context = Context(declaration, earlier, entry)
+        declaration.indexNames()
+        for (index, entry) in declaration.computed.enumerated() {
+            let context = Context(declaration, index, entry)
             do { try entry.scope.checkComputed(entry, context) } catch { errors[ObjectIdentifier(entry)] = error }
             reads[ObjectIdentifier(entry)] = context.reads
-            earlier.append(entry)
         }
     }
 
@@ -266,7 +266,7 @@ extension GesFileScope {
             syntax: GesSchemaFieldSyntax(offset: syntax.filterOffset, computed: filter),
             lets: []
         )
-        let context = Context(source, source.computed, rule)
+        let context = Context(source, source.computed.count, rule)
         let result = try ruleExpression(filter, context)
         if result.type != .boolean {
             throw error(Code.invalidExpression, filter.offset, "The rule of '\(projection.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
@@ -629,7 +629,7 @@ extension GesFileScope {
     }
 
     private static func isTaken(_ context: Context, _ name: String) -> Bool {
-        context.declaration.declared.contains { $0.name == name } || context.earlier.contains { $0.name == name } || context.current.name == name
+        context.declaration.findDeclared(name) != nil || context.declaration.indexOfComputed(name).map { $0 < context.earlier } == true || context.current.name == name
             || context.current.lets.contains { $0.name == name }
     }
 
@@ -642,12 +642,14 @@ extension GesFileScope {
     private func name(_ syntax: GesSchemaExpressionSyntax, _ context: Context) throws -> Checked {
         let name = syntax.name
         if !context.variable.isEmpty && name == context.variable { return context.element! }
-        if let stored = context.declaration.declared.first(where: { $0.name == name }) { return try reach(stored, .field, [name], syntax.offset) }
-        if let earlier = context.earlier.first(where: { $0.name == name }) {
+        if let stored = context.declaration.findDeclared(name) { return try reach(stored, .field, [name], syntax.offset) }
+        let index = context.declaration.indexOfComputed(name)
+        if let index, index < context.earlier {
+            let earlier = context.declaration.computed[index]
             context.reads.append((field: earlier, offset: syntax.offset))
             return Self.reach(earlier, .field, [name])
         }
-        if context.declaration.computed.contains(where: { $0.name == name }) {
+        if index != nil {
             throw error(Code.invalidExpression, syntax.offset, "'\(name)' is computed after '\(context.current.name)'; a computed field reads only fields and the computed fields before it.")
         }
         if let declared = context.current.lets.first(where: { $0.name == name }) {

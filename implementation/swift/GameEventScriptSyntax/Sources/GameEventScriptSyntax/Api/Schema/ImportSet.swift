@@ -112,3 +112,30 @@ extension GesImportSet {
         }
     }
 }
+
+extension GesSchemaSet {
+    /// Checks what the sets of imports name: each is resolved as a host resolves it that names it alone with `withImports` and lists nothing as
+    /// open (specs/Schemas.md#check-of-sets-of-imports).
+    ///
+    /// Loading the set does not do it, because an entry may name what only a further source declares; so check the set that the host uses, such
+    /// as in a test.
+    /// - Returns: Every error, each once and located at its entry, with its `validate.*` code: source by source, each by place, then code; empty
+    ///   when a host can use every set.
+    public func checkImportSets() -> [GesDiagnostic] { checkImportSets(hostSchemas: nil) }
+
+    /// The same for a tool whose own messages, such as those of `ges.cli`, every script may import.
+    @_spi(Syntax) public func checkImportSets(hostSchemas: GesSchemaSet?) -> [GesDiagnostic] {
+        let findings = GesSchemaFindings()
+        var all: [GesDiagnostic] = []
+        for set in importSets {
+            let validator = GesScriptValidator().withSchemas(self).withImports(set.name)
+            if let hostSchemas { validator.withHostSchemas(hostSchemas) }
+            for finding in validator.validate().diagnostics {
+                let source = sources.firstIndex { GesText.scalarEqual($0.name, finding.sourceLocation!.sourceName) }!
+                findings.add(GesSchemaError.Finding(code: finding.code, message: "", location: finding.sourceLocation, source: source))
+                all.append(finding)
+            }
+        }
+        return findings.ordered().map { all[$0.sequence] }
+    }
+}

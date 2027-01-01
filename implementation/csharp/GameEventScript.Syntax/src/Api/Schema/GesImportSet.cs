@@ -58,6 +58,30 @@ public sealed partial class GesSchemaSet
     /// <see cref="Schemas"/> does not list them, and no hash or generated code contains them.</summary>
     public GesReadOnlyArray<GesImportSet> ImportSets { get; private set; }
 
+    /// <summary>
+    /// Checks what the sets of imports name: each is resolved as a host resolves it that names it alone with <c>WithImports</c> and lists nothing
+    /// as open (specs/Schemas.md#check-of-sets-of-imports). Loading the set does not do it, because an entry may name what only a further source
+    /// declares; so check the set that the host uses, such as in a test.
+    /// </summary>
+    /// <returns>Every error, each once and located at its entry, with its <c>validate.*</c> code: source by source, each by place, then code; empty
+    /// when a host can use every set.</returns>
+    public IReadOnlyList<GesDiagnostic> CheckImportSets() => CheckImportSets(null);
+
+    // The same for a tool whose own messages, such as those of `ges.cli`, every script may import.
+    internal IReadOnlyList<GesDiagnostic> CheckImportSets(GesSchemaSet? hostSchemas)
+    {
+        var findings = new GesSchemaFindings();
+        foreach (var set in ImportSets)
+        {
+            var validator = new GesScriptValidator().WithSchemas(this).WithImports(set.Name);
+            if (hostSchemas is not null) validator.WithHostSchemas(hostSchemas);
+            foreach (var finding in validator.Validate().Diagnostics)
+                findings.Add(_sources.FindIndex(source => source.Name == finding.SourceLocation!.SourceName), finding);
+        }
+
+        return findings.Ordered().ConvertAll(static entry => entry.Diagnostic).AsReadOnly();
+    }
+
     // A set of imports by its name, or null.
     internal GesImportSet? FindImportSet(string name) => _importSets.TryGetValue(name, out var set) ? set : null;
 
@@ -68,7 +92,7 @@ public sealed partial class GesSchemaSet
 
     // A set may include others, but none that leads back to it, and at most 32 in a row (specs/Schemas.md#sets-of-imports). One error for
     // each group of sets that include each other, at the first of them, and one for each chain that is too long, where it passes the limit.
-    private void CheckImportSets()
+    private void CheckIncludedSets()
     {
         const int maximumLevels = 32;
         if (ImportSets.Count == 0) return;

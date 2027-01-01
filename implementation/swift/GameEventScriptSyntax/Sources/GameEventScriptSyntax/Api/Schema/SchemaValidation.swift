@@ -13,14 +13,24 @@ public struct GesSchemaValidation: Sendable {
     /// The set, or `nil` exactly with an error.
     public let schemas: GesSchemaSet?
 
-    init(_ load: () throws -> GesSchemaSet) {
+    /// The sources as given, those of a set they extend first.
+    let sources: [GesSchemaSource]
+
+    /// For each of `diagnostics` the position of its source in `sources`.
+    let diagnosticSources: [Int]
+
+    init(_ sources: [GesSchemaSource], _ load: () throws -> GesSchemaSet) {
+        self.sources = sources
         do {
             schemas = try load()
             diagnostics = []
+            diagnosticSources = []
         } catch {
             schemas = nil
             // Loading throws nothing else.
-            diagnostics = (error as? GesSchemaError)?.diagnostics ?? [GesDiagnostic(phase: .schema, code: GesSchemaDiagnostic.syntax, message: "\(error)")]
+            let error = error as! GesSchemaError
+            diagnostics = error.diagnostics
+            diagnosticSources = error.diagnosticSources
         }
     }
 }

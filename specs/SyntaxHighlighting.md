@@ -84,9 +84,14 @@ located in that source, with the severity, the code and the text they have there
 finding at a place without an extent has length zero. Findings at other sources, at the lists `open` and `imports` of the host and in schemas belong to
 no script and are left to the caller.
 
+The same method takes a [validation of schemas](Schemas.md#source-errors), a `GesSchemaValidation`, and highlights one of its `.gess` sources, those of a base set
+included, with all its errors: besides the syntax errors those of rules, also of rules across sources. Errors in what [sets of imports](Schemas.md#check-of-sets-of-imports) name are
+none of a validation and are left to the caller.
+
 A source added without a name has the name that its diagnostics show. Of several sources with one name the first is highlighted, with its own findings
 alone; give each source a name of its own. A name that the validation does not have is an
-argument error, and only a highlighter of GES takes a validation (C# `InvalidOperationException`; Swift `GesApiError.invalidArgument` for both).
+argument error, and only a highlighter of GES takes a validation of scripts and only one of schemas that of schemas (C# `InvalidOperationException`; Swift `GesApiError.invalidArgument` for
+each).
 
 ## GESA
 
@@ -186,7 +191,7 @@ letter, `:` or `@`; `from`, `partial`, `leading` and `by` where no entry starts,
 other lowercase word starts a dotted path that is one Module, and with a `:` before it one Builtin. *Since: Unreleased.*
 
 The diagnostics hold every syntax error of the source, with the code, order and range [Schemas](Schemas.md#source-errors) defines: the token
-at the error, or length zero where none begins (*Since: Unreleased*; before, the first error over one scalar). Rules across declarations are not reported. Binding and generation errors need parameters or roots and are not reported.
+at the error, or length zero where none begins (*Since: Unreleased*; before, the first error over one scalar). Errors of rules are shown only for a [validation](#findings-of-a-validation). Binding and generation errors need parameters or roots and are not reported.
 
 ## Categories
 

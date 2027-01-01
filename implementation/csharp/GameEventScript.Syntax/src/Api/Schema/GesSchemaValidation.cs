@@ -11,10 +11,23 @@ public sealed class GesSchemaValidation
     internal GesSchemaValidation(GesSchemaSet schemas)
     {
         Schemas = schemas;
+        Sources = schemas.Sources;
         Diagnostics = [];
+        DiagnosticSources = [];
     }
 
-    internal GesSchemaValidation(IReadOnlyList<GesDiagnostic> diagnostics) => Diagnostics = diagnostics;
+    internal GesSchemaValidation(GesSchemaException exception, IReadOnlyList<GesSchemaSource> sources)
+    {
+        Sources = sources;
+        Diagnostics = exception.Diagnostics;
+        DiagnosticSources = exception.DiagnosticSources;
+    }
+
+    // The sources as given, those of a set they extend first.
+    internal IReadOnlyList<GesSchemaSource> Sources { get; }
+
+    // For each of Diagnostics the position of its source in Sources.
+    internal int[] DiagnosticSources { get; }
 
     /// <summary>
     /// Gets every finding, each an error in the phase <see cref="GesDiagnosticPhase.Schema"/>: source by source in the order given, each by place,

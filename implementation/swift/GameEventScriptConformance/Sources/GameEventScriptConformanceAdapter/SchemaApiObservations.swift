@@ -29,6 +29,7 @@ enum SchemaApiObservations {
             if input["modules"]?.boolValue == true { result["modules"] = modules(set) }
             if let checks = input["checkExtensions"]?.arrayValue { result["extensionIssues"] = try checks.map { try checkExtensions(set, $0) } }
             if let checks = input["checkExternalTypes"]?.arrayValue { result["externalIssues"] = try checks.map { try checkExternalTypes(set, $0) } }
+            if input["checkImportSets"]?.boolValue == true { result["importSetIssues"] = set.checkImportSets().map(describe) }
             if input["format"]?.boolValue == true { result["formatted"] = sources.map { GesSchemaFormatter.print(GesSchemaSourceReader.read($0.text)) } }
             let parameters = GesSchemaParameters()
             for parameter in input["parameters"]?.arrayValue ?? [] {
@@ -97,18 +98,20 @@ enum SchemaApiObservations {
         } catch let error as GesSchemaError {
             var reported: [String: Any] = ["code": error.code, "line": error.line, "column": error.column, "source": error.sourceName]
             if let other = error.other { reported["other"] = ["source": other.sourceName, "line": other.line ?? 0, "column": other.column ?? 0] }
-            let errors = error.diagnostics.map { diagnostic in
-                let location = diagnostic.sourceLocation
-                var entry: [String: Any] = ["code": diagnostic.code, "source": location?.sourceName ?? "", "line": location?.line ?? 0, "column": location?.column ?? 0]
-                entry["endLine"] = location?.endLine ?? 0
-                entry["endColumn"] = location?.endColumn ?? 0
-                if let other = diagnostic.other { entry["other"] = ["source": other.sourceName, "line": other.line ?? 0, "column": other.column ?? 0] }
-                return entry
-            }
+            let errors = error.diagnostics.map(describe)
             let syntaxErrors = (input["sources"]?.arrayValue ?? []).reduce(0) { $0 + GesSchemaSourceReader.read($1.stringValue!).errors.count }
             return ["status": "ok", "schema": ["error": reported, "errors": errors, "syntaxErrors": syntaxErrors]]
         }
         return ["status": "ok", "schema": result]
+    }
+
+    private static func describe(_ diagnostic: GesDiagnostic) -> [String: Any] {
+        let location = diagnostic.sourceLocation
+        var entry: [String: Any] = ["code": diagnostic.code, "source": location?.sourceName ?? "", "line": location?.line ?? 0, "column": location?.column ?? 0]
+        entry["endLine"] = location?.endLine ?? 0
+        entry["endColumn"] = location?.endColumn ?? 0
+        if let other = diagnostic.other { entry["other"] = ["source": other.sourceName, "line": other.line ?? 0, "column": other.column ?? 0] }
+        return entry
     }
 
     // The modules of the set and that of each declaration with a public description, by the name it is written with.

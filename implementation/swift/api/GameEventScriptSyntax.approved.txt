@@ -391,12 +391,14 @@ symbol {"access":"public","declaration":"final class GesSyntaxHighlighter","kind
 symbol {"access":"public","declaration":"func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundNetwork","kind":"swift.method","path":"GameEventScriptSyntax.GesNetwork.bind(parameters:)"}
 symbol {"access":"public","declaration":"func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundSchema","kind":"swift.method","path":"GameEventScriptSyntax.GesSchema.bind(parameters:)"}
 symbol {"access":"public","declaration":"func bindReached(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundSchema","kind":"swift.method","path":"GameEventScriptSyntax.GesSchema.bindReached(parameters:)"}
+symbol {"access":"public","declaration":"func checkImportSets() -> [GesDiagnostic]","kind":"swift.method","path":"GameEventScriptSyntax.GesSchemaSet.checkImportSets()","swiftExtension":{"extendedModule":"GameEventScriptSyntax","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func field(_ path: String) -> GesSchemaField?","kind":"swift.method","path":"GameEventScriptSyntax.GesBoundSchema.field(_:)"}
 symbol {"access":"public","declaration":"func findStore(_ typeName: String) -> GesNetworkStore?","kind":"swift.method","path":"GameEventScriptSyntax.GesBoundNetwork.findStore(_:)"}
 symbol {"access":"public","declaration":"func findStore(_ typeName: String, _ viewName: String) -> GesNetworkStore?","kind":"swift.method","path":"GameEventScriptSyntax.GesBoundNetwork.findStore(_:_:)"}
 symbol {"access":"public","declaration":"func handleType(_ name: String) throws -> GesHandleType","kind":"swift.method","path":"GameEventScriptSyntax.GesSchemaSet.handleType(_:)"}
 symbol {"access":"public","declaration":"func hash(into hasher: inout Hasher)","kind":"swift.method","path":"GameEventScriptSyntax.GesMessageSignature.hash(into:)"}
 symbol {"access":"public","declaration":"func highlight(_ text: String) -> GesHighlightResult","kind":"swift.method","path":"GameEventScriptSyntax.GesSyntaxHighlighter.highlight(_:)"}
+symbol {"access":"public","declaration":"func highlight(_ validation: GesSchemaValidation, sourceName: String) throws -> GesHighlightResult","kind":"swift.method","path":"GameEventScriptSyntax.GesSyntaxHighlighter.highlight(_:sourceName:)"}
 symbol {"access":"public","declaration":"func highlight(_ validation: GesScriptValidation, sourceName: String) throws -> GesHighlightResult","kind":"swift.method","path":"GameEventScriptSyntax.GesSyntaxHighlighter.highlight(_:sourceName:)"}
 symbol {"access":"public","declaration":"func member(_ name: String) -> GesBoundSchema?","kind":"swift.method","path":"GameEventScriptSyntax.GesBoundSchema.member(_:)"}
 symbol {"access":"public","declaration":"func memberIndex(_ name: String) -> Int?","kind":"swift.method","path":"GameEventScriptSyntax.GesBoundSchema.memberIndex(_:)"}

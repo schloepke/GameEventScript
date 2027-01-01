@@ -7,7 +7,7 @@ using GameEventScript.Api;
 
 namespace GameEventScript.Syntax;
 
-/// <summary>Reusable GES, GESA and GES document highlighting, without a Compiler, Runtime, UI or terminal dependency.</summary>
+/// <summary>Reusable highlighting of GES, GESA, GES documents and GES schemas, without a Compiler, Runtime, UI or terminal dependency.</summary>
 public sealed class GesSyntaxHighlighter
 {
     /// <summary>The language this highlighter reads.</summary>
@@ -74,7 +74,34 @@ public sealed class GesSyntaxHighlighter
         var spans = new GesSpanBuilder();
         var diagnostics = new List<GesHighlightDiagnostic>();
         GesSourceHighlighting.Highlight(text, 0, spans, null);
-        GesSourceHighlighting.AddFindings(text, validation.Diagnostics, (uint)index, diagnostics);
+        GesSourceHighlighting.AddFindings(text, validation.Diagnostics, finding => validation.Diagnostics[finding].SourceLocation?.SourceId == (uint)index, diagnostics);
+        return new GesHighlightResult(spans.Finish(text.Length, diagnostics), diagnostics.ToArray(), true);
+    }
+
+    /// <summary>
+    /// Highlights one source of a validation of schemas with its errors, those included that need other sources
+    /// (specs/SyntaxHighlighting.md#findings-of-a-validation). The categories are those of <see cref="Highlight(string)"/>.
+    /// </summary>
+    /// <param name="validation">The findings of the sources, one of which is shown.</param>
+    /// <param name="sourceName">The name of the source. Of several sources with one name the first is shown.</param>
+    /// <returns>The highlighted text. Errors in other sources are left to the caller.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The validation has no source of this name.</exception>
+    /// <exception cref="InvalidOperationException">The language of this highlighter is not <see cref="GesSyntaxLanguage.Gess"/>.</exception>
+    public GesHighlightResult Highlight(GesSchemaValidation validation, string sourceName)
+    {
+        if (validation is null) throw new ArgumentNullException(nameof(validation));
+        if (sourceName is null) throw new ArgumentNullException(nameof(sourceName));
+        if (Language != GesSyntaxLanguage.Gess) throw new InvalidOperationException("Only a highlighter of GES schemas shows a validation of schemas.");
+        var source = 0;
+        while (source < validation.Sources.Count && validation.Sources[source].Name != sourceName) source++;
+        if (source == validation.Sources.Count) throw new ArgumentException($"The validation has no source '{sourceName}'.", nameof(sourceName));
+        var text = validation.Sources[source].Text;
+        if (text.Length > MaxInputLength) return GesHighlightResult.Incomplete;
+        var spans = new GesSpanBuilder();
+        var diagnostics = new List<GesHighlightDiagnostic>();
+        GesSchemaHighlighting.Highlight(text, spans, null);
+        GesSourceHighlighting.AddFindings(text, validation.Diagnostics, finding => validation.DiagnosticSources[finding] == source, diagnostics);
         return new GesHighlightResult(spans.Finish(text.Length, diagnostics), diagnostics.ToArray(), true);
     }
 }
@@ -181,18 +208,24 @@ internal static class GesSourceHighlighting
         }
     }
 
-    // Adds the findings of a validation in one source, whose lines and columns a byte order mark does not move.
-    internal static void AddFindings(string text, IReadOnlyList<GesDiagnostic> findings, uint sourceId, List<GesHighlightDiagnostic> diagnostics)
+    // Adds the findings of a validation that stand in one source, whose lines and columns a byte order mark does not move. They come in
+    // source order, so each place is counted from the one before.
+    internal static void AddFindings(string text, IReadOnlyList<GesDiagnostic> findings, Func<int, bool> isShown, List<GesHighlightDiagnostic> diagnostics)
     {
         List<int>? lines = null;
-        foreach (var finding in findings)
+        var (lastLine, lastColumn, last) = (0, 1, 0);
+        for (var index = 0; index < findings.Count; index++)
         {
-            if (finding.SourceLocation is not { } place || place.SourceId != sourceId) continue;
+            if (!isShown(index)) continue;
             lines ??= LineStarts(text);
-            var start = Offset(text, lines, place.Line ?? 1, place.Column ?? 1);
-            var end = place.EndLine is { } line ? Math.Max(start, Offset(text, lines, line, place.EndColumn ?? 1)) : start;
-            diagnostics.Add(new GesHighlightDiagnostic(finding.Code, finding.Message, start, end - start, finding.Severity));
+            var place = findings[index].SourceLocation!;
+            (lastLine, lastColumn, last) = (place.Line ?? 1, place.Column ?? 1, At(place.Line ?? 1, place.Column ?? 1));
+            var end = place.EndLine is { } line ? Math.Max(last, At(line, place.EndColumn ?? 1)) : last;
+            diagnostics.Add(new GesHighlightDiagnostic(findings[index].Code, findings[index].Message, last, end - last, findings[index].Severity));
         }
+
+        int At(int line, int column)
+            => line != lastLine || column < lastColumn ? Offset(text, lines!, line, column) : Advance(text, last, column - lastColumn);
     }
 
     // Whether a fragment holds a statement outside a handler, which a source does not parse alike.
@@ -345,8 +378,12 @@ internal static class GesSourceHighlighting
     {
         if (line < 1) return 0;
         if (line > lines.Count) return text.Length;
-        var position = lines[line - 1];
-        for (var scalars = column - 1; scalars > 0 && position < text.Length; scalars--) position += GesText.ScalarUtf16LengthAt(text, position);
+        return Advance(text, lines[line - 1], column - 1);
+    }
+
+    private static int Advance(string text, int position, int scalars)
+    {
+        for (; scalars > 0 && position < text.Length; scalars--) position += GesText.ScalarUtf16LengthAt(text, position);
         return Math.Min(position, text.Length);
     }
 }

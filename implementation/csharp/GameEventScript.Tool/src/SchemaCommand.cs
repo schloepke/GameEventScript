@@ -258,7 +258,9 @@ Options:
             switch (command)
             {
                 case "check":
-                    if (!CheckImportSets(set)) return 1;
+                    var wrong = set.CheckImportSets(ToolBuiltinSchemas.Cli);
+                    CompileReport.Write(wrong);
+                    if (wrong.Count > 0) return 1;
                     if (!quiet) Console.WriteLine(paths.Count == 1 ? $"Checked {paths[0]}." : $"Checked {paths.Count} schemas.");
                     return 0;
                 case "canonical":
@@ -475,17 +477,6 @@ Options:
             ToolSchemas.Report(exception);
             return 1;
         }
-    }
-
-    // Resolves each set of imports as a host that names it does and prints the errors in all of them, each once.
-    private static bool CheckImportSets(GesSchemaSet set)
-    {
-        var printed = new HashSet<(string, GesSourceLocation?)>();
-        foreach (var importSet in set.ImportSets)
-            foreach (var finding in new GesProgramBuilder().WithSchemas(set).WithHostSchemas(ToolBuiltinSchemas.Cli).WithImports(importSet.Name).Validate().Diagnostics)
-                if (printed.Add((finding.Code, finding.SourceLocation))) CompileReport.Write([finding]);
-
-        return printed.Count == 0;
     }
 
     private static int UsageError(string message)

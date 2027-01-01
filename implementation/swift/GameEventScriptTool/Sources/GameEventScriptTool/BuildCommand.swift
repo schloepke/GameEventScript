@@ -286,6 +286,8 @@ final class BuildContext {
     private var printedWarnings = false
     // Whether a step whose level nobody chose had a finding about its messages.
     private var judgedMessages = false
+    // The lines about schema sources that the build has printed, which a later step with the same schemas does not repeat.
+    private var schemaErrors: Swift.Set<String> = []
     private var program: Int32 = 0
     private var isCancelled = false
     // Under --watch the watch handles the signals and cancels the build instead of the build exiting with 130.
@@ -585,6 +587,7 @@ final class BuildContext {
         var done = 0
         var upToDate = 0
         var stopped = false
+        schemaErrors = []
         var interrupt: (any DispatchSourceSignal)?
         if !watching {
             ges_build_ignore_interrupt()
@@ -1050,10 +1053,17 @@ final class BuildContext {
                 if folder != nil && check && !lines.isEmpty && lines.allSatisfy({ $0.hasPrefix("error cli.outdated: ") }) {
                     outdated += lines
                 } else {
-                    // An error in imports, open or a schema is one of the step, which every file it checks reports again.
-                    let sources = arguments.indices.dropFirst().filter { arguments[$0 - 1] == "--schema" }.map { arguments[$0] }
-                    let shared = (sources + ["imports", "open"]).map { $0 + "(" }
-                    for line in lines where !shared.contains(where: { line.hasPrefix($0) }) || listErrors.insert(line).inserted { findings += line + "\n" }
+                    // Every file the step checks reports an error in imports or open again, and every step with the schemas one in them.
+                    let sources =
+                        arguments[0] == "schema"
+                        ? Array(arguments.dropFirst(2).prefix { !$0.hasPrefix("-") }) : arguments.indices.dropFirst().filter { arguments[$0 - 1] == "--schema" }.map { arguments[$0] }
+                    let schemas = sources.map { $0 + "(" }
+                    for line in lines {
+                        let isNew =
+                            schemas.contains { line.hasPrefix($0) }
+                            ? schemaErrors.insert(line).inserted : !(line.hasPrefix("imports(") || line.hasPrefix("open(")) || listErrors.insert(line).inserted
+                        if isNew { findings += line + "\n" }
+                    }
                     failed = true
                 }
                 continue

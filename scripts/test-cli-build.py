@@ -91,6 +91,28 @@ targets: [target #default { check, bots }]
 
 BROKEN = HEADER + "schema :Pose as { x: :Nmber }\n"
 
+SCHEMA_ERRORS = HEADER + """:Schema(:GesBuild)
+sets: [
+  set #world, files: ['W*.gess', 'Crew.gess']
+  set #crew, files: ['Crew.gess']
+]
+steps: [
+  schemas #check, set: world
+  layout #types, set: world, allRoots: true, output: 'out/types.json'
+  schemas #alone, set: crew
+  scripts #bots, files: ['bot.ges'], set: world
+  documents #notes, files: ['note.gesd'], set: world
+  compile #programs, files: ['bot.ges'], set: world, folder: 'programs'
+]
+"""
+SCHEMA_ERRORS_WORLD = HEADER + "schema :Pose as {\n  x :Number\n  y: :Nmber\n  z: :Number betwen 1 and 2\n}\nschema :Note as { n: :Number }\n"
+SCHEMA_ERRORS_CREW = HEADER + "schema :Crew as { a: :Pose, b: :Pos }\n"
+SCHEMA_ERRORS_FOUND = """World.gess(4,6): error schema.syntax: Expected ':'.
+World.gess(5,6): error schema.unknownName: Schema 'Nmber' is not declared.
+World.gess(6,14): error schema.syntax: Expected a comma, a line break or '}'.
+Crew.gess(3,32): error schema.unknownName: Schema 'Pos' is not declared.
+"""
+
 BOT = HEADER + """module bot
 on Main(args) {
     emit ConsoleOut("bot")
@@ -852,6 +874,32 @@ build.gesd: error build.stepFailed: Build failed: 3 steps failed (hash pin, scri
 """),
         (["--plan", "missing", "bots"], 0, "ges check bots/bot.ges -q\nges check 'missing/*.ges' -q\n", ""),
     ]),
+    # Every error of a schema stands once in a build, at the first step that reads it; the next build lists it again.
+    ("schema-errors", {"build.gesd": SCHEMA_ERRORS, "World.gess": SCHEMA_ERRORS_WORLD, "Crew.gess": SCHEMA_ERRORS_CREW, "bot.ges": BOT, "note.gesd": ":Schema(:Note)\nn: 1\n"}, ".", [
+        (["--keep-going"], 1, "Build build.gesd, all steps: 6 steps.\n", SCHEMA_ERRORS_FOUND + """schemas check: failed.
+layout types: failed.
+Crew.gess(3,22): error schema.unknownName: Schema 'Pose' is not declared.
+schemas alone: failed.
+scripts bots: failed.
+documents notes: failed.
+compile programs: failed.
+build.gesd: error build.stepFailed: Build failed: 6 steps failed (schemas check, layout types, schemas alone, scripts bots, documents notes, compile programs).
+"""),
+        ([], 1, "Build build.gesd, all steps: 6 steps.\n", SCHEMA_ERRORS_FOUND + """schemas check: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (schemas check), 5 steps not run.
+"""),
+        # The step with fewer schemas finds one more, and only that one.
+        ("write", "World.gess", SCHEMA_ERRORS_WORLD.replace("x :Number", "x: :Number").replace("betwen", "between")),
+        (["--keep-going", "check", "types", "alone", "bots"], 1, "Build build.gesd, step check, step types, step alone, step bots: 4 steps.\n", """World.gess(5,6): error schema.unknownName: Schema 'Nmber' is not declared.
+Crew.gess(3,32): error schema.unknownName: Schema 'Pos' is not declared.
+schemas check: failed.
+layout types: failed.
+Crew.gess(3,22): error schema.unknownName: Schema 'Pose' is not declared.
+schemas alone: failed.
+scripts bots: failed.
+build.gesd: error build.stepFailed: Build failed: 4 steps failed (schemas check, layout types, schemas alone, scripts bots).
+"""),
+    ]),
     ("run", RUN_FILES, ".", [
         ([], 0, f"""Build build.gesd, target default: 3 steps.
 run lines: {LINES_COMMAND}
@@ -1250,12 +1298,8 @@ build.gesd: error build.stepFailed: Build failed: 1 step failed (scripts drones)
         (["--keep-going"], 1, "Build build.gesd, all steps: 3 steps.\n", """Scripts.gess(4,18): error validate.unknownImport: engine.perception has no handle type @Targe. The closest is @Target.
 Scripts.gess(8,8): error validate.unknownImport: The schemas have no module engine.nowhere.
 schemas contracts: failed.
-Scripts.gess(4,18): error validate.unknownImport: engine.perception has no handle type @Targe. The closest is @Target.
-Scripts.gess(8,8): error validate.unknownImport: The schemas have no module engine.nowhere.
 drones/scout.ges(4,16): error validate.importNotOpen: The host does not open 'inbound Seen' to scripts.
 scripts drones: failed.
-Scripts.gess(4,18): error validate.unknownImport: engine.perception has no handle type @Targe. The closest is @Target.
-Scripts.gess(8,8): error validate.unknownImport: The schemas have no module engine.nowhere.
 compile guard: failed.
 build.gesd: error build.stepFailed: Build failed: 3 steps failed (schemas contracts, scripts drones, compile guard).
 """),

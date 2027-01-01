@@ -94,6 +94,22 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 prepare(self.case(case.metadata['id'], importSets=flag))
 
+    def test_errors_in_sets_of_imports_are_compared(self):
+        case = self.cases['check-errors']
+        issues = case.expected['schema']['importSetIssues']
+        self.assertTrue(prepare(case)['checkImportSets'])
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'importSetIssues': issues}})[0])
+        for wrong in (None, [], issues[1:], [issues[1], issues[0], *issues[2:]], [{**issues[0], 'endColumn': 9}, *issues[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'importSetIssues': wrong}})[0])
+        self.assertEqual('failed', compare(self.cases['check-sound'], {'status': 'ok', 'schema': {'importSetIssues': issues[:1]}})[0])
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('check-errors', checkImportSets=1))
+        for changed in (None, [{**issues[0], 'code': 'schema.syntax'}], [{'code': 'validate.unknownImport'}]):
+            case = self.case('check-errors')
+            case.expected['schema'] = {} if changed is None else {'importSetIssues': changed}
+            with self.assertRaises(InvalidDocument):
+                prepare(case)
+
     def test_extensions_and_formatted_texts_are_compared(self):
         case = self.cases['extension-model']
         listed = case.expected['schema']['extensions']

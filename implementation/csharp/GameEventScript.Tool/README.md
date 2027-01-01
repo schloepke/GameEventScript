@@ -921,7 +921,7 @@ as they were before the step ran, so an input saved while it runs runs it again;
 changes only its step, so concurrent builds of one file keep each other's steps. A `run` step runs every
 time unless it declares `inputs`, and a step whose commands printed warnings runs again with every build until they are
 repaired (Since: Unreleased). `imports` and `open` of a `scripts` or `compile` step are the options `--import` and `--open` of
-[its commands](../../../specs/Build.md#imports-of-scripts) (Since: Unreleased); an error in one is printed once per step.
+[its commands](../../../specs/Build.md#imports-of-scripts) (Since: Unreleased); an error in one is printed once per step, an error of a schema once per build.
 `--force` runs every step; `--check` and `--plan` ignore the keys
 ([Incremental builds](../../../specs/Build.md#incremental-builds)).
 

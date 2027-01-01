@@ -195,7 +195,7 @@ public sealed partial class GesSchemaSet
     public static GesSchemaValidation Validate(params GesSchemaSource[] sources)
     {
         try { return new GesSchemaValidation(Parse(sources)); }
-        catch (GesSchemaException exception) { return new GesSchemaValidation(exception.Diagnostics); }
+        catch (GesSchemaException exception) { return new GesSchemaValidation(exception, [.. sources]); }
     }
 
     /// <summary>
@@ -209,7 +209,7 @@ public sealed partial class GesSchemaSet
     public static GesSchemaValidation Validate(GesSchemaSet baseSet, params GesSchemaSource[] sources)
     {
         try { return new GesSchemaValidation(Extend(baseSet, sources)); }
-        catch (GesSchemaException exception) { return new GesSchemaValidation(exception.Diagnostics); }
+        catch (GesSchemaException exception) { return new GesSchemaValidation(exception, [.. baseSet._sources, .. sources]); }
     }
 
     // Reads and validates GES's own schema sources, such as the built-in schemas of the CLIs, whose names may begin with
@@ -440,7 +440,7 @@ public sealed partial class GesSchemaSet
         // Whether every declaration is known, each once, so that what encloses a record can be told.
         var isWhole = !findings.Any;
         ImportSets = new GesReadOnlyArray<GesImportSet>(importSets);
-        CheckImportSets();
+        CheckIncludedSets();
         foreach (var (name, declaration) in tagSets)
             if (declaration.Kind == GesSchemaDeclarationKind.Union) _unionNames.Add(name);
         foreach (var file in files) file.ShareConstants(names, shared);
@@ -1157,6 +1157,7 @@ internal sealed class GesResolvedDeclaration
 
             Array.Sort(names, order, GesText.ScalarComparer);
             CanonicalFieldOrder = order;
+            _positions = null;
         }
     }
 
@@ -1179,6 +1180,33 @@ internal sealed class GesResolvedDeclaration
     internal ReadOnlySpan<GesResolvedField> Added => _fields.AsSpan(Declared.Length);
 
     private GesResolvedField[]? _declared;
+
+    // Where the fields and the computed fields of a name stand, of a schema with very many of them alone: the checks that look each
+    // other field up would compare every pair. Made before those checks and only read later, as threads share the set.
+    private (Dictionary<string, int> Declared, Dictionary<string, int> Computed)? _positions;
+
+    internal void IndexNames()
+    {
+        if (_positions is not null || Declared.Length + Computed.Length < 256) return;
+        var (declared, computed) = (new Dictionary<string, int>(StringComparer.Ordinal), new Dictionary<string, int>(StringComparer.Ordinal));
+        for (var index = 0; index < Declared.Length; index++) declared.TryAdd(Declared[index].Name, index);
+        for (var index = 0; index < Computed.Length; index++) computed.TryAdd(Computed[index].Name, index);
+        _positions = (declared, computed);
+    }
+
+    // The declared field of a name, or null.
+    internal GesResolvedField? FindDeclared(string name)
+    {
+        if (_positions is { } positions) return positions.Declared.TryGetValue(name, out var index) ? Declared[index] : null;
+        return Array.Find(Declared, field => field.Name == name);
+    }
+
+    // The position of the computed field of a name, or -1.
+    internal int IndexOfComputed(string name)
+    {
+        if (_positions is { } positions) return positions.Computed.TryGetValue(name, out var index) ? index : -1;
+        return Array.FindIndex(Computed, field => field.Name == name);
+    }
 
     // What a broken part of an incomplete declaration may declare: names, or any (specs/Schemas.md#hidden-errors).
     private HashSet<string>? _possible;

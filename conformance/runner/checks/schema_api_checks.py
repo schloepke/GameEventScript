@@ -12,6 +12,7 @@ from checks.lifecycle_checks import document_limits
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 HASH = re.compile(r'[0-9a-f]{16}')
 CONTENT_HASH = re.compile(r'[0-9a-f]{64}')
+IMPORT_CODE = re.compile(r'validate\.[a-zA-Z]+')
 SCHEMA_CODE = re.compile(r'schema\.[a-zA-Z]+')
 WIRE_CODE = re.compile(r'wire\.[a-zA-Z]+')
 DOCUMENT_CODE = re.compile(r'(document|schema)\.[a-zA-Z]+')
@@ -69,16 +70,16 @@ def positioned(raw, pattern, located=False):
     return raw
 
 
-def error_list(raw):
+def error_list(raw, pattern=SCHEMA_CODE):
     """Every error of the sources in order, each with its whole place."""
-    if not isinstance(raw, list) or not raw:
+    if not isinstance(raw, list) or not raw and pattern is SCHEMA_CODE:
         raise InvalidDocument('Errors are a list of at least one')
     for entry in raw:
         if not isinstance(entry, dict) or set(entry) - {'other'} != {'code', 'source', 'line', 'column', 'endLine', 'endColumn'}:
             raise InvalidDocument('Each of the errors has a code, source, line, column, endLine and endColumn')
         if any(type(entry[key]) is not int or entry[key] < 1 for key in ('endLine', 'endColumn')) or (entry['endLine'], entry['endColumn']) < (entry['line'], entry['column']):
             raise InvalidDocument('Invalid end of a schema error')
-        positioned({key: item for key, item in entry.items() if key not in ('endLine', 'endColumn')}, SCHEMA_CODE, located=True)
+        positioned({key: item for key, item in entry.items() if key not in ('endLine', 'endColumn')}, pattern, located=True)
 
 
 def location(raw):
@@ -252,7 +253,7 @@ def prepare(case):
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'externals', 'importSets', 'modules', 'checkExtensions', 'checkExternalTypes', 'checkMessages', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'externals', 'importSets', 'modules', 'checkExtensions', 'checkExternalTypes', 'checkImportSets', 'checkMessages', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -264,9 +265,9 @@ def prepare(case):
         raise InvalidDocument('Invalid bind flag')
     if 'describe' in raw and (raw['describe'] is not True or 'root' not in raw):
         raise InvalidDocument('A description requires a root')
-    for flag in ('extensions', 'externals', 'importSets', 'modules', 'format'):
+    for flag in ('extensions', 'externals', 'importSets', 'modules', 'checkImportSets', 'format'):
         if flag in raw and raw[flag] is not True:
-            raise InvalidDocument('The extensions, externals, importSets, modules and format flags are true or absent')
+            raise InvalidDocument('The extensions, externals, importSets, modules, checkImportSets and format flags are true or absent')
     if ('encode' in raw or 'decode' in raw or 'key' in raw or 'complete' in raw or 'dump' in raw or 'deltaEncode' in raw or 'deltaDecode' in raw) and 'root' not in raw:
         raise InvalidDocument('Encoding requires a root')
     external_inputs(raw)
@@ -315,6 +316,7 @@ def prepare(case):
         'modules': raw.get('modules', False),
         'checkExtensions': extension_checks(raw['checkExtensions']) if 'checkExtensions' in raw else None,
         'checkExternalTypes': external_checks(raw['checkExternalTypes']) if 'checkExternalTypes' in raw else None,
+        'checkImportSets': raw.get('checkImportSets', False),
         'checkMessages': message_checks(raw) if 'checkMessages' in raw else None,
         'format': raw.get('format', False),
         'document': text(raw['document'], 'document') if 'document' in raw else None,
@@ -330,7 +332,7 @@ def prepare(case):
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
+    closed(expected, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -467,8 +469,10 @@ def prepare(case):
             hexadecimal(expected['completed']['bytes'])
     if 'description' in expected and not request['describe']:
         raise InvalidDocument('A description expectation requires describe')
-    if not {'error', 'errors'} & set(expected) and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('importSets' in expected) != request['importSets'] or ('modules' in expected) != request['modules'] or ('formatted' in expected) != request['format']):
-        raise InvalidDocument('The extensions, externals, importSets, modules and format flags expect exactly their results')
+    if not {'error', 'errors'} & set(expected) and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('importSets' in expected) != request['importSets'] or ('modules' in expected) != request['modules'] or ('importSetIssues' in expected) != request['checkImportSets'] or ('formatted' in expected) != request['format']):
+        raise InvalidDocument('The extensions, externals, importSets, modules, checkImportSets and format flags expect exactly their results')
+    if 'importSetIssues' in expected:
+        error_list(expected['importSetIssues'], IMPORT_CODE)
     if 'modules' in expected:
         modules = expected['modules']
         closed(modules, {'names', 'declarations'}, 'modules')
@@ -881,7 +885,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'errors', 'syntaxErrors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'errors', 'syntaxErrors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -901,7 +905,7 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
     # Each extension and external type in declared order; an expectation may leave out keys of an entry, but no entry.

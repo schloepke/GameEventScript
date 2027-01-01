@@ -72,6 +72,7 @@ internal static class GesSchemaAnchors
     {
         // The clauses with an error, none of whose needs is judged any more.
         var broken = new HashSet<(GesFileScope, int)>();
+        foreach (var declaration in ordered) declaration.IndexNames();
         // An abstract schema's fields are checked in the schemas that take them.
         foreach (var declaration in ordered) declaration.OpenAnchors = declaration.Abstract ? [] : Local(declaration, broken);
         var tagNeeds = new List<GesAnchorNeed>();
@@ -510,7 +511,7 @@ internal static class GesSchemaAnchors
 
     // The field a clause names; an added field is none, or another source would change what a clause means.
     private static GesResolvedField? Find(GesResolvedDeclaration declaration, string name)
-        => Array.Find(declaration.Declared, field => field.Name == name);
+        => declaration.FindDeclared(name);
 
     // The declarations a declaration's fields reach directly, in field order, each once.
     private static List<GesResolvedDeclaration> Children(GesResolvedDeclaration declaration)

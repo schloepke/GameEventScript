@@ -351,6 +351,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
 
         // Whether a step whose level nobody chose had a finding about its messages.
         private bool _judgedMessages;
+
+        // The lines about schema sources that the build has printed, which a later step with the same schemas does not repeat.
+        private readonly HashSet<string> _schemaErrors = new(StringComparer.Ordinal);
         private Process? _program;
         private volatile bool _cancelled;
 
@@ -673,6 +676,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var done = 0;
             var upToDate = 0;
             var stopped = false;
+            _schemaErrors.Clear();
             using var interrupt = Watching ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupt);
             try
             {
@@ -1218,10 +1222,12 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         outdated.AddRange(error.Split('\n', StringSplitOptions.RemoveEmptyEntries));
                     else
                     {
-                        // An error in imports, open or a schema is one of the step, which every file it checks reports again.
-                        var shared = arguments.Where((_, index) => index > 0 && arguments[index - 1] == "--schema").Append("imports").Append("open").Select(source => source + "(").ToArray();
+                        // Every file the step checks reports an error in imports or open again, and every step with the schemas one in them.
+                        var schemas = (arguments[0] == "schema" ? arguments.Skip(2).TakeWhile(argument => !argument.StartsWith('-')) : arguments.Where((_, index) => index > 0 && arguments[index - 1] == "--schema"))
+                            .Select(source => source + "(").ToArray();
                         foreach (var line in error.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                            if (!shared.Any(source => line.StartsWith(source, StringComparison.Ordinal)) || listErrors.Add(line))
+                            if (schemas.Any(source => line.StartsWith(source, StringComparison.Ordinal)) ? _schemaErrors.Add(line)
+                                : !(line.StartsWith("imports(", StringComparison.Ordinal) || line.StartsWith("open(", StringComparison.Ordinal)) || listErrors.Add(line))
                                 findings.Append(line).Append('\n');
                         failed = true;
                     }

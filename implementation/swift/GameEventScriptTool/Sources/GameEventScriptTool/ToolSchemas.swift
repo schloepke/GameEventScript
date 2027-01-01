@@ -266,7 +266,9 @@ extension Tool {
             let set = try ToolBuiltinSchemas.parse(try paths.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) })
             switch command {
             case "check":
-                if !(try checkImportSets(set)) { return 1 }
+                let wrong = set.checkImportSets(hostSchemas: ToolBuiltinSchemas.cli)
+                for finding in wrong { io.line("\(finding.sourceLocation!.sourceName)(\(finding.sourceLocation!.line!),\(finding.sourceLocation!.column!)): error \(finding.code): \(finding.message)", toError: true) }
+                if !wrong.isEmpty { return 1 }
                 if !quiet { io.line(paths.count == 1 ? "Checked \(paths[0])." : "Checked \(paths.count) schemas.") }
                 return 0
             case "canonical":
@@ -411,23 +413,6 @@ extension Tool {
     }
 
     // Reports the warnings of a generation that succeeded; they leave the exit code alone.
-    // Resolves each set of imports as a host that names it does and prints the errors in all of them, each once.
-    private func checkImportSets(_ set: GesSchemaSet) throws -> Bool {
-        struct Printed: Hashable {
-            let code: String
-            let place: GesSourceLocation?
-        }
-
-        var printed: Set<Printed> = []
-        for importSet in set.importSets {
-            for finding in GesProgramBuilder().withSchemas(set).withHostSchemas(ToolBuiltinSchemas.cli).withImports(importSet.name).validate().diagnostics where printed.insert(.init(code: finding.code, place: finding.sourceLocation)).inserted {
-                let place = finding.sourceLocation.map { "\($0.sourceName)(\($0.line ?? 1),\($0.column ?? 1))" } ?? "compile"
-                io.line("\(place): error \(finding.code): \(finding.message)", toError: true)
-            }
-        }
-        return printed.isEmpty
-    }
-
     private func warn(_ warnings: [GesGeneratorWarning]) {
         for warning in warnings { io.line("schema: warning \(warning.code): \(warning.message)", toError: true) }
     }

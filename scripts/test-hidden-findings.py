@@ -14,6 +14,10 @@ variable is rightly reported as one. Breaks that leave no syntax error are not j
 With --schemas it breaks the schema sets of the corpus instead (specs/Schemas.md#hidden-errors), also by a bracket too many, and requires
 that one break gives at most two syntax errors. Half of the sets hold an error of a rule already: it has to stay, unless what it is about
 may depend on the broken declaration.
+
+With --mutants it changes the schema sets at up to four places, by the same breaks and by changes that often leave the syntax sound, such as
+another name, a lost line or a repeated one, and requires of both ports the same answer: the complete list of errors with their ends, or a set
+and the errors in its sets of imports. With one port it finds only a crash.
 """
 
 import argparse
@@ -261,6 +265,67 @@ def schema_wrongs(sources, known, change, schema):
     return wrong
 
 
+def mutant_schema(sources, rng):
+    """The sources with one to four changes, and what they were."""
+    texts, whats = list(sources), []
+    for _ in range(rng.randint(1, 4)):
+        source = rng.randrange(len(texts))
+        text = texts[source]
+        kind = rng.randrange(6)
+        if kind < 2:
+            change = broken_schema(text, rng)
+            if change is not None:
+                texts[source] = change[0]
+                whats.append(f"source {source} {change[3]}")
+            continue
+        found = [match for match in TOKEN.finditer(text) if not match.group().startswith("//")]
+        lines = text.splitlines(keepends=True)
+        if not found or len(text) > 100_000:
+            continue
+        if kind < 4:
+            # A name for a name of the same kind reaches the rules; any other token the reader.
+            match = rng.choice(found)
+            sigil = re.compile(r"[@:#$]?[A-Za-z_0-9]?")
+            others = [item for other in texts for item in TOKEN.findall(other) if kind == 3 or sigil.match(item).group()[:-1] == sigil.match(match.group()).group()[:-1] and item[-1].isalnum() == match.group()[-1].isalnum()]
+            word = rng.choice([item for item in others if not item.startswith("//")] or ["x"])
+            texts[source] = text[:match.start()] + word + text[match.end():]
+            whats.append(f"source {source} '{word}' for '{match.group()}' at {match.start()}")
+        else:
+            index = rng.randrange(len(lines))
+            texts[source] = "".join(lines[:index] + ([] if kind == 4 else [lines[index]] * 2) + lines[index + 1:])
+            whats.append(f"source {source} {'without' if kind == 4 else 'twice'} line {index + 1}")
+    return texts, whats
+
+
+def differences(observed):
+    """What is wrong with the answers of the ports to one set; empty when they agree."""
+    failed = [f"{port}: {found['failed']}" for port, found in observed.items() if "failed" in found]
+    found = list(observed.values())
+    return failed or ([] if all(other == found[0] for other in found[1:]) else ["the ports differ"])
+
+
+def check_mutants(args, ports, cases):
+    blank = blank_schema_case(cases)
+    blank["api"]["checkImportSets"] = True
+    rng = random.Random(args.seed)
+    sets = schema_sets(cases)
+    mutants = [mutant_schema(rng.choice(sets), rng) for _ in range(args.mutants)]
+    observed = {port: [item["schema"] if "schema" in item else {"failed": item.get("detail", "error")} for item in observe(ADAPTERS[port], [schema_case(blank, texts) for texts, _ in mutants], "schemaApi")] for port in ports}
+    failures = []
+    for index, (texts, whats) in enumerate(mutants):
+        found = {port: observed[port][index] for port in ports}
+        if wrong := differences(found):
+            failures.append({"mutant": index, "changes": whats, "wrong": wrong, "sources": texts, "observed": found})
+    (WORK / "schema-mutants.json").write_text(json.dumps(failures, indent=1) + "\n", encoding="utf-8")
+    for failure in failures[:args.shown]:
+        print(f"--- mutant {failure['mutant']}, {'; '.join(failure['changes'])}: {'; '.join(failure['wrong'])}")
+    first = observed[ports[0]]
+    syntax, rules = (sum("errors" in item and (item["syntaxErrors"] > 0) == wanted for item in first) for wanted in (True, False))
+    print(f"{len(mutants)} mutants of {len(sets)} schema sets, {syntax} with a syntax error, {rules} with errors of rules alone, {sum(bool(item.get('importSetIssues')) for item in first)} with errors in sets of imports alone: "
+          f"{len(failures)} with a difference or crash" + (f"; see {WORK / 'schema-mutants.json'}" if failures else "."))
+    return 1 if failures else 0
+
+
 def check_schemas(args, ports, cases):
     blank = blank_schema_case(cases)
     rng = random.Random(args.seed)
@@ -337,6 +402,16 @@ def schema_self_test():
     assert all(broken_schema(sources[0], rng)[0] != sources[0] for _ in range(50)) and broken_schema("// nothing", rng) is None
     nested = [{"sources": [{"text": "on A() {}"}]}, {"api": {"sources": ["schema :A as {}"]}}, {"schemas": ["schema :A as {}"]}]
     assert schema_sets(nested) == [["schema :A as {}"]]
+    # Mutants: the same seed gives the same ones, and each difference of the ports is one, also in an end or a further error.
+    made = [mutant_schema(sources, random.Random(seed)) for seed in range(60)]
+    assert made == [mutant_schema(sources, random.Random(seed)) for seed in range(60)]
+    assert sum(texts != sources for texts, _ in made) > 50 and all(1 <= len(whats) <= 4 for _, whats in made) and mutant_schema(["// nothing"], rng) is not None
+    answer = {"errors": [dict(syntax, endLine=1, endColumn=14)], "syntaxErrors": 1}
+    assert differences({"csharp": answer, "swift": copy.deepcopy(answer)}) == []
+    assert differences({"csharp": answer, "swift": {"errors": [dict(syntax, endLine=1, endColumn=15)], "syntaxErrors": 1}}) == ["the ports differ"]
+    assert differences({"csharp": answer, "swift": dict(answer, errors=answer["errors"] * 2)}) == ["the ports differ"]
+    assert differences({"csharp": {"importSetIssues": []}, "swift": {"importSetIssues": [rule]}}) == ["the ports differ"]
+    assert differences({"csharp": {"failed": "a crash"}}) == ["csharp: a crash"]
 
 
 def self_test():
@@ -355,6 +430,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", action="append", choices=sorted(ADAPTERS), help="Port to check; repeat to compare both. Default: csharp")
     parser.add_argument("--schemas", action="store_true", help="Break the schema sets of the corpus instead of its programs.")
+    parser.add_argument("--mutants", type=int, help="Compare this many changed schema sets in both ports instead.")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--breaks", type=int, default=2000)
     parser.add_argument("--shown", type=int, default=20)
@@ -368,6 +444,8 @@ def main():
     subprocess.run([sys.executable, "conformance/runner/main.py", "requests", "--kind", "supported", "--output", str(requests)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     cases = json.loads(requests.read_text(encoding="utf-8"))["cases"]
     ports = args.port or ["csharp"]
+    if args.mutants:
+        return check_mutants(args, ports, cases)
     if args.schemas:
         return check_schemas(args, ports, cases)
     valid = programs(cases)

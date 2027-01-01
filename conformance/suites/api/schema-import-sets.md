@@ -558,3 +558,126 @@ schemaApi: {"sources": ["imports A { open : }\n"], "importSets": true}
 gesBlock: expect
 schema: {"error": {"code": "schema.syntax", "line": 1, "column": 18, "source": "schema0.gess"}}
 ```
+
+---
+
+## Test: what sets of imports name
+
+Every entry names something that the set, a module of GES or another source declares, so a host can use each set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-sound
+schemaApi: {"sources": ["module engine.world\nschema :Size as { width: :Boolean }\nmessage Ping()\nhandle @Unit of :Size with id :Text max 8\n", "imports Common {\n  :Size, @Unit from engine.world\n  ges.geometry\n  open engine.world\n}\nimports Scripts { Common, inbound Ping leading (a) }\n"], "checkImportSets": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"importSetIssues": []}
+```
+
+---
+
+## Test: no sets of imports to check
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-none
+schemaApi: {"sources": ["module engine.world\nschema :Size as { width: :Boolean }\nmessage Ping()\nhandle @Unit of :Size with id :Text max 8\n"], "checkImportSets": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"importSetIssues": []}
+```
+
+---
+
+## Test: errors in sets of imports
+
+Each set is resolved as a host that names it alone. An error in a set that others include is one error, and the order is that of the sources, whatever set
+found it first. What an entry after `open` names is checked too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-errors
+schemaApi: {"sources": ["module engine.world\nschema :Size as { width: :Boolean }\nmessage Ping()\nhandle @Unit of :Size with id :Text max 8\nimports First {\n  Later\n  :Sice\n}\n", "module game\nimports Later {\n  @Unti\n  Ping\n  open engine.nowhere, inbound Pong\n}\n"], "checkImportSets": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"importSetIssues": [{"code": "validate.unknownImport", "source": "schema0.gess", "line": 7, "column": 3, "endLine": 7, "endColumn": 8}, {"code": "validate.unknownImport", "source": "schema1.gess", "line": 3, "column": 3, "endLine": 3, "endColumn": 8}, {"code": "validate.invalidImport", "source": "schema1.gess", "line": 4, "column": 3, "endLine": 4, "endColumn": 7}, {"code": "validate.unknownImport", "source": "schema1.gess", "line": 5, "column": 8, "endLine": 5, "endColumn": 22}, {"code": "validate.unknownImport", "source": "schema1.gess", "line": 5, "column": 32, "endLine": 5, "endColumn": 36}]}
+```
+
+---
+
+## Test: the other entries behind a wrong one
+
+Every wrong name of a list is an error, and the form of an import one for the whole entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-entry-items
+schemaApi: {"sources": ["module engine.world\nschema :Size as { width: :Boolean }\nmessage Ping()\nhandle @Unit of :Size with id :Text max 8\nimports A {\n  :Size, :Mass, @Unit, @Team\n  outbound Ping partial\n  :Size from engine.sea\n}\n"], "checkImportSets": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"importSetIssues": [{"code": "validate.unknownImport", "source": "schema0.gess", "line": 6, "column": 10, "endLine": 6, "endColumn": 15}, {"code": "validate.unknownImport", "source": "schema0.gess", "line": 6, "column": 24, "endLine": 6, "endColumn": 29}, {"code": "validate.invalidImport", "source": "schema0.gess", "line": 7, "column": 17, "endLine": 7, "endColumn": 24}, {"code": "validate.unknownImport", "source": "schema0.gess", "line": 8, "column": 14, "endLine": 8, "endColumn": 24}]}
+```
+
+---
+
+## Test: a set of another module
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-origin
+schemaApi: {"sources": ["module a\nimports A { B from b, B from a }\nimports B { }\n"], "checkImportSets": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"importSetIssues": [{"code": "validate.unknownImport", "source": "schema0.gess", "line": 2, "column": 20, "endLine": 2, "endColumn": 21}]}
+```
+
+---
+
+## Test: the module of the command-line tools
+
+`ges.cli` is a module of the tools, which only `ges schema check` knows.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-host-module
+schemaApi: {"sources": ["imports A { inbound Main from ges.cli }\n"], "checkImportSets": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"importSetIssues": [{"code": "validate.unknownImport", "source": "schema0.gess", "line": 1, "column": 31, "endLine": 1, "endColumn": 38}]}
+```

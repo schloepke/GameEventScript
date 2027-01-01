@@ -86,7 +86,7 @@ final class ToolTests: XCTestCase {
         let options = [source, "--schema", schema]
 
         func report(_ severity: String) -> String {
-            "\(source)(6,8): \(severity) validate.undeliverableSend: Nothing takes the message Lost(). If the host takes it, a schema declares it and an outbound import brings it.\n"
+            "\(source)(6,8): \(severity) validate.undeliverableSend: Nothing takes the message Lost(). This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.\n"
                 + "\(source)(7,1): \(severity) validate.unreachableHandler: No message reaches the handler Main(). The closest is Main(args).\n"
         }
 

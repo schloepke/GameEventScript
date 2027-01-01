@@ -80,15 +80,34 @@ assert.ok(colored.spans.some(([, , kind]) => kind === 'string'));
 assert.ok(colored.spans.some(([, , kind]) => kind === 'number'));
 assert.equal(game.highlight("on Test(value) { emit Done(value: 'unfinished").complete, true);
 assert.deepEqual(game.highlight(''), { complete: true, spans: [] });
-const { diagnosticRange } = await import(pathToFileURL(path.join(web, 'diagnostics.mjs')));
+const { diagnosticRange, hasErrors } = await import(pathToFileURL(path.join(web, 'diagnostics.mjs')));
 assert.deepEqual(game.check(source), { diagnostics: [] });
 assert.deepEqual(game.check(''), { diagnostics: [] });
-const broken = "// header\r\non Test() { emit Done(text: '😀', value: missing) }";
+const broken = "// header\r\non EndTurn(player) { emit Notice('😀', title: missing) }";
 const checked = game.check(broken);
 assert.ok(checked.diagnostics.length > 0);
 const range = diagnosticRange(broken, checked.diagnostics[0]);
 assert.equal(broken.slice(range.start, range.end), 'missing');
 assert.equal(checked.diagnostics[0].line, 2);
+// Messages are checked against the schema of the board: a handler is marked on its first line, a send at the message.
+const unknown = "on BeginTrun(player) {\r\n  emit Notice('😀', titel: 'Hi')\r\n  emit DealCards()\r\n}";
+const messages = game.check(unknown).diagnostics;
+assert.deepEqual(
+  messages.map(({ severity, code }) => [severity, code]),
+  [['error', 'validate.unreachableHandler'], ['error', 'validate.undeliverableSend'], ['error', 'validate.undeliverableSend']],
+);
+assert.deepEqual(
+  messages.map((item) => diagnosticRange(unknown, item)).map(({ start, end }) => unknown.slice(start, end)),
+  ['on BeginTrun(player) {', "Notice('😀', titel: 'Hi')", 'DealCards()'],
+);
+assert.match(messages[0].message, /The closest is BeginTurn\(player\)/);
+assert.match(messages[1].message, /The closest is Notice\(_, title\)/);
+assert.match(game.start(unknown).error, /validate\.unreachableHandler/);
+// A send nobody can follow is only a warning, so the source compiles and its dump carries the finding.
+const unfollowed = "on EndTurn(player) { emit parse ':Message(EndGame())' }";
+assert.deepEqual(game.check(unfollowed).diagnostics.map(({ severity, code }) => [severity, code]), [['warning', 'validate.unfollowedSend']]);
+assert.equal(hasErrors(game.check(unfollowed).diagnostics), false);
+assert.ok(game.dump(unfollowed).dump.length > 0);
 const unfinished = 'on Test() {';
 const eof = game.check(unfinished);
 assert.ok(eof.diagnostics.length > 0);
@@ -151,11 +170,11 @@ assert.match(dumped.dump, /\.source-line [^\n]+ \| [^\n]+/);
 
 assert.ok(game.dump(broken).diagnostics.length > 0);
 assert.deepEqual(game.dump('').diagnostics, []);
-const unicodeDump = game.dump("on Test() { emit Done('😀 <tag>') }");
+const unicodeDump = game.dump("on EndTurn(player) { emit Notice('😀 <tag>') }");
 assert.ok(unicodeDump.dump.includes('😀'));
 assert.equal(unicodeDump.complete, true);
 assert.ok(unicodeDump.spans.some(([, , kind]) => kind === 'keyword'));
-const registerDump = game.dump('on Test(value) { emit Done(value + 1) }');
+const registerDump = game.dump('on EndTurn(player) { emit NextPlayersTurn(nextPlayer: player + 1) }');
 assert.equal(registerDump.complete, true);
 assert.ok(registerDump.spans.some(([, , kind]) => kind === 'register'));
 assert.ok(unicodeDump.spans.every(([start, length]) => start >= 0 && start + length <= unicodeDump.dump.length));
@@ -280,9 +299,10 @@ for (const players of [2, 3, 4]) {
     ['center', 'center'],
   );
 }
-const again =
-  source.replace('on EndTurn(player) {', 'on MauMauEndTurn(player) {') +
-  '\non EndTurn(player) { emit NextPlayersTurn(repeatTurnForPlayer: true) }';
+const again = source.replace(
+  /on EndTurn\(player\) \{\n.*?\n\}/s,
+  'on EndTurn(player) { emit NextPlayersTurn(repeatTurnForPlayer: true) }',
+);
 const round = game.start(again, 42, 4);
 const drawn = game.act(0, { kind: 'draw' }, round.state.revision);
 assert.equal(drawn.state.currentPlayer, 0);

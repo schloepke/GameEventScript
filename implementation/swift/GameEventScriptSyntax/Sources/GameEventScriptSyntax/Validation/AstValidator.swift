@@ -410,7 +410,7 @@
         }
     }
 
-    // Each refusal's place names a place of the handler's type's state (specs/Language.md#refusing-at-places).
+    // Each refusal's place names a place of the handler's type's state (specs/Language.md#change-requests).
     private func refusals(_ list: [GesStatement], _ type: GesHandleType) {
         for statement in list {
             switch statement.kind {

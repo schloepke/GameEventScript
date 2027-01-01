@@ -1,7 +1,15 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/** Compiler columns count Unicode scalars; browser selections count UTF-16 units. */
+/** Warnings alone do not keep a source from compiling. */
+export function hasErrors(diagnostics) {
+  return diagnostics.some((diagnostic) => diagnostic.severity !== 'warning');
+}
+
+/**
+ * Compiler columns count Unicode scalars; browser selections count UTF-16 units. A finding about a whole declaration, such as a
+ * handler nothing reaches, is marked on its first line only.
+ */
 export function diagnosticRange(source, diagnostic) {
   function offset(targetLine, targetColumn) {
     if (
@@ -33,7 +41,8 @@ export function diagnosticRange(source, diagnostic) {
 
   const start = offset(diagnostic.line, diagnostic.column);
   if (start === null) return null;
-  const end = offset(diagnostic.endLine, diagnostic.endColumn);
+  let end = offset(diagnostic.endLine, diagnostic.endColumn);
+  if (diagnostic.endLine > diagnostic.line) end = start + source.slice(start).search(/[\r\n]/);
   // Zero-width diagnostics (especially EOF) still need a visible marker.
   return { start, end: end > start ? end : start + (source.codePointAt(start) > 0xffff ? 2 : 1) };
 }

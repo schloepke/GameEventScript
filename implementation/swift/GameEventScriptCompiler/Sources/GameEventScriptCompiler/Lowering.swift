@@ -884,7 +884,4 @@ extension GesBinaryOperator {
         case .zip: .zip
         }
     }
-
-    // Arithmetic operators that constant folding evaluates.
-    var isArithmetic: Bool { [.add, .subtract, .multiply, .divide, .integerDivide, .modulo, .remainder, .power].contains(self) }
 }

@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+import { hasErrors } from './diagnostics.mjs';
+
 /** Show compiler output as selectable GESA text without editing the source or game. */
 export function attachDump(input, engine, getSourceName = () => 'my-game.ges', focusSource = () => input.focus()) {
   const byId = id => document.getElementById(id);
@@ -119,7 +121,7 @@ export function attachDump(input, engine, getSourceName = () => 'my-game.ges', f
     try {
       const result = await engine.send({ type: 'dump', source, sourceName: getSourceName() });
       if (ticket !== revision || view.hidden || input.value !== source) return;
-      if (result.diagnostics.length) {
+      if (hasErrors(result.diagnostics)) {
         code.textContent = result.diagnostics.map(item =>
           `${item.line ? `Line ${item.line}, column ${item.column}: ` : ''}${item.code} — ${item.message}`).join('\n');
         status.textContent = 'Compilation failed. Return to Source view to correct the code.';

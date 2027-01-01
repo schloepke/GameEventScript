@@ -9,8 +9,8 @@ import XCTest
 /// also after a failure, equal bytes with debug sections, replaced sets, and a clash with the external type catalog. Mirrors the C#
 /// tests.
 final class ImportTests: XCTestCase {
-    private static let inboundWayOut = " If the host sends it, a schema declares it and an inbound import brings it."
-    private static let outboundWayOut = " If the host takes it, a schema declares it and an outbound import brings it."
+    private static let inboundWayOut = " This program does not send it; if the host does, a schema declares it and an inbound import brings it."
+    private static let outboundWayOut = " This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it."
 
     private static let world = """
         module engine.world
@@ -227,7 +227,7 @@ final class ImportTests: XCTestCase {
                 "(4,1) No message reaches the handler Miss(x). engine.damage declares Miss, but it is not imported inbound.",
                 "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
                 "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
-                "(7,1) No message reaches the handler Far. If the host sends it, a schema declares it and an inbound import brings it.",
+                "(7,1) No message reaches the handler Far. This program does not send it; if the host does, a schema declares it and an inbound import brings it.",
             ]
         )
         found = try warnings(
@@ -243,8 +243,8 @@ final class ImportTests: XCTestCase {
             [
                 "(2,1) No message reaches the handler Hit(message). The closest is Hit(part, _).",
                 "(2,22) Nothing takes the message Fier(a). The closest is Fire.",
-                "(2,44) Nothing takes the message Xylophone(). If the host takes it, a schema declares it and an outbound import brings it.",
-                "(3,1) No message reaches the handler Somewhere(). If the host sends it, a schema declares it and an inbound import brings it.",
+                "(2,44) Nothing takes the message Xylophone(). This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.",
+                "(3,1) No message reaches the handler Somewhere(). This program does not send it; if the host does, a schema declares it and an inbound import brings it.",
             ]
         )
     }

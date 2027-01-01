@@ -129,7 +129,7 @@ internal static class GesAstValidator
         }
     }
 
-    // Each refusal's place names a place of the handler's type's state (specs/Language.md#refusing-at-places).
+    // Each refusal's place names a place of the handler's type's state (specs/Language.md#change-requests).
     private static void ValidateRefusals(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesHandleType type, GesFindings errors)
     {
         foreach (var statement in statements)

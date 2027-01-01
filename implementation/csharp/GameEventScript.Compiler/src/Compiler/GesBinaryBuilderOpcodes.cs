@@ -526,9 +526,6 @@ internal sealed partial class GesBinaryBuilder
 
     private GesBinaryBuilder CountOpcode(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef source, short count) => AddOpcode(opcode, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.I16(count));
 
-    private GesBinaryBuilder SelectorOpcode(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef source, GesRegisterRef itemBinding, GesLabelRef keyEntry)
-        => AddOpcode(opcode, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.Register(itemBinding), a: GesOperand.Label(keyEntry));
-
     private GesBinaryBuilder PatternOpcode(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef source, GesBytecodePatternKind pattern, short count, GesRegisterRef? face)
         => AddOpcode(opcode, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.I16(count), a: GesOperand.U16((ushort)pattern), b: face.HasValue ? GesOperand.Register(face.Value) : default);
 }

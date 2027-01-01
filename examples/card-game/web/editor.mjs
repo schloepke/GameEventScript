@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import { diagnosticRange } from './diagnostics.mjs';
+import { diagnosticRange, hasErrors } from './diagnostics.mjs';
 import { foldingRanges } from './editor-folding.mjs';
 
 /** CodeMirror owns editing and folding; Swift supplies highlighting and diagnostics. */
@@ -84,10 +84,11 @@ export function attachEditor(input, colors, container, status, engine) {
       for (const diagnostic of data.diagnostics) {
         const item = document.createElement('li');
         const range = diagnosticRange(source, diagnostic);
-        const label = `${diagnostic.line ? `Line ${diagnostic.line}, column ${diagnostic.column}: ` : ''}${diagnostic.code} — ${diagnostic.message}`;
+        const isWarning = diagnostic.severity === 'warning';
+        const label = `${isWarning ? 'Warning · ' : ''}${diagnostic.line ? `Line ${diagnostic.line}, column ${diagnostic.column}: ` : ''}${diagnostic.code} — ${diagnostic.message}`;
         if (range) {
           const from = editor.posFromIndex(range.start), to = editor.posFromIndex(Math.min(source.length, range.end));
-          diagnosticMarks.push(editor.markText(from, to, { className: 'diagnostic-error' }));
+          diagnosticMarks.push(editor.markText(from, to, { className: isWarning ? 'diagnostic-warning' : 'diagnostic-error' }));
           const button = document.createElement('button');
           button.type = 'button'; button.className = 'diagnostic-link'; button.textContent = label;
           button.onclick = () => {
@@ -104,7 +105,7 @@ export function attachEditor(input, colors, container, status, engine) {
         diagnosticsList.append(item);
       }
     });
-    editor.getInputField().setAttribute('aria-invalid', String(data.diagnostics.length > 0));
+    editor.getInputField().setAttribute('aria-invalid', String(hasErrors(data.diagnostics)));
   }
 
   async function request() {
@@ -120,7 +121,7 @@ export function attachEditor(input, colors, container, status, engine) {
       if (!active || version !== revision) return;
       paint(source, data);
       status.textContent = data.diagnostics.length
-        ? `${data.diagnostics.length} compiler diagnostics · Click to jump to source.`
+        ? `${hasErrors(data.diagnostics) ? '' : 'Compilation successful · '}${data.diagnostics.length} compiler diagnostics · Click to jump to source.`
         : 'Compilation successful · no compiler diagnostics.';
     } catch (error) {
       if (active && version === revision) status.textContent = `Code check failed: ${error.message}`;

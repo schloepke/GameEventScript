@@ -34,7 +34,6 @@ internal static partial class GesCompiler
         private readonly Dictionary<string, GesBinaryBuilder.RoutinePlan> _recordConstructors = new(StringComparer.Ordinal);
         private readonly Dictionary<string, GesBindRef> _externalTypeConstructors = new(StringComparer.Ordinal);
         private readonly Dictionary<string, GesBinaryBuilder.RoutinePlan> _callableRoutines = new(StringComparer.Ordinal);
-        private int _helperIndex;
 
         // A lowering failure at the construct being lowered, so compile diagnostics carry a source position as validation does.
         private GesCompileException CompileFailure(string code, string message, string? symbol = null)
@@ -1913,27 +1912,6 @@ internal static partial class GesCompiler
                     return;
                 default: throw Invariant($"GameEventScript binary compiler does not support dice pattern node '{pattern.GetType().Name}'.");
             }
-        }
-
-        private GesLabelRef EmitHelperExpression(string name, GesExpressionNode expression, LoweringContext parentContext, ExpressionState parentState)
-        {
-            using var sourceRange = _builder.SourceRange(expression.SourceRange);
-            using var helper = _builder.BeginHelper($"{name}_{_helperIndex++}");
-            var helperContext = LoweringContext.ForRoutineWithParent(helper, parentContext);
-            var result = EmitExpressionForRead(expression, helperContext, new ExpressionState(parentState.NextRegister));
-            _builder.ReturnValue(result);
-            return helper.EntryLabel;
-        }
-
-        private GesLabelRef EmitSelectorHelperExpression(string name, string identifier, GesExpressionNode expression, LoweringContext parentContext, ExpressionState parentState, GesRegisterRef itemBinding)
-        {
-            using var sourceRange = _builder.SourceRange(expression.SourceRange);
-            using var helper = _builder.BeginHelper($"{name}_{_helperIndex++}");
-            var helperContext = LoweringContext.ForRoutineWithParent(helper, parentContext);
-            helperContext.DeclareExisting(identifier, itemBinding);
-            var result = EmitExpressionForRead(expression, helperContext, new ExpressionState(Math.Max(parentState.NextRegister, itemBinding.Id + 1)));
-            _builder.ReturnValue(result);
-            return helper.EntryLabel;
         }
 
         private void EmitChoose(GesRegisterRef destination, GesRegisterRef target, GesChooseSelectorNode choose, LoweringContext context, ExpressionState state)

@@ -256,8 +256,8 @@ internal sealed class GesImportCheck
     private GesImportCheck(GesImportResolver imports)
     {
         _imports = imports;
-        _reaching = new Candidates(imports, "imported inbound", " If the host sends it, a schema declares it and an inbound import brings it.");
-        _takers = new Candidates(imports, "imported outbound", " If the host takes it, a schema declares it and an outbound import brings it.");
+        _reaching = new Candidates(imports, "imported inbound", " This program does not send it; if the host does, a schema declares it and an inbound import brings it.");
+        _takers = new Candidates(imports, "imported outbound", " This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.");
     }
 
     internal static void Judge(GesImportResolver imports, GesMessageStrictness strictness, IReadOnlyList<GesParsedScript> modules, IReadOnlyList<GesExchangeNotes> notes, GesFindings findings)

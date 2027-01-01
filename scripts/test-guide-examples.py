@@ -65,6 +65,20 @@ def function_example(name, language, call="GesFunctionCaller("):
     return next(block for block in blocks(name, language) if call in block)
 
 
+def declared_example(name, language, builder):
+    """The introductory example, compiled as the guide declares its messages: its builder statement becomes the one of that section."""
+    example = function_example(name, language, builder)
+    start = example.index(builder)
+    end = re.search(r"\.[Cc]ompile\(\);?\n", example).end()
+    source = re.search(r'"""\n(.*?)"""', example, re.DOTALL)[1]
+    declared = function_example(name, language, '"inbound Calculate"').replace('System.IO.File.ReadAllText("contract.gess")', "contract")
+    keyword, semicolon = ("var", ";") if language == "csharp" else ("let", "")
+    # The text literals end at the indentation of their closing quotes, as in the example.
+    indented = "".join("        " + line + "\n" for line in blocks(name, "gess")[0].splitlines())
+    literals = "".join(f'{keyword} {variable} = """\n{text}"""{semicolon}\n' for variable, text in (("contract", indented + "        "), ("source", source)))
+    return example[:start] + literals + declared + example[end:]
+
+
 def blocks(name, language):
     source = (ROOT / "docs/guide" / name).read_text()
     return re.findall(r"^```" + language + r"\n(.*?)^```", source, re.MULTILINE | re.DOTALL)
@@ -92,6 +106,10 @@ def csharp():
     run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
     if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != "42":
         raise RuntimeError("C# guide did not print 42.")
+    (directory / "Program.cs").write_text(declared_example("CSharp.md", "csharp", "var program = new GesProgramBuilder()"))
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != "42":
+        raise RuntimeError("C# guide with declared messages did not print 42.")
     (directory / "Program.cs").write_text(function_example("CSharp.md", "csharp"))
     run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
     if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != FUNCTION_OUTPUT:
@@ -217,12 +235,18 @@ def swift():
         '.package(path: "' + str(ROOT).replace('\\', '\\\\').replace('"', '\\"') + '")',
     )
     (directory / "Package.swift").write_text(manifest)
-    (source / "main.swift").write_text(examples[1] + "\n" + examples[2])
+    annotations = function_example("Swift.md", "swift", "@GesType")
+    (source / "main.swift").write_text(examples[1] + "\n" + annotations)
     scratch = OUTPUT / "swift-build"
     run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
          "--disable-build-manifest-caching", "--configuration", "release"])
     if run([str(scratch / "release/GesExample")]) != "42":
         raise RuntimeError("Swift guide did not print 42.")
+    (source / "main.swift").write_text(declared_example("Swift.md", "swift", "let program = try GesProgramBuilder()"))
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    if run([str(scratch / "release/GesExample")]) != "42":
+        raise RuntimeError("Swift guide with declared messages did not print 42.")
     (source / "main.swift").write_text(function_example("Swift.md", "swift"))
     run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
          "--disable-build-manifest-caching", "--configuration", "release"])

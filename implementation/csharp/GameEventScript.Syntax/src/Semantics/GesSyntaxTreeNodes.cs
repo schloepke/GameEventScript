@@ -241,7 +241,7 @@ internal sealed record GesDecisionStatementNode(bool Accept, string? Detail) : G
 // One step of a refusal's place: a field of the state and, with an index expression, one element of its List.
 internal readonly record struct GesRefusalStep(string Name, GesExpressionNode? Index);
 
-// `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#refusing-at-places), which
+// `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#change-requests), which
 // collects one issue; Place is null for the whole entry.
 internal sealed record GesRefusalStatementNode(GesExpressionNode Entry, IReadOnlyList<GesRefusalStep>? Place, string? Detail) : GesStatementNode;
 

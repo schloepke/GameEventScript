@@ -110,6 +110,34 @@ starts the initial group, and queues an external message. `runToCompletion()`
 performs dispatch; `receive` alone does not run the script. Argument labels and
 their order must match `Calculate(base, bonus)`.
 
+## Declare the messages of your game
+
+> **Since: Unreleased**
+
+The compiler cannot know that your application sends `Calculate` and takes `Done`, so it puts a warning for each into `warnings` of the builder. Say so in a
+[schema](Schemas.md#6-describe-messages), `contract.gess`, whose text is `contract` here:
+
+```gess
+module tutorial.contract
+
+message Calculate(base: :Number, bonus: :Number)
+message Done(value: :Number)
+```
+
+Then import them with their direction, `inbound` for what the script receives:
+
+```swift
+let program = try GesProgramBuilder()
+    .withSchemas(GesSchemaSet(parsing: contract))
+    .withImports("inbound Calculate", "outbound Done")
+    .withMessageStrictness(.error)
+    .addScript(source, sourceName: "damage.ges")
+    .compile()
+```
+
+Now `emit Doen(value: 1)` or a handler `on Calculate(base)` does not compile, where it would run and do nothing. Without `withMessageStrictness` both are
+warnings. [Check the messages](Language.md#check-the-messages) tells when to use which level, also in the CLI and build files.
+
 ## Use the host lifecycle deliberately
 
 Load all initial programs and register native handlers before calling `start()`.
@@ -130,12 +158,10 @@ Ordinary detach preserves already captured delivery snapshots.
 Precompile content with the Swift CLI:
 
 ```sh
-ges compile damage.ges -o artifacts/damage.gesb
+ges compile damage.ges -o artifacts/damage.gesb --schema contract.gess --import 'inbound Calculate' --import 'outbound Done' --messages error
 ```
 
-It warns that nothing sends `Calculate` and nothing takes `Done`, because only your application knows them. The program is written all the
-same. [Declare them in a schema and import them](Language.md#import-from-schemas), or add `--messages off`; in code `.withMessageStrictness(.off)`
-turns the check off.
+Without the [schema](#declare-the-messages-of-your-game) it writes the same program, but warns that nothing sends `Calculate` and nothing takes `Done`.
 
 Then load bytes provided by your application using
 `try GameEventScriptProgram.read(bytes)`, where `bytes` is `[UInt8]`.

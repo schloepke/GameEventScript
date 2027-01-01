@@ -99,6 +99,34 @@ The seed makes this host's random stream repeatable. Reproducible execution also
 requires the same program, inputs, ordering and relevant clock observations;
 see [Determinism](../../specs/Semantics/Determinism.md).
 
+## Declare the messages of your game
+
+> **Since: Unreleased**
+
+The compiler cannot know that your application sends `Calculate` and takes `Done`, so it puts a warning for each into `Warnings` of the builder. Say so in a
+[schema](Schemas.md#6-describe-messages), `contract.gess`:
+
+```gess
+module tutorial.contract
+
+message Calculate(base: :Number, bonus: :Number)
+message Done(value: :Number)
+```
+
+Then import them with their direction, `inbound` for what the script receives:
+
+```csharp
+var program = new GesProgramBuilder()
+    .WithSchemas(GesSchemaSet.Parse(System.IO.File.ReadAllText("contract.gess")))
+    .WithImports("inbound Calculate", "outbound Done")
+    .WithMessageStrictness(GesMessageStrictness.Error)
+    .AddScript(source, "damage.ges")
+    .Compile();
+```
+
+Now `emit Doen(value: 1)` or a handler `on Calculate(base)` does not compile, where it would run and do nothing. Without `WithMessageStrictness` both are
+warnings. [Check the messages](Language.md#check-the-messages) tells when to use which level, also in the CLI and build files.
+
 ## Call a function directly
 
 > **Since: Unreleased**
@@ -231,12 +259,10 @@ deliveries; initialization failure has different cancellation rules.
 Compile during your content build instead of inside the shipped application:
 
 ```sh
-dotnet ges compile damage.ges -o artifacts/damage.gesb
+dotnet ges compile damage.ges -o artifacts/damage.gesb --schema contract.gess --import 'inbound Calculate' --import 'outbound Done' --messages error
 ```
 
-It warns that nothing sends `Calculate` and nothing takes `Done`, because only your application knows them. The program is written all the
-same. [Declare them in a schema and import them](Language.md#import-from-schemas), or add `--messages off`; in code `.WithMessageStrictness(GesMessageStrictness.Off)`
-turns the check off.
+Without the [schema](#declare-the-messages-of-your-game) it writes the same program, but warns that nothing sends `Calculate` and nothing takes `Done`.
 
 Read the file in your application and pass its bytes to Runtime:
 

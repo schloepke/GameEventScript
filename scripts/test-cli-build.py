@@ -355,7 +355,7 @@ targets: [target #default { strict, loose, quiet }]
 MESSAGES_FILES = {"build.gesd": MESSAGES, "bot.ges": BOT, "lost.ges": HEADER + "on Main(args) { emit Lost() }\n"}
 
 LOST = ("lost.ges(3,22): {} validate.undeliverableSend: Nothing takes the message Lost(). "
-        "If the host takes it, a schema declares it and an outbound import brings it.\n")
+        "This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.\n")
 
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)

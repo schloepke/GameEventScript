@@ -246,7 +246,7 @@
         preconditionFailure("A nested path has steps.")
     }
 
-    // The template of a refusal's place in the state of an external type (specs/Language.md#refusing-at-places), its names with
+    // The template of a refusal's place in the state of an external type (specs/Language.md#change-requests), its names with
     // `[]` for each index, as a verb's place inside a field spells it; an error when the state has no such place, the place names
     // a computed field or goes through anything but records and single List elements, or it has too many parts.
     static func refusalTemplate(_ type: GesHandleType, _ place: [GesRefusalStep], _ location: GesSourceLocation) -> Result<String, GesVerbPathError> {

@@ -813,7 +813,7 @@ internal sealed partial class GesSyntaxParser
     }
 
     // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
-    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#change-requests). Elsewhere it remains a name.
     private bool IsRefusalStatementStart() => IsRefusal(Current, _reader.Peek(1).Kind);
 
     private bool IsRefusal(GesToken word, GesTokenKind next) => _inChangeRequest && word.Kind == Identifier && word.Text == "refuse" && IsVerbOperandStart(next);

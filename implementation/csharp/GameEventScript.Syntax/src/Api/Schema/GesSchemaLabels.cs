@@ -6,7 +6,7 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
-// The label rules of messages that may leave out arguments (specs/Schemas.md#values-and-documents), on which reading and the message checks agree.
+// The label rules of messages that may leave out arguments (specs/Schemas.md#lenient-read), on which reading and the message checks agree.
 internal static class GesSchemaLabels
 {
     // The label of an argument; an unlabeled one has the label _.

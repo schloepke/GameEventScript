@@ -116,9 +116,6 @@ internal sealed class GesImportResolver
     // What the host or a set of imports opens; meaningless without either, when everything is open.
     internal GesImportReach Opened { get; } = new();
 
-    // Whether everything the set and GES declare is open to scripts.
-    internal bool OpensEverything => !_hasOpenList;
-
     // Whether one more finding may look for the closest name.
     internal bool MaySearch() => _searches < MaximumSearches && ++_searches > 0;
 

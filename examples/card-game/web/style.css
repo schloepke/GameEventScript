@@ -61,6 +61,7 @@ body.editing { overflow: hidden; }
 footer { color: #94b09e; line-height: 1.6; margin-top: 28px; font-size: .8rem; }
 @media (max-width: 620px) { main { padding: 24px 16px; } #board { grid-template-columns: 1fr; } }
 
+.diagnostic-warning { text-decoration: underline wavy #e8c45a; text-decoration-thickness: 1.5px; text-underline-offset: 3px; background: #e8c45a22; }
 .diagnostic-error { text-decoration: underline wavy #ff8585; text-decoration-thickness: 1.5px; text-underline-offset: 3px; background: #ec565622; }
 #diagnostics { padding-left: 22px; color: #ffb5b5; }
 .diagnostic-link { background: transparent; border: 0; padding: 5px 0; color: #ffb5b5; text-align: left; font-size: .85rem; font-weight: 400; overflow-wrap: anywhere; }

@@ -103,9 +103,6 @@ final class GesImportResolver {
     private var taken: Set<TakenSet> = []
     private var reported: Set<ReportedError> = []
 
-    // Whether everything the set and GES declare is open to scripts.
-    var opensEverything: Bool { !hasOpenList }
-
     // Whether one more finding may look for the closest name.
     func maySearch() -> Bool {
         if searches == Self.maximumSearches { return false }

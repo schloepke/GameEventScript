@@ -568,7 +568,14 @@ Then the name is enough: `.WithSchemas(contract).WithImports("CarrierScripts")`,
 itself; everything else is closed. A set may include another by its name. `ges schema check` tells whether everything in it exists. A
 script cannot name a set. See [Sets of imports](../../specs/Schemas.md#sets-of-imports).
 
-A schema and an import say which messages your game sends and takes, so the compiler warns about a handler nothing reaches and a message nothing takes:
+An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.
+
+### Check the messages
+
+> **Since: Unreleased**
+
+A misspelled message goes nowhere, and nothing fails. Schemas and imports say which messages your game sends and takes, so the compiler finds a
+handler nothing reaches and a message nothing takes:
 
 ```text
 carrier.ges(6,1): warning validate.unreachableHandler: No message reaches the handler Hit(drone, damage). The closest is Hit(drone, part, damage).
@@ -580,17 +587,26 @@ carrier.ges(9,11): warning validate.undeliverableSend: Nothing takes the message
 - A send warns when neither a handler of the script nor an imported outbound message takes it. Optional arguments may be left out. A host that takes a
   message with any arguments is imported so: `import outbound ConsoleOut by name`.
 
-The script compiles all the same. A message your game knows but no schema declares gives a warning too. Declare it, `message Turn(angle: :Quantity(rad))`, and
-import it, or turn the check off while you are trying things out:
+A message your game knows but no schema declares gives a warning too. Declare it, `message Turn(angle: :Quantity(rad))`, and import it with its
+direction. You choose what a finding is:
 
-```sh
-ges check carrier.ges --messages off
-ges check carrier.ges --schema contract.gess --import CarrierScripts --messages error
-```
+| Level | Use it |
+| --- | --- |
+| `warn` | as it comes: the script compiles, and you see what does not fit |
+| `error` | once your schemas declare every message of the game: a script with a finding does not compile. Right for the build, a server that takes scripts of players, and their editor |
+| `off` | where nobody declares the messages: a quick try, or the snippets of a test |
 
-With `error` such a script does not compile, which suits the build of a game whose schemas declare every message. In code it is
-`.WithMessageStrictness(GesMessageStrictness.Error)`, Swift `.withMessageStrictness(.error)`. `ges check`, `ges compile` and `ges run` know `Main(args)`,
+| Where | How |
+| --- | --- |
+| C# | `.WithSchemas(contract).WithImports("CarrierScripts").WithMessageStrictness(GesMessageStrictness.Error)` |
+| Swift | `.withSchemas(contract).withImports("CarrierScripts").withMessageStrictness(.error)` |
+| CLI | `ges check carrier.ges --schema contract.gess --import CarrierScripts --messages error` |
+| [Build file](Build.md#check-scripts-against-your-schemas) | `scripts #carriers, set: contract, files: ['*.ges'], imports: ['CarrierScripts'], messages: #error` |
+
+The level changes no byte of the program. `ges check`, `ges compile` and `ges run` know `Main(args)`,
 `ConsoleOut`, `ConsoleErr` and `ErrorCode` by themselves; with `--import`, `check` and `compile` know only what you name, such as `'inbound Main from ges.cli'`.
+The [card games](../../examples/card-game/README.md) are a whole example: [one schema](../../examples/card-game/environment/board.gess) declares what
+the table and its scripts exchange, and every game compiles with `error`.
 
 A script that uses `parse` or sends a message it got as a value gets no warnings for its handlers, because such a message could be anything; with `error` they are judged, and each such send is a warning. A script that
 passes on what it receives keeps them when it first tests what the value is; the compiler then checks each of these messages:
@@ -602,8 +618,6 @@ on Relay(message) {
 ```
 
 See [message checks](../../specs/Language.md#message-checks) and [guarded sends](../../specs/Language.md#guarded-sends).
-
-An `import` in a [store document](Handles.md) is another language: it names a file. See [imports](../../specs/Language.md#imports) for all rules.
 
 ## Schedule work and communicate
 

@@ -21,7 +21,36 @@ final class CardGameTests: XCTestCase {
         for reference in declared { XCTAssertNotNil(try bindings.resolve(reference), reference.signatureID) }
         XCTAssertEqual(declared.count, BoardExtension.signatures.count + 2, "The signatures and the two forms with a player.")
         for game in ["blackjack/blackjack", "high-card/high-card", "mau-mau/mau-mau", "skat/skat"] {
-            XCTAssertNoThrow(try BoardSchema.makeProgramBuilder().addScript(example("games/\(game).ges"), sourceName: game).compile(), game)
+            let findings = try BoardSchema.makeProgramBuilder().addScript(example("games/\(game).ges"), sourceName: game).validate().diagnostics
+            XCTAssertEqual(findings.map(formatDiagnostic), [], game)
+        }
+    }
+
+    func testMessagesTheBoardDoesNotKnowAreErrors() throws {
+        func findings(_ source: String) throws -> [String] {
+            try BoardSchema.makeProgramBuilder().addScript(source, sourceName: "rules.ges").validate().diagnostics.map { "\($0.code) \($0.message)" }
+        }
+        XCTAssertEqual(
+            try findings("on BeginTrun(player) { emit Notice('Hello', titel: 'Hi') }"),
+            [
+                "validate.unreachableHandler No message reaches the handler BeginTrun(player). The closest is BeginTurn(player).",
+                "validate.undeliverableSend Nothing takes the message Notice(_, titel). The closest is Notice(_, title).",
+            ]
+        )
+        XCTAssertEqual(
+            try findings("on PrepareGame(players) { emit DealCards(players: players) }"),
+            ["validate.undeliverableSend Nothing takes the message DealCards(players). This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it."]
+        )
+        XCTAssertEqual(try findings("on PrepareGame(players) { emit DealCards(players: players) }\non DealCards(players) {}"), [])
+        XCTAssertThrowsError(try CardGame(rules: rules + "\non GameOver() {}"))
+    }
+
+    func testMessagesWithOtherArgumentsStopTheGame() throws {
+        for command in [
+            "NextPlayersTurn(nextPlayer: 0, repeatTurnForPlayer: true)", "NoticeTable('Text', pop: true)", "NoticeTable()", "NoticeTable('Text', pushOld: true, stackClear: true)",
+            "Action(action: #extra)", "Action(spec: [action: #extra], zone: #draw)", "parse ':Message(Complete())'", "parse ':Message(Notice(text: 1))'",
+        ] {
+            XCTAssertThrowsError(try CardGame(rules: rules.replacingOccurrences(of: "emit NormalTurn(player: player)", with: "emit \(command)\nemit NormalTurn(player: player)")), command)
         }
     }
 
@@ -214,7 +243,7 @@ final class CardGameTests: XCTestCase {
     }
 
     func testMissingRuleResponseFailsClosed() throws {
-        let source = try rules.replacingOccurrences(of: "on Draw(action, player)", with: "on Ignored(action, player)")
+        let source = try rules.replacingOccurrences(of: "on Draw(action, player) {\n    emit DrawOne(action: action, player: player, penalty: false)\n}", with: "")
         let game = try CardGame(rules: source)
         XCTAssertThrowsError(try game.submit(player: 0, action: .init(kind: "draw"), revision: 0))
         XCTAssertTrue(game.failed)

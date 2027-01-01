@@ -275,7 +275,7 @@ here.
   syntax-only completions: completion of visible bindings, `$constants`, message argument labels,
   record fields, the project's records, functions and predicates and `.gess` names; live diagnostics;
   hover; go-to-definition; and semantic tokens. Build it on the Syntax parser's lossless tree, name
-  roles and visibility, and the Compiler validator for cross-source rules, so VS Code, Sublime LSP,
+  roles and visibility, and `GesScriptValidator` for everything wrong with a script, so VS Code, Sublime LSP,
   Neovim and other LSP clients share one implementation. Start in one CLI port and reach parity in
   the other; replace the AGENTS.md rule that completion is syntax-only without a Language Server.
 - After the Kotlin port is stable, build a dedicated IntelliJ plugin with native

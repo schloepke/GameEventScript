@@ -277,8 +277,8 @@ struct GesImportCheck {
         if strictness == .off { return }
         let isStrict = strictness == .error
         let severity: GesDiagnosticSeverity = isStrict ? .error : .warning
-        var reaching = Candidates(imports, missing: "imported inbound", wayOut: " If the host sends it, a schema declares it and an inbound import brings it.")
-        var takers = Candidates(imports, missing: "imported outbound", wayOut: " If the host takes it, a schema declares it and an outbound import brings it.")
+        var reaching = Candidates(imports, missing: "imported inbound", wayOut: " This program does not send it; if the host does, a schema declares it and an inbound import brings it.")
+        var takers = Candidates(imports, missing: "imported outbound", wayOut: " This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.")
         let handlers = isStrict || !notes.contains(where: \.hidesMessages) ? handlerJudge(imports.messages(true), notes, &reaching) : nil
         let sends = sendJudge(imports.messages(false), modules, &takers)
         for (module, note) in zip(modules, notes) {

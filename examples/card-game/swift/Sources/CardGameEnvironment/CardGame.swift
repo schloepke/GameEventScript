@@ -87,8 +87,9 @@ public final class CardGame {
         } catch let error as GesCompileError {
             throw CardGameError(error.diagnostics.map(formatDiagnostic).joined(separator: "\n"))
         }
-        for (name, labels) in Bindings.commands {
-            _ = try host.subscribe(GesMessageSignature(name: name, parameters: labels), handler: bindings)
+        // The schema lists what the board takes; the round hooks have a native recipient too, because a script may leave them out.
+        for name in BoardSchema.commands.members.map(\.name) + ["BeginRound", "EndRound"] {
+            _ = try host.subscribeMessageName(name, handler: bindings)
         }
         guard try host.start().state == .ready else { throw CardGameError("GES initialization failed") }
         try event("PrepareGame", [("players", bindings.playerValues)], phase: .prepareGame)
@@ -267,25 +268,6 @@ final class Bindings: GesNativeMessageHandler, GesExtensionRegistry, GesRuntimeO
         let action: OfferedAction
     }
 
-    static let commands: [(String, [String])] = [
-        ("BeginRound", ["number", "players"]), ("EndRound", ["number", "players"]),
-        ("Action", ["spec"]), ("ActionGroup", ["spec"]), ("ClearActions", []), ("ClearActions", ["actions"]),
-        ("Action", ["action", "label", "optional", "finishTurn", "consumable", "handler", "area"]),
-        ("Action", ["action", "label", "optional", "finishTurn", "consumable", "handler", "cards"]),
-        ("Action", ["action", "label", "optional", "finishTurn", "consumable", "handler", "zone"]),
-        ("Action", ["action", "button", "optional", "finishTurn", "consumable", "handler", "area"]),
-        ("Action", ["action", "button", "optional", "finishTurn", "consumable", "handler", "cards"]),
-        ("Action", ["action", "button", "optional", "finishTurn", "consumable", "handler", "zone"]),
-        ("SetActionCards", ["action", "cards"]), ("ConsumeAction", ["action"]),
-        ("NextPlayersTurn", []), ("NextPlayersTurn", ["nextPlayer"]), ("NextPlayersTurn", ["repeatTurnForPlayer"]), ("NextRound", []),
-        ("EndGame", []),
-        ("Notice", ["_"]), ("Notice", ["_", "title"]), ("NoticeTable", ["_"]),
-        ("NoticeTable", ["_", "pushOld"]), ("NoticeTable", ["_", "stackClear"]), ("NoticeTable", ["pop"]),
-        ("ZoneBadge", ["_", "zone"]), ("ZoneBadge", ["_", "zone", "color"]),
-        ("TableBadge", ["_"]), ("TableBadge", ["_", "color"]),
-        ("PlayerBadge", ["_", "player"]), ("PlayerBadge", ["_", "player", "color"]),
-        ("Complete", ["action"]), ("Reject", ["action", "reason"]), ("Finish", ["winners"]),
-    ]
     var board = Board()
     var gameCreated = false
     var round = 0
@@ -339,9 +321,12 @@ final class Bindings: GesNativeMessageHandler, GesExtensionRegistry, GesRuntimeO
 
     func handle(_ message: GameEventScriptMessage, context: GesContext) throws {
         let args = message.arguments
+        if message.name == "BeginRound" || message.name == "EndRound" { return }
+        // A message of `parse` has labels no compiler saw, so what follows relies on this check of the declared ones.
+        _ = try GesSchemaValues.completeMessage(BoardSchema.commands, message)
         switch message.name {
-        case "BeginRound", "EndRound": break  // Optional script hooks still have a native recipient.
         case "NextPlayersTurn":
+            guard args.count < 2 else { throw CardGameError("NextPlayersTurn takes nextPlayer or repeatTurnForPlayer, not both") }
             guard !endRequested, !waitingForRound else { throw CardGameError("Use NextRound between rounds") }
             if phase == .action {
                 guard pending == nil, result?.accepted == true, !turnEnded else { throw CardGameError("NextPlayersTurn requires an accepted action") }
@@ -373,6 +358,7 @@ final class Bindings: GesNativeMessageHandler, GesExtensionRegistry, GesRuntimeO
         case "ActionGroup":
             try activateGroup(args[0])
         case "EndGame":
+            if args.count > 0 { break }  // The event for the script, not its request.
             guard [.beginRound, .beginTurn, .action, .endTurn, .endRound].contains(phase), pending == nil, !endRequested else { throw CardGameError("Cannot end the game in this phase") }
             endRequested = true
             removeAllActions()
@@ -398,6 +384,7 @@ final class Bindings: GesNativeMessageHandler, GesExtensionRegistry, GesRuntimeO
                 guard args[0].valueKind == .boolean else { throw CardGameError("pop must be Boolean") }
                 if args[0].asBoolean, let previous = tableNoticeStack.popLast() { tableNotice = previous }
             } else {
+                guard args.signatureLabels.first == "_", args.count < 3, !args.signatureLabels.contains("pop") else { throw CardGameError("NoticeTable takes a text with pushOld or stackClear, or pop alone") }
                 let replacement = try text(args[0])
                 if args.count == 2 {
                     guard args[1].valueKind == .boolean else { throw CardGameError("NoticeTable flags must be Boolean") }

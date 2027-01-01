@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// The label rules of messages that may leave out arguments (specs/Schemas.md#values-and-documents), on which reading and the message checks agree.
+/// The label rules of messages that may leave out arguments (specs/Schemas.md#lenient-read), on which reading and the message checks agree.
 @_spi(Syntax) public enum GesSchemaLabels {
     /// The label of an argument; an unlabeled one has the label `_`.
     @_spi(Syntax) public static func label(_ field: GesResolvedField) -> String { field.unlabeled ? "_" : field.name }

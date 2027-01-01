@@ -474,9 +474,6 @@ public final class GesSchemaSet: @unchecked Sendable {
         return type
     }
 
-    // A handle type by its name without `@`, or nil.
-    func findHandle(_ name: String) -> GesResolvedHandle? { handles[name] }
-
     /// The name of the source that declares a handle type, which places its generated type `<Name>Handle` in split output.
     /// The handle type, named without `@`, must be declared.
     @_spi(Syntax) public func handleSourceName(of name: String) -> String { handles[name]!.scope.sourceName }

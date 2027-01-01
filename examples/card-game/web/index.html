@@ -14,7 +14,7 @@
   <main>
     <header><a href="https://gameeventscript.org/">← Game Event Script</a><p class="eyebrow">GES CARD LAB · PLAYABLE EXAMPLES</p><h1>Card games. Your rules.</h1>
       <p>Choose a game to play. Open the editor to change its rules. Edits are autosaved to Draft; Save keeps a separate copy in Saved. Read and change the GES rules, then try your own variations.</p>
-    <p>First load: about 12 MB compressed (38 MB unpacked). Runs locally; your code is saved in this browser. <a href="https://github.com/schloepke/GameEventScript/tree/main/examples/card-game">View the source</a>.</p></header>
+    <p>First load: about 14 MB compressed (45 MB unpacked). Runs locally; your code is saved in this browser. <a href="https://github.com/schloepke/GameEventScript/tree/main/examples/card-game">View the source</a>.</p></header>
     <section class="toolbar" aria-label="Game controls">
       <label>Game <select id="example" disabled></select></label>
       <button id="open-editor" class="secondary" type="button" aria-haspopup="dialog" disabled>Editor</button>
@@ -79,7 +79,7 @@
   </dialog>
   <dialog id="help-dialog" aria-labelledby="help-title">
     <header class="help-header"><h2 id="help-title">Card environment reference</h2><form method="dialog"><button autofocus>Close</button></form></header>
-    <p>Write rules with <code>on Event(…)</code>, send commands with <code>emit Message(label: value)</code>, and read the board with <code>:board.function(label: value)</code>. Parameters below are listed in their required order.</p>
+    <p>Write rules with <code>on Event(…)</code>, send commands with <code>emit Message(label: value)</code>, and read the board with <code>:board.function(label: value)</code>. Parameters below are listed in their required order. <strong>Check code</strong> reports a handler that no event below and no message of your script reaches, and a message that neither the board nor a handler of your script takes; a game with such an error does not start.</p>
     <nav class="help-nav" aria-label="Reference sections"><a href="#help-zones">Zones</a><a href="#help-events">Events received by GES</a><a href="#help-commands">Messages emitted by GES</a><a href="#help-extensions">Board extensions</a></nav>
     <section id="help-zones"><h3>Zones</h3><table><thead><tr><th scope="col">Signature / value</th><th scope="col">Meaning</th></tr></thead><tbody>
 <tr><td><code>setup: [table: […], players: […], actions: […]]</code></td><td>:board.create receives the complete board. Each player: [id: player, zones: […]]. Include every selected player exactly once. Optional actions contains global action maps.</td></tr>
@@ -156,8 +156,10 @@
 </tbody></table></section>
     <section><h3>Examples</h3>
 <p>DealCards and BeginGame are custom messages defined by your game, not environment events. Send it after creating zones and decks in PrepareGame(players):</p>
-<pre><code>// At the end of PrepareGame(players):
-// emit DealCards(players: players)
+<pre><code>on PrepareGame(players) {
+    // Create zones and decks first.
+    emit DealCards(players: players)
+}
 
 on DealCards(players) {
     for amount in [3, 2, 3] {

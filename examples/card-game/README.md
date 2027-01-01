@@ -98,7 +98,7 @@ the pinned tools.
 Xcode's bundled Swift lacks some Wasm linker tools. See the official [Swift Wasm setup](https://www.swift.org/documentation/articles/wasm-getting-started.html).
 The browser uses a small [WASI reactor interface](https://book.swiftwasm.org/examples/exporting-function.html),
 without a JavaScriptKit or SwiftSyntax dependency. The uncompressed prototype
-Wasm is about 38 MB (about 12 MB compressed): Runtime, Compiler and Syntax use no Foundation, so it
+Wasm is about 45 MB (about 14 MB compressed): Runtime, Compiler and Syntax use no Foundation, so it
 ships no Foundation or ICU. Download/startup optimization is not part of this first pass.
 
 The Wasm build compiles the repository's Runtime, Compiler and Syntax packages
@@ -138,7 +138,8 @@ been checked for playing, drawing, rule editing, stopping, and restarting.
 - `swift/Sources/CardGameWasm/`: serial buffer-based C ABI for a persistent session.
 - `web/`: browser worker and small hot-seat interface.
 - `environment/Contract.md`: experimental host/query/message contract.
-- `environment/board.gess`: declarations of the `:board` functions, for the compiler and `ges check --schema`.
+- `environment/board.gess`: declarations of the `:board` functions and of every message between the board and a script, for the compiler and
+  `ges check --schema environment/board.gess --import CardRules --messages error`.
 - `scripts/`: local build, setup, serve, and Wasm verification entry points.
 
 Bindings are handwritten. A declarative generator is not implemented yet; this
@@ -152,9 +153,10 @@ GES product-value codec. No persistence, bots with strategy, or graphical editor
 is included.
 
 The web editor compiles after a short typing pause or when **Check code** is
-clicked. Compiler diagnostics underline source ranges in red; click a diagnostic
-to select its source location. This check does not run initialization or change
-the current game. It checks compilation, not host linking or game-rule correctness.
+clicked. Compiler diagnostics underline source ranges in red, warnings in yellow; click a diagnostic
+to select its source location. All games compile with the message checks at `error`: a handler nothing reaches, such as
+`on BeginTrun(player)`, and a message nothing takes are errors that name the closest declaration. This check does not run initialization or change
+the current game, and it does not check game-rule correctness.
 
 Game startup, runtime/native-handler, worker and timeout failures open a modal
 with the full error text, including available handler and technical details.

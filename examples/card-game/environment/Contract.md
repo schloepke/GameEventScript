@@ -10,10 +10,29 @@ Swift owns mutable cards, zones and the serial lifecycle. GES owns the deck,
 actions, effects and winner. This handwritten example does not change the GES
 language or portable Runtime API. No generator or compatibility layer is included.
 
-The functions of the board are declared in [`board.gess`](board.gess). The environment gives this schema to the
-compiler and imports it for every script, so a script calls them without an `import`, and a call that does not match a declaration is
-a compiler error. Check a script outside the browser with
-`ges check games/skat/skat.ges --schema environment/board.gess`.
+[`board.gess`](board.gess) declares everything the board and a script exchange: the functions of `:board`, the events a script
+handles (`BoardEvents`) and the messages it may send (`BoardCommands`), with their arguments and types. The environment gives this
+schema to the compiler and imports its set `CardRules` for every script, so a script needs no `import`. It compiles with
+`GesMessageStrictness.error`, so these are compiler errors:
+
+| Finding | Meaning |
+| --- | --- |
+| `validate.undeclaredExtension` | a call that matches no declared function, such as `:board.darw(...)` |
+| `validate.unreachableHandler` | a handler for an event the board never sends and your script does not either, such as `on BeginTrun(player)` |
+| `validate.undeliverableSend` | a message neither the board nor a handler of your script takes, such as `emit Notice('Hi', titel: 'Rules')` |
+
+The text names the closest declaration. Messages of your own, such as `DealCards(players)`, need no declaration: write the handler
+and the `emit` with the same labels. The handler of an action is reached by the `handler: Draw(action, player)` that names it. A
+send whose message the compiler cannot tell is the warning `validate.unfollowedSend`.
+
+Check a script outside the browser in the same way, here in `examples/card-game`:
+
+```sh
+ges check games/skat/skat.ges --schema environment/board.gess --import CardRules --messages error
+```
+
+The compiler checks names and labels, not the values. The board still checks each message when it arrives, and a wrong kind, an
+unknown zone or two arguments that exclude each other, as in `NextPlayersTurn(nextPlayer: 1, repeatTurnForPlayer: true)`, stop the game.
 
 ## Declarative board setup
 
@@ -155,8 +174,10 @@ Use nested loops to choose batches per player. For example, three cards to each
 player, then two to each, then three to each:
 
 ```ges
-// At the end of PrepareGame(players), after creating zones and decks:
-// emit DealCards(players: players)
+on PrepareGame(players) {
+    // Create zones and decks first.
+    emit DealCards(players: players)
+}
 
 on DealCards(players) {
     for amount in [3, 2, 3] {
@@ -256,7 +277,7 @@ handler for normal and penalty draws.
 
 Mechanical moves/draws and deck batches validate before commit. There is no
 rollback of an entire multi-command rule cascade. Runtime faults stop the game
-and require a restart. Compiler checks do not validate native message signatures.
+and require a restart.
 
 ### Player offers, priorities and alternative groups
 
@@ -456,10 +477,10 @@ non-ASCII source is supported. If highlighting fails or times out, plain editing
 remains available. This browser adapter adds no public highlighter API.
 
 `cardgame_check` compiles source without creating a host, preserving any active
-session. Diagnostics expose code, message and optional one-based start/end line
-and column. Compiler columns count Unicode scalars; the editor maps these to
-UTF-16 offsets, including CRLF and astral characters. EOF diagnostics receive a
-visible marker. Automatic checks share the game worker and use an editor revision guard;
+session. Diagnostics expose severity, code, message and optional one-based start/end line
+and column; all errors and warnings of the source come at once. Compiler columns count Unicode scalars; the editor maps these to
+UTF-16 offsets, including CRLF and astral characters. Warnings are yellow and do not keep a game from starting. A finding about a
+whole handler is marked on its first line, and EOF diagnostics receive a visible marker. Automatic checks share the game worker and use an editor revision guard;
 editing immediately clears stale diagnostics. This is compilation only, not
 linking against the board or execution of setup/game rules.
 

@@ -125,7 +125,7 @@ public sealed class GameEventScriptCheckRunCommandTests
         string[] options = ["a.ges", "--schema", "contract.gess"];
         static string Report(string severity) => string.Concat(new[]
         {
-            $"a.ges(6,8): {severity} validate.undeliverableSend: Nothing takes the message Lost(). If the host takes it, a schema declares it and an outbound import brings it.",
+            $"a.ges(6,8): {severity} validate.undeliverableSend: Nothing takes the message Lost(). This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.",
             $"a.ges(7,1): {severity} validate.unreachableHandler: No message reaches the handler Main(). The closest is Main(args)."
         }.Select(line => line + Environment.NewLine));
         var note = "note: Messages are checked against what schemas declare and imports bring. '--messages off' turns that off." + Environment.NewLine;

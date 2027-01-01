@@ -311,7 +311,7 @@ internal static class GesVerbPaths
         }
     }
 
-    // The template of a refusal's place in the state of an external type (specs/Language.md#refusing-at-places), its names with
+    // The template of a refusal's place in the state of an external type (specs/Language.md#change-requests), its names with
     // `[]` for each index, as a verb's place inside a field spells it; null with an error when the state has no such place, the
     // place names a computed field or goes through anything but records and single List elements, or it has too many parts.
     internal static string? RefusalTemplate(GesHandleType type, IReadOnlyList<GesRefusalStep> place, out string? error)
@@ -403,15 +403,6 @@ internal static class GesVerbPaths
         foreach (var candidate in record.Fields)
             if (GesText.ScalarComparer.Compare(candidate.Name, field) < 0) position++;
         return position;
-    }
-
-    // The field names of a record in canonical key order.
-    internal static string[] CanonicalFieldNames(GesTypeDefinitionNode record)
-    {
-        var names = new string[record.Fields.Count];
-        for (var index = 0; index < names.Length; index++) names[index] = record.Fields[index].Name;
-        Array.Sort(names, GesText.ScalarComparer);
-        return names;
     }
 
     // The record an external type's state reads as: its fields with their schema types, without rules, defaults or

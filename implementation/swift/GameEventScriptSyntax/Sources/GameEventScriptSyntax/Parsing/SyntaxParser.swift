@@ -935,7 +935,7 @@
     }
 
     // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
-    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#change-requests). Elsewhere it remains a name.
     // `return` is a word at the start of a statement and a name everywhere else; the validator restricts it to functions and
     // predicates (specs/Language.md#return).
     func isReturnStatementStart() -> Bool { current.isIdentifier("return") }

@@ -107,20 +107,26 @@ private func compileSource(_ count: Int32, dump: Bool, nameLength: Int = 0) -> I
     let sourceName = nameLength == 0 ? "rules.ges" : String(decoding: UnsafeBufferPointer(start: input, count: nameLength), as: UTF8.self)
     let source = String(decoding: UnsafeBufferPointer(start: input.advanced(by: nameLength), count: Int(count) - nameLength), as: UTF8.self)
     do {
-        let program = try BoardSchema.makeProgramBuilder().withDebugInfo(dump ? .all : [.symbols, .sourceMap]).addScript(source, sourceName: sourceName).compile()
+        let builder = try BoardSchema.makeProgramBuilder().withDebugInfo(dump ? .all : [.symbols, .sourceMap]).addScript(source, sourceName: sourceName)
+        // All findings of the source at once, warnings too; compiling adds only the limits of a whole Program.
+        let validation = builder.validate()
+        let diagnostics = validation.diagnostics.map(diagnosticJSON).joined(separator: ",")
+        if validation.hasErrors { return respond("{\"diagnostics\":[\(diagnostics)]}") }
+        let program = try builder.compile(validation)
         if dump {
             let text = program.dump()
             let highlighted = Highlighting.assemblerHighlighter.highlight(text)
             let spans = highlighted.spans.map { "[\($0.start),\($0.length),\(jsonString($0.kind.rawValue))]" }.joined(separator: ",")
-            return respond("{\"diagnostics\":[],\"dump\":\(jsonString(text)),\"complete\":\(highlighted.isComplete),\"spans\":[\(spans)]}")
+            return respond("{\"diagnostics\":[\(diagnostics)],\"dump\":\(jsonString(text)),\"complete\":\(highlighted.isComplete),\"spans\":[\(spans)]}")
         }
-        return respond("{\"diagnostics\":[]}")
-    } catch let error as GesCompileError {
-        let diagnostics = error.diagnostics.map { diagnostic in
-            let location = diagnostic.sourceLocation
-            return
-                "{\"code\":\(jsonString(diagnostic.code)),\"message\":\(jsonString(diagnostic.message)),\"line\":\(location?.line.map(String.init) ?? "null"),\"column\":\(location?.column.map(String.init) ?? "null"),\"endLine\":\(location?.endLine.map(String.init) ?? "null"),\"endColumn\":\(location?.endColumn.map(String.init) ?? "null") }"
-        }.joined(separator: ",")
         return respond("{\"diagnostics\":[\(diagnostics)]}")
+    } catch let error as GesCompileError {
+        return respond("{\"diagnostics\":[\(error.diagnostics.map(diagnosticJSON).joined(separator: ","))]}")
     } catch { return respond("{\"error\":\(jsonString(String(describing: error)))}") }
+}
+
+private func diagnosticJSON(_ diagnostic: GesDiagnostic) -> String {
+    let location = diagnostic.sourceLocation
+    return
+        "{\"severity\":\(jsonString(diagnostic.severity == .error ? "error" : "warning")),\"code\":\(jsonString(diagnostic.code)),\"message\":\(jsonString(diagnostic.message)),\"line\":\(location?.line.map(String.init) ?? "null"),\"column\":\(location?.column.map(String.init) ?? "null"),\"endLine\":\(location?.endLine.map(String.init) ?? "null"),\"endColumn\":\(location?.endColumn.map(String.init) ?? "null") }"
 }

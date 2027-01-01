@@ -370,9 +370,6 @@ public sealed partial class GesSchemaSet
     internal GesSchemaType? NamedType(string name)
         => _unionNames.Contains(name) && _namedTypes.Resolved(name) is [var only] ? new GesSchemaType(only) : null;
 
-    internal GesResolvedDeclaration? FindSchema(string name)
-        => _declarations.TryGetValue(name, out var declaration) && declaration.Kind == GesSchemaKind.Schema ? declaration : null;
-
     private void Load()
     {
         var files = new List<GesFileScope>();

@@ -215,7 +215,7 @@ public sealed class GesImportTests
             "(4,1) No message reaches the handler Miss(x). engine.damage declares Miss, but it is not imported inbound.",
             "(5,21) Nothing takes the message Orders(units). The closest is Orders(unit, message).",
             "(6,26) Nothing takes the message Miss(). The closest is Miss(x).",
-            "(7,1) No message reaches the handler Far. If the host sends it, a schema declares it and an inbound import brings it.",
+            "(7,1) No message reaches the handler Far. This program does not send it; if the host does, a schema declares it and an inbound import brings it.",
         }, warnings);
         warnings = Warnings(["inbound Hit", "outbound Fire by name"], """
             module main
@@ -226,8 +226,8 @@ public sealed class GesImportTests
         {
             "(2,1) No message reaches the handler Hit(message). The closest is Hit(part, _).",
             "(2,22) Nothing takes the message Fier(a). The closest is Fire.",
-            "(2,44) Nothing takes the message Xylophone(). If the host takes it, a schema declares it and an outbound import brings it.",
-            "(3,1) No message reaches the handler Somewhere(). If the host sends it, a schema declares it and an inbound import brings it."
+            "(2,44) Nothing takes the message Xylophone(). This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.",
+            "(3,1) No message reaches the handler Somewhere(). This program does not send it; if the host does, a schema declares it and an inbound import brings it."
         }, warnings);
     }
 
@@ -240,7 +240,7 @@ public sealed class GesImportTests
         var warnings = Warnings(["inbound Hit", "outbound Fire"], handlers + "on Miss(x) { }\n");
         Assert.HasCount(121, warnings);
         for (var index = 0; index < 100; index++) StringAssert.EndsWith(warnings[index], index % 2 == 0 ? " The closest is Hit(part, _)." : " The closest is Fire(charge).");
-        for (var index = 100; index < 120; index++) StringAssert.EndsWith(warnings[index], index % 2 == 0 ? " If the host sends it, a schema declares it and an inbound import brings it." : " If the host takes it, a schema declares it and an outbound import brings it.");
+        for (var index = 100; index < 120; index++) StringAssert.EndsWith(warnings[index], index % 2 == 0 ? " This program does not send it; if the host does, a schema declares it and an inbound import brings it." : " This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.");
         StringAssert.EndsWith(warnings[120], " engine.damage declares Miss, but it is not imported inbound.");
         var calls = Errors([":engine.math"], $"on Go(a) {{ emit Out(all: [{string.Join(", ", Enumerable.Range(0, 101).Select(index => $":engine.math.near(a{index}: 1)"))}, :host.now()]) }}\n");
         Assert.HasCount(102, calls);
@@ -293,8 +293,8 @@ public sealed class GesImportTests
             on Hit(part) { }
             on Hot(part) { emit Fire(charge: #a) }
             """;
-        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). If the host sends it, a schema declares it and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."];
-        Assert.AreEqual(string.Join("\n", texts[0] + " If the host sends it, a schema declares it and an inbound import brings it.", texts[1], texts[2] + " If the host takes it, a schema declares it and an outbound import brings it."), string.Join("\n", Warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"])));
+        string[] texts = ["(5,1) No message reaches the handler Hit(part).", "(6,1) No message reaches the handler Hot(part). This program does not send it; if the host does, a schema declares it and an inbound import brings it.", "(6,21) Nothing takes the message Fire(charge)."];
+        Assert.AreEqual(string.Join("\n", texts[0] + " This program does not send it; if the host does, a schema declares it and an inbound import brings it.", texts[1], texts[2] + " This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it."), string.Join("\n", Warnings([], source, open: ["inbound Miss", "outbound Miss", ":engine.math"])));
         Assert.AreEqual(string.Join("\n", new[]
         {
             texts[0] + " engine.damage declares Hit, but it is not imported inbound.", texts[1], texts[2] + " engine.damage declares Fire, but it is not imported outbound."

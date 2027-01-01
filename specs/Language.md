@@ -392,10 +392,12 @@ The text of an undeclared extension, of an unreachable handler and of an undeliv
 handlers of the program after it: of the declarations with the same name the one whose labels need the fewest single insertions, removals and
 replacements; without one a declaration of exactly this name that a source could import, with its module; then, for an extension, the same function in another
 namespace; then the closest name with fewer than four changes, but only when they change at most half of the longer name's characters. Of equal ones the first wins. Without any the text
-of a message check says the way out: `If the host sends it, a schema declares it and an inbound import brings it.`, for a send `If the host takes it, a schema declares it and an outbound import brings it.` No text names a declaration that is neither open nor imported.
+of a message check says the ways out: `This program does not send it; if the host does, a schema declares it and an inbound import brings it.`, for a send
+`This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.` No text names a declaration that is neither
+open nor imported.
 
 A compilation looks for a closest declaration, or for the closest name of an [import error](#import-errors), at most 100 times, in the order of its diagnostics. A
-later text says only what needs no comparison: the declaration that is not imported, or the way out.
+later text says only what needs no comparison: the declaration that is not imported, or the ways out.
 
 The checks cannot know a message from another Program of the host, or one that the host sends without declaring it or in another form than the import says;
 such a message belongs into the schemas or, as `partial` or `leading`, into the import. Sources that send messages to each other and are compiled apart need the

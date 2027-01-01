@@ -371,7 +371,7 @@ extension GesSourceLocation {
         case verb(GesVerbKind, GesExpression, GesExpression?)
         // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
         case decision(Bool, String?)
-        // `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#refusing-at-places), which
+        // `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#change-requests), which
         // collects one issue; the place is nil for the whole entry.
         case refusal(GesExpression, [GesRefusalStep]?, String?)
         // `return [expression]` in a function or predicate, which ends it (specs/Language.md#return).

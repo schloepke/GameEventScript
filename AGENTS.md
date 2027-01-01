@@ -12,8 +12,8 @@
 - C# schema code Generator: `implementation/csharp/GameEventScript.Generator/src`.
 - Independent Python Conformance runner: `conformance/runner`.
 - Internal C# Conformance adapter: `implementation/csharp/GameEventScript.Conformance/adapter`.
-- C# Syntax module (lexer, parser, validator, highlighter): `implementation/csharp/GameEventScript.Syntax`.
-- Swift Syntax module: `implementation/swift/GameEventScriptSyntax`.
+- C# Syntax module (lexer, parser, schema sets, script validation, highlighter): `implementation/csharp/GameEventScript.Syntax`.
+- Swift Syntax module, with the same parts: `implementation/swift/GameEventScriptSyntax`.
 - C# CLI tool: `implementation/csharp/GameEventScript.Tool/src`.
 - C# native tests: each module’s `tests` directory; shared test support and
   repository/distribution gates: `implementation/csharp/verification`.
@@ -311,16 +311,15 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
 - The lexer lives in the Syntax module of both ports and is lossless: each token
   carries `FullStart`/`Start`/`End` offsets, and its leading trivia holds inline
   whitespace, `//` comments and a leading BOM, so the tokens reproduce the source
-  exactly. Numeric token values stay in the Compiler. `python3
+  exactly. The binder reads numeric token values (C# `GesTokenValues`). `python3
   scripts/test-syntax-roundtrip.py` checks coverage on every corpus source and
   equal token streams of both ports; `test-swift.sh` runs it, C# CI with
   `--port csharp`.
 - The parser (`GesSyntaxParser`) also lives in Syntax. It builds the lossless
   syntax tree with error nodes and reports `parse.syntax` and
-  `parse.sourceNestingExceeded` diagnostics; of each expression it keeps only
-  its nesting depth, range and literal shape. The Compiler's `GesSyntaxBinder`
-  builds the semantic tree from a tree without errors by reading each node's
-  tokens in parser order. A declaration or statement with a syntax error
+  `parse.sourceNestingExceeded` diagnostics; every expression is a node with its
+  operands as children, which also keeps its nesting depth, diagnostic range and
+  literal shape. A declaration or statement with a syntax error
   becomes one error node from its start through the recovery point; a
   nesting-limit stop turns the innermost open statement and the rest of the
   source into one. The parser also records each name token's role and each
@@ -328,11 +327,31 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   one source on that tree (spelling, repeated parameters, arguments, fields and
   bindings, shadowing, bare names without a visible binding or module
   declaration as `validate.unresolvedVariable`, system endpoints, removed
-  types); the Compiler validator keeps the rules that need other sources, the
-  imports or the runtime.
+  types); `GesAstValidator`, also in Syntax, has the rules that need other sources
+  or the imports.
   `--trees` checks token coverage, nesting and identical trees, roles and
   ranges, error nodes included, for every source in both ports; `--mutants N`
   adds seeded broken variants of the corpus sources (`test-swift.sh` uses 3000).
+- Everything that finds an error of a script stands in Syntax: `GesSyntaxBinder`, the semantic tree, `GesImportResolver`, `GesAstValidator`,
+  `GesImportCheck`, `GesFindings` and `GesSchemaLibrary`. `GesScriptValidator` runs it without a Compiler, `GesProgramBuilder` is a facade over one, and
+  lowering takes tree and resolution from the `GesScriptValidation`. Syntax names no value, opcode or bytecode number: the tree has `GesWatchKind` and
+  (C#) `GesSeriesKind`, which lowering translates, and constants are `GesConstant`. `GesConstantFolding` and `GesTemporalConstants` evaluate them for
+  validation and optimizer alike and must give what the VM gives (`GesConstantAgreementTests`, Swift `ConstantAgreementTests`, on random values). The
+  adapters compare `GesScriptValidator` with the builder for every compiled case of the corpus; the stack tests at the nesting limits also run on the
+  validator alone (`GesScriptValidatorTests`, Swift `ScriptValidatorTests`).
+- The binder reads each node's tokens in parser order, also of a tree with errors: it skips error nodes and puts a `GesErrorStatementNode` (Swift
+  `.error`) into a declaration whose blocks may be other ones, so that no rule about its end judges it.
+- `GesProgramBuilder.Validate` finds everything that is wrong with a script (specs/Diagnostics.md#compiler-diagnostic-collection): syntax, imports,
+  declarations, calls, types, messages, limits of one statement and call cycles (`GesCallGraph`). `Compile(validation)` binds and resolves nothing again;
+  lowering reports only limits of the whole Program and inline assembly, and everything else it cannot do is `compile.invariantViolation`, a defect. A
+  new error of a source is a `validate.*` in the validator, never a throw in lowering.
+- `GesFindings` collects all findings, sorts them into the one order and leaves out what another error may have caused
+  (specs/Diagnostics.md#hidden-findings). A new "not found" finding passes its `GesMissing` kind; a rule that needs all statements of a declaration asks
+  for the error statement; a value of an unresolved type is `Open` and is judged by no rule. The text of an ending such as the closest name is a closure,
+  made in the final order. `python3 scripts/test-hidden-findings.py` breaks valid corpus programs and requires that nothing wrong is reported beside the
+  syntax error (`--port csharp --port swift` compares both); run it after each change of a rule, the parser's recovery or a finding.
+- The diagnostic types (`GesDiagnostic`, its codes, phases, severity, symbol kinds, `GesSourceLocation`), `GesMessageSignature` and `GesHandleAccess` stand
+  in Syntax in both ports; Swift Runtime re-exports them. What of them needs values is an extension member in Runtime.
 - Module identifiers are dot-separated lowercase components with optional
   digits.
 - `import` (specs/Language.md#imports) names schema declarations of the one set of `WithSchemas`; `GesImportResolver` (Swift `ImportResolver.swift`)
@@ -345,27 +364,37 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   Handle types, external types and extensions reach a compilation only through imports of its one schema set or the shipped modules (`WithSchemas`,
   `WithImports` or a source's `import`). There is no catalog and no other source of declarations.
   `WithHandleAccess` marks them by name; a mark of a type that is not imported has no effect and must never show in a diagnostic.
-  With a syntax error only the imports are checked beside it, because schemas and the host's lists alone decide them. An import error that an
+  What a failed import could have brought hides the findings about it (`Hidden` of `GesFindings`). An import error that an
   unreadable text of these lists could cause is left out (`unread` in `GesImportResolver`).
 - A set of imports (`imports Name { ... }` in a schema, specs/Schemas.md#sets-of-imports) is only a name for texts of the host: `GesImportResolver`
   resolves its entries as standard or open imports, so calls, warnings and bytes see nothing new, and `ResolveSet` locates errors in the schema. A list
   of the host for `open` is final (`_isOpenFinal`, Swift `isOpenFinal`); only without one do the sets decide. A script that names a set learns that it
   is one only where the host uses it or everything is open.
 - Every compiler ships the schema modules `ges.geometry` and `ges.host` (specs/Schemas.md#modules-of-ges). Their sources stand in
-  `implementation/schemas/library`; the C# test `TheShippedModulesAreCurrent` writes them as constants into both Compilers with
+  `implementation/schemas/library`; the C# test `TheShippedModulesAreCurrent` writes them as constants into both Syntax modules with
   `GES_UPDATE_BUILTIN_SCHEMAS=1`. `GesSchemaLibrary` parses them once, in a static initializer instead of a lock, and only when a name is not found in
   the compilation's set or an import, hint or warning needs them. They are no part of the set and obey `open`. A change of `GesGeometryLibrary` or
   `GesHostLibrary` changes them too: `GesSchemaLibraryTests` (Swift `SchemaLibraryTests`) compare names, fields, constructors, kinds and units.
+  `ges.cli` (`implementation/schemas/cli/Cli.gess`) is a module of the CLIs alone: `ToolCliSchema` embeds it in both (written by the C# Tool test
+  `TheEmbeddedCliModuleIsCurrent` with the same variable), and the internal `WithHostSchemas` (Swift `@_spi(Tool) withHostSchemas`) gives it to the builder
+  as a second set behind that of `WithSchemas`.
 - An extension call, `x is :a.b` or `CallExternal` in inline assembly without an imported declaration is the error `validate.undeclaredExtension`
-  (specs/Language.md#undeclared-extensions), with or without imports. `GesImportCheck.CallJudge` finds them per source behind the other validation
-  errors of that source, from `GesExchangeNotes`; a new form that calls an extension must note it. The text names the closest declaration, and a
+  (specs/Language.md#undeclared-extensions), with or without imports. `GesImportCheck.CallJudge` finds them
+  from `GesExchangeNotes`; a new form that calls an extension must note it. The text names the closest declaration, and a
   declaration that is not open reads like none. A malformed or repeated name or label is reported once, not also as undeclared.
-- Import warnings (specs/Language.md#import-warnings): the binder notes every message and handler literal, send and extension call in
-  `GesExchangeNotes` while binding; `GesImportCheck` (Swift `ImportCheck.swift`) judges handlers and sends after validation, with the two warnings
-  `validate.unreachableHandler` and `validate.undeliverableSend`. A
-  new form that builds or sends a message must note its literal or call `HideMessages`, because a wrong warning is worse than a missing one. Sends use
-  `GesSchemaValues.CompletesLabels`, the rule of the lenient read. `run` alone passes its host messages. `compare-compiler-output.py` compares
-  warnings with their texts.
+- Message checks (specs/Language.md#message-checks): the binder notes every message and handler literal, send and extension call in
+  `GesExchangeNotes` while binding; `GesImportCheck` (Swift `ImportCheck.swift`) judges handlers and sends, also beside errors, with the two codes
+  `validate.unreachableHandler` and `validate.undeliverableSend`. A followed name is judged at its literal (`Known`, `EndDeclaration`), a name tested by an
+  enclosing `if` at the tests that prove its signature (`EnterGuard`, `Proved`; specs/Language.md#guarded-sends); the finding of a guard covers the whole
+  test (`Place`), while the SourceMap keeps the range of the name. A new form that builds or sends a message must note its literal, a followed name or an
+  unfollowed send (`Unfollowed`), or call `HideMessages`, because a wrong finding is worse than a missing one. Sends use `GesSchemaLabels.Completes`, the
+  rule of the lenient read. `by name` of an outbound import (`IsByName`) switches off the check of the labels only.
+  They are judged in every program, also without an import. `GesMessageStrictness` (`WithMessageStrictness`, Swift `withMessageStrictness`) only chooses the
+  severity; `Off` computes nothing, `Error` also judges handlers beside `parse` and reports each unfollowed send as the warning
+  `validate.unfollowedSend`. The level never reaches a byte, a place or an order.
+  A name is suggested only when it differs in at most half of the longer name (`GesNameDistance.Closest`). Only the first 100 findings of a compilation may
+  look for it (`MaySearch` of the resolver, Swift `maySearch`, also for import errors), because each search compares a name with all others, so findings get
+  their texts in report order.
 - `constant $name be LITERAL` declares a program-wide compile-time scalar.
   Constants are inlined and do not enter Program segments or runtime state.
 - `if let name be expression; condition; let other be expression` short-circuits left to right;
@@ -438,7 +467,7 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   statement only when an operand follows on its line). A block stages its verbs,
   reads the pre-block state, cannot send, cancel or nest, and commits all or
   nothing; `let t be transaction { ... }` binds its `@Transaction` log entry.
-  The Syntax validator owns verb/block placement, the Compiler validator paths
+  `GesSyntaxValidator` owns verb/block placement, `GesAstValidator` paths
   and handle use. Opcodes `0xE4..0xED` and `0xF3` (`TransactionPath`, a verb at a
   place inside a field), the StoreType binding (0x23) and
   `[:argmax]`, `[:argmin]`, `@X[:bytes]`, `@X[:entryBytes]` belong to it; see
@@ -488,15 +517,18 @@ are owned by `specs/Semantics/Text.md` and `specs/Semantics/Numbers.md`.
 
 ## Schemas
 
-`.gess` files (specs/Schemas.md) describe data formats. The Syntax module reads their
-declarations and highlights them; the `Api/Schema` folder of Runtime checks their rules, binds parameters,
-computes the canonical form and FNV-1a 64 hash, and holds the allocation-free
-`GesSchemaWriter` and `GesSchemaReader`, the dump and the document check. `GesSchema` is the
+`.gess` files (specs/Schemas.md) describe data formats. The Syntax module reads their declarations, highlights them and links a set: its `Api/Schema`
+folder checks the rules, resolves references, binds parameters and computes the canonical form and FNV-1a 64 hash (`GesSchemaSet`, `GesSchemaBinder`,
+`GesHandleType`, `GesNetwork`, `GesIdForm`, the check of computed fields). The `Api/Schema` folder of Runtime holds the allocation-free `GesSchemaWriter`
+and `GesSchemaReader`, delta, dump, trim, the document check, the evaluation of computed fields and the registry checks. What of a linked type needs a value or
+a registry is an extension member there (C# `GesHandleTypeValues`, `GesSchemaDocuments`, `GesRegistryChecks`; Swift extensions). A result that Runtime
+keeps on a linked object stands in an untyped slot of it, filled atomically (C# `Volatile` on `object?`, Swift `GesCacheSlot`), because Syntax cannot
+name its type and hosts on other threads share the set. `GesSchema` is the
 immutable description of one declaration with its fields; binding turns it into the flat layout of `GesBoundSchema`. Apart from `GesSchemaValues`, which converts
-Records and Messages and builds the value of each record default once while a set loads (`GesResolvedRecord`), that
-folder uses neither `GesValue` nor the VM, which a repository test enforces;
-the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts there without a value, while its conversion of
-values stands outside (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
+Records and Messages and builds the value of each record default once, on first use (C# `RecordDefault`, Swift `map` of `GesResolvedRecord`), neither
+folder uses `GesValue` or the VM, which a repository test enforces for both ports;
+the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts in Syntax without a value, while its conversion of
+values stands in Runtime (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
 `external :Name as { fields, constructor (...) }` (specs/Schemas.md#external-types; `GesSchemaExternals.cs`, Swift `SchemaExternals.swift`)
 describes types of the application. Like an `extension` block it enters no canonical form, hash, layout or generated code, and `Host.Load` does not
@@ -523,7 +555,7 @@ values; a baseline is the last full record the other side holds, and writer and 
 Writer and reader build on the public `GesBitWriter`, `GesBitReader` and `GesWireRules`, which generated
 schema code calls with constants. The separate Generator package (C# `GameEventScript.Generator`, Swift
 `GameEventScriptGenerator`) depends only on Syntax and Runtime, which it reads through `InternalsVisibleTo`
-and `@_spi(Generator)`; Runtime and Compiler never depend on it, so games never ship it. It is a public
+and `@_spi(Syntax)`, the SPI of everything other modules need of the linked set; Runtime and Compiler never depend on it, so games never ship it. It is a public
 NuGet package and SwiftPM product for build integrations (specs/PublicApi.md#schema-code-generation). It computes the
 language-neutral generation layout (specs/Schemas.md#generation-layout) behind `ges schema layout`, and both
 ports hold the C# and the Swift emitter behind `ges schema generate`, so every CLI writes every language.
@@ -774,7 +806,7 @@ again what is already checked, and give exactly the ordinary message (specs/Publ
 Portable native handlers implement `IGesNativeMessageHandler`.
 Extension namespaces have one or more dotted segments: a call takes the longest dotted path, whose last segment is the function, and an import
 stores that path as one text. Only `GesExtensionReference.FromImport` (Swift `fromImport`) splits it, at the last dot; `host`, `geometry`
-and every namespace below them belong to GES (`GesHostLibrary.Owns`, `GesGeometryLibrary.Owns`, Swift `owns`). `extension` blocks of schemas (specs/Schemas.md#extensions; `GesSchemaExtensions.cs`,
+and every namespace below them belong to GES (`GesReferenceNames` in Syntax, which `GesHostLibrary.Owns` and `GesGeometryLibrary.Owns`, Swift `owns`, ask). `extension` blocks of schemas (specs/Schemas.md#extensions; `GesSchemaExtensions.cs`,
 Swift `SchemaExtensions.swift`) declare functions and predicates. `extension`, `function` and `predicate` are contextual words there. A block enters
 no canonical form, hash, layout or generated code; the generators skip it. The compiler accepts only calls of imported declarations, but checks no
 argument types; `Host.Load` does not read declarations. An embedding's tests compare them with its registry through `GesSchemaSet.CheckExtensions`
@@ -835,8 +867,13 @@ Cases without `schemas`, `imports`, `open` and `handles` import `conformance/fix
 cases with `handles` their handle types and the two modules; other cases exactly what they say
 (specs/Conformance/Environment.md#declarations-for-the-compiler). `compare-compiler-output.py` and the C# fixture exporter follow the same rule, so a
 new external type or extension of the environment is declared in this file and implemented in both registries.
-`examples/card-game/environment/board.gess` declares the functions of `:board`; `BoardSchema.source` holds the same text for the Wasm build, which
-reads no files, and a native test compares both and the registry.
+`compile.messages` (`off`, `warn`, `error`, absent for the default of the compiler) is the level of a case and reaches the runner, both adapters,
+`compare-compiler-output.py` and the fixture exporter. A case that pins `warnings` without testing messages takes `off`.
+`examples/card-game/environment/board.gess` declares the functions of `:board` and every message between the board and a script (`BoardEvents`,
+`BoardCommands`), which its set of imports `CardRules` brings; `BoardSchema.source` holds the same text for the Wasm build, which reads no files, and a
+native test compares both and the registry. All games compile at `error` without a finding, which the native tests require. The board subscribes to the
+members of `BoardCommands` and checks the labels of each with `GesSchemaValues.completeMessage`, so a new message of the board is declared there and gets
+a case in `CardGame.handle`.
 
 Conformance distinguishes exact numeric storage with `:Number.int64` and
 `:Number.binary64`, including corresponding Quantity and Range variants. These
@@ -875,7 +912,8 @@ Unity `Editor` folder. Keep the explicit upload allowlist in
 The root `Package.swift` is the public SwiftPM entry point with seven library
 products: GameEventScriptRuntime, GameEventScriptCompiler,
 GameEventScriptSwiftBridge, GameEventScriptSyntax, GameEventScriptGenerator,
-GameEventScriptNetwork and GameEventScriptNetworkSockets. Only NetworkSockets depends on
+GameEventScriptNetwork and GameEventScriptNetworkSockets. Network depends on Runtime and Syntax directly, in
+C# too, whose Network.Sockets also declares Syntax. Only NetworkSockets depends on
 SwiftNIO (swift-nio, swift-nio-ssl). They use existing sources and share a Git tag/version;
 local development packages remain separate. CLI and TerminalSupport belong only to the
 separate GameEventScriptTool package; Conformance remains internal.
@@ -903,9 +941,9 @@ The separate Swift Runtime package implements Program validation, `.gesb` V1
 Reader/Writer, GESA dumping, serial host lifecycle, the register VM, private
 random streams/scopes, extensions/external types, and runtime literal parsing.
 Runtime remains independent of Conformance and Compiler. The separate
-`implementation/swift/GameEventScriptCompiler` package depends only on Runtime
-and implements binding of the Syntax parser's tree, validation, lowering,
-optimization, register allocation and Program generation. Conformance depends on both packages.
+`implementation/swift/GameEventScriptCompiler` package depends only on Runtime and Syntax
+and implements lowering, optimization, register allocation and Program generation
+from a validation of Syntax. Conformance depends on both packages.
 There is no extra Core package. File I/O belongs to the executable adapter/tests.
 
 Every Swift target, including executable and test targets, declares a direct
@@ -935,7 +973,11 @@ Swift value APIs. VM entry borrows arguments by index rather than allocating an
 argument array. Mutable callback arguments are borrowed only
 for the synchronous invocation.
 `GesSchemaSet.Names` owns a set's resolved declarations and handles; resolved types name them `unowned`, so every object
-that keeps a declaration, handle or type beyond a call also holds `Names`.
+that keeps a declaration, handle or type beyond a call also holds `Names`. Runtime's slots on declarations and types never hold `Names` themselves.
+A `var` of a class that Runtime reads from Syntax on a hot path has a storage of its own, `@exclusivity(unchecked) @usableFromInline var _name`, and an
+SPI property with an `@inlinable` getter over it: a plain SPI `var` pays the exclusivity check of every read across the modules, and the attribute alone
+does not cross them. What only an error path needs, such as `GesSchemaField.wirePath`, is inlined always, because the optimizer leaves a call there that
+costs the hot path registers.
 
 The recursive Swift parser and compiler passes keep payload-free dispatchers and
 one function per form: Debug builds reserve stack for every local and case
@@ -993,13 +1035,13 @@ C#; ordinary package builds do not generate source.
 labels and extension names against C#; its controls are `test-swift-parser-tokens.py`.
 Both compilers must emit byte-identical Programs, including debug sections; only
 BuildMetadata names the producing implementation. `python3 scripts/compare-compiler-output.py`
-compiles every corpus program with both CLIs, requires equal ordered diagnostic codes and
-start positions for rejected programs, checks that checked-in `examples/**/*.gesb` match a
+compiles every corpus program with both CLIs, requires equal complete lists of findings with severity, start and end, and equal texts of warnings and
+undeclared extensions, counts a `compile.invariantViolation` as a crash, checks that checked-in `examples/**/*.gesb` match a
 fresh C# compilation without debug information, and ratchets the remaining differences
 against `scripts/compiler-output-baseline.txt` (`--update-baseline` after a deliberate
 change); `--mutants N` also compiles seeded broken variants of single-source programs, which must agree without a
 baseline (`test-swift.sh` uses 1500), a fifth as many of joint programs with every source mutated, and another fifth of variants that change only the
-name or first label of an extension, where the text of `validate.undeclaredExtension` is compared too; `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits)
+name or first label of an extension; every second mutant compiles at `error`. `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits)
 and compares the dumps of two of them; its controls are `python3 scripts/test-compiler-output-controls.py`. The full
 Swift test script runs both. `python3 scripts/test-constructor-forms.py` runs a matrix of
 type-constructor forms through both CLIs as source, `parse`, `parse strict` and document
@@ -1066,7 +1108,8 @@ allows only these modules and the platform C library (controls:
 from the syntax tree (token kinds, parser roles, owning nodes) and GESA with a small
 line lexer, and GES documents token by token with the document reader's first
 error; it parses editor fragments with top-level statements, while its
-diagnostics are those of a source. UTF-16 spans with categories and diagnostics are
+diagnostics are those of a source. `Highlight(validation, sourceName)` shows the findings of a validation instead, with their severity; cases with a
+`validation` object in `SyntaxHighlighting.md` test it. UTF-16 spans with categories and diagnostics are
 specified in specs/SyntaxHighlighting.md and share Markdown cases under
 conformance/highlighting; `test-syntax-roundtrip.py --trees` also requires equal
 fragment trees and highlighting in both ports. `scripts/test-swift-tool.sh` verifies
@@ -1169,9 +1212,14 @@ error at `imports`, `open` or a schema once however many files the step checks. 
 files and prints each error once.
 With `--schema` and without `--import`, `check`, `compile`, `run`, the console with `:load`, `:reload` and drafts, `--scenario` and build steps import
 all handle types, external types and extension namespaces of the set, but no messages, because their direction is unknown, and no set of imports.
-Without `--schema` nothing is imported; a script imports `ges.geometry` or `ges.host` itself, or `--import` does, which needs no `--schema` for the
+`check` and `compile` without `--import`, and `run` always, also import `inbound Main` and `outbound Console by name` from `ges.cli` (`CliImports` of
+`ToolSchemas`). Without `--schema` nothing else is imported; a script imports `ges.geometry` or `ges.host` itself, or `--import` does, which needs no `--schema` for the
 modules of GES; `--open` does. `bench` reads only `.gesb` files and compiles nothing. Hosts of the CLIs come from `ToolSchemas.HostBuilder` (Swift
 `ToolFiles.hostBuilder`), which registers the geometry and the host library, so that `run` loads what `check` accepts.
+`--messages off|warn|error` of `check`, `compile` and `run`, and `messages` of `scripts` and `compile` steps and of `defaults` in build files set the level. The
+option is passed to a step's command only where the file gives a level. The console, `:load`, `:reload`, drafts, `--scenario`, `document check --program`
+and `schema check` compile with `Off`. After findings about messages at a level nobody chose, a note on stderr names the option, once per command or
+build, not with `--quiet`.
 `check` uses the complete compiler pipeline without writing a binary or executing
 handlers.
 `check`, `compile` and `run` print compiler warnings to stderr, also with `--quiet`; a build step that printed warnings is not recorded as up to date.

@@ -530,6 +530,22 @@ folder uses `GesValue` or the VM, which a repository test enforces for both port
 the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts in Syntax without a value, while its conversion of
 values stands in Runtime (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
+
+All errors of a schema set are reported at once (specs/Schemas.md#source-errors), in `GesSchemaException.Diagnostics` and `GesSchemaSet.Validate` (Swift `GesSchemaError.diagnostics`,
+`validate(sources:)`), in the phase `Schema`; the other members of the exception describe the first. Loading has three steps: read all sources, link them and collect findings in
+`GesSchemaFindings`, and only without a finding compute canonical forms, hashes and the public objects. So no check of a source may stand in the third step or read what it makes.
+
+- **Reading.** `GesSchemaReaderRecovery.cs` (Swift `SchemaReaderRecovery.swift`) goes on behind an error: `NextEntry` in a list, `NextDeclaration` outside. A new list needs an `EntryKind` and adds an entry only
+  behind `EndEntry`; a new kind of declaration has to be known to `AtDeclaration` and its keyword to `AddSchemaKeyword` of `GesHiddenNames`. The C# reader and the parser of imports throw nothing, because an
+  exception costs about 50 µs on .NET 8: `Fail` keeps the first error of an entry and moves to the end of the text, so loops test `_failed`. Swift throws.
+- **Rules.** Each part of specs/Schemas.md#parts-of-a-declaration is a call of `Check` (Swift `check`) that catches its error. A new rule stands in the part it judges, a new part also in that table. A part that
+  needs a broken one throws `GesSchemaException.Hidden()` (Swift `GesSchemaHidden`) and reports nothing. "Not declared" goes through `Missing`, "no such field" through `MissingField`, which know what broken text may
+  declare; a rule about a whole declaration asks for `IsIncomplete` first. A check that catches an error puts back what it had set.
+- **Sets of imports.** What they name is checked only by `CheckImportSets` on a loaded set; the overload with host schemas is for the CLIs, which add `ges.cli`.
+- **Tests.** A corpus case with `error` has this error and no other; `errors` and `importSetIssues` are complete lists with ranges. After a change of a rule, the recovery or a finding run
+  `python3 scripts/test-hidden-findings.py --schemas --port csharp --port swift --breaks 60000`, which breaks each set at one place and requires nothing wrong beside the syntax error, and the same script with
+  `--mutants 30000` in place of `--schemas --breaks 60000`, which compares both ports after up to four changes. `test-swift.sh` runs both with smaller numbers.
+
 `external :Name as { fields, constructor (...) }` (specs/Schemas.md#external-types; `GesSchemaExternals.cs`, Swift `SchemaExternals.swift`)
 describes types of the application. Like an `extension` block it enters no canonical form, hash, layout or generated code, and `Host.Load` does not
 read it. `external`, `constructor` and `unit` are contextual words. An external type stands only in these two kinds of blocks: a new place that names
@@ -1110,7 +1126,7 @@ from the syntax tree (token kinds, parser roles, owning nodes) and GESA with a s
 line lexer, and GES documents token by token with the document reader's first
 error; it parses editor fragments with top-level statements, while its
 diagnostics are those of a source. `Highlight(validation, sourceName)` shows the findings of a validation instead, with their severity; cases with a
-`validation` object in `SyntaxHighlighting.md` test it. UTF-16 spans with categories and diagnostics are
+`validation` object in `SyntaxHighlighting.md` test it. It takes a `GesScriptValidation` for `.ges` and a `GesSchemaValidation` for `.gess`. UTF-16 spans with categories and diagnostics are
 specified in specs/SyntaxHighlighting.md and share Markdown cases under
 conformance/highlighting; `test-syntax-roundtrip.py --trees` also requires equal
 fragment trees and highlighting in both ports. `scripts/test-swift-tool.sh` verifies
@@ -1209,8 +1225,8 @@ steps changed their output; the same script checks it with timed file edits.
 `imports` and `open` of `scripts` and `compile` steps (specs/Build.md#imports-of-scripts) become `--import` and `--open` of the step's commands, which
 puts them into `--plan` and the key; an empty List is the option with an empty text. `BuildFile` checks only `set` and unusable entries, the compiler
 the rest. A build prints compile errors without the context Swift's `check` appends (`ToolIO.errorContext`), and an
-error at `imports`, `open` or a schema once however many files the step checks. `ges schema check` compiles an empty source per set of imports of its
-files and prints each error once.
+error at `imports` or `open` once per step, at a schema once per build (`_schemaErrors` of `BuildCommand`, cleared for each round of `--watch`).
+`ges schema check` uses `CheckImportSets`.
 With `--schema` and without `--import`, `check`, `compile`, `run`, the console with `:load`, `:reload` and drafts, `--scenario` and build steps import
 all handle types, external types and extension namespaces of the set, but no messages, because their direction is unknown, and no set of imports.
 `check` and `compile` without `--import`, and `run` always, also import `inbound Main` and `outbound Console by name` from `ges.cli` (`CliImports` of
@@ -1218,8 +1234,7 @@ all handle types, external types and extension namespaces of the set, but no mes
 modules of GES; `--open` does. `bench` reads only `.gesb` files and compiles nothing. Hosts of the CLIs come from `ToolSchemas.HostBuilder` (Swift
 `ToolFiles.hostBuilder`), which registers the geometry and the host library, so that `run` loads what `check` accepts.
 `--messages off|warn|error` of `check`, `compile` and `run`, and `messages` of `scripts` and `compile` steps and of `defaults` in build files set the level. The
-option is passed to a step's command only where the file gives a level. The console, `:load`, `:reload`, drafts, `--scenario`, `document check --program`
-and `schema check` compile with `Off`. After findings about messages at a level nobody chose, a note on stderr names the option, once per command or
+option is passed to a step's command only where the file gives a level. The console, `:load`, `:reload`, drafts, `--scenario` and `document check --program` compile with `Off`. After findings about messages at a level nobody chose, a note on stderr names the option, once per command or
 build, not with `--quiet`.
 `check` uses the complete compiler pipeline without writing a binary or executing
 handlers.

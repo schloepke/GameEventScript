@@ -387,6 +387,7 @@ internal sealed partial class GesBinaryBuilder
         private readonly List<string> _textConstants = [];
         private readonly Dictionary<string, ushort> _textIndexes = [];
         private readonly List<ushort[]> _uint16Slices = [];
+        private readonly Dictionary<ushort[], ushort> _uint16SliceIndexes = new(UInt16SliceComparer.Instance);
         private readonly List<GesBindingSegment.Entry> _binds = [];
         private readonly List<GesBytecodeInstruction> _instructions = [];
 
@@ -436,12 +437,11 @@ internal sealed partial class GesBinaryBuilder
 
         public ushort AddUInt16Slice(ushort[] value)
         {
-            for (var sliceIndex = 0; sliceIndex < _uint16Slices.Count; sliceIndex++)
-                if (_uint16Slices[sliceIndex].AsSpan().SequenceEqual(value))
-                    return (ushort)sliceIndex;
+            if (_uint16SliceIndexes.TryGetValue(value, out var index)) return index;
             if (_uint16Slices.Count == MaxTableEntries) throw owner.LimitExceeded("lists", MaxTableEntries, RoutineId);
-            var index = (ushort)_uint16Slices.Count;
+            index = (ushort)_uint16Slices.Count;
             _uint16Slices.Add(value);
+            _uint16SliceIndexes.Add(value, index);
             return index;
         }
 
@@ -598,6 +598,21 @@ internal sealed partial class GesBinaryBuilder
             return new GesUInt16IndexListSegment(slices, data);
         }
 
+    }
+
+    // Lists by their elements; an added list is never changed.
+    private sealed class UInt16SliceComparer : IEqualityComparer<ushort[]>
+    {
+        public static readonly UInt16SliceComparer Instance = new();
+
+        public bool Equals(ushort[]? left, ushort[]? right) => left.AsSpan().SequenceEqual(right);
+
+        public int GetHashCode(ushort[] list)
+        {
+            var hash = 2166136261u;
+            foreach (var element in list) hash = (hash ^ element) * 16777619u;
+            return unchecked((int)hash);
+        }
     }
 
     private static int BindKindOrder(GesBinaryBindKind kind)
@@ -773,6 +788,7 @@ internal sealed partial class GesBinaryBuilder
 
         // Values entering a loop remain live through its back edge, even when their
         // last textual use occurs earlier in the body. Inner iterations may read them again.
+        (int First, int Last)[]? registerRanges = null;
         address = 0;
         for (var index = 0; index < items.Count; index++)
         {
@@ -780,7 +796,9 @@ internal sealed partial class GesBinaryBuilder
             if (ReadJumpTarget(instruction) is { } target && labelAddresses[target.Id] <= address)
             {
                 var start = labelAddresses[target.Id];
-                for (var register = 0; register < intervals.Length; register++)
+                // A loop keeps only registers of its own routine alive.
+                var (first, last) = instruction.RoutineId == NoRoutineId ? (0, intervals.Length - 1) : (registerRanges ??= BuildRoutineRegisterRanges())[instruction.RoutineId];
+                for (var register = first; register <= last; register++)
                 {
                     ref var interval = ref intervals[register];
                     if (interval.HasValue && interval.Start < start && interval.End >= start && interval.End < address)
@@ -791,6 +809,21 @@ internal sealed partial class GesBinaryBuilder
         }
 
         return intervals;
+    }
+
+    // The first and last register ID of each routine; registers of the helpers it owns may lie between them.
+    private (int First, int Last)[] BuildRoutineRegisterRanges()
+    {
+        var ranges = new (int First, int Last)[_routines.Count];
+        Array.Fill(ranges, (0, -1));
+        foreach (var register in _registers)
+        {
+            if (register.RoutineId == NoRoutineId) continue;
+            ref var range = ref ranges[register.RoutineId];
+            range = (range.Last < 0 ? register.Id : range.First, register.Id);
+        }
+
+        return ranges;
     }
 
     private void AddOperandRegisterIntervals(RegisterInterval[] intervals, GesOperand operand, int instructionIndex)
@@ -879,29 +912,23 @@ internal sealed partial class GesBinaryBuilder
         Array.Fill(routineMaxRegisterIndexes, -1);
         var temporaryIntervals = BuildSortedTemporaryIntervals(intervals);
         var temporaryIntervalOffset = 0;
+        // Arguments come first, then the routine's other pinned registers, then its temporaries.
+        // Register numbers that do not fit wrap here; RequireFrameLimits rejects their routine before anything reads them.
+        foreach (var routine in _routines)
+            foreach (var argument in routine.ArgumentRegisters)
+                result[argument.Id] = unchecked((ushort)++routineMaxRegisterIndexes[routine.Id]);
+        // One pass over all registers, because one per routine would take quadratic time.
+        foreach (var register in _registers)
+            if (register.RoutineId != NoRoutineId && !register.IsTemporary && !result.ContainsKey(register.Id))
+                result[register.Id] = unchecked((ushort)++routineMaxRegisterIndexes[register.RoutineId]);
+
         foreach (var routine in _routines)
         {
-            // Arguments come first, then the routine's other pinned registers, then its temporaries.
-            // Register numbers that do not fit wrap here; RequireFrameLimits rejects their routine before anything reads them.
-            var nextPinned = 0;
-            foreach (var argument in routine.ArgumentRegisters)
-            {
-                result[argument.Id] = unchecked((ushort)nextPinned);
-                UpdateRoutineMaxRegisterIndex(routineMaxRegisterIndexes, routine.Id, nextPinned++);
-            }
-
-            foreach (var register in _registers)
-            {
-                if (register.RoutineId != routine.Id || register.IsTemporary || result.ContainsKey(register.Id)) continue;
-                result[register.Id] = unchecked((ushort)nextPinned);
-                UpdateRoutineMaxRegisterIndex(routineMaxRegisterIndexes, routine.Id, nextPinned++);
-            }
-
             // Intervals are sorted by routine, so each routine's temporaries form one contiguous run.
             while (temporaryIntervalOffset < temporaryIntervals.Length && _registers[temporaryIntervals[temporaryIntervalOffset].RegisterId].RoutineId < routine.Id) temporaryIntervalOffset++;
             var runEnd = temporaryIntervalOffset;
             while (runEnd < temporaryIntervals.Length && _registers[temporaryIntervals[runEnd].RegisterId].RoutineId == routine.Id) runEnd++;
-            AssignTemporaries(temporaryIntervals.AsSpan(temporaryIntervalOffset, runEnd - temporaryIntervalOffset), routine.Id, result, nextPinned, routineMaxRegisterIndexes);
+            AssignTemporaries(temporaryIntervals.AsSpan(temporaryIntervalOffset, runEnd - temporaryIntervalOffset), routine.Id, result, routineMaxRegisterIndexes[routine.Id] + 1, routineMaxRegisterIndexes);
             temporaryIntervalOffset = runEnd;
             routineLocalCounts[routine.Id] = Math.Max(0, routineMaxRegisterIndexes[routine.Id] + 1 - routine.ArgumentRegisters.Count);
         }

@@ -61,6 +61,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `ges dump`, `dotnet ges dump` and `:dump` take time in proportion to the size of the program; it grew with the square of its
   source lines, debug symbols and handlers. A program of 32,766 locals takes about 0.2 seconds instead of 10 in C# and several
   minutes in Swift. The text is unchanged.
+- The C# compiler takes time in proportion to the size of a program with many handlers, functions, records, constants or source files; it
+  grew with the square of their number. `dotnet ges check` of 16,000 handlers takes 0.9 seconds instead of 2.3. The Swift compiler gains
+  for handlers with many loops and for programs of many files, and loading many handlers of one message gains in both runtimes. Programs
+  and diagnostics are unchanged.
 
 ### Added
 - `GesSchemaValues.CheckMessage(schema, message, parameters)` (Swift `checkMessage(_:_:parameters:)`) checks a message as it was sent against its

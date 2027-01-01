@@ -158,20 +158,20 @@ extension GesBinaryBuilder {
             routine.items.removeLast(count - write)
         }
 
-        // Moves the marked items, in their order, in front of item `target`; every marked index is after `target`, as
-        // C# MoveMarkedBefore.
+        // Moves the marked items, in their order, in front of item `target`, as C# MoveMarkedBefore. `marked` covers the items from
+        // `target` on that can move.
         func moveMarked(before target: Int, _ marked: [Bool]) {
             moved.removeAll(keepingCapacity: true)
             var write = target
-            for read in target..<count {
-                if marked[read] {
+            for read in target..<(target + marked.count) {
+                if marked[read - target] {
                     moved.append(routine.items[read])
                 } else {
                     routine.items[write] = routine.items[read]
                     write += 1
                 }
             }
-            var index = count - 1
+            var index = target + marked.count - 1
             while index >= target + moved.count {
                 routine.items[index] = routine.items[index - moved.count]
                 index -= 1

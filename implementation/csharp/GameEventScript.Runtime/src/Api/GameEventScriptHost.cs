@@ -170,6 +170,8 @@ public sealed partial class GameEventScriptHost
         linked.Profiler = _profiler?.CreateProgramProfiler(program);
         var instance = new GesProgramInstance(this, registrationId, program, linked, ++_loads);
         var initialization = new List<GesSubscriptionEntry>();
+        // Handlers of one signature follow each other and are registered together, because each registration copies those before it.
+        var group = new List<GesSubscriptionEntry>();
         for (var index = 0; index < linked.Handlers.Length; index++)
         {
             var handler = linked.Handlers[index];
@@ -177,9 +179,13 @@ public sealed partial class GameEventScriptHost
             if (GesSystemEndpoints.IsInitializationName(handler.Signature.Name))
                 initialization.Add(entry);
             else
-                Register(entry);
+            {
+                if (group.Count > 0 && !group[0].SharesRegistration(entry)) Register(group);
+                group.Add(entry);
+            }
         }
 
+        if (group.Count > 0) Register(group);
         instance.NextRegistration = _instances;
         _instances = instance;
         ChangeHandlers();
@@ -327,7 +333,7 @@ public sealed partial class GameEventScriptHost
             GesMessageTags.Create(matchingTags),
             GesMessageTags.Create(withoutTags),
             matchArguments: true, priority, _nextRegistrationOrder++);
-        Register(entry);
+        Register([entry]);
         entry.NextNativeRegistration = _nativeSubscriptions;
         _nativeSubscriptions = entry;
         return new GesSubscription(this, registrationId);
@@ -356,7 +362,7 @@ public sealed partial class GameEventScriptHost
             GesMessageTags.Create(matchingTags),
             GesMessageTags.Create(withoutTags),
             matchArguments: false, priority, _nextRegistrationOrder++);
-        Register(entry);
+        Register([entry]);
         entry.NextNativeRegistration = _nativeSubscriptions;
         _nativeSubscriptions = entry;
         return new GesSubscription(this, registrationId);
@@ -860,11 +866,13 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
-    private void Register(GesSubscriptionEntry entry)
+    // Registers entries that share their registration and priority, in registration order, and empties the list.
+    private void Register(List<GesSubscriptionEntry> added)
     {
-        var index = entry.MatchArguments ? _exact : _byName;
-        var key = entry.MatchArguments ? entry.Signature.SignatureId : entry.Signature.Name;
-        index[key] = index.TryGetValue(key, out var entries) ? Insert(entries, entry) : [entry];
+        var index = added[0].MatchArguments ? _exact : _byName;
+        var key = added[0].RegistrationKey;
+        index[key] = index.TryGetValue(key, out var entries) ? Insert(entries, added) : [.. added];
+        added.Clear();
         ChangeHandlers();
     }
 
@@ -971,15 +979,15 @@ public sealed partial class GameEventScriptHost
         return false;
     }
 
-    private static GesSubscriptionEntry[] Insert(GesSubscriptionEntry[] entries, GesSubscriptionEntry entry)
+    // No earlier entry stands between the added ones, because they share their priority and are the newest.
+    private static GesSubscriptionEntry[] Insert(GesSubscriptionEntry[] entries, List<GesSubscriptionEntry> added)
     {
-        var result = new GesSubscriptionEntry[entries.Length + 1];
+        var result = new GesSubscriptionEntry[entries.Length + added.Count];
         var target = entries.Length;
-        for (var index = 0; index < entries.Length; index++)
-            if (GesSubscriptionEntry.Compare(entry, entries[index]) < 0) { target = index; break; }
+        while (target > 0 && GesSubscriptionEntry.Compare(added[0], entries[target - 1]) < 0) target--;
         Array.Copy(entries, 0, result, 0, target);
-        result[target] = entry;
-        Array.Copy(entries, target, result, target + 1, entries.Length - target);
+        added.CopyTo(result, target);
+        Array.Copy(entries, target, result, target + added.Count, entries.Length - target);
         return result;
     }
 

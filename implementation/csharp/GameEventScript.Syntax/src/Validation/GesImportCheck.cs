@@ -301,17 +301,41 @@ internal sealed class GesImportCheck
     {
         var inbound = new List<GesImportedMessage>(_imports.Messages(true));
         foreach (var message in inbound) _reaching.Add(message.Signature.Name, message.Signature.Parameters);
+        var inboundByName = ByName(inbound);
+        var literals = All(notes, static note => note.Literals);
+        var literalNames = All(notes, static note => note.LiteralNames);
         return handler =>
         {
             var labels = handler.DispatchKind == GesEventHandlerDispatchKind.ExactSignature ? handler.SignatureLabels : null;
             if (handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest || GesSystemEndpoints.IsSystemEndpointName(handler.Message)) return null;
             var signature = labels is null ? handler.Message : GesMessageSignature.JoinSignatureId(handler.Message, labels);
-            foreach (var note in notes)
-                if (labels is null ? note.LiteralNames.Contains(handler.Message) : note.Literals.Contains(signature)) return null;
-            foreach (var message in inbound)
-                if (message.Signature.Name == handler.Message && (labels is null || (message.IsPartial ? HasEach(message.Signature.Parameters, labels) : message.Signature.SignatureId == signature))) return null;
+            if (labels is null ? literalNames.Contains(handler.Message) : literals.Contains(signature)) return null;
+            if (!inboundByName.TryGetValue(handler.Message, out var messages)) return (labels, signature);
+            foreach (var message in messages)
+                if (labels is null || (message.IsPartial ? HasEach(message.Signature.Parameters, labels) : message.Signature.SignatureId == signature)) return null;
             return (labels, signature);
         };
+    }
+
+    // The texts of all sources, so that a program of many is not searched source by source.
+    private static HashSet<string> All(IReadOnlyList<GesExchangeNotes> notes, Func<GesExchangeNotes, HashSet<string>> texts)
+    {
+        if (notes.Count == 1) return texts(notes[0]);
+        var all = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var note in notes) all.UnionWith(texts(note));
+        return all;
+    }
+
+    private static Dictionary<string, List<GesImportedMessage>> ByName(List<GesImportedMessage> messages)
+    {
+        var byName = new Dictionary<string, List<GesImportedMessage>>(StringComparer.Ordinal);
+        foreach (var message in messages)
+        {
+            if (!byName.TryGetValue(message.Signature.Name, out var same)) byName.Add(message.Signature.Name, same = []);
+            same.Add(message);
+        }
+
+        return byName;
     }
 
     // Finds the signature of a send that nothing takes.
@@ -333,12 +357,14 @@ internal sealed class GesImportCheck
                 if (receivers.Add(labels is null ? handler.Message : GesMessageSignature.JoinSignatureId(handler.Message, labels))) _takers.Add(handler.Message, labels);
             }
 
+        var outboundByName = ByName(outbound);
         return send =>
         {
             var signature = GesMessageSignature.JoinSignatureId(send.Name, send.Labels);
             if (receivers.Contains(send.Name) || receivers.Contains(signature)) return null;
-            foreach (var message in outbound)
-                if (message.Signature.Name == send.Name && GesSchemaLabels.Completes(message.Schema, send.Labels)) return null;
+            if (!outboundByName.TryGetValue(send.Name, out var messages)) return signature;
+            foreach (var message in messages)
+                if (GesSchemaLabels.Completes(message.Schema, send.Labels)) return null;
             return signature;
         };
     }

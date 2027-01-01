@@ -8,15 +8,15 @@ extension GesBinaryBuilder {
     func allocate(_ routine: GesRoutinePlan) {
         // Intervals use instruction ordinals; labels occupy no position.
         let instructions = routine.items.compactMap(\.instruction)
-        var intervals: [Int: (Int, Int)] = [:]
+        var intervals: [(start: Int, end: Int)?] = .init(repeating: nil, count: routine.registers)
         for (index, instruction) in instructions.enumerated() {
             let slots = OperandSlots.of(instruction, &operandLayouts)
             for slot in slots.registers {
                 let register = Int(instruction.field(slot))
-                intervals[register] = (intervals[register]?.0 ?? index, index)
+                intervals[register] = (intervals[register]?.start ?? index, index)
             }
             for slot in slots.lists {
-                for register in lists[Int(instruction.field(slot))] { intervals[Int(register)] = (intervals[Int(register)]?.0 ?? index, index) }
+                for register in lists[Int(instruction.field(slot))] { intervals[Int(register)] = (intervals[Int(register)]?.start ?? index, index) }
             }
         }
         // Keep values entering a loop alive through its back edge: a later iteration
@@ -26,7 +26,10 @@ extension GesBinaryBuilder {
             switch instruction.opcode {
             case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing:
                 let start = addresses[Int(instruction.word2)]
-                if start <= index { for register in 0..<routine.registers { if let interval = intervals[register], interval.0 < start, interval.1 >= start, interval.1 < index { intervals[register] = (interval.0, index) } } }
+                if start > index { continue }
+                for register in intervals.indices {
+                    if let interval = intervals[register], interval.start < start, interval.end >= start, interval.end < index { intervals[register] = (interval.start, index) }
+                }
             default: break
             }
         }
@@ -36,11 +39,15 @@ extension GesBinaryBuilder {
             mapping[register] = next
             next += 1
         }
-        let temporaries = intervals.filter { !routine.pinned.contains($0.key) }.sorted { a, b in a.value.0 == b.value.0 ? a.key < b.key : a.value.0 < b.value.0 }
+        var temporaries: [(register: Int, start: Int, end: Int)] = []
+        for (register, interval) in intervals.enumerated() {
+            if let interval, !routine.pinned.contains(register) { temporaries.append((register, interval.start, interval.end)) }
+        }
+        temporaries.sort { a, b in a.start == b.start ? a.register < b.register : a.start < b.start }
         var active: [(end: Int, register: Int)] = []
         var free: [Int] = []
-        for (id, interval) in temporaries {
-            for index in active.indices.reversed() where active[index].end < interval.0 {
+        for (id, start, end) in temporaries {
+            for index in active.indices.reversed() where active[index].end < start {
                 free.append(active[index].register)
                 active.remove(at: index)
             }
@@ -52,7 +59,7 @@ extension GesBinaryBuilder {
                 next += 1
             }
             mapping[id] = register
-            active.append((interval.1, register))
+            active.append((end, register))
         }
         for index in routine.items.indices {
             guard case .instruction(let instruction, let location) = routine.items[index] else { continue }

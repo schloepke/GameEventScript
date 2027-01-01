@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 final class GesSubscriptionEntry {
     let signature: GesMessageSignature
     let requiredTags: [GesTagName], excludedTags: [GesTagName]
@@ -63,6 +65,11 @@ final class GesSubscriptionEntry {
     // Whether both entries filter tags identically.
     func hasSameTagFilter(_ other: GesSubscriptionEntry) -> Bool {
         requiredTags == other.requiredTags && excludedTags == other.excludedTags && requiredTagAlternatives == other.requiredTagAlternatives
+    }
+
+    // Whether the host keeps both in the same list: by signature or, for one that takes any arguments, by message name.
+    func sharesRegistration(_ other: GesSubscriptionEntry) -> Bool {
+        matchArguments == other.matchArguments && (matchArguments ? GesText.scalarEqual(signature.signatureId, other.signature.signatureId) : GesText.scalarEqual(signature.name, other.signature.name))
     }
 
     static func precedes(_ left: GesSubscriptionEntry, _ right: GesSubscriptionEntry) -> Bool { left.priority != right.priority ? left.priority > right.priority : left.order < right.order }

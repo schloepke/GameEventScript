@@ -59,6 +59,8 @@ internal sealed partial class GesBinaryBuilder
             var rewrittenStart = -1;
             var rewrittenEnd = -1;
             var moved = false;
+            // What an earlier loop hoisted was written before every later loop of the round anyway.
+            bool[]? hoistedRegisters = null;
             for (var end = 0; end < context.Count; end++)
             {
                 if (context.GetInstruction(end) is not { } backEdge ||
@@ -82,7 +84,6 @@ internal sealed partial class GesBinaryBuilder
 
                 // One forward sweep finds chains such as a constant load and the product reading it.
                 bool[]? marked = null;
-                bool[]? hoistedRegisters = null;
                 for (var index = start + 1; index < end; index++)
                 {
                     if (context.GetInstruction(index) is not { } candidate ||
@@ -92,7 +93,7 @@ internal sealed partial class GesBinaryBuilder
                         continue;
                     }
 
-                    (marked ??= new bool[context.Count])[index] = true;
+                    (marked ??= new bool[end - start])[index - start] = true;
                     (hoistedRegisters ??= new bool[context.RegisterCount])[candidate.Destination.RegisterRef.Id] = true;
                 }
 

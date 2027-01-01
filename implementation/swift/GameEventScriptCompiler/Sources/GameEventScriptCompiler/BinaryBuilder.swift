@@ -21,6 +21,8 @@ final class GesBinaryBuilder {
     // Operand slot layouts per opcode shape, shared by every routine of this compilation.
     var operandLayouts: [Int64: OperandSlots] = [:]
     var sourcePositions: [UInt32: [UInt64: Int]] = [:]
+    // The lines and columns of each source whose byte offsets the source map needs, collected once for all sources.
+    var neededPositions: [UInt32: Set<UInt64>]?
     // The handle types the Program names with their hash and state schema, and the type lists of state reads.
     var handleTypes: [String: (hash: UInt64, stateName: String, projections: [String])] = [:]
     var handleStateReads: [[String]] = []
@@ -371,13 +373,18 @@ final class GesBinaryBuilder {
         func key(_ line: Int?, _ column: Int?) -> UInt64 { UInt64(line ?? 0) << 32 | UInt64(column ?? 0) }
 
         if sourcePositions[id] == nil {
-            var needed: Set<UInt64> = []
-            for r in routines {
-                for location in r.locations where location.sourceID == id {
-                    needed.insert(key(location.line, location.column))
-                    needed.insert(key(location.endLine, location.endColumn))
+            if neededPositions == nil {
+                var all: [UInt32: Set<UInt64>] = [:]
+                for r in routines {
+                    for location in r.locations {
+                        guard let source = location.sourceID else { continue }
+                        all[source, default: []].insert(key(location.line, location.column))
+                        all[source, default: []].insert(key(location.endLine, location.endColumn))
+                    }
                 }
+                neededPositions = all
             }
+            let needed = neededPositions![id] ?? []
             var positions: [UInt64: Int] = [:]
             var line = 1
             var column = 1

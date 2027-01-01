@@ -65,6 +65,8 @@ extension GesBinaryBuilder {
         var rewritten: (start: Int, end: Int)?
         var deferred = false
         var moved = false
+        // What an earlier loop hoisted was written before every later loop of the round anyway.
+        var hoisted: [Bool] = []
         for end in 0..<context.count {
             guard let backEdge = context.instruction(at: end), Self.backEdges.contains(backEdge.opcode) else { continue }
             let header = Int(backEdge.word2)
@@ -77,14 +79,11 @@ extension GesBinaryBuilder {
             guard !context.isRoutineEntryLabel(header), analysis.hasSingleEntry(context, start, end) else { continue }
             // One forward sweep finds chains such as a constant load and the product reading it.
             var marked: [Bool] = []
-            var hoisted: [Bool] = []
             for index in (start + 1)..<end {
                 guard let candidate = context.instruction(at: index), isHoistable(context, candidate, index, start: start, end: end, analysis: analysis, hoisted: hoisted) else { continue }
-                if marked.isEmpty {
-                    marked = .init(repeating: false, count: context.count)
-                    hoisted = .init(repeating: false, count: context.routine.registers)
-                }
-                marked[index] = true
+                if marked.isEmpty { marked = .init(repeating: false, count: end - start) }
+                if hoisted.isEmpty { hoisted = .init(repeating: false, count: context.routine.registers) }
+                marked[index - start] = true
                 hoisted[Int(candidate.word0)] = true
             }
             if marked.isEmpty { continue }

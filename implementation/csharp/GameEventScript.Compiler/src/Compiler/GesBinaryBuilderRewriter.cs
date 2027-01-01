@@ -39,22 +39,27 @@ internal sealed partial class GesBinaryBuilder
         if (_preservedRoutines.Count == 0) return OptimizeRegion(items);
         var result = new List<PlanItem>();
         var region = new List<PlanItem>();
-        var entries = new HashSet<int>();
-        foreach (var routine in _routines) entries.Add(routine.EntryLabel.Id);
+        var routines = new Dictionary<int, int>();
+        foreach (var routine in _routines) routines.Add(routine.EntryLabel.Id, routine.Id);
+        // All routines between two preserved ones are one region, because each region costs as much as the whole Program has registers.
+        var preserved = false;
         foreach (var item in items)
         {
-            if (item.Label is { } label && entries.Contains(label.Id) && region.Count != 0) Flush();
+            if (item.Label is { } label && routines.TryGetValue(label.Id, out var routine) && _preservedRoutines.Contains(routine) != preserved)
+            {
+                Flush();
+                preserved = !preserved;
+            }
+
             region.Add(item);
         }
+
         Flush();
         return result.ToArray();
 
         void Flush()
         {
-            var preserved = false;
-            foreach (var item in region)
-                if (item.Instruction is { } instruction && _preservedRoutines.Contains(instruction.RoutineId)) preserved = true;
-            result.AddRange(preserved ? region.ToArray() : OptimizeRegion(region));
+            result.AddRange(preserved ? region : OptimizeRegion(region));
             region.Clear();
         }
     }
@@ -74,6 +79,7 @@ internal sealed partial class GesBinaryBuilder
     {
         private readonly GesBinaryBuilder _builder;
         private readonly List<PlanItem> _items;
+        private bool[]? _isEntryLabel;
 
         internal RewriteContext(GesBinaryBuilder builder, IReadOnlyList<PlanItem> items)
         {
@@ -91,26 +97,30 @@ internal sealed partial class GesBinaryBuilder
 
         internal int LabelCount => _builder._labels.Count;
 
-        // Moves the marked items, in their order, in front of `target`; every marked index is after `target`.
+        // Moves the marked items, in their order, in front of `target`. `marked` covers the items from `target` on that can move.
         internal void MoveMarkedBefore(int target, bool[] marked)
         {
             var moved = new List<PlanItem>();
             var writeIndex = target;
-            for (var readIndex = target; readIndex < _items.Count; readIndex++)
+            for (var offset = 0; offset < marked.Length; offset++)
             {
-                if (marked[readIndex]) moved.Add(_items[readIndex]);
-                else _items[writeIndex++] = _items[readIndex];
+                if (marked[offset]) moved.Add(_items[target + offset]);
+                else _items[writeIndex++] = _items[target + offset];
             }
 
-            for (var index = _items.Count - 1; index >= target + moved.Count; index--) _items[index] = _items[index - moved.Count];
+            for (var index = target + marked.Length - 1; index >= target + moved.Count; index--) _items[index] = _items[index - moved.Count];
             for (var index = 0; index < moved.Count; index++) _items[target + index] = moved[index];
         }
 
         internal bool IsRoutineEntryLabel(GesLabelRef label)
         {
-            foreach (var routine in _builder._routines)
-                if (routine.EntryLabel.Id == label.Id) return true;
-            return false;
+            if (_isEntryLabel is null)
+            {
+                _isEntryLabel = new bool[LabelCount];
+                foreach (var routine in _builder._routines) _isEntryLabel[routine.EntryLabel.Id] = true;
+            }
+
+            return _isEntryLabel[label.Id];
         }
 
         public InstructionPlan? GetInstruction(int index) => (uint)index < (uint)_items.Count ? _items[index].Instruction : null;

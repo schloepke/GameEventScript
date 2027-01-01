@@ -58,6 +58,11 @@ internal sealed class GesSubscriptionEntry
     internal GesSubscriptionEntry? NextNativeRegistration { get; set; }
     internal string DispatchSignatureId { get; }
 
+    // What the host finds the entry by: its signature or, for one that takes any arguments, its message name.
+    internal string RegistrationKey => MatchArguments ? Signature.SignatureId : Signature.Name;
+
+    internal bool SharesRegistration(GesSubscriptionEntry other) => MatchArguments == other.MatchArguments && string.Equals(RegistrationKey, other.RegistrationKey, StringComparison.Ordinal);
+
     internal static GesSubscriptionEntry ForNative(
         long registrationId,
         GesMessageSignature signature,

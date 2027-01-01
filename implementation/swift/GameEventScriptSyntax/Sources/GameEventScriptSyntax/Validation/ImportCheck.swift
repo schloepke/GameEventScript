@@ -314,17 +314,28 @@ struct GesImportCheck {
     // Finds the labels, if they count, and the signature of a handler that nothing reaches.
     private static func handlerJudge(_ inbound: [GesImportedMessage], _ notes: [GesExchangeNotes], _ candidates: inout Candidates) -> (GesDefinition) -> (labels: [String]?, signature: String)? {
         for message in inbound { candidates.add(message.signature.name, Array(message.signature.parameters)) }
+        let inboundByName = Dictionary(grouping: inbound, by: \.signature.name)
+        let literals = all(notes, \.literals)
+        let literalNames = all(notes, \.literalNames)
         return { handler in
             guard let labels = receives(handler) else { return nil }
             let signature = labels.map { callableSignature(handler.name, $0) } ?? handler.name
-            if notes.contains(where: { labels == nil ? $0.literalNames.contains(handler.name) : $0.literals.contains(signature) }) { return nil }
-            for message in inbound where message.signature.name == handler.name {
+            if labels == nil ? literalNames.contains(handler.name) : literals.contains(signature) { return nil }
+            for message in inboundByName[handler.name] ?? [] {
                 guard let labels else { return nil }
                 let given = Array(message.signature.parameters)
                 if message.isPartial ? labels.allSatisfy(given.contains) : given == labels { return nil }
             }
             return (labels, signature)
         }
+    }
+
+    // The texts of all sources, so that a program of many is not searched source by source.
+    private static func all(_ notes: [GesExchangeNotes], _ texts: (GesExchangeNotes) -> Set<String>) -> Set<String> {
+        if notes.count == 1 { return texts(notes[0]) }
+        var all: Set<String> = []
+        for note in notes { all.formUnion(texts(note)) }
+        return all
     }
 
     // Finds the signature of a send that nothing takes.
@@ -340,10 +351,11 @@ struct GesImportCheck {
                 if receivers.insert(labels.map { callableSignature(handler.name, $0) } ?? handler.name).inserted { candidates.add(handler.name, labels) }
             }
         }
+        let outboundByName = Dictionary(grouping: outbound, by: \.signature.name)
         return { send in
             let signature = callableSignature(send.name, send.labels)
             if receivers.contains(send.name) || receivers.contains(signature) { return nil }
-            if outbound.contains(where: { $0.signature.name == send.name && GesSchemaLabels.completes($0.schema, send.labels) }) { return nil }
+            if outboundByName[send.name]?.contains(where: { GesSchemaLabels.completes($0.schema, send.labels) }) == true { return nil }
             return signature
         }
     }

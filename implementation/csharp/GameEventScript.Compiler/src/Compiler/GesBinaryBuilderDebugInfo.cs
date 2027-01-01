@@ -85,10 +85,10 @@ internal sealed partial class GesBinaryBuilder
             var utf8 = Encoding.UTF8.GetBytes(document.Text);
             var charLines = BuildLineStartCharacters(document.Text);
             var byteLines = new uint[charLines.Length];
-            for (var line = 0; line < charLines.Length; line++) byteLines[line] = checked((uint)Encoding.UTF8.GetByteCount(document.Text, 0, charLines[line]));
+            for (var line = 1; line < charLines.Length; line++) byteLines[line] = checked(byteLines[line - 1] + (uint)Encoding.UTF8.GetByteCount(document.Text, charLines[line - 1], charLines[line] - charLines[line - 1]));
             var hash = sha256.ComputeHash(utf8);
             sourceMetadata[index] = new GesSourceMapSource(document.SourceId, document.SourceName, checked((uint)utf8.Length), hash, byteLines);
-            sourceData[index] = new SourceData(document, charLines, utf8.Length);
+            sourceData[index] = new SourceData(document, charLines, byteLines);
         }
 
         var mappings = new List<GesSourceMapEntry>();
@@ -131,8 +131,10 @@ internal sealed partial class GesBinaryBuilder
     private static SourceData? ResolveSourceData(GesSourceLocation? location, IReadOnlyList<SourceData> sources)
     {
         if (location is null) return null;
-        if (location.SourceId.HasValue)
+        if (location.SourceId is { } id)
         {
+            // The sources are numbered by their place.
+            if (id < sources.Count && sources[(int)id].Document.SourceId == id) return sources[(int)id];
             for (var index = 0; index < sources.Count; index++) if (sources[index].Document.SourceId == location.SourceId.Value) return sources[index];
         }
         for (var index = 0; index < sources.Count; index++) if (string.Equals(sources[index].Document.SourceName, location.SourceName, StringComparison.Ordinal)) return sources[index];
@@ -142,20 +144,20 @@ internal sealed partial class GesBinaryBuilder
     private static ByteRange? ResolveByteRange(GesSourceLocation location, SourceData source)
     {
         if (!location.Line.HasValue || !location.Column.HasValue) return null;
-        var startChar = ResolveCharacterOffset(source.Document.Text, source.LineStartCharacters, location.Line.Value, location.Column.Value);
-        var endChar = ResolveCharacterOffset(source.Document.Text, source.LineStartCharacters, location.EndLine ?? location.Line.Value, location.EndColumn ?? location.Column.Value);
-        if (endChar < startChar) endChar = startChar;
-        var startByte = Encoding.UTF8.GetByteCount(source.Document.Text, 0, startChar);
-        var byteLength = Encoding.UTF8.GetByteCount(source.Document.Text, startChar, endChar - startChar);
-        return new ByteRange(checked((uint)startByte), checked((uint)byteLength));
+        var start = ResolveByteOffset(source, location.Line.Value, location.Column.Value);
+        var end = ResolveByteOffset(source, location.EndLine ?? location.Line.Value, location.EndColumn ?? location.Column.Value);
+        return new ByteRange(start, end < start ? 0 : end - start);
     }
 
-    private static int ResolveCharacterOffset(string text, IReadOnlyList<int> lineStarts, int line, int column)
+    // Counts from the start of the line, because counting from the start of the source would take quadratic time.
+    private static uint ResolveByteOffset(SourceData source, int line, int column)
     {
-        var lineIndex = Math.Clamp(line - 1, 0, Math.Max(0, lineStarts.Count - 1));
-        var start = lineStarts.Count == 0 ? 0 : lineStarts[lineIndex];
-        var end = lineIndex + 1 < lineStarts.Count ? lineStarts[lineIndex + 1] : text.Length;
-        return GesText.Utf16OffsetForScalarOffset(text, start, end, Math.Max(0, column - 1));
+        var (text, lineStarts) = (source.Document.Text, source.LineStartCharacters);
+        var lineIndex = Math.Clamp(line - 1, 0, lineStarts.Length - 1);
+        var start = lineStarts[lineIndex];
+        var end = lineIndex + 1 < lineStarts.Length ? lineStarts[lineIndex + 1] : text.Length;
+        var offset = GesText.Utf16OffsetForScalarOffset(text, start, end, Math.Max(0, column - 1));
+        return checked(source.LineStartBytes[lineIndex] + (uint)Encoding.UTF8.GetByteCount(text, start, offset - start));
     }
 
     private static int[] BuildLineStartCharacters(string text)
@@ -180,6 +182,6 @@ internal sealed partial class GesBinaryBuilder
     }
 
     private sealed record DebugSegments(GesDebugSymbolsSegment? Symbols, GesSourceMapSegment? SourceMap, GesSourceArchiveSegment? SourceArchive);
-    private sealed record SourceData(GesSourceDocument Document, int[] LineStartCharacters, int Utf8Length);
+    private sealed record SourceData(GesSourceDocument Document, int[] LineStartCharacters, uint[] LineStartBytes);
     private readonly record struct ByteRange(uint Start, uint Length);
 }

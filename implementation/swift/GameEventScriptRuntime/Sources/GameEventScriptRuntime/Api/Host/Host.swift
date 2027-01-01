@@ -312,6 +312,8 @@ public final class GameEventScriptHost {
         loads += 1
         let instance = GesProgramInstance(host: self, id: id, linked: linked, loadPosition: loads)
         var initialization: ContiguousArray<GesSubscriptionEntry> = []
+        // Handlers of one signature follow each other and are registered together, because each registration copies those before it.
+        var group: ContiguousArray<GesSubscriptionEntry> = []
         for handler in linked.handlers {
             let entry = GesSubscriptionEntry(
                 signature: handler.signature,
@@ -327,8 +329,17 @@ public final class GameEventScriptHost {
                 address: Int(handler.binding.entryAddress),
                 resolvedArguments: handler.binding.resolvedArguments.isEmpty ? nil : handler.binding.resolvedArguments
             )
-            if handler.signature.name == "initialization" { initialization.append(entry) } else { register(entry) }
+            if handler.signature.name == "initialization" {
+                initialization.append(entry)
+                continue
+            }
+            if let first = group.first, !first.sharesRegistration(entry) {
+                register(group)
+                group.removeAll(keepingCapacity: true)
+            }
+            group.append(entry)
         }
+        if !group.isEmpty { register(group) }
         instances[instance.registrationID] = instance
         changeHandlers()
         if !initialization.isEmpty {
@@ -368,7 +379,7 @@ public final class GameEventScriptHost {
         let excluded = try GesMessageTags(withoutTags).map { GesTagName($0, word: GesNameWord.tag($0)) }
         let id = try registrationID()
         let entry = GesSubscriptionEntry(signature: signature, requiredTags: required, excludedTags: excluded, matchArguments: matchArguments, priority: priority, order: order(), id: id, native: handler, instance: nil, address: 0)
-        register(entry)
+        register([entry])
         native[id] = entry
         return GesSubscription(host: self, id: id)
     }
@@ -911,14 +922,18 @@ public final class GameEventScriptHost {
         return nextOrder
     }
 
-    private func register(_ entry: GesSubscriptionEntry) {
-        if entry.resolvedArguments != nil { anyResolving = true }
+    // Registers entries that share their registration and priority, in registration order.
+    private func register(_ added: ContiguousArray<GesSubscriptionEntry>) {
+        let entry = added[0]
+        if added.contains(where: { $0.resolvedArguments != nil }) { anyResolving = true }
         let named = handlers.findOrAdd(entry.signature.name)
         if entry.signature.name == "undeliverable" { undeliverableHandlers = named }
         let key = entry.matchArguments ? entry.signature.signatureId : nil
         var items = named.entries(key)
-        items.append(entry)
-        items.sort(by: GesSubscriptionEntry.precedes)
+        // No earlier entry stands between the added ones, because they share their priority and are the newest.
+        var target = items.count
+        while target > 0 && GesSubscriptionEntry.precedes(entry, items[target - 1]) { target -= 1 }
+        items.insert(contentsOf: added, at: target)
         named.set(key, items)
         changeHandlers()
     }

@@ -49,9 +49,9 @@ public enum GesSyntaxKind: String, CaseIterable, Sendable {
     case register
 }
 
-/// A diagnostic of the highlighted source: a syntax error or a violated single-source rule.
+/// A diagnostic of the highlighted source: a syntax error, a violated single-source rule or a finding of a validation.
 ///
-/// Rules that need other sources, stores or a host are checked only by the Compiler.
+/// Rules that need other sources, schemas or a host are only in the findings of a `GesScriptValidation`.
 public struct GesHighlightDiagnostic: Equatable, Sendable {
     /// The stable diagnostic code, such as `parse.syntax` or `validate.duplicateVariable`.
     public let code: String
@@ -61,6 +61,8 @@ public struct GesHighlightDiagnostic: Equatable, Sendable {
     public let start: Int
     /// Range length in UTF-16 code units; zero for a position, such as the end of an unfinished source.
     public let length: Int
+    /// Whether it is an error or a warning. Only a validation has warnings.
+    public let severity: GesDiagnosticSeverity
 }
 
 /// An immutable UTF-16 range with its category and the diagnostics that cover it.

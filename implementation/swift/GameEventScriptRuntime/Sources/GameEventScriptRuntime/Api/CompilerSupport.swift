@@ -5,59 +5,8 @@
 
 /// Shared implementation boundary for the separately packaged compiler.
 @_spi(Compiler) public enum GesCompilerSupport {
-    /// Recognizes a source numeric literal using the runtime's numeric rules; returns nil for invalid input.
-    public static func number(_ text: String, percentage: Bool = false) -> GesValue? { GesTextNumberCast.read(text, percentage: percentage, allowGrouping: false) }
-
-    /// Validates labels for an explicit built-in data constructor without evaluating its arguments.
-    public static func dataArguments(_ type: String, _ labels: [String]) -> Bool { GesLiteralForms.positions(type, labels) != nil }
-
-    /// The source type name of a date or time form name such as `dateTime`, `DateTime`; nil for every other name.
-    public static func temporalTypeName(_ type: String) -> String? { GesDataConstruction.temporalKind(type).map(GesValue.temporalTypeName) }
-
-    /// The value a date or time cast of a constant gives, Nothing when it is no value of the type; nil for another type.
-    public static func temporalCast(_ value: GesValue, _ type: String) -> GesValue? { GesDataConstruction.temporalKind(type).map { GesTemporalOperations.cast(value, $0) } }
-
-    /// The value a date or time constructor of constant arguments gives, Nothing when they make no value.
-    public static func temporalConstruct(_ type: String, _ labels: [String], _ values: [GesValue]) -> GesValue {
-        (try? GesDataConstruction.create(type, labels, values, nil)) ?? .nothing
-    }
-
-    /// Whether a constant is an offset: ISO Text, an exact Duration or a seconds Quantity of whole minutes under 24 hours.
-    public static func isTemporalOffset(_ value: GesValue) -> Bool { GesTemporalOperations.offset(value) != nil }
-
-    /// Whether a value is a Duration with months or days, which has no fixed length.
-    public static func isCalendarDuration(_ value: GesValue) -> Bool { value.kind == .duration && (value.durationMonths != 0 || value.durationDays != 0) }
-
-    /// Applies the source Number cast, including text parsing and invalid-input-to-Nothing conversion.
-    public static func castNumber(_ value: GesValue) -> GesValue { GesCasts.number(value) }
-
     /// The modifiers of a `Cast` to the declared type of a parameter or field: KeepFailure where the cast gives a value for Nothing.
     public static func declaredCastFlags(_ kind: GesBytecodeTypeKind) -> UInt8 { kind.castGivesValue ? GesBytecodeInstruction.keepFailureFlag : 0 }
-
-    /// Evaluates a supported constant arithmetic operation; returns nil for an unsupported opcode.
-    public static func arithmetic(_ opcode: GesBytecodeOpCode, _ left: GesValue, _ right: GesValue) -> GesValue? {
-        switch opcode {
-        case .add: return GesMath.add(left, right)
-        case .subtract: return GesMath.add(left, right, subtract: true)
-        case .multiply, .divide, .integerDivide, .modulo, .remainder, .power: return GesMath.arithmetic(opcode, left, right)
-        default: return nil
-        }
-    }
-
-    /// Unit of a product of two quantities by the closed derivation table, or nil when unsupported.
-    public static func productUnit(_ left: GesQuantityUnit, _ right: GesQuantityUnit) -> GesQuantityUnit? { GesQuantityUnit.product(left, right) }
-
-    /// Unit of a quotient of two quantities by the closed derivation table, or nil when unsupported.
-    public static func quotientUnit(_ dividend: GesQuantityUnit, _ divisor: GesQuantityUnit) -> GesQuantityUnit? { GesQuantityUnit.quotient(dividend, divisor) }
-
-    /// Parses a `:Quantity(...)` unit name, such as `m/s`, `°/s` or `none`.
-    public static func quantityUnit(_ name: String) -> GesQuantityUnit? { GesQuantityUnit(quantityName: name) }
-
-    /// Parses a portable unit type name such as `meterPerSecond`.
-    public static func unit(typeName: String) -> GesQuantityUnit? { GesQuantityUnit(typeName: typeName) }
-
-    /// The stable bytecode UnitId of a unit.
-    public static func unitID(_ unit: GesQuantityUnit) -> UInt8 { unit.unitID }
 
     /// Computes the portable SHA-256 digest used by compiler source metadata.
     public static func sha256(_ bytes: [UInt8]) -> [UInt8] { GesSha256.digest(bytes) }
@@ -138,9 +87,6 @@ extension GesCompilerSupport {
             }
         }
     }
-
-    /// The most names and indexes a verb path may have, counted alone (specs/HostRuntime.md#change-paths).
-    public static var maxChangePathParts: Int { GesChangePath.maxParts }
 
     /// Returns operand positions referencing individual string constants.
     public static func textSlots(_ instruction: GesBytecodeInstruction) -> [Int] {

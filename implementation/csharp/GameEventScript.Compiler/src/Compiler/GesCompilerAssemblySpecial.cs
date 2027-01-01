@@ -3,6 +3,7 @@
 
 using System;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 

@@ -674,7 +674,7 @@ public sealed partial class GameEventScriptHost
         if (items.Length < 2 || !TagOrNothing(items[items.Length - 1], out var detail)) return undecided;
         var details = new string?[operations.Count];
         var named = new bool[operations.Count];
-        Span<int> indexes = stackalloc int[GesChangePath.MaxParts];
+        Span<int> indexes = stackalloc int[GesVerbPaths.MaxParts];
         for (var position = 0; position < items.Length - 1; position++)
         {
             var issue = items[position].AsList();

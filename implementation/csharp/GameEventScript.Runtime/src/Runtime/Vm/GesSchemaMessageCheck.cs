@@ -114,7 +114,7 @@ internal struct GesSchemaMessageCheck
             ? OneOf(Array.ConvertAll(schema.Members, member => member.Name), "") : schema.Name);
 
     // The label of a declared argument; the carried message of an envelope follows the parameters of the set.
-    private static string Label(GesResolvedDeclaration schema, int argument) => argument == schema.Fields.Length ? GesSchemaValues.MessageLabel : GesSchemaValues.Label(schema.Fields[argument]);
+    private static string Label(GesResolvedDeclaration schema, int argument) => argument == schema.Fields.Length ? GesSchemaValues.MessageLabel : GesSchemaLabels.Label(schema.Fields[argument]);
 
     // Whether the lenient read finds a value for a left-out argument.
     private static bool MayBeLeftOut(GesResolvedDeclaration schema, int argument)

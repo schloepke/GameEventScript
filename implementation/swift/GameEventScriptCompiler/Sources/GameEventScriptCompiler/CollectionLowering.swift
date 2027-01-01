@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension GesCompiler {
     // Selectors that an enclosing pipeline terminal evaluates inline, element by element.
@@ -35,7 +36,12 @@ extension GesCompiler {
         }
     }
 
-    func isAlwaysTrueCount(_ s: GesSelector) -> Bool { s.operation == "count" && (s.expressions.isEmpty || s.expressions.first.flatMap(scalarConstant) == .boolean(true)) }
+    func isTrueLiteral(_ e: GesExpression?) -> Bool {
+        guard let value = e.flatMap(scalarConstant), value.kind == .boolean else { return false }
+        return value.isTrue
+    }
+
+    func isAlwaysTrueCount(_ s: GesSelector) -> Bool { s.operation == "count" && (s.expressions.isEmpty || isTrueLiteral(s.expressions.first)) }
 
     // Selectors whose lowering only iterates their source, so a store read can feed them lazily: the inline pipeline
     // terminals and the folds and filtered choices of C#.
@@ -78,7 +84,7 @@ extension GesCompiler {
         case "term": r.emit(.term, d, input, try expression(s.expressions[0], r, scope))
         case "distinct" where s.expressions.isEmpty: r.emit(.distinct, d, input)
         // As C#: a count whose predicate is the literal true counts directly.
-        case "count" where s.expressions.isEmpty || s.expressions.first.flatMap(scalarConstant) == .boolean(true): r.emit(.count, d, input)
+        case "count" where s.expressions.isEmpty || isTrueLiteral(s.expressions.first): r.emit(.count, d, input)
         case "first" where s.expressions.isEmpty, "last" where s.expressions.isEmpty, "single" where s.expressions.isEmpty: r.emit(s.operation == "first" ? .first : s.operation == "last" ? .last : .single, d, input)
         case "take", "drop", "draw": try slice(s, d, input, r)
         case "hasPattern", "takePattern": try dicePattern(input, s, d, r, scope)
@@ -89,9 +95,9 @@ extension GesCompiler {
 
     func indexAccess(_ input: Int, _ index: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         // As in C#, only a unitless integer literal is an immediate index; `values[3m]` reads the property.
-        if case .literal(let v) = index.kind, v.valueKind == .integer, !v.hasUnit, let n = v.integerValue, (0...65535).contains(n) {
+        if case .literal(let v) = index.kind, v.kind == .integer, !v.hasUnit, let n = v.integerValue, (0...65535).contains(n) {
             r.emit(.indexAccess, d, Int(n), input)
-        } else if case .literal(let v) = index.kind, v.valueKind == .tag || v.valueKind == .text, let tag = v.textValue, !namesHandleType(tag) {
+        } else if case .literal(let v) = index.kind, v.kind == .tag || v.kind == .text, let tag = v.textValue, !namesHandleType(tag) {
             r.emit(.memberAccess, d, builder.text(tag), input)
         } else {
             r.emit(.propertyAccess, d, try expression(index, r, scope), input)
@@ -377,7 +383,7 @@ extension GesCompiler {
             bindComponents(p.names, fallback: p.name, current: current, r, child)
             if p.operation != "filter" {
                 current = try expression(p.expressions[0], r, child)
-            } else if scalarConstant(p.expressions[0]) != .boolean(true) {
+            } else if !isTrueLiteral(p.expressions[0]) {
                 loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, try expression(p.expressions[0], r, child)))
             }
         }
@@ -386,14 +392,14 @@ extension GesCompiler {
 
     // Terminals that use the current element itself instead of evaluating a projection.
     func projectsCurrent(_ s: GesSelector) -> Bool {
-        ["objectMatch", "take", "drop", "draw"].contains(s.operation) || ["count", "filter"].contains(s.operation) && s.expressions.first.flatMap(scalarConstant) == .boolean(true)
+        ["objectMatch", "take", "drop", "draw"].contains(s.operation) || ["count", "filter"].contains(s.operation) && isTrueLiteral(s.expressions.first)
     }
 
     func pipelineAccumulate(_ loop: inout PipelineLoop, _ s: GesSelector, current: Int, projected: Int, value: Int, match: Int, _ d: Int, _ r: GesRoutinePlan) throws {
         switch s.operation {
         case "foreach": break
         case "filter", "select", "take", "drop", "draw":
-            if s.operation == "filter" && s.expressions.first.flatMap(scalarConstant) != .boolean(true) { loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, projected)) }
+            if s.operation == "filter" && !isTrueLiteral(s.expressions.first) { loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, projected)) }
             r.emit(.listBuilderAdd, 0, loop.collector, s.operation == "select" ? projected : current)
         case "map", "group", "distinct", "order":
             let op: GesBytecodeOpCode = s.operation == "map" ? .mapBuilderAdd : s.operation == "group" ? .groupBuilderAdd : s.operation == "distinct" ? .distinctBuilderAdd : .orderBuilderAdd
@@ -403,7 +409,7 @@ extension GesCompiler {
             r.emit(s.operation == "all" ? .loadFalse : .loadTrue, d)
             loop.endJumps.append(r.emit(.jump))
         case "count":
-            if !s.expressions.isEmpty && s.expressions.first.flatMap(scalarConstant) != .boolean(true) { loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, projected)) }
+            if !s.expressions.isEmpty && !isTrueLiteral(s.expressions.first) { loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, projected)) }
             r.emit(.add, loop.count, loop.count, loop.one)
         case "sum", "average":
             if s.operation == "average" { r.emit(.add, loop.count, loop.count, loop.one) }

@@ -12,9 +12,6 @@ struct GesChangePathStep: Equatable, Sendable {
 // The place in an entry's state that a change operation names (specs/HostRuntime.md#change-paths), parsed. The first step is
 // held inline, so the path of a field or of one of its elements allocates nothing and its text is built only when it is read.
 struct GesChangePath: Equatable, Sendable {
-    // The most names and indices of a path, counted alone.
-    static let maxParts = 16
-
     // The path of the whole entry.
     static let entry = GesChangePath(name: nil, index: 0, rest: nil)
 
@@ -124,7 +121,7 @@ struct GesChangePath: Equatable, Sendable {
             let start = at
             while at < text.count && text[at] != UInt8(ascii: ".") && text[at] != UInt8(ascii: "[") { at += 1 }
             parts += 1
-            if parts > maxParts { return nil }
+            if parts > GesVerbPaths.maxParts { return nil }
             let name = String(decoding: text[start..<at], as: UTF8.self)
             if !GesText.isLowerName(name) { return nil }
             var index = 0
@@ -140,7 +137,7 @@ struct GesChangePath: Equatable, Sendable {
                     at += 1
                 }
                 parts += 1
-                if parts > maxParts || index == 0 || index > Int(Int32.max) || !template && text[digits] == UInt8(ascii: "0") || at == text.count || text[at] != UInt8(ascii: "]") { return nil }
+                if parts > GesVerbPaths.maxParts || index == 0 || index > Int(Int32.max) || !template && text[digits] == UInt8(ascii: "0") || at == text.count || text[at] != UInt8(ascii: "]") { return nil }
                 at += 1
             }
 

@@ -185,7 +185,7 @@ public sealed partial class GameEventScriptHost
         ChangeHandlers();
         if (initialization.Count > 0)
         {
-            var message = GesSystemEndpoints.CreateInitializationMessage();
+            var message = GameEventScriptMessage.CreateInitialization();
             instance.Initialization = Sort(initialization.ToArray());
             // No host callbacks occur between the capacity check and this initialization enqueue.
             var pending = new GesPendingMessage(message, instance.Initialization, [], ++_lastSendId, instance);

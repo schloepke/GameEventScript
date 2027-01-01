@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 using OpCode = GameEventScript.Api.GesBytecodeOpCode;
 
 namespace GameEventScript.Compiler;

@@ -1,7 +1,6 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Tool) import GameEventScriptCompiler
 @_spi(Builtin) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 

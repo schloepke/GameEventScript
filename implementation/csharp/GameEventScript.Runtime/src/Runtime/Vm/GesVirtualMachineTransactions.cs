@@ -5,6 +5,7 @@ using System;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBytecodeTypeKind;
 using static GameEventScript.Api.GesQuantityUnit;
 
@@ -303,7 +304,7 @@ internal partial class GesVirtualMachine
         var count = template.Indexes;
         if (count == 0) return template;
         var list = Program.UInt16IndexLists.Resolve(registers);
-        Span<int> indexes = stackalloc int[GesChangePath.MaxParts];
+        Span<int> indexes = stackalloc int[GesVerbPaths.MaxParts];
         for (var position = 0; position < count; position++)
         {
             if (RoutedIndex(storage, in Register(list[position])) is not { } index) return null;

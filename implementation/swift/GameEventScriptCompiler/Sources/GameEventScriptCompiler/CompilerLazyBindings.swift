@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // A `let` bound to a store read of keys, values or entries that only feeds the source of the next statement reads lazily
 // (specs/Language.md#lazy-store-reads). Its read is deferred to that source, which the statement evaluates first, so the

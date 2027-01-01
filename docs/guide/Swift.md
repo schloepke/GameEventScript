@@ -316,6 +316,9 @@ for finding in validation.diagnostics {
 if !validation.hasErrors { program = try builder.compile(validation) }
 ```
 
+An editor that links no compiler checks scripts with `GesScriptValidator` of the Syntax module, with the same findings
+([example](../../implementation/swift/GameEventScriptSyntax/README.md#check-a-script-without-the-compiler)).
+
 ## Read data documents
 
 > **Since: 0.5.0**

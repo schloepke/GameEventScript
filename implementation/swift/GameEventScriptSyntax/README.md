@@ -6,7 +6,7 @@
 > **Since: 0.5.0**
 
 `GameEventScriptSyntax` is the SwiftPM module with the GES lexer, parser,
-single-source validator and GES document and schema readers that Runtime and
+script validator and GES document and schema readers that Runtime and
 Compiler build on, the linked schema sets (`GesSchemaSet`, `GesSchema`, `GesHandleType`,
 `GesNetwork` and what they describe) and the diagnostic types they report with, all of which Runtime re-exports. For editors and terminals it highlights GES and GESA from the lossless syntax
 tree, GES documents (`.gesd`) with their first document error and GES schemas
@@ -66,6 +66,29 @@ statements outside a handler, as console input is. `result.diagnostics` lists th
 syntax errors, or else the violated single-source rules, with UTF-16 ranges. An
 incomplete result, for an input above the length bound, has no spans: render it
 plain.
+
+## Check a script without the Compiler
+
+> **Since: Unreleased**
+
+`GesScriptValidator` finds every error and warning that the Compiler's `validate()` finds, and the highlighter shows those of one source at their places:
+
+```swift
+let schemas = try GesSchemaSet(sources: [.init(name: "contract.gess", text: contractText)])
+let validation = GesScriptValidator()
+    .withSchemas(schemas)
+    .withImports("inbound Hit from engine.combat")
+    .withMessageStrictness(.error)
+    .addScript(source, sourceName: "Carrier.ges")
+    .validate()
+
+for finding in try highlighter.highlight(validation, sourceName: "Carrier.ges").diagnostics {
+    underline(start: finding.start, length: finding.length, isError: finding.severity == .error, finding.message)
+}
+```
+
+`validation.diagnostics` also holds the findings in other sources and in the texts of `withImports`, and `validation.imports` the names the script may
+use. A script without errors can only fail to compile for a limit of the whole Program or inline assembly.
 
 ## Terminal and GESA
 

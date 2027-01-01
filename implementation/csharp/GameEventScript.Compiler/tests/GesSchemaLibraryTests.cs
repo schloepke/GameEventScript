@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading.Tasks;
 using GameEventScript.Api;
 using GameEventScript.Compiler;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tests.Native;
 
@@ -36,8 +37,8 @@ public sealed class GesSchemaLibraryTests
 
         (string Path, string Text)[] outputs =
         [
-            (Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Compiler", "src", "Compiler", "GesSchemaLibraryText.cs"), CSharp(texts[0], texts[1])),
-            (Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptCompiler", "Sources", "GameEventScriptCompiler", "SchemaLibraryText.swift"), Swift(texts[0], texts[1]))
+            (Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Syntax", "src", "Schemas", "GesSchemaLibraryText.cs"), CSharp(texts[0], texts[1])),
+            (Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptSyntax", "Sources", "GameEventScriptSyntax", "Schemas", "SchemaLibraryText.swift"), Swift(texts[0], texts[1]))
         ];
         foreach (var (path, text) in outputs)
         {
@@ -51,7 +52,7 @@ public sealed class GesSchemaLibraryTests
             // Copyright 2026 Stephan Schlöpke
             // SPDX-License-Identifier: Apache-2.0
 
-            namespace GameEventScript.Compiler;
+            namespace GameEventScript.Syntax;
 
             // Written from implementation/schemas/library by GesSchemaLibraryTests with GES_UPDATE_BUILTIN_SCHEMAS=1. Do not edit.
             internal static partial class GesSchemaLibrary

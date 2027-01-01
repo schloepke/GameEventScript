@@ -8,6 +8,7 @@ using GameEventScript.Api;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
@@ -379,7 +380,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         // Preserve decimal source spelling metadata used to select continuous random bounds.
         if (expression is GesFloatLiteralExpressionNode or GesUnitFloatLiteralExpressionNode or GesIntegerLiteralExpressionNode or GesUnitIntegerLiteralExpressionNode) return null;
 
-        if (EvaluateConstantValue(expression) is not { } value) return null;
+        if (GesConstantFolding.Evaluate(expression) is not { } value) return null;
         var literal = ConvertValueToLiteral(value);
         // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#randomness-dice-and-series).
         if (expression is GesUnaryExpressionNode { Operator: GesUnaryOperator.Negate } negation && IsDecimalSpelling(negation.Operand))
@@ -533,485 +534,45 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         return optimized;
     }
 
-    internal static GesValue? EvaluateConstantValue(GesExpressionNode expression)
-    {
-        switch (expression)
-        {
-            case GesBooleanLiteralExpressionNode booleanLiteral: return GesValue.GesBoolean(booleanLiteral.Value);
-            case GesNothingLiteralExpressionNode: return GesValue.GesNothing();
-            case GesIntegerLiteralExpressionNode integerLiteral: return GesValue.GesInteger(integerLiteral.Value);
-            case GesUnitIntegerLiteralExpressionNode unitIntegerLiteral:
-                return GesQuantityUnits.ParseTypeName(unitIntegerLiteral.UnitName) is { } integerUnit
-                    ? GesValue.GesInteger(unitIntegerLiteral.Value, integerUnit)
-                    : GesValue.GesNothing();
-            case GesFloatLiteralExpressionNode floatLiteral: return GesValue.GesFloat(floatLiteral.Value);
-            case GesUnitFloatLiteralExpressionNode unitFloatLiteral:
-                return GesQuantityUnits.ParseTypeName(unitFloatLiteral.UnitName) is { } unit
-                    ? GesValue.GesFloat(unitFloatLiteral.Value, unit)
-                    : GesValue.GesNothing();
-            case GesPercentageLiteralExpressionNode percentageLiteral: return GesValue.GesPercentage(percentageLiteral.RatioValue);
-            case GesTextLiteralExpressionNode textLiteral: return GesValue.GesText(textLiteral.Value);
-            case GesTagLiteralExpressionNode tagLiteral: return GesValue.GesTag(tagLiteral.Name);
-            case GesListLiteralExpressionNode listLiteral:
-            {
-                var items = new GesValue[listLiteral.Items.Count];
-                for (var index = 0; index < listLiteral.Items.Count; index++)
-                {
-                    if (EvaluateConstantValue(listLiteral.Items[index]) is not { } item) return null;
-
-                    items[index] = item;
-                }
-
-                return GesValue.GesList(items);
-            }
-            case GesMapLiteralExpressionNode mapLiteral:
-            {
-                var keys = new string[mapLiteral.Entries.Count];
-                var values = new GesValue[mapLiteral.Entries.Count];
-                for (var index = 0; index < mapLiteral.Entries.Count; index++)
-                {
-                    var entry = mapLiteral.Entries[index];
-                    if (EvaluateConstantValue(entry.Value) is not { } entryValue) return null;
-
-                    keys[index] = entry.Key;
-                    values[index] = entryValue;
-                }
-
-                return GesValue.GesMap(keys, values);
-            }
-            case GesTypeCastExpressionNode typeCastExpression: return EvaluateConstantTypeCastValue(typeCastExpression);
-            case GesUnaryExpressionNode unaryExpression: return EvaluateConstantUnary(unaryExpression);
-            case GesBinaryExpressionNode binaryExpression: return EvaluateConstantBinary(binaryExpression);
-            default: return null;
-        }
-    }
-
-    // An operation without a result although its operands are present has a reason the runtime gives, so it never folds to
-    // `nothing` (specs/Language.md#reasons-of-ges). Logic over values without a truth and `default` give no reason.
-    private static GesValue? EvaluateConstantUnary(GesUnaryExpressionNode unary)
-    {
-        if (EvaluateConstantValue(unary.Operand) is not { } operand) return null;
-        var value = EvaluateConstantUnaryValue(unary.Operator, operand);
-        return value is { IsNothing: true } && !operand.IsNothing && unary.Operator is not GesUnaryOperator.Not ? null : value;
-    }
-
-    private static GesValue? EvaluateConstantBinary(GesBinaryExpressionNode binary)
-    {
-        if (EvaluateConstantValue(binary.Left) is not { } left ||
-            EvaluateConstantValue(binary.Right) is not { } right)
-        {
-            return null;
-        }
-
-        var value = EvaluateConstantBinaryValue(binary.Operator, left, right);
-        return value is { IsNothing: true } && !left.IsNothing && !right.IsNothing
-            && binary.Operator is not (GesBinaryOperator.Default or GesBinaryOperator.Or or GesBinaryOperator.And or GesBinaryOperator.Xor or GesBinaryOperator.Implies)
-            ? null
-            : value;
-    }
-
-    private static GesValue? EvaluateConstantTypeCastValue(GesTypeCastExpressionNode typeCast)
-    {
-        if (EvaluateConstantValue(typeCast.Value) is not { } source) return null;
-
-        switch (typeCast.TypeName)
-        {
-            case "number":
-            case "numeric": return GesNumberOperations.Cast(in source) is { IsNothing: false } number ? number : source.IsNothing ? source : null;
-            default: return null;
-        }
-    }
-
-    private static GesValue? EvaluateConstantUnaryValue(GesUnaryOperator unaryOperator, GesValue operand)
-    {
-        switch (unaryOperator)
-        {
-            case GesUnaryOperator.Not:
-                return operand.Kind is GesBytecodeTypeKind.Nothing or
-                    GesBytecodeTypeKind.List or
-                    GesBytecodeTypeKind.Map or
-                    GesBytecodeTypeKind.Dice or
-                    GesBytecodeTypeKind.Bytes
-                    ? GesValue.GesNothing()
-                    : GesValue.GesBoolean(!operand.AsBoolean());
-            case GesUnaryOperator.HasValue: return GesValue.GesBoolean(operand.HasValue);
-            case GesUnaryOperator.Empty: return GesValue.GesBoolean(!operand.HasValue);
-            case GesUnaryOperator.Negate
-                when operand.Kind == GesBytecodeTypeKind.Integer &&
-                     operand.IntegerValue != long.MinValue:
-                return GesValue.GesInteger(-operand.IntegerValue, operand.Unit);
-            case GesUnaryOperator.Abs when operand.Kind is GesBytecodeTypeKind.Integer:
-                return operand.IntegerValue == long.MinValue
-                    ? GesValue.GesFloat(-(double)operand.IntegerValue, operand.Unit)
-                    : GesValue.GesInteger(Math.Abs(operand.IntegerValue), operand.Unit);
-            case GesUnaryOperator.Abs when operand.Kind is GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage:
-                return operand.Kind == GesBytecodeTypeKind.Percentage
-                    ? GesValue.GesPercentage(Math.Abs(operand.AsNumber()))
-                    : GesValue.GesFloat(Math.Abs(operand.AsNumber()), operand.Unit);
-            // Approximation functions run on the target platform's math library, never at compile time, so a folded value
-            // can never differ from the same computation at run time (specs/Semantics/Numbers.md).
-            case GesUnaryOperator.NaturalLog or GesUnaryOperator.Exp: return null;
-            case GesUnaryOperator.Floor:
-            case GesUnaryOperator.Ceil:
-            case GesUnaryOperator.Truncate:
-            case GesUnaryOperator.RoundHalfEven:
-            case GesUnaryOperator.RoundHalfUp:
-            case GesUnaryOperator.RoundHalfDown:
-                if (operand.Kind is not (GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage or GesBytecodeTypeKind.Boolean)) return GesValue.GesNothing();
-
-                var rounded = unaryOperator switch
-                {
-                    GesUnaryOperator.Floor => Math.Floor(operand.AsNumber()),
-                    GesUnaryOperator.Ceil => Math.Ceiling(operand.AsNumber()),
-                    GesUnaryOperator.Truncate => Math.Truncate(operand.AsNumber()),
-                    GesUnaryOperator.RoundHalfEven => Math.Round(operand.AsNumber(), 0, MidpointRounding.ToEven),
-                    GesUnaryOperator.RoundHalfUp => Math.Round(operand.AsNumber(), 0, MidpointRounding.AwayFromZero),
-                    GesUnaryOperator.RoundHalfDown => RoundHalfTowardZero(operand.AsNumber()),
-                    _ => 0d
-                };
-                // Rounding keeps the quantity unit, as in the VM.
-                return GesValue.GesInteger(ToIntegerSaturated(rounded), operand.Unit);
-            case GesUnaryOperator.DegreeToRadians:
-                if ((operand.Unit.IsNumericUnit() && operand.Unit != GesQuantityUnit.UnitDegree) ||
-                    operand.Kind is not (GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage or GesBytecodeTypeKind.Boolean) ||
-                    !double.IsFinite(operand.AsNumber()))
-                {
-                    return GesValue.GesNothing();
-                }
-
-                return GesValue.GesFloat(operand.AsNumber() / 180d * GesMathConstants.Pi);
-            case GesUnaryOperator.DegreeFromRadians:
-                if (operand.Unit.IsNumericUnit() ||
-                    operand.Kind is not (GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage or GesBytecodeTypeKind.Boolean) ||
-                    !double.IsFinite(operand.AsNumber()))
-                {
-                    return GesValue.GesNothing();
-                }
-
-                return GesValue.GesFloat(operand.AsNumber() / GesMathConstants.Pi * 180d, GesQuantityUnit.UnitDegree);
-            case GesUnaryOperator.WrapDegree:
-                if ((operand.Unit.IsNumericUnit() && operand.Unit != GesQuantityUnit.UnitDegree) ||
-                    operand.Kind is not (GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage or GesBytecodeTypeKind.Boolean) ||
-                    !double.IsFinite(operand.AsNumber()))
-                {
-                    return GesValue.GesNothing();
-                }
-
-                var wrapped = operand.AsNumber() % 360d;
-                if (wrapped < 0d) wrapped += 360d;
-                return GesValue.GesFloat(wrapped == 360d ? 0d : wrapped, GesQuantityUnit.UnitDegree);
-            default: return null;
-        }
-    }
-
-    private static GesValue? EvaluateConstantBinaryValue(GesBinaryOperator binaryOperator, GesValue left, GesValue right)
-    {
-        switch (binaryOperator)
-        {
-            case GesBinaryOperator.Default: return left.HasValue ? left : right;
-            case GesBinaryOperator.Or: return EvaluateConstantOr(left, right);
-            case GesBinaryOperator.And: return EvaluateConstantAnd(left, right);
-            case GesBinaryOperator.Xor:
-                if (IsTruthIndeterminate(left) || IsTruthIndeterminate(right)) return GesValue.GesNothing();
-
-                return GesValue.GesBoolean(left.AsBoolean() ^ right.AsBoolean());
-            case GesBinaryOperator.Implies: return EvaluateConstantImplies(left, right);
-            // Membership and text boundaries compare a `nothing` like any other value (specs/Language.md#lookup-and-membership).
-            case GesBinaryOperator.Contains or GesBinaryOperator.ContainsValue or GesBinaryOperator.StartsWith or GesBinaryOperator.EndsWith: return null;
-            case GesBinaryOperator.Power: return IsExactIntegerPower(left, right) ? GesNumberOperations.Power(in left, in right) : null;
-        }
-
-        if (left.IsNothing || right.IsNothing)
-        {
-            // List subtraction treats Nothing as an element to remove, not scalar propagation.
-            if (binaryOperator == GesBinaryOperator.Subtract && left.Kind == GesBytecodeTypeKind.List) return null;
-            return GesValue.GesNothing();
-        }
-
-        var sameUnit = left.Unit == right.Unit;
-        var bothIntegers = left.Kind == GesBytecodeTypeKind.Integer &&
-                           right.Kind == GesBytecodeTypeKind.Integer;
-        if (bothIntegers && sameUnit)
-        {
-            switch (binaryOperator)
-            {
-                case GesBinaryOperator.IntegerDivide:
-                    return GesNumber.FloorDivideExact(left.IntegerValue, right.IntegerValue) is { } quotient
-                        ? GesValue.GesInteger(quotient, DivideResultUnit(left.Unit))
-                        : GesValue.GesFloat(Math.Floor((double)left.IntegerValue / right.IntegerValue), DivideResultUnit(left.Unit));
-                case GesBinaryOperator.Modulo: return right.IntegerValue == 0 ? GesValue.GesNothing() : GesValue.GesInteger(GesNumber.Modulo(left.IntegerValue, right.IntegerValue), left.Unit);
-                case GesBinaryOperator.Remainder: return right.IntegerValue == 0 ? GesValue.GesNothing() : GesValue.GesInteger(GesNumber.Remainder(left.IntegerValue, right.IntegerValue), left.Unit);
-            }
-        }
-
-        if (ReadFiniteNumber(left) is not { } leftNumber ||
-            ReadFiniteNumber(right) is not { } rightNumber)
-        {
-            return null;
-        }
-
-        switch (binaryOperator)
-        {
-            case GesBinaryOperator.Equal:
-                if (!bothIntegers || !sameUnit) goto default;
-                return GesValue.GesBoolean(left.IntegerValue == right.IntegerValue);
-            case GesBinaryOperator.NotEqual:
-                if (!bothIntegers || !sameUnit) goto default;
-                return GesValue.GesBoolean(left.IntegerValue != right.IntegerValue);
-            case GesBinaryOperator.Less:
-                if (!bothIntegers || !sameUnit) goto default;
-                return GesValue.GesBoolean(left.IntegerValue < right.IntegerValue);
-            case GesBinaryOperator.Greater:
-                if (!bothIntegers || !sameUnit) goto default;
-                return GesValue.GesBoolean(left.IntegerValue > right.IntegerValue);
-            case GesBinaryOperator.LessOrEqual:
-                if (!bothIntegers || !sameUnit) goto default;
-                return GesValue.GesBoolean(left.IntegerValue <= right.IntegerValue);
-            case GesBinaryOperator.GreaterOrEqual:
-                if (!bothIntegers || !sameUnit) goto default;
-                return GesValue.GesBoolean(left.IntegerValue >= right.IntegerValue);
-            case GesBinaryOperator.Add: return FoldAdd(left, right, leftNumber, rightNumber);
-            case GesBinaryOperator.Subtract: return FoldSubtract(left, right, leftNumber, rightNumber);
-            case GesBinaryOperator.Multiply: return FoldMultiply(left, right, leftNumber, rightNumber);
-            // Quotients of differing units follow the derivation table, as in the VM; percentages keep their own rules.
-            case GesBinaryOperator.Divide when rightNumber != 0d &&
-                                               (sameUnit || left.Kind != GesBytecodeTypeKind.Percentage && right.Kind != GesBytecodeTypeKind.Percentage) &&
-                                               GesQuantityUnits.Quotient(left.Unit, right.Unit) is { } quotientUnit:
-                // As the VM, a percentage divided by a number or a Boolean stays a percentage.
-                if (left.Kind == GesBytecodeTypeKind.Percentage && right.Kind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Boolean) return GesValue.GesPercentage(leftNumber / rightNumber);
-
-                return CreateNumber(leftNumber / rightNumber, quotientUnit, false);
-            case GesBinaryOperator.IntegerDivide when rightNumber != 0d && sameUnit: return CreateNumber(Math.Floor(leftNumber / rightNumber), DivideResultUnit(left.Unit), true);
-            case GesBinaryOperator.Modulo when rightNumber != 0d && sameUnit:
-            {
-                var remainder = leftNumber % rightNumber;
-                if (remainder != 0d &&
-                    (remainder < 0d && rightNumber > 0d || remainder > 0d && rightNumber < 0d))
-                {
-                    remainder += rightNumber;
-                }
-
-                return CreateNumber(remainder, left.Unit, bothIntegers);
-            }
-            case GesBinaryOperator.Remainder when rightNumber != 0d && sameUnit:
-            {
-                return CreateNumber(leftNumber % rightNumber, left.Unit, bothIntegers);
-            }
-            default: return null;
-        }
-    }
-
-    private static GesValue EvaluateConstantOr(GesValue left, GesValue right)
-    {
-        if (!IsTruthIndeterminate(left) && left.AsBoolean() || !IsTruthIndeterminate(right) && right.AsBoolean()) return GesValue.GesBoolean(true);
-
-        return IsTruthIndeterminate(left) || IsTruthIndeterminate(right)
-            ? GesValue.GesNothing()
-            : GesValue.GesBoolean(false);
-    }
-
-    private static GesValue EvaluateConstantAnd(GesValue left, GesValue right)
-    {
-        if (!IsTruthIndeterminate(left) && !left.AsBoolean() || !IsTruthIndeterminate(right) && !right.AsBoolean()) return GesValue.GesBoolean(false);
-
-        return IsTruthIndeterminate(left) || IsTruthIndeterminate(right)
-            ? GesValue.GesNothing()
-            : GesValue.GesBoolean(true);
-    }
-
-    private static GesValue EvaluateConstantImplies(GesValue left, GesValue right)
-    {
-        if (!IsTruthIndeterminate(left) && !left.AsBoolean() || !IsTruthIndeterminate(right) && right.AsBoolean()) return GesValue.GesBoolean(true);
-
-        return IsTruthIndeterminate(left) || IsTruthIndeterminate(right)
-            ? GesValue.GesNothing()
-            : GesValue.GesBoolean(false);
-    }
-
-    private static bool IsTruthIndeterminate(GesValue value)
-        => value.Kind is GesBytecodeTypeKind.Nothing or
-            GesBytecodeTypeKind.List or
-            GesBytecodeTypeKind.Map or
-            GesBytecodeTypeKind.Dice or
-            GesBytecodeTypeKind.Bytes;
-
-    private static GesValue? FoldAdd(GesValue left, GesValue right, double leftNumber, double rightNumber)
-    {
-        if (left.Kind == GesBytecodeTypeKind.Integer &&
-            right.Kind == GesBytecodeTypeKind.Integer &&
-            left.Unit == right.Unit)
-        {
-            return GesNumber.AddExact(left.IntegerValue, right.IntegerValue) is { } integerResult
-                ? GesValue.GesInteger(integerResult, left.Unit)
-                : GesValue.GesFloat((double)left.IntegerValue + right.IntegerValue, left.Unit);
-        }
-
-        if (left.Unit == right.Unit &&
-            left.Kind != GesBytecodeTypeKind.Percentage &&
-            right.Kind != GesBytecodeTypeKind.Percentage)
-        {
-            return CreateNumber(leftNumber + rightNumber, left.Unit, false);
-        }
-
-        if (left.Kind == GesBytecodeTypeKind.Percentage && right.Kind == GesBytecodeTypeKind.Percentage) return GesValue.GesPercentage(leftNumber + rightNumber);
-
-        // A decibel level takes no percentage; the VM produces the invalid result.
-        if (right.Kind == GesBytecodeTypeKind.Percentage && left.Unit.IsNumericUnit() && left.Unit.AcceptsPercentage()) return CreateNumber(leftNumber + leftNumber * rightNumber, left.Unit, false);
-
-        return null;
-    }
-
-    private static GesValue? FoldSubtract(GesValue left, GesValue right, double leftNumber, double rightNumber)
-    {
-        if (left.Kind == GesBytecodeTypeKind.Integer &&
-            right.Kind == GesBytecodeTypeKind.Integer &&
-            left.Unit == right.Unit)
-        {
-            return GesNumber.SubtractExact(left.IntegerValue, right.IntegerValue) is { } integerResult
-                ? GesValue.GesInteger(integerResult, left.Unit)
-                : GesValue.GesFloat((double)left.IntegerValue - right.IntegerValue, left.Unit);
-        }
-
-        if (left.Unit == right.Unit &&
-            left.Kind != GesBytecodeTypeKind.Percentage &&
-            right.Kind != GesBytecodeTypeKind.Percentage)
-        {
-            return CreateNumber(leftNumber - rightNumber, left.Unit, false);
-        }
-
-        if (left.Kind == GesBytecodeTypeKind.Percentage && right.Kind == GesBytecodeTypeKind.Percentage) return GesValue.GesPercentage(leftNumber - rightNumber);
-
-        if (right.Kind == GesBytecodeTypeKind.Percentage && left.Unit.IsNumericUnit() && left.Unit.AcceptsPercentage()) return CreateNumber(leftNumber - leftNumber * rightNumber, left.Unit, false);
-
-        return null;
-    }
-
-    private static GesValue? FoldMultiply(GesValue left, GesValue right, double leftNumber, double rightNumber)
-    {
-        if (left.Kind == GesBytecodeTypeKind.Integer && right.Kind == GesBytecodeTypeKind.Integer)
-        {
-            // As the VM computes it: an exact product stays int64 with the product unit; only an overflow becomes binary64.
-            if (ProductUnit(left.Unit, right.Unit) is not { } productUnit) return null;
-            return GesNumber.MultiplyExact(left.IntegerValue, right.IntegerValue) is { } integerResult
-                ? GesValue.GesInteger(integerResult, productUnit)
-                : GesValue.GesFloat((double)left.IntegerValue * right.IntegerValue, productUnit);
-        }
-
-        if (left.Kind == GesBytecodeTypeKind.Percentage && right.Kind == GesBytecodeTypeKind.Percentage) return GesValue.GesPercentage(leftNumber * rightNumber);
-
-        if (left.Kind == GesBytecodeTypeKind.Percentage) return right.Unit.AcceptsPercentage() ? CreateNumber(leftNumber * rightNumber, right.Unit, false) : null;
-
-        if (right.Kind == GesBytecodeTypeKind.Percentage) return left.Unit.AcceptsPercentage() ? CreateNumber(leftNumber * rightNumber, left.Unit, false) : null;
-
-        if (ProductUnit(left.Unit, right.Unit) is { } unit) return CreateNumber(leftNumber * rightNumber, unit, false);
-
-        return null;
-    }
-
-    // Only a power of integers with an exactly representable result folds: the platform math library returns exactly
-    // that value, so folding cannot differ from run-time evaluation. Every other power is an approximation.
-    private static bool IsExactIntegerPower(GesValue value, GesValue exponent)
-    {
-        if (value.Kind != GesBytecodeTypeKind.Integer || exponent.Kind != GesBytecodeTypeKind.Integer || exponent.IntegerValue < 0) return false;
-        if (value.IntegerValue is 0 or 1 or -1) return true;
-        long result = 1;
-        for (var step = 0L; step < exponent.IntegerValue; step++)
-        {
-            if (GesNumber.MultiplyExact(result, value.IntegerValue) is not { } product || product is > 1L << 53 or < -(1L << 53)) return false;
-            result = product;
-        }
-
-        return true;
-    }
-
-    private static double? ReadFiniteNumber(GesValue value)
+    private static GesExpressionNode? ConvertValueToLiteral(GesConstant value)
     {
         switch (value.Kind)
         {
-            case GesBytecodeTypeKind.Integer:
-            case GesBytecodeTypeKind.Float:
-            case GesBytecodeTypeKind.Percentage: return double.IsFinite(value.AsNumber()) ? value.AsNumber() : null;
-            case GesBytecodeTypeKind.Boolean: return value.AsBoolean() ? 1d : 0d;
-            default: return null;
-        }
-    }
-
-    private static GesValue CreateNumber(double number, GesQuantityUnit unit, bool preferInteger)
-    {
-        if (!double.IsFinite(number)) return GesValue.GesNothing();
-
-        if (preferInteger &&
-            GesNumber.CanRepresentAsInteger(number))
-        {
-            return GesValue.GesInteger((long)number, unit);
-        }
-
-        return GesValue.GesFloat(number, unit);
-    }
-
-    private static GesQuantityUnit? ProductUnit(GesQuantityUnit left, GesQuantityUnit right) => GesQuantityUnits.Product(left, right);
-
-    private static GesQuantityUnit DivideResultUnit(GesQuantityUnit unit) => unit.IsNumericUnit() ? GesQuantityUnit.UnitNone : unit;
-
-    private static GesExpressionNode? ConvertValueToLiteral(GesValue value)
-    {
-        switch (value.Kind)
-        {
-            case GesBytecodeTypeKind.Nothing: return new GesNothingLiteralExpressionNode();
-            case GesBytecodeTypeKind.Boolean: return new GesBooleanLiteralExpressionNode(value.AsBoolean());
-            case GesBytecodeTypeKind.Integer:
+            case GesConstantKind.Nothing: return new GesNothingLiteralExpressionNode();
+            case GesConstantKind.Boolean: return new GesBooleanLiteralExpressionNode(value.IsTrue);
+            case GesConstantKind.Integer:
                 return value.Unit.IsNumericUnit()
-                    ? new GesUnitIntegerLiteralExpressionNode(value.IntegerValue, value.Unit.ToTypeName())
-                    : new GesIntegerLiteralExpressionNode(value.IntegerValue);
-            case GesBytecodeTypeKind.Float:
-                if (double.IsNaN(value.AsNumber()) || double.IsInfinity(value.AsNumber())) return null;
+                    ? new GesUnitIntegerLiteralExpressionNode(value.Integer, value.Unit.ToTypeName())
+                    : new GesIntegerLiteralExpressionNode(value.Integer);
+            case GesConstantKind.Float:
+                if (double.IsNaN(value.Number) || double.IsInfinity(value.Number)) return null;
 
                 return value.Unit.IsNumericUnit()
-                    ? new GesUnitFloatLiteralExpressionNode(value.AsNumber(), value.Unit.ToTypeName())
-                    : new GesFloatLiteralExpressionNode(value.AsNumber());
-            case GesBytecodeTypeKind.Percentage: return new GesPercentageLiteralExpressionNode(value.AsNumber());
-            case GesBytecodeTypeKind.Text: return new GesTextLiteralExpressionNode(value.TextValue);
-            case GesBytecodeTypeKind.Tag: return new GesTagLiteralExpressionNode(value.TextValue);
-            case GesBytecodeTypeKind.Vector:
-                return new GesTypeConstructorExpressionNode(
-                    "vector",
-                    new GesArgumentListNode([
-                        new GesArgumentNode(null, CreateFloatLiteral(value.X, value.Unit)),
-                        new GesArgumentNode(null, CreateFloatLiteral(value.Y, value.Unit)),
-                        new GesArgumentNode(null, CreateFloatLiteral(value.Z, value.Unit))
-                    ]));
-            case GesBytecodeTypeKind.Point:
-                return new GesTypeConstructorExpressionNode(
-                    "point",
-                    new GesArgumentListNode([
-                        new GesArgumentNode(null, CreateFloatLiteral(value.X, value.Unit)),
-                        new GesArgumentNode(null, CreateFloatLiteral(value.Y, value.Unit)),
-                        new GesArgumentNode(null, CreateFloatLiteral(value.Z, value.Unit))
-                    ]));
-            case GesBytecodeTypeKind.List:
+                    ? new GesUnitFloatLiteralExpressionNode(value.Number, value.Unit.ToTypeName())
+                    : new GesFloatLiteralExpressionNode(value.Number);
+            case GesConstantKind.Percentage: return new GesPercentageLiteralExpressionNode(value.Number);
+            case GesConstantKind.Text: return new GesTextLiteralExpressionNode(value.Text);
+            case GesConstantKind.Tag: return new GesTagLiteralExpressionNode(value.Text);
+            case GesConstantKind.List:
             {
-                var source = value.AsList();
-                var items = new GesExpressionNode[source.Length];
+                var items = new GesExpressionNode[value.Items.Length];
                 for (var index = 0; index < items.Length; index++)
                 {
-                    if (ConvertValueToLiteral(source[index]) is not { } itemLiteral) return null;
+                    if (ConvertValueToLiteral(value.Items[index]) is not { } itemLiteral) return null;
 
                     items[index] = itemLiteral;
                 }
 
                 return new GesListLiteralExpressionNode(items);
             }
-            case GesBytecodeTypeKind.Map:
+            case GesConstantKind.Map:
             {
-                if (value.AsMap() is not { } map) return null;
-
-                var entries = new GesMapEntryNode[map.Length];
-                for (var index = 0; index < map.Length; index++)
+                var entries = new GesMapEntryNode[value.Items.Length];
+                for (var index = 0; index < entries.Length; index++)
                 {
-                    var mapValue = map.ValueAt(index);
-                    if (ConvertValueToLiteral(mapValue) is not { } itemLiteral) return null;
+                    if (ConvertValueToLiteral(value.Items[index]) is not { } itemLiteral) return null;
 
-                    entries[index] = new GesMapEntryNode(map.KeyAt(index), itemLiteral);
+                    entries[index] = new GesMapEntryNode(value.Keys[index], itemLiteral);
                 }
 
                 return new GesMapLiteralExpressionNode(entries);
@@ -1019,13 +580,4 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             default: return null;
         }
     }
-
-    private static GesExpressionNode CreateFloatLiteral(double value, GesQuantityUnit? unit)
-        => unit is { } valueUnit && valueUnit.IsNumericUnit()
-            ? new GesUnitFloatLiteralExpressionNode(value, valueUnit.ToTypeName())
-            : new GesFloatLiteralExpressionNode(value);
-
-    private static long ToIntegerSaturated(double number) => GesNumber.ToIntegerSaturated(number);
-
-    private static double RoundHalfTowardZero(double value) => GesNumber.RoundHalfTowardZero(value);
 }

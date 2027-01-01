@@ -102,7 +102,7 @@ struct GesSchemaMessageCheck {
 
     // The label of a declared argument; the carried message of an envelope follows the parameters of the set.
     private static func label(_ schema: GesResolvedDeclaration, _ argument: Int) -> String {
-        argument == schema.fields.count ? GesSchemaValues.messageLabel : GesSchemaValues.label(schema.fields[argument])
+        argument == schema.fields.count ? GesSchemaValues.messageLabel : GesSchemaLabels.label(schema.fields[argument])
     }
 
     // Whether the lenient read finds a value for a left-out argument.

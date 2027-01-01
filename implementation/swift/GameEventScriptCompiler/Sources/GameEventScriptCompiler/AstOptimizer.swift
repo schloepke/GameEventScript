@@ -316,286 +316,30 @@ struct GesAstOptimizer {
     // recursive frames (nested pipelines at the nesting limit: 176 instead of 144 KB of stack, arm64).
     @inline(never) func fold(_ e: GesExpression) -> GesExpression {
         if case .literal = e.kind { return e }
-        guard let value = Self.evaluate(e), let literal = Self.literal(value, e.location) else { return e }
+        guard let value = GesConstantFolding.evaluate(e), let literal = Self.literal(value, e.location) else { return e }
         // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#randomness-dice-and-series).
         if case .unary(.negate, let operand) = e.kind { literal.decimalLiteral = operand.decimalLiteral }
         return literal
     }
 
-    static func evaluate(_ e: GesExpression) -> GesValue? {
-        switch e.kind {
-        case .literal(let value): return value
-        case .list(let items):
-            var values: [GesValue] = []
-            for item in items {
-                guard let value = evaluate(item) else { return nil }
-                values.append(value)
-            }
-            return .list(values)
-        case .map(let entries):
-            var values: [GesValue] = []
-            for entry in entries {
-                guard let value = evaluate(entry.1) else { return nil }
-                values.append(value)
-            }
-            return .map(keys: entries.map(\.0), values: values)
-        case .cast(let source, let type):
-            guard type == "number" || type == "numeric", let value = evaluate(source) else { return nil }
-            return withResult(GesCompilerSupport.castNumber(value), value.isNothing)
-        case .unary(let op, let operand):
-            guard let value = evaluate(operand) else { return nil }
-            return op == .not ? unary(op, value) : withResult(unary(op, value), value.isNothing)
-        case .binary(let op, let left, let right):
-            guard let a = evaluate(left), let b = evaluate(right) else { return nil }
-            switch op {
-            case .default, .or, .and, .xor, .implies: return binary(op, a, b)
-            default: return withResult(binary(op, a, b), a.isNothing || b.isNothing)
-            }
-        default: return nil
-        }
-    }
-
-    // An operation without a result although its operands are present has a reason the runtime gives, so it never folds to
-    // `nothing` (specs/Language.md#reasons-of-ges). Logic over values without a truth and `default` give no reason.
-    static func withResult(_ value: GesValue?, _ isOperandNothing: Bool) -> GesValue? { value?.isNothing == true && !isOperandNothing ? nil : value }
-
-    static func indeterminate(_ value: GesValue) -> Bool { [.nothing, .list, .map, .dice, .bytes].contains(value.valueKind) }
-
-    // Only a power of integers with an exactly representable result folds: the platform math library returns exactly
-    // that value, so folding cannot differ from run-time evaluation. Every other power is an approximation.
-    static func exactIntegerPower(_ value: GesValue, _ exponent: GesValue) -> Bool {
-        guard value.valueKind == .integer, exponent.valueKind == .integer, let base = value.integerValue, let count = exponent.integerValue, count >= 0 else { return false }
-        if base == 0 || base == 1 || base == -1 { return true }
-        var result: Int64 = 1
-        for _ in 0..<count {
-            let (product, overflow) = result.multipliedReportingOverflow(by: base)
-            if overflow || product.magnitude > 1 << 53 { return false }
-            result = product
-        }
-        return true
-    }
-
-    static func roundable(_ value: GesValue) -> Bool { [.integer, .float, .percentage, .boolean].contains(value.valueKind) }
-
-    static func unary(_ op: GesUnaryOperator, _ operand: GesValue) -> GesValue? {
-        let kind = operand.valueKind
-        switch op {
-        case .not: return indeterminate(operand) ? .nothing : .boolean(!operand.asBoolean)
-        case .hasValue: return .boolean(operand.hasValue)
-        case .empty: return .boolean(!operand.hasValue)
-        case .negate:
-            guard kind == .integer, let integer = operand.integerValue, integer != .min else { return nil }
-            return .integer(-integer, unit: operand.unit)
-        case .abs:
-            if kind == .integer, let integer = operand.integerValue {
-                return integer == .min ? .float(-Double(integer), unit: operand.unit) : .integer(Swift.abs(integer), unit: operand.unit)
-            }
-            if kind == .percentage { return .percentage(Swift.abs(operand.asNumber)) }
-            if kind == .float { return .float(Swift.abs(operand.asNumber), unit: operand.unit) }
-            return nil
-        // Approximation functions run on the target platform's math library, never at compile time, so a folded value
-        // can never differ from the same computation at run time (specs/Semantics/Numbers.md).
-        case .naturalLog, .exp: return nil
-        case .floor, .ceil, .truncate, .roundHalfEven, .roundHalfUp, .roundHalfDown:
-            guard roundable(operand) else { return .nothing }
-            let number = operand.asNumber
-            let rounded: Double
-            switch op {
-            case .floor: rounded = number.rounded(.down)
-            case .ceil: rounded = number.rounded(.up)
-            case .truncate: rounded = number.rounded(.towardZero)
-            case .roundHalfEven: rounded = number.rounded(.toNearestOrEven)
-            case .roundHalfUp: rounded = number.rounded(.toNearestOrAwayFromZero)
-            default: rounded = roundHalfTowardZero(number)
-            }
-            // Rounding keeps the quantity unit, as in the VM.
-            return .integer(saturated(rounded), unit: operand.unit)
-        case .degreeToRadians:
-            guard !(operand.hasUnit && operand.unit != .degree), roundable(operand), operand.asNumber.isFinite else { return .nothing }
-            return .float(operand.asNumber / 180 * Double.pi)
-        case .degreeFromRadians:
-            guard !operand.hasUnit, roundable(operand), operand.asNumber.isFinite else { return .nothing }
-            return .float(operand.asNumber / Double.pi * 180, unit: .degree)
-        case .wrapDegree:
-            guard !(operand.hasUnit && operand.unit != .degree), roundable(operand), operand.asNumber.isFinite else { return .nothing }
-            var wrapped = operand.asNumber.truncatingRemainder(dividingBy: 360)
-            if wrapped < 0 { wrapped += 360 }
-            return .float(wrapped == 360 ? 0 : wrapped, unit: .degree)
-        default: return nil
-        }
-    }
-
-    static func binary(_ op: GesBinaryOperator, _ left: GesValue, _ right: GesValue) -> GesValue? {
-        switch op {
-        case .default: return left.hasValue ? left : right
-        case .or:
-            if !indeterminate(left) && left.asBoolean || !indeterminate(right) && right.asBoolean { return .boolean(true) }
-            return indeterminate(left) || indeterminate(right) ? .nothing : .boolean(false)
-        case .and:
-            if !indeterminate(left) && !left.asBoolean || !indeterminate(right) && !right.asBoolean { return .boolean(false) }
-            return indeterminate(left) || indeterminate(right) ? .nothing : .boolean(true)
-        case .xor:
-            if indeterminate(left) || indeterminate(right) { return .nothing }
-            return .boolean(left.asBoolean != right.asBoolean)
-        case .implies:
-            if !indeterminate(left) && !left.asBoolean || !indeterminate(right) && right.asBoolean { return .boolean(true) }
-            return indeterminate(left) || indeterminate(right) ? .nothing : .boolean(false)
-        // Membership and text boundaries compare a `nothing` like any other value (specs/Language.md#lookup-and-membership).
-        case .contains, .containsValue, .startsWith, .endsWith: return nil
-        case .power: return exactIntegerPower(left, right) ? GesCompilerSupport.arithmetic(.power, left, right) : nil
-        default: break
-        }
-        if left.isNothing || right.isNothing {
-            // List subtraction treats Nothing as an element to remove, not scalar propagation.
-            if op == .subtract && left.valueKind == .list { return nil }
-            return .nothing
-        }
-        let sameUnit = left.unit == right.unit
-        let bothIntegers = left.valueKind == .integer && right.valueKind == .integer
-        if bothIntegers && sameUnit, let a = left.integerValue, let b = right.integerValue {
-            switch op {
-            case .integerDivide:
-                if let quotient = floorDivideExact(a, b) { return .integer(quotient, unit: divideUnit(left.unit)) }
-                return .float((Double(a) / Double(b)).rounded(.down), unit: divideUnit(left.unit))
-            case .modulo: return b == 0 ? .nothing : .integer(modulo(a, b), unit: left.unit)
-            case .remainder: return b == 0 ? .nothing : .integer(remainder(a, b), unit: left.unit)
-            default: break
-            }
-        }
-        guard let l = finite(left), let r = finite(right) else { return nil }
-        switch op {
-        case .equal, .notEqual, .less, .greater, .lessOrEqual, .greaterOrEqual:
-            guard bothIntegers && sameUnit, let a = left.integerValue, let b = right.integerValue else { return nil }
-            switch op {
-            case .equal: return .boolean(a == b)
-            case .notEqual: return .boolean(a != b)
-            case .less: return .boolean(a < b)
-            case .greater: return .boolean(a > b)
-            case .lessOrEqual: return .boolean(a <= b)
-            default: return .boolean(a >= b)
-            }
-        case .add: return add(left, right, l, r, subtract: false)
-        case .subtract: return add(left, right, l, r, subtract: true)
-        case .multiply: return multiply(left, right, l, r)
-        // Quotients of differing units follow the derivation table, as in the VM; percentages keep their own rules.
-        case .divide where r != 0 && (sameUnit || left.valueKind != .percentage && right.valueKind != .percentage):
-            guard let quotientUnit = GesCompilerSupport.quotientUnit(left.unit, right.unit) else { return nil }
-            // As the VM, a percentage divided by a number or a Boolean stays a percentage.
-            if left.valueKind == .percentage && [.integer, .float, .boolean].contains(right.valueKind) { return .percentage(l / r) }
-            return number(l / r, quotientUnit, preferInteger: false)
-        case .integerDivide where r != 0 && sameUnit:
-            return number((l / r).rounded(.down), divideUnit(left.unit), preferInteger: true)
-        case .modulo where r != 0 && sameUnit:
-            var rest = l.truncatingRemainder(dividingBy: r)
-            if rest != 0 && (rest < 0 && r > 0 || rest > 0 && r < 0) { rest += r }
-            return number(rest, left.unit, preferInteger: bothIntegers)
-        case .remainder where r != 0 && sameUnit:
-            return number(l.truncatingRemainder(dividingBy: r), left.unit, preferInteger: bothIntegers)
-        default: return nil
-        }
-    }
-
-    static func add(_ left: GesValue, _ right: GesValue, _ l: Double, _ r: Double, subtract: Bool) -> GesValue? {
-        if left.valueKind == .integer && right.valueKind == .integer && left.unit == right.unit, let a = left.integerValue, let b = right.integerValue {
-            let (result, overflow) = subtract ? a.subtractingReportingOverflow(b) : a.addingReportingOverflow(b)
-            return overflow ? .float(subtract ? Double(a) - Double(b) : Double(a) + Double(b), unit: left.unit) : .integer(result, unit: left.unit)
-        }
-        if left.unit == right.unit && left.valueKind != .percentage && right.valueKind != .percentage {
-            return number(subtract ? l - r : l + r, left.unit, preferInteger: false)
-        }
-        if left.valueKind == .percentage && right.valueKind == .percentage { return .percentage(subtract ? l - r : l + r) }
-        // A decibel level takes no percentage; the VM produces the invalid result.
-        if right.valueKind == .percentage && left.hasUnit && left.unit.acceptsPercentage { return number(subtract ? l - l * r : l + l * r, left.unit, preferInteger: false) }
-        return nil
-    }
-
-    static func multiply(_ left: GesValue, _ right: GesValue, _ l: Double, _ r: Double) -> GesValue? {
-        if left.valueKind == .integer && right.valueKind == .integer, let a = left.integerValue, let b = right.integerValue {
-            // As the VM computes it: an exact product stays int64 with the product unit; only an overflow becomes binary64.
-            guard let unit = productUnit(left.unit, right.unit) else { return nil }
-            let (result, overflow) = a.multipliedReportingOverflow(by: b)
-            return overflow ? .float(Double(a) * Double(b), unit: unit) : .integer(result, unit: unit)
-        }
-        if left.valueKind == .percentage && right.valueKind == .percentage { return .percentage(l * r) }
-        if left.valueKind == .percentage { return right.unit.acceptsPercentage ? number(l * r, right.unit, preferInteger: false) : nil }
-        if right.valueKind == .percentage { return left.unit.acceptsPercentage ? number(l * r, left.unit, preferInteger: false) : nil }
-        guard let unit = productUnit(left.unit, right.unit) else { return nil }
-        return number(l * r, unit, preferInteger: false)
-    }
-
-    static func finite(_ value: GesValue) -> Double? {
-        switch value.valueKind {
-        case .integer, .float, .percentage: return value.asNumber.isFinite ? value.asNumber : nil
-        case .boolean: return value.asBoolean ? 1 : 0
-        default: return nil
-        }
-    }
-
-    static func number(_ value: Double, _ unit: GesQuantityUnit, preferInteger: Bool) -> GesValue {
-        guard value.isFinite else { return .nothing }
-        if preferInteger, value >= -9_223_372_036_854_775_808.0, value < 9_223_372_036_854_775_808.0, value == value.rounded(.towardZero) {
-            return .integer(Int64(value), unit: unit)
-        }
-        return .float(value, unit: unit)
-    }
-
-    static func productUnit(_ left: GesQuantityUnit, _ right: GesQuantityUnit) -> GesQuantityUnit? { GesCompilerSupport.productUnit(left, right) }
-
-    static func divideUnit(_ unit: GesQuantityUnit) -> GesQuantityUnit { unit != .none ? .none : unit }
-
-    static func floorDivideExact(_ a: Int64, _ b: Int64) -> Int64? {
-        if b == 0 || a == .min && b == -1 { return nil }
-        let quotient = a / b
-        return a % b != 0 && (a < 0) != (b < 0) ? quotient - 1 : quotient
-    }
-
-    static func remainder(_ a: Int64, _ b: Int64) -> Int64 { a == .min && b == -1 ? 0 : a % b }
-
-    static func modulo(_ a: Int64, _ b: Int64) -> Int64 {
-        let rest = remainder(a, b)
-        return rest != 0 && (rest < 0) != (b < 0) ? rest + b : rest
-    }
-
-    static func roundHalfTowardZero(_ value: Double) -> Double {
-        let absolute = Swift.abs(value)
-        let floor = absolute.rounded(.down)
-        let rounded = absolute - floor > 0.5 ? floor + 1 : floor
-        return value < 0 ? -rounded : rounded
-    }
-
-    static func saturated(_ value: Double) -> Int64 {
-        if value.isNaN { return 0 }
-        if value >= 9_223_372_036_854_775_808.0 { return .max }
-        if value < -9_223_372_036_854_775_808.0 { return .min }
-        return Int64(value.rounded(.towardZero))
-    }
-
-    // Nested nodes of a folded literal have no source range in C#, so their instructions carry no source mapping.
-    static func noRange(_ location: GesSourceLocation) -> GesSourceLocation { .init(sourceName: location.sourceName, moduleName: location.moduleName) }
-
-    // The literal form of a folded value; nil keeps the original expression.
-    static func literal(_ value: GesValue, _ location: GesSourceLocation) -> GesExpression? {
-        switch value.valueKind {
+    // The literal form of a folded value; nil keeps the original expression. Nested nodes have no source range, so their instructions carry
+    // no source mapping.
+    static func literal(_ value: GesConstant, _ location: GesSourceLocation) -> GesExpression? {
+        switch value.kind {
         case .nothing, .boolean, .integer, .percentage, .text, .tag: return .init(.literal(value), location)
-        case .float:
-            guard value.asNumber.isFinite else { return nil }
-            return .init(.literal(value), location)
-        case .vector, .point:
-            let components = [value.x, value.y, value.z].map { GesArgument(label: "_", value: .init(.literal(.float($0, unit: value.unit)), Self.noRange(location))) }
-            return .init(.constructor(value.valueKind == .vector ? "vector" : "point", components), location)
+        case .float: return value.number.isFinite ? .init(.literal(value), location) : nil
         case .list:
             var items: [GesExpression] = []
-            for item in value.asList {
-                guard let literal = literal(item, Self.noRange(location)) else { return nil }
+            for item in value.items! {
+                guard let literal = literal(item, location.withoutRange) else { return nil }
                 items.append(literal)
             }
             return .init(.list(items), location)
         case .map:
-            guard let map = value.asMap else { return nil }
             var entries: [(String, GesExpression)] = []
-            for index in 0..<map.length {
-                guard let literal = literal(map.value(at: index), Self.noRange(location)) else { return nil }
-                entries.append((map.key(at: index), literal))
+            for entry in value.entries! {
+                guard let literal = literal(entry.value, location.withoutRange) else { return nil }
+                entries.append((entry.key, literal))
             }
             return .init(.map(entries), location)
         default: return nil

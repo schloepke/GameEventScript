@@ -3,8 +3,8 @@
 
 # GameEventScript.Compiler
 
-Portable source compilation, validation, optimization and Program generation.
-The production project depends only on Runtime.
+Portable lowering, optimization and Program generation from a validation of the Syntax module.
+The production project depends only on Runtime and Syntax.
 
 - `src/GameEventScript.Compiler.csproj`: library project.
 - `tests/GameEventScript.Compiler.Tests.csproj`: native implementation tests.

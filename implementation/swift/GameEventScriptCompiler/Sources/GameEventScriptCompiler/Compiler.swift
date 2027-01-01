@@ -180,7 +180,7 @@ final class GesCompiler {
     // Lowers the modules and declarations of a completed validation.
     init(_ validated: GesAstValidator, sources: [GesSource], options: GesCompileOptions) {
         modules = validated.modules
-        externalTypeNames = Set(validated.externalTypes.keys)
+        externalTypeNames = validated.externalTypeNames
         handleTypes = validated.handleTypes
         handleTypeOrder = validated.handleTypeOrder
         moduleName = validated.moduleName
@@ -400,13 +400,13 @@ final class GesCompiler {
 
     // The value of a literal. GesAstOptimizer has already folded every constant expression the C# compiler folds,
     // so lowering never evaluates other expression forms.
-    func scalarConstant(_ expression: GesExpression) -> GesValue? {
+    func scalarConstant(_ expression: GesExpression) -> GesConstant? {
         if case .literal(let value) = expression.kind { return value }
         return nil
     }
 
     func stageExpressions(_ values: [GesExpression], _ r: GesRoutinePlan, _ scope: GesScope) throws {
-        let plans = try values.map { value -> (GesValue?, Int?, GesSourceLocation) in
+        let plans = try values.map { value -> (GesConstant?, Int?, GesSourceLocation) in
             if let constant = scalarConstant(value) { return (constant, nil, value.location) }
             return (nil, try expression(value, r, scope), value.location)
         }
@@ -414,7 +414,7 @@ final class GesCompiler {
     }
 
     // Stages evaluated registers and constants in order; apart from the values above, this runs in its own frame.
-    func stagePlans(_ plans: [(GesValue?, Int?, GesSourceLocation)], _ r: GesRoutinePlan) throws {
+    func stagePlans(_ plans: [(GesConstant?, Int?, GesSourceLocation)], _ r: GesRoutinePlan) throws {
         r.maxStage = max(r.maxStage, plans.count)
         for (constant, register, location) in plans {
             if let register {
@@ -426,16 +426,16 @@ final class GesCompiler {
             let outer = r.location
             r.location = location
             defer { r.location = outer }
-            let flag = GesCompilerSupport.unitID(value.unit)
-            switch value.valueKind {
+            let flag = value.unit.unitID
+            switch value.kind {
             case .nothing: r.emit(.stageNothing)
-            case .boolean: r.emit(value.asBoolean ? .stageTrue : .stageFalse)
+            case .boolean: r.emit(value.isTrue ? .stageTrue : .stageFalse)
             case .integer: r.emit(.stageInteger, payload: .init(bits: UInt64(bitPattern: value.integerValue!)), flags: flag)
-            case .float: r.emit(.stageFloat, payload: .init(bits: value.asNumber.bitPattern), flags: flag)
-            case .percentage: r.emit(.stagePercentage, payload: .init(bits: value.asNumber.bitPattern))
+            case .float: r.emit(.stageFloat, payload: .init(bits: value.number.bitPattern), flags: flag)
+            case .percentage: r.emit(.stagePercentage, payload: .init(bits: value.number.bitPattern))
             case .text: r.emit(.stageText, 0, builder.text(value.textValue!))
             case .tag: r.emit(.stageTag, 0, builder.text(value.textValue!))
-            default: throw invariantViolation("The compiler cannot stage a value of the kind \(value.valueKind).", r.location)
+            default: throw invariantViolation("The compiler cannot stage a value of the kind \(value.kind).", r.location)
             }
         }
     }
@@ -467,8 +467,8 @@ final class GesCompiler {
         }
         if type.hasPrefix("quantity:") || ["meter", "second", "degree"].contains(type) {
             let name = type.hasPrefix("quantity:") ? String(type.dropFirst(9)) : type
-            guard let unit = GesCompilerSupport.quantityUnit(name) else { throw invariantViolation("The compiler does not know the unit of '\(type)'.", r.location, symbol: type) }
-            r.emit(check ? .checkUnit : .castUnit, d, value, flags: GesCompilerSupport.unitID(unit))
+            guard let unit = GesQuantityUnit(quantityName: name) else { throw invariantViolation("The compiler does not know the unit of '\(type)'.", r.location, symbol: type) }
+            r.emit(check ? .checkUnit : .castUnit, d, value, flags: unit.unitID)
             return
         }
         if let kind = GesBytecodeTypeKind.allCases.first(where: { String(describing: $0) == type }) {

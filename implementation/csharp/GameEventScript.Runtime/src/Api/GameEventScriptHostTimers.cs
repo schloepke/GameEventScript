@@ -143,7 +143,7 @@ public sealed partial class GameEventScriptHost
             var instance = ordered[index];
             instance.StartResult = null;
             if (instance.Initialization is { Length: > 0 } entries)
-                _startupQueue.Enqueue(new GesPendingMessage(GesSystemEndpoints.CreateInitializationMessage(), entries, [], ++_lastSendId, instance));
+                _startupQueue.Enqueue(new GesPendingMessage(GameEventScriptMessage.CreateInitialization(), entries, [], ++_lastSendId, instance));
         }
 
         _observer?.HostReset();

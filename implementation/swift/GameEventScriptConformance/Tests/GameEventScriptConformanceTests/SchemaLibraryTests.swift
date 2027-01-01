@@ -4,6 +4,7 @@
 import Foundation
 @_spi(Tool) import GameEventScriptCompiler
 @_spi(Builtin) @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
 /// The schema modules that the compiler ships, `ges.geometry` and `ges.host`, and that they equal the libraries. Mirrors the C#

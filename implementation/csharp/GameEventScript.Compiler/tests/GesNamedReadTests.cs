@@ -10,6 +10,7 @@ using GameEventScript.Api;
 using GameEventScript.Compiler;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tests.Native.Compiler;
 

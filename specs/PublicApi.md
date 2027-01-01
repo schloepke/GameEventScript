@@ -271,6 +271,29 @@ if !validation.hasErrors { program = try builder.compile(validation) }
   with other options too.
 - `Compile(options)` fails with all errors of the validation, or with the one of the generation, and never with warnings.
 
+#### Script validator
+
+> **Since: Unreleased**
+
+`GesScriptValidator` checks scripts without the Compiler. It stands in the Syntax module (C# package `GameEventScript.Syntax`, namespace
+`GameEventScript.Api`; Swift product `GameEventScriptSyntax`, also exported by Runtime), for an editor or a client that links no Compiler.
+
+```csharp
+var validation = new GesScriptValidator().WithSchemas(contract).WithImports("@Target").AddScript(text, "Carrier.ges").Validate();
+var highlighting = new GesSyntaxHighlighter().Highlight(validation, "Carrier.ges");
+```
+
+```swift
+let validation = GesScriptValidator().withSchemas(contract).withImports("@Target").addScript(text, sourceName: "Carrier.ges").validate()
+let highlighting = try GesSyntaxHighlighter().highlight(validation, sourceName: "Carrier.ges")
+```
+
+- It has `AddScript`, `WithSchemas`, `WithImports`, `WithMessageStrictness`, `WithHandleAccess`, `WithEnumerableHandleTypes` and `Validate` of the program builder, with the same arguments and errors,
+  and its `Validate` gives the same diagnostics and imports for the same input.
+- Its validation is no input for `Compile`, which takes only those of its own builder.
+- A validation without errors can still fail to compile for a [limit of the whole Program or inline assembly](Diagnostics.md#stable-codes).
+- [Syntax highlighting](SyntaxHighlighting.md#findings-of-a-validation) shows the findings at their places in a source.
+
 #### Imports
 
 > **Since: Unreleased**

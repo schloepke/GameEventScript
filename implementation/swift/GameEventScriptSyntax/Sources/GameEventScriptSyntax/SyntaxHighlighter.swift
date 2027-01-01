@@ -54,6 +54,25 @@ public final class GesSyntaxHighlighter: Sendable {
         GesAssemblyHighlighting.highlight(&spans)
         return spans.finish([])
     }
+
+    /// Highlights one source of a validation with its errors and warnings, those included that need other sources, the schemas or the host
+    /// (specs/SyntaxHighlighting.md#findings-of-a-validation). The categories are those of `highlight(_:)`.
+    /// - Parameters:
+    ///   - validation: The findings of the sources, one of which is shown.
+    ///   - sourceName: The name under which the source was added, or `UnknownSource` for one without a name. Of several sources with one name
+    ///     the first is shown.
+    /// - Returns: The highlighted text as it was added. Findings in the schemas and in the lists of the host belong to no source.
+    /// - Throws: `GesApiError` if the validation has no source of this name or this highlighter reads another language than GES.
+    public func highlight(_ validation: GesScriptValidation, sourceName: String) throws -> GesHighlightResult {
+        guard language == .ges else { throw GesApiError.invalidArgument("Only a highlighter of GES shows a validation.") }
+        guard let source = validation.sources.first(where: { GesText.scalarEqual($0.name, sourceName) }) else {
+            throw GesApiError.invalidArgument("The validation has no source '\(sourceName)'.")
+        }
+        guard source.givenText.utf16.count <= maxInputLength else { return .init(spans: [], diagnostics: [], isComplete: false) }
+        var spans = GesSpanBuilder(Array(source.givenText.utf8))
+        GesSourceHighlighting.highlight(source.givenText, offset: 0, &spans)
+        return spans.finish(GesSourceHighlighting.findings(spans.bytes, validation.diagnostics, sourceID: source.id))
+    }
 }
 
 // Collects the categorized pieces of a text in order as UTF-8 ranges, then converts them to UTF-16, gives each its
@@ -65,6 +84,7 @@ struct GesSpanBuilder {
         let message: String
         let start: Int
         let end: Int
+        var severity = GesDiagnosticSeverity.error
     }
 
     let bytes: [UInt8]
@@ -104,7 +124,7 @@ struct GesSpanBuilder {
         for index in byStart { startOffsets[index] = starts.offset(found[index].start) }
         var endOffsets = [Int](repeating: 0, count: found.count)
         for index in found.indices.sorted(by: { found[$0].end < found[$1].end }) { endOffsets[index] = ends.offset(found[index].end) }
-        let diagnostics = byStart.map { GesHighlightDiagnostic(code: found[$0].code, message: found[$0].message, start: startOffsets[$0], length: endOffsets[$0] - startOffsets[$0]) }
+        let diagnostics = byStart.map { GesHighlightDiagnostic(code: found[$0].code, message: found[$0].message, start: startOffsets[$0], length: endOffsets[$0] - startOffsets[$0], severity: found[$0].severity) }
         let ordered = diagnostics.map { diagnostic -> (diagnostic: GesHighlightDiagnostic, start: Int, end: Int) in
             let start = min(diagnostic.start, max(length - 1, 0))
             return (diagnostic, start, max(diagnostic.start + diagnostic.length, start + 1))
@@ -174,6 +194,21 @@ enum GesSourceHighlighting {
             let end = max(start, position(bytes, lines, diagnostic.endLine, diagnostic.endColumn))
             diagnostics.append(.init(code: diagnostic.code, message: diagnostic.message, start: offset + start, end: offset + end))
         }
+    }
+
+    // The findings of a validation in one source, whose lines and columns a byte order mark does not move.
+    static func findings(_ bytes: [UInt8], _ diagnostics: [GesDiagnostic], sourceID: UInt32) -> [GesSpanBuilder.Diagnostic] {
+        var found: [GesSpanBuilder.Diagnostic] = []
+        var lines: [Int]?
+        for diagnostic in diagnostics {
+            guard let place = diagnostic.sourceLocation, place.sourceID == sourceID else { continue }
+            let starts = lines ?? lineStarts(bytes)
+            lines = starts
+            let start = position(bytes, starts, place.line ?? 1, place.column ?? 1)
+            let end = place.endLine.map { max(start, position(bytes, starts, $0, place.endColumn ?? 1)) } ?? start
+            found.append(.init(code: diagnostic.code, message: diagnostic.message, start: start, end: end, severity: diagnostic.severity))
+        }
+        return found
     }
 
     // Whether a fragment holds a statement outside a handler, which a source does not parse alike.

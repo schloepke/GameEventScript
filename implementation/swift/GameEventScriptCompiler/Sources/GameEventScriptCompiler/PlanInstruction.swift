@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension GesBinaryBuilder {
     // One instruction of a routine's plan, as C# GesBinaryBuilder.InstructionPlan. Its operands number the virtual registers,

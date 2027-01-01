@@ -152,7 +152,7 @@ itself; no source may cause it. **Since: Unreleased** — the other `compile.*` 
 
 > **Since: Unreleased** — one validation of all rules, its order and hidden findings.
 
-A validation (`GesProgramBuilder.Validate`, Swift `validate()`) reports every error and warning of the host's lists and of all sources in one
+A validation (`Validate`, Swift `validate()`, of `GesProgramBuilder` or [`GesScriptValidator`](PublicApi.md#script-validator)) reports every error and warning of the host's lists and of all sources in one
 list. It has every rule of the parser, the imports, the declarations, the calls and the types, applies each also beside
 errors of another one, and has no limit on the number of findings. A compilation validates first and fails with all errors of this list.
 

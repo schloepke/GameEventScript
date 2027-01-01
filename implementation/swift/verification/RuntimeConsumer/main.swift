@@ -23,4 +23,9 @@ precondition(accepted)
 let execution = try host.runToCompletion()
 precondition(execution.state == .completed)
 precondition(receiver.value == .integer(42))
+// A script is checked without the compiler.
+let schemas = try GesSchemaSet(sources: [.init(name: "game.gess", text: "module game\nmessage Hit(a: :Number)\nmessage Out(value: :Number)\n")])
+let script = "import inbound Hit from game\non Hit(a) { emit Out(value: b) }\non Hti(a) {}\n"
+let validation = GesScriptValidator().withSchemas(schemas).withImports("outbound Out from game").addScript(script, sourceName: "main.ges").validate()
+precondition(validation.diagnostics.map { "\($0.severity) \($0.code) \($0.sourceLocation?.line ?? 0)" } == ["error validate.unresolvedVariable 2", "warning validate.unreachableHandler 3"])
 print("SwiftPM Runtime-only consumer passed")

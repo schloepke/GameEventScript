@@ -21,6 +21,10 @@ enum ConformanceEnvironment {
 
     static func configure(_ builder: GesProgramBuilder) throws { builder.withSchemas(try schemas.get()).withImports(["conformance.environment"] + modules) }
 
+    static func configure(_ validator: GesScriptValidator) throws { validator.withSchemas(try schemas.get()).withImports(["conformance.environment"] + modules) }
+
     /// The setup of a case with handle types: all of them and the modules that GES ships.
     static func configure(_ builder: GesProgramBuilder, handles: GesSchemaSet) { builder.withSchemas(handles).withImports(handles.handleTypes.map { "@" + $0.name } + modules) }
+
+    static func configure(_ validator: GesScriptValidator, handles: GesSchemaSet) { validator.withSchemas(handles).withImports(handles.handleTypes.map { "@" + $0.name } + modules) }
 }

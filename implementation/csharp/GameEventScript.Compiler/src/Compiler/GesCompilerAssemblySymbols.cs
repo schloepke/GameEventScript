@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
@@ -64,16 +65,16 @@ internal static partial class GesCompiler
             return (name.StartsWith("Publish", StringComparison.Ordinal), named, name.EndsWith("Every", StringComparison.Ordinal), line.Operands.Count == (named ? 6 : 5));
         }
 
-        private GesWatchCondition AssemblyWatchCondition(GesExpressionNode operand)
+        private GesWatchKind AssemblyWatchCondition(GesExpressionNode operand)
             => operand is GesTagLiteralExpressionNode tag ? tag.Name switch
             {
-                "change" => GesWatchCondition.Change,
-                "creation" => GesWatchCondition.Creation,
-                "removal" => GesWatchCondition.Removal,
-                "success" => GesWatchCondition.Success,
-                "failure" => GesWatchCondition.Failure,
-                "conflict" => GesWatchCondition.Conflict,
-                "result" => GesWatchCondition.Result,
+                "change" => GesWatchKind.Change,
+                "creation" => GesWatchKind.Creation,
+                "removal" => GesWatchKind.Removal,
+                "success" => GesWatchKind.Success,
+                "failure" => GesWatchKind.Failure,
+                "conflict" => GesWatchKind.Conflict,
+                "result" => GesWatchKind.Result,
                 _ => throw AssemblyFailure("Unknown watched condition.", tag.Name),
             } : throw AssemblyFailure("A watched condition is a tag such as #change.");
 
@@ -124,7 +125,7 @@ internal static partial class GesCompiler
             if (AssemblyWatch(line) is { } watchSend)
             {
                 var watch = AssemblyWatchCondition(line.Operands[1]);
-                if (watchSend.Every && watch >= GesWatchCondition.Success) throw AssemblyFailure("Only change, creation and removal repeat.", line.Name);
+                if (watchSend.Every && watch >= GesWatchKind.Success) throw AssemblyFailure("Only change, creation and removal repeat.", line.Name);
                 var watched = line.Operands[2];
                 var key = watchSend.Named ? line.Operands[3] : null;
                 var message = line.Operands[watchSend.Named ? 4 : 3];

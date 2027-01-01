@@ -15,13 +15,15 @@ final class HighlightingTests: XCTestCase {
         let markdown = try String(contentsOf: root.appendingPathComponent("conformance/highlighting/SyntaxHighlighting.md"), encoding: .utf8) as NSString
         let regex = try NSRegularExpression(pattern: "```highlight\\s*\\n(.*?)\\n```", options: [.dotMatchesLineSeparators])
         let cases = regex.matches(in: markdown as String, range: NSRange(location: 0, length: markdown.length))
-        XCTAssertGreaterThanOrEqual(cases.count, 46)
+        XCTAssertGreaterThanOrEqual(cases.count, 50)
         for match in cases {
             let data = try JSONSerialization.jsonObject(with: Data(markdown.substring(with: match.range(at: 1)).utf8)) as! [String: Any]
             let name = data["name"] as! String
             let source = data["source"] as! String
             let length = (source as NSString).length
-            let result = try GesSyntaxHighlighter(language: GesSyntaxLanguage(rawValue: data["language"] as! String)!).highlight(source)
+            let highlighter = try GesSyntaxHighlighter(language: GesSyntaxLanguage(rawValue: data["language"] as! String)!)
+            let setup = data["validation"] as? [String: Any]
+            let result = try setup.map { try highlighter.highlight(validate(source, $0), sourceName: "source.ges") } ?? highlighter.highlight(source)
             XCTAssertTrue(result.isComplete, name)
             guard result.isComplete else { continue }
             let units = expand(result.spans, length: length)
@@ -37,6 +39,7 @@ final class HighlightingTests: XCTestCase {
                     XCTAssertEqual(diagnostic.code, expected["code"] as? String, name)
                     XCTAssertEqual(diagnostic.start, range.lowerBound, name)
                     XCTAssertEqual(diagnostic.length, range.count, name)
+                    XCTAssertEqual(diagnostic.severity, expected["severity"] as? String == "warning" ? .warning : .error, name)
                 }
             }
 
@@ -44,6 +47,34 @@ final class HighlightingTests: XCTestCase {
             let ansi = try GesAnsiRenderer.render(source, spans: result.spans)
             XCTAssertEqual(ansi.replacingOccurrences(of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression), source, name)
         }
+    }
+
+    private func validate(_ source: String, _ setup: [String: Any]) throws -> GesScriptValidation {
+        let validator = GesScriptValidator()
+        if let schemas = setup["schemas"] as? [String] {
+            validator.withSchemas(try GesSchemaSet(sources: schemas.enumerated().map { .init(name: "schema\($0.offset + 1)", text: $0.element) }), open: setup["open"] as? [String])
+        }
+        validator.withImports(setup["imports"] as? [String] ?? [])
+        if let strictness = setup["messages"] as? String { validator.withMessageStrictness(["off": .off, "warn": .warn, "error": .error][strictness]!) }
+        validator.addScript(source, sourceName: "source.ges")
+        for (name, text) in setup["sources"] as? [String: String] ?? [:] { validator.addScript(text, sourceName: name) }
+        return validator.validate()
+    }
+
+    func testAValidationShowsOnlyASourceItHas() throws {
+        let validation = GesScriptValidator().addScript("on Go() { emit Out(x) }").addScript("on A() {}", sourceName: "a.ges").addScript("on B() { emit Out(y) }", sourceName: "a.ges").validate()
+        let highlighter = try GesSyntaxHighlighter()
+        XCTAssertEqual(try highlighter.highlight(validation, sourceName: "UnknownSource").diagnostics.filter { $0.severity == .error }.map(\.code), ["validate.unresolvedVariable"])
+        XCTAssertFalse(try highlighter.highlight(validation, sourceName: "a.ges").diagnostics.contains { $0.severity == .error })
+        XCTAssertThrowsError(try highlighter.highlight(validation, sourceName: "b.ges"))
+        XCTAssertThrowsError(try GesSyntaxHighlighter(language: .gesa).highlight(validation, sourceName: "a.ges"))
+        XCTAssertFalse(try GesSyntaxHighlighter(maxInputLength: 4).highlight(validation, sourceName: "a.ges").isComplete)
+    }
+
+    func testAByteOrderMarkMovesNoFindingOfAValidation() throws {
+        let source = "\u{feff}on Go() { emit Out(x) }"
+        let result = try GesSyntaxHighlighter().highlight(GesScriptValidator().addScript(source).validate(), sourceName: "UnknownSource")
+        XCTAssertEqual(result.diagnostics.filter { $0.severity == .error }.map(\.start), [(source as NSString).range(of: "x").location])
     }
 
     func testDiagnosticsWithoutLengthBelongToTheSpanAtTheirPosition() throws {

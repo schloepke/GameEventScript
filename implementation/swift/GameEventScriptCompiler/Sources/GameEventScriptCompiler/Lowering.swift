@@ -50,7 +50,7 @@ extension GesCompiler {
                 }
                 // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables). As in C#, the
                 // generated load has no source range, so it carries no mapping.
-                let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), GesAstOptimizer.noRange(statement.location))
+                let value = GesExpression(.literal(detail.map { .tag($0) } ?? .boolean(accept)), statement.location.withoutRange)
                 r.emit(.returnValue, 0, try expression(value, r, scope))
             }
             if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }
@@ -153,7 +153,7 @@ extension GesCompiler {
         let reg = r.temporary()
         // The synthetic presence check has no source range in C#, so it carries no mapping.
         let outer = r.location
-        r.location = GesAstOptimizer.noRange(outer)
+        r.location = outer.withoutRange
         r.emit(.hasValue, reg, bound)
         r.location = outer
         return reg
@@ -251,17 +251,30 @@ extension GesCompiler {
         return d
     }
 
-    func literal(_ value: GesValue, _ target: Int, _ r: GesRoutinePlan) throws {
-        let flag = GesCompilerSupport.unitID(value.unit)
-        switch value.valueKind {
+    // The bytecode's code of what a deferred send waits for.
+    static func condition(_ kind: GesWatchKind) -> GesWatchCondition {
+        switch kind {
+        case .change: .change
+        case .creation: .creation
+        case .removal: .removal
+        case .success: .success
+        case .failure: .failure
+        case .conflict: .conflict
+        case .result: .result
+        }
+    }
+
+    func literal(_ value: GesConstant, _ target: Int, _ r: GesRoutinePlan) throws {
+        let flag = value.unit.unitID
+        switch value.kind {
         case .nothing: r.emit(.loadNothing, target)
-        case .boolean: r.emit(value.asBoolean ? .loadTrue : .loadFalse, target)
+        case .boolean: r.emit(value.isTrue ? .loadTrue : .loadFalse, target)
         case .integer: r.emit(.loadInteger, target, payload: .init(bits: UInt64(bitPattern: value.integerValue!)), flags: flag)
-        case .float: r.emit(.loadFloat, target, payload: .init(bits: value.asNumber.bitPattern), flags: flag)
-        case .percentage: r.emit(.loadPercentage, target, payload: .init(bits: value.asNumber.bitPattern))
+        case .float: r.emit(.loadFloat, target, payload: .init(bits: value.number.bitPattern), flags: flag)
+        case .percentage: r.emit(.loadPercentage, target, payload: .init(bits: value.number.bitPattern))
         case .text: r.emit(.loadText, target, builder.text(value.textValue!))
         case .tag: r.emit(.loadTag, target, builder.text(value.textValue!))
-        default: throw invariantViolation("The compiler cannot load a literal of the kind \(value.valueKind).", r.location)
+        default: throw invariantViolation("The compiler cannot load a literal of the kind \(value.kind).", r.location)
         }
     }
 
@@ -333,7 +346,7 @@ extension GesCompiler {
 
     // Loads a scalar literal into `d`; false for every other expression.
     func scalarLiteral(_ e: GesExpression, _ d: Int, _ r: GesRoutinePlan) throws -> Bool {
-        guard let value = scalarConstant(e), [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.valueKind) else { return false }
+        guard let value = scalarConstant(e), [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.kind) else { return false }
         try literal(value, d, r)
         return true
     }
@@ -406,9 +419,9 @@ extension GesCompiler {
     }
 
     // The value of a scalar literal operand of `default`, including a negated numeric literal such as `-2.5`; nil otherwise.
-    func defaultLiteral(_ e: GesExpression) -> GesValue? {
-        if let value = scalarConstant(e), [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.valueKind) { return value }
-        if case .unary(.negate, let operand) = e.kind, let value = scalarConstant(operand), [.integer, .float, .percentage].contains(value.valueKind) { return value }
+    func defaultLiteral(_ e: GesExpression) -> GesConstant? {
+        if let value = scalarConstant(e), [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.kind) { return value }
+        if case .unary(.negate, let operand) = e.kind, let value = scalarConstant(operand), [.integer, .float, .percentage].contains(value.kind) { return value }
         return nil
     }
 
@@ -526,7 +539,7 @@ extension GesCompiler {
     // A deferred send: the watched handle (or a whole store's type name) in b, the condition word in d.
     func watchExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         guard case .watch(let watch) = e.kind else { preconditionFailure() }
-        var word = UInt16(watch.condition.rawValue)
+        var word = Self.condition(watch.condition).rawValue
         let watched: Int
         if case .store(let typeName, nil, _) = watch.watched.kind {
             watched = r.temporary()

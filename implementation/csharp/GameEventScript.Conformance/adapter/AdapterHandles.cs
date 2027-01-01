@@ -145,6 +145,15 @@ internal sealed class AdapterHandles
         if (enumerable.ValueKind == JsonValueKind.Array) builder.WithEnumerableHandleTypes(enumerable.EnumerateArray().Select(name => name.GetString()!));
     }
 
+    // The same for a validation without the compiler.
+    internal void Configure(GesScriptValidator validator)
+    {
+        GameEventScriptConformanceEnvironment.Configure(validator, Parse(_store.GetProperty("schemas")));
+        foreach (var mark in _store.GetProperty("access").EnumerateObject()) validator.WithHandleAccess(Access(mark.Value.GetString()), mark.Name);
+        var enumerable = _store.GetProperty("enumerable");
+        if (enumerable.ValueKind == JsonValueKind.Array) validator.WithEnumerableHandleTypes(enumerable.EnumerateArray().Select(name => name.GetString()!));
+    }
+
     // Registers a fresh scripted resolver for every selected type of the host store.
     internal void Register(GesHostBuilder builder, IGesClock clock)
     {

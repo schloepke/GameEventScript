@@ -104,6 +104,14 @@ struct AdapterHandles {
         if enumerable != .null { builder.withEnumerableHandleTypes(try Validation.strings(enumerable)) }
     }
 
+    func configure(_ validator: GesScriptValidator) throws {
+        let schemas = try Self.parse(store.required("schemas"))
+        ConformanceEnvironment.configure(validator, handles: schemas)
+        for mark in try store.required("access").objectValue ?? [] { validator.withHandleAccess(try Self.access(mark.value.stringValue), for: [mark.key]) }
+        let enumerable = try store.required("enumerable")
+        if enumerable != .null { validator.withEnumerableHandleTypes(try Validation.strings(enumerable)) }
+    }
+
     // Registers a fresh scripted resolver for every selected type of the host store.
     func register(_ builder: GesHostBuilder, _ clock: any GesClock) throws {
         let resolvers = try store.required("resolvers")

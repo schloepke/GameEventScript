@@ -29,17 +29,8 @@ public struct GesCompileError: Error, Sendable {
 
 /// Compiles one or more source texts into a reusable immutable Program.
 public final class GesProgramBuilder {
-    var sources: [GesSource] = []
-    var options = GesCompileOptions()
-    var enumerableHandleTypes: Set<String>?
-    // What the sources may do with the stores of external types, by name; a type without a mark is unknown.
-    var handleAccess: [String: GesHandleAccess] = [:]
-
-    private var schemas: GesSchemaSet?
-    private var open: [String]?
-    private var imports: [String] = []
-    private var hostSchemas: GesSchemaSet?
-    private var messageStrictness = GesMessageStrictness.warn
+    private let validator = GesScriptValidator()
+    private var options = GesCompileOptions()
 
     /// The warnings of the last validation, that of `validate()` or `compile(options:)`, in the order of its findings and also when it found
     /// errors; empty before the first one.
@@ -52,8 +43,7 @@ public final class GesProgramBuilder {
     /// Adds source text in input order, strips an initial BOM and uses UnknownSource when no name is supplied. Returns
     /// this builder; performs no file I/O.
     @discardableResult public func addScript(_ text: String, sourceName: String? = nil) -> Self {
-        let prepared = text.unicodeScalars.first?.value == 0xfeff ? String(text.unicodeScalars.dropFirst()) : text
-        sources.append(GesSource(text: prepared, name: sourceName ?? "UnknownSource", id: UInt32(sources.count)))
+        validator.addScript(text, sourceName: sourceName)
         return self
     }
 
@@ -82,8 +72,7 @@ public final class GesProgramBuilder {
     ///     by `validate()` at source `open`, its line being the place in the list.
     /// - Returns: This builder.
     @discardableResult public func withSchemas(_ schemas: GesSchemaSet, open: [String]? = nil) -> Self {
-        self.schemas = schemas
-        self.open = open
+        validator.withSchemas(schemas, open: open)
         return self
     }
 
@@ -96,14 +85,14 @@ public final class GesProgramBuilder {
 
     /// Adds standard imports as `withImports(_:)` with single arguments does. Returns this builder.
     @discardableResult public func withImports(_ imports: some Sequence<String>) -> Self {
-        self.imports += imports
+        validator.withImports(imports)
         return self
     }
 
     /// Gives the compiler a second set, with the messages that a tool exchanges with every script, such as `ges.cli`. It stands beside that of
     /// `withSchemas(_:open:)`, which is searched first, and brings nothing by itself either.
     @_spi(Tool) @discardableResult public func withHostSchemas(_ schemas: GesSchemaSet) -> Self {
-        hostSchemas = schemas
+        validator.withHostSchemas(schemas)
         return self
     }
 
@@ -111,7 +100,7 @@ public final class GesProgramBuilder {
     /// a handler that no message reaches (`validate.unreachableHandler`) and a send that nothing takes (`validate.undeliverableSend`). Without
     /// this call they are warnings. The compiled Program is the same at every level. Returns this builder.
     @discardableResult public func withMessageStrictness(_ strictness: GesMessageStrictness) -> Self {
-        messageStrictness = strictness
+        validator.withMessageStrictness(strictness)
         return self
     }
 
@@ -121,7 +110,7 @@ public final class GesProgramBuilder {
     /// source imports it. The mark of a type that the compilation does not import has no effect. A later call replaces the marks of the
     /// names it gives and keeps all others. Names are written without `@`. Returns this builder.
     @discardableResult public func withHandleAccess(_ access: GesHandleAccess, for names: [String]) -> Self {
-        for name in names { handleAccess[name] = access }
+        validator.withHandleAccess(access, for: names)
         return self
     }
 
@@ -130,7 +119,7 @@ public final class GesProgramBuilder {
     /// `warnings`. Without this call the compiler does not know and warns about none; each call replaces the previous
     /// set. Names are written without `@`. Returns this builder.
     @discardableResult public func withEnumerableHandleTypes(_ names: some Sequence<String>) -> Self {
-        enumerableHandleTypes = Set(names)
+        validator.withEnumerableHandleTypes(names)
         return self
     }
 
@@ -138,39 +127,9 @@ public final class GesProgramBuilder {
     /// (specs/Diagnostics.md#hidden-findings). It never fails: what a source, an import or an entry of the open list says wrong becomes a
     /// diagnostic of the result.
     public func validate() -> GesScriptValidation {
-        let findings = GesFindings()
-        // The lists of the host come before every source.
-        let openImports = readImports(open ?? [], GesImportResolver.openSource, isOpen: true, findings)
-        let standardImports = readImports(imports, GesImportResolver.importsSource, isOpen: false, findings)
-        var sourceImports: [GesImportResolver.SourceImports] = []
-        var modules: [GesModule] = []
-        var notes: [GesExchangeNotes] = []
-        var unbound: [[GesSyntaxValidator.Position: Bool]] = []
-        for source in sources {
-            var names: [GesSyntaxValidator.Position: Bool] = [:]
-            let tree = GesSyntaxBinder.parse(source, findings, unbound: &names)
-            let note = GesExchangeNotes()
-            sourceImports.append(.init(source: source, module: tree.moduleName, imports: GesImportSyntax.readAll(tree)))
-            modules.append(GesSyntaxBinder.bind(tree, source, notes: note, findings))
-            notes.append(note)
-            unbound.append(names)
-        }
-        let unread = (open: openImports.count < (open?.count ?? 0), standard: standardImports.count < imports.count)
-        let resolver = GesImportResolver(schemas, hostSchemas, openCount: open?.count, open: openImports, standard: standardImports, sources: sourceImports, findings: findings, unread: unread)
-        let model = GesAstValidator(
-            modules: modules,
-            notes: notes,
-            unbound: unbound,
-            imports: resolver,
-            enumerableHandleTypes: enumerableHandleTypes,
-            handleAccess: handleAccess,
-            findings: findings
-        )
-        model.validate()
-        GesImportCheck.judge(resolver, messageStrictness, modules: modules, notes: notes, findings)
-        let diagnostics = findings.finish()
-        warnings = diagnostics.filter { $0.severity == .warning }
-        return .init(self, diagnostics, resolver.describe(), sources, warnings.count == diagnostics.count ? model : nil)
+        let validation = validator.validate()
+        warnings = validation.diagnostics.filter { $0.severity == .warning }
+        return validation
     }
 
     /// Validates and compiles all accumulated sources into one immutable, validated Program. Explicit options override builder options for
@@ -190,38 +149,13 @@ public final class GesProgramBuilder {
     ///   (`GesDiagnosticCodes.compileInvalidAssembly`, `GesDiagnosticCodes.compileUnresolvedSymbol`). An API error reports unsupported debug
     ///   option bits or the validation of another builder.
     public func compile(_ validation: GesScriptValidation, options: GesCompileOptions? = nil) throws -> GameEventScriptProgram {
-        guard validation.builder === self else { throw GesApiError.invalidArgument("The validation comes from another builder.") }
+        guard validation.validator === validator else { throw GesApiError.invalidArgument("The validation comes from another builder.") }
         let configuration = options ?? self.options
         guard configuration.debugInfo.rawValue & ~GesDebugInfoOptions.all.rawValue == 0 else { throw GesApiError.invalidArgument("Unknown debug information option") }
         guard let model = validation.model else { throw GesCompileError(diagnostics: validation.diagnostics.filter { $0.severity == .error }) }
         return try GesCompiler(model, sources: validation.sources, options: configuration).compile()
     }
 
-    // Reads the texts of a list of the host; those with a syntax error are reported and left out.
-    private func readImports(_ texts: [String], _ sourceName: String, isOpen: Bool, _ findings: GesFindings) -> [GesImportResolver.HostImport] {
-        var result: [GesImportResolver.HostImport] = []
-        for (index, text) in texts.enumerated() {
-            switch GesImportSyntax.parse(text) {
-            case (let syntax?, _): result.append(.init(syntax: syntax, line: index + 1))
-            case (nil, let error?):
-                let location = GesSourceLocation(
-                    sourceName: sourceName,
-                    line: index + 1,
-                    column: error.column,
-                    endLine: index + 1,
-                    endColumn: error.endColumn,
-                    moduleName: error.moduleName
-                )
-                findings.hidden.hideImports()
-                findings.add(
-                    GesDiagnostic(phase: .parse, code: error.code, message: error.message, symbol: error.symbol, sourceLocation: location, programName: error.moduleName),
-                    rank: GesImportResolver.rank(isOpen: isOpen, line: index + 1, openCount: open?.count ?? 0)
-                )
-            case (nil, nil): break
-            }
-        }
-        return result
-    }
 }
 
 extension GameEventScriptProgram {

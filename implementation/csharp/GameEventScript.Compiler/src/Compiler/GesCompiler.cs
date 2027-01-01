@@ -570,7 +570,7 @@ internal static partial class GesCompiler
         // A deferred send: the watched handle (or a whole store's type name) in BU, the condition word in DU.
         private void EmitWatch(GesRegisterRef destination, GesSendExpressionNode send, LoweringContext context, ExpressionState state)
         {
-            var word = (ushort)send.Watch!.Value;
+            var word = (ushort)Condition(send.Watch!.Value);
             GesRegisterRef watched;
             if (send.Watched is GesStoreExpressionNode { Root: null } store)
             {
@@ -610,6 +610,17 @@ internal static partial class GesCompiler
                 x: messageOperand, y: arguments, a: tags.Length > 0 ? GesOperand.RegisterList(tags) : default, b: GesOperand.Register(watched),
                 c: name is { } key ? GesOperand.Register(key) : default, d: GesOperand.U16(word));
         }
+
+        private static GesWatchCondition Condition(GesWatchKind kind) => kind switch
+        {
+            GesWatchKind.Creation => GesWatchCondition.Creation,
+            GesWatchKind.Removal => GesWatchCondition.Removal,
+            GesWatchKind.Success => GesWatchCondition.Success,
+            GesWatchKind.Failure => GesWatchCondition.Failure,
+            GesWatchKind.Conflict => GesWatchCondition.Conflict,
+            GesWatchKind.Result => GesWatchCondition.Result,
+            _ => GesWatchCondition.Change
+        };
 
         private void EmitCancel(GesRegisterRef destination, GesCancelExpressionNode cancel, LoweringContext context, ExpressionState state)
         {
@@ -784,7 +795,7 @@ internal static partial class GesCompiler
                     return true;
                 }
                 case GesDiceExpressionNode dice: _builder.CreateDice(destination, ToShort(dice.DiceCount, "dice count"), ToShort(dice.SideCount, "dice side count")); return true;
-                case GesSeriesExpressionNode series: _builder.CreateSeries(destination, series.SeriesKind); return true;
+                case GesSeriesExpressionNode series: _builder.CreateSeries(destination, series.Series == GesSeriesKind.Factorial ? GesBytecodeSeriesKind.Factorial : GesBytecodeSeriesKind.Fibonacci); return true;
                 case GesBetweenExpressionNode between:
                 {
                     var value = EmitExpressionForRead(between.Value, context, state);

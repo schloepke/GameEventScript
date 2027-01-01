@@ -70,7 +70,6 @@ TYPESCRIPT_ONLY = {
     ("runtime", "GesMessageError"): "idiomatic mapping as Swift GesMessageError: C# throws BCL argument exceptions",
     ("runtime", "GesMessageErrorReason"): "string union of GesMessageError's reasons; Swift spells them as enum cases",
     ("runtime", "GesSeries"): "data-only descriptor of a built-in Series; C# and Swift keep the Series payload inside GesValue",
-    ("runtime", "GesSeriesKind"): "string union of the built-in Series kinds the descriptor names",
     ("runtime", "GesValueJson"): "tree-shakable home of message/value JSON V1; C# GesValue.ToJson/FromJson, Swift json()/init(json:)",
     ("runtime", "GesJsonNode"): "type of a parsed JSON node; C# and Swift parse JSON text internally",
     ("runtime", "GesLayoutHandleKey"): "public reading of the generation layout at run time; the C# Generator's internal GesLayoutHandle holds it as GesLayoutEncoding",

@@ -7,15 +7,15 @@
 
 This document owns the structure of the Syntax module that both ports share:
 its dependencies, the lossless token stream, the syntax tree with error nodes,
-name roles, fragment parsing, the split between single-source and
-program-wide validation, and the split of document reading and of schemas between Syntax and
+name roles, fragment parsing, the validation of one source and of all
+sources together, and the split of document reading and of schemas between Syntax and
 Runtime. The grammar itself is owned by [Language](Language.md); diagnostic
 codes, recovery points and diagnostic positions by
 [Diagnostics](Diagnostics.md); documents by [Documents](Documents.md);
 highlighting by [Syntax highlighting](SyntaxHighlighting.md).
 
-The lexer, parser, tree, validator and document reader are internal to the
-module. Their public results are the Compiler's diagnostics, document errors
+The lexer, parser, trees, binder, import resolver, validators and document reader are internal to the
+module. Their public results are the diagnostics of a [validation](PublicApi.md#validation), document errors
 and the highlighter's spans; the rules
 below make those results equal across ports.
 
@@ -23,7 +23,7 @@ below make those results equal across ports.
 
 Syntax depends on no other GES module and no third-party package. Runtime
 builds on it for the Quantity unit table, the text, number-text and name
-rules, the explicit form parameters and the document reader; the Compiler builds on it for lexing, parsing and single-source
+rules, the explicit form parameters and the document reader; the Compiler generates a Program from its
 validation. In Swift, Syntax, Runtime and Compiler import only each other and
 the platform's C library, never Foundation.
 
@@ -62,7 +62,7 @@ anything else inside the parentheses the token ends before `(`.
 
 Offsets are indices of the port's string storage; lines and columns are
 one-based and columns count Unicode scalars. Numeric token values are read by
-the Compiler, not the lexer.
+the binder, not the lexer.
 
 ## Syntax tree
 
@@ -72,7 +72,7 @@ root covers every token. A node's own tokens are those no child covers. Node
 kinds follow the grammar's declarations, statements and expressions: every
 expression, down to each operand, literal and argument, is a node of its own with its operands as
 children. An expression node also keeps its nesting depth, its diagnostic
-range and, for literals, their shape. What it means is not in the node: the Compiler binds the semantic tree by
+range and, for literals, their shape. What it means is not in the node: the [binder](#semantic-tree-and-program-validation) builds the semantic tree by
 reading each node's tokens, with their roles, in parser order.
 
 A tree exists for every source. A declaration or statement that fails to parse
@@ -183,9 +183,8 @@ records (`validate.functionEffect`), `return` in a handler (`validate.returnOuts
 behind a `return` or `fail` (`validate.unreachableStatement`), `fail` outside functions and predicates (`validate.failOutsideFunction`), a `transaction` or
 send behind `try` (`validate.invalidTry`) and a predicate named `failure` (`validate.invalidPredicate`; **Since: Unreleased**). A send, `cancel`, verb or block in a function,
 predicate or record reports only `validate.functionEffect`, once for the outermost. It also checks a tree with syntax errors: declarations and statements that parse have every rule, while
-error nodes have none and [hide](Diagnostics.md#hidden-findings) what they may have caused. The Compiler keeps
-the rules that need other sources, the imports or the host, and
-reports all of them in the one [order of the findings](Diagnostics.md#order-of-the-findings).
+error nodes have none and [hide](Diagnostics.md#hidden-findings) what they may have caused. The rules
+that need other sources, the imports or the host are those of the [program validation](#semantic-tree-and-program-validation).
 
 The module also holds the types of the result: `GesDiagnostic` with its phase, severity, symbol kind and codes, and
 `GesSourceLocation`. **Since: Unreleased.**
@@ -200,11 +199,33 @@ them, so a bare name without such a visible binding is
 `validate.unresolvedVariable` at the name, whatever the other sources of the
 program declare. The check leaves alone what another source, the host or the
 assembly rules may resolve: `$constants`, called functions and predicates,
-extension calls, types and record constructors, which the Compiler checks, and
+extension calls, types and record constructors, which the program validation checks, and
 the operands inside inline assembly. A name in a record field expression
 resolves against all fields of its record. The value of a selector pattern,
 such as `:has [level: wanted]` or `:has pair of face`, is an ordinary expression. Top-level statements of a fragment
 are not validated.
+
+## Semantic tree and program validation
+
+> **Since: Unreleased**
+
+A validation finds every error and warning of a set of sources without generating code, so an editor that links only Syntax checks scripts as the Compiler
+does. `GesScriptValidator` ([API](PublicApi.md#script-validator)) is its public form, and the program builder of the Compiler uses it. Its steps are:
+
+1. parse each source and check its own rules,
+2. resolve the [imports](Language.md#imports) of the host and of the sources against the schema set,
+3. bind the semantic tree of each source from its syntax tree, which reads the tokens of each node in parser order; broken parts are skipped,
+4. check the declarations, calls, types and constant values of all sources together, and judge their messages ([message checks](Language.md#message-checks)),
+5. report everything in the one [order of the findings](Diagnostics.md#order-of-the-findings), without what broken parts may have caused
+   ([hidden findings](Diagnostics.md#hidden-findings)).
+
+The result keeps the semantic trees and the resolved imports, and the Compiler lowers these; it binds and checks nothing again. Two things are left to it, because they depend on
+generated code: the [limits of a whole Program](BinaryFormat.md#numeric-limits) and the instructions of [inline assembly](InlineAssembly.md).
+
+Syntax knows no value, no opcode and no number of the bytecode. The semantic tree has its own kinds for series and for the events of a store handler, which
+lowering translates. Constant expressions are evaluated on a small type of literal values, which both the validation and the Compiler use, so a constant the
+validation accepts is the one in the Program. It folds numbers, percentages, conversions and the forms of dates, times and durations, with the results
+of the [Runtime](Semantics/Numbers.md); everything else is no constant.
 
 ## Schema sets
 

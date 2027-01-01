@@ -4,6 +4,7 @@
 using GameEventScript.Api;
 using GameEventScript.CSharpBridge;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.RuntimeConsumer;
 
@@ -23,9 +24,19 @@ internal static class Program
         if (host.Start().State != GesStartState.Ready) throw new InvalidOperationException("Host startup failed.");
         if (!host.Receive(GesBridgeMessage.Create("Start", ("value", GesValue.GesText("41"))))) throw new InvalidOperationException("The host rejected the input message.");
         if (host.RunToCompletion().State != GesExecutionState.Completed || result != 42) throw new InvalidOperationException("The runtime/bridge pipeline did not produce 42.");
+        ValidateScript();
         AssertRuntimeOnly();
-        Console.WriteLine("Runtime and CSharpBridge loaded and executed .gesb without a compiler.");
+        Console.WriteLine("Runtime and CSharpBridge loaded and executed .gesb without a compiler and checked a script.");
         return 0;
+    }
+
+    private static void ValidateScript()
+    {
+        const string source = "import inbound Hit from game\non Hit(a) { emit Out(value: b) }\non Hti(a) {}\n";
+        var schemas = GesSchemaSet.Parse(new GesSchemaSource("game.gess", "module game\nmessage Hit(a: :Number)\nmessage Out(value: :Number)\n"));
+        var validation = new GesScriptValidator().WithSchemas(schemas).WithImports("outbound Out from game").AddScript(source, "main.ges").Validate();
+        var found = string.Join(" ", new GesSyntaxHighlighter().Highlight(validation, "main.ges").Diagnostics.Select(finding => $"{finding.Severity} {finding.Code} {finding.Start}"));
+        if (found != "Error validate.unresolvedVariable 57 Warning validate.unreachableHandler 62") throw new InvalidOperationException($"The validation found: {found}");
     }
 
     private static void AssertRuntimeOnly()

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 struct GesComponentRow {
     let components: [Int]
@@ -11,7 +12,7 @@ struct GesComponentRow {
 extension GesCompiler {
     func knownNonList(_ e: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope) -> Bool {
         switch e.kind {
-        case .literal(let value): return value.valueKind != .list
+        case .literal(let value): return value.kind != .list
         case .constant(let name): return constants[name].map { knownNonList($0, r, scope) } ?? false
         case .name(let name): return scope.get(name).map { r.nonListBindings.contains($0) } ?? false
         case .binary(let op, _, _): return [.divide, .integerDivide, .modulo, .remainder, .power].contains(op)

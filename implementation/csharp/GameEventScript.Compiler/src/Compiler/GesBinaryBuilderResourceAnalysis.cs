@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 

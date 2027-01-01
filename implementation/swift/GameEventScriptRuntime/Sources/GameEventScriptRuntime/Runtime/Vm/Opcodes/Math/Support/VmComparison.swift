@@ -4,20 +4,7 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 enum GesComparison {
-    static func near(_ a: Double, _ b: Double) -> Bool {
-        if a.isNaN || b.isNaN { return false }
-        if a == b { return true }
-        if !a.isFinite || !b.isFinite { return false }
-
-        func ordered(_ x: Double) -> UInt64 {
-            let bits = x.bitPattern
-            return bits & (1 << 63) != 0 ? ~bits &+ 1 : bits | (1 << 63)
-        }
-
-        let left = ordered(a)
-        let right = ordered(b)
-        return (left > right ? left - right : right - left) <= 2
-    }
+    static func near(_ a: Double, _ b: Double) -> Bool { GesNumber.near(a, b) }
 
     static func equal(_ a: GesValue, _ b: GesValue) -> Bool {
         if a.isNothing || b.isNothing { return false }

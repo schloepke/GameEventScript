@@ -50,9 +50,36 @@ enum CompilerObservations {
         if let compile = test["compile"] { builder.withMessageStrictness(try strictness(compile)) }
         let validation = builder.validate()
         findings = validation.diagnostics
+        try requireEqualFindings(test, programID, validation)
         let program = try builder.compile(validation, options: options)
         return test["compile"]?["binaryRoundTrip"]?.boolValue == true ? try GameEventScriptProgram.read(program.encode()) : program
     }
+
+    // A validation without the compiler finds the same in every case of the corpus.
+    private static func requireEqualFindings(_ test: Input, _ programID: String?, _ expected: GesScriptValidation) throws {
+        let validator = GesScriptValidator()
+        if let handles = AdapterHandles.from(test) {
+            try handles.configure(validator)
+        } else if let schemas = test["schemas"] {
+            if let texts = try Self.texts(schemas) {
+                let sources = texts.enumerated().map { GesSchemaSource(name: "schemas-\($0.offset + 1).gess", text: $0.element) }
+                validator.withSchemas(try GesSchemaSet(sources: sources), open: try Self.texts(test.required("open")))
+            }
+            validator.withImports(try Self.texts(test.required("imports")) ?? [])
+        } else {
+            try ConformanceEnvironment.configure(validator)
+        }
+        for source in test.values("sources") where programID == nil || source["program"]?.stringValue == programID {
+            validator.addScript(try source.text("text"), sourceName: try source.text("name"))
+        }
+        if let compile = test["compile"] { validator.withMessageStrictness(try strictness(compile)) }
+        let found = validator.validate()
+        guard found.hasErrors == expected.hasErrors, found.diagnostics.map(content) == expected.diagnostics.map(content) else {
+            throw ConformanceExecutionError.invalidInput("GesScriptValidator and GesProgramBuilder find different errors or warnings.")
+        }
+    }
+
+    private static func content(_ finding: GesDiagnostic) -> String { "\(finding)" }
 
     // How a case judges its messages: `messages` of its compile options, or the default of the compiler.
     static func strictness(_ options: Input) throws -> GesMessageStrictness {

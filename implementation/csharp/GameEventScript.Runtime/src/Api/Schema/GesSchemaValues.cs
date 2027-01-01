@@ -317,53 +317,6 @@ public static class GesSchemaValues
         return member < 0 ? throw new GesWireException(GesWireException.TypeMismatch, "") : set.Members[member];
     }
 
-    // The label of an argument; an unlabeled one has the label _.
-    internal static string Label(GesResolvedField field) => field.Unlabeled ? "_" : field.Name;
-
-    // What a declared argument gets from the given ones: the next of them, its default, nothing because it is optional, or a fault.
-    private enum Filling : byte
-    {
-        Given,
-        Default,
-        Nothing,
-        Missing,
-        Unknown
-    }
-
-    // The label rule of the lenient read for one declared argument; `next` is the label of the next given one, null after the last.
-    // An unknown label names its own argument (the message itself), as a label left over at the end does.
-    private static Filling Fill(GesResolvedDeclaration current, int argument, string? next)
-    {
-        var field = current.Fields[argument];
-        if (next is not null && next == Label(field)) return Filling.Given;
-        if (field.Default is not null) return Filling.Default;
-        if (field.Marker == GesSchemaFieldMarker.Optional) return Filling.Nothing;
-        return next is not null && !Declared(current, argument, next) ? Filling.Unknown : Filling.Missing;
-    }
-
-    /// <summary>Whether <see cref="CompleteMessage(GesSchema, GameEventScriptMessage)"/> finds no fault with these labels. The message
-    /// that the envelope of a set with parameters carries is not judged.</summary>
-    internal static bool CompletesLabels(GesSchema schema, IReadOnlyList<string> labels)
-    {
-        var declaration = schema.Declaration;
-        var count = labels.Count;
-        if (declaration.Kind == GesSchemaKind.Messages)
-        {
-            if (count == 0 || labels[count - 1] != MessageLabel) return false;
-            count--;
-        }
-
-        var position = 0;
-        for (var argument = 0; argument < declaration.Fields.Length; argument++)
-        {
-            var filling = Fill(declaration, argument, position < count ? labels[position] : null);
-            if (filling is Filling.Missing or Filling.Unknown) return false;
-            if (filling == Filling.Given) position++;
-        }
-
-        return position == count;
-    }
-
     // The arguments with every declared label, or null when none is missing.
     private static List<GesMessageArgument>? Complete(GesResolvedDeclaration current, List<GesMessageArgument> given)
     {
@@ -373,12 +326,12 @@ public static class GesSchemaValues
         for (var argument = 0; argument < fields.Length; argument++)
         {
             var field = fields[argument];
-            switch (Fill(current, argument, position < given.Count ? given[position].Name : null))
+            switch (GesSchemaLabels.Fill(current, argument, position < given.Count ? given[position].Name : null))
             {
-                case Filling.Given: completed.Add(given[position++]); break;
-                case Filling.Default: completed.Add(new GesMessageArgument(Label(field), Literal(field, field.Default!))); break;
-                case Filling.Nothing: completed.Add(new GesMessageArgument(Label(field), GesValue.GesNothing())); break;
-                case Filling.Unknown: throw new GesWireException(GesWireException.TypeMismatch, ArgumentPath(current, given[position].Name));
+                case GesSchemaLabels.Filling.Given: completed.Add(given[position++]); break;
+                case GesSchemaLabels.Filling.Default: completed.Add(new GesMessageArgument(GesSchemaLabels.Label(field), Literal(field, field.Default!))); break;
+                case GesSchemaLabels.Filling.Nothing: completed.Add(new GesMessageArgument(GesSchemaLabels.Label(field), GesValue.GesNothing())); break;
+                case GesSchemaLabels.Filling.Unknown: throw new GesWireException(GesWireException.TypeMismatch, ArgumentPath(current, given[position].Name));
                 default: throw new GesWireException(GesWireException.MissingField, field.Name);
             }
         }
@@ -425,19 +378,11 @@ public static class GesSchemaValues
         return Literal(fallback, number && type.Constraints.Integer && type.Constraints.Step is null, type.Kind == GesSchemaTypeKind.Percentage, type.Unit);
     }
 
-    // Whether a label is declared at or after an argument, so that a missing argument rather than a wrong label stops a read.
-    private static bool Declared(GesResolvedDeclaration schema, int from, string label)
-    {
-        for (var index = from; index < schema.Fields.Length; index++)
-            if (Label(schema.Fields[index]) == label) return true;
-        return false;
-    }
-
     // The path of the argument a label names, or the empty path of the message for a label it does not declare.
     private static string ArgumentPath(GesResolvedDeclaration schema, string label)
     {
         foreach (var field in schema.Fields)
-            if (Label(field) == label) return field.Name;
+            if (GesSchemaLabels.Label(field) == label) return field.Name;
         return "";
     }
 

@@ -632,16 +632,16 @@ public struct GesValue: Hashable, CustomStringConvertible {
         numericBits = UInt64(bitPattern: value.storage.containerWord)
     }
 
-    mutating func setHandler(_ value: GesMessageSignature) { setObject(.handler, value.storage) }
+    mutating func setHandler(_ value: GesMessageSignature) { setObject(.handler, unsafeBitCast(value.storage, to: GesValue.Payload.self)) }
 
     mutating func setTypeReference(_ value: GesValueObject<GesTypeReference>) { setObject(.type, value) }
 
     mutating func setHandlerSet(_ value: GesValueObject<GesHandlerSetValue>) { setObject(.handlerSet, value) }
 
-    // Safety: `GesHandle` is a public final native Swift class and so cannot derive from the internal payload base.
-    // Its reference is stored reinterpreted as that base: native retain and release act on the object's own header and
-    // metadata, whatever the static class, so its lifetime and deinit are unchanged. Only `handleValue` reads it back,
-    // after testing the handle kind that this setter alone writes, and no member of the base is ever called on it.
+    // Safety: `GesHandle` and the storage of a signature, which Syntax declares, are final native Swift classes that cannot derive from the
+    // internal payload base. Their reference is stored reinterpreted as that base: native retain and release act on the object's own header and
+    // metadata, whatever the static class, so its lifetime and deinit are unchanged. Only `handleValue` and
+    // `signatureValue` read it back, after testing the kind that one setter alone writes, and no member of the base is ever called on it.
     mutating func setHandle(_ value: GesHandle) { setObject(.handle, unsafeBitCast(value, to: GesValue.Payload.self)) }
 
     mutating func setSeries(_ value: GesSeriesValue) { setObject(.series, GesValueObject(value)) }
@@ -1164,7 +1164,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Stored handle, or nil for other kinds.
     public var handleValue: GesHandle? { kind == .handle ? unsafeBitCast(object.unsafelyUnwrapped, to: GesHandle.self) : nil }
     /// Stored Handler signature, or nil for other kinds.
-    public var signatureValue: GesMessageSignature? { kind == .handler ? .init(storage: unsafeDowncast(object!, to: GesSignatureStorage.self)) : nil }
+    public var signatureValue: GesMessageSignature? { kind == .handler ? .init(storage: unsafeBitCast(object.unsafelyUnwrapped, to: GesSignatureStorage.self)) : nil }
     /// Type reference of a type value, or nil for other kinds.
     public var typeReference: GesTypeReference? { kind == .type ? payload(GesTypeReference.self) : nil }
     /// Signatures of a handler set value in their order, or nil for other kinds.

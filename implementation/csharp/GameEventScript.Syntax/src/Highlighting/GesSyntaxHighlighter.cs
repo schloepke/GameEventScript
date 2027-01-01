@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using GameEventScript.Api;
 
 namespace GameEventScript.Syntax;
 
@@ -47,6 +48,33 @@ public sealed class GesSyntaxHighlighter
         else if (Language == GesSyntaxLanguage.Gesd) GesDocumentHighlighting.Highlight(text, spans, diagnostics, MaxDocumentScalars, MaxDocumentItems);
         else if (Language == GesSyntaxLanguage.Gess) GesSchemaHighlighting.Highlight(text, spans, diagnostics);
         else GesAssemblyHighlighting.Highlight(text, spans);
+        return new GesHighlightResult(spans.Finish(text.Length, diagnostics), diagnostics.ToArray(), true);
+    }
+
+    /// <summary>
+    /// Highlights one source of a validation with its errors and warnings, those included that need other sources, the schemas or the host
+    /// (specs/SyntaxHighlighting.md#findings-of-a-validation). The categories are those of <see cref="Highlight(string)"/>.
+    /// </summary>
+    /// <param name="validation">The findings of the sources, one of which is shown.</param>
+    /// <param name="sourceName">The name under which the source was added, or <c>UnknownSource</c> for one without a name. Of several sources
+    /// with one name the first is shown.</param>
+    /// <returns>The highlighted text as it was added. Findings in the schemas and in the lists of the host belong to no source.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The validation has no source of this name.</exception>
+    /// <exception cref="InvalidOperationException">The language of this highlighter is not <see cref="GesSyntaxLanguage.Ges"/>.</exception>
+    public GesHighlightResult Highlight(GesScriptValidation validation, string sourceName)
+    {
+        if (validation is null) throw new ArgumentNullException(nameof(validation));
+        if (sourceName is null) throw new ArgumentNullException(nameof(sourceName));
+        if (Language != GesSyntaxLanguage.Ges) throw new InvalidOperationException("Only a highlighter of GES shows a validation.");
+        var index = Array.FindIndex(validation.Sources, source => source.Name == sourceName);
+        if (index < 0) throw new ArgumentException($"The validation has no source '{sourceName}'.", nameof(sourceName));
+        var text = validation.Sources[index].Text;
+        if (text.Length > MaxInputLength) return GesHighlightResult.Incomplete;
+        var spans = new GesSpanBuilder();
+        var diagnostics = new List<GesHighlightDiagnostic>();
+        GesSourceHighlighting.Highlight(text, 0, spans, null);
+        GesSourceHighlighting.AddFindings(text, validation.Diagnostics, (uint)index, diagnostics);
         return new GesHighlightResult(spans.Finish(text.Length, diagnostics), diagnostics.ToArray(), true);
     }
 }
@@ -150,6 +178,20 @@ internal static class GesSourceHighlighting
             var start = Offset(text, lines, diagnostic.Line, diagnostic.Column);
             var end = Math.Max(start, Offset(text, lines, diagnostic.EndLine, diagnostic.EndColumn));
             diagnostics.Add(new GesHighlightDiagnostic(diagnostic.Code, diagnostic.Message, offset + start, end - start));
+        }
+    }
+
+    // Adds the findings of a validation in one source, whose lines and columns a byte order mark does not move.
+    internal static void AddFindings(string text, IReadOnlyList<GesDiagnostic> findings, uint sourceId, List<GesHighlightDiagnostic> diagnostics)
+    {
+        List<int>? lines = null;
+        foreach (var finding in findings)
+        {
+            if (finding.SourceLocation is not { } place || place.SourceId != sourceId) continue;
+            lines ??= LineStarts(text);
+            var start = Offset(text, lines, place.Line ?? 1, place.Column ?? 1);
+            var end = place.EndLine is { } line ? Math.Max(start, Offset(text, lines, line, place.EndColumn ?? 1)) : start;
+            diagnostics.Add(new GesHighlightDiagnostic(finding.Code, finding.Message, start, end - start, finding.Severity));
         }
     }
 

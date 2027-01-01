@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GameEventScript.Api;
 using GameEventScript.Compiler;
+using GameEventScript.Syntax;
 
 internal static class TimingObservations
 {

@@ -125,7 +125,7 @@ public sealed class GameEventScriptPublicApiSurfaceTests
         Assert.AreEqual("GameEventScript.CSharpBridge", bridge.GetName().Name);
         // C# 14 extension blocks add compiler-generated nested marker types to the declaring class.
         CollectionAssert.AreEquivalent(
-            new[] { typeof(GesProgramBuilder), typeof(GesCompileOptions), typeof(GesCompileException), typeof(GesProgramBuilderEntry), typeof(GesImports), typeof(GesImportedMessage), typeof(GesScriptValidation), typeof(GesMessageStrictness) },
+            new[] { typeof(GesProgramBuilder), typeof(GesCompileOptions), typeof(GesCompileException), typeof(GesProgramBuilderEntry) },
             compiler.GetExportedTypes().Where(type => type.DeclaringType is null).ToArray());
         Assert.HasCount(0, runtime.GetTypes().Where(type => IsNamespace(type, "GameEventScript.Compiler")));
         Assert.HasCount(0, runtime.GetExportedTypes().Where(type => IsNamespace(type, "GameEventScript.CSharpBridge") || IsNamespace(type, "GameEventScript.Conformance")));

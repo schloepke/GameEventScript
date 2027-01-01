@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using GameEventScript.Api;
 using GameEventScript.Syntax;
 
 [assembly: DoNotParallelize]
@@ -17,7 +18,7 @@ public sealed class HighlightingTests
     {
         var markdown = File.ReadAllText(Path.Combine(TestRepositoryPaths.Root, "conformance/highlighting/SyntaxHighlighting.md"));
         var cases = Regex.Matches(markdown, "```highlight\\s*\\n(.*?)\\n```", RegexOptions.Singleline);
-        Assert.IsGreaterThanOrEqualTo(46, cases.Count);
+        Assert.IsGreaterThanOrEqualTo(50, cases.Count);
         foreach (Match match in cases)
         {
             using var json = JsonDocument.Parse(match.Groups[1].Value);
@@ -25,7 +26,8 @@ public sealed class HighlightingTests
             var name = data.GetProperty("name").GetString()!;
             var source = data.GetProperty("source").GetString()!;
             var language = data.GetProperty("language").GetString() switch { "ges" => GesSyntaxLanguage.Ges, "gesd" => GesSyntaxLanguage.Gesd, "gess" => GesSyntaxLanguage.Gess, _ => GesSyntaxLanguage.Gesa };
-            var result = new GesSyntaxHighlighter(language).Highlight(source);
+            var highlighter = new GesSyntaxHighlighter(language);
+            var result = data.TryGetProperty("validation", out var validation) ? highlighter.Highlight(Validate(source, validation), "source.ges") : highlighter.Highlight(source);
             Assert.IsTrue(result.IsComplete, name);
             var units = Expand(result.Spans, source.Length);
             foreach (var expected in data.GetProperty("expect").EnumerateArray())
@@ -36,13 +38,15 @@ public sealed class HighlightingTests
             }
 
             var diagnostics = data.TryGetProperty("diagnostics", out var list) ? list.EnumerateArray().ToArray() : result.Diagnostics.Select(_ => default(JsonElement)).ToArray();
-            Assert.HasCount(diagnostics.Length, result.Diagnostics, name);
+            Assert.HasCount(diagnostics.Length, result.Diagnostics, name + string.Concat(result.Diagnostics.Select(d => $"\n{d.Severity} {d.Code} {d.Start}+{d.Length} [{source.Substring(d.Start, d.Length)}] {d.Message}")));
             for (var i = 0; i < diagnostics.Length && diagnostics[i].ValueKind != JsonValueKind.Undefined; i++)
             {
                 var (start, length) = Select(source, diagnostics[i], name);
                 Assert.AreEqual(diagnostics[i].GetProperty("code").GetString(), result.Diagnostics[i].Code, name);
                 Assert.AreEqual(start, result.Diagnostics[i].Start, name);
                 Assert.AreEqual(length, result.Diagnostics[i].Length, name);
+                var severity = diagnostics[i].TryGetProperty("severity", out var given) && given.GetString() == "warning" ? GesDiagnosticSeverity.Warning : GesDiagnosticSeverity.Error;
+                Assert.AreEqual(severity, result.Diagnostics[i].Severity, name);
             }
 
             foreach (var span in result.Spans)
@@ -54,6 +58,31 @@ public sealed class HighlightingTests
             var ansi = GesAnsiRenderer.Render(source, result.Spans);
             Assert.AreEqual(source, Regex.Replace(ansi, "\u001b\\[[0-9;]*m", ""), name);
         }
+    }
+
+    private static GesScriptValidation Validate(string source, JsonElement setup)
+    {
+        var validator = new GesScriptValidator();
+        string[]? Texts(string key) => setup.TryGetProperty(key, out var list) ? list.EnumerateArray().Select(item => item.GetString()!).ToArray() : null;
+        if (Texts("schemas") is { } schemas) validator.WithSchemas(GesSchemaSet.Parse(schemas.Select((text, index) => new GesSchemaSource($"schema{index + 1}", text)).ToArray()), Texts("open"));
+        validator.WithImports(Texts("imports") ?? []);
+        if (setup.TryGetProperty("messages", out var strictness)) validator.WithMessageStrictness(Enum.Parse<GesMessageStrictness>(strictness.GetString()!, true));
+        validator.AddScript(source, "source.ges");
+        if (setup.TryGetProperty("sources", out var others))
+            foreach (var other in others.EnumerateObject()) validator.AddScript(other.Value.GetString()!, other.Name);
+        return validator.Validate();
+    }
+
+    [TestMethod]
+    public void AValidationShowsOnlyASourceItHas()
+    {
+        var validation = new GesScriptValidator().AddScript("on Go() { emit Out(x) }").AddScript("on A() {}", "a.ges").AddScript("on B() { emit Out(y) }", "a.ges").Validate();
+        var highlighter = new GesSyntaxHighlighter();
+        Assert.AreEqual("validate.unresolvedVariable", highlighter.Highlight(validation, "UnknownSource").Diagnostics.Single(diagnostic => diagnostic.Severity == GesDiagnosticSeverity.Error).Code);
+        Assert.IsEmpty(highlighter.Highlight(validation, "a.ges").Diagnostics.Where(diagnostic => diagnostic.Severity == GesDiagnosticSeverity.Error));
+        Assert.ThrowsExactly<ArgumentException>(() => highlighter.Highlight(validation, "b.ges"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => new GesSyntaxHighlighter(GesSyntaxLanguage.Gesa).Highlight(validation, "a.ges"));
+        Assert.IsFalse(new GesSyntaxHighlighter(maxInputLength: 4).Highlight(validation, "a.ges").IsComplete);
     }
 
     [TestMethod]

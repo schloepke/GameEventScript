@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension GesBinaryBuilder {
     // The C# reference pipeline: two cleanup rounds with loop-invariant hoisting between them.

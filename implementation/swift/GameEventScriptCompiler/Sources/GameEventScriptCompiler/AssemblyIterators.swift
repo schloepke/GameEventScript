@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 extension GesCompiler {
     func assemblyIteratorMode(_ operand: GesExpression) throws -> UInt8 {
         let name = try assemblyText(operand)

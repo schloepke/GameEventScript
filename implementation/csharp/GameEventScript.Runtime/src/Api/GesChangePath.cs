@@ -17,9 +17,6 @@ internal readonly record struct GesChangePathStep(string Name, int Index);
 // held inline, so the path of a field or of one of its elements allocates nothing and its text is built only when it is read.
 internal readonly struct GesChangePath
 {
-    // The most names and indices of a path, counted alone.
-    internal const int MaxParts = 16;
-
     private readonly GesChangePathStep[]? _rest;
 
     // The path of a field the schema declares, or with a one-based index of one of its elements.
@@ -160,7 +157,7 @@ internal readonly struct GesChangePath
         {
             var start = at;
             while (at < text.Length && text[at] is not ('.' or '[')) at++;
-            if (++parts > MaxParts || !GesText.IsFieldName(text.AsSpan(start, at - start))) return null;
+            if (++parts > GesVerbPaths.MaxParts || !GesText.IsFieldName(text.AsSpan(start, at - start))) return null;
             var name = text.Substring(start, at - start);
             long index = 0;
             if (at < text.Length && text[at] == '[')
@@ -168,7 +165,7 @@ internal readonly struct GesChangePath
                 var digits = ++at;
                 if (template) (index, indexes) = (1, indexes + 1);
                 else while (at < text.Length && text[at] is >= '0' and <= '9' && index <= int.MaxValue) index = index * 10 + (text[at++] - '0');
-                if (++parts > MaxParts || index is 0 or > int.MaxValue || (!template && text[digits] == '0') || at == text.Length || text[at++] != ']') return null;
+                if (++parts > GesVerbPaths.MaxParts || index is 0 or > int.MaxValue || (!template && text[digits] == '0') || at == text.Length || text[at++] != ']') return null;
             }
 
             if (first is null) (first, firstIndex) = (name, (int)index);

@@ -268,6 +268,9 @@ foreach (var finding in validation.Diagnostics)
 if (!validation.HasErrors) program = builder.Compile(validation);
 ```
 
+An editor that links no compiler checks scripts with `GesScriptValidator` of the Syntax module, with the same findings
+([example](../../implementation/csharp/GameEventScript.Syntax/README.md#check-a-script-without-the-compiler)).
+
 > **Since: 0.2.0**
 
 A queue containing only future messages returns `Waiting`.

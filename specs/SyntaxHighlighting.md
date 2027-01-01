@@ -7,8 +7,8 @@
 
 This document owns the optional presentation API of the Syntax module.
 Highlighting classifies source text for display and reports the diagnostics a
-single source can know. It never executes source and does not replace the
-Compiler's diagnostics. Runtime, Compiler and native Bridges do not depend on it.
+single source can know, or all of a [validation](#findings-of-a-validation). It never
+executes source. Runtime, Compiler and native Bridges do not depend on it.
 
 > **Since: 0.5.0** — tree-based highlighting, span diagnostics
 
@@ -27,7 +27,7 @@ supplied document; they are directly usable as .NET string offsets and
 one span. No colors or UI objects occur in spans.
 
 The result also lists the document's diagnostics in source order, each with its
-stable code, a message whose wording is not stable, and a UTF-16 range; a range
+severity (*Since: Unreleased*), its stable code, a message whose wording is not stable, and a UTF-16 range; a range
 of length zero marks a position. Each span lists the diagnostics whose range
 overlaps it. A diagnostic of length zero overlaps the span at its position, or
 the last span when it lies at the end of the document.
@@ -72,7 +72,21 @@ Diagnostics are those the Compiler reports for the document as one source: its
 syntax errors or, when there are none, the violated rules that need only this
 source, such as name spelling, repeated parameters, fields or bindings, and
 shadowing (`specs/Diagnostics.md`). Rules that need other sources, stores or
-a host are not reported.
+a host are not reported. All of these are errors.
+
+### Findings of a validation
+
+> **Since: Unreleased**
+
+`Highlight(validation, sourceName)`, Swift `highlight(_:sourceName:)`, highlights one source of a [validation](PublicApi.md#validation) as the text
+it was given with. The categories are those of the same text highlighted alone. The diagnostics are all errors and warnings that the validation
+located in that source, with the severity, the code and the text they have there, in the [order of the findings](Diagnostics.md#order-of-the-findings). A
+finding at a place without an extent has length zero. Findings at other sources, at the lists `open` and `imports` of the host and in schemas belong to
+no script and are left to the caller.
+
+A source added without a name has the name that its diagnostics show. Of several sources with one name the first is highlighted, with its own findings
+alone; give each source a name of its own. A name that the validation does not have is an
+argument error, and only a highlighter of GES takes a validation (C# `InvalidOperationException`; Swift `GesApiError.invalidArgument` for both).
 
 ## GESA
 
@@ -231,7 +245,7 @@ whether coloring is enabled belong to the embedding, not this library.
 Both implementations expose `GesSyntaxHighlighter`, `GesSyntaxLanguage`,
 `GesSyntaxKind`, `GesHighlightSpan`, `GesHighlightDiagnostic`,
 `GesHighlightResult` and `GesAnsiRenderer`. Swift reports invalid API input
-through `GesHighlightingError`.
+through `GesHighlightingError`, and through `GesApiError` where it concerns a validation.
 
 The shared executable examples live in
 [`conformance/highlighting/SyntaxHighlighting.md`](../conformance/highlighting/SyntaxHighlighting.md).

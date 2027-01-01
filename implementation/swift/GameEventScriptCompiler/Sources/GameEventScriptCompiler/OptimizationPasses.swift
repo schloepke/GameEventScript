@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // One bytecode rewrite over a routine before register allocation; returns whether it changed the code.
 // Each pass mirrors the C# pass of the same name in GesBinaryBuilderRewriter rule for rule.
@@ -352,7 +353,7 @@ extension GesBinaryBuilder {
                     let (product, overflow) = a.multipliedReportingOverflow(by: b)
                     return overflow ? nil : integer(instruction, product)
                 case .integerDivide:
-                    guard let quotient = GesAstOptimizer.floorDivideExact(a, b) else { break }
+                    guard let quotient = GesConstantFolding.floorDivideExact(a, b) else { break }
                     return integer(instruction, quotient)
                 case .modulo where b != 0 && !(a == .min && b == -1):
                     var modulo = a % b

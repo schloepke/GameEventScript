@@ -6,7 +6,7 @@
 > **Since: 0.5.0**
 
 `GameEventScript.Syntax` is the .NET Standard 2.1 module with the GES lexer,
-parser, single-source validator and GES document and schema readers that
+parser, script validator and GES document and schema readers that
 Runtime and Compiler build on, the linked schema sets (`GesSchemaSet`, `GesSchema`,
 `GesHandleType`, `GesNetwork` and what they describe, all in the namespace `GameEventScript.Api`)
 and the diagnostic types they report with. For editors and terminals it highlights GES and GESA from the
@@ -36,6 +36,33 @@ may be a fragment with statements outside a handler, as console input is.
 `result.Diagnostics` lists the syntax errors, or else the violated single-source
 rules, with UTF-16 ranges. An incomplete result, for an input above the length
 bound, has no spans: render plain text.
+
+## Check a script without the Compiler
+
+> **Since: Unreleased**
+
+`GesScriptValidator` finds every error and warning that the Compiler's `Validate` finds, and the highlighter shows those of one source at their places:
+
+```csharp
+using GameEventScript.Api;
+using GameEventScript.Syntax;
+
+var schemas = GesSchemaSet.Parse(new GesSchemaSource("contract.gess", contractText));
+var validation = new GesScriptValidator()
+    .WithSchemas(schemas)
+    .WithImports("inbound Hit from engine.combat")
+    .WithMessageStrictness(GesMessageStrictness.Error)
+    .AddScript(source, "Carrier.ges")
+    .Validate();
+
+foreach (var finding in new GesSyntaxHighlighter().Highlight(validation, "Carrier.ges").Diagnostics)
+    Underline(finding.Start, finding.Length, isError: finding.Severity == GesDiagnosticSeverity.Error, finding.Message);
+```
+
+`validation.Diagnostics` also holds the findings in other sources and in the texts of `WithImports`, and `validation.Imports` the names the script may
+use. A script without errors can only fail to compile for a limit of the whole Program or inline assembly.
+
+## GESA
 
 ```csharp
 var highlighter = new GesSyntaxHighlighter(GesSyntaxLanguage.Gesa);

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using GameEventScript.Api;
 
 namespace GameEventScript.Syntax;
 
@@ -56,12 +57,14 @@ public enum GesSyntaxKind
     Register
 }
 
-/// <summary>A diagnostic of the highlighted source: a syntax error or a violated single-source rule.</summary>
-/// <remarks>Rules that need other sources, stores or a host are checked only by the Compiler.</remarks>
+/// <summary>A diagnostic of the highlighted source: a syntax error, a violated single-source rule or a finding of a validation.</summary>
+/// <remarks>Rules that need other sources, schemas or a host are only in the findings of a <see cref="GameEventScript.Api.GesScriptValidation"/>.</remarks>
 public sealed class GesHighlightDiagnostic
 {
     /// <summary>The stable diagnostic code, such as <c>parse.syntax</c> or <c>validate.duplicateVariable</c>.</summary>
     public string Code { get; }
+    /// <summary>Whether it is an error or a warning. Only a validation has warnings.</summary>
+    public GesDiagnosticSeverity Severity { get; }
     /// <summary>A message for people; its wording is not stable.</summary>
     public string Message { get; }
     /// <summary>Zero-based UTF-16 offset of the range in the highlighted text.</summary>
@@ -69,12 +72,13 @@ public sealed class GesHighlightDiagnostic
     /// <summary>Range length in UTF-16 code units; zero for a position, such as the end of an unfinished source.</summary>
     public int Length { get; }
 
-    internal GesHighlightDiagnostic(string code, string message, int start, int length)
+    internal GesHighlightDiagnostic(string code, string message, int start, int length, GesDiagnosticSeverity severity = GesDiagnosticSeverity.Error)
     {
         Code = code;
         Message = message;
         Start = start;
         Length = length;
+        Severity = severity;
     }
 }
 

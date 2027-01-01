@@ -145,6 +145,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   only what another error may have caused (specs/Diagnostics.md#hidden-findings) and never throws for what a script contains. `Compile(validation, options)`
   generates its Program without checking again. A `GesDiagnostic` has a `Severity` (`GesDiagnosticSeverity`), and where a finding ends is now
   as portable as where it starts. `--ranges` of `check` and `compile` prints both, `path(line,column,endLine,endColumn)`, in both CLIs.
+- An editor or client checks scripts without the compiler: `GesScriptValidator` of the Syntax module takes sources, schemas, imports, access marks and the
+  strictness of messages like `GesProgramBuilder` and finds the same errors and warnings (specs/PublicApi.md#script-validator).
+  `GesSyntaxHighlighter.Highlight(validation, sourceName)` (Swift `highlight(_:sourceName:)`) shows them at their places in a source, and
+  `GesHighlightDiagnostic` has a `Severity` (specs/SyntaxHighlighting.md#findings-of-a-validation).
 - The compiler checks which messages a program exchanges (specs/Language.md#message-checks), with the closest declaration or the way out in the text:
   `validate.unreachableHandler` for a handler no message reaches and `validate.undeliverableSend` for a send nothing takes. A message is known when the
   program itself has it or an inbound or outbound import brings it from a schema. `GesProgramBuilder.WithMessageStrictness(GesMessageStrictness)`, Swift
@@ -318,6 +322,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   methods now, which are called as before but found by reflection on `GesSchemaDocuments`, `GesRegistryChecks` and `GesHandleTypeValues`. The C#
   packages `GameEventScript.Network` and `GameEventScript.Network.Sockets` name their dependency on `GameEventScript.Syntax` directly. Swift
   Runtime re-exports the types.
+- `GesHandleAccess` moves from Runtime to the Syntax module in the same way, and in Swift `GesMessageSignature` too, where it stands in C# already.
 
 ### Fixed
 - A compilation of several sources reports the errors of every source, in the order of the sources, instead of the syntax errors of the first

@@ -2122,6 +2122,15 @@ sealed class GameEventScript.Api.GesScriptValidation
   property GameEventScript.Api.GesImports Imports { get }
   property System.Boolean HasErrors { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> Diagnostics { get }
+sealed class GameEventScript.Api.GesScriptValidator
+  ctor GesScriptValidator()
+  method GameEventScript.Api.GesScriptValidation Validate()
+  method GameEventScript.Api.GesScriptValidator AddScript(System.String text, System.String sourceName)
+  method GameEventScript.Api.GesScriptValidator WithEnumerableHandleTypes(System.Collections.Generic.IEnumerable<System.String> names)
+  method GameEventScript.Api.GesScriptValidator WithHandleAccess(GameEventScript.Api.GesHandleAccess access, System.String[] names)
+  method GameEventScript.Api.GesScriptValidator WithImports(System.String[] imports)
+  method GameEventScript.Api.GesScriptValidator WithMessageStrictness(GameEventScript.Api.GesMessageStrictness strictness)
+  method GameEventScript.Api.GesScriptValidator WithSchemas(GameEventScript.Api.GesSchemaSet schemas, System.Collections.Generic.IEnumerable<System.String> open)
 enum GameEventScript.Api.GesSectionFlags
   enum-field None = 0
   enum-field Required = 1
@@ -3442,6 +3451,7 @@ static class GameEventScript.Syntax.GesAnsiRenderer
   method static System.Int32? DefaultColor(GameEventScript.Syntax.GesSyntaxKind kind)
   method static System.String Render(System.String source, System.Collections.Generic.IReadOnlyList<GameEventScript.Syntax.GesHighlightSpan> spans, System.Func<GameEventScript.Syntax.GesSyntaxKind, System.Int32?> color)
 sealed class GameEventScript.Syntax.GesHighlightDiagnostic
+  property GameEventScript.Api.GesDiagnosticSeverity Severity { get }
   property System.Int32 Length { get }
   property System.Int32 Start { get }
   property System.String Code { get }
@@ -3457,6 +3467,7 @@ sealed class GameEventScript.Syntax.GesHighlightSpan
   property System.Int32 Start { get }
 sealed class GameEventScript.Syntax.GesSyntaxHighlighter
   ctor GesSyntaxHighlighter(GameEventScript.Syntax.GesSyntaxLanguage language, System.Int32 maxInputLength)
+  method GameEventScript.Syntax.GesHighlightResult Highlight(GameEventScript.Api.GesScriptValidation validation, System.String sourceName)
   method GameEventScript.Syntax.GesHighlightResult Highlight(System.String text)
   property GameEventScript.Syntax.GesSyntaxLanguage Language { get }
   property System.Int32 MaxInputLength { get }

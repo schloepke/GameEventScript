@@ -34,10 +34,28 @@ internal static class AdapterCompiler
                 _ => throw new ArgumentException("Invalid debug option.")
             };
         var validation = builder.Validate();
+        RequireEqualFindings(test, programId, validation);
         findings?.AddRange(validation.Diagnostics);
         var program = builder.Compile(validation, new GesCompileOptions { DebugInfo = debug, ProgramVersion = programVersion });
         if (options.GetProperty("binaryRoundTrip").GetBoolean()) program = GameEventScriptProgram.Read(program.Encode());
         return program;
+    }
+
+    // A validation without the compiler finds the same in every case of the corpus.
+    private static void RequireEqualFindings(JsonElement test, string? programId, GesScriptValidation expected)
+    {
+        var validator = new GesScriptValidator();
+        if (AdapterHandles.From(test) is { } handles) handles.Configure(validator);
+        else if (test.TryGetProperty("schemas", out var schemas))
+        {
+            if (Texts(schemas) is { } texts) validator.WithSchemas(GesSchemaSet.Parse(texts.Select((text, index) => new GesSchemaSource($"schemas-{index + 1}.gess", text)).ToArray()), Texts(test.GetProperty("open")));
+            validator.WithImports(Texts(test.GetProperty("imports"))!);
+        }
+        else GameEventScriptConformanceEnvironment.Configure(validator);
+        foreach (var source in test.GetProperty("sources").EnumerateArray())
+            if (programId is null || source.GetProperty("program").GetString() == programId) validator.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
+        var found = validator.WithMessageStrictness(GameEventScriptConformanceEnvironment.Strictness(test.GetProperty("compile"))).Validate();
+        if (found.HasErrors != expected.HasErrors || !found.Diagnostics.SequenceEqual(expected.Diagnostics)) throw new InvalidOperationException("GesScriptValidator and GesProgramBuilder find different errors or warnings.");
     }
 
     internal static void ValidateImports(JsonElement test)

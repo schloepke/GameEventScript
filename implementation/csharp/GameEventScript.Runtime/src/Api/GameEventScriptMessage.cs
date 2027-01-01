@@ -317,13 +317,6 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         return new GameEventScriptMessage(Name, Arguments.WithValues(values), SignatureId, CheckedTags);
     }
 
-    // The normalized name of a tag as given, checked; empty for a tag that normalization skips.
-    internal static string NormalizeTagName(string tag)
-    {
-        var name = CheckTagName(tag, out _);
-        return name.Length == tag.Length ? tag : name.ToString();
-    }
-
     // Checks a tag as given and returns its normalized text inside the tag, without allocating, with its word; empty for a
     // tag that normalization skips.
     internal static ReadOnlySpan<char> CheckTagName(string tag, out ulong word, string parameterName = "tag")
@@ -340,4 +333,8 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         var normalized = GesText.TrimAsciiWhitespace(tag.AsSpan());
         return normalized.Length > 0 && normalized[0] == '#' ? normalized[1..] : normalized;
     }
+
+    // The message that runs the initialization of a Program.
+    internal static GameEventScriptMessage CreateInitialization()
+        => CreatePrecomputed(GesSystemEndpoints.InitializationName, GesMessageArguments.Empty, GesSystemEndpoints.InitializationSignatureId);
 }

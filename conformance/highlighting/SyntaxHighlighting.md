@@ -13,7 +13,12 @@ must have the specified kind. `diagnostics`, when present, lists every diagnosti
 of the result in order: its code and the range it covers, selected the same way;
 an optional `length` replaces the selected text's length, such as 0 for a position,
 and `after` selects the position after the text.
-Cases without the key do not check diagnostics; most are fragments, not programs. Adapters additionally verify
+A diagnostic is an error unless its `severity` says `warning`.
+`validation`, when present, highlights the source as `source.ges` of a validation instead of alone, by
+[the rules for findings](../../specs/SyntaxHighlighting.md#findings-of-a-validation): `schemas` are the texts of its
+schema set, `open`, `imports` and `messages` (`off`, `warn` or `error`) what the host sets, and `sources` maps the
+names of further sources, which stand behind it, to their texts.
+Cases without the key `diagnostics` do not check them; most are fragments, not programs. Adapters additionally verify
 complete coverage, that each span lists exactly the diagnostics overlapping it,
 and ANSI text preservation.
 
@@ -643,4 +648,20 @@ and ANSI text preservation.
 
 ```highlight
 {"name":"schema open declaration of another kind","language":"gess","source":"open message Go()\n","expect":[{"text":"open","occurrence":0,"kind":"identifier"},{"text":"message","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"m"}]}
+```
+
+```highlight
+{"name":"findings of a validation with schemas","language":"ges","source":"on Hit(damage, target) { emit Damaged(amount: damage) }\non Hti(damage) { publish Damaged(amont: :math.twice(damage)) }","validation":{"schemas":["module engine.combat\nmessage Hit(damage: :Number, target: :Text max 20)\nmessage Damaged(amount: :Number)\n"],"imports":["inbound Hit from engine.combat","outbound Damaged from engine.combat"]},"expect":[{"text":"Hti","kind":"message"}],"diagnostics":[{"text":"on Hti(damage) { publish Damaged(amont: :math.twice(damage)) }","code":"validate.unreachableHandler","severity":"warning"},{"text":"Damaged(amont: :math.twice(damage))","code":"validate.undeliverableSend","severity":"warning"},{"text":":math.twice(damage)","code":"validate.undeclaredExtension"}]}
+```
+
+```highlight
+{"name":"messages judged as errors","language":"ges","source":"on Hti(damage) { let x be damage }","validation":{"schemas":["module engine.combat\nmessage Hit(damage: :Number, target: :Text max 20)\nmessage Damaged(amount: :Number)\n"],"imports":["inbound Hit from engine.combat"],"messages":"error"},"expect":[{"text":"on","kind":"keyword"}],"diagnostics":[{"text":"on Hti(damage) { let x be damage }","code":"validate.unreachableHandler"}]}
+```
+
+```highlight
+{"name":"findings beside another source","language":"ges","source":"﻿// 😀\r\non Go(value) { emit Out(a: twice(value: value), b: half(value)) }","validation":{"sources":{"other.ges":"function twice(value) be value * 2\non Out(a, b) { let c be d }"},"messages":"off"},"expect":[{"text":"// 😀","kind":"comment"},{"text":"twice","kind":"function"}],"diagnostics":[{"text":"half(value)","code":"validate.missingCallable"}]}
+```
+
+```highlight
+{"name":"syntax errors of a validation","language":"ges","source":"on Go() { let be 1 }\non Out() { emit Next() }","validation":{"imports":["nothing.known"],"messages":"error"},"expect":[{"text":"Next","kind":"message"}],"diagnostics":[{"text":"be","code":"parse.syntax"},{"text":"Next()","code":"validate.undeliverableSend"}]}
 ```

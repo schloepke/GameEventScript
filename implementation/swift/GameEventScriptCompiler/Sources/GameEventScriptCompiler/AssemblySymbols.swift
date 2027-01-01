@@ -28,8 +28,8 @@ extension GesCompiler {
         return (name.hasPrefix("Publish"), named, name.hasSuffix("Every"), line.operands.count == (named ? 6 : 5))
     }
 
-    func assemblyWatchCondition(_ operand: GesExpression, _ line: GesAssemblyLine) throws -> GesWatchCondition {
-        guard case .literal(let value) = operand.kind, value.valueKind == .tag, let tag = value.textValue else {
+    func assemblyWatchCondition(_ operand: GesExpression, _ line: GesAssemblyLine) throws -> GesWatchKind {
+        guard case .literal(let value) = operand.kind, value.kind == .tag, let tag = value.textValue else {
             throw assemblyFailure(line.location, "A watched condition is a tag such as #change.")
         }
         switch tag {
@@ -143,7 +143,7 @@ extension GesCompiler {
     func assemblySymbolic(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutinePlan, _ scope: GesScope) throws -> Bool {
         if let send = assemblyWatch(line) {
             let condition = try assemblyWatchCondition(line.operands[1], line)
-            if send.every && condition.rawValue >= GesWatchCondition.success.rawValue { throw assemblyFailure(line.location, "Only change, creation and removal repeat.", line.name) }
+            if send.every && condition.isOutcome { throw assemblyFailure(line.location, "Only change, creation and removal repeat.", line.name) }
             let watched = line.operands[2]
             let key = send.named ? line.operands[3] : nil
             let message = line.operands[send.named ? 4 : 3]
@@ -223,8 +223,8 @@ extension GesCompiler {
         case "m": return 2
         case "s": return 3
         default:
-            guard name != "°", let unit = GesCompilerSupport.unit(typeName: name) else { throw assemblyFailure(e.location, "Unknown assembly unit.") }
-            return GesCompilerSupport.unitID(unit)
+            guard name != "°", let unit = GesQuantityUnit(typeName: name) else { throw assemblyFailure(e.location, "Unknown assembly unit.") }
+            return unit.unitID
         }
     }
 

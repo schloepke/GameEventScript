@@ -23,6 +23,12 @@ internal static class GameEventScriptConformanceEnvironment
     /// <summary>The setup of a case with handle types: all of them and the modules that GES ships.</summary>
     internal static GesProgramBuilder Configure(GesProgramBuilder builder, GesSchemaSet handles) => builder.WithSchemas(handles).WithImports([.. handles.HandleTypes.Select(type => "@" + type.Name), .. Modules]);
 
+    /// <summary>The same for a validation without the compiler.</summary>
+    internal static GesScriptValidator Configure(GesScriptValidator validator) => validator.WithSchemas(Schemas.Value).WithImports(Imports);
+
+    /// <summary>The same for a validation without the compiler.</summary>
+    internal static GesScriptValidator Configure(GesScriptValidator validator, GesSchemaSet handles) => validator.WithSchemas(handles).WithImports([.. handles.HandleTypes.Select(type => "@" + type.Name), .. Modules]);
+
     /// <summary>How a case judges its messages: `messages` of its options, or the default of the compiler.</summary>
     internal static GesMessageStrictness Strictness(System.Text.Json.JsonElement options)
         => !options.TryGetProperty("messages", out var level) ? GesMessageStrictness.Warn : level.GetString() switch

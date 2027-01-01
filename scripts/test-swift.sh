@@ -157,7 +157,7 @@ run_conformance() {
     # Builds the C# Conformance adapter; the Swift adapter is already current, and building it again without testing
     # support would recompile the whole package.
     ges_step "python3 test-document-roundtrip.py --skip-swift-build" python3 "$ges_root/scripts/test-document-roundtrip.py" --skip-swift-build
-    ges_step "python3 test-syntax-roundtrip.py --trees csharp --trees swift --mutants 3000" python3 "$ges_root/scripts/test-syntax-roundtrip.py" --skip-build --trees csharp --trees swift --mutants 3000
+    ges_step "python3 test-syntax-roundtrip.py --trees csharp --trees swift --mutants 3000 --nesting 4000" python3 "$ges_root/scripts/test-syntax-roundtrip.py" --skip-build --trees csharp --trees swift --mutants 3000 --nesting 4000
     ges_step "python3 test-hidden-findings.py --self-test" python3 "$ges_root/scripts/test-hidden-findings.py" --self-test
     ges_step "python3 test-hidden-findings.py --breaks 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --port csharp --port swift --breaks 10000
 

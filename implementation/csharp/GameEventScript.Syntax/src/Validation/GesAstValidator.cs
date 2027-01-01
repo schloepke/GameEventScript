@@ -802,7 +802,7 @@ internal static class GesAstValidator
             case GesTypeConstructorExpressionNode { TypeName: "number", Arguments.Count: 2 } numberWithUnit: return ClassifyNumberWithUnit(numberWithUnit);
 
             case GesTypeConstructorExpressionNode typeConstructor:
-                return FromDeclaredType(typeConstructor.TypeName is "__split" or "__splitWhitespace" ? typeConstructor.TypeName : callables.DeclaredType(typeConstructor.TypeName));
+                return FromDeclaredType(typeConstructor.TypeName is "__split" or "__splitWhitespace" or "failure" ? typeConstructor.TypeName : callables.DeclaredType(typeConstructor.TypeName));
 
             case GesBetweenExpressionNode:
             case GesSendExpressionNode:
@@ -1206,13 +1206,7 @@ internal static class GesAstValidator
 
     private static StaticExpressionInfo MergePredicateCompatibleResults(StaticExpressionInfo left, StaticExpressionInfo right)
     {
-        if (!left.IsPredicateCompatible || !right.IsPredicateCompatible)
-        {
-            return left.Kind == StaticExpressionKind.Unknown || right.Kind == StaticExpressionKind.Unknown
-                ? StaticExpressionInfo.Unknown
-                : StaticExpressionInfo.Other();
-        }
-
+        if (!left.IsPredicateCompatible || !right.IsPredicateCompatible) return StaticExpressionInfo.Unknown;
         if (left.IsOpen || right.IsOpen) return StaticExpressionInfo.Open;
         return left.Kind == StaticExpressionKind.Boolean || right.Kind == StaticExpressionKind.Boolean
             ? StaticExpressionInfo.Boolean

@@ -349,8 +349,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   instructions and ones that fit only after optimization. A `transaction` verb on a List with a bound above 65,535 and a deferred send
   whose entry goes to an argument behind the first 255 are refused with `validate.numericLimitExceeded`: the Swift compiler cut the List bound to 16 bits,
   and both compilers dropped the entry.
-- Swift: the message of a send in an expression and of `:Message(...)` counts as a level of nesting, as in C#; a source at the limit of 32
-  levels compiled in one port only.
+- Swift: the message of a send in an expression and of `:Message(...)`, the expressions in the clauses of a selector, such as `a[:select x => …]`,
+  and the range of a generated collection count as levels of [nesting](specs/Language.md#source-nesting-limits), as in C#, and the operands
+  of an `assembly` block no longer count for the block; a source at the limit of 32 levels compiled in one port only. The tags of
+  `:Message(...)` count in both ports. `parse.sourceNestingExceeded` stands at the same place in both.
+- C#: a `:Quantity(s)` of the least Int64 is no Duration, as any other beyond the bounds of a Duration: converting or adding it gives `nothing`.
+  It ended the handler with an overflow. `new GesDuration` with such a part throws an `ArgumentOutOfRangeException`.
+- Both compilers emit the same bytes for a generated collection inside the source of another one and for selectors with one name over the rows of
+  `[:cartesian ...]`, `[:zip ...]` and `[:entries]`, such as `[:select pair => pair]`; the results were the same. C# reads the bindings of
+  `[:map x, y by key => value]` once instead of twice.
+- C#: `emit on change of` takes a guarded choice and a `default` of handles, as Swift does, instead of `validate.invalidWatch`: their type is
+  not known before they run.
 - Swift: the value an `accept` or `reject` gives has no position in the SourceMap, as in C#; the code is unchanged.
 - C#: a Program that reads the values or entries of a store only through a projection, as in `@Target(:Named)[:values]`, fails loading with
   `link.missingHandleResolver` on a host without a resolver for the type, as specified and as in Swift; it loaded.

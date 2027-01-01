@@ -1843,3 +1843,36 @@ on Go(flow as @Flow) {
 gesBlock: expect
 error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-schema-type.ges, line: 6, column: 17 }
 ```
+
+---
+
+## Test: a failure is no start of a verb path
+
+A verb path starts at a handle. A `:Failure(...)` has a type of its own, so a path that starts at one is refused like one that starts at any other value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: verb-path-failure
+kind: compileError
+sources:
+  - name: verb-path-failure.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Go {
+  transaction { set :Failure(#other) to 1 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: verb-path-failure.ges, line: 3, column: 17 }
+```

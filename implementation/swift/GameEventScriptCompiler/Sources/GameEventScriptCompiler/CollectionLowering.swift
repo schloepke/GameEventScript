@@ -74,23 +74,32 @@ extension GesCompiler {
 
     // A selector applied to its evaluated source.
     func selectorOperation(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        if try directSelector(input, s, d, r) { return }
         switch s.operation {
         case "fold", "reduce": try fold(input, s, d, r, scope)
         case "index": try indexAccess(input, s.expressions[0], d, r, scope)
+        case "contains": r.emit(s.mode == "all" ? .containsAll : s.mode == "any" ? .containsAny : .contains, d, try expression(s.expressions[0], r, scope), input)
+        case "term": r.emit(.term, d, input, try expression(s.expressions[0], r, scope))
+        case "hasPattern", "takePattern": try dicePattern(input, s, d, r, scope)
+        case "choose": try choose(input, s, d, r, scope)
+        default: try pipeline(input, [], s, d, r, scope)
+        }
+    }
+
+    // The selectors without an expression of their own, in which nothing nests.
+    private func directSelector(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan) throws -> Bool {
+        switch s.operation {
         case "keys", "values", "entries": r.emit(s.operation == "keys" ? .keysOfMap : s.operation == "values" ? .valuesOfMap : .entriesOfMap, d, input)
         case "shuffle", "reverse": r.emit(s.operation == "shuffle" ? .shuffle : .reverse, d, input)
         case "sort": r.emit(s.mode == "descending" ? .sortDescending : .sortAscending, d, input)
-        case "contains": r.emit(s.mode == "all" ? .containsAll : s.mode == "any" ? .containsAny : .contains, d, try expression(s.expressions[0], r, scope), input)
-        case "term": r.emit(.term, d, input, try expression(s.expressions[0], r, scope))
         case "distinct" where s.expressions.isEmpty: r.emit(.distinct, d, input)
         // As C#: a count whose predicate is the literal true counts directly.
         case "count" where s.expressions.isEmpty || isTrueLiteral(s.expressions.first): r.emit(.count, d, input)
         case "first" where s.expressions.isEmpty, "last" where s.expressions.isEmpty, "single" where s.expressions.isEmpty: r.emit(s.operation == "first" ? .first : s.operation == "last" ? .last : .single, d, input)
         case "take", "drop", "draw": try slice(s, d, input, r)
-        case "hasPattern", "takePattern": try dicePattern(input, s, d, r, scope)
-        case "choose": try choose(input, s, d, r, scope)
-        default: try pipeline(input, [], s, d, r, scope)
+        default: return false
         }
+        return true
     }
 
     func indexAccess(_ input: Int, _ index: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
@@ -290,13 +299,18 @@ extension GesCompiler {
             loop.invalid.append(created.jump)
             row = nil
         }
+        pipelineRows(s, row, d, &loop, r)
+        return loop
+    }
+
+    // What follows the source, which nests, stands in a frame of its own.
+    private func pipelineRows(_ s: GesSelector, _ row: GesComponentRow?, _ d: Int, _ loop: inout PipelineLoop, _ r: GesRoutinePlan) {
         loop.count = d
         loop.sum = d
         pipelineAccumulators(s, d, &loop, r)
         loop.start = r.mark()
         loop.endJumps = [r.emit(.iteratorNext, row.map { builder.list($0.components) } ?? loop.item, loop.iterator, flags: row == nil ? 0 : 32)]
         if let row { r.componentRows[loop.item] = row }
-        return loop
     }
 
     // Jumps to `invalid` unless the source is a List, or for a group also a Map or custom value.
@@ -363,13 +377,13 @@ extension GesCompiler {
     func pipelineElement(_ loop: inout PipelineLoop, _ prefix: [GesSelector], _ s: GesSelector, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         let current = try pipelinePrefix(&loop, prefix, r, scope)
         let child = GesScope(scope)
-        if Self.materializedTerminals.contains(s.operation) { materializeRow(current, r) }
-        // Implicit aggregates consume the whole element, just like an identity projection.
-        if s.expressions.isEmpty && Self.aggregateSelectors.contains(s.operation) { materializeRow(current, r) }
+        let whole = Self.materializedTerminals.contains(s.operation) || s.names.count < 2 && (s.operation == "select" || Self.aggregateSelectors.contains(s.operation))
+        if whole { materializeRow(current, r) }
         // `[:argmax]` and `[:argmin]` count the position before the projection, as C# does.
         if s.operation == "argmax" || s.operation == "argmin" { r.emit(.add, loop.count, loop.count, loop.one) }
-        if !s.expressions.isEmpty { bindComponents(s.names, fallback: s.name, current: current, r, child) }
-        let projected = projectsCurrent(s) ? current : try s.expressions.first.map { try expression($0, r, child) } ?? current
+        let direct = projectsCurrent(s)
+        if !s.expressions.isEmpty && !direct { bindComponents(s.names, fallback: s.name, current: current, r, child) }
+        let projected = direct ? current : try s.expressions.first.map { try expression($0, r, child) } ?? current
         let value = s.operation == "map" && s.expressions.count > 1 ? try expression(s.expressions[1], r, child) : current
         let match = s.operation == "objectMatch" ? try objectMatch(current, s.expressions[0], r, scope) : 0
         try pipelineAccumulate(&loop, s, current: current, projected: projected, value: value, match: match, d, r)
@@ -378,12 +392,13 @@ extension GesCompiler {
     // The current element after the prefix filters and selects.
     func pipelinePrefix(_ loop: inout PipelineLoop, _ prefix: [GesSelector], _ r: GesRoutinePlan, _ scope: GesScope) throws -> Int {
         var current = loop.item
-        for p in prefix {
+        // A filter whose condition is the literal true binds nothing, as in C#.
+        for p in prefix where p.operation != "filter" || !isTrueLiteral(p.expressions[0]) {
             let child = GesScope(scope)
             bindComponents(p.names, fallback: p.name, current: current, r, child)
             if p.operation != "filter" {
                 current = try expression(p.expressions[0], r, child)
-            } else if !isTrueLiteral(p.expressions[0]) {
+            } else {
                 loop.nextJumps.append(r.emit(.jumpIfNotTrue, 0, try expression(p.expressions[0], r, child)))
             }
         }
@@ -392,7 +407,15 @@ extension GesCompiler {
 
     // Terminals that use the current element itself instead of evaluating a projection.
     func projectsCurrent(_ s: GesSelector) -> Bool {
-        ["objectMatch", "take", "drop", "draw"].contains(s.operation) || ["count", "filter"].contains(s.operation) && isTrueLiteral(s.expressions.first)
+        switch s.operation {
+        case "objectMatch", "take", "drop", "draw": return true
+        case "count", "filter": return isTrueLiteral(s.expressions.first)
+        case "select", "sum", "average", "min", "max", "argmax", "argmin":
+            // The projection of an element to itself binds nothing.
+            guard s.names.count < 2, case .name(let name) = s.expressions.first?.kind else { return false }
+            return name == s.name
+        default: return false
+        }
     }
 
     func pipelineAccumulate(_ loop: inout PipelineLoop, _ s: GesSelector, current: Int, projected: Int, value: Int, match: Int, _ d: Int, _ r: GesRoutinePlan) throws {

@@ -129,6 +129,7 @@ internal sealed partial class GesSyntaxParser
         SkipNewLines();
         if (Is(When))
         {
+            if (_expressionNesting >= MaximumExpressionDepth) ThrowNestingLimitAtCurrent();
             _tree.StartNode(GesSyntaxNodeKind.GuardedChoiceExpression);
             Advance();
             return FinishNode(ParseConditionFirstChoiceExpression());
@@ -142,7 +143,7 @@ internal sealed partial class GesSyntaxParser
         _tree.StartNodeAt(start, GesSyntaxNodeKind.ChoiceBranch);
         Advance();
         SkipNewLines();
-        var depth = Deepest(expression.Depth, ParseImplicationExpression().Depth);
+        var depth = Deepest(expression.Depth, ParseNestedImplication().Depth);
         _tree.FinishNode();
 
         while (Match(Comma))
@@ -154,18 +155,18 @@ internal sealed partial class GesSyntaxParser
             SkipNewLines();
 
             _tree.StartNode(GesSyntaxNodeKind.ChoiceBranch);
-            depth = Deepest(depth, ParseImplicationExpression().Depth);
+            depth = Deepest(depth, ParseNestedImplication().Depth);
             SkipNewLines();
             Expect(When);
             SkipNewLines();
-            depth = Deepest(depth, ParseImplicationExpression().Depth);
+            depth = Deepest(depth, ParseNestedImplication().Depth);
             _tree.FinishNode();
         }
 
         SkipNewLines();
         Expect(Otherwise);
         SkipNewLines();
-        var otherwise = ParseImplicationExpression();
+        var otherwise = ParseNestedImplication();
         return FinishNode(Merged(Deepest(depth, otherwise.Depth), expression, otherwise));
     }
 
@@ -179,12 +180,12 @@ internal sealed partial class GesSyntaxParser
             _tree.StartNode(GesSyntaxNodeKind.ChoiceBranch);
             var savedConditionDepth = _choiceConditionDepth;
             _choiceConditionDepth = _delimiterDepth;
-            try { depth = Deepest(depth, ParseImplicationExpression().Depth); }
+            try { depth = Deepest(depth, ParseNestedImplication().Depth); }
             finally { _choiceConditionDepth = savedConditionDepth; }
             SkipNewLines();
             ExpectWord("then");
             SkipNewLines();
-            depth = Deepest(depth, ParseImplicationExpression().Depth);
+            depth = Deepest(depth, ParseNestedImplication().Depth);
             _tree.FinishNode();
             if (!Match(Comma)) break;
             SkipNewLines();
@@ -197,9 +198,26 @@ internal sealed partial class GesSyntaxParser
         SkipNewLines();
         Expect(Otherwise);
         SkipNewLines();
-        var fallback = ParseImplicationExpression();
+        var fallback = ParseNestedImplication();
         return Node(Deepest(depth, fallback.Depth), startToken);
     }
+
+    // An operand behind an operator or a part of a choice stands one level inside the expression, so that the limit ends the source at the
+    // first token of the operand that passes it.
+    private Expression ParseNested(Func<GesSyntaxParser, Expression> parse)
+    {
+        _expressionNesting++;
+        try { return parse(this); }
+        finally { _expressionNesting--; }
+    }
+
+    private Expression ParseNestedImplication() => ParseNested(static parser => parser.ParseImplicationExpression());
+
+    private Expression ParseNestedTypeOperation() => ParseNested(static parser => parser.ParseTypeOperationExpression());
+
+    private Expression ParseNestedAdditive() => ParseNested(static parser => parser.ParseAdditiveExpression());
+
+    private Expression ParseNestedUnary() => ParseNested(static parser => parser.ParseUnaryExpression());
 
     private Expression Binary(Expression left, Expression right) => Merged(Deepest(left.Depth, right.Depth), left, right);
 
@@ -212,12 +230,7 @@ internal sealed partial class GesSyntaxParser
         _tree.StartNodeAt(start, GesSyntaxNodeKind.BinaryExpression);
         Advance();
         SkipNewLines();
-        if (_expressionNesting >= MaximumExpressionDepth) ThrowNestingLimitAtCurrent();
-        _expressionNesting++;
-        Expression right;
-        try { right = ParseImplicationExpression(); }
-        finally { _expressionNesting--; }
-        return FinishNode(Binary(expression, right));
+        return FinishNode(Binary(expression, ParseNestedImplication()));
     }
 
     // Left-associative binary levels, loosest first. A null level ends a chain at its tighter, non-table form:
@@ -250,7 +263,10 @@ internal sealed partial class GesSyntaxParser
         {
             _tree.StartNodeAt(start, GesSyntaxNodeKind.BinaryExpression);
             SkipNewLines();
-            var right = ParseBinaryLevel(level + 1);
+            _expressionNesting++;
+            Expression right;
+            try { right = ParseBinaryLevel(level + 1); }
+            finally { _expressionNesting--; }
             expression = FinishNode(Binary(expression, right));
         }
 
@@ -277,18 +293,18 @@ internal sealed partial class GesSyntaxParser
                     SkipNewLines();
                     Expect(Of);
                     SkipNewLines();
-                    expression = Binary(expression, ParseTypeOperationExpression());
+                    expression = Binary(expression, ParseNestedTypeOperation());
                     break;
-                case In: expression = Binary(expression, ParseTypeOperationExpression()); break;
+                case In: expression = Binary(expression, ParseNestedTypeOperation()); break;
                 case NotIn:
                     // `not in` counts the membership and its negation.
-                    var membership = Binary(expression, ParseTypeOperationExpression());
+                    var membership = Binary(expression, ParseNestedTypeOperation());
                     expression = Merged(membership.Depth, membership);
                     break;
                 default:
                     Expect(With);
                     SkipNewLines();
-                    expression = Binary(expression, ParseTypeOperationExpression());
+                    expression = Binary(expression, ParseNestedTypeOperation());
                     break;
             }
             FinishNode(expression);
@@ -397,11 +413,11 @@ internal sealed partial class GesSyntaxParser
         if (MatchWord("between"))
         {
             SkipNewLines();
-            var minimum = ParseAdditiveExpression();
+            var minimum = ParseNestedAdditive();
             SkipNewLines();
             Expect(OperatorAnd);
             SkipNewLines();
-            var maximum = ParseAdditiveExpression();
+            var maximum = ParseNestedAdditive();
             return Merged(Deepest(subject.Depth, minimum.Depth, maximum.Depth), subject, maximum);
         }
 
@@ -435,7 +451,7 @@ internal sealed partial class GesSyntaxParser
         }
 
         // `is value`, `is value or less` and `is value or more`.
-        var threshold = ParseAdditiveExpression();
+        var threshold = ParseNestedAdditive();
         if (IsLineBreakAfterTest()) return Binary(subject, threshold);
         SkipNewLines();
         if (!Match(OperatorOr)) return Binary(subject, threshold);
@@ -475,7 +491,7 @@ internal sealed partial class GesSyntaxParser
     private Expression ParseIsComparison(Expression subject)
     {
         SkipNewLines();
-        return Binary(subject, ParseAdditiveExpression());
+        return Binary(subject, ParseNestedAdditive());
     }
 
     private Expression ParseMultiplicativeExpression()
@@ -489,7 +505,7 @@ internal sealed partial class GesSyntaxParser
             {
                 _tree.StartNodeAt(start, GesSyntaxNodeKind.BinaryExpression);
                 SkipNewLines();
-                var right = ParseUnaryExpression();
+                var right = ParseNestedUnary();
                 expression = FinishNode(Binary(expression, right));
                 continue;
             }
@@ -498,7 +514,7 @@ internal sealed partial class GesSyntaxParser
             if (expression.Shape == Shape.Number && IsImplicitMultiplicationRightStart() && AreAdjacent(Previous, Current))
             {
                 _tree.StartNodeAt(start, GesSyntaxNodeKind.BinaryExpression);
-                var right = ParseUnaryExpression();
+                var right = ParseNestedUnary();
                 expression = FinishNode(Binary(expression, right));
                 continue;
             }
@@ -645,7 +661,7 @@ internal sealed partial class GesSyntaxParser
         _tree.StartNode(GesSyntaxNodeKind.FailExpression);
         var startToken = CurrentIndex;
         AdvanceKeyword();
-        var depth = (Is(When) ? ParseNestedChoice() : ParseUnaryExpression()).Depth;
+        var depth = (Is(When) ? ParseGuardedChoiceExpression() : ParseUnaryExpression()).Depth;
         if (Match(With))
         {
             SkipNewLines();
@@ -653,14 +669,6 @@ internal sealed partial class GesSyntaxParser
         }
 
         return FinishNode(Node(depth, startToken));
-    }
-
-    private Expression ParseNestedChoice()
-    {
-        if (_expressionNesting >= MaximumExpressionDepth) ThrowNestingLimitAtCurrent();
-        _expressionNesting++;
-        try { return ParseGuardedChoiceExpression(); }
-        finally { _expressionNesting--; }
     }
 
     private bool ParseKeywordUnaryOperator()
@@ -1636,13 +1644,12 @@ internal sealed partial class GesSyntaxParser
 
         if (typeName == "message" && _reader.PeekSignificant(0).Kind == Message)
         {
-            // Its tag list adds no level, as the message is its only measured argument.
             var message = ParseMessageLiteralExpressionCore();
             SkipNewLines();
-            ParseOptionalTagExpressions(lineBreaks: true);
+            var tags = ParseOptionalTagExpressions(lineBreaks: true);
             SkipNewLines();
             Expect(RightParen);
-            return Node(message.Depth, startToken);
+            return Node(Deepest(message.Depth, tags), startToken);
         }
 
         if (typeName == "series" && _reader.PeekSignificant(0).Kind is Fibonacci or Factorial)

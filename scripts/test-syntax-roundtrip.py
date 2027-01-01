@@ -17,9 +17,14 @@ GESA among them, join the corpus sources for this.
 With `--mutants N`, N seeded mutants of the GES corpus sources (deleted, duplicated or swapped words, a line break for a
 space, a truncation) join the comparison, so both ports must also reject, recover and highlight broken sources alike. A
 quarter as many mutants of the corpus schema sources with an `extension`, `external` or `imports` block or a module join too.
+
+With `--nesting N`, each port also compiles the sources of `nesting_sources.py`: every expression form nested in itself to the depths 30 to 34
+in every place of an expression, every body in itself and N seeded mixtures. A source must fail with one `parse.sourceNestingExceeded`
+exactly if it is deeper than 32, and both ports must find the same in all of them, places included.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import json
 import re
@@ -31,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "conformance/runner"))
 from core.corpus import read_corpus  # noqa: E402
 from core.runner import requests, supported  # noqa: E402
+import nesting_sources  # noqa: E402
 
 SWIFT_SCRATCH = ROOT / "artifacts/swift/conformance"
 ADAPTERS = {
@@ -343,6 +349,58 @@ def controls(sources, observed):
             raise SystemExit("A negative control was not detected by the token checks.")
 
 
+NESTING_BATCH = 1500
+
+
+def nesting_findings(port, request, template, sources):
+    """The observations of a port for every source, in batches that compile beside each other."""
+    def observe(start):
+        part = sources[start:start + NESTING_BATCH]
+        cases = [dict(template, id=f"syntax.nesting/case-{start + index}", sources=[{"name": "nesting.ges", "program": "main", "text": text}])
+                 for index, (_, text, _) in enumerate(part)]
+        completed = subprocess.run(ADAPTERS[port], input=json.dumps(dict(request, cases=cases)), capture_output=True, text=True, check=False)
+        if completed.returncode != 0:
+            raise SystemExit(f"{port} adapter failed: {completed.stderr.strip()}")
+        observations = json.loads(completed.stdout)["observations"]
+        return [(observations[case["id"]]["status"], [[item["code"], {key: value for key, value in item.items() if key != "code"}] for item in observations[case["id"]].get("diagnostics", [])]) for case in cases]
+    with ThreadPoolExecutor(8) as pool:
+        return [item for part in pool.map(observe, range(0, len(sources), NESTING_BATCH)) for item in part]
+
+
+def nesting_problems(sources, found):
+    problems = []
+    for index, (name, text, depth) in enumerate(sources):
+        expected = ["parse.sourceNestingExceeded"] if depth > nesting_sources.LIMIT else []
+        for port, observations in found.items():
+            status, findings = observations[index]
+            codes = [code for code, _ in findings if code.startswith("parse.")]
+            if status == "error" or codes != expected:
+                problems.append(f"nesting {name}: {port} found {findings or status}, expected {expected or 'no syntax error'}\n{text}")
+        if len({json.dumps(observations[index], sort_keys=True) for observations in found.values()}) > 1:
+            problems.append(f"nesting {name}: the ports differ; " + ", ".join(f"{port} {observations[index]}" for port, observations in found.items()) + f"\n{text}")
+    return problems
+
+
+def check_nesting(ports, request, template, mixed):
+    sources = list(nesting_sources.matrix(mixed))
+    found = {port: nesting_findings(port, request, template, sources) for port in ports}
+    # A limit counted one level later and, with two ports, a finding at another place must be detected.
+    above = next(index for index, (_, _, depth) in enumerate(sources) if depth > nesting_sources.LIMIT)
+    port = next(iter(found))
+    status, findings = found[port][above]
+    wrong = [[status, []]] + ([[status, [(code, None) for code, _ in findings]]] if len(found) > 1 else [])
+    for observation in wrong:
+        changed = {name: [observations[above]] for name, observations in found.items()} | {port: [observation]}
+        if not nesting_problems([sources[above]], changed):
+            raise SystemExit("A negative control was not detected by the nesting checks.")
+    problems = nesting_problems(sources, found)
+    for problem in problems[:20]:
+        print(problem)
+    if problems:
+        raise SystemExit(f"{len(problems)} nesting problems in {len(sources)} sources.")
+    print(f"{len(sources)} nested sources meet the nesting limit" + (" identically" if len(ports) > 1 else "") + f" in {' and '.join(ports)}.")
+
+
 def main():
     # Trees at the portable nesting limits are deeper than Python's default recursion limit.
     sys.setrecursionlimit(20000)
@@ -351,6 +409,7 @@ def main():
     parser.add_argument("--skip-build", action="store_true", help="Use the existing Release adapters")
     parser.add_argument("--trees", choices=sorted(ADAPTERS), action="append", default=[], help="Also check this port's syntax trees; repeat for several")
     parser.add_argument("--mutants", type=int, default=0, help="Also compare this many seeded mutants of the GES corpus sources")
+    parser.add_argument("--nesting", type=int, metavar="N", help="Also check the nesting limit with every form in every place and N seeded mixtures")
     args = parser.parse_args()
     ports = args.port or sorted(ADAPTERS)
 
@@ -440,6 +499,8 @@ def main():
         raise SystemExit(f"{len(problems)} lossless lexing problems in {len(sources)} sources.")
     print(f"{len(sources)} sources lexed losslessly" + (" and identically by " + " and ".join(ports) if len(ports) > 1 else f" by {ports[0]}") + "."
           + (f" Syntax trees of {' and '.join(args.trees)} hold every token." if args.trees else ""))
+    if args.nesting is not None:
+        check_nesting(ports, request, template, args.nesting)
 
 
 if __name__ == "__main__":

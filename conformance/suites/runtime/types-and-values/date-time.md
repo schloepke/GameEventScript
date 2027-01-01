@@ -836,3 +836,61 @@ steps:
     local:
       - { name: Seen, args: [{ name: n, value: { type: ":Number.int64", value: "1" } }] }
 ```
+
+---
+
+## Test: the least Int64 seconds are no Duration
+
+A seconds Quantity beyond the bound of a Duration is none: the cast, a sum and a move by the least Int64 give nothing, like every other Quantity out of bounds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: least-seconds
+level: scenario
+sources:
+  - name: least-seconds.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start(none) {
+  let seconds be none * 0s - 9223372036854775807s - 1s
+  emit Done(
+    cast: seconds as :Duration,
+    sum: :Duration("PT1S") + seconds,
+    moved: :DateTime("2026-12-16T10:30") + seconds,
+    earlier: :DateTime("2026-12-16T10:30") - seconds,
+    equal: :Duration("PT1S") = seconds,
+    offset: :DateTime(:Instant("2026-12-16T10:30Z"), offset: seconds)
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [{ name: none, value: { type: ":Number.int64", value: "1" } }] }
+    local:
+      - name: Done
+        args:
+          - { name: cast, value: { type: ":Nothing" } }
+          - { name: sum, value: { type: ":Nothing" } }
+          - { name: moved, value: { type: ":Nothing" } }
+          - { name: earlier, value: { type: ":Nothing" } }
+          - { name: equal, value: { type: ":Boolean", value: false } }
+          - { name: offset, value: { type: ":Nothing" } }
+```

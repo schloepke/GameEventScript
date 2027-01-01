@@ -38,7 +38,7 @@ internal static class GesTemporalOperations
         if (value.Kind == Integer)
         {
             var seconds = value.IntegerValue;
-            return Math.Abs(seconds) <= GesCalendar.MaxDurationMilliseconds / 1000 ? seconds * 1000 : null;
+            return seconds is >= -GesCalendar.MaxDurationMilliseconds / 1000 and <= GesCalendar.MaxDurationMilliseconds / 1000 ? seconds * 1000 : null;
         }
 
         if (value.Kind != Float || double.IsNaN(value.FloatValue) || double.IsInfinity(value.FloatValue)) return null;

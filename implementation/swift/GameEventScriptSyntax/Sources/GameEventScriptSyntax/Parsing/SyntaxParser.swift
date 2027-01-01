@@ -81,29 +81,13 @@
         case negatedOther
     }
 
-    // The nesting of a map literal and of the values of its entries, for the depth limit of object patterns.
-    final class Pattern {
-        let depth: Int
-        let start: Int
-        let end: Int
-        let entries: [Pattern]?
-
-        init(depth: Int, start: Int, end: Int, entries: [Pattern]?) {
-            self.depth = depth
-            self.start = start
-            self.end = end
-            self.entries = entries
-        }
-    }
-
-    // An expression as the parser keeps it: its depth, the tokens its range spans (-1 for a missing start or end), its
-    // literal shape and, for a map literal, its pattern nesting.
+    // An expression as the parser keeps it: its depth, the tokens its range spans (-1 for a missing start or end) and its
+    // literal shape.
     struct Expression {
         var depth: Int
         var start: Int
         var end: Int
         var shape = Shape.none
-        var pattern: Pattern?
     }
 
     let text: String
@@ -346,8 +330,11 @@
         return spelling
     }
 
-    // An expression that exceeds the depth limit reports at its own range.
-    func nestingLimit(_ start: Int, _ end: Int) -> Failure { .init(diagnostic: diagnostic(GesSyntaxDiagnostic.sourceNestingExceeded, "Expression nesting limit exceeded.", start: start, end: end)) }
+    // An expression that exceeds the depth limit reports at its own range, one without a range at the next token.
+    func nestingLimit(_ start: Int, _ end: Int) -> Failure {
+        if start < 0 || end < 0 { return expressionNestingLimit() }
+        return .init(diagnostic: diagnostic(GesSyntaxDiagnostic.sourceNestingExceeded, "Expression nesting limit exceeded.", start: start, end: end))
+    }
 
     func identifier() throws -> String {
         guard current.isName else { throw failure("Expected an identifier.") }
@@ -1472,13 +1459,19 @@
     // A node ranging from `start` to the previous token, one level deeper than its deepest contained expression, as in
     // C#. The expressions completed since `start` are the node's descendants: their depths are popped here.
     func node(_ start: Int, shape: Shape = .none) throws -> Expression {
+        let deepest = takeDeepest(since: start)
+        if deepest + 1 > 32 { throw nestingLimit(start, previousIndex) }
+        return .init(depth: deepest + 1, start: start, end: previousIndex, shape: shape)
+    }
+
+    // The greatest depth of the expressions completed since `start`, which the caller counts; zero without any.
+    func takeDeepest(since start: Int) -> Int {
         var deepest = 0
         while let last = completedDepths.last, last.start >= start {
             deepest = max(deepest, last.depth)
             completedDepths.removeLast()
         }
-        if deepest + 1 > 32 { throw nestingLimit(start, previousIndex) }
-        return .init(depth: deepest + 1, start: start, end: previousIndex, shape: shape)
+        return deepest
     }
 
     // A node with exactly the range of `node`, one level deeper.
@@ -1493,6 +1486,8 @@
         let depth = max(first.depth, last?.depth ?? 0) + 1
         let end = last?.end ?? previousIndex
         if depth > 32 { throw nestingLimit(first.start, end) }
-        return .init(depth: depth, start: first.start, end: end)
+        // Without the range of either side, the whole has none.
+        let ranged = first.start >= 0 && end >= 0
+        return .init(depth: depth, start: ranged ? first.start : -1, end: ranged ? end : -1)
     }
 }

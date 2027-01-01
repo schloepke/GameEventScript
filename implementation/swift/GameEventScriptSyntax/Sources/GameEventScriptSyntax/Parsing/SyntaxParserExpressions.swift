@@ -56,6 +56,8 @@ extension GesSyntaxParser {
         let start = index
         advanceKeyword()
         try assemblyBlock(standalone: false)
+        // The operands stand in instructions, not in an expression: the block is a source of one level.
+        _ = takeDeepest(since: start)
         return finishNode(try node(start))
     }
 
@@ -974,8 +976,6 @@ extension GesSyntaxParser {
         try messageLiteral()
         newlines()
         if currentKind == .with {
-            // As in C#, the tag list adds no level: the message is the only measured argument.
-            let measured = completedDepths.count
             startNode(.tagClause)
             advance()
             _ = try expression()
@@ -985,7 +985,6 @@ extension GesSyntaxParser {
                 newlines()
             }
             finishNode()
-            completedDepths.removeLast(completedDepths.count - measured)
         }
         newlines()
         try expect(.rightParen)
@@ -1022,7 +1021,9 @@ extension GesSyntaxParser {
         if current.isIdentifier("from") {
             startNode(.rangeExpression)
             advanceKeyword()
-            _ = finishNode(try rangeExpression(previousIndex))
+            let start = previousIndex
+            let range = finishNode(try rangeExpression(start))
+            completedDepths.append((start, range.depth))
         } else {
             try expect(.`in`)
             newlines()
@@ -1156,9 +1157,7 @@ extension GesSyntaxParser {
         if match(.colon) {
             newlines()
             try expect(.rightBracket)
-            var map = try node(start)
-            map.pattern = Pattern(depth: 1, start: map.start, end: map.end, entries: [])
-            return wrap(checkpoint, pattern ? .objectPattern : .mapLiteralExpression, map)
+            return wrap(checkpoint, pattern ? .objectPattern : .mapLiteralExpression, try node(start))
         }
         if match(.rightBracket) { return wrap(checkpoint, pattern ? .objectPattern : .listLiteralExpression, try node(start)) }
         // A non-empty literal starts at the last token before its first entry, a skipped line break for a multi-line
@@ -1168,7 +1167,6 @@ extension GesSyntaxParser {
     }
 
     func mapLiteral(_ literalStart: Int, pattern: Bool = false) throws -> Expression {
-        var entries: [Pattern] = []
         repeat {
             newlines()
             startNode(pattern ? .objectPatternEntry : .mapEntry)
@@ -1179,16 +1177,13 @@ extension GesSyntaxParser {
             newlines()
             // A nested pattern value is itself a pattern.
             objectPattern = pattern && currentKind == .leftBracket
-            let value = currentKind == .comma || currentKind == .rightBracket ? try node(t) : try expression()
+            _ = currentKind == .comma || currentKind == .rightBracket ? try node(t) : try expression()
             objectPattern = false
-            entries.append(value.pattern ?? Pattern(depth: value.depth, start: value.start, end: value.end, entries: nil))
             finishNode()
             newlines()
         } while match(.comma)
         try expect(.rightBracket)
-        var map = try node(literalStart)
-        map.pattern = Pattern(depth: 1 + (entries.map(\.depth).max() ?? 0), start: map.start, end: map.end, entries: entries)
-        return map
+        return try node(literalStart)
     }
 
     func listLiteral(_ literalStart: Int) throws -> Expression {
@@ -1247,18 +1242,26 @@ extension GesSyntaxParser {
                 try expect(.on)
                 newlines()
                 if !matchWord("whitespace") { _ = try expression() }
-                result = try ranged(input)
+                result = try stepped(input, start, end: input.end)
             } else {
                 guard let input = result else { throw failure("Selector requires a source.", tokens[start]) }
                 let objectMatch = try selector()
-                let access = try combined(input)
                 // The object-pattern selector has no range, which leaves the whole access without one.
-                result = objectMatch ? Expression(depth: access.depth, start: -1, end: -1) : access
+                result = try stepped(input, start, end: objectMatch ? -1 : previousIndex)
             }
             finishNode()
             newlines()
         } while isPipelineSelector
         return result!
+    }
+
+    // The access of `input` by the step that starts at `start`, one level deeper than the input and the expressions of the step.
+    func stepped(_ input: Expression, _ start: Int, end: Int) throws -> Expression {
+        let depth = max(input.depth, takeDeepest(since: start)) + 1
+        let ranged = input.start >= 0 && end >= 0
+        let access = Expression(depth: depth, start: ranged ? input.start : -1, end: ranged ? end : -1)
+        if depth > 32 { throw nestingLimit(access.start, access.end) }
+        return access
     }
 
     func combinedStep(_ base: Expression?, _ start: Int) throws -> Expression {
@@ -1276,7 +1279,7 @@ extension GesSyntaxParser {
         guard count >= 2 else { throw failure("Combined selectors require at least two sources.", tokens[start]) }
         var result = try node(start)
         result.depth = depth + 1
-        if result.depth > 32 { throw failure("Expression nesting exceeded.", tokens[start], code: GesSyntaxDiagnostic.sourceNestingExceeded) }
+        if result.depth > 32 { throw nestingLimit(start, previousIndex) }
         return result
     }
 
@@ -1422,16 +1425,9 @@ extension GesSyntaxParser {
         let start = index
         advance()
         let value = try collection(start, checkpoint)
-        let root = value.pattern ?? Pattern(depth: value.depth, start: value.start, end: value.end, entries: nil)
-        // Stopping where the first pattern enters level 32 names that pattern.
-        if root.depth + 1 > 32 {
-            var pattern = root
-            for level in 1..<32 {
-                guard let entries = pattern.entries, let next = entries.first(where: { $0.depth >= 32 - level }) else { break }
-                pattern = next
-            }
-            throw nestingLimit(pattern.start, pattern.end)
-        }
+        completedDepths.append((start, value.depth))
+        // The access over the pattern has no range, so one that passes the limit reports at the closing bracket.
+        if value.depth >= 32 { throw expressionNestingLimit() }
         return true
     }
 

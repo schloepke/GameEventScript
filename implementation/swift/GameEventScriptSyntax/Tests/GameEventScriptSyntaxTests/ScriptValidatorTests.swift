@@ -59,7 +59,7 @@ final class ScriptValidatorTests: XCTestCase {
 
         let chain = "function c0() be true\n" + (1..<5000).map { "function c\($0)() be c\($0 - 1)()\n" }.joined() + "predicate check() be c4999()\non Go() { let value be c4999() }\n"
         let calls = "emit Out(" + repeated("f(", 30) + "a" + repeated(")", 30) + ")\n"
-        let pipelines = (0..<31).map { "a[:select x\($0) => " }.joined() + "1" + repeated("]", 31)
+        let pipelines = (0..<30).map { "a[:select x\($0) => " }.joined() + "1" + repeated("]", 30)
         let sources = [
             "function f(_ x) be x\non Start(a) {\n" + repeated("if a > 1 {\n", 31) + calls + repeated("}\n", 31) + "}",
             "on Start() { emit Out(" + repeated(":Vector(x: ", 30) + "1" + repeated(", y: 1)", 30) + ") }",

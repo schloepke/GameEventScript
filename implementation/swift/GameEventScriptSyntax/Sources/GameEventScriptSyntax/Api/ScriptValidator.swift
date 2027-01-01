@@ -107,7 +107,9 @@ public final class GesScriptValidator {
             let tree = GesSyntaxBinder.parse(source, findings, unbound: &names)
             let note = GesExchangeNotes()
             sourceImports.append(.init(source: source, module: tree.moduleName, imports: GesImportSyntax.readAll(tree)))
-            modules.append(GesSyntaxBinder.bind(tree, source, notes: note, findings))
+            let module = GesSyntaxBinder.bind(tree, source, notes: note, findings)
+            modules.append(module)
+            findings.addSource(source, module)
             notes.append(note)
             unbound.append(names)
         }

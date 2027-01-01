@@ -84,7 +84,7 @@ extension GesCompiler {
                         if case .name(let name) = read.kind {
                             if scope.get(name) == nil { throw compileError(GesDiagnosticCodes.compileUnresolvedSymbol, read.location, symbol: name, phase: .compile) }
                         } else if !assemblyScalar(read) {
-                            throw assemblyFailure(read.location, "Only scalar literals and names are register operands.")
+                            throw assemblyFailure(read.location.line == nil ? line.location : read.location, "Only scalar literals and names are register operands.")
                         }
                     }
                 case "l":

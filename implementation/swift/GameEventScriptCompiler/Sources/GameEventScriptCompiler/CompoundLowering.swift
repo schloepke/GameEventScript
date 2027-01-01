@@ -78,15 +78,19 @@ extension GesCompiler {
             return .init(components: [r.temporary(), r.temporary()], entry: true)
         }
         guard case .combined(let operation, let expressions) = e.kind else { return nil }
+        // The sources nest, so what follows them stands in a frame of its own.
+        return combinedIterator(iterator, operation, try expressions.map { try expression($0, r, scope) }, &invalid, r, guardedTerminal)
+    }
+
+    private func combinedIterator(_ iterator: Int, _ operation: String, _ sources: [Int], _ invalid: inout [Int], _ r: GesRoutinePlan, _ guardedTerminal: GesSelector?) -> GesComponentRow? {
         let mode: UInt8 = ["union": 1, "intersect": 2, "difference": 3, "lockstep": 4, "cartesian": 5][operation]!
-        let sources = try expressions.map { try expression($0, r, scope) }
         if mode < 4, let terminal = guardedTerminal,
             ["order", "group"].contains(terminal.operation) || terminal.operation == "distinct" && !terminal.expressions.isEmpty
         {
             combinedResultGuard(sources, allowMap: terminal.operation == "group", &invalid, r)
         }
         invalid.append(r.emit(.iteratorCreateOrJump, iterator, builder.list(sources), flags: mode << 5))
-        return mode >= 4 ? .init(components: expressions.map { _ in r.temporary() }, entry: false) : nil
+        return mode >= 4 ? .init(components: sources.map { _ in r.temporary() }, entry: false) : nil
     }
 
     func combinedResultGuard(_ sources: [Int], allowMap: Bool, _ invalid: inout [Int], _ r: GesRoutinePlan) {
@@ -117,11 +121,17 @@ extension GesCompiler {
     }
 
     func combinedCollection(_ operation: String, _ sources: [GesExpression], _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
-        if operation == "cartesian" || operation == "lockstep" {
-            let e = GesExpression(.combined(operation, sources), r.location)
-            try pipeline(0, [], .init(operation: "select", name: "item", expressions: [.init(.name("item"), r.location)]), d, r, scope, sourceExpression: e)
-            return
-        }
+        if operation == "cartesian" || operation == "lockstep" { return try tupleCollection(operation, sources, d, r, scope) }
+        try setCollection(operation, sources, d, r, scope)
+    }
+
+    // The two kinds of combined collections have a frame of their own, because sources nest through them.
+    private func tupleCollection(_ operation: String, _ sources: [GesExpression], _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        let e = GesExpression(.combined(operation, sources), r.location)
+        try pipeline(0, [], .init(operation: "select", name: "item", expressions: [.init(.name("item"), r.location)]), d, r, scope, sourceExpression: e)
+    }
+
+    private func setCollection(_ operation: String, _ sources: [GesExpression], _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         var invalid: [Int] = []
         let inputs = try sources.map { try expression($0, r, scope) }
         var current = inputs[0]

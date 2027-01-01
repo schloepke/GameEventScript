@@ -12,7 +12,8 @@ internal static class GesTemporalMath
 {
     // Whether three Duration parts lie within their bounds and all nonzero parts share one sign.
     internal static bool IsDuration(long months, long days, long milliseconds)
-        => Math.Abs(months) <= GesCalendar.MaxDurationMonths && Math.Abs(days) <= GesCalendar.MaxDurationDays && Math.Abs(milliseconds) <= GesCalendar.MaxDurationMilliseconds &&
+        => months is >= -GesCalendar.MaxDurationMonths and <= GesCalendar.MaxDurationMonths && days is >= -GesCalendar.MaxDurationDays and <= GesCalendar.MaxDurationDays &&
+           milliseconds is >= -GesCalendar.MaxDurationMilliseconds and <= GesCalendar.MaxDurationMilliseconds &&
            !((months > 0 || days > 0 || milliseconds > 0) && (months < 0 || days < 0 || milliseconds < 0));
 
     // A date plus a Duration with only months and days: months first, clamped to the end of the month, then days.

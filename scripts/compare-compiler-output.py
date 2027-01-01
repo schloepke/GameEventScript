@@ -19,7 +19,8 @@ either imports the declarations of the Conformance environment, and it and a cas
 the adapters. `messages` of its compile options reaches them as --messages; without it messages are judged as warnings, so that their
 texts are compared for the whole corpus. What the CLIs have no option for, the access marks and enumerable types of a case, is not compared: the summary counts
 the programs whose expected outcome depends on it. --limits adds generated programs just below and just above each numeric limit of the format
-(specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here, and dumps the largest with both CLIs. Reports and workspaces stay below artifacts/compiler-comparison.
+(specs/BinaryFormat.md#numeric-limits), whose expected outcome stands here, and dumps the largest with both CLIs; it also compiles one program
+with every expression form and body at the nesting limit (nesting_sources.py), in Swift on a stack of 512 KB. Reports and workspaces stay below artifacts/compiler-comparison.
 """
 
 import argparse
@@ -36,6 +37,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import nesting_sources  # noqa: E402
+
 WORK = ROOT / "artifacts" / "compiler-comparison"
 SWIFT_CLI = ROOT / "artifacts/swift/packages/debug/ges"
 CSHARP_CLI = ROOT / "artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll"
@@ -437,7 +441,7 @@ def limit_programs():
         ("append-bound", append(65535), None), ("append-bound-above", append(65536), (11, 5)),
         ("watch-argument", watch(254), None), ("watch-argument-above", watch(255), (10, 3)),
     ]
-    return [(name, start + source, position) for name, source, position in cases]
+    return [(name, start + source, position) for name, source, position in cases] + [("nesting", nesting_sources.program(), None)]
 
 
 # The limits that one declaration or statement alone passes, which the validation reports.
@@ -483,10 +487,12 @@ def compare_limits(args):
     both CLIs the same dump of the largest programs."""
     def run(case):
         name, source, position = case
+        # A source at the nesting limit compiles on the stack of a Swift concurrency thread.
+        swift = ["/bin/sh", "-c", 'ulimit -s 512; exec "$@"', "sh", str(args.swift)] if name == "nesting" else [str(args.swift)]
         # Without debug symbols, whose limit the names of so many arguments would pass first.
         debug = not name.startswith("registers")
         result = compare(f"limit-{name}", {"case": f"limit/{name}", "program": "main", "sources": [("limit.ges", source)], "debug": debug, "messages": "off"},
-                         ["dotnet", str(args.csharp)], [str(args.swift)])
+                         ["dotnet", str(args.csharp)], swift)
         return name, limit_failure(name, position, result) or (dump_failure(args, source) if name in DUMPED_LIMITS else None)
 
     cases = limit_programs()

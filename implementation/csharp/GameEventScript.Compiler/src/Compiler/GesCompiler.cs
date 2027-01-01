@@ -1581,8 +1581,11 @@ internal static partial class GesCompiler
                 case GesSequenceSliceSelectorNode or GesDrawSelectorNode: _builder.ListBuilderAdd(builder!.Value, current); return;
                 case GesMapSelectorNode map:
                 {
-                    var key = EmitSelectorExpressionForRead(map.Identifier, current, map.KeyProjection, context, state, map.BindingNames);
-                    var value = map.ValueProjection is null ? current : EmitSelectorExpressionForRead(map.Identifier, current, map.ValueProjection, context, state, map.BindingNames);
+                    // Key and value read the same bindings.
+                    var mapContext = context.CreateChild();
+                    BindComponents(mapContext, map.Identifier, map.BindingNames, current, state);
+                    var key = EmitExpressionForRead(map.KeyProjection, mapContext, state);
+                    var value = map.ValueProjection is null ? current : EmitExpressionForRead(map.ValueProjection, mapContext, state);
                     _builder.MapBuilderAdd(builder!.Value, key, value);
                     return;
                 }

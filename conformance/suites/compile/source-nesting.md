@@ -1725,3 +1725,225 @@ on Start() {
 gesBlock: expect
 error: { phase: parse, code: parse.sourceNestingExceeded }
 ```
+
+---
+
+## Test: selectors in selector clauses reach expression depth 32
+
+A selector access is one level deeper than the deepest expression of its clauses. 30 nested lambdas, their literal and the message argument around them make 32 levels.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: selector-clause-boundary
+kind: scriptApi
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(a) { emit Out(a[:select xa => a[:select xb => a[:select xc => a[:select xd => a[:select xe => a[:select xf => a[:select xg => a[:select xh => a[:select xi => a[:select xj => a[:select xk => a[:select xl => a[:select xm => a[:select xn => a[:select xo => a[:select xp => a[:select xq => a[:select xr => a[:select xs => a[:select xt => a[:select xu => a[:select xv => a[:select xw => a[:select xx => a[:select xy => a[:select xz => a[:select xax => a[:select xbx => a[:select xcx => a[:select xdx => 1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [{ name: a, value: { type: ":List", items: [] } }] }
+    local:
+      - name: Out
+        args:
+          - { name: _, value: { type: ":List", items: [] } }
+```
+
+---
+
+## Test: selectors in selector clauses exceed expression depth 32
+
+One lambda more than the boundary exceeds the limit, although every selector stands in a clause and not in the source of another one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: selector-clause-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(a) { emit Out(a[:select xa => a[:select xb => a[:select xc => a[:select xd => a[:select xe => a[:select xf => a[:select xg => a[:select xh => a[:select xi => a[:select xj => a[:select xk => a[:select xl => a[:select xm => a[:select xn => a[:select xo => a[:select xp => a[:select xq => a[:select xr => a[:select xs => a[:select xt => a[:select xu => a[:select xv => a[:select xw => a[:select xx => a[:select xy => a[:select xz => a[:select xax => a[:select xbx => a[:select xcx => a[:select xdx => a[:select xex => 1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.sourceNestingExceeded }
+```
+
+---
+
+## Test: ranges of generated collections reach expression depth 32
+
+A generated collection and its range are one level each: 15 of them around a list with a literal make 32 levels.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: generated-range-boundary
+kind: scriptApi
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(a) { let value be :List[:select xa from 1 to :List[:select xb from 1 to :List[:select xc from 1 to :List[:select xd from 1 to :List[:select xe from 1 to :List[:select xf from 1 to :List[:select xg from 1 to :List[:select xh from 1 to :List[:select xi from 1 to :List[:select xj from 1 to :List[:select xk from 1 to :List[:select xl from 1 to :List[:select xm from 1 to :List[:select xn from 1 to :List[:select xo from 1 to [1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1]; emit Out(count: value[:count]) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [{ name: a, value: { type: ":List", items: [] } }] }
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "0" } }
+```
+
+---
+
+## Test: ranges of generated collections exceed expression depth 32
+
+A list more around the innermost literal exceeds the limit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: generated-range-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(a) { let value be :List[:select xa from 1 to :List[:select xb from 1 to :List[:select xc from 1 to :List[:select xd from 1 to :List[:select xe from 1 to :List[:select xf from 1 to :List[:select xg from 1 to :List[:select xh from 1 to :List[:select xi from 1 to :List[:select xj from 1 to :List[:select xk from 1 to :List[:select xl from 1 to :List[:select xm from 1 to :List[:select xn from 1 to :List[:select xo from 1 to [[1]] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1] => 1]; emit Out(count: value[:count]) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.sourceNestingExceeded }
+```
+
+---
+
+## Test: the tags of a constructed message reach expression depth 32
+
+The tags of a `:Message(...)` are contained expressions: 30 lists around a Tag and the constructor make 32 levels.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-tags-boundary
+kind: scriptApi
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start { let value be :Message(Hit(x: 1) with [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[#a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]); emit Out(valid: value is :Message) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [] }
+    local:
+      - name: Out
+        args:
+          - { name: valid, value: { type: ":Boolean", value: true } }
+```
+
+---
+
+## Test: the tags of a constructed message exceed expression depth 32
+
+A list more exceeds the limit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-tags-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start { let value be :Message(Hit(x: 1) with [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[#a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]); emit Out(valid: value is :Message) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.sourceNestingExceeded }
+```

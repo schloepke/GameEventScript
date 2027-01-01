@@ -22,10 +22,17 @@ final class GesFindings {
     // What the errors found so far may hide.
     let hidden = GesHiddenNames()
 
+    // Where each source stands as a whole, by its ID: a finding at a node without a range reports there.
+    private var wholes: [UInt32: GesSourceLocation] = [:]
+
+    func addSource(_ source: GesSource, _ module: GesModule) { wholes[source.id] = module.location }
+
     // `missing` says what the finding did not find, by default its symbol.
     // A source without a module is named as its location documents it.
     func add(_ found: GesDiagnostic, rank: Int = noRank, missing: GesMissing? = nil, name: String? = nil, ending: (() -> String)? = nil) {
-        let diagnostic = found.sourceLocation?.moduleName.isEmpty == true ? Self.nameless(found) : found
+        var diagnostic = found
+        if let place = found.sourceLocation, place.line == nil, let whole = place.sourceID.flatMap({ wholes[$0] }) { diagnostic = Self.placed(found, whole) }
+        if diagnostic.sourceLocation?.moduleName.isEmpty == true { diagnostic = Self.nameless(diagnostic) }
         all.append(.init(diagnostic: diagnostic, rank: rank, order: all.count, missing: missing, name: name ?? diagnostic.symbol ?? "", ending: ending))
     }
 
@@ -40,7 +47,11 @@ final class GesFindings {
         let location = diagnostic.sourceLocation.map {
             GesSourceLocation(sourceName: $0.sourceName, line: $0.line, column: $0.column, endLine: $0.endLine, endColumn: $0.endColumn, sourceID: $0.sourceID)
         }
-        return .init(
+        return placed(diagnostic, location)
+    }
+
+    private static func placed(_ diagnostic: GesDiagnostic, _ location: GesSourceLocation?) -> GesDiagnostic {
+        .init(
             phase: diagnostic.phase,
             code: diagnostic.code,
             message: diagnostic.message,

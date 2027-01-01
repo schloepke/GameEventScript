@@ -282,7 +282,9 @@ every corpus source and that both ports produce equal token streams. With
 `--trees` it also requires equal trees, error nodes, roles and diagnostic
 ranges, equal fragment trees and equal highlighting for every source in both
 ports, including sources at the nesting limits, and equal document
-highlighting and diagnostics for the texts of the document suite.
+highlighting and diagnostics for the texts of the document suite. With
+`--nesting` it compiles every expression form in every place of an expression
+around the [nesting limits](Language.md#source-nesting-limits).
 `scripts/verify-swift-portable-imports.py` rejects other imports and remote
 package dependencies in those three Swift packages; its controls are
 `scripts/test-swift-portable-imports.py`.

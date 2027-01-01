@@ -4591,15 +4591,19 @@ Expression depth is measured before constant folding. A literal or name has
 depth one. A parenthesized expression adds one. Each unary or binary operation,
 call, constructor, collection literal, member/selector access, range, random
 expression, generated collection, or guarded choice adds one to the greatest
-depth of its contained expressions. Binary chains follow the language's
+depth of its contained expressions. The expressions in the clauses of a selector,
+such as the body of a lambda, are contained in the access like its source, and the
+tags of a constructed message in the constructor. Binary chains follow the language's
 associativity, so `a + b + c` and `a ^ b ^ c` each have depth three. Negated
 tests/membership count the test and its negation separately. Nested object-match
 patterns add one per pattern; argument labels, map entries, selector metadata,
 and choice-branch separators add no level. Sibling expressions use the maximum,
 not the sum. Parentheses belonging to call syntax add no separate grouping level.
 
-Statement-body depth counts enclosing `if`/`else`, `for`, and `random with`
-bodies, whether braced or single-statement. The top-level body of a handler,
+Statement-body depth counts enclosing `if`/`else`, `for`, `random with`,
+`transaction` and `on failure` bodies, whether braced or single-statement; the
+`if` of an `else if` and each further iteration of a `for … and …` stand in a
+body of their own. The top-level body of a handler,
 function or predicate does not count. Conditions and expressions inside statements retain their independent
 expression limit. Depth resets between sibling bodies and source documents.
 Whitespace, comments, and delimiters inside text literals do not add depth.

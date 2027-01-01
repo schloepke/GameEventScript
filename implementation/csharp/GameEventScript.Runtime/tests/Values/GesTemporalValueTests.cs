@@ -35,6 +35,9 @@ public sealed class GesTemporalValueTests
         Assert.ThrowsExactly<InvalidOperationException>(() => GesDuration.Parse("P1D")!.Value.ToTimeSpan());
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => GesDuration.FromTimeSpan(TimeSpan.FromTicks(1)));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesDuration(1, -1, 0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesDuration(long.MinValue, 0, 0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesDuration(0, long.MinValue, 0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesDuration(0, 0, long.MinValue));
     }
 
     [TestMethod]

@@ -58,58 +58,84 @@ struct GesAstOptimizer {
 
     func statements(_ list: [GesStatement]) -> [GesStatement]? { Self.changedMap(list, statement) }
 
+    // The forms with statements inside build in functions of their own, because every nested block repeats these frames.
     func statement(_ s: GesStatement) -> GesStatement? {
-        let kind: GesStatement.Kind
-        switch s.kind {
+        guard let kind = statementKind(s.kind) else { return nil }
+        return .init(kind: kind, location: s.location)
+    }
+
+    private func statementKind(_ kind: GesStatement.Kind) -> GesStatement.Kind? {
+        switch kind {
+        case .condition: conditionKind(kind)
+        case .loop: loopKind(kind)
+        case .seeded: seededKind(kind)
+        case .transaction: transactionKind(kind)
+        default: plainKind(kind)
+        }
+    }
+
+    private func conditionKind(_ kind: GesStatement.Kind) -> GesStatement.Kind? {
+        guard case .condition(let conditions, let then, let otherwise) = kind else { return nil }
+        let optimizedConditions = Self.changedMap(conditions) { condition in changed(condition.value).map { (condition.binding, $0, condition.location) } }
+        let optimizedThen = statements(then)
+        let optimizedOtherwise = statements(otherwise)
+        guard optimizedConditions != nil || optimizedThen != nil || optimizedOtherwise != nil else { return nil }
+        return .condition(optimizedConditions ?? conditions, optimizedThen ?? then, optimizedOtherwise ?? otherwise)
+    }
+
+    private func loopKind(_ kind: GesStatement.Kind) -> GesStatement.Kind? {
+        guard case .loop(let names, let source, let flag, let body) = kind else { return nil }
+        let value = changed(source)
+        let optimizedBody = statements(body)
+        guard value != nil || optimizedBody != nil else { return nil }
+        return .loop(names, value ?? source, flag, optimizedBody ?? body)
+    }
+
+    private func seededKind(_ kind: GesStatement.Kind) -> GesStatement.Kind? {
+        guard case .seeded(let seed, let body) = kind else { return nil }
+        let value = changed(seed)
+        let optimizedBody = statements(body)
+        guard value != nil || optimizedBody != nil else { return nil }
+        return .seeded(value ?? seed, optimizedBody ?? body)
+    }
+
+    private func transactionKind(_ kind: GesStatement.Kind) -> GesStatement.Kind? {
+        guard case .transaction(let overwrite, let key, let body, let binding) = kind else { return nil }
+        let optimizedKey = key.flatMap(changed)
+        let optimizedBody = statements(body)
+        guard optimizedKey != nil || optimizedBody != nil else { return nil }
+        return .transaction(overwrite, optimizedKey ?? key, optimizedBody ?? body, binding)
+    }
+
+    private func plainKind(_ kind: GesStatement.Kind) -> GesStatement.Kind? {
+        switch kind {
         case .assembly: return nil
         case .expression(let e):
             guard let value = changed(e) else { return nil }
-            kind = .expression(value)
+            return .expression(value)
         case .letBinding(let name, let e):
             guard let value = changed(e) else { return nil }
-            kind = .letBinding(name, value)
+            return .letBinding(name, value)
         case .publish(let publish, let message, let tags):
             let value = changed(message)
             let optimizedTags = Self.changedMap(tags, changed)
             guard value != nil || optimizedTags != nil else { return nil }
-            kind = .publish(publish, value ?? message, optimizedTags ?? tags)
-        case .condition(let conditions, let then, let otherwise):
-            let optimizedConditions = Self.changedMap(conditions) { condition in changed(condition.value).map { (condition.binding, $0, condition.location) } }
-            let optimizedThen = statements(then)
-            let optimizedOtherwise = statements(otherwise)
-            guard optimizedConditions != nil || optimizedThen != nil || optimizedOtherwise != nil else { return nil }
-            kind = .condition(optimizedConditions ?? conditions, optimizedThen ?? then, optimizedOtherwise ?? otherwise)
-        case .loop(let names, let source, let flag, let body):
-            let value = changed(source)
-            let optimizedBody = statements(body)
-            guard value != nil || optimizedBody != nil else { return nil }
-            kind = .loop(names, value ?? source, flag, optimizedBody ?? body)
-        case .seeded(let seed, let body):
-            let value = changed(seed)
-            let optimizedBody = statements(body)
-            guard value != nil || optimizedBody != nil else { return nil }
-            kind = .seeded(value ?? seed, optimizedBody ?? body)
-        case .transaction(let overwrite, let key, let body, let binding):
-            let optimizedKey = key.flatMap(changed)
-            let optimizedBody = statements(body)
-            guard optimizedKey != nil || optimizedBody != nil else { return nil }
-            kind = .transaction(overwrite, optimizedKey ?? key, optimizedBody ?? body, binding)
+            return .publish(publish, value ?? message, optimizedTags ?? tags)
         case .verb(let verb, let path, let value):
             let optimizedPath = changed(path)
             let optimizedValue = value.flatMap(changed)
             guard optimizedPath != nil || optimizedValue != nil else { return nil }
-            kind = .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
-        case .decision, .error: return nil
+            return .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
+        case .decision, .error, .condition, .loop, .seeded, .transaction: return nil
         case .result(let e):
             guard let value = e.flatMap(changed) else { return nil }
-            kind = .result(value)
+            return .result(value)
         case .refusal(let entry, let place, let detail):
             let optimizedEntry = changed(entry)
             let optimizedPlace = place.flatMap { steps in Self.changedMap(steps) { step in step.index.flatMap(changed).map { GesRefusalStep(name: step.name, index: $0) } } }
             guard optimizedEntry != nil || optimizedPlace != nil else { return nil }
-            kind = .refusal(optimizedEntry ?? entry, optimizedPlace ?? place, detail)
+            return .refusal(optimizedEntry ?? entry, optimizedPlace ?? place, detail)
         }
-        return .init(kind: kind, location: s.location)
     }
 
     // Copies `list` on the first changed element only; nil when `transform` changed nothing.

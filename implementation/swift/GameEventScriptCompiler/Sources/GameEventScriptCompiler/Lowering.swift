@@ -14,47 +14,77 @@ extension GesCompiler {
             let awaitingUse = deferredLet
             deferredLet = nil
             r.location = statement.location
-            switch statement.kind {
-            case .assembly(let block): try assembly(block, r, scope)
-            case .letBinding(let name, let value):
-                let deferRead = canDeferStoreLet(name, value, body, index)
-                let d = try letBinding(name, value, r, scope, deferRead: deferRead)
-                if deferRead { deferredLet = d }
-            case .expression(let value): _ = try expression(value, r, scope)
-            case .publish(let publish, let message, let tags): try publishStatement(publish, message, tags, r, scope)
-            case .condition(let conditions, let yes, let no): try conditionStatement(conditions, yes, no, statement.location, r, scope)
-            case .loop(let names, let sequence, let range, let body): try loopStatement(names, sequence, range, body, statement.location, r, scope)
-            case .seeded(let seed, let body):
-                try randomPush(seed, r, scope)
-                randomScopes += 1
-                try statements(body, r, GesScope(scope))
-                randomScopes -= 1
-                r.location = statement.location
-                r.emit(.randomPop)
-            case .transaction(let overwrite, let key, let body, let binding): try transactionStatement(overwrite, key, body, binding, statement.location, r, scope)
-            case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
-            case .result(let value): try returnStatement(value, r, scope)
-            case .error: throw invariantViolation("The compiler lowers no source with a syntax error.", statement.location)
-            case .refusal(let entry, let place, let detail): try refusalStatement(entry, place, detail, r, scope)
-            case .decision(let accept, let detail):
-                // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
-                if let refusals {
-                    let plain = r.emit(.jumpIfNotTrue, 0, refusals.refused)
-                    let detailRegister = r.temporary()
-                    if let detail { r.emit(.loadTag, detailRegister, builder.text(detail)) } else { r.emit(.loadNothing, detailRegister) }
-                    r.emit(.listBuilderAdd, 0, refusals.builder, detailRegister)
-                    let issues = r.temporary()
-                    r.emit(.listBuilderFinish, issues, refusals.builder)
-                    r.emit(.returnValue, 0, issues)
-                    r.mark([plain])
-                }
-                // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables). As in C#, the
-                // generated load has no source range, so it carries no mapping.
-                let value = GesExpression(.literal(detail.map { .tag($0) } ?? .boolean(accept)), statement.location.withoutRange)
-                r.emit(.returnValue, 0, try expression(value, r, scope))
+            if case .letBinding = statement.kind {
+                deferredLet = try letStatement(statement, body, index, r, scope)
+            } else {
+                try self.statement(statement, r, scope)
             }
             if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }
         }
+    }
+
+    // The register of the binding when its store read waits for its use.
+    private func letStatement(_ statement: GesStatement, _ body: [GesStatement], _ index: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws -> Int? {
+        guard case .letBinding(let name, let value) = statement.kind else { preconditionFailure() }
+        let deferRead = canDeferStoreLet(name, value, body, index)
+        let d = try letBinding(name, value, r, scope, deferRead: deferRead)
+        return deferRead ? d : nil
+    }
+
+    // Only the forms whose statements nest keep their payload apart from this frame, which stands once per level of nesting.
+    private func statement(_ statement: GesStatement, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        switch statement.kind {
+        case .condition, .loop, .seeded, .transaction: try nestingStatement(statement, r, scope)
+        default: try plainStatement(statement, r, scope)
+        }
+    }
+
+    private func nestingStatement(_ statement: GesStatement, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        switch statement.kind {
+        case .condition(let conditions, let yes, let no): try conditionStatement(conditions, yes, no, statement.location, r, scope)
+        case .loop(let names, let sequence, let range, let body): try loopStatement(names, sequence, range, body, statement.location, r, scope)
+        case .seeded(let seed, let body):
+            try randomPush(seed, r, scope)
+            randomScopes += 1
+            try statements(body, r, GesScope(scope))
+            randomScopes -= 1
+            r.location = statement.location
+            r.emit(.randomPop)
+        case .transaction(let overwrite, let key, let body, let binding): try transactionStatement(overwrite, key, body, binding, statement.location, r, scope)
+        default: preconditionFailure()
+        }
+    }
+
+    private func plainStatement(_ statement: GesStatement, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        switch statement.kind {
+        case .assembly(let block): try assembly(block, r, scope)
+        case .expression(let value): _ = try expression(value, r, scope)
+        case .publish(let publish, let message, let tags): try publishStatement(publish, message, tags, r, scope)
+        case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
+        case .result(let value): try returnStatement(value, r, scope)
+        case .error: throw invariantViolation("The compiler lowers no source with a syntax error.", statement.location)
+        case .refusal(let entry, let place, let detail): try refusalStatement(entry, place, detail, r, scope)
+        case .decision(let accept, let detail): try decisionStatement(accept, detail, statement.location, r, scope)
+        case .letBinding, .condition, .loop, .seeded, .transaction: preconditionFailure()
+        }
+    }
+
+    private func decisionStatement(_ accept: Bool, _ detail: String?, _ location: GesSourceLocation, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
+        if let refusals {
+            let plain = r.emit(.jumpIfNotTrue, 0, refusals.refused)
+            let detailRegister = r.temporary()
+            if let detail { r.emit(.loadTag, detailRegister, builder.text(detail)) } else { r.emit(.loadNothing, detailRegister) }
+            r.emit(.listBuilderAdd, 0, refusals.builder, detailRegister)
+            let issues = r.temporary()
+            r.emit(.listBuilderFinish, issues, refusals.builder)
+            r.emit(.returnValue, 0, issues)
+            r.mark([plain])
+        }
+        // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables). As in C#, the
+        // generated load has no source range, so it carries no mapping.
+        let value = GesExpression(.literal(detail.map { .tag($0) } ?? .boolean(accept)), location.withoutRange)
+        r.emit(.returnValue, 0, try expression(value, r, scope))
     }
 
     // The result is computed inside the `random with` bodies around the statement, which end before the frame does.
@@ -282,17 +312,30 @@ extension GesCompiler {
     // call, so each form function reads its own.
     func expression(_ e: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope, destination: Int? = nil) throws -> Int {
         // A read of the register reaches a deferred store read; a plain read keeps the enclosing location, as in C#.
-        if !r.deferredStoreReads.isEmpty, destination == nil, case .name(let name) = e.kind, let register = scope.get(name) { try emitDeferredStoreRead(register, r, scope, iterate: false) }
+        if !r.deferredStoreReads.isEmpty && destination == nil { try readDeferredName(e, r, scope) }
         let oldLocation = r.location
         r.location = e.location
         defer { r.location = oldLocation }
-        switch e.kind {
-        case .name: return try nameValue(e, r, scope, destination: destination)
-        case .constant: return try expression(constantValue(e), r, scope, destination: destination)
-        default: break
-        }
+        if let register = try boundValue(e, r, scope, destination: destination) { return register }
         let d = destination ?? r.temporary()
-        if try scalarLiteral(e, d, r) { return d }
+        if try !scalarLiteral(e, d, r) { try form(e, d, r, scope) }
+        return d
+    }
+
+    private func readDeferredName(_ e: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope) throws {
+        if case .name(let name) = e.kind, let register = scope.get(name) { try emitDeferredStoreRead(register, r, scope, iterate: false) }
+    }
+
+    private func boundValue(_ e: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope, destination: Int?) throws -> Int? {
+        switch e.kind {
+        case .name: try nameValue(e, r, scope, destination: destination)
+        case .constant: try expression(constantValue(e), r, scope, destination: destination)
+        default: nil
+        }
+    }
+
+    // Apart from `expression`, because each look at the kind reserves a copy of it in an unoptimized build.
+    private func form(_ e: GesExpression, _ d: Int, _ r: GesRoutinePlan, _ scope: GesScope) throws {
         switch e.kind {
         case .name, .constant: break
         case .assembly, .literal, .handler, .typeValue, .dice, .series: try leafExpression(e, d, r, scope)
@@ -323,7 +366,6 @@ extension GesCompiler {
         case .choice: try choiceExpression(e, d, r, scope)
         case .generated: try generatedExpression(e, d, r, scope)
         }
-        return d
     }
 
     func nameValue(_ e: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope, destination: Int?) throws -> Int {
@@ -702,9 +744,10 @@ extension GesCompiler {
         r.emit(.listBuilderCreate, collector)
         let child = GesScope(scope)
         let item = r.local()
+        // In front of the symbols of its source, as in C#.
+        r.symbols.append((name, item, false))
         let iterator = try iterator(source, range, r, scope)
         child.values[name] = item
-        r.symbols.append((name, item, false))
         let begin = r.mark()
         let next = r.emit(.iteratorNext, item, iterator)
         let skip = try condition.map { r.emit(.jumpIfNotTrue, 0, try expression($0, r, child)) }

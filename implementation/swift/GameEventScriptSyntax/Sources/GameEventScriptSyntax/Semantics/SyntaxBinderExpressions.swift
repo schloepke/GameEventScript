@@ -969,52 +969,84 @@ extension GesSyntaxBinder {
 
     func selector(_ c: inout Cursor) throws -> GesSelector {
         if !(c.isOwnToken && c.current.kind.isSelector) { return try indexSelector(&c) }
-        if c.current.text == ":bytes" || c.current.text == ":entryBytes" {
-            let token = try c.advance()
-            return .init(operation: "index", expressions: [node(.literal(.tag(String(token.text.dropFirst()))), token, token)])
-        }
+        if c.current.text == ":bytes" || c.current.text == ":entryBytes" { return try sizeSelector(&c) }
         let start = c.currentIndex
+        var s = try selectorWord(&c)
+        try selectorClauses(&c, &s, start)
+        finishSelector(&s, location(from: start, to: c.previousToken))
+        return s
+    }
+
+    // The word and the end of a selector stand apart from `selector`, whose frame every nested selector repeats.
+    func selectorWord(_ c: inout Cursor) throws -> GesSelector {
         let op = String(try c.advance().text.dropFirst())
         try c.newlines()
-        var s = GesSelector(operation: op)
-        try selectorClauses(&c, &s, op, start)
+        return GesSelector(operation: op)
+    }
+
+    func finishSelector(_ s: inout GesSelector, _ place: GesSourceLocation) {
+        let op = s.operation
         if op == "highest" { s.operation = "max" }
         if op == "lowest" { s.operation = "min" }
-        let place = location(from: start, to: c.previousToken)
         s.location = place
         if op == "shuffle" || op == "choose" && (s.mode == "random" || !s.weightNames.isEmpty) { notes?.draw(place) }
-        return s
+    }
+
+    func sizeSelector(_ c: inout Cursor) throws -> GesSelector {
+        let token = try c.advance()
+        return .init(operation: "index", expressions: [node(.literal(.tag(String(token.text.dropFirst()))), token, token)])
     }
 
     func indexSelector(_ c: inout Cursor) throws -> GesSelector { .init(operation: "index", expressions: [try expression(&c)]) }
 
-    // The clauses after the selector word; the forms with several parts bind in their own functions.
-    func selectorClauses(_ c: inout Cursor, _ s: inout GesSelector, _ op: String, _ start: Int) throws {
-        let ends = c.atEnd
+    // What follows the word of a selector, found in a function of its own, because an unoptimized build reserves stack for every comparison.
+    private enum SelectorClauses {
+        case none, condition, lambda, fold, key, sort, contains, term, draw, choose, take, has, unknown
+    }
+
+    private static func clauses(of op: String, ends: Bool) -> SelectorClauses {
         switch op {
-        case "keys", "values", "entries", "shuffle", "reverse": break
-        case "any", "all", "filter": try bindingClause(&c, &s, word: "where")
-        case "count", "sum", "average": if !ends { try bindingClause(&c, &s, word: op == "count" ? "where" : nil) }
-        case "fold", "reduce": try foldClauses(&c, &s, op)
-        case "foreach", "select", "min", "max", "highest", "lowest": try bindingClause(&c, &s, word: nil)
-        case "argmax", "argmin": if !ends { try bindingClause(&c, &s, word: nil) }
-        case "first", "last", "single": if !ends { try bindingClause(&c, &s, word: "where") }
-        case "map", "group", "order": try keyClause(&c, &s, op)
-        case "distinct": if !ends { try keyClause(&c, &s, op) }
-        case "sort": s.mode = try direction(&c)
-        case "contains": try containsClause(&c, &s)
-        case "term": try termClause(&c, &s)
-        case "draw": s.count = try positiveInteger(&c)
-        case "choose": try chooseClauses(&c, &s, start)
-        case "take", "drop": try takeClauses(&c, &s)
-        case "has": try hasClause(&c, &s)
-        default: throw Mismatch(token: c.position)
+        case "keys", "values", "entries", "shuffle", "reverse": .none
+        case "any", "all", "filter": .condition
+        case "count", "first", "last", "single": ends ? .none : .condition
+        case "foreach", "select", "min", "max", "highest", "lowest": .lambda
+        case "sum", "average", "argmax", "argmin": ends ? .none : .lambda
+        case "fold", "reduce": .fold
+        case "map", "group", "order": .key
+        case "distinct": ends ? .none : .key
+        case "sort": .sort
+        case "contains": .contains
+        case "term": .term
+        case "draw": .draw
+        case "choose": .choose
+        case "take", "drop": .take
+        case "has": .has
+        default: .unknown
         }
     }
 
-    func foldClauses(_ c: inout Cursor, _ s: inout GesSelector, _ op: String) throws {
+    // The clauses after the selector word; the forms with several parts bind in their own functions.
+    func selectorClauses(_ c: inout Cursor, _ s: inout GesSelector, _ start: Int) throws {
+        switch Self.clauses(of: s.operation, ends: c.atEnd) {
+        case .none: break
+        case .condition: try bindingClause(&c, &s, word: "where")
+        case .lambda: try bindingClause(&c, &s, word: nil)
+        case .fold: try foldClauses(&c, &s)
+        case .key: try keyClause(&c, &s)
+        case .sort: s.mode = try direction(&c)
+        case .contains: try containsClause(&c, &s)
+        case .term: try termClause(&c, &s)
+        case .draw: s.count = try positiveInteger(&c)
+        case .choose: try chooseClauses(&c, &s, start)
+        case .take: try takeClauses(&c, &s)
+        case .has: try hasClause(&c, &s)
+        case .unknown: throw Mismatch(token: c.position)
+        }
+    }
+
+    func foldClauses(_ c: inout Cursor, _ s: inout GesSelector) throws {
         s.accumulator = try c.identifier()
-        if op == "fold" {
+        if s.operation == "fold" {
             try c.expect(.be)
             s.expressions.append(try expression(&c))
         }
@@ -1039,7 +1071,8 @@ extension GesSyntaxBinder {
             s.mode = try c.advance().text
             s.count = try positiveInteger(&c)
         } else {
-            s = try pattern(c.takeNode(.dicePattern), operation: "takePattern")
+            s.operation = "takePattern"
+            try pattern(c.takeNode(.dicePattern), &s)
         }
     }
 
@@ -1048,7 +1081,8 @@ extension GesSyntaxBinder {
             s.operation = "objectMatch"
             s.expressions = [try collection(c.takeNode())]
         } else {
-            s = try pattern(c.takeNode(.dicePattern), operation: "hasPattern")
+            s.operation = "hasPattern"
+            try pattern(c.takeNode(.dicePattern), &s)
         }
     }
 
@@ -1059,7 +1093,8 @@ extension GesSyntaxBinder {
         s.expressions = [try expression(&c)]
     }
 
-    func keyClause(_ c: inout Cursor, _ s: inout GesSelector, _ op: String) throws {
+    func keyClause(_ c: inout Cursor, _ s: inout GesSelector) throws {
+        let op = s.operation
         if op == "map" {
             s.names = try bindingNames(&c)
             s.name = s.names[0]
@@ -1090,33 +1125,36 @@ extension GesSyntaxBinder {
         }
         try c.newlines()
         if c.isOwnToken && c.current.isWord && (c.peekSignificant(1).isIdentifier("where") || c.peekSignificant(1).kind == .comma) {
-            s.names = try bindingNames(&c)
-            s.name = s.names[0]
-            try c.expectWord("where")
-            s.expressions = [try expression(&c)]
+            try bindingClause(&c, &s, word: "where")
         }
         try c.newlines()
-        if try c.matchWord("weighted") {
-            try c.expectWord("by")
-            s.weightNames = try bindingNames(&c)
-            s.weightName = s.weightNames[0]
-            try c.expect(.projectionArrow)
-            if s.expressions.isEmpty { s.expressions = [node(.literal(.boolean(true)), from: start, to: c.previousToken)] }
-            s.expressions.append(try expression(&c))
-        }
+        if try c.matchWord("weighted") { try weightClause(&c, &s, start) }
     }
 
-    func pattern(_ pattern: GesSyntaxNode, operation: String) throws -> GesSelector {
+    func weightClause(_ c: inout Cursor, _ s: inout GesSelector, _ start: Int) throws {
+        try c.expectWord("by")
+        s.weightNames = try bindingNames(&c)
+        s.weightName = s.weightNames[0]
+        try c.expect(.projectionArrow)
+        if s.expressions.isEmpty { s.expressions = [node(.literal(.boolean(true)), from: start, to: c.previousToken)] }
+        s.expressions.append(try expression(&c))
+    }
+
+    func pattern(_ pattern: GesSyntaxNode, _ s: inout GesSelector) throws {
         var c = cursor(pattern)
-        var s = GesSelector(operation: operation)
+        if try patternCount(&c, &s) { s.expressions = [try expression(&c)] }
+    }
+
+    // The words of a pattern before its face, and whether a face follows.
+    func patternCount(_ c: inout Cursor, _ s: inout GesSelector) throws -> Bool {
         if try c.matchWord("full") {
             try c.expectWord("house")
             s.mode = "fullHouse"
-            return s
+            return false
         }
         if try c.matchWord("straight") {
             s.mode = "straight"
-            return s
+            return false
         }
         let token = try c.advance()
         s.count = ["pair": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7][token.text] ?? 0
@@ -1124,20 +1162,17 @@ extension GesSyntaxBinder {
         try c.newlines()
         // `pair` takes an optional face; the larger counts take a face or `a kind`.
         if token.text == "pair" {
-            guard try c.match(.of) else { return s }
-            s.mode = "face"
-            s.expressions = [try expression(&c)]
-            return s
-        }
-        try c.expect(.of)
-        try c.newlines()
-        if try c.matchWord("a") {
-            try c.newlines()
-            try c.expectWord("kind")
+            guard try c.match(.of) else { return false }
         } else {
-            s.mode = "face"
-            s.expressions = [try expression(&c)]
+            try c.expect(.of)
+            try c.newlines()
+            if try c.matchWord("a") {
+                try c.newlines()
+                try c.expectWord("kind")
+                return false
+            }
         }
-        return s
+        s.mode = "face"
+        return true
     }
 }

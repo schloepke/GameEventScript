@@ -12,7 +12,7 @@
 
 extension GesSourceLocation {
     /// The source without a range: an instruction of a node that the source does not write itself carries no source mapping.
-    @_spi(Syntax) public var withoutRange: GesSourceLocation { .init(sourceName: sourceName, moduleName: moduleName) }
+    @_spi(Syntax) public var withoutRange: GesSourceLocation { .init(sourceName: sourceName, moduleName: moduleName, sourceID: sourceID) }
 }
 
 // Unary operators of the source language; `predicate` wraps an extension predicate call.

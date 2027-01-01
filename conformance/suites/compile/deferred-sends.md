@@ -269,3 +269,55 @@ on Seen(unit as @Unit) {}
 gesBlock: expect
 error: { phase: validate, code: validate.invalidProjection, sourceName: watch-store-internal-projection.ges, line: 5, column: 29 }
 ```
+
+---
+
+## Test: a choice of handles is observed
+
+The type of a guarded choice or a `default` is not known before it runs, so `on change of` takes both; only a static type that is no handle is refused.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: watch-choice
+kind: scriptApi
+level: scenario
+sources:
+  - name: watch-choice.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go(first) {
+  let chosen be emit on change of (@Unit(1) when first, otherwise @Unit(2)) Changed()
+  let fallback be emit on change of (nothing default @Unit(3)) Changed()
+  emit Watched(chosen: chosen, fallback: fallback)
+}
+on Changed {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Go | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [{ name: first, value: { type: ":Boolean", value: true } }] }
+    local:
+      - name: Watched
+        args:
+          - { name: chosen, value: { type: ":Boolean", value: true } }
+          - { name: fallback, value: { type: ":Boolean", value: true } }
+```

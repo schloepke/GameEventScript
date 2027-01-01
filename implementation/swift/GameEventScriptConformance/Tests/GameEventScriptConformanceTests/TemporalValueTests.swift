@@ -18,6 +18,9 @@ final class TemporalValueTests: XCTestCase {
         XCTAssertThrowsError(try GesDate(dayNumber: -1))
         XCTAssertThrowsError(try GesDate(year: 2026, month: 2, day: 29))
         XCTAssertThrowsError(try GesDuration(months: 1, days: -1, milliseconds: 0))
+        XCTAssertThrowsError(try GesDuration(months: .min, days: 0, milliseconds: 0))
+        XCTAssertThrowsError(try GesDuration(months: 0, days: .min, milliseconds: 0))
+        XCTAssertThrowsError(try GesDuration(months: 0, days: 0, milliseconds: .min))
         XCTAssertThrowsError(try GesTime(hour: 24, minute: 0))
         XCTAssertThrowsError(try GesYearWeek(weekYear: 2025, week: 53))
     }

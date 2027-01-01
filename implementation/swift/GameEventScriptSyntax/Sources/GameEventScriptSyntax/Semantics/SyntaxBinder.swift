@@ -231,6 +231,8 @@
     func combined(_ kind: GesExpression.Kind, _ first: GesExpression, _ last: GesExpression?, _ previous: GesToken) -> GesExpression {
         let a = first.location
         let b = last?.location ?? location(previous)
+        // Without the range of either side, the whole has none.
+        if a.line == nil || b.endLine == nil { return .init(kind, a.withoutRange) }
         let range = GesSourceLocation(sourceName: a.sourceName, line: a.line, column: a.column, endLine: b.endLine, endColumn: b.endColumn, moduleName: module, sourceID: source.id)
         return .init(kind, range)
     }
@@ -748,13 +750,22 @@
         var c = cursor(node)
         let start = c.currentIndex
         if isDelayedSend(node) { return try delayedSend(&c, start) }
-        if node.kind == .failStatement {
-            let fail = try failure(node)
-            return .init(kind: .expression(fail), location: fail.location)
-        }
-        if node.kind == .error { return .init(kind: .error, location: location(from: node.firstToken, to: max(node.endToken - 1, node.firstToken))) }
-        let kind = try statementKind(&c, node, start)
-        let place = location(from: start, to: c.previousToken)
+        if node.kind == .failStatement { return try failStatement(node) }
+        if node.kind == .error { return errorStatement(node) }
+        return finishStatement(try statementKind(&c, node, start), node, location(from: start, to: c.previousToken))
+    }
+
+    // Apart from `statement`, whose frame every nested block repeats.
+    func failStatement(_ node: GesSyntaxNode) throws -> GesStatement {
+        let fail = try failure(node)
+        return .init(kind: .expression(fail), location: fail.location)
+    }
+
+    func errorStatement(_ node: GesSyntaxNode) -> GesStatement {
+        .init(kind: .error, location: location(from: node.firstToken, to: max(node.endToken - 1, node.firstToken)))
+    }
+
+    func finishStatement(_ kind: GesStatement.Kind, _ node: GesSyntaxNode, _ place: GesSourceLocation) -> GesStatement {
         if node.kind == .seededRandomStatement { notes?.draw(place) }
         return .init(kind: kind, location: place)
     }
@@ -990,27 +1001,32 @@
         let names = try bindingNames(&c)
         try c.newlines()
         let range = c.isNode(.rangeExpression)
-        let sequence: GesExpression
-        if range {
-            var r = cursor(try c.takeNode())
-            try r.expectWord("from")
-            sequence = try rangeExpression(&r, start)
-        } else {
-            try c.expect(.in)
-            try c.newlines()
-            sequence = try expression(&c)
-        }
+        let sequence = range ? try forRange(&c, start) : try forSource(&c)
         try c.newlines()
-        if c.isNode(.forStatement) {
-            var n = cursor(try c.takeNode())
-            let next = try n.advance()
-            try n.newlines()
-            // A nested clause's range starts at the last token before its bindings, as in the parser.
-            let first = n.previous
-            let inner = try forClause(&n, next)
-            return .loop(names, sequence, range, [.init(kind: inner, location: location(first, n.previous))])
-        }
-        return .loop(names, sequence, range, try body(&c))
+        return .loop(names, sequence, range, c.isNode(.forStatement) ? try nestedFor(&c) : try body(&c))
+    }
+
+    // The parts of a loop bind in their own functions, because every nested loop repeats the frame of `forClause`.
+    func forRange(_ c: inout Cursor, _ start: GesToken) throws -> GesExpression {
+        var r = cursor(try c.takeNode())
+        try r.expectWord("from")
+        return try rangeExpression(&r, start)
+    }
+
+    func forSource(_ c: inout Cursor) throws -> GesExpression {
+        try c.expect(.in)
+        try c.newlines()
+        return try expression(&c)
+    }
+
+    func nestedFor(_ c: inout Cursor) throws -> [GesStatement] {
+        var n = cursor(try c.takeNode())
+        let next = try n.advance()
+        try n.newlines()
+        // A nested clause's range starts at the last token before its bindings, as in the parser.
+        let first = n.previous
+        let inner = try forClause(&n, next)
+        return [.init(kind: inner, location: location(first, n.previous))]
     }
 
     func bindingNames(_ c: inout Cursor) throws -> [String] {

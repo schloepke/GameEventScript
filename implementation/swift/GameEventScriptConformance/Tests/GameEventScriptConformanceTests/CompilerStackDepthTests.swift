@@ -19,7 +19,19 @@ final class CompilerStackDepthTests: XCTestCase {
             { n in "function f(_ x) be x\non Start(a) {\n" + repeated("if a > 1 {\n", 31) + "emit Out(" + repeated("f(", n) + "a" + repeated(")", n) + ")\n" + repeated("}\n", 31) + "}" }
         ),
         ("vectors", 30, { n in "on Start() { emit Out(" + repeated(":Vector(x: ", n) + "1" + repeated(", y: 1)", n) + ") }" }),
-        ("pipelines", 31, { n in "on Start(a) { emit Out(" + (0..<n).map { "a[:select x\($0) => " }.joined() + "1" + repeated("]", n) + ") }" }),
+        ("pipelines", 30, { n in "on Start(a) { emit Out(" + (0..<n).map { "a[:select x\($0) => " }.joined() + "1" + repeated("]", n) + ") }" }),
+        ("dice patterns", 30, { n in "on Start(b) { emit Out(" + repeated("b[:has three of ", n) + "b" + repeated("]", n) + ") }" }),
+        // Both limits at once: the frames of 32 bodies lie below those of the deepest expression.
+        (
+            "choices in blocks", 30,
+            { n in "on Start(a) {\n" + repeated("if a {\n", 32) + "emit Out(" + (0..<n).map { "a[:choose 1 x\($0) where " }.joined() + "a" + repeated("]", n) + ")\n" + repeated("}\n", 32) + "}" }
+        ),
+        (
+            "combined collections in loops", 30,
+            { n in
+                "on Start(a) {\n" + (0..<32).map { "for i\($0) in a {\n" }.joined() + "emit Out(" + repeated("a[:cartesian ", n) + "a" + repeated("]", n) + ")\n" + repeated("}\n", 32) + "}"
+            }
+        ),
         ("lists", 30, { n in "on Start() { emit Out(" + repeated("[", n) + "1" + repeated("]", n) + ") }" }),
         ("predicate", 10, { n in "function f(_ x) be x\npredicate blocked(_ x) be " + repeated("f(x + (", n) + "x" + repeated("))", n) + " > 1\non Start(a) { emit Out(blocked(a)) }" }),
         ("blocks", 32, { n in "on Start(a) {\n" + repeated("if a > 1 {\n", n) + "emit Out(a)\n" + repeated("}\n", n) + "}" }),

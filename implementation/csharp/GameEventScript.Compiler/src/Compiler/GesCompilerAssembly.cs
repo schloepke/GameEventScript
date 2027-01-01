@@ -49,7 +49,7 @@ internal static partial class GesCompiler
         // An assembly failure at the offending operand when given, otherwise at the line being processed.
         private GesCompileException AssemblyFailure(string message, string? symbol = null, GesScriptNode? operand = null)
         {
-            if (operand is null) return CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, message, symbol);
+            if (operand?.SourceRange is null) return CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, message, symbol);
             using var operandRange = _builder.SourceRange(operand.SourceRange);
             return CompileFailure(GesDiagnosticCodes.CompileInvalidAssembly, message, symbol);
         }
@@ -124,7 +124,7 @@ internal static partial class GesCompiler
                                 throw AssemblyFailure("Internal resource operands must name a temporary.");
                             if (operand is GesIdentifierExpressionNode name) context.Require(name.Name, name.SourceRange);
                             else if (!IsAssemblyScalar(operand))
-                                throw AssemblyFailure("Assembly register operands accept only names or scalar literals.");
+                                throw AssemblyFailure("Assembly register operands accept only names or scalar literals.", operand: operand);
                             break;
                         case 'l':
                             if (!targets.ContainsKey(AssemblyName(operand))) throw AssemblyFailure("Unknown assembly label.", AssemblyName(operand));

@@ -51,6 +51,12 @@ final class DocumentRoundTripTests: XCTestCase {
     func testExtremeLayoutOptionsStayValid() throws {
         let value = try GesValue(literal: "[a: 1, b: [2, 3]]")
         XCTAssertEqual("[a: 1, b: [2, 3]]", try value.formatted(GesDocumentFormat(lineWidth: .max)))
+        // A line feed of a Text splits it over lines at every width, the largest one included.
+        let lines = GesValue.map(keys: ["a"], values: [.list([.text("first\nsecond")])])
+        let split = try lines.formatted(GesDocumentFormat(lineWidth: Int(Int32.max)))
+        XCTAssertEqual(lines, try GesValue(strictLiteral: split))
+        XCTAssertEqual(split, try lines.formatted(GesDocumentFormat(lineWidth: .max)))
+        XCTAssertEqual(split, try lines.formatted(GesDocumentFormat(lineWidth: 80)))
         let deep = try GesValue(literal: "[[[[['a long text that cannot fit']]]]]")
         for format in [GesDocumentFormat(indentation: .max, lineWidth: 1), GesDocumentFormat(indentation: .min, lineWidth: .min)] {
             XCTAssertEqual(deep, try GesValue(strictLiteral: try deep.formatted(format)))

@@ -142,6 +142,49 @@ gesBlock: expect
 error:
   phase: validate
   code: validate.forbiddenInChangeRequest
+  line: 5
+  column: 3
+  endLine: 5
+  endColumn: 45
+```
+
+---
+
+## Test: a verb in a handler is forbidden only once
+
+A verb outside a `transaction` block of a handler is `validate.forbiddenInChangeRequest` at the verb, and nothing else is reported about it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: verb-in-handler
+sources:
+  - name: verb-in-handler.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+handle @Counter of :Count with id :Number integer between 0 and 9
+record :Count as { value: :Number default 0 }
+on changeRequest(request) for @Target {
+  set @Counter(1).value to 1
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: validate, code: validate.forbiddenInChangeRequest, sourceName: verb-in-handler.ges, line: 5, column: 3, endLine: 5, endColumn: 29 }
 ```
 
 ---

@@ -826,6 +826,51 @@ errors:
 
 ---
 
+## Test: reading the entries of a store through a projection is a state read
+
+The entries hold the states as the values do, so they need the resolver too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: missing-resolver-projected-entries
+kind: loadError
+sources:
+  - name: missing-resolver-projected-entries.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Named of :Contact as { label }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go {
+  emit Out(count: @Target(:Named)[:count], keys: @Target(:Named)[:keys])
+  for entry in @Target(:Named)[:entries] { emit Out(label: entry.value.label) }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: link
+    code: link.missingHandleResolver
+    symbol: "Target"
+    sourceName: missing-resolver-projected-entries.ges
+    line: 4
+    column: 3
+    endLine: 4
+    endColumn: 80
+```
+
+---
+
 ## Test: identity members need no resolver
 
 A Program that only reads `id`, `version` and `root` loads without resolvers; loading fails only on the other type that reads state.

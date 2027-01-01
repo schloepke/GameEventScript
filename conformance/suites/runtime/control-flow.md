@@ -2148,6 +2148,70 @@ steps:
 
 ---
 
+## Test: guarded-choice-line-breaks
+
+This case verifies that line breaks may separate the keywords and expressions of a guarded choice in both spellings.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: guarded-choice-line-breaks
+kind: scriptApi
+level: scenario
+sources:
+  - name: guarded-choice-line-breaks.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function before(_ value) be
+  10 when
+    value < 0,
+  or 20
+    when
+      value = 0
+  otherwise
+    30
+function after(_ value) be
+  when
+    value < 0
+    then 10,
+  or when
+    value = 0
+    then 20
+  otherwise
+    30
+on Start {
+  let values be [-1, 0, 1]
+  emit Done(before: values[:select v => before(v)], after: values[:select v => after(v)])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [] }
+    local:
+      - name: Done
+        args:
+          - { name: before, value: { type: ":List", items: [{ type: ":Number.int64", value: "10" }, { type: ":Number.int64", value: "20" }, { type: ":Number.int64", value: "30" }] } }
+          - { name: after, value: { type: ":List", items: [{ type: ":Number.int64", value: "10" }, { type: ":Number.int64", value: "20" }, { type: ":Number.int64", value: "30" }] } }
+```
+
+---
+
 ## Test: condition-first-choice-short-circuit
 
 This case verifies the equivalent condition-first guarded-choice expression.

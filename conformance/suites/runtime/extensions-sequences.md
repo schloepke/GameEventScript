@@ -787,6 +787,7 @@ on Start() {
     member: rows[:test.echo([id: 2]).id][1],
     sum: [10, 20, 30][:test.echo(1) + 1],
     steps: rows[:test.echo(2) :reverse],
+    selected: [1, 2][:select v => :test.truth :last],
     key: [a: 7][:test.echo('a')]
   )
 }
@@ -812,6 +813,7 @@ steps:
           - { name: member, value: { type: ":Number.int64", value: "3" } }
           - { name: sum, value: { type: ":Number.int64", value: "20" } }
           - { name: steps, value: { type: ":List", items: [{ type: ":Number.int64", value: "5" }, { type: ":Number.int64", value: "4" }, { type: ":Number.int64", value: "3" }] } }
+          - { name: selected, value: { type: ":Boolean", value: true } }
           - { name: key, value: { type: ":Number.int64", value: "7" } }
 ```
 

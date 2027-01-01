@@ -567,6 +567,137 @@ steps:
 
 ---
 
+## Test: a source that fails rejects a load
+
+A writable native source that cannot resolve a current entry rejects the load with `#sourceFailed` and changes nothing; the next load
+reads the source again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-source-fails
+sources:
+  - name: store-load-source-fails.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  lists:
+    - type: "Target"
+      handles: ["@Target:3"]
+  answers:
+    - { handle: "@Target:3", fail: true }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Target)\n3: [label: 'Alpha', strength: 7]\n" }
+      expectResult: false
+    - loadStores: { document: ":Store(@Target)\n3: [label: 'Alpha', strength: 7]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(target as @Target) {
+  emit Out(first: @Transaction(1).reason, second: @Transaction(2).status, now: target.strength)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+    local:
+      - name: Out
+        args:
+          - { name: first, value: { type: ":Tag", value: "sourceFailed" } }
+          - { name: second, value: { type: ":Tag", value: "applied" } }
+          - { name: now, value: { type: ":Number.int64", value: "7" } }
+```
+
+---
+
+## Test: an invalid answer of a source rejects a load
+
+A state that breaks a field rule of the schema is no answer, so the load ends with `#sourceFailed` like a failure of the source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-source-answers-wrong
+sources:
+  - name: store-load-source-answers-wrong.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  lists:
+    - type: "Target"
+      handles: ["@Target:3"]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 101\n" }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Target)\n3: [label: 'Alpha', strength: 7]\n" }
+      expectResult: false
+    - loadStores: { document: ":Store(@Target)\n3: [label: 'Alpha', strength: 7]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(target as @Target) {
+  emit Out(first: @Transaction(1).reason, second: @Transaction(2).status, now: target.strength)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+    local:
+      - name: Out
+        args:
+          - { name: first, value: { type: ":Tag", value: "sourceFailed" } }
+          - { name: second, value: { type: ":Tag", value: "applied" } }
+          - { name: now, value: { type: ":Number.int64", value: "7" } }
+```
+
+---
+
 ## Test: printed stores load back into the same entries
 
 The print covers both internal types; after a reset empties the stores, loading the printed text restores every entry,

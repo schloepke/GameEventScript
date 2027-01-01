@@ -1313,6 +1313,39 @@ document:
 
 ---
 
+## Test: a Percentage counts as its ratio in a Range
+
+This case checks the following contract: `:Range(...)` takes a Percentage as its ratio, as in scripts and `parse`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "explicit-range-percentage"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "span: :Range(50%, 3)"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "span"
+        value:
+          type: ":Range.binary64"
+          from: "0.5"
+          to: "3"
+          step: "1"
+```
+
+---
+
 ## Test: a byte order mark and CRLF line breaks are trivia
 
 This case checks the following contract: One leading byte order mark is ignored and CRLF and CR end lines like LF.

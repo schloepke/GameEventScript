@@ -5967,6 +5967,55 @@ binary:
 
 ---
 
+## Test: A change request handler cannot send
+
+A handler of change requests only decides, so a Program in which one sends, writes stores or draws random values is invalid, whatever produced it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: invalid-change-request-effect
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-invalid-change-request-effect
+  resourceId: gesb-v1.invalid-change-request-effect
+  relativePath: GesbV1/invalid-change-request-effect.gesb
+  sha256: 1DCCC5DA425A005DD2813BBB0BA11C54545B8849528261806730E04E4D3DD87C
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  derivation: "compile with ProgramVersion 42 and a handle type @Target, and replace the LoadInteger of the changeRequest handler with the EmitMessage of Start (instruction 1)"
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+
+on Start {
+  emit Done(value: 1)
+}
+
+on changeRequest(request) for @Target {
+  let a be 1
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+```
+
+---
+
 ## Test: A function cannot send
 
 A Program whose functions, predicates or records send, change timers or subscriptions or write stores is invalid, whatever produced it.

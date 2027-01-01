@@ -14,7 +14,7 @@ categories: [conformance]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite checks portable source nesting before optimization: expression depth 32 and nested statement-body depth 32 are accepted, while the next level yields a structured parse diagnostic. Each source spells out its complete input so every implementation can run these cases without a generator or a new runner operation.
+This suite checks portable source nesting before optimization: expression depth 32 and nested statement-body depth 32 are accepted, while the next level yields a structured parse diagnostic at the first expression, pattern or body that [exceeds the limit](../../../specs/Diagnostics.md#places). Each source spells out its complete input so every implementation can run these cases without a generator or a new runner operation.
 
 ---
 
@@ -100,6 +100,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 48
 ```
 
 ---
@@ -186,6 +188,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 144
 ```
 
 ---
@@ -223,6 +227,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 16
 ```
 
 ---
@@ -260,6 +266,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 16
 ```
 
 ---
@@ -346,6 +354,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 144
 ```
 
 ---
@@ -432,6 +442,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 272
 ```
 
 ---
@@ -518,6 +530,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 16
 ```
 
 ---
@@ -604,6 +618,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 16
 ```
 
 ---
@@ -690,6 +706,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 48
 ```
 
 ---
@@ -776,6 +794,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 272
 ```
 
 ---
@@ -862,6 +882,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 16
 ```
 
 ---
@@ -952,6 +974,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 4
+  column: 208
 ```
 
 ---
@@ -1038,6 +1062,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 275
 ```
 
 ---
@@ -1122,6 +1148,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 331
 ```
 
 ---
@@ -1206,6 +1234,8 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 267
 ```
 
 ---
@@ -1341,6 +1371,74 @@ error:
   phase: parse
   code: parse.sourceNestingExceeded
   sourceName: nesting.ges
+  line: 2
+  column: 32
+```
+
+---
+
+## Test: an operand behind an operator exceeds expression depth 32
+
+The operand, not the operation around it, is the first expression that exceeds the limit inside 31 parentheses.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: operand-behind-operator-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start {
+  let value be (((((((((((((((((((((((((((((((1 + 1)))))))))))))))))))))))))))))))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 2, column: 51, endLine: 2, endColumn: 52 }
+```
+
+---
+
+## Test: a part of a choice exceeds expression depth 32
+
+The condition, not the choice around it, is the first expression that exceeds the limit inside 31 parentheses.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: choice-part-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start {
+  let value be (((((((((((((((((((((((((((((((when true then 1, otherwise 2)))))))))))))))))))))))))))))))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 2, column: 52, endLine: 2, endColumn: 56 }
 ```
 
 ---
@@ -1574,7 +1672,7 @@ on Start() {
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 2, column: 16 }
 ```
 
 ---
@@ -1608,7 +1706,7 @@ on Start() {
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 2, column: 16 }
 ```
 
 ---
@@ -1689,7 +1787,7 @@ on Start() {
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 2, column: 16 }
 ```
 
 ---
@@ -1723,7 +1821,7 @@ on Start() {
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 2, column: 16 }
 ```
 
 ---
@@ -1797,7 +1895,7 @@ on Start(a) { emit Out(a[:select xa => a[:select xb => a[:select xc => a[:select
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 1, column: 20 }
 ```
 
 ---
@@ -1871,7 +1969,7 @@ on Start(a) { let value be :List[:select xa from 1 to :List[:select xb from 1 to
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 1 }
 ```
 
 ---
@@ -1945,5 +2043,68 @@ on Start { let value be :Message(Hit(x: 1) with [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[#
 
 ```yaml
 gesBlock: expect
-error: { phase: parse, code: parse.sourceNestingExceeded }
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 1, column: 80 }
+```
+
+---
+
+## Test: operands of an assembly block reach expression depth 32
+
+The operands stand in instructions of the block and not in an expression, so the block adds no level: 30 lists around a literal and the message make 32
+levels. The source parses, and only the assembler refuses the list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: assembly-operand-boundary
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start { let v be asm { LoadInteger v, 1; emit Hit(x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) } }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: compile, code: compile.invalidAssembly }
+```
+
+---
+
+## Test: operands of an assembly block exceed expression depth 32
+
+A list more exceeds the limit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: assembly-operand-above
+kind: compileError
+level: scenario
+sources:
+  - name: nesting.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start { let v be asm { LoadInteger v, 1; emit Hit(x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) } }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.sourceNestingExceeded, line: 1, column: 50 }
 ```

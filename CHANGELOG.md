@@ -370,6 +370,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - C#: a Program that reads the values or entries of a store only through a projection, as in `@Target(:Named)[:values]`, fails loading with
   `link.missingHandleResolver` on a host without a resolver for the type, as specified and as in Swift; it loaded.
 - Swift: writing a Program with many debug symbols no longer takes quadratic time.
+- Swift: a guarded choice may have a line break before the `when` of a later branch, as in `10 when a, 20` with `when b` on the next line, as
+  specified and as in C#; it was refused.
 - `ges build` of the Swift CLI prints compile errors of a failing step as `dotnet ges build` does, without `[program=…, symbol=…]` behind them.
 - Generated C# code creates its schema set, bound schemas, networks and handle types once when several threads use it for the first
   time. Two threads could get two different sets, after which a projection, store or document of one set was refused by the other,

@@ -8,9 +8,10 @@ using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Tests.Native.Compiler;
 
-// The cost of compiling and loading grows about linearly with the program. Each case compares one large program with sixteen of a sixteenth
-// of its size, which together are as much work. A step that takes quadratic time makes the large one up to sixteen times as expensive; the
-// comparison needs no time limit and allows three times, because a large program also misses more caches and survives more collections.
+// The cost of compiling and loading grows about linearly with the program, and that of loading stores with their entries. Each case compares
+// one large input with sixteen of a sixteenth of its size, which together are as much work. A step that takes quadratic time makes the large
+// one up to sixteen times as expensive; the comparison needs no time limit and allows three times, because a large input also misses more
+// caches and survives more collections.
 [TestClass]
 [DoNotParallelize]
 public sealed class GesCompilationCostTests
@@ -42,6 +43,34 @@ public sealed class GesCompilationCostTests
         AssertLinear(() => Load(large), () => Load(small));
 
         static void Load(GameEventScriptProgram program) => GameEventScriptHost.CreateBuilder().Build().Load(program);
+    }
+
+    // A document with one entry on each line, in the reverse order of the keys, and entries of a second type that name them as their root.
+    [TestMethod]
+    public void LoadingStoresGrowsLinearly()
+    {
+        var types = GesSchemaSet.Parse("""
+            schema :Item as { n: :Number integer between 0 and 9 default 0 }
+            handle @Root of :Item with id :Number integer between 0 and 99999
+            handle @Part of :Item keyed by @Root with part :Number integer between 0 and 9 on remove cascade
+            """).HandleTypes;
+        var (large, small) = (Document(32_000), Document(32_000 / Parts));
+        AssertLinear(() => Load(large), () => Load(small));
+
+        static string Document(int count)
+        {
+            var keys = Enumerable.Range(0, count).Reverse().ToArray();
+            return ":Store(@Root, @Part)\n@Root {\n" + string.Concat(keys.Select(key => $"  {key}: [n: 1]\n")) + "}\n@Part {\n" + string.Concat(keys.Select(key => $"  {key}/1: [n: 2]\n")) + "}\n";
+        }
+
+        void Load(string text)
+        {
+            var builder = GameEventScriptHost.CreateBuilder();
+            foreach (var type in types) builder.WithHandleStorage(type);
+            var host = builder.Build();
+            host.Start();
+            Assert.IsTrue(host.LoadStores(text).IsCommitted);
+        }
     }
 
     // Handlers of one signature are registered together; they still run by priority and then in the order of their registration.

@@ -6,9 +6,10 @@ import GameEventScriptCompiler
 import GameEventScriptRuntime
 import XCTest
 
-/// The cost of compiling and loading grows about linearly with the program, as `GesCompilationCostTests` checks for C#. Each case
-/// compares one large program with sixteen of a sixteenth of its size, which together are as much work and may take a third of its time.
-/// A step that takes quadratic time makes the large one up to sixteen times as expensive.
+/// The cost of compiling and loading grows about linearly with the program, as `GesCompilationCostTests` checks for C#, and so does that of
+/// writing a program and of loading stores with their size. Each case compares one large input with sixteen of a sixteenth of its size, which
+/// together are as much work and may take a third of its time. A step that takes quadratic time makes the large one up to sixteen times as
+/// expensive.
 final class CompilationCostTests: XCTestCase {
     private static let parts = 16
 
@@ -31,6 +32,42 @@ final class CompilationCostTests: XCTestCase {
 
         let (large, small) = (try program(16_000), try program(16_000 / Self.parts))
         try assertLinear(large: { try Self.load(large) }, small: { try Self.load(small) })
+    }
+
+    /// Each handler has a binding of its own name, and the debug symbols name each once.
+    func testWritingDebugSymbolsGrowsLinearly() throws {
+        func program(_ count: Int) throws -> GameEventScriptProgram { try Self.compile([Self.module(count) { "on Tick(amount) { let sum_\($0) be amount + 1; emit Log(sum_\($0)) }\n" }]) }
+
+        let (large, small) = (try program(8_000), try program(8_000 / Self.parts))
+        XCTAssertEqual(Set(try XCTUnwrap(large.debugSymbols).map(\.name)).count, 8_001)
+        try assertLinear(large: { _ = try large.encode() }, small: { _ = try small.encode() })
+    }
+
+    /// A document with one entry on each line, in the reverse order of the keys, and entries of a second type that name them as their root.
+    func testLoadingStoresGrowsLinearly() throws {
+        let types = try GesSchemaSet(
+            parsing: """
+                schema :Item as { n: :Number integer between 0 and 9 default 0 }
+                handle @Root of :Item with id :Number integer between 0 and 99999
+                handle @Part of :Item keyed by @Root with part :Number integer between 0 and 9 on remove cascade
+                """
+        ).handleTypes
+
+        func document(_ count: Int) -> String {
+            let keys = (0..<count).reversed()
+            return ":Store(@Root, @Part)\n@Root {\n" + keys.map { "  \($0): [n: 1]\n" }.joined() + "}\n@Part {\n" + keys.map { "  \($0)/1: [n: 2]\n" }.joined() + "}\n"
+        }
+
+        func load(_ text: String) throws {
+            let builder = GameEventScriptHost.makeBuilder()
+            for type in types { try builder.withHandleStorage(type) }
+            let host = try builder.build()
+            _ = try host.start()
+            XCTAssertTrue(try host.loadStores(text).isCommitted)
+        }
+
+        let (large, small) = (document(4_000), document(4_000 / Self.parts))
+        try assertLinear(large: { try load(large) }, small: { try load(small) })
     }
 
     private final class SeenHandler: GesNativeMessageHandler {

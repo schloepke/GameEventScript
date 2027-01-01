@@ -230,6 +230,33 @@ final class SchemaSetLifetimeTests: XCTestCase {
         XCTAssertNil(gone.schema)
     }
 
+    // A validation holds its set, so the compiler never meets a verb through a projection without it. Whoever keeps only the type still gets
+    // the paths a verb takes to the state. The state holds a Map, so no wire format keeps its public schema either.
+    func testAHandleTypeAloneStillLeadsThroughItsProjections() throws {
+        let gone = Gone()
+
+        func type() throws -> GesHandleType {
+            let set = try GesSchemaSet(
+                parsing: """
+                    schema :BotView as { label: :Text max 8, range: :Number, extra: :Map optional }
+                    projection :BotShown of :BotView as { title: label, far: range }
+                    projection :BotName of :BotShown as { name: title }
+                    handle @Bot of :BotView with id :Number integer between 0 and 9
+                    """
+            )
+            gone.set = set
+            gone.schema = try set.schema("BotView")
+            return try set.handleType("Bot")
+        }
+
+        let bot = try type()
+        XCTAssertNil(gone.set)
+        XCTAssertNil(gone.schema)
+        let sources = try XCTUnwrap(bot.findProjection("BotName")).projectionSources
+        XCTAssertEqual(sources.map(\.paths), [[["title"]], [["label"]]])
+        XCTAssertNil(sources.last?.source)
+    }
+
     private static let circles = """
         schema :Tree as { name: :Text max 8, kids: :List(:Tree) max 3 depth 3 default [] }
         schema :Node as {

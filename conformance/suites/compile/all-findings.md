@@ -96,6 +96,43 @@ errors:
 
 ---
 
+## Test: a misspelled keyword of a constant (H1)
+
+A broken declaration ends only in front of a declaration keyword, so that one may contain a constant with a misspelled keyword. Each `$name` in front of `be` in it
+counts as declared, also behind its first two names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: misspelled-constant-keyword
+sources:
+  - name: misspelled-constant-keyword.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module m
+recrd :Speed as { v: :Number }
+konstant $low be 1
+on Go {
+  emit Out(a: $low, b: $high)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: parse, code: parse.syntax, sourceName: misspelled-constant-keyword.ges, line: 2, column: 1, endLine: 2, endColumn: 6 }
+  - { phase: validate, code: validate.unresolvedConstant, symbol: "high", symbolKind: globalDefinition, sourceName: misspelled-constant-keyword.ges, line: 5, column: 24, endLine: 5, endColumn: 29 }
+```
+
+---
+
 ## Test: declarations behind an unclosed brace (H1)
 
 An unclosed brace swallows the declarations behind it. Those that stand behind their keywords there count as declared, also for another source.
@@ -963,6 +1000,41 @@ errors:
   - { phase: validate, code: validate.cyclicCallGraph, symbol: "first", symbolKind: function, sourceName: cycles-once-per-group-1.ges, line: 3, column: 1, endLine: 3, endColumn: 33 }
   - { phase: validate, code: validate.cyclicCallGraph, symbol: "alone", symbolKind: function, sourceName: cycles-once-per-group-1.ges, line: 4, column: 1, endLine: 4, endColumn: 32 }
   - { phase: parse, code: parse.syntax, sourceName: cycles-once-per-group-2.ges, line: 4, column: 18, endLine: 4, endColumn: 19 }
+```
+
+---
+
+## Test: a declaration that ends in a test
+
+The line break behind `is 2` [ends the test](../../../specs/Language.md#tests-at-the-end-of-a-line), so the range of the declaration ends with the test.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: declaration-ending-in-a-test
+sources:
+  - name: declaration-ending-in-a-test.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module m
+function first(_ a) be first(a) is 2
+
+predicate second(_ a) be second(a) is not 2
+on Go { emit Out(a: 1) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: validate, code: validate.cyclicCallGraph, symbol: "first", symbolKind: function, sourceName: declaration-ending-in-a-test.ges, line: 2, column: 1, endLine: 2, endColumn: 37 }
+  - { phase: validate, code: validate.cyclicCallGraph, symbol: "second", symbolKind: predicate, sourceName: declaration-ending-in-a-test.ges, line: 4, column: 1, endLine: 4, endColumn: 44 }
 ```
 
 ---

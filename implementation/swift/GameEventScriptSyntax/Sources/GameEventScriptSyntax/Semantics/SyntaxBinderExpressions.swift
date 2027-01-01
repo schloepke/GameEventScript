@@ -117,6 +117,7 @@ extension GesSyntaxBinder {
             try c.newlines()
             var next = cursor(try c.takeNode(.choiceBranch))
             let value = try expression(&next)
+            try next.newlines()
             try next.expect(.when)
             branches.append((value, try expression(&next)))
         }

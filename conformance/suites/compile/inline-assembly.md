@@ -507,6 +507,38 @@ error: { phase: compile, code: compile.invalidAssembly }
 
 ---
 
+## Test: a list as a register operand
+
+A register operand is a name or a scalar literal; any other is an error at the operand.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: list-operand
+kind: compileError
+level: scenario
+sources:
+  - name: list-operand.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start() { let result be asm { Move result, [1] } }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: compile, code: compile.invalidAssembly, sourceName: list-operand.ges, line: 1, column: 47, endLine: 1, endColumn: 50 }
+```
+
+---
+
 ## Test: missing result
 
 This case verifies missing result behavior at the portable assembly boundary.

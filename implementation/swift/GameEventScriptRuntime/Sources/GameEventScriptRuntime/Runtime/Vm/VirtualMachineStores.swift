@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 private let storeEntryKeys = ["key", "value"]
 
 // Makes a store read of keys, values or entries write an iterator that reads the store lazily, or Nothing, instead of a List.

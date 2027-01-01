@@ -159,7 +159,7 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
         var made = GesSchemaValues.ChangeBase(type, state, target);
         // Only a Record with its fields can be the state a host stores; a lazy one never is. Data of no declared schema may hold
         // external values, whose fields change under the same Record.
-        if (made is not null && made.Kind != GesChangeBaseKind.Absent && state.ObjectValue is GesCustomObject { Lazy: null } record && type.StatePlan is { HasFreeData: false })
+        if (made is not null && made.Kind != GesChangeBaseKind.Absent && state.ObjectValue is GesCustomObject { Lazy: null } record && GesStatePlan.Of(type) is { HasFreeData: false })
             made._origin = new Origin(type, record, target);
         return made;
     }

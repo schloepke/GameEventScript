@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Leases at the owning side of a connection (specs/Network.md#leases): the store of a lease type is served from GesLeases, the
 // other side's session follows the connection's, its requests for leases are decided on arrival, and a change request against

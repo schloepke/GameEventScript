@@ -56,7 +56,7 @@ extension GameEventScriptHost {
     private static func wantedName(_ name: String) throws(GesMessageError) -> String {
         let bytes = name.utf8
         if let first = bytes.first, let last = bytes.last, first == 32 || first == 9 || last == 32 || last == 9 {
-            return try wantedName(GesMessageNames.trim(name))
+            return try wantedName(GesReferenceNames.trim(name))
         }
         if name.isEmpty || GesNames.systemEndpoint(name) || GesText.isUpperName(name) { return name }
         throw .invalidName

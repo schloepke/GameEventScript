@@ -8,194 +8,6 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
-// The operations of a checked computed expression.
-internal enum GesComputedOp : byte
-{
-    Literal,
-    Field,
-    Item,
-    Negate,
-    Not,
-    Abs,
-    Add,
-    Subtract,
-    Multiply,
-    Divide,
-    Less,
-    LessOrEqual,
-    Greater,
-    GreaterOrEqual,
-    Equal,
-    NotEqual,
-    And,
-    Or,
-    Choice,
-    Min,
-    Max,
-    Clamp,
-    Default,
-    HasValue,
-    Sum,
-    Count,
-    Any,
-    All,
-    Power,
-    Sqrt,
-    Cbrt,
-    Sin,
-    Cos,
-    Tan,
-    Asin,
-    Acos,
-    Atan,
-    Atan2,
-    Hypot,
-    Exp,
-    Ln,
-    Floor,
-    Ceil,
-    Truncate,
-    RoundHalfEven,
-    RoundHalfUp,
-    RoundHalfDown,
-    Rad,
-    Deg,
-    Vector,
-    Point,
-    Box,
-    BoxAround,
-    Disc,
-    DiscAround,
-    Poly,
-    PolyOf,
-    Part,
-    PointCount,
-
-    // The handle of the entry a visibility rule tests, and a party value (Path[0]) of its network.
-    Self,
-    Party,
-
-    // A meta member of the handle that the child gives, Path[0]: `root`, the root's handle, or `id` or `part`, a Number.
-    Meta
-}
-
-// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
-// that only a path, `has value` or an aggregate reads, a closed Tag or a handle, which only `=`, `<>` and `has value` read,
-// or a date and time value, which comparisons, choices, `default`, `has value` and its numeric parts read.
-internal enum GesComputedType : byte
-{
-    Number,
-    Percentage,
-    Boolean,
-    Record,
-    List,
-    Vector,
-    Point,
-    Box,
-    Disc,
-    Poly,
-    Tag,
-    Handle,
-    Instant,
-    DateTime,
-    Date,
-    Time,
-    YearWeek,
-    YearMonth,
-    Duration
-}
-
-// A checked expression. Units are resolved at binding: each node knows its static type and unit, and an operation knows the
-// unit checks that GES makes at run time, as flags, since a percentage that becomes infinite turns into a plain number there.
-// Add and Subtract: First = equal units, Second = the left unit takes a percentage. Multiply: First = a product unit exists,
-// Second and Third = the left and right unit take a percentage. Divide: First = a quotient unit exists, Second = the left unit
-// takes a percentage, Third = the right side has no unit. Comparisons, Min, Max and Clamp: First = equal units. Sin, Cos and
-// Tan: First = the angle is in degrees. The other functions check their units at binding alone.
-internal sealed class GesComputedNode
-{
-    internal GesComputedOp Op { get; init; }
-
-    internal GesComputedType Type { get; init; }
-
-    internal GesQuantityUnit Unit { get; init; }
-
-    internal GesComputedNode[] Children { get; init; } = [];
-
-    internal GesComputedValue Literal { get; init; }
-
-    // The literal as an exact decimal, which the canonical form writes.
-    internal GesSchemaDecimal Decimal { get; init; }
-
-    // The field names from the record, or from the element for Item; for Part, the part's name;
-    // for Meta, the member's name.
-    internal string[] Path { get; init; } = [];
-
-    // For a path: whether each field on it is optional, and how many of its leading fields `has value` around the read
-    // proves present.
-    internal bool[] OptionalSteps { get; set; } = [];
-
-    internal int Present { get; set; }
-
-    // Whether the node gives nothing where an optional field it reads is absent; NaN, which is nothing too, is not counted.
-    internal bool MayBeAbsent { get; set; }
-
-    internal bool First { get; init; }
-
-    internal bool Second { get; init; }
-
-    internal bool Third { get; init; }
-
-    // The members of the closed tag set a Tag field reads; null for a tag literal and every other node.
-    internal string[]? Tags { get; init; }
-
-    // The handle type a node of type Handle gives.
-    internal GesResolvedHandle? Handle { get; init; }
-
-    // The parts a node of type Duration may hold: those of its field's form, or all where the forms of a choice differ.
-    internal GesSchemaDurationForm Form { get; init; }
-
-    // For a path, the declared type of the stored number, spatial value or list it reaches, or the computed field it ends at.
-    internal GesResolvedType? Stored { get; init; }
-
-    internal GesResolvedComputed? Computed { get; init; }
-
-    // The handle read whose identity a meta member gives, through every meta member; the node itself for any other node. A meta
-    // member is present exactly where that handle is.
-    internal GesComputedNode Identified
-    {
-        get
-        {
-            var node = this;
-            while (node.Op == GesComputedOp.Meta) node = node.Children[0];
-            return node;
-        }
-    }
-}
-
-internal enum GesComputedKind : byte
-{
-    Nothing,
-    Integer,
-    Float,
-    Percentage,
-    False,
-    True,
-    Vector,
-    Point,
-    Box,
-    Disc,
-    Poly,
-    Tag,
-    Handle,
-    Instant,
-    DateTime,
-    Date,
-    Time,
-    YearWeek,
-    YearMonth,
-    Duration
-}
-
 // A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, a tag, a
 // handle, or nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
 // zero as +0, as the virtual machine stores them; a Box, Disc or Poly holds the geometry library's value.
@@ -210,6 +22,8 @@ internal readonly struct GesComputedValue
     }
 
     internal static GesComputedValue Nothing => default;
+
+    internal static GesComputedValue Of(in GesComputedLiteral literal) => new(literal.Kind, literal.Integer, literal.Number, literal.TagName);
 
     internal GesComputedKind Kind { get; }
 
@@ -318,11 +132,6 @@ internal static class GesComputedTemporal
 
     // Equality of kind and count, and of every part of a Duration.
     internal static bool Equal(GesComputedValue a, GesComputedValue b) => a.Kind == b.Kind && a.Integer == b.Integer && a.Months == b.Months && a.Days == b.Days;
-
-    internal static bool IsTemporal(GesComputedType type) => type is >= GesComputedType.Instant and <= GesComputedType.Duration;
-
-    // The kind of the values of a temporal type.
-    internal static GesComputedKind Kind(GesComputedType type) => GesComputedKind.Instant + (type - GesComputedType.Instant);
 
     // A numeric part as an integer; nothing for nothing.
     internal static GesComputedValue Part(GesComputedValue value, string name)
@@ -717,7 +526,7 @@ internal static class GesComputedEvaluation
         switch (node.Op)
         {
             case GesComputedOp.Literal:
-                return node.Literal;
+                return GesComputedValue.Of(node.Literal);
             case GesComputedOp.Field:
                 return scope.Read(node.Path, node.Type == GesComputedType.Percentage);
             case GesComputedOp.Item:
@@ -782,7 +591,7 @@ internal static class GesComputedEvaluation
 
                 return GesComputedValue.OfPoly(new GesPoly(points));
             }
-            case GesComputedOp.Part when GesComputedTemporal.IsTemporal(children[0].Type):
+            case GesComputedOp.Part when GesSchemaTemporal.IsTemporal(children[0].Type):
                 return GesComputedTemporal.Part(Evaluate(children[0], scope, item), node.Path[0]);
             case GesComputedOp.Part:
                 return GesComputedSpatial.Part(Evaluate(children[0], scope, item), node.Path[0]);
@@ -798,7 +607,7 @@ internal static class GesComputedEvaluation
                 return GesComputedMath.Multiply(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
             case GesComputedOp.Divide:
                 return GesComputedMath.Divide(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
-            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual when GesComputedTemporal.IsTemporal(children[0].Type):
+            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual when GesSchemaTemporal.IsTemporal(children[0].Type):
                 return GesComputedTemporal.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.Op - GesComputedOp.Less);
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
                 return GesComputedMath.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op - GesComputedOp.Less);
@@ -891,117 +700,4 @@ internal static class GesComputedEvaluation
                 return GesComputedMath.Function(node.Op, Evaluate(children[0], scope, item), node.First);
         }
     }
-}
-
-// The canonical spelling of computed fields, which the schema hash covers: a prefix form with literals as exact decimals.
-internal static class GesComputedCanonical
-{
-    internal static void Write(GesComputedNode node, StringBuilder builder)
-    {
-        builder.Append('(');
-        switch (node.Op)
-        {
-            case GesComputedOp.Literal:
-                builder.Append(node.Literal.Kind switch
-                {
-                    GesComputedKind.Tag => "tag " + (string)node.Literal.Shape!,
-                    GesComputedKind.True => "true",
-                    GesComputedKind.False => "false",
-                    _ => node.Type == GesComputedType.Percentage ? "percentage " + node.Decimal.Canonical
-                        : node.Unit == GesQuantityUnit.UnitNone ? "number " + node.Decimal.Canonical : "quantity " + node.Unit.ToTypeName() + " " + node.Decimal.Canonical
-                });
-                break;
-            case GesComputedOp.Field or GesComputedOp.Item:
-                builder.Append(node.Op == GesComputedOp.Field ? "field" : "item");
-                foreach (var name in node.Path) builder.Append(' ').Append(name);
-                break;
-            case GesComputedOp.Self:
-                builder.Append("self");
-                break;
-            case GesComputedOp.Party:
-                builder.Append("party ").Append(node.Path[0]);
-                break;
-            case GesComputedOp.Part or GesComputedOp.Meta:
-                builder.Append(Name(node.Op)).Append(' ').Append(node.Path[0]).Append(' ');
-                Write(node.Children[0], builder);
-                break;
-            default:
-                builder.Append(Name(node.Op));
-                foreach (var child in node.Children)
-                {
-                    builder.Append(' ');
-                    Write(child, builder);
-                }
-
-                break;
-        }
-
-        builder.Append(')');
-    }
-
-    internal static string Name(GesComputedOp op) => op switch
-    {
-        GesComputedOp.Negate => "negate",
-        GesComputedOp.Not => "not",
-        GesComputedOp.Abs => "abs",
-        GesComputedOp.Add => "add",
-        GesComputedOp.Subtract => "subtract",
-        GesComputedOp.Multiply => "multiply",
-        GesComputedOp.Divide => "divide",
-        GesComputedOp.Less => "less",
-        GesComputedOp.LessOrEqual => "lessOrEqual",
-        GesComputedOp.Greater => "greater",
-        GesComputedOp.GreaterOrEqual => "greaterOrEqual",
-        GesComputedOp.Equal => "equal",
-        GesComputedOp.NotEqual => "notEqual",
-        GesComputedOp.And => "and",
-        GesComputedOp.Or => "or",
-        GesComputedOp.Choice => "choice",
-        GesComputedOp.Min => "min",
-        GesComputedOp.Max => "max",
-        GesComputedOp.Clamp => "clamp",
-        GesComputedOp.Default => "default",
-        GesComputedOp.HasValue => "hasValue",
-        GesComputedOp.Sum => "sum",
-        GesComputedOp.Count => "count",
-        GesComputedOp.Any => "any",
-        GesComputedOp.All => "all",
-        GesComputedOp.Field => "field",
-        GesComputedOp.Item => "item",
-        GesComputedOp.Power => "power",
-        GesComputedOp.Sqrt => "sqrt",
-        GesComputedOp.Cbrt => "cbrt",
-        GesComputedOp.Sin => "sin",
-        GesComputedOp.Cos => "cos",
-        GesComputedOp.Tan => "tan",
-        GesComputedOp.Asin => "asin",
-        GesComputedOp.Acos => "acos",
-        GesComputedOp.Atan => "atan",
-        GesComputedOp.Atan2 => "atan2",
-        GesComputedOp.Hypot => "hypot",
-        GesComputedOp.Exp => "exp",
-        GesComputedOp.Ln => "ln",
-        GesComputedOp.Floor => "floor",
-        GesComputedOp.Ceil => "ceil",
-        GesComputedOp.Truncate => "truncate",
-        GesComputedOp.RoundHalfEven => "roundHalfEven",
-        GesComputedOp.RoundHalfUp => "roundHalfUp",
-        GesComputedOp.RoundHalfDown => "roundHalfDown",
-        GesComputedOp.Rad => "rad",
-        GesComputedOp.Deg => "deg",
-        GesComputedOp.Vector => "vector",
-        GesComputedOp.Point => "point",
-        GesComputedOp.Box => "box",
-        GesComputedOp.BoxAround => "boxAround",
-        GesComputedOp.Disc => "disc",
-        GesComputedOp.DiscAround => "discAround",
-        GesComputedOp.Poly => "poly",
-        GesComputedOp.PolyOf => "polyOf",
-        GesComputedOp.Part => "part",
-        GesComputedOp.PointCount => "pointCount",
-        GesComputedOp.Self => "self",
-        GesComputedOp.Party => "party",
-        GesComputedOp.Meta => "meta",
-        _ => "literal"
-    };
 }

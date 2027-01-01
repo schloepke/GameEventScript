@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// Derives what the exported functions of a valid Program need (specs/ProgramModel.md#exported-functions). It splits the code
 /// into routines as the call graph validator does and finds the first cause of each routine bottom-up, so its time does not
 /// grow with the number of exported functions that share a routine.

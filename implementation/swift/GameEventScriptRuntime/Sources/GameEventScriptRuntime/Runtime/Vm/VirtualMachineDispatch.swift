@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 extension GesVirtualMachine {
     // Takes over the Program, message and signature it keeps for the handler, so that they are retained once.
     func begin(linked: consuming GesLinkedProgram, message: consuming GameEventScriptMessage, matchArguments: Bool, entry: Int, signature: consuming String, budget: GesRuntimeBudget) throws {

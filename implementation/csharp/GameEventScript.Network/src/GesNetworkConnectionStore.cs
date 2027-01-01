@@ -1241,7 +1241,7 @@ public sealed partial class GesNetworkConnection
     // Notes a sent handle when this side owns the view it reads (specs/Network.md#reading-handles) with sending state.
     private void NoteSent(GesHandle handle)
     {
-        if (Network.ReadStore(handle) is not { } store) return;
+        if (Network.ReadStore(handle.TypeName, handle.Projection) is not { } store) return;
         var link = _storeLinks[store.Index];
         if (!link.Owner || !store.SendsState || link.Binding is null) return;
         var identity = handle.WithView(default, "");
@@ -1277,7 +1277,7 @@ public sealed partial class GesNetworkConnection
         public bool? Contains(GesHandle handle)
         {
             if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return (views.Length == 1 ? views[0] : connection.Network.ReadStore(handle)) is { } store && Holds(connection._storeLinks[store.Index], handle);
+            return (views.Length == 1 ? views[0] : connection.Network.ReadStore(handle.TypeName, handle.Projection)) is { } store && Holds(connection._storeLinks[store.Index], handle);
         }
 
         private static bool Holds(Link link, GesHandle handle)

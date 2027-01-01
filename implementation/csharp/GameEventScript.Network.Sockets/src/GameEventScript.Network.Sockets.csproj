@@ -34,7 +34,8 @@
 
     <ItemGroup>
         <ProjectReference Include="../../GameEventScript.Network/src/GameEventScript.Network.csproj" />
-        <!-- Referenced directly because the public API uses Runtime types, so the package declares it. -->
+        <!-- Referenced directly because the code names types of both, so the package declares them. -->
         <ProjectReference Include="../../GameEventScript.Runtime/src/GameEventScript.Runtime.csproj" />
+        <ProjectReference Include="../../GameEventScript.Syntax/src/GameEventScript.Syntax.csproj" />
     </ItemGroup>
 </Project>

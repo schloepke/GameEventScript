@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// The standard host library (specs/Language.md#standard-host-library): the extension functions `:host.storage()` with its
 /// result type `:HostStorage` and `:host.now()`, which let scripts read what their host holds and the time of its wall clock.
 ///
@@ -18,7 +20,7 @@
 /// (specs/HostRuntime.md#wall-clock). A reading outside the years 0001 to 9999 is `nothing`.
 public enum GesHostLibrary {
     /// The extension namespace of the functions. It and every namespace below it, such as `host.time`, belong to GES.
-    public static let namespace = "host"
+    public static let namespace = GesReferenceNames.hostNamespace
 
     nonisolated(unsafe) static let storageDefinition = try! GesExternalTypeDefinition(
         name: "HostStorage",
@@ -37,7 +39,7 @@ public enum GesHostLibrary {
 
     /// Whether an extension namespace belongs to GES: `host` and every one below it.
     @_spi(Compiler)
-    public static func owns(_ extensionName: String) -> Bool { extensionName == namespace || extensionName.hasPrefix(namespace + ".") }
+    public static func owns(_ extensionName: String) -> Bool { GesReferenceNames.isWithin(extensionName, namespace) }
 
     private struct ExtensionOverlay: GesExtensionRegistry {
         let next: (any GesExtensionRegistry)?

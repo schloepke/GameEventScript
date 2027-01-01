@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Writes Swift models: a Hashable, Sendable and Codable struct per schema with stored properties in declared order and a
 // memberwise initializer, an enum per closed Tag and per union, and the runtime's GesPoint and GesVector for spatial fields.

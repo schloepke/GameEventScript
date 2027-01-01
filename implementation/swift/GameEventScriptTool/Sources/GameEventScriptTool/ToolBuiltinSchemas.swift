@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Tool) import GameEventScriptCompiler
-@_spi(Generator) @_spi(Builtin) import GameEventScriptRuntime
+@_spi(Builtin) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // GES's own schemas that the CLI embeds (specs/Build.md#built-in-schemas): an ordered list of providers, each a name and
 // the schema set that its generated code embeds. A document header `:Schema(:Name)` resolves from the set of --schema

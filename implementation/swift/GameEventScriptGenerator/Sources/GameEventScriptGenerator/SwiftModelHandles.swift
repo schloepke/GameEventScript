@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 
 // The Swift model type of a handle type: a struct `<Name>Handle` that holds the id, or the root and part of a type with a part,
 // and the version where the type has one: an attached type's is its root's, a keyed type holds its root without a version and

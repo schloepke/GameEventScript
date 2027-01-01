@@ -13,7 +13,8 @@ packages under the `GameEventScript` product name:
 - `GameEventScript.CSharpBridge` contains optional C# delegate, reflection,
   dictionary, and automatic-runner adapters and depends only on Runtime.
 
-- `GameEventScript.Syntax` contains the lexer, parser and validator and the
+- `GameEventScript.Syntax` contains the lexer, parser and validator, the linked
+  schema sets of `.gess` sources (namespace `GameEventScript.Api`) and the
   highlighting of whole GES, GESA, GESD and GESS documents with UTF-16 ranges and
   ANSI rendering, with no GES dependency.
 - `GameEventScript.Generator` (since 0.5.0) writes typed C#, Swift and
@@ -21,7 +22,7 @@ packages under the `GameEventScript` product name:
   never ship it; the code it generates needs Runtime only.
 - `GameEventScript.Network` (since 0.6.0) contains the portable, synchronous
   session core for the routes of a `.gess` `network` declaration and a
-  deterministic simulated network, and depends only on Runtime.
+  deterministic simulated network, and depends on Runtime and Syntax.
 - `GameEventScript.Network.Sockets` (since 0.6.0) adds TCP, WebSocket and UDP
   transports for Network sessions and depends on Runtime and Network.
 

@@ -4,27 +4,6 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 enum GesExternalTypeNames {
-    static func identifier(_ text: String) throws -> String {
-        let text = GesMessageNames.trim(text)
-        guard GesNames.plain(text) else { throw GesApiError.invalidArgument("Invalid external field or extension name") }
-        return text
-    }
-
-    static func extensionName(_ text: String) throws -> String {
-        let text = GesMessageNames.trim(text)
-        guard GesNames.extensionNamespace(text) else { throw GesApiError.invalidArgument("Invalid extension namespace") }
-        return text
-    }
-
-    static func type(_ text: String) throws -> String {
-        var text = GesMessageNames.trim(text)
-        if text.hasPrefix(":") { text.removeFirst() }
-        guard GesNames.type(text) else { throw GesApiError.invalidArgument("Invalid external type name") }
-        return text
-    }
-}
-
-extension GesExternalTypeNames {
     static func kind(_ name: String) -> GesBytecodeTypeKind? {
         switch name {
         case "Nothing": .nothing

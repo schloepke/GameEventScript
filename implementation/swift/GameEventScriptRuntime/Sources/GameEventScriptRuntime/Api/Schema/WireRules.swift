@@ -165,7 +165,7 @@ public enum GesWireRules {
     ///   - numerator: The integer `p` of the step `p / 10^k`.
     ///   - tenPower: The binary64 value of `10^k`.
     public static func quantizedValue(_ index: UInt64, lower: Int64, numerator: Int64, tenPower: Double) -> Double {
-        Double((Int64(bitPattern: index) &+ lower) &* numerator) / tenPower
+        GesQuantization.value(index, lower: lower, numerator: numerator, tenPower: tenPower)
     }
 
     /// Returns the index of an integer in a wrapping range, reduced into its period.
@@ -346,9 +346,9 @@ public enum GesWireRules {
     }
 
     private static func steps(_ value: Double, _ tenPower: Double, _ numerator: Double, _ path: @autoclosure () -> String) throws(GesWireError) -> Int64 {
-        let quotient = value * tenPower / numerator
+        let quotient = GesQuantization.quotient(value, tenPower, numerator)
         if isBeyondSteps(quotient) { throw GesWireError(GesWireError.outOfRange, path()) }
-        return Int64(quotient.rounded(.toNearestOrEven))
+        return GesQuantization.nearest(quotient)
     }
 
     private static func isBeyondSteps(_ quotient: Double) -> Bool { quotient > largestSteps || quotient < -largestSteps }

@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// The standard geometry library: the external types `:Box`, `:Poly` and `:Disc` over ``GesBox``, ``GesPoly`` and ``GesDisc``,
 /// and the extension functions `:geometry.*`, so that hosts and scripts compute alike.
 ///
@@ -18,7 +20,7 @@
 /// gives `nothing`.
 public enum GesGeometryLibrary {
     /// The extension namespace of the functions.
-    public static let namespace = "geometry"
+    public static let namespace = GesReferenceNames.geometryNamespace
 
     nonisolated(unsafe) static let boxDefinition = try! GesExternalTypeDefinition(
         name: "Box",
@@ -48,7 +50,7 @@ public enum GesGeometryLibrary {
     )
 
     /// Whether an extension namespace belongs to GES: `geometry` and every one below it.
-    static func owns(_ extensionName: String) -> Bool { extensionName == namespace || extensionName.hasPrefix(namespace + ".") }
+    static func owns(_ extensionName: String) -> Bool { GesReferenceNames.isWithin(extensionName, namespace) }
 
     /// The declarations of `:Box`, `:Poly` and `:Disc`.
     public static var types: [GesExternalTypeDefinition] { [boxDefinition, polyDefinition, discDefinition] }

@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 /// A visibility rule as generated code tests it (specs/Schemas.md#generated-visibility-rules): a static function of the
 /// network that reads the state record, the entry's handle `self` and the party values, with the same static analysis as

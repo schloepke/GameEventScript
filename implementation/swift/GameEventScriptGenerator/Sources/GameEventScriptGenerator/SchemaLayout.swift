@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 // The language-neutral generation layout: every type reached from the roots, bound once with the given parameters. Emitters

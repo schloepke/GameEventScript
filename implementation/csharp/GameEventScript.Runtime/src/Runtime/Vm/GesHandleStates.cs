@@ -400,7 +400,7 @@ internal static class GesHandleStates
     // `earlier` is a committed Record of which this one may share parts, with the state read of it; Nothing without one.
     internal static GesValue Derived(GesHandleType type, GesValue record, in GesValue earlier = default, in GesValue read = default)
     {
-        if (type.StatePlan is { } plan && record.ObjectValue is GesCustomObject custom && string.Equals(custom.TypeName, type.StateName, StringComparison.Ordinal)
+        if (GesStatePlan.Of(type) is { } plan && record.ObjectValue is GesCustomObject custom && string.Equals(custom.TypeName, type.StateName, StringComparison.Ordinal)
             && plan.Normalize(in record, true, in earlier, in read, out var derived) <= GesStatePlan.Outcome.Changed) return derived;
         CheckedRecord(type, null, record, new Symbol("@" + type.Name), true, out var state);
         return state;
@@ -440,7 +440,7 @@ internal static class GesHandleStates
     {
         if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is not { } declaration)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no {Expected(type, projection)} Record.", symbol);
-        if (ReferenceEquals(declaration, type.Resolved.State) && type.StatePlan is { } plan && plan.Normalize(in record, derive, default, default, out state) <= GesStatePlan.Outcome.Changed) return declaration;
+        if (ReferenceEquals(declaration, type.Resolved.State) && GesStatePlan.Of(type) is { } plan && plan.Normalize(in record, derive, default, default, out state) <= GesStatePlan.Outcome.Changed) return declaration;
         state = FullyChecked(type, projection, record, symbol, declaration, derive);
         return declaration;
     }

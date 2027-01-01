@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // A network in TypeScript: its constants, the bound network, a typed send per client route and the typed client end, the
 // only end of the TypeScript port. The bound network comes from the network's generation layout, which the module holds as

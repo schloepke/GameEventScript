@@ -4,7 +4,7 @@
 import Foundation
 @_spi(Tool) import GameEventScriptCompiler
 import GameEventScriptGenerator
-@_spi(Tool) @_spi(Generator) import GameEventScriptRuntime
+@_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension ToolHelp {

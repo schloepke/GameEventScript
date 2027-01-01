@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// Mutable single-caller configuration. Each build creates an independent Host and private random stream.
 public final class GesHostBuilder {
     private var profiler: (any GesProfiler)?

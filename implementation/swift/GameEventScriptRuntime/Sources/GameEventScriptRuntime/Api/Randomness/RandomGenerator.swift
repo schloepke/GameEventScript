@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// Host-owned xoshiro256** stream with deterministic SplitMix64 seeding and nested scopes.
 /// This mutable object is serial and deliberately does not conform to Sendable.
 public final class GesRandomGenerator {

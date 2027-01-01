@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// Deterministic GESA presentation of a validated Program, including retained source/debug data.
 /// Dumping neither executes code nor accesses files; it is outside the runtime hot path.
 enum GesProgramDumper {

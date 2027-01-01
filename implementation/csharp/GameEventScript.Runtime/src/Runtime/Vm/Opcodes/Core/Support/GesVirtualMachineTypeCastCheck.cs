@@ -121,7 +121,7 @@ internal partial class GesVirtualMachine
     }
 
     private static GesValue CastNumericValue(in GesValue xValue, GesVirtualMachine? state)
-        => GesNumber.Cast(in xValue);
+        => GesNumberOperations.Cast(in xValue);
 
     private static GesValue CastText(in GesValue xValue)
     {

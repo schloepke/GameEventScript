@@ -160,7 +160,7 @@ public static class GesWireRules
     /// <param name="numerator">The integer <c>p</c> of the step <c>p / 10^k</c>.</param>
     /// <param name="tenPower">The binary64 value of <c>10^k</c>.</param>
     /// <returns>The value.</returns>
-    public static double QuantizedValue(ulong index, long lower, long numerator, double tenPower) => (((long)index + lower) * numerator) / tenPower;
+    public static double QuantizedValue(ulong index, long lower, long numerator, double tenPower) => GesQuantization.Value(index, lower, numerator, tenPower);
 
     /// <summary>Gets the index of an integer in a wrapping range, reduced into its period.</summary>
     /// <param name="value">The value.</param>
@@ -484,9 +484,9 @@ public static class GesWireRules
 
     private static long Steps(double value, double tenPower, double numerator, string path)
     {
-        var quotient = value * tenPower / numerator;
+        var quotient = GesQuantization.Quotient(value, tenPower, numerator);
         if (IsBeyondSteps(quotient)) throw new GesWireException(GesWireException.OutOfRange, path);
-        return (long)Math.Round(quotient, MidpointRounding.ToEven);
+        return GesQuantization.Nearest(quotient);
     }
 
     private static bool IsBeyondSteps(double quotient) => quotient > LargestSteps || quotient < -LargestSteps;

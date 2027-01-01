@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Builtin) @_spi(Compiler) @_spi(Generator) import GameEventScriptRuntime
+@_spi(Builtin) @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
 /// Checks sets built on another set, which the corpus, whose cases read all sources at once, does not reach.

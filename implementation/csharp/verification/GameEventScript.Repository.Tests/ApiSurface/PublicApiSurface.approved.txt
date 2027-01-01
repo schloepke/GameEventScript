@@ -1211,7 +1211,6 @@ sealed class GameEventScript.Api.GesHandleException
   property System.String Code { get }
   property System.String Symbol { get }
 struct GameEventScript.Api.GesHandleKey
-  method System.Boolean Takes(GameEventScript.Runtime.Values.GesValue value)
   property System.Boolean IsText { get }
   property System.Int64 MaxLength { get }
   property System.Int64 Maximum { get }
@@ -1241,8 +1240,6 @@ sealed class GameEventScript.Api.GesHandleResolveCall
   property System.Boolean Unchanged { get }
   property System.Int32 Party { get }
 sealed class GameEventScript.Api.GesHandleType
-  method GameEventScript.Api.GesHandle CreateHandle(GameEventScript.Runtime.Values.GesValue value)
-  method GameEventScript.Runtime.Values.GesValue IdValue(GameEventScript.Api.GesHandle handle)
   property GameEventScript.Api.GesConflictPolicy Conflicts { get }
   property GameEventScript.Api.GesHandleKey? Id { get }
   property GameEventScript.Api.GesHandleKey? Part { get }
@@ -1261,6 +1258,10 @@ sealed class GameEventScript.Api.GesHandleType
   property System.UInt64 ExtensionHash { get }
   property System.UInt64 Hash { get }
   property System.UInt64 LinkHash { get }
+static class GameEventScript.Api.GesHandleTypeValues
+  method static GameEventScript.Api.GesHandle CreateHandle(GameEventScript.Api.GesHandleType type, GameEventScript.Runtime.Values.GesValue value)
+  method static GameEventScript.Runtime.Values.GesValue IdValue(GameEventScript.Api.GesHandleType type, GameEventScript.Api.GesHandle handle)
+  method static System.Boolean Takes(GameEventScript.Api.GesHandleKey key, GameEventScript.Runtime.Values.GesValue value)
 enum GameEventScript.Api.GesHandleVersionKind
   enum-field None = 0
   enum-field Revision = 1
@@ -1795,6 +1796,9 @@ sealed class GameEventScript.Api.GesRecordShape
   property System.Collections.Generic.IReadOnlyList<System.String> FieldNames { get }
   property System.Int32 FieldCount { get }
   property System.String TypeName { get }
+static class GameEventScript.Api.GesRegistryChecks
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionIssue> CheckExtensions(GameEventScript.Api.GesSchemaSet set, GameEventScript.Api.IGesExtensionRegistry registry, System.String[] namespaces)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeIssue> CheckExternalTypes(GameEventScript.Api.GesSchemaSet set, GameEventScript.Api.IGesExternalTypeRegistry registry, System.String[] types)
 enum GameEventScript.Api.GesRemovePolicy
   enum-field Keep = 0
   enum-field Cascade = 1
@@ -1823,7 +1827,6 @@ sealed class GameEventScript.Api.GesRuntimeLimits
 sealed class GameEventScript.Api.GesSchema
   method GameEventScript.Api.GesBoundSchema Bind(GameEventScript.Api.GesSchemaParameters parameters)
   method GameEventScript.Api.GesBoundSchema BindReached(GameEventScript.Api.GesSchemaParameters parameters)
-  method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Members { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaComputedFieldInfo> ComputedFields { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaConstantInfo> Constants { get }
@@ -1918,6 +1921,9 @@ sealed class GameEventScript.Api.GesSchemaDocument
   method static System.String Print(GameEventScript.Api.GesSchemaSet schemas, GameEventScript.Runtime.Values.GesValue record, GameEventScript.Api.GesDocumentFormat format)
   property GameEventScript.Runtime.Values.GesValue Value { get }
   property System.String Schema { get }
+static class GameEventScript.Api.GesSchemaDocuments
+  method static System.Void CheckDocument(GameEventScript.Api.GesSchema schema, System.String text, GameEventScript.Api.GesSchemaParameters parameters)
+  method static System.Void CheckDocument(GameEventScript.Api.GesSchemaSet set, System.String text, GameEventScript.Api.GesSchemaParameters parameters)
 static class GameEventScript.Api.GesSchemaDump
   method static GameEventScript.Api.GesSchemaDumpResult Read(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data)
   method static GameEventScript.Api.GesSchemaDumpResult Read(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data, System.ReadOnlySpan<System.Byte> baseline)
@@ -1985,9 +1991,6 @@ sealed class GameEventScript.Api.GesSchemaSet
   method GameEventScript.Api.GesHandleType HandleType(System.String name)
   method GameEventScript.Api.GesNetwork Network(System.String name)
   method GameEventScript.Api.GesSchema Schema(System.String name)
-  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExtensionIssue> CheckExtensions(GameEventScript.Api.IGesExtensionRegistry registry, System.String[] namespaces)
-  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeIssue> CheckExternalTypes(GameEventScript.Api.IGesExternalTypeRegistry registry, System.String[] types)
-  method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   method static GameEventScript.Api.GesSchemaSet Extend(GameEventScript.Api.GesSchemaSet baseSet, GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)

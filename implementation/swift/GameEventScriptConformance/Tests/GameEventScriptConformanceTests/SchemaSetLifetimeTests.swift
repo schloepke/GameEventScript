@@ -4,9 +4,10 @@
 import Foundation
 import GameEventScriptCompiler
 import GameEventScriptNetwork
+@_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
-@testable @_spi(Generator) @_spi(Compiler) import GameEventScriptRuntime
+@testable @_spi(Compiler) import GameEventScriptRuntime
 
 #if canImport(Darwin)
     import Darwin

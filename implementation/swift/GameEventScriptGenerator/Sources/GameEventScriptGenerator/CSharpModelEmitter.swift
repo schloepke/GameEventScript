@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Writes C# 9 models for Unity: a sealed class per schema with value equality, settable properties in declared order, a
 // constructor that sets every field and one that leaves every field at its zero value, an enum per closed Tag, an abstract

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Store subscriptions across a connection (specs/Network.md#store-subscriptions): the receiver asks the owner to keep a
 // target of its cache current; the owner answers with the initial state and then pushes each change of a covered entry.

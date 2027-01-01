@@ -22,7 +22,9 @@ public sealed class GameEventScriptPublicApiSurfaceTests
         var pattern = new System.Text.RegularExpressions.Regex(@"\b(GesValue\w*|GesVirtualMachine|GesContext|GameEventScriptHost|GameEventScriptProgram|GameEventScriptMessage)\b");
         string[] directories =
         [
+            Path.Combine(TestRepositoryPaths.SyntaxProjectDirectory, "Api", "Schema"),
             Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Api", "Schema"),
+            Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptSyntax", "Sources", "GameEventScriptSyntax", "Api", "Schema"),
             Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptRuntime", "Sources", "GameEventScriptRuntime", "Api", "Schema")
         ];
         foreach (var directory in directories)
@@ -133,11 +135,12 @@ public sealed class GameEventScriptPublicApiSurfaceTests
         AssertProductReferences(runtime, "GameEventScript.Syntax");
         AssertProductReferences(compiler, "GameEventScript.Runtime", "GameEventScript.Syntax");
         AssertProductReferences(bridge, "GameEventScript.Runtime", "GameEventScript.Syntax");
-        AssertProductReferences(typeof(GesSchemaGenerator).Assembly, "GameEventScript.Runtime", "GameEventScript.Syntax");
+        // The Generator works on the linked schema sets of Syntax and compiles in nothing of Runtime, which its package still names.
+        AssertProductReferences(typeof(GesSchemaGenerator).Assembly, "GameEventScript.Syntax");
         Assert.IsTrue(typeof(GesSchemaGenerator).Assembly.GetExportedTypes().All(type => IsNamespace(type, "GameEventScript.Generator")));
         AssertProductReferences(typeof(GesNetworkConnection).Assembly, "GameEventScript.Runtime", "GameEventScript.Syntax");
         Assert.IsTrue(typeof(GesNetworkConnection).Assembly.GetExportedTypes().All(type => IsNamespace(type, "GameEventScript.Network")));
-        AssertProductReferences(typeof(GesNetworkSocketSession).Assembly, "GameEventScript.Network", "GameEventScript.Runtime");
+        AssertProductReferences(typeof(GesNetworkSocketSession).Assembly, "GameEventScript.Network", "GameEventScript.Runtime", "GameEventScript.Syntax");
         Assert.IsTrue(typeof(GesNetworkSocketSession).Assembly.GetExportedTypes().All(type => IsNamespace(type, "GameEventScript.Network.Sockets")));
     }
 

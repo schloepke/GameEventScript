@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 
 // The schema set of a generation: the type that schemaSet declares, or the one that useSchemaSet names. Conversions, network
 // bindings and document readers call it in place of the private helpers of the file.

@@ -8,7 +8,7 @@
 This document owns the structure of the Syntax module that both ports share:
 its dependencies, the lossless token stream, the syntax tree with error nodes,
 name roles, fragment parsing, the split between single-source and
-program-wide validation, and the split of document reading between Syntax and
+program-wide validation, and the split of document reading and of schemas between Syntax and
 Runtime. The grammar itself is owned by [Language](Language.md); diagnostic
 codes, recovery points and diagnostic positions by
 [Diagnostics](Diagnostics.md); documents by [Documents](Documents.md);
@@ -205,6 +205,21 @@ the operands inside inline assembly. A name in a record field expression
 resolves against all fields of its record. The value of a selector pattern,
 such as `:has [level: wanted]` or `:has pair of face`, is an ordinary expression. Top-level statements of a fragment
 are not validated.
+
+## Schema sets
+
+> **Since: Unreleased**
+
+The Syntax module reads the declarations of [schema sources](Schemas.md#source-language) and links a
+set of them: it checks their rules, resolves references, extensions, computed fields and networks,
+computes the canonical forms and hashes and binds parameters into the flat layout of a bound schema.
+All of that needs neither a value of GES nor the virtual machine and reports `GesSchemaException`
+(Swift `GesSchemaError`). Runtime builds on the linked set and keeps everything that touches bytes,
+values or a registry: the wire format with its writer, reader, deltas and dump, the conversion of
+Records and Messages, the document and message checks, the evaluation of computed fields and the
+registry checks. What Runtime derives from a declaration once, such as the value of a record default,
+it keeps on the declaration in a place that is filled atomically on first use, since hosts on other
+threads share a set.
 
 ## Documents
 

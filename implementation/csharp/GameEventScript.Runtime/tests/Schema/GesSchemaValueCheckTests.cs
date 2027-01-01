@@ -212,7 +212,7 @@ public sealed class GesSchemaValueCheckTests
             {
                 var type = set.HandleTypes.Single(candidate => candidate.Name == $"Plan{index}");
                 var declaration = type.Resolved.State!;
-                var plan = type.StatePlan!;
+                var plan = GesStatePlan.Of(type)!;
                 // A state in normal form and what a script reads of it, of which the next records share parts.
                 GesValue earlier = default, read = default;
                 for (var sample = 0; sample < (own ? 6000 : 300); sample++)

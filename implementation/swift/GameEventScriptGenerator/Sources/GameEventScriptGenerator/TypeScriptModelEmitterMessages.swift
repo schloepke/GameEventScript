@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 
 // The TypeScript model messages and model message sets: a message is a class of its arguments and a Boolean per tag, a set
 // holds its parameters and the carried message as a discriminated union of its members with typed handlers, and both convert

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The owner work the connections of one owning side share (specs/Network.md#push-work): an entry table per store and the
 // scratch of a shared push round. A server end creates one and hands it to each connection; a lone connection owns its own.

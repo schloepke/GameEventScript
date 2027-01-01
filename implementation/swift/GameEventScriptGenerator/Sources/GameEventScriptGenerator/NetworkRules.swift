@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 
 /// A party value of a network as generated code holds it (specs/Schemas.md#generated-party-values): absent until set, so
 /// every member is optional. A handle holds its identity, a closed Tag its tag, a number its value in the declared unit and

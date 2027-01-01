@@ -91,7 +91,7 @@ internal static class GesDataConstruction
             return first.Kind == Tag && (arguments.Length == 1 || values[1].IsFailureDetails) ? GesValue.MakeFailure(in first, in values[1]) : default;
         if (type == "number")
         {
-            var number = GesNumber.Cast(first);
+            var number = GesNumberOperations.Cast(first);
             if (arguments.Length == 1)
                 return number;
             if (values[1].Kind != Text)

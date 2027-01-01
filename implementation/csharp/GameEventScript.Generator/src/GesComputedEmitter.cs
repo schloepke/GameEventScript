@@ -415,13 +415,13 @@ internal sealed partial class GesComputedEmitter
         var left = node.Children[0];
         var right = node.Children[1];
         if (left.Tags is null && right.Tags is null)
-            return (present, string.Equals((string)left.Literal.Shape!, (string)right.Literal.Shape!, StringComparison.Ordinal) == equal ? "true" : "false", 10);
+            return (present, string.Equals(left.Literal.TagName!, right.Literal.TagName!, StringComparison.Ordinal) == equal ? "true" : "false", 10);
         var symbol = _ts ? equal ? " === " : " !== " : equal ? " == " : " != ";
         if (left.Tags is null || right.Tags is null)
         {
             var field = left.Tags is null ? right : left;
             var value = left.Tags is null ? b : a;
-            var name = (string)(left.Tags is null ? left : right).Literal.Shape!;
+            var name = (left.Tags is null ? left : right).Literal.TagName!;
             return (present, TagValue(value) + symbol + TagConstant(field.Tags!, name), 5);
         }
 

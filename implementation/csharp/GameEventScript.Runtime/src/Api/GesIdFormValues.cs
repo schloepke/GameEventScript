@@ -12,26 +12,26 @@ using GameEventScript.Syntax;
 namespace GameEventScript.Api;
 
 // The value side of the form: the canonical text of a value and the value of a text. Accepting a text needs no value.
-internal sealed partial class GesIdForm
+internal static class GesIdFormValues
 {
     // The canonical text of a value; throws GesIdException when the form does not take it.
-    internal string Text(GesValue value)
+    internal static string Text(this GesIdForm form, GesValue value)
     {
         var builder = new StringBuilder();
-        if (IsSet)
+        if (form.IsSet)
         {
-            WriteSet(0, value, builder);
+            WriteSet(form, 0, value, builder);
             return builder.ToString();
         }
 
-        if (value.CustomTypeName is { } name && name != RecordName) throw new GesIdException($"a :{name} is no :{RecordName}");
-        if (value.ExternalValue is not null || value.MaterializedMap() is not { } given) throw new GesIdException($"it takes a Map or a :{RecordName}");
-        CheckNames(given);
+        if (value.CustomTypeName is { } name && name != form.RecordName) throw new GesIdException($"a :{name} is no :{form.RecordName}");
+        if (value.ExternalValue is not null || value.MaterializedMap() is not { } given) throw new GesIdException($"it takes a Map or a :{form.RecordName}");
+        CheckNames(form, given);
         builder.Append('{');
-        for (var index = 0; index < _nodes.Length; index = _nodes[index].Next)
+        for (var index = 0; index < form.Nodes.Length; index = form.Nodes[index].Next)
         {
-            ref readonly var node = ref _nodes[index];
-            var held = Held(given, index);
+            ref readonly var node = ref form.Nodes[index];
+            var held = Held(form, given, index);
             if (held.IsNothing)
             {
                 if (node.Optional) continue;
@@ -40,7 +40,7 @@ internal sealed partial class GesIdForm
 
             if (builder.Length > 1) builder.Append(',');
             builder.Append('"').Append(node.Name).Append("\":");
-            if (node.Kind == GesSchemaNodeKind.List) WriteSet(index, held, builder);
+            if (node.Kind == GesSchemaNodeKind.List) WriteSet(form, index, held, builder);
             else WriteScalar(in node, held, builder);
         }
 
@@ -48,35 +48,35 @@ internal sealed partial class GesIdForm
     }
 
     // The value a Map gives a field, or for none and nothing its default: a literal, or the value of the sibling it names.
-    private GesValue Held(GesValueMap given, int index)
+    private static GesValue Held(GesIdForm form, GesValueMap given, int index)
     {
-        ref readonly var node = ref _nodes[index];
+        ref readonly var node = ref form.Nodes[index];
         for (var key = 0; key < given.Length; key++)
             if (given.KeyAt(key) == node.Name && !given.ValueAt(key).IsNothing) return given.ValueAt(key);
         if (node.Default is not { } fallback) return default;
         if (fallback.Kind != GesSchemaDefaultKind.Field)
             return GesSchemaValues.Literal(fallback, node.Kind == GesSchemaNodeKind.Integer, node.ValueKind == GesSchemaTypeKind.Percentage, node.Unit);
-        return Held(given, Field(fallback.Name));
+        return Held(form, given, Field(form, fallback.Name));
     }
 
-    private void CheckNames(GesValueMap given)
+    private static void CheckNames(GesIdForm form, GesValueMap given)
     {
         for (var key = 0; key < given.Length; key++)
-            if (Field(given.KeyAt(key)) < 0) throw new GesIdException($"':{RecordName}' has no field '{given.KeyAt(key)}'");
+            if (Field(form, given.KeyAt(key)) < 0) throw new GesIdException($"':{form.RecordName}' has no field '{given.KeyAt(key)}'");
     }
 
     // The node of a field; an element of a List is none.
-    private int Field(string name)
+    private static int Field(GesIdForm form, string name)
     {
-        for (var index = 0; index < _nodes.Length; index = _nodes[index].Next)
-            if (_nodes[index].Name == name) return index;
+        for (var index = 0; index < form.Nodes.Length; index = form.Nodes[index].Next)
+            if (form.Nodes[index].Name == name) return index;
         return -1;
     }
 
-    private void WriteSet(int index, GesValue value, StringBuilder builder)
+    private static void WriteSet(GesIdForm form, int index, GesValue value, StringBuilder builder)
     {
-        ref readonly var element = ref _nodes[index + 1];
-        if (value.ValueKind != GesBytecodeTypeKind.List) throw new GesIdException($"{Place(in _nodes[index])} takes a List");
+        ref readonly var element = ref form.Nodes[index + 1];
+        if (value.ValueKind != GesBytecodeTypeKind.List) throw new GesIdException($"{Place(in form.Nodes[index])} takes a List");
         var items = value.AsList();
         var count = 0L;
         builder.Append('[');
@@ -101,7 +101,7 @@ internal sealed partial class GesIdForm
             }
         }
 
-        if (count > _nodes[index].MaxCount) throw new GesIdException($"{Place(in _nodes[index])} holds {count} different elements, more than {_nodes[index].MaxCount}");
+        if (count > form.Nodes[index].MaxCount) throw new GesIdException($"{Place(in form.Nodes[index])} holds {count} different elements, more than {form.Nodes[index].MaxCount}");
         builder.Append(']');
     }
 
@@ -139,62 +139,62 @@ internal sealed partial class GesIdForm
             if (value.ValueKind != GesBytecodeTypeKind.Integer && (number != Math.Floor(number) || number is >= 9223372036854775808d or < -9223372036854775808d))
                 throw new GesIdException($"{Place(in node)} takes a whole number");
             var whole = value.ValueKind == GesBytecodeTypeKind.Integer ? value.AsInteger() : (long)number;
-            return InRange(in node, whole) ? unchecked((ulong)whole - (ulong)node.Lower) : throw new GesIdException($"{Place(in node)} lies outside its range");
+            return GesIdForm.InRange(in node, whole) ? unchecked((ulong)whole - (ulong)node.Lower) : throw new GesIdException($"{Place(in node)} lies outside its range");
         }
 
-        return InRange(in node, number) ? GesSchemaNumbers.Index(in node, number) : throw new GesIdException($"{Place(in node)} lies outside its range");
+        return GesIdForm.InRange(in node, number) ? GesIdForm.Index(in node, number) : throw new GesIdException($"{Place(in node)} lies outside its range");
     }
 
     private static void WriteNumber(in GesSchemaNode node, ulong index, StringBuilder builder)
     {
         if (node.Kind == GesSchemaNodeKind.Integer) builder.Append(unchecked((long)(index + (ulong)node.Lower)).ToString(CultureInfo.InvariantCulture));
-        else builder.Append(GesNumber.FormatCanonicalFloat(GesSchemaNumbers.Value(in node, index)));
+        else builder.Append(GesNumber.FormatCanonicalFloat(GesIdForm.Value(in node, index)));
     }
 
     private static string Place(in GesSchemaNode node) => node.Path.Length == 0 ? "it" : node.Path == "[]" ? "an element" : $"'{node.Path}'";
 
     // The value an accepted text spells, as a field of the type would decode it: a List, or a Record whose absent fields are
     // nothing.
-    internal GesValue Value(string text) => IsSet ? Typed(0, GesJson.Read(text, true)) : Record(GesJson.Read(text, true));
+    internal static GesValue Value(this GesIdForm form, string text) => form.IsSet ? Typed(form, 0, GesJson.Read(text, true)) : Record(form, GesJson.Read(text, true));
 
     // The canonical spelling of a text that is JSON of a value the form takes in another spelling; null for any other text.
-    internal string? Spelling(string text)
+    internal static string? Spelling(this GesIdForm form, string text)
     {
-        if (text.Length > LargestLength) return null;
-        try { return Text(Value(text)); }
+        if (text.Length > GesIdForm.LargestLength) return null;
+        try { return form.Text(form.Value(text)); }
         catch (GesMessageFormatException) { return null; }
         catch (GesIdException) { return null; }
     }
 
-    private GesValue Record(GesValue json)
+    private static GesValue Record(GesIdForm form, GesValue json)
     {
         if (json.ValueKind != GesBytecodeTypeKind.Map) throw new GesIdException("it takes an object");
         var given = json.AsMap()!;
         var keys = new List<string>();
         var values = new List<GesValue>();
-        CheckNames(given);
-        for (var index = 0; index < _nodes.Length; index = _nodes[index].Next)
+        CheckNames(form, given);
+        for (var index = 0; index < form.Nodes.Length; index = form.Nodes[index].Next)
         {
             var value = default(GesValue);
             for (var key = 0; key < given.Length; key++)
-                if (given.KeyAt(key) == _nodes[index].Name) value = Typed(index, given.ValueAt(key));
-            keys.Add(_nodes[index].Name);
+                if (given.KeyAt(key) == form.Nodes[index].Name) value = Typed(form, index, given.ValueAt(key));
+            keys.Add(form.Nodes[index].Name);
             values.Add(value);
         }
 
-        return GesValue.GesRecord(RecordName, keys.ToArray(), values.ToArray());
+        return GesValue.GesRecord(form.RecordName, keys.ToArray(), values.ToArray());
     }
 
     // A JSON value as the kind and unit its node has; one of another JSON type stays and is refused by the writer.
-    private GesValue Typed(int index, GesValue json)
+    private static GesValue Typed(GesIdForm form, int index, GesValue json)
     {
-        ref readonly var node = ref _nodes[index];
+        ref readonly var node = ref form.Nodes[index];
         switch (json.ValueKind)
         {
             case GesBytecodeTypeKind.List when node.Kind == GesSchemaNodeKind.List:
                 var items = json.AsList();
                 var elements = new GesValue[items.Length];
-                for (var item = 0; item < elements.Length; item++) elements[item] = Typed(index + 1, items[item]);
+                for (var item = 0; item < elements.Length; item++) elements[item] = Typed(form, index + 1, items[item]);
                 return GesValue.GesList(elements);
             case GesBytecodeTypeKind.Text when node.Kind == GesSchemaNodeKind.Tag:
                 return GesText.IsTagValue(json.AsText()) ? GesValue.GesTag(json.AsText()) : json;

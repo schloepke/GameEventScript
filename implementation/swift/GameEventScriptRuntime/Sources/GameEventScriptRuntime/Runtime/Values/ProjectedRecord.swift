@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // The plans of one host's projections of lazy Records, one per projection for the last wider shape it projected. The host
 // keeps them, because the schema declarations they belong to are shared between hosts that may run on other threads.
 final class GesProjectedRecordPlans {

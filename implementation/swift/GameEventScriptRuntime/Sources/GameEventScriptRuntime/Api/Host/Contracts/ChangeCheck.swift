@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// The owner's checks of a change request as one pure function (specs/HostRuntime.md#change-checks): the route, the
 /// overwrite rule, the replay of every operation with the comparison of its base, the merge-away of mismatched bases and
 /// the field, type and record rules. An owner host runs the same checks on every request it decides; an embedding that

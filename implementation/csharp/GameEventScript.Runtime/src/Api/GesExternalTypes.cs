@@ -28,7 +28,7 @@ public interface IGesExternalTypeRegistry
 
     /// <summary>
     /// Gets the definitions of the types whose constructors the registry offers, in no particular order; <see langword="null"/>, the
-    /// default, when it cannot list them. Only <see cref="GesSchemaSet.CheckExternalTypes"/> reads it, never a host.
+    /// default, when it cannot list them. Only <see cref="GesRegistryChecks.CheckExternalTypes"/> reads it, never a host.
     /// </summary>
     IReadOnlyList<GesExternalTypeDefinition>? Types => null;
 }
@@ -195,7 +195,7 @@ public sealed class GesExternalTypeDefinition
     /// </exception>
     public GesExternalTypeDefinition(string name, IEnumerable<GesExternalTypeFieldDefinition> fields, IEnumerable<GesExternalTypeConstructorDefinition> constructors)
     {
-        Name = GesExternalTypeNames.NormalizeTypeName(name);
+        Name = GesReferenceNames.NormalizeTypeName(name);
         // `:Failure` has one meaning, the failure of GES itself.
         if (Name == "Failure") throw new ArgumentException("An external type cannot be named ':Failure', which is a built-in type.", nameof(name));
         var copiedFields = CopyFields(fields ?? throw new ArgumentNullException(nameof(fields)));
@@ -352,8 +352,8 @@ public sealed class GesExternalTypeFieldDefinition
     /// <exception cref="ArgumentException">The name or type name is invalid.</exception>
     public GesExternalTypeFieldDefinition(string name, string typeName)
     {
-        Name = GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
-        TypeName = GesExternalTypeNames.NormalizeTypeName(typeName);
+        Name = GesReferenceNames.NormalizeIdentifier(name, nameof(name));
+        TypeName = GesReferenceNames.NormalizeTypeName(typeName);
         var (kind, unit) = GesExternalTypeNames.GetKindAndUnit(TypeName);
         Kind = kind;
         Unit = unit.ToStoredUnit();
@@ -386,7 +386,7 @@ public sealed class GesExternalTypeFieldDefinition
 
     internal GesExternalTypeFieldDefinition(string name, GesBytecodeTypeKind? kind, GesQuantityUnit? unit)
     {
-        Name = GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
+        Name = GesReferenceNames.NormalizeIdentifier(name, nameof(name));
         TypeName = kind is { } resolvedKind
             ? GesExternalTypeNames.ToTypeName(resolvedKind, unit)
             : throw new ArgumentException("External GameEventScript field kind must be specified.", nameof(kind));
@@ -430,8 +430,8 @@ public sealed class GesExternalTypeParameterDefinition
     /// <exception cref="ArgumentException">The name or type name is invalid.</exception>
     public GesExternalTypeParameterDefinition(string name, string typeName)
     {
-        Name = GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
-        TypeName = GesExternalTypeNames.NormalizeTypeName(typeName);
+        Name = GesReferenceNames.NormalizeIdentifier(name, nameof(name));
+        TypeName = GesReferenceNames.NormalizeTypeName(typeName);
         var (kind, unit) = GesExternalTypeNames.GetKindAndUnit(TypeName);
         Kind = kind;
         Unit = unit.ToStoredUnit();
@@ -464,7 +464,7 @@ public sealed class GesExternalTypeParameterDefinition
 
     internal GesExternalTypeParameterDefinition(string name, GesBytecodeTypeKind? kind, GesQuantityUnit? unit)
     {
-        Name = GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
+        Name = GesReferenceNames.NormalizeIdentifier(name, nameof(name));
         TypeName = kind is { } resolvedKind
             ? GesExternalTypeNames.ToTypeName(resolvedKind, unit)
             : throw new ArgumentException("External GameEventScript parameter kind must be specified.", nameof(kind));
@@ -507,7 +507,7 @@ public sealed class GesExternalTypeConstructorDefinition
     /// <exception cref="ArgumentException">The type name is invalid, or the sequence contains <see langword="null"/> or a repeated parameter name.</exception>
     public GesExternalTypeConstructorDefinition(string typeName, IEnumerable<GesExternalTypeParameterDefinition> parameters)
     {
-        TypeName = GesExternalTypeNames.NormalizeTypeName(typeName);
+        TypeName = GesReferenceNames.NormalizeTypeName(typeName);
         var copiedParameters = CopyParameters(parameters ?? throw new ArgumentNullException(nameof(parameters)));
         var names = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < copiedParameters.Length; index++)
@@ -583,113 +583,6 @@ public sealed class GesExternalTypeConstructorDefinition
             values[index] = parameters[index].Name;
         }
 
-        return values;
-    }
-}
-
-/// <summary>
-/// Represents an immutable normalized external type name and constructor argument signature.
-/// </summary>
-public sealed class GesExternalTypeConstructorReference
-{
-    /// <summary>
-    /// Creates a reference, normalizing the type name and copying the argument labels in scalar order.
-    /// </summary>
-    /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
-    /// <param name="argumentLabels">The argument labels; <see langword="null"/> means none.</param>
-    /// <exception cref="ArgumentException">The type name or a label is invalid.</exception>
-    public GesExternalTypeConstructorReference(string typeName, IEnumerable<string?>? argumentLabels)
-    {
-        TypeName = GesExternalTypeNames.NormalizeTypeName(typeName);
-        ArgumentLabels = GesReadOnlyArray<string>.FromOwnedArray(NormalizeAndSortLabels(argumentLabels));
-        SignatureId = CreateSignatureId(TypeName, ArgumentLabels);
-    }
-
-    /// <summary>
-    /// Gets the normalized type name without the leading <c>:</c>.
-    /// </summary>
-    public string TypeName { get; }
-
-    /// <summary>
-    /// Gets the immutable normalized argument labels copied during construction.
-    /// </summary>
-    public IReadOnlyList<string> ArgumentLabels { get; }
-
-    /// <summary>
-    /// Gets the canonical signature formed by <see cref="CreateSignatureId"/>.
-    /// </summary>
-    public string SignatureId { get; }
-
-    /// <summary>
-    /// Formats the canonical constructor signature <c>TypeName(label,...)</c>: the normalized type name followed by
-    /// the normalized labels in scalar order, separated by commas. The function is pure.
-    /// </summary>
-    /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
-    /// <param name="argumentLabels">The argument labels in any order; <see langword="null"/> means none.</param>
-    /// <returns>The canonical signature, for example <c>Turret(power,range)</c>.</returns>
-    /// <exception cref="ArgumentException">The type name or a label is invalid.</exception>
-    public static string CreateSignatureId(string typeName, IEnumerable<string?>? argumentLabels)
-    {
-        var normalizedTypeName = GesExternalTypeNames.NormalizeTypeName(typeName);
-        var labels = NormalizeAndSortLabels(argumentLabels);
-        var builder = new StringBuilder();
-        builder.Append(normalizedTypeName).Append('(');
-        for (var index = 0; index < labels.Length; index++)
-        {
-            if (index > 0)
-            {
-                builder.Append(',');
-            }
-
-            builder.Append(labels[index]);
-        }
-
-        return builder.Append(')').ToString();
-    }
-
-    private static string[] NormalizeAndSortLabels(IEnumerable<string?>? argumentLabels)
-    {
-        if (argumentLabels is null)
-        {
-            return [];
-        }
-
-        string[] values;
-        if (argumentLabels is IReadOnlyCollection<string?> collection)
-        {
-            if (collection.Count == 0)
-            {
-                return [];
-            }
-
-            values = new string[collection.Count];
-            var index = 0;
-            foreach (var label in collection)
-            {
-                values[index++] = GesExternalTypeNames.NormalizeIdentifier(label, nameof(argumentLabels));
-            }
-        }
-        else
-        {
-            var list = new List<string>();
-            foreach (var label in argumentLabels)
-            {
-                list.Add(GesExternalTypeNames.NormalizeIdentifier(label, nameof(argumentLabels)));
-            }
-
-            if (list.Count == 0)
-            {
-                return [];
-            }
-
-            values = new string[list.Count];
-            for (var index = 0; index < list.Count; index++)
-            {
-                values[index] = list[index];
-            }
-        }
-
-        Array.Sort(values, GesText.ScalarComparer);
         return values;
     }
 }

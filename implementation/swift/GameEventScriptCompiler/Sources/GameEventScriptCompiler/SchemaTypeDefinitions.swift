@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The types of schemas a program knows through its imports (specs/Schemas.md#schema-types-in-scripts), as records of their fields with their
 // script types, without rules or a constructor, as GesSchemaTypeDefinitions of the C# compiler. Runtime's `GesHandleType.scriptFields`

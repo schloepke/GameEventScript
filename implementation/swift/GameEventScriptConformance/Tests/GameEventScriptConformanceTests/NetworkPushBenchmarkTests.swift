@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import ConformanceInstrumentation
+@_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
 @testable import GameEventScriptNetwork

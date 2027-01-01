@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Writes TypeScript models: an exported class per schema with public properties in declared order, an optional field as
 // `T | undefined`, a constructor that takes the fields as one object and fills defaults as the other ports do, value equality

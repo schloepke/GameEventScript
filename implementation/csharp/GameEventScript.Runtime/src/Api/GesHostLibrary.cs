@@ -27,7 +27,7 @@ namespace GameEventScript.Api;
 public static class GesHostLibrary
 {
     /// <summary>The extension namespace of the functions. It and every namespace below it, such as <c>host.time</c>, belong to GES.</summary>
-    public const string Namespace = "host";
+    public const string Namespace = GesReferenceNames.HostNamespace;
 
     private static readonly GesExternalTypeDefinition StorageDefinition = new(
         "HostStorage",
@@ -44,7 +44,7 @@ public static class GesHostLibrary
     public static IGesExtensionRegistry Extensions(IGesExtensionRegistry? next = null) => new ExtensionOverlay(next);
 
     /// <summary>Whether an extension namespace belongs to GES: <c>host</c> and every one below it.</summary>
-    internal static bool Owns(string extensionName) => extensionName == Namespace || extensionName.StartsWith(Namespace + ".", StringComparison.Ordinal);
+    internal static bool Owns(string extensionName) => GesReferenceNames.IsWithin(extensionName, Namespace);
 
     private sealed class ExtensionOverlay(IGesExtensionRegistry? next) : IGesExtensionRegistry
     {
@@ -52,7 +52,7 @@ public static class GesHostLibrary
         private static readonly NowFunction Now = new();
 
         // Those of the registry behind it outside the namespaces of GES, which it is never asked for.
-        public IReadOnlyList<GesExtensionReference>? References => GesExtensionReference.ListBehind(next, reference => Owns(reference.ExtensionName));
+        public IReadOnlyList<GesExtensionReference>? References => GesRegistryChecks.ListBehind(next, reference => Owns(reference.ExtensionName));
 
         public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         {

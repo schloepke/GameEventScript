@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The C# members of a handle whose id holds several values (specs/Schemas.md#ids-of-several-values): it holds the canonical text
 // in IdText, builds from the elements of a set, the value of any id or a checked text, and gives them back through the runtime

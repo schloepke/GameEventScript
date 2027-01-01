@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The model messages and model message sets: a message is a record of its arguments and a Boolean per tag, a set holds its
 // parameters and the carried message as a case of its members, and both convert to and from GES messages.

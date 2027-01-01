@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // The checks of a change request (specs/HostRuntime.md#change-checks): the route, the overwrite rule, the replay of every
 // operation with the comparison of its base, the merge-away of mismatched bases and the record rules. They stage the
 // request in a storage: the owner host then commits, parks or proposes what its own storage staged, and GesChangeCheck

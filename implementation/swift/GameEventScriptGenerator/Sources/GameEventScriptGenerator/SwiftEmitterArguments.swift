@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 
 // The members of a message with argument defaults: an initializer whose parameters take the defaults, and with values the
 // lenient read. A message without an argument default generates neither, so its code stays as it was.

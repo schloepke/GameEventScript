@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// An immutable signed-64 range descriptor. Terms are computed lazily without binary64 conversion.
 public struct GesIntegerRange: Hashable {
     /// First term of the range.

@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 
 // The TypeScript class of a handle type, shared by wire code and models: an immutable `<Name>Handle` that holds the id, or the
 // root and part of a type with a part, and the version where the type has one, as GesSwiftModelHandles. Integer ids and

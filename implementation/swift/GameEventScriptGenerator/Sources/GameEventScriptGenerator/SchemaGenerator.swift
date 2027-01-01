@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 /// Generates code and layouts from schemas at build time. Every type reached from the roots is bound once with the given
 /// parameters, so a type that several roots share appears once. The generator belongs to build tools and is never part of

@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // The states a host holds across handler invocations (specs/HostRuntime.md#state-cache): per type, identity, projection and
 // party the last answered state with a version and the version its answer carried, which the first read of a later
 // invocation passes to the resolver as the held version. Only types with versions are held, never the host's own stores.

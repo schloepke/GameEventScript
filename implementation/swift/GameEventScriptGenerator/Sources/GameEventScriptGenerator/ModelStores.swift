@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 // A typed store of a handle type whose state is a model root, whose id is Text and that has no root

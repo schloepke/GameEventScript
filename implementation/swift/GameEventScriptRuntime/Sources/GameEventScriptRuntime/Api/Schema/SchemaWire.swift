@@ -150,21 +150,21 @@ public struct GesSchemaWriter {
             } else if node.wrapping {
                 index = GesWireRules.wrappedIndex(value, lower: node.lower, period: node.maxIndex &+ 1)
             } else {
-                if value < node.lower || UInt64(bitPattern: value) &- UInt64(bitPattern: node.lower) > node.maxIndex { throw GesWireError(GesWireError.outOfRange, field.path) }
+                if value < node.lower || UInt64(bitPattern: value) &- UInt64(bitPattern: node.lower) > node.maxIndex { throw GesWireError(GesWireError.outOfRange, field.wirePath) }
                 index = UInt64(bitPattern: value) &- UInt64(bitPattern: node.lower)
             }
             try presence(node)
             try put(index, node.width)
             leave(node.after)
         case .quantized:
-            if value >= 1 << 53 || value <= -(1 << 53) { throw GesWireError(GesWireError.outOfRange, field.path) }
+            if value >= 1 << 53 || value <= -(1 << 53) { throw GesWireError(GesWireError.outOfRange, field.wirePath) }
             try writeNumber(field, Double(value))
         case .float:
             let converted = Double(value)
-            if converted >= 9_223_372_036_854_775_808 || Int64(converted) != value { throw GesWireError(GesWireError.notRepresentable, field.path) }
+            if converted >= 9_223_372_036_854_775_808 || Int64(converted) != value { throw GesWireError(GesWireError.notRepresentable, field.wirePath) }
             try writeNumber(field, converted)
         default:
-            throw GesWireError(GesWireError.typeMismatch, field.path)
+            throw GesWireError(GesWireError.typeMismatch, field.wirePath)
         }
     }
 
@@ -175,21 +175,21 @@ public struct GesSchemaWriter {
         let node = schema.nodes[field.index]
         switch node.kind {
         case .quantized:
-            let index = try GesSchemaNumbers.index(node, value, field.path)
+            let index = try GesSchemaNumbers.index(node, value, field.wirePath)
             try presence(node)
             try put(index, node.width)
             leave(node.after)
         case .float:
-            if value.isNaN { throw GesWireError(GesWireError.notRepresentable, field.path) }
-            if node.hasRange && (value < node.lowerValue || value > node.upperValue) { throw GesWireError(GesWireError.outOfRange, field.path) }
+            if value.isNaN { throw GesWireError(GesWireError.notRepresentable, field.wirePath) }
+            if node.hasRange && (value < node.lowerValue || value > node.upperValue) { throw GesWireError(GesWireError.outOfRange, field.wirePath) }
             try presence(node)
             try put((value == 0 ? 0.0 : value).bitPattern, 64)
             leave(node.after)
         case .integer:
-            if value.isNaN || value != value.rounded(.down) || value >= 9_223_372_036_854_775_808 || value < -9_223_372_036_854_775_808 { throw GesWireError(GesWireError.notRepresentable, field.path) }
+            if value.isNaN || value != value.rounded(.down) || value >= 9_223_372_036_854_775_808 || value < -9_223_372_036_854_775_808 { throw GesWireError(GesWireError.notRepresentable, field.wirePath) }
             try writeInteger(field, Int64(value))
         default:
-            throw GesWireError(GesWireError.typeMismatch, field.path)
+            throw GesWireError(GesWireError.typeMismatch, field.wirePath)
         }
     }
 
@@ -198,8 +198,8 @@ public struct GesSchemaWriter {
     public mutating func writeIndex(_ field: GesSchemaField, _ index: UInt64) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .integer && node.kind != .quantized && node.kind != .tag { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if index > node.maxIndex { throw GesWireError(GesWireError.outOfRange, field.path) }
+        if node.kind != .integer && node.kind != .quantized && node.kind != .tag { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if index > node.maxIndex { throw GesWireError(GesWireError.outOfRange, field.wirePath) }
         try presence(node)
         try put(index, node.width)
         leave(node.after)
@@ -210,8 +210,8 @@ public struct GesSchemaWriter {
     public mutating func writeTag(_ field: GesSchemaField, _ tagIndex: Int) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .tag { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if tagIndex < 0 || UInt64(tagIndex) > node.maxIndex { throw GesWireError(GesWireError.unknownTag, field.path) }
+        if node.kind != .tag { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if tagIndex < 0 || UInt64(tagIndex) > node.maxIndex { throw GesWireError(GesWireError.unknownTag, field.wirePath) }
         try presence(node)
         try put(UInt64(tagIndex), node.width)
         leave(node.after)
@@ -222,8 +222,8 @@ public struct GesSchemaWriter {
     public mutating func writeFlags(_ field: GesSchemaField, _ mask: UInt64) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .flags { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if mask > node.maxIndex { throw GesWireError(GesWireError.unknownTag, field.path) }
+        if node.kind != .flags { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if mask > node.maxIndex { throw GesWireError(GesWireError.unknownTag, field.wirePath) }
         try presence(node)
         try put(mask, node.width)
         leave(node.after)
@@ -234,9 +234,9 @@ public struct GesSchemaWriter {
     public mutating func writeText(_ field: GesSchemaField, _ utf8: UnsafeRawBufferPointer) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .text || node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if Int64(utf8.count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.path) }
-        if let code = GesSchemaNumbers.textError(schema, field.index, utf8) { throw GesWireError(code, field.path) }
+        if node.kind != .text || node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if Int64(utf8.count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.wirePath) }
+        if let code = GesSchemaNumbers.textError(schema, field.index, utf8) { throw GesWireError(code, field.wirePath) }
         try presence(node)
         try put(UInt64(utf8.count), node.width)
         try bits.writeBytes(utf8)
@@ -248,10 +248,10 @@ public struct GesSchemaWriter {
     public mutating func writeBytes(_ field: GesSchemaField, _ bytes: UnsafeRawBufferPointer) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .text || !node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if Int64(bytes.count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.path) }
+        if node.kind != .text || !node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if Int64(bytes.count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.wirePath) }
         // A hash has exactly its length; one of another algorithm is another type.
-        if node.fixed && Int64(bytes.count) != node.maxCount { throw GesWireError(GesWireError.typeMismatch, field.path) }
+        if node.fixed && Int64(bytes.count) != node.maxCount { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
         try presence(node)
         try put(UInt64(bytes.count), node.width)
         try bits.writeBytes(bytes)
@@ -263,10 +263,10 @@ public struct GesSchemaWriter {
     public mutating func beginList(_ field: GesSchemaField, count: Int) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .list { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if count > 0 && node.depthLimit > 0 { throw GesWireError.tooDeep(field.path, node.depthLimit) }
-        if count < 0 || Int64(count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.path) }
-        if node.fixed && Int64(count) < node.maxCount { throw GesWireError(GesWireError.tooShort, field.path) }
+        if node.kind != .list { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if count > 0 && node.depthLimit > 0 { throw GesWireError.tooDeep(field.wirePath, node.depthLimit) }
+        if count < 0 || Int64(count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.wirePath) }
+        if node.fixed && Int64(count) < node.maxCount { throw GesWireError(GesWireError.tooShort, field.wirePath) }
         try presence(node)
         try put(UInt64(count), node.width)
         if count == 0 { return leave(node.after) }
@@ -290,8 +290,8 @@ public struct GesSchemaWriter {
     public mutating func selectAlternative(_ field: GesSchemaField, _ alternative: Int) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .union { throw GesWireError(GesWireError.typeMismatch, field.path) }
-        if alternative < 0 || UInt64(alternative) > node.maxIndex { throw GesWireError(GesWireError.outOfRange, field.path) }
+        if node.kind != .union { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
+        if alternative < 0 || UInt64(alternative) > node.maxIndex { throw GesWireError(GesWireError.outOfRange, field.wirePath) }
         try presence(node)
         try put(UInt64(alternative), node.width)
         let selected = GesSchemaNumbers.alternative(schema.nodes, field.index, alternative)
@@ -307,7 +307,7 @@ public struct GesSchemaWriter {
     public mutating func writeAbsent(_ field: GesSchemaField) throws(GesWireError) {
         try current(field)
         let node = schema.nodes[field.index]
-        if !node.optional { throw GesWireError(GesWireError.missingField, field.path) }
+        if !node.optional { throw GesWireError(GesWireError.missingField, field.wirePath) }
         try put(0, 1)
         leave(node.after)
     }
@@ -349,12 +349,12 @@ public struct GesSchemaWriter {
     mutating func finishBits() throws(GesWireError) -> Int { try bits.finish() }
 
     private func current(_ field: GesSchemaField) throws(GesWireError) {
-        if field.owner !== schema || field.index != cursor || cursor >= schema.nodes.count { throw GesWireError(GesWireError.fieldOrder, field.path) }
+        if field.owner !== schema || field.index != cursor || cursor >= schema.nodes.count { throw GesWireError(GesWireError.fieldOrder, field.wirePath) }
     }
 
     private mutating func enter(_ field: GesSchemaField, _ kind: GesSchemaNodeKind) throws(GesWireError) {
         try current(field)
-        if schema.nodes[field.index].kind != kind { throw GesWireError(GesWireError.typeMismatch, field.path) }
+        if schema.nodes[field.index].kind != kind { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
         try presence(schema.nodes[field.index])
     }
 
@@ -449,7 +449,7 @@ public struct GesSchemaReader {
         try enter(field, .integer)
         let node = schema.nodes[field.index]
         let index = try get(node.width, field.index)
-        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.path) }
+        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.wirePath) }
         leave(node.after)
         return node.hasRange ? Int64(bitPattern: UInt64(bitPattern: node.lower) &+ index) : Int64(bitPattern: index)
     }
@@ -468,15 +468,15 @@ public struct GesSchemaReader {
             try requirePresence(field)
             let bits = try get(64, field.index)
             let value = Double(bitPattern: bits)
-            if value.isNaN || bits == 1 << 63 || (node.hasRange && value.isInfinite) { throw GesWireError(GesWireError.invalidNumber, field.path) }
-            if node.hasRange && (value < node.lowerValue || value > node.upperValue) { throw GesWireError(GesWireError.outOfRange, field.path) }
+            if value.isNaN || bits == 1 << 63 || (node.hasRange && value.isInfinite) { throw GesWireError(GesWireError.invalidNumber, field.wirePath) }
+            if node.hasRange && (value < node.lowerValue || value > node.upperValue) { throw GesWireError(GesWireError.outOfRange, field.wirePath) }
             present = false
             leave(node.after)
             return value
         case .integer:
             return Double(try readInteger(field))
         default:
-            throw GesWireError(GesWireError.typeMismatch, field.path)
+            throw GesWireError(GesWireError.typeMismatch, field.wirePath)
         }
     }
 
@@ -495,7 +495,7 @@ public struct GesSchemaReader {
     public mutating func readIndex(_ field: GesSchemaField) throws(GesWireError) -> UInt64 {
         try current(field)
         let node = schema.nodes[field.index]
-        if node.kind != .integer && node.kind != .quantized && node.kind != .tag { throw GesWireError(GesWireError.typeMismatch, field.path) }
+        if node.kind != .integer && node.kind != .quantized && node.kind != .tag { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
         let index = try enteredIndex(field)
         leave(node.after)
         return index
@@ -507,7 +507,7 @@ public struct GesSchemaReader {
         try enter(field, .tag)
         let node = schema.nodes[field.index]
         let index = try get(node.width, field.index)
-        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.path) }
+        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.wirePath) }
         leave(node.after)
         return Int(index)
     }
@@ -529,13 +529,13 @@ public struct GesSchemaReader {
     public mutating func readText(_ field: GesSchemaField, into destination: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int {
         try enter(field, .text)
         let node = schema.nodes[field.index]
-        if node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.path) }
+        if node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
         let count = try get(node.width, field.index)
-        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
-        if count > UInt64(destination.count) { throw GesWireError(GesWireError.bufferTooSmall, field.path) }
+        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.wirePath) }
+        if count > UInt64(destination.count) { throw GesWireError(GesWireError.bufferTooSmall, field.wirePath) }
         let bytes = UnsafeMutableRawBufferPointer(rebasing: destination[0..<Int(count)])
-        try bits.readBytes(into: bytes, path: field.path)
-        if let code = GesSchemaNumbers.textError(schema, field.index, UnsafeRawBufferPointer(rebasing: destination[0..<Int(count)])) { throw GesWireError(code, field.path) }
+        try bits.readBytes(into: bytes, path: field.wirePath)
+        if let code = GesSchemaNumbers.textError(schema, field.index, UnsafeRawBufferPointer(rebasing: destination[0..<Int(count)])) { throw GesWireError(code, field.wirePath) }
         leave(node.after)
         return Int(count)
     }
@@ -546,11 +546,11 @@ public struct GesSchemaReader {
     public mutating func readBytes(_ field: GesSchemaField, into destination: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int {
         try enter(field, .text)
         let node = schema.nodes[field.index]
-        if !node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.path) }
+        if !node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
         let count = node.fixed ? UInt64(node.maxCount) : try get(node.width, field.index)
-        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
-        if count > UInt64(destination.count) { throw GesWireError(GesWireError.bufferTooSmall, field.path) }
-        try bits.readBytes(into: UnsafeMutableRawBufferPointer(rebasing: destination[0..<Int(count)]), path: field.path)
+        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.wirePath) }
+        if count > UInt64(destination.count) { throw GesWireError(GesWireError.bufferTooSmall, field.wirePath) }
+        try bits.readBytes(into: UnsafeMutableRawBufferPointer(rebasing: destination[0..<Int(count)]), path: field.wirePath)
         leave(node.after)
         return Int(count)
     }
@@ -560,8 +560,8 @@ public struct GesSchemaReader {
         try enter(field, .text)
         let node = schema.nodes[field.index]
         let count = node.fixed ? UInt64(node.maxCount) : try get(node.width, field.index)
-        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
-        try bits.require(Int(count) * 8, path: field.path)
+        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.wirePath) }
+        try bits.require(Int(count) * 8, path: field.wirePath)
         var bytes = [UInt8](repeating: 0, count: Int(count))
         try bytes.withUnsafeMutableBufferPointer { (bytes) throws(GesWireError) in try bits.readBytes(into: UnsafeMutableRawBufferPointer(bytes), path: "") }
         leave(node.after)
@@ -573,13 +573,13 @@ public struct GesSchemaReader {
         try enter(field, .text)
         let node = schema.nodes[field.index]
         let count = try get(node.width, field.index)
-        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
-        try bits.require(Int(count) * 8, path: field.path)
+        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.wirePath) }
+        try bits.require(Int(count) * 8, path: field.wirePath)
         let read = withUnsafeTemporaryAllocation(byteCount: Int(count), alignment: 1) { buffer -> Result<String, GesWireError> in
             let target = UnsafeMutableRawBufferPointer(rebasing: buffer[0..<Int(count)])
             do throws(GesWireError) {
                 try bits.readBytes(into: target, path: "")
-                if let code = GesSchemaNumbers.textError(schema, field.index, UnsafeRawBufferPointer(target)) { throw GesWireError(code, field.path) }
+                if let code = GesSchemaNumbers.textError(schema, field.index, UnsafeRawBufferPointer(target)) { throw GesWireError(code, field.wirePath) }
             } catch {
                 return .failure(error)
             }
@@ -597,7 +597,7 @@ public struct GesSchemaReader {
         try enter(field, .list)
         let node = schema.nodes[field.index]
         let count = node.fixed ? UInt64(node.maxCount) : try get(node.width, field.index)
-        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
+        if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.wirePath) }
         if count == 0 {
             leave(node.after)
             return 0
@@ -622,7 +622,7 @@ public struct GesSchemaReader {
         try enter(field, .union)
         let node = schema.nodes[field.index]
         let index = try get(node.width, field.index)
-        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.path) }
+        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.wirePath) }
         let selected = GesSchemaNumbers.alternative(schema.nodes, field.index, Int(index))
         if schema.nodes[selected].kind == .nothing {
             leave(schema.nodes[selected].after)
@@ -663,21 +663,21 @@ public struct GesSchemaReader {
         present = false
         let node = schema.nodes[field.index]
         let index = try get(node.width, field.index)
-        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.path) }
+        if index > node.maxIndex { throw GesWireError(GesWireError.invalidIndex, field.wirePath) }
         return index
     }
 
     private func requirePresence(_ field: GesSchemaField) throws(GesWireError) {
-        if schema.nodes[field.index].optional && !present { throw GesWireError(GesWireError.fieldOrder, field.path) }
+        if schema.nodes[field.index].optional && !present { throw GesWireError(GesWireError.fieldOrder, field.wirePath) }
     }
 
     private func current(_ field: GesSchemaField) throws(GesWireError) {
-        if field.owner !== schema || field.index != cursor || cursor >= schema.nodes.count { throw GesWireError(GesWireError.fieldOrder, field.path) }
+        if field.owner !== schema || field.index != cursor || cursor >= schema.nodes.count { throw GesWireError(GesWireError.fieldOrder, field.wirePath) }
     }
 
     private mutating func enter(_ field: GesSchemaField, _ kind: GesSchemaNodeKind) throws(GesWireError) {
         try current(field)
-        if schema.nodes[field.index].kind != kind { throw GesWireError(GesWireError.typeMismatch, field.path) }
+        if schema.nodes[field.index].kind != kind { throw GesWireError(GesWireError.typeMismatch, field.wirePath) }
         try requirePresence(field)
         present = false
     }

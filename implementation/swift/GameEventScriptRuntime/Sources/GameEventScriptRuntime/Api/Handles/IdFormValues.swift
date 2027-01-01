@@ -132,13 +132,13 @@ extension GesIdForm {
             return UInt64(bitPattern: whole) &- UInt64(bitPattern: node.lower)
         }
         if !Self.inRange(node, value.asNumber) { throw GesIdError("\(place(index)) lies outside its range") }
-        return try GesSchemaNumbers.index(node, value.asNumber, "")
+        return GesIdForm.index(node, value.asNumber)
     }
 
     private func number(_ index: Int, _ order: UInt64) -> String {
         let node = nodes[index]
         if node.kind == .integer { return String(Int64(bitPattern: order &+ UInt64(bitPattern: node.lower))) }
-        return GesNumber.format(GesSchemaNumbers.value(node, order).value)
+        return GesNumber.format(GesIdForm.value(node, order))
     }
 
     private func place(_ index: Int) -> String {
@@ -154,7 +154,7 @@ extension GesIdForm {
     }
 
     /// The canonical spelling of a text that is JSON of a value the form takes in another spelling; nil for any other text.
-    func spelling(_ text: String) -> String? {
+    @_spi(Network) public func spelling(_ text: String) -> String? {
         if text.utf16.count > Self.largestLength { return nil }
         return try? self.text(value(text))
     }

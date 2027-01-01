@@ -27,12 +27,12 @@ The portable product modules and independent verification tooling are separated 
 
 ```text
 GameEventScript Syntax
-  lossless lexer and parser, source validation, documents, schema declarations, highlighting,
+  lossless lexer and parser, source validation, documents, linked schema sets, highlighting,
   diagnostics with their codes and source locations
   -> depends on no GES module
 
 GameEventScript Runtime
-  values, messages, program, binary codec, validation, host, VM, literal parsing, schemas
+  values, messages, program, binary codec, validation, host, VM, literal parsing, schema wire format and values
   -> depends only on GameEventScript Syntax
 
 GameEventScript Compiler
@@ -44,12 +44,12 @@ GameEventScript Generator (build-time)
   -> depends only on GameEventScript Syntax and Runtime; no Runtime or Compiler depends on it
 
 GameEventScript Network
-  network declarations bound by Runtime, synchronous session state machine, ends, pairs, simulator
-  -> depends only on GameEventScript Runtime and, for diagnostics, Syntax
+  network declarations bound by Syntax, synchronous session state machine, ends, pairs, simulator
+  -> depends only on GameEventScript Runtime and Syntax
 
 GameEventScript Network Sockets (optional)
   TCP, WebSocket and UDP transports (.NET 8 sockets; SwiftNIO)
-  -> depends only on GameEventScript Network and Runtime; no portable module depends on it
+  -> depends only on GameEventScript Network, Runtime and Syntax; no portable module depends on it
 
 TypeScript client (npm, Since: 0.7.0)
   @gameeventscript/runtime: values, messages, message/value JSON, schema wire primitives, generation layout
@@ -1156,8 +1156,22 @@ unchanged. `Sources` holds the root handles with the version each was read at.
 
 > **Since: 0.5.0**
 
-GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, they use neither
-`GesValue` nor the VM, and report their own error types.
+GES schemas ([Schemas](Schemas.md)) use neither `GesValue` nor the VM apart from the value path, and
+report their own error types. Two modules hold them, both in the C# namespace `GameEventScript.Api`:
+
+- Syntax holds the [linked set](Syntax.md#schema-sets): `GesSchemaSource`, `GesSchemaSet`, `GesSchema` and the parts that
+  describe it, `GesSchemaParameters`, `GesBoundSchema`, `GesSchemaField`, the declarations of extensions, external types and
+  sets of imports with `GesExtensionReference` and `GesExternalTypeConstructorReference`, `GesHandleType` and
+  `GesHandleKey`, `GesNetwork` with its parts and `GesBoundNetwork`, and `GesSchemaException` (Swift `GesSchemaError`, with
+  `GesApiError` and `GesMessageError`).
+- Runtime holds what works on bytes, values and registries: every other type of this section.
+
+*Since: Unreleased* — the split. An application that refers to Runtime uses all of them
+without naming Syntax: the C# package brings its assembly along, and Swift Runtime re-exports the types. The operations
+of a linked type that need a value or a registry are extension methods of Runtime in C#, called as before:
+`CheckDocument` of `GesSchemaSet` and `GesSchema` (`GesSchemaDocuments`), `CheckExtensions` and `CheckExternalTypes`
+(`GesRegistryChecks`), and `Takes`, `CreateHandle` and `IdValue` of handle keys and types (`GesHandleTypeValues`). In Swift
+they are members in extensions of Runtime.
 
 | Concept | C# | Swift |
 | --- | --- | --- |
@@ -1301,9 +1315,9 @@ nothing; the CLI owns the directory. `Split` stays `None` for `Generate` and `Ge
 
 > **Since: 0.6.0**
 
-Runtime binds the `network` declarations of a schema set ([GES network](Network.md#declaration)). The Network
+Syntax binds the `network` declarations of a schema set ([GES network](Network.md#declaration)). The Network
 package (C# `GameEventScript.Network`, netstandard2.1; Swift product `GameEventScriptNetwork`) holds the session
-state machine. It depends on Runtime only, is synchronous and opens no socket, starts no thread and reads no clock.
+state machine. It depends on Runtime and Syntax only, is synchronous and opens no socket, starts no thread and reads no clock.
 The optional Sockets package (C# `GameEventScript.Network.Sockets`, .NET 8; Swift product
 `GameEventScriptNetworkSockets` over SwiftNIO) carries a connection over TCP, WebSocket or UDP; only it is asynchronous.
 

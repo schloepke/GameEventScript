@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 extension GesVirtualMachine {
     func executeHasPattern(_ destinationRegister: Int, _ sourceRegister: Int, _ countOperand: Int, _ operandA: UInt16, _ operandB: Int) {
         let destination = destinationRegister

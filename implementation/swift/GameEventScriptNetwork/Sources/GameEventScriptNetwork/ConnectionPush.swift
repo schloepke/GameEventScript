@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The shared push round (specs/Network.md#push-work): one store change pushed to all connections of an owning side at once. The
 // connections whose resolve calls see the same inputs form a group, which the resolver answers once per entry; the owner entry

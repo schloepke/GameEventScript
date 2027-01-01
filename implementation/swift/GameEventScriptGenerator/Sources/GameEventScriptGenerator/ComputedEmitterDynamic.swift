@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-@_spi(Generator) import GameEventScriptRuntime
+import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 /// The dynamic form of a computed field: the exact GES value through the helpers that repeat the virtual machine, for the

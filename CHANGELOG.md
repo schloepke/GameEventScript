@@ -311,6 +311,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `path(line,column): warning code: message`; no command showed them before. The exit code stays the same, and the interactive
   console and `--scenario` print none. `ges build` prints the warnings of a step again with every build, because a step that
   printed warnings is no longer recorded as up to date (specs/Build.md#incremental-builds).
+- The linked schema sets move from Runtime to the Syntax module, in C# to the assembly `GameEventScript.Syntax` with the unchanged namespace
+  `GameEventScript.Api`: `GesSchemaSet`, `GesSchema`, `GesBoundSchema`, `GesHandleType`, `GesNetwork`, what describes them and
+  `GesSchemaException` (specs/PublicApi.md#schemas). Source code needs no change; compiled C# code and generated schema assemblies must be built again. In C#
+  `CheckDocument`, `CheckExtensions`, `CheckExternalTypes`, `GesHandleKey.Takes` and `GesHandleType.CreateHandle` and `IdValue` are extension
+  methods now, which are called as before but found by reflection on `GesSchemaDocuments`, `GesRegistryChecks` and `GesHandleTypeValues`. The C#
+  packages `GameEventScript.Network` and `GameEventScript.Network.Sockets` name their dependency on `GameEventScript.Syntax` directly. Swift
+  Runtime re-exports the types.
 
 ### Fixed
 - A compilation of several sources reports the errors of every source, in the order of the sources, instead of the syntax errors of the first

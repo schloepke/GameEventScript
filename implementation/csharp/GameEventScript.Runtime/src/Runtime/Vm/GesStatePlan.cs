@@ -277,8 +277,24 @@ internal sealed class GesStatePlan
     // Whether a state may hold data of no declared schema, which may hold Records with computed fields.
     internal bool HasFreeData { get; }
 
+    private static readonly object None = new();
+
+    // The plan of a handle type's state, made once and published as one reference, because hosts on other threads may share the
+    // type; null without a state or with more fields than a plan holds.
+    internal static GesStatePlan? Of(GesHandleType type)
+    {
+        var plan = System.Threading.Volatile.Read(ref type.StatePlanSlot);
+        if (plan is null)
+        {
+            plan = type.Resolved.State is { } state && Create(state, type.Declarations) is { } made ? made : None;
+            System.Threading.Volatile.Write(ref type.StatePlanSlot, plan);
+        }
+
+        return plan as GesStatePlan;
+    }
+
     // Compiles a state schema of a set with the given declarations; null for one with too many fields.
-    internal static GesStatePlan? Create(GesResolvedDeclaration declaration, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
+    private static GesStatePlan? Create(GesResolvedDeclaration declaration, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
         if (declaration.Fields.Length > MaxFields) return null;
         var builder = new Builder(declarations);

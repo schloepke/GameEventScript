@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // The transaction of a function call (specs/HostRuntime.md#transaction-of-a-call): the rows of its accepted blocks stay staged
 // until the call returns and are the state its later reads and blocks see. A block keeps what it finds of a row an earlier
 // block left, so a rejected one takes back only its own changes. The stores, the log and the keys change at the commit alone.

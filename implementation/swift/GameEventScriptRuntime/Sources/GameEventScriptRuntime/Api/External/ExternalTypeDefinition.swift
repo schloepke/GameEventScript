@@ -20,7 +20,7 @@ public struct GesExternalTypeDefinition {
     /// - Throws: An API error for invalid names, the name `Failure`, duplicate definitions, foreign constructors or parameters without
     /// matching fields.
     public init(name: String, fields: [GesExternalTypeFieldDefinition], constructors: [GesExternalTypeConstructorDefinition]) throws {
-        self.name = try GesExternalTypeNames.type(name)
+        self.name = try GesReferenceNames.typeName(name)
         // `:Failure` has one meaning, the failure of GES itself.
         if self.name == "Failure" { throw GesApiError.invalidArgument("An external type cannot be named ':Failure', which is a built-in type") }
         self.fields = fields

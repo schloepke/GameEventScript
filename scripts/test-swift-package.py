@@ -110,6 +110,7 @@ def verify(workspace):
         expected = {"GameEventScriptSyntax": [], "GameEventScriptRuntime": ["GameEventScriptSyntax"],
                     "GameEventScriptCompiler": ["GameEventScriptRuntime", "GameEventScriptSyntax"],
                     "GameEventScriptGenerator": ["GameEventScriptRuntime", "GameEventScriptSyntax"],
+                    "GameEventScriptNetwork": ["GameEventScriptRuntime", "GameEventScriptSyntax"],
                     "GameEventScriptNetworkSockets": ["GameEventScriptRuntime", "GameEventScriptNetwork"]}.get(module, ["GameEventScriptRuntime"])
         if module == "GameEventScriptSwiftBridge":
             expected.append(MACROS)

@@ -21,7 +21,7 @@ public sealed class GesExtensionAttribute(string name) : Attribute
     /// <summary>
     /// Gets the namespace, such as <c>math</c> or the nested <c>navigation.core</c>.
     /// </summary>
-    public string Name { get; } = GesExternalTypeNames.NormalizeExtensionName(name);
+    public string Name { get; } = GesReferenceNames.NormalizeExtensionName(name);
 }
 
 /// <summary>
@@ -73,7 +73,7 @@ public sealed class GesFunctionAttribute(string name) : Attribute
     /// <summary>
     /// Gets the name.
     /// </summary>
-    public string Name { get; } = GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
+    public string Name { get; } = GesReferenceNames.NormalizeIdentifier(name, nameof(name));
 
     /// <summary>
     /// Gets the return type name.
@@ -102,7 +102,7 @@ public sealed class GesPredicateAttribute(string name) : Attribute
     /// <summary>
     /// Gets the predicate name.
     /// </summary>
-    public string Name { get; } = GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
+    public string Name { get; } = GesReferenceNames.NormalizeIdentifier(name, nameof(name));
 }
 
 /// <summary>
@@ -614,7 +614,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         public ExtensionParameterDefinition(string name, string typeName)
         {
             Name = NormalizeName(name);
-            TypeName = GesExternalTypeNames.NormalizeTypeName(typeName);
+            TypeName = GesReferenceNames.NormalizeTypeName(typeName);
             var (kind, unit) = GesExternalTypeNames.GetKindAndUnit(TypeName);
             Kind = kind;
             Unit = unit.ToStoredUnit();
@@ -639,7 +639,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         private static string NormalizeName(string name)
             => string.Equals(name, GesMessageSignature.UnlabeledParameterName, StringComparison.Ordinal)
                 ? GesMessageSignature.UnlabeledParameterName
-                : GesExternalTypeNames.NormalizeIdentifier(name, nameof(name));
+                : GesReferenceNames.NormalizeIdentifier(name, nameof(name));
     }
 
     // A numeric argument must have the declared unit, or none; the unit is removed. Conversions are strict, as in Swift: a

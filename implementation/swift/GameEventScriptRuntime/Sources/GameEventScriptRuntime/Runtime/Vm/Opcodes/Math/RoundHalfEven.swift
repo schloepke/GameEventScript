@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 extension GesVirtualMachine {
     func executeRoundHalfEven(_ target: Int, _ x: Int) {
         guard registers[x].isNumeric else { return registers.setInvalidMath(target, x) }

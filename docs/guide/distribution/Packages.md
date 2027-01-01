@@ -31,11 +31,11 @@ versions retain their original package contents; icons are included starting wit
 The root SwiftPM package exposes only libraries. The CLI uses its separate development package.
 
 Runtime depends on Syntax, which holds the shared lexical rules such as the
-quantity unit table and depends on no other GES module. Compiler and each native Bridge depend on their Runtime. An application can use
+quantity unit table, reads and links schema sets, and depends on no other GES module. Compiler and each native Bridge depend on their Runtime. An application can use
 Runtime with Syntax alone, also for documents, schemas and binary data. The Generator
 depends on Runtime and Syntax and writes typed schema code at build time, for build integrations
 such as an editor menu, an MSBuild target or a SwiftPM plugin; a game never ships it, and the code
-it generates needs Runtime only. Network depends on Runtime and holds the portable session core; Network Sockets
+it generates needs Runtime only. Network depends on Runtime and Syntax and holds the portable session core; Network Sockets
 adds the TCP, WebSocket and UDP transports (C# on .NET 8, outside the Unity DLL set; Swift over SwiftNIO, empty on
 WASI). Conformance stays in the repository for development and CI. CLI and terminal targets are not part of the root package.
 Homebrew and local installers remain available. See [standalone CLI downloads](Tools.md) for

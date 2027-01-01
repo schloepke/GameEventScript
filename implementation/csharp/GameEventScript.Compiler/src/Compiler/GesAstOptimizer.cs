@@ -617,7 +617,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         switch (typeCast.TypeName)
         {
             case "number":
-            case "numeric": return GesNumber.Cast(in source) is { IsNothing: false } number ? number : source.IsNothing ? source : null;
+            case "numeric": return GesNumberOperations.Cast(in source) is { IsNothing: false } number ? number : source.IsNothing ? source : null;
             default: return null;
         }
     }
@@ -718,7 +718,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             case GesBinaryOperator.Implies: return EvaluateConstantImplies(left, right);
             // Membership and text boundaries compare a `nothing` like any other value (specs/Language.md#lookup-and-membership).
             case GesBinaryOperator.Contains or GesBinaryOperator.ContainsValue or GesBinaryOperator.StartsWith or GesBinaryOperator.EndsWith: return null;
-            case GesBinaryOperator.Power: return IsExactIntegerPower(left, right) ? GesNumber.Power(in left, in right) : null;
+            case GesBinaryOperator.Power: return IsExactIntegerPower(left, right) ? GesNumberOperations.Power(in left, in right) : null;
         }
 
         if (left.IsNothing || right.IsNothing)

@@ -3,6 +3,7 @@
 
 import ConformanceInstrumentation
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
 /// The parts of the leases the portable suite `api.leases` cannot reach: callbacks that call back, clocks near their end,

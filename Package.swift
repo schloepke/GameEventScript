@@ -45,7 +45,7 @@ let package = Package(
         .target(name: "GameEventScriptCompiler", dependencies: ["GameEventScriptRuntime", "GameEventScriptSyntax"], path: "implementation/swift/GameEventScriptCompiler/Sources/GameEventScriptCompiler"),
         .target(name: "GameEventScriptSwiftBridge", dependencies: ["GameEventScriptRuntime", "GameEventScriptSwiftBridgeMacros"], path: "implementation/swift/GameEventScriptSwiftBridge/Sources/GameEventScriptSwiftBridge"),
         .target(name: "GameEventScriptGenerator", dependencies: ["GameEventScriptRuntime", "GameEventScriptSyntax"], path: "implementation/swift/GameEventScriptGenerator/Sources/GameEventScriptGenerator"),
-        .target(name: "GameEventScriptNetwork", dependencies: ["GameEventScriptRuntime"], path: "implementation/swift/GameEventScriptNetwork/Sources/GameEventScriptNetwork"),
+        .target(name: "GameEventScriptNetwork", dependencies: ["GameEventScriptRuntime", "GameEventScriptSyntax"], path: "implementation/swift/GameEventScriptNetwork/Sources/GameEventScriptNetwork"),
         .target(
             name: "GameEventScriptNetworkSockets",
             dependencies: [

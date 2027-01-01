@@ -241,7 +241,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // negative. False when they do not fit, which leaves them as they were.
     internal bool Normalize(Span<GesValue> fields, int slot)
     {
-        if (Type.StatePlan is { } plan)
+        if (GesStatePlan.Of(Type) is { } plan)
         {
             List<(int Field, GesValue Value)>? changed = null;
             // Only the host's own entries are known to be in normal form; a source's model answer is not checked.

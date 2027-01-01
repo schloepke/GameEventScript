@@ -309,7 +309,7 @@ public static class GesSchemaValues
     }
 
     // The label of the argument that carries the message of a set with parameters.
-    internal const string MessageLabel = "message";
+    internal const string MessageLabel = GesSchemaSet.MessageLabel;
 
     private static GesResolvedDeclaration MemberOf(GesResolvedDeclaration set, GameEventScriptMessage message)
     {
@@ -385,6 +385,27 @@ public static class GesSchemaValues
 
         if (position < given.Count) throw new GesWireException(GesWireException.TypeMismatch, ArgumentPath(current, given[position].Name));
         return given.Count == completed.Count ? null : completed;
+    }
+
+    // The Map that a left-out field with a record literal takes, built once per literal, so that reading and encoding share it;
+    // encoding gives every field the Map leaves out its own default. Hosts on other threads may share the set, so the Map is
+    // published once as one reference.
+    private static GesValue RecordDefault(GesResolvedRecord record)
+    {
+        if (System.Threading.Volatile.Read(ref record.Value) is GesValue known) return known;
+        var keys = new string[record.Entries.Length];
+        var values = new GesValue[keys.Length];
+        for (var index = 0; index < keys.Length; index++)
+        {
+            var entry = record.Entries[index];
+            var type = entry.Field.Alternatives[0];
+            keys[index] = entry.Field.Name;
+            values[index] = Literal(entry.Value, type.Constraints.Integer, type.Kind == GesSchemaTypeKind.Percentage, type.Unit);
+        }
+
+        var made = GesValue.GesMap(keys, values);
+        System.Threading.Volatile.Write(ref record.Value, made);
+        return made;
     }
 
     // The value of an argument's literal default; the kind, unit and integer form come from its only type, as when it binds,
@@ -528,7 +549,7 @@ public static class GesSchemaValues
             case GesSchemaDefaultKind.Text:
                 return GesValue.GesText(fallback.Name);
             case GesSchemaDefaultKind.Record:
-                return fallback.Record!.Value;
+                return RecordDefault(fallback.Record!);
             case GesSchemaDefaultKind.Empty:
                 // Only a List binds, so an empty default that a bound schema holds is the empty List.
                 return GesValue.GesList([]);
@@ -2409,36 +2430,6 @@ public static class GesSchemaValues
 
     internal static bool TakesMap(GesResolvedType type)
         => type.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Map or GesSchemaTypeKind.Flags or GesSchemaTypeKind.Dependent or GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc;
-}
-
-// The named fields of a record literal in the field order of its schema, filled once every schema is composed and immutable
-// after loading. Setting them also builds the Map that a left-out field takes, once, so that reading and encoding share it;
-// encoding gives every field the Map leaves out its own default.
-internal sealed class GesResolvedRecord
-{
-    private GesResolvedRecordEntry[] _entries = [];
-
-    internal GesResolvedRecordEntry[] Entries
-    {
-        get => _entries;
-        set
-        {
-            _entries = value;
-            var keys = new string[value.Length];
-            var values = new GesValue[value.Length];
-            for (var index = 0; index < value.Length; index++)
-            {
-                var entry = value[index];
-                var type = entry.Field.Alternatives[0];
-                keys[index] = entry.Field.Name;
-                values[index] = GesSchemaValues.Literal(entry.Value, type.Constraints.Integer, type.Kind == GesSchemaTypeKind.Percentage, type.Unit);
-            }
-
-            Value = GesValue.GesMap(keys, values);
-        }
-    }
-
-    internal GesValue Value { get; private set; } = GesValue.GesMap([], []);
 }
 
 // The entry a handle of a document names while a store is read (GesSchemaDocumentEntries.cs): its handle, its checked state with

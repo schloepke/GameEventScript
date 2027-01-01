@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The stores of a connection (specs/Network.md#stores): the owner answers index and resolve requests with entries and
 // sends the entries a sent value names; the receiver keeps the cache a program reads through its resolver.

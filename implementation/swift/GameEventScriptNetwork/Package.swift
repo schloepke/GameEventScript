@@ -7,12 +7,17 @@ import PackageDescription
 let package = Package(
     name: "GameEventScriptNetwork",
     products: [.library(name: "GameEventScriptNetwork", targets: ["GameEventScriptNetwork"])],
-    dependencies: [.package(path: "../GameEventScriptRuntime")],
+    dependencies: [.package(path: "../GameEventScriptRuntime"), .package(path: "../GameEventScriptSyntax")],
     targets: [
-        .target(name: "GameEventScriptNetwork", dependencies: [.product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime")]),
+        .target(
+            name: "GameEventScriptNetwork",
+            dependencies: [.product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"), .product(name: "GameEventScriptSyntax", package: "GameEventScriptSyntax")]
+        ),
         .testTarget(
             name: "GameEventScriptNetworkTests",
-            dependencies: ["GameEventScriptNetwork", .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime")]
+            dependencies: [
+                "GameEventScriptNetwork", .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"), .product(name: "GameEventScriptSyntax", package: "GameEventScriptSyntax"),
+            ]
         ),
     ]
 )

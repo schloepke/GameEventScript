@@ -29,7 +29,7 @@ namespace GameEventScript.Api;
 public static class GesGeometryLibrary
 {
     /// <summary>The extension namespace of the functions.</summary>
-    public const string Namespace = "geometry";
+    public const string Namespace = GesReferenceNames.GeometryNamespace;
 
     private static readonly GesExternalTypeDefinition BoxDefinition = new(
         "Box",
@@ -60,7 +60,7 @@ public static class GesGeometryLibrary
     };
 
     /// <summary>Whether an extension namespace belongs to GES: <c>geometry</c> and every one below it.</summary>
-    internal static bool Owns(string extensionName) => extensionName == Namespace || extensionName.StartsWith(Namespace + ".", StringComparison.Ordinal);
+    internal static bool Owns(string extensionName) => GesReferenceNames.IsWithin(extensionName, Namespace);
 
     /// <summary>Creates the host registry of the library's constructors in front of another one.</summary>
     /// <param name="next">The registry that resolves every other constructor, or null for none.</param>
@@ -214,7 +214,7 @@ public static class GesGeometryLibrary
     private sealed class ExtensionOverlay(IGesExtensionRegistry? next) : IGesExtensionRegistry
     {
         // Those of the registry behind it that it does not answer itself; its own functions belong to GES.
-        public IReadOnlyList<GesExtensionReference>? References => GesExtensionReference.ListBehind(next, Offers);
+        public IReadOnlyList<GesExtensionReference>? References => GesRegistryChecks.ListBehind(next, Offers);
 
         public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         {

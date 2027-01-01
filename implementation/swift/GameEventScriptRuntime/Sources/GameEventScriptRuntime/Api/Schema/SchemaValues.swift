@@ -278,7 +278,7 @@ public enum GesSchemaValues {
     }
 
     /// The label of the argument that carries the message of a set with parameters.
-    static let messageLabel = "message"
+    static var messageLabel: String { GesSchemaSet.messageLabel }
 
     private static func member(of set: GesResolvedDeclaration, _ message: GameEventScriptMessage) throws(GesWireError) -> GesResolvedDeclaration {
         guard let member = set.members.first(where: { $0.name == message.name }) else { throw GesWireError(code: GesWireError.typeMismatch) }
@@ -464,7 +464,7 @@ public enum GesSchemaValues {
         case .text:
             return .text(fallback.name)
         case .record:
-            return fallback.record?.value ?? .map(keys: [], values: [])
+            return fallback.record?.map ?? .map(keys: [], values: [])
         case .empty:
             // Only a List binds, so an empty default that a bound schema holds is the empty List.
             return .list([])
@@ -2111,22 +2111,25 @@ extension GesSchemaValues {
     }
 }
 
-/// The named fields of a record literal in the field order of its schema, filled once every schema is composed and immutable
-/// after loading. Setting them also builds the Map that a left-out field takes, once, so that reading and encoding share it;
-/// encoding gives every field the Map leaves out its own default.
-final class GesResolvedRecord: @unchecked Sendable {
-    var entries: [GesResolvedRecordEntry] = [] {
-        didSet {
-            value = .map(
-                keys: entries.map(\.field.name),
-                values: entries.map { entry in
-                    let type = entry.field.alternatives[0]
-                    return GesSchemaValues.literal(entry.value, integer: type.constraints.integer, percentage: type.kind == .percentage, unit: type.unit)
-                }
-            )
-        }
+extension GesResolvedRecord {
+    private final class Shared: @unchecked Sendable {
+        let value: GesValue
+
+        init(_ value: GesValue) { self.value = value }
     }
-    private(set) var value: GesValue = .map(keys: [], values: [])
+
+    // The Map a left-out field takes, built on first use.
+    var map: GesValue {
+        if let shared = value.object { return unsafeDowncast(shared, to: Shared.self).value }
+        let map = GesValue.map(
+            keys: entries.map(\.field.name),
+            values: entries.map { entry in
+                let type = entry.field.alternatives[0]
+                return GesSchemaValues.literal(entry.value, integer: type.constraints.integer, percentage: type.kind == .percentage, unit: type.unit)
+            }
+        )
+        return unsafeDowncast(value.publish(Shared(map)), to: Shared.self).value
+    }
 }
 
 /// The entry a handle of a document names while a store is read (SchemaDocumentEntries.swift): its handle, its checked state with

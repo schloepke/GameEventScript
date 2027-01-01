@@ -161,7 +161,7 @@ public sealed class GesParamAttribute : Attribute
 /// Immutable constructor registry of external types, built from <see cref="GesTypeAttribute"/>-annotated CLR types.
 /// </summary>
 /// <remarks>The host builder takes it. Scripts know the types from <c>external</c> declarations of a schema, which
-/// <see cref="GesSchemaSet.CheckExternalTypes"/> compares with <see cref="Types"/>.</remarks>
+/// <see cref="GesRegistryChecks.CheckExternalTypes"/> compares with <see cref="Types"/>.</remarks>
 public sealed class GesBridgeExternalTypeRegistry : IGesExternalTypeRegistry
 {
     private readonly Dictionary<string, GesExternalTypeDefinition> _typesByName = new(StringComparer.Ordinal);
@@ -248,7 +248,7 @@ public sealed class GesBridgeExternalTypeRegistry : IGesExternalTypeRegistry
     {
         var typeAttribute = clrType.GetCustomAttribute<GesTypeAttribute>() ??
                             throw new ArgumentException($"CLR type '{clrType.FullName}' must declare GesTypeAttribute.", nameof(clrType));
-        var typeName = GesExternalTypeNames.NormalizeTypeName(typeAttribute.TypeName);
+        var typeName = GesReferenceNames.NormalizeTypeName(typeAttribute.TypeName);
         var fields = BuildFields(clrType, _externalUses);
         var fieldReaders = fields.ToDictionary(
             field => field.Definition.Name,

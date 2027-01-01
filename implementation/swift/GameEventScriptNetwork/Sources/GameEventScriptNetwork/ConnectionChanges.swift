@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Network) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Change requests across a connection (specs/Network.md#change-requests): the receiver of a store sends the operations of
 // a host's block to the owner, whose host decides them; the owner sends the answer back.

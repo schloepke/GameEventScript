@@ -16,6 +16,22 @@ extension GesHandleKey {
 }
 
 extension GesHandleType {
+    /// Whether a handle of the type names an entry there can be: the id of several values is spelled canonically. Nothing else
+    /// is checked, so a type with a Number or Text id takes every handle (specs/Schemas.md#ids-of-several-values).
+    @_spi(Network) public func takesId(_ handle: GesHandle) -> Bool {
+        guard let idForm else { return true }
+        return handle.id.valueKind == .text && idForm.accepts(handle.id.asText)
+    }
+
+    // The state schema compiled for checking and normalizing, built on first use and shared by every host; nil without a state or
+    // with more fields than a plan holds, for which the slot keeps the names of the set.
+    var statePlan: GesStatePlan? {
+        if let plan = statePlanSlot.object { return plan === names ? nil : unsafeDowncast(plan, to: GesStatePlan.self) }
+        guard !isInternal, let state = resolved.state else { return nil }
+        let plan = statePlanSlot.publish(GesStatePlan(state, declarations, names) ?? names)
+        return plan === names ? nil : unsafeDowncast(plan, to: GesStatePlan.self)
+    }
+
     /// Creates the handle of this type with an id of a value (specs/Schemas.md#ids-of-several-values): a List, whose order and
     /// repeats do not count, or a Record or Map of the fields, whose defaults are filled in, each number rounded to its step;
     /// for a Number or Text id that value. For a type with a root and without a part it is the root's id.

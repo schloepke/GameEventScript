@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// The form of one entry on the wire (specs/Schemas.md#entry-deltas).
 @_spi(Network)
 public enum GesEntryForm: UInt8, Sendable {

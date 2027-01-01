@@ -3,6 +3,7 @@
 
 import ConformanceInstrumentation
 import GameEventScriptCompiler
+@_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
 @testable @_spi(Network) import GameEventScriptRuntime

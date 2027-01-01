@@ -28,8 +28,8 @@ internal static class Program
         new("GameEventScript.Compiler", [RuntimePackage, SyntaxPackage]),
         new("GameEventScript.CSharpBridge", [RuntimePackage, SyntaxPackage]),
         new("GameEventScript.Generator", [RuntimePackage, SyntaxPackage]),
-        new(NetworkPackage, [RuntimePackage]),
-        new("GameEventScript.Network.Sockets", [NetworkPackage, RuntimePackage], "net8.0")
+        new(NetworkPackage, [RuntimePackage, SyntaxPackage]),
+        new("GameEventScript.Network.Sockets", [NetworkPackage, RuntimePackage, SyntaxPackage], "net8.0")
     ];
 
     private static int Main(string[] arguments)

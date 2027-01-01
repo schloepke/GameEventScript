@@ -224,7 +224,12 @@ columns. A diagnostic points at the most specific source construct that causes i
 - `validate.forbiddenInChangeRequest` for a draw in a called routine at the first draw there;
 - `validate.undeliverableSend` for a message that a [guard](Language.md#guarded-sends) names at the whole test;
 - `compile.numericLimitExceeded` at the declaration that passes the limit, or at the Program's first source for a limit of all
-  declarations together, and the other `compile.*` diagnostics at the assembly line that is being lowered.
+  declarations together;
+- `compile.unresolvedSymbol` in [inline assembly](InlineAssembly.md) at the name or call that is not found;
+- `compile.invalidAssembly` at the operand when it is not a name or literal of the form the instruction takes, is out of range, or
+  names no known type, unit, series or pattern; at the block for an error of its result or at its exit, such as an output that is not
+  set on every path; and at the instruction or label for every other error, such as an unknown instruction or label, a wrong number of
+  operands or a write to an outer binding.
 
 Diagnostic messages are not part of that contract.
 

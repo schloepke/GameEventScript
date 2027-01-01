@@ -66,14 +66,14 @@ struct GesExtensionNames {
 extension GesFileScope {
     // Declares the members of one block: a signature stands once in the set, a name is a function or a predicate, and none is
     // a namespace as well, since `:a.b.c` names the function `c` of `:a.b`, never a member of the result of `:a.b`.
-    func declareExtension(_ declaration: GesSchemaDeclarationSyntax, _ names: inout GesExtensionNames) throws {
+    func declareExtension(_ declaration: GesSchemaDeclarationSyntax, _ names: inout GesExtensionNames) {
         // Every namespace above the declared one is one too; one of a single segment equals no function.
         let segments = declaration.name.split(separator: ".")
-        for count in 1...segments.count where count > 1 {
+        for count in 1...max(1, segments.count) where count > 1 {
             let name = segments[..<count].joined(separator: ".")
             if let function = names.names[name] {
                 let message = "':\(name)' is a \(function.isPredicate ? "predicate" : "function") at \(Self.place(function.location)); a namespace of its name would hide members of its result."
-                throw error(Code.duplicateName, declaration.offset, message, other: function.location)
+                report(error(Code.duplicateName, declaration.offset, message, other: function.location))
             }
             if names.namespaces[name] == nil { names.namespaces[name] = location(declaration.offset) }
         }
@@ -82,15 +82,13 @@ extension GesFileScope {
             let path = declaration.name + "." + member.name
             let signature = path + "(" + member.labels.joined(separator: ",") + ")"
             if let first = names.signatures[signature] {
-                throw error(Code.duplicateName, member.offset, "':\(signature)' is declared twice, first at \(Self.place(first)).", other: first)
+                report(error(Code.duplicateName, member.offset, "':\(signature)' is declared twice, first at \(Self.place(first)).", other: first))
+            } else if let other = names.names[path], other.isPredicate != member.isPredicate {
+                report(error(Code.duplicateName, member.offset, "':\(path)' is a \(other.isPredicate ? "predicate" : "function") at \(Self.place(other.location)); one name is not both.", other: other.location))
+            } else if let space = names.namespaces[path] {
+                report(error(Code.duplicateName, member.offset, "':\(path)' is a namespace at \(Self.place(space)), whose functions a call could not tell from members of a result.", other: space))
             }
-            if let other = names.names[path], other.isPredicate != member.isPredicate {
-                throw error(Code.duplicateName, member.offset, "':\(path)' is a \(other.isPredicate ? "predicate" : "function") at \(Self.place(other.location)); one name is not both.", other: other.location)
-            }
-            if let space = names.namespaces[path] {
-                throw error(Code.duplicateName, member.offset, "':\(path)' is a namespace at \(Self.place(space)), whose functions a call could not tell from members of a result.", other: space)
-            }
-            names.signatures[signature] = location
+            if names.signatures[signature] == nil { names.signatures[signature] = location }
             if names.names[path] == nil { names.names[path] = (member.isPredicate, location) }
             let resolved = GesResolvedExtension(declaration.name, member, self)
             names.ordered.append(resolved)
@@ -100,7 +98,7 @@ extension GesFileScope {
 
     // Resolves arguments and results like those of a message, without lets; what a named type or schema holds stays unchecked
     // here, also an anchor that looks for a record around it.
-    func resolveExtensions(_ all: [String: GesResolvedDeclaration]) throws {
+    func resolveExtensions(_ all: [String: GesResolvedDeclaration]) {
         inInterface = true
         defer { inInterface = false }
         for declared in ownExtensions {
@@ -108,9 +106,9 @@ extension GesFileScope {
             var names: Set<String> = []
             for (index, argument) in syntax.arguments.enumerated() {
                 if !names.insert(argument.name).inserted {
-                    throw error(Code.duplicateName, argument.offset, "'\(argument.name)' is declared twice in ':\(declared.namespace).\(syntax.name)'.")
+                    report(error(Code.duplicateName, argument.offset, "'\(argument.name)' is declared twice in ':\(declared.namespace).\(syntax.name)'."))
                 }
-                declared.arguments.append(try resolveField(argument, index, .message, all))
+                do { declared.arguments.append(try resolveField(argument, index, .message, all)) } catch { report(error) }
             }
             if syntax.isPredicate {
                 declared.result = [
@@ -127,12 +125,14 @@ extension GesFileScope {
                         offset: syntax.offset
                     )
                 ]
-            } else {
-                declared.result = try resolveUnion(syntax.result, all)
+                continue
             }
-            if syntax.resultOptional && declared.result.count > 1 && declared.result.contains(where: { $0.kind == .nothing }) {
-                throw error(Code.invalidUnion, syntax.resultOffset, "A union with Nothing already holds an absent value; it is not optional as well.")
-            }
+            do {
+                declared.result = try resolveUnion(syntax.result, all, parts: true)
+                if syntax.resultOptional && declared.result.count > 1 && declared.result.contains(where: { $0.kind == .nothing }) {
+                    throw error(Code.invalidUnion, syntax.resultOffset, "A union with Nothing already holds an absent value; it is not optional as well.")
+                }
+            } catch { report(error) }
         }
         // The set holds the extensions and external types while it loads; each holds this scope, which therefore lets go of them.
         if declaresInterface && !resolvesParties { releaseNames() }

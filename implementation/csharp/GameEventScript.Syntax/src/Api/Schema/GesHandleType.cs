@@ -348,6 +348,13 @@ internal sealed class GesResolvedHandle
 
     private GesResolvedType? _id;
 
+    // The parts that are wrong, so that nothing that needs them is judged; they are null or missing.
+    internal bool IsStateBroken { get; set; }
+
+    internal bool IsRootBroken { get; set; }
+
+    internal bool IsIdBroken { get; set; }
+
     // Whether a type with a root names a part of it; one without a part is one per root and keyed by the root's id.
     internal bool HasPart => Root is not null && Syntax.Id is not null;
 

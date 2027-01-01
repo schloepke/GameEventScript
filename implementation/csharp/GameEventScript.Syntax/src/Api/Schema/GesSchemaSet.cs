@@ -187,7 +187,7 @@ public sealed partial class GesSchemaSet
 
     /// <summary>
     /// Reads and validates one or several sources as <see cref="Parse(GesSchemaSource[])"/> does and returns what is wrong with them instead of
-    /// throwing it: every syntax error of every source, or, where all sources can be read, the first rule they break.
+    /// throwing it: every error of every source, without those that only follow from another one (specs/Schemas.md#hidden-errors).
     /// </summary>
     /// <param name="sources">The sources.</param>
     /// <returns>The set or its errors.</returns>
@@ -399,41 +399,51 @@ public sealed partial class GesSchemaSet
 
     private void Load()
     {
+        var findings = new GesSchemaFindings();
+        var networks = new List<(GesNetwork Network, GesFileScope Scope)>();
+        var files = Link(findings, networks);
+        // No hash, canonical form or public description of a set with an error.
+        findings.Throw();
+        Describe(networks);
+        foreach (var file in files) file.End();
+    }
+
+    // Reads the sources and checks every rule on the resolved declarations. Each part of a declaration is judged on its own, and one that
+    // needs a broken part gives no error (specs/Schemas.md#hidden-errors).
+    private List<GesFileScope> Link(GesSchemaFindings findings, List<(GesNetwork Network, GesFileScope Scope)> networks)
+    {
         var files = new List<GesFileScope>();
-        List<GesDiagnostic>? errors = null;
+        var hidden = new GesHiddenNames();
         foreach (var source in _sources)
         {
-            var syntax = GesSchemaSourceReader.Read(source.Text);
-            foreach (var error in syntax.Errors)
-                (errors ??= []).Add(new GesDiagnostic(GesDiagnosticPhase.Schema, error.Code, error.Message,
-                    SourceLocation: new GesSourceLocation(source.Name, error.Line, error.Column, error.EndLine, error.EndColumn, ModuleName: "")));
-            files.Add(new GesFileScope(source, syntax) { Builtin = files.Count < _builtinCount });
+            var file = new GesFileScope(source, GesSchemaSourceReader.Read(source.Text)) { Index = files.Count, Builtin = files.Count < _builtinCount };
+            file.Begin(findings, hidden);
+            files.Add(file);
         }
-
-        // Nothing is linked while a source could not be read.
-        if (errors is not null) throw new GesSchemaException(errors.ToArray());
 
         var modules = new List<string>();
         foreach (var file in files)
             if (file.Module.Length > 0 && !modules.Contains(file.Module)) modules.Add(file.Module);
         Modules = new GesReadOnlyArray<string>(modules);
         var tagSets = new Dictionary<string, GesSchemaDeclarationSyntax>(StringComparer.Ordinal);
-        var networkNames = new HashSet<string>(StringComparer.Ordinal);
+        var names = new GesSchemaNames();
         var shared = new Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)>(StringComparer.Ordinal);
         var unions = new GesNamedUnions();
         var importSets = new List<GesImportSet>();
-        for (var index = 0; index < files.Count; index++)
+        foreach (var file in files)
         {
-            var file = files[index];
-            if (index >= _builtinCount) file.CheckReservedNames();
-            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions, _extensions, _externals, _importSets, importSets);
+            if (file.Index >= _builtinCount) file.CheckModule();
+            file.DeclareNames(names, file.Index >= _builtinCount, _declarations, _messages, _ordered, tagSets, _handles, _orderedHandles, shared, unions, _extensions, _externals, _importSets, importSets);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file);
         }
+
+        // Whether every declaration is known, each once, so that what encloses a record can be told.
+        var isWhole = !findings.Any;
         ImportSets = new GesReadOnlyArray<GesImportSet>(importSets);
         CheckImportSets();
         foreach (var (name, declaration) in tagSets)
             if (declaration.Kind == GesSchemaDeclarationKind.Union) _unionNames.Add(name);
-        foreach (var file in files) file.ShareConstants(shared);
+        foreach (var file in files) file.ShareConstants(names, shared);
         foreach (var file in files) file.ResolveHandles(_declarations);
         unions.ResolveAll(_declarations);
         _namedTypes = unions;
@@ -448,15 +458,70 @@ public sealed partial class GesSchemaSet
         }
 
         var composed = new HashSet<GesResolvedDeclaration>();
+        var isCyclic = false;
         foreach (var declaration in _ordered)
-            if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
-        // An id that is a schema has the fields `with` copies too, so the types are complete only now.
-        var handleTypes = new List<GesHandleType>();
+            if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed, ref isCyclic);
+        if (isCyclic) ReportTakingCycles();
+        // An id that is a schema has the fields `with` copies too, so its form waits until now.
         foreach (var handle in _orderedHandles)
+            if (handle.Syntax.Root.Length == 0 && !handle.IsIdBroken) handle.Scope.ResolveIdForm(handle);
+        // Only now, so that neither `with`, a projection nor an id takes an added field.
+        foreach (var addition in additions) addition.Scope.AddFields(addition);
+        if (_ordered.Exists(declaration => declaration.Syntax.Open)) MarkOpen();
+        MarkFailures();
+        foreach (var declaration in _ordered)
+            foreach (var field in declaration.Fields) field.Scope.CheckBlockUnions(field.Alternatives);
+        foreach (var extension in _extensions.Ordered)
         {
-            if (handle.Root is null) handle.Scope.ResolveIdForm(handle);
+            foreach (var argument in extension.Arguments) extension.Scope.CheckBlockUnions(argument.Alternatives);
+            extension.Scope.CheckBlockUnions(extension.Result);
         }
 
+        foreach (var external in _externals.Ordered)
+        {
+            foreach (var field in external.Fields) external.Scope.CheckBlockUnions(field.Alternatives);
+            foreach (var constructor in external.Constructors)
+                foreach (var argument in constructor) external.Scope.CheckBlockUnions(argument.Alternatives);
+        }
+
+        CheckNesting();
+        CheckComputed();
+        foreach (var declaration in _ordered)
+            if (declaration is { IsProjection: true, Source: not null, Syntax.Filter: not null }) declaration.Scope.ResolveFilter(declaration);
+        foreach (var file in files) file.ResolveRecordDefaults();
+        GesSchemaAnchors.Check(_ordered, isWhole && !_ordered.Exists(declaration => declaration.IsIncomplete));
+        var packed = new HashSet<GesResolvedDeclaration>();
+        foreach (var declaration in _ordered)
+            if (declaration.Packed) GesSchemaBinder.CheckPacked(declaration, packed);
+        foreach (var declaration in _ordered)
+            if (declaration.Syntax.WireGroup is not null) GesSchemaBinder.CheckEncodable(declaration);
+        CheckParameterKinds(files);
+        foreach (var file in files) file.ResolveNetworks(_declarations, _messages, networks);
+        return files;
+    }
+
+    // Two files that one root reaches give a parameter of one name one kind and unit, since binding has one value for both.
+    private void CheckParameterKinds(List<GesFileScope> files)
+    {
+        var known = new Dictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
+        foreach (var file in files)
+            foreach (var (name, type) in file.Parameters)
+            {
+                if (known.TryAdd(name, type) || known[name].Kind == type.Kind && known[name].Unit == type.Unit) continue;
+                foreach (var declaration in _ordered)
+                {
+                    try { GesSchemaCanonical.Reach(declaration, [], new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer)); }
+                    catch (GesSchemaException error) { declaration.Scope.Report(error); }
+                }
+
+                return;
+            }
+    }
+
+    // The public descriptions with their canonical forms and hashes.
+    private void Describe(List<(GesNetwork Network, GesFileScope Scope)> networks)
+    {
+        var handleTypes = new List<GesHandleType>();
         foreach (var handle in _orderedHandles)
         {
             handle.Public = new GesHandleType(handle, _declarations);
@@ -464,37 +529,6 @@ public sealed partial class GesSchemaSet
         }
 
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
-        // Only now, so that neither `with`, a projection nor an id takes an added field.
-        foreach (var addition in additions) addition.Scope.AddFields(addition);
-        if (_ordered.Exists(declaration => declaration.Syntax.Open)) MarkOpen();
-        MarkFailures();
-        foreach (var declaration in _ordered)
-            foreach (var field in declaration.Fields)
-                field.Scope.CheckBlockUnion(field.Alternatives);
-        foreach (var extension in _extensions.Ordered)
-        {
-            foreach (var argument in extension.Arguments) extension.Scope.CheckBlockUnion(argument.Alternatives);
-            extension.Scope.CheckBlockUnion(extension.Result);
-        }
-
-        foreach (var external in _externals.Ordered)
-        {
-            foreach (var field in external.Fields) external.Scope.CheckBlockUnion(field.Alternatives);
-            foreach (var constructor in external.Constructors)
-                foreach (var argument in constructor) external.Scope.CheckBlockUnion(argument.Alternatives);
-        }
-
-        var visited = new Dictionary<GesResolvedDeclaration, int>();
-        foreach (var declaration in _ordered) CheckNesting(declaration, [], [], visited);
-        CheckComputed();
-        foreach (var declaration in _ordered)
-            if (declaration.IsProjection && declaration.Syntax.Filter is not null) declaration.Filter = declaration.Scope.ResolveFilter(declaration);
-        foreach (var file in files) file.ResolveRecordDefaults();
-        GesSchemaAnchors.Check(_ordered);
-        foreach (var declaration in _ordered)
-            if (declaration.Packed) GesSchemaBinder.CheckPacked(declaration);
-        foreach (var declaration in _ordered)
-            if (declaration.Syntax.WireGroup is not null) GesSchemaBinder.CheckEncodable(declaration);
         var schemas = new List<GesSchema>();
         foreach (var declaration in _ordered)
         {
@@ -514,33 +548,26 @@ public sealed partial class GesSchemaSet
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);
         Extensions = new GesReadOnlyArray<GesExtensionDeclaration>(_extensions.Ordered.ConvertAll(extension => new GesExtensionDeclaration(extension)));
         ExternalTypes = new GesReadOnlyArray<GesExternalDeclaration>(_externals.Ordered.ConvertAll(external => external.Public = new GesExternalDeclaration(external)));
-        var networks = new List<GesNetwork>();
-        foreach (var file in files)
+        foreach (var (network, file) in networks)
         {
-            var start = networks.Count;
-            file.ResolveNetworks(_declarations, _messages, networks);
-            for (var index = start; index < networks.Count; index++) _networkSources.Add(networks[index].Name, file);
+            _networkSources.Add(network.Name, file);
+            _networks.Add(network.Name, network);
         }
 
-        foreach (var network in networks) _networks.Add(network.Name, network);
-        Networks = new GesReadOnlyArray<GesNetwork>(networks);
+        Networks = new GesReadOnlyArray<GesNetwork>(networks.ConvertAll(network => network.Network));
     }
 
-    // Composes the schemas a schema takes before it, so that it copies their complete fields; `with` must not form a cycle.
-    private void Compose(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, HashSet<GesResolvedDeclaration> composed)
+    // Composes the schemas a schema takes before it, so that it copies their complete fields. One that takes itself that way takes nothing
+    // where the cycle closes, and any member of the cycle may have any field.
+    private void Compose(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, HashSet<GesResolvedDeclaration> composed, ref bool isCyclic)
     {
         if (composed.Contains(declaration)) return;
         path.Add(declaration);
         if (declaration.IsProjection)
         {
-            var syntax = declaration.Syntax;
-            declaration.Scope.RefuseExternal(syntax.State, syntax.StateOffset);
-            if (!_declarations.TryGetValue(syntax.State, out var source) || source.Kind != GesSchemaKind.Schema)
-                throw declaration.Scope.Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{declaration.Name}', ':{syntax.State}', is no declared schema or projection.");
-            if (source.Abstract) throw declaration.Scope.Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{declaration.Name}', ':{syntax.State}', is abstract.");
-            if (source.Packed) throw declaration.Scope.Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{declaration.Name}', ':{syntax.State}', is packed.");
-            if (path.Contains(source)) throw declaration.Scope.Error(Code.InvalidProjection, syntax.StateOffset, $"'{declaration.Name}' projects ':{syntax.State}', which projects it in turn.");
-            Compose(source, path, composed);
+            var source = declaration.Scope.ProjectionSource(declaration);
+            if (source is not null && path.Contains(source)) (source, isCyclic) = (null, true);
+            if (source is not null) Compose(source, path, composed, ref isCyclic);
             path.RemoveAt(path.Count - 1);
             declaration.Source = source;
             declaration.Scope.ComposeProjection(declaration);
@@ -548,28 +575,63 @@ public sealed partial class GesSchemaSet
             return;
         }
 
-        foreach (var with in declaration.Syntax.Withs)
+        var withs = declaration.Syntax.Withs;
+        var taken = withs.Length > 0 ? new GesResolvedDeclaration?[withs.Length] : [];
+        for (var index = 0; index < withs.Length; index++)
         {
-            declaration.Scope.RefuseExternal(with.Name, with.Offset);
-            if (!_declarations.TryGetValue(with.Name, out var source) || source.Kind != GesSchemaKind.Schema)
-                throw declaration.Scope.Error(Code.UnknownName, with.Offset, $"Schema '{with.Name}' is not declared.");
-            if (path.Contains(source)) throw declaration.Scope.Error(Code.Cycle, with.Offset, $"'{declaration.Name}' takes the fields of '{with.Name}', which takes its own.");
-            Compose(source, path, composed);
+            var source = declaration.Scope.TakenSchema(withs[index]);
+            if (source is not null && path.Contains(source)) (source, isCyclic) = (null, true);
+            if (source is not null) Compose(source, path, composed, ref isCyclic);
+            taken[index] = source;
         }
 
         path.RemoveAt(path.Count - 1);
-        declaration.Scope.Compose(declaration, _declarations);
+        declaration.Scope.Compose(declaration, taken);
         composed.Add(declaration);
+    }
+
+    // One error for each group of schemas and projections that take each other's fields, at the first of them.
+    private void ReportTakingCycles()
+    {
+        var groups = GesSchemaCycles.Groups(_ordered, declaration => Sources(declaration).ConvertAll(source => source.Schema));
+        foreach (var declaration in _ordered)
+        {
+            if (!groups.TryGetValue(declaration, out var group)) continue;
+            declaration.AddAnyPossible();
+            if (group[0] != declaration) continue;
+            var (source, offset) = Sources(declaration).Find(source => group.Contains(source.Schema));
+            declaration.Scope.Report(declaration.IsProjection
+                ? declaration.Scope.Error(Code.InvalidProjection, offset, $"'{declaration.Name}' projects ':{source.Name}', which projects it in turn.")
+                : declaration.Scope.Error(Code.Cycle, offset, $"'{declaration.Name}' takes the fields of '{source.Name}', which takes its own."));
+        }
+
+        List<(GesResolvedDeclaration Schema, int Offset)> Sources(GesResolvedDeclaration declaration)
+        {
+            var sources = new List<(GesResolvedDeclaration, int)>();
+            if (declaration.IsProjection) Add(declaration.Syntax.State, declaration.Syntax.StateOffset);
+            else
+                foreach (var with in declaration.Syntax.Withs) Add(with.Name, with.Offset);
+            return sources;
+
+            void Add(string name, int offset)
+            {
+                if (_declarations.TryGetValue(name, out var source) && source.Kind == GesSchemaKind.Schema) sources.Add((source, offset));
+            }
+        }
     }
 
     // Checks the expressions of all computed fields once every schema is composed, so that they read the computed fields of
     // another schema whatever the order of declarations and files. Within a schema a computed field reads only those before
     // it, so one needs itself only through a recursive List, whose elements hold the same field. An integer field is proven
-    // once those it reads are.
+    // once those it reads are. A field that reads a broken one is broken without an error of its own.
     private void CheckComputed()
     {
         var reads = new Dictionary<GesResolvedComputed, List<(GesResolvedComputed Field, int Offset)>>();
-        foreach (var declaration in _ordered) GesFileScope.CheckComputed(declaration, reads);
+        var errors = new Dictionary<GesResolvedComputed, GesSchemaException>();
+        foreach (var declaration in _ordered) GesFileScope.CheckComputed(declaration, reads, errors);
+        // The fields in the order of their needs, and whether one needs itself.
+        var sorted = new List<GesResolvedComputed>();
+        var isCyclic = false;
         var finished = new Dictionary<GesResolvedComputed, bool>();
         var open = new Stack<(GesResolvedComputed Field, int Next)>();
         foreach (var declaration in _ordered)
@@ -584,55 +646,169 @@ public sealed partial class GesSchemaSet
                     if (next == needed.Count)
                     {
                         finished[current] = true;
-                        if (current.Integer) current.Scope.CheckWhole(current);
+                        sorted.Add(current);
                         continue;
                     }
 
                     open.Push((current, next + 1));
-                    var (read, offset) = needed[next];
+                    var read = needed[next].Field;
                     if (finished.TryAdd(read, false)) open.Push((read, 0));
-                    else if (!finished[read]) throw current.Scope.Error(Code.Cycle, offset, $"'{read.Name}' needs itself through the elements of a recursive List.");
+                    else isCyclic |= !finished[read];
                 }
             }
+
+        if (isCyclic)
+        {
+            var all = new List<GesResolvedComputed>();
+            foreach (var declaration in _ordered) all.AddRange(declaration.Computed);
+            var groups = GesSchemaCycles.Groups(all, field => reads[field].ConvertAll(read => read.Field));
+            foreach (var field in all)
+            {
+                if (!groups.TryGetValue(field, out var group)) continue;
+                field.IsBroken = true;
+                if (group[0] != field) continue;
+                var (read, offset) = reads[field].Find(read => group.Contains(read.Field));
+                field.Scope.Report(field.Scope.Error(Code.Cycle, offset, $"'{read.Name}' needs itself through the elements of a recursive List."));
+            }
+        }
+
+        foreach (var field in sorted)
+        {
+            if (field.IsBroken) continue;
+            errors.TryGetValue(field, out var error);
+            if (reads[field].Exists(read => read.Field.IsBroken)) field.IsBroken = true;
+            else if (error is not null)
+            {
+                field.IsBroken = true;
+                field.Scope.Report(error);
+            }
+            else if (field.Integer)
+            {
+                try { field.Scope.CheckWhole(field); }
+                catch (GesSchemaException unproven)
+                {
+                    field.IsBroken = true;
+                    field.Scope.Report(unproven);
+                }
+            }
+        }
     }
 
-    // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so
-    // the check stays polynomial however often schemas refer to each other. `added` holds, for each schema of the path, the added
-    // field the path leaves it through, or null; an error such a field takes part in stands there, not in the schema.
-    private static void CheckNesting(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, List<GesResolvedField?> added, Dictionary<GesResolvedDeclaration, int> visited)
+    // Reference cycles and too deep nesting. Only a set with one of them takes the longer way, which finds where to report it.
+    private void CheckNesting()
     {
-        if (declaration.Kind != GesSchemaKind.Schema) return;
-        if (path.IndexOf(declaration) is var start and >= 0)
-            throw FirstAdded(added, start) is { } back ? back.Scope.Error(Code.Cycle, back.Offset, $"The added field '{back.Name}' leads back to ':{back.AddedTo}'.")
-                : declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' refers to itself.");
-        if (path.Count >= MaximumNesting)
-            throw FirstAdded(added, 0) is { } deep ? deep.Scope.Error(Code.Cycle, deep.Offset, $"With the added field '{deep.Name}', ':{path[0].Name}' nests schemas more than {MaximumNesting} levels deep.")
-                : declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' is nested more than {MaximumNesting} levels deep.");
+        var visited = new Dictionary<GesResolvedDeclaration, int>();
+        var path = new List<GesResolvedDeclaration>();
+        if (_ordered.TrueForAll(declaration => Nests(declaration, path, visited))) return;
+        ReportHoldingCycles(withAdded: false);
+        ReportHoldingCycles(withAdded: true);
+        visited.Clear();
+        path.Clear();
+        var reported = new HashSet<GesResolvedDeclaration>();
+        foreach (var declaration in _ordered)
+            if (declaration.Kind == GesSchemaKind.Schema) CutNesting(declaration, path, [], visited, reported);
+    }
+
+    // Whether a schema holds no schema twice in a row and nests none too deep. A declaration already finished at this depth or deeper is
+    // sound, so the check stays polynomial however often schemas refer to each other.
+    private static bool Nests(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, Dictionary<GesResolvedDeclaration, int> visited)
+    {
+        if (declaration.Kind != GesSchemaKind.Schema) return true;
+        if (path.Count >= MaximumNesting || path.Contains(declaration)) return false;
+        if (visited.TryGetValue(declaration, out var depth) && depth >= path.Count) return true;
+        visited[declaration] = path.Count;
+        path.Add(declaration);
+        foreach (var field in declaration.Fields)
+            foreach (var type in field.Alternatives)
+                if (!Nests(type, declaration, path, visited)) return false;
+        path.RemoveAt(path.Count - 1);
+        return true;
+    }
+
+    private static bool Nests(GesResolvedType type, GesResolvedDeclaration holder, List<GesResolvedDeclaration> path, Dictionary<GesResolvedDeclaration, int> visited)
+    {
+        if (type.Reference is { } reference && !Nests(reference, path, visited)) return false;
+        // A List with depth in the schema it holds is a limited recursion; where `with` copies it into another schema, it is
+        // an ordinary List of the declaring schema.
+        if (type.Element is not { } element || type.Recursion == holder) return true;
+        foreach (var alternative in element)
+            if (!Nests(alternative, holder, path, visited)) return false;
+        return true;
+    }
+
+    // The schemas a field of `holder` holds, in the order of its type.
+    private static List<GesResolvedDeclaration> Held(GesResolvedField field, GesResolvedDeclaration holder)
+    {
+        var held = new List<GesResolvedDeclaration>();
+        foreach (var type in field.Alternatives) Add(type);
+        return held;
+
+        void Add(GesResolvedType type)
+        {
+            if (type.Reference is { } reference) held.Add(reference);
+            if (type.Element is not { } element || type.Recursion == holder) return;
+            foreach (var alternative in element) Add(alternative);
+        }
+    }
+
+    // One error for each group of schemas that hold each other, at the first of them, or for a group that only added fields close at the first
+    // such field. Each field that leads on in the group is cut, so that no later rule goes round.
+    private void ReportHoldingCycles(bool withAdded)
+    {
+        var groups = GesSchemaCycles.Groups(_ordered.FindAll(declaration => declaration.Kind == GesSchemaKind.Schema), declaration =>
+        {
+            var held = new List<GesResolvedDeclaration>();
+            foreach (var field in withAdded ? declaration.Fields : declaration.Declared) held.AddRange(Held(field, declaration));
+            return held;
+        });
+        var reported = new HashSet<List<GesResolvedDeclaration>>();
+        foreach (var declaration in _ordered)
+        {
+            if (!groups.TryGetValue(declaration, out var group)) continue;
+            foreach (var field in withAdded ? declaration.Added.ToArray() : declaration.Declared)
+            {
+                if (!Held(field, declaration).Exists(group.Contains)) continue;
+                if (reported.Add(group))
+                    field.Scope.Report(withAdded ? field.Scope.Error(Code.Cycle, field.Offset, $"The added field '{field.Name}' leads back to ':{field.AddedTo}'.")
+                        : declaration.Scope.Error(Code.Cycle, declaration.Offset, $"Schema '{declaration.Name}' refers to itself."));
+                declaration.RemoveField(field);
+            }
+        }
+    }
+
+    // Too deep nesting, one error for each chain where it passes the limit: a schema of a chain already reported gives no other. The field
+    // that passes the limit is cut, so that no later rule goes deeper.
+    private static void CutNesting(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> path, List<GesResolvedField> fields, Dictionary<GesResolvedDeclaration, int> visited,
+        HashSet<GesResolvedDeclaration> reported)
+    {
         if (visited.TryGetValue(declaration, out var depth) && depth >= path.Count) return;
         visited[declaration] = path.Count;
         path.Add(declaration);
-        added.Add(null);
         foreach (var field in declaration.Fields)
         {
-            added[path.Count - 1] = field.AddedBy is null ? null : field;
-            foreach (var type in field.Alternatives) CheckNesting(type, declaration, path, added, visited);
+            fields.Add(field);
+            foreach (var next in Held(field, declaration))
+            {
+                if (path.Count < MaximumNesting)
+                {
+                    CutNesting(next, path, fields, visited, reported);
+                    continue;
+                }
+
+                if (!reported.Contains(next) && !path.Exists(reported.Contains))
+                    next.Scope.Report(fields.Find(passed => passed.AddedBy is not null) is { } deep
+                        ? deep.Scope.Error(Code.Cycle, deep.Offset, $"With the added field '{deep.Name}', ':{path[0].Name}' nests schemas more than {MaximumNesting} levels deep.")
+                        : next.Scope.Error(Code.Cycle, next.Offset, $"Schema '{next.Name}' is nested more than {MaximumNesting} levels deep."));
+                reported.UnionWith(path);
+                reported.Add(next);
+                declaration.RemoveField(field);
+                break;
+            }
+
+            fields.RemoveAt(fields.Count - 1);
         }
 
         path.RemoveAt(path.Count - 1);
-        added.RemoveAt(path.Count);
-    }
-
-    private static GesResolvedField? FirstAdded(List<GesResolvedField?> added, int start)
-        => added.FindIndex(start, field => field is not null) is var index and >= 0 ? added[index] : null;
-
-    private static void CheckNesting(GesResolvedType type, GesResolvedDeclaration holder, List<GesResolvedDeclaration> path, List<GesResolvedField?> added, Dictionary<GesResolvedDeclaration, int> visited)
-    {
-        if (type.Reference is { } reference) CheckNesting(reference, path, added, visited);
-        // A List with depth in the schema it holds is a limited recursion; where `with` copies it into another schema, it is
-        // an ordinary List of the declaring schema.
-        if (type.Recursion == holder) return;
-        if (type.Element is { } element)
-            foreach (var alternative in element) CheckNesting(alternative, holder, path, added, visited);
     }
 }
 
@@ -881,6 +1057,9 @@ internal sealed class GesResolvedField
 
     internal GesResolvedDefault? Default { get; set; }
 
+    // Whether the field has a default that is wrong, so that none of its rules can be told.
+    internal bool IsDefaultBroken { get; set; }
+
     internal int Offset { get; init; }
 
     // The file that declares the field, whose constants, parameters and positions it uses, also where `with` takes it.
@@ -889,6 +1068,9 @@ internal sealed class GesResolvedField
     // The place of the `extend schema` block that adds the field, and the name of the schema it adds it to; null and empty for a
     // field its schema declares or takes (specs/Schemas.md#added-fields).
     internal GesSourceLocation? AddedBy { get; init; }
+
+    // Where that block starts in its source.
+    internal int AddedAt { get; init; }
 
     internal string AddedTo { get; init; } = "";
 }
@@ -998,6 +1180,42 @@ internal sealed class GesResolvedDeclaration
 
     private GesResolvedField[]? _declared;
 
+    // What a broken part of an incomplete declaration may declare: names, or any (specs/Schemas.md#hidden-errors).
+    private HashSet<string>? _possible;
+    private bool _mayHaveAny;
+
+    internal bool IsIncomplete { get; private set; }
+
+    internal bool MayHave(string name) => _mayHaveAny || _possible?.Contains(name) == true;
+
+    // Something of it is missing, with its name where that is known.
+    internal void AddPossible(string? name)
+    {
+        IsIncomplete = true;
+        if (name is not null) (_possible ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+    }
+
+    internal void AddAnyPossible() => IsIncomplete = _mayHaveAny = true;
+
+    // What a schema it takes fields from may have, without the names it leaves out.
+    internal void AddPossible(GesResolvedDeclaration source, string[] without)
+    {
+        if (!source.IsIncomplete) return;
+        AddPossible(null);
+        _mayHaveAny |= source._mayHaveAny;
+        foreach (var name in source._possible ?? [])
+            if (Array.IndexOf(without, name) < 0) AddPossible(name);
+    }
+
+    // Takes out a field that turned out to be broken.
+    internal void RemoveField(GesResolvedField field)
+    {
+        AddPossible(field.Name);
+        if (IsProjection && Array.IndexOf(_fields, field) is var index and >= 0 && index < Paths.Length) Paths = Array.FindAll(Paths, path => path != Paths[index]);
+        if (_declared is not null) _declared = Array.FindAll(_declared, other => other != field);
+        Fields = Array.FindAll(_fields, other => other != field);
+    }
+
     // The names of the declared fields in canonical order, whose positions the field operands of transaction verbs are.
     internal string[] DeclaredNames()
     {
@@ -1060,10 +1278,14 @@ internal sealed class GesResolvedDeclaration
     // Whether this schema is a projection that narrows the other: the other is its source or a schema its source narrows.
     internal bool Narrows(GesResolvedDeclaration other)
     {
+        if (!IsSourceKnown) throw GesSchemaException.Hidden();
         for (var source = Source; source is not null; source = source.Source)
             if (source == other) return true;
         return false;
     }
+
+    // Whether no source on the way to the schema at its end is broken.
+    private bool IsSourceKnown => !IsProjection || Source?.IsSourceKnown == true;
 
     // The public description, which exists once all declarations are resolved.
     internal GesSchema Public { get; set; } = null!;
@@ -1074,19 +1296,48 @@ internal sealed class GesResolvedDeclaration
 internal sealed class GesNamedUnions
 {
     private readonly List<(GesSchemaDeclarationSyntax Syntax, GesFileScope Scope)> _declared = [];
+
+    // The first declaration of each name, and its alternatives once it is resolved: null for a broken one.
+    private readonly Dictionary<string, int> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesResolvedType[]?> _resolved = new(StringComparer.Ordinal);
 
-    internal void Declare(GesSchemaDeclarationSyntax syntax, GesFileScope scope) => _declared.Add((syntax, scope));
+    // The names being resolved, and whether one of them led back to itself.
+    private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+    private bool _isCyclic;
 
-    internal GesResolvedType[] Resolve(string name, Dictionary<string, GesResolvedDeclaration> all, GesFileScope user, int offset)
+    internal void Declare(GesSchemaDeclarationSyntax syntax, GesFileScope scope)
     {
-        if (_resolved.TryGetValue(name, out var known))
-            return known ?? throw user.Error(Code.Cycle, offset, $"The named type ':{name}' holds itself.");
-        var (syntax, scope) = _declared.Find(declared => declared.Syntax.Name == name);
-        _resolved[name] = null;
-        var types = scope.ResolveNamedUnion(syntax, all);
-        _resolved[name] = types;
+        _byName.TryAdd(syntax.Name, _declared.Count);
+        _declared.Add((syntax, scope));
+    }
+
+    internal GesResolvedType[] Resolve(string name, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        if (!_resolved.TryGetValue(name, out var types) && !(_isCyclic |= _open.Contains(name))) types = ResolveFirst(_byName[name], all);
+        return types ?? throw GesSchemaException.Hidden();
+    }
+
+    private GesResolvedType[]? ResolveFirst(int index, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        var (syntax, scope) = _declared[index];
+        _open.Add(syntax.Name);
+        var types = _resolved[syntax.Name] = Resolve(syntax, scope, all);
+        _open.Remove(syntax.Name);
         return types;
+    }
+
+    private static GesResolvedType[]? Resolve(GesSchemaDeclarationSyntax syntax, GesFileScope scope, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        try
+        {
+            var types = scope.ResolveNamedUnion(syntax, all);
+            return syntax.IsIncomplete ? null : types;
+        }
+        catch (GesSchemaException error)
+        {
+            scope.Report(error);
+            return null;
+        }
     }
 
     // The alternatives of a union already resolved.
@@ -1094,7 +1345,41 @@ internal sealed class GesNamedUnions
 
     internal void ResolveAll(Dictionary<string, GesResolvedDeclaration> all)
     {
-        foreach (var (syntax, scope) in _declared) Resolve(syntax.Name, all, scope, syntax.Offset);
+        for (var index = 0; index < _declared.Count; index++)
+        {
+            var (syntax, scope) = _declared[index];
+            if (_byName[syntax.Name] != index) Resolve(syntax, scope, all);
+            else if (!_resolved.ContainsKey(syntax.Name)) ResolveFirst(index, all);
+        }
+
+        if (_isCyclic) ReportCycles();
+    }
+
+    // One error for each group of unions that hold each other, at the first of them where its alternative leads on in the group.
+    private void ReportCycles()
+    {
+        var unions = _declared.ConvertAll(declared => declared.Syntax);
+        var groups = GesSchemaCycles.Groups(unions, union => Names(union).ConvertAll(name => name.Union));
+        foreach (var (syntax, scope) in _declared)
+        {
+            if (!groups.TryGetValue(syntax, out var group) || group[0] != syntax) continue;
+            var offset = Names(syntax).Find(name => group.Contains(name.Union)).Offset;
+            scope.Report(scope.Error(Code.Cycle, offset, $"The named type ':{syntax.Name}' holds itself."));
+        }
+
+        List<(GesSchemaDeclarationSyntax Union, int Offset)> Names(GesSchemaDeclarationSyntax union)
+        {
+            var names = new List<(GesSchemaDeclarationSyntax, int)>();
+            foreach (var type in union.Union) Add(type);
+            return names;
+
+            void Add(GesSchemaTypeSyntax type)
+            {
+                if (type.Kind == GesSchemaTypeKind.Reference && _byName.TryGetValue(type.Name, out var index)) names.Add((_declared[index].Syntax, type.Offset));
+                foreach (var element in type.Element ?? []) Add(element);
+                foreach (var start in type.TagStarts) Add(start.Type);
+            }
+        }
     }
 }
 
@@ -1105,9 +1390,6 @@ internal sealed partial class GesFileScope
     private readonly GesSchemaSourceSyntax _syntax;
     // The constants this source sees: its own and, once the set is declared, the shared constants of the other sources.
     private readonly Dictionary<string, GesSchemaValueSyntax> _constants = new(StringComparer.Ordinal);
-
-    // The constants this source declares, for the first location of a repeated name.
-    private readonly Dictionary<string, GesSchemaDeclarationSyntax> _ownConstants = new(StringComparer.Ordinal);
     private readonly List<GesResolvedDeclaration> _own = [];
     // The named tag sets and unions of the set, by name.
     private Dictionary<string, GesSchemaDeclarationSyntax> _tagSets = new(StringComparer.Ordinal);
@@ -1144,36 +1426,33 @@ internal sealed partial class GesFileScope
 
     internal GesSchemaException Error(string code, int offset, string message, GesSourceLocation? other = null)
     {
-        var (line, column) = GesDocumentSyntax.Location(_syntax.Text, offset);
+        var (line, column) = Place(offset);
         // An error about a whole declaration reaches through its name, any other over the token it stands at.
-        var end = offset == _syntax.ModuleOffset && Module.Length > 0 ? _syntax.ModuleEnd
-            : Array.Find(_syntax.Declarations, declaration => declaration.Offset == offset)?.NameEnd ?? GesSchemaPlaces.TokenEnd(_syntax.Text, offset);
-        return new GesSchemaException(code, _source.Name, line, column, message, other, GesDocumentSyntax.Location(_syntax.Text, end));
+        var end = offset == _syntax.ModuleOffset && Module.Length > 0 ? _syntax.ModuleEnd : DeclarationAt(offset)?.NameEnd ?? GesSchemaPlaces.TokenEnd(_syntax.Text, offset);
+        return new GesSchemaException(code, _source.Name, line, column, message, other, Place(end)) { SourceIndex = Index };
     }
 
     // Where a declaration of this source starts, as the other location of a conflict.
     internal GesSourceLocation Location(int offset)
     {
-        var (line, column) = GesDocumentSyntax.Location(_syntax.Text, offset);
+        var (line, column) = Place(offset);
         return new GesSourceLocation(_source.Name, line, column, ModuleName: "");
     }
 
     private static string Place(GesSourceLocation location) => $"{location.SourceName}({location.Line},{location.Column})";
 
     // Makes the shared constants of the other sources visible here; a constant of this source must not shadow one.
-    internal void ShareConstants(Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared)
+    internal void ShareConstants(GesSchemaNames names, Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared)
     {
         foreach (var declaration in _syntax.Declarations)
         {
-            if (declaration.Kind == GesSchemaDeclarationKind.Constant && shared.TryGetValue(declaration.Name, out var other) && other.Scope != this)
-            {
-                var location = other.Scope.Location(other.Declaration.Offset);
-                throw Error(Code.DuplicateName, declaration.Offset, $"Constant '{declaration.Name}' shadows the shared constant at {Place(location)}.", location);
-            }
+            if (declaration is not { Kind: GesSchemaDeclarationKind.Constant, Shared: false, Name.Length: > 0 } || names.Shared(declaration.Name) is not { } first || first.Scope == this) continue;
+            var location = first.Scope.Location(first.Offset);
+            Report(Error(Code.DuplicateName, declaration.Offset, $"Constant '{declaration.Name}' shadows the shared constant at {Place(location)}.", location));
         }
 
         foreach (var (name, (scope, declaration)) in shared)
-            if (scope != this) _constants.Add(name, declaration.Value!);
+            if (scope != this) _constants.TryAdd(name, declaration.Value!);
     }
 
     // A schema or projection of the set by name, as a type value names it.
@@ -1208,31 +1487,84 @@ internal sealed partial class GesFileScope
     // A handle type of the set by name.
     internal GesResolvedHandle? HandleNamed(string name) => _handles.TryGetValue(name, out var handle) ? handle : null;
 
-    // Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
-    // takes the name of a built-in schema or of a runtime type that generated code uses.
-    internal void CheckReservedNames()
+    // Only GES's own schemas may name a module of GES.
+    internal void CheckModule()
     {
-        if (Module == "ges" || Module.StartsWith("ges.", StringComparison.Ordinal)) throw Error(Code.ReservedName, _syntax.ModuleOffset, $"The module '{Module}' belongs to GES.");
-        foreach (var declaration in _syntax.Declarations)
-        {
-            if (declaration.Kind == GesSchemaDeclarationKind.Extension && GesReferenceNames.BelongsToGes(declaration.Name))
-                throw Error(Code.ReservedName, declaration.Offset, $"The namespace ':{declaration.Name}' belongs to GES.");
-            if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.Extend || !IsReservedName(declaration.Name)) continue;
-            var written = declaration.Kind == GesSchemaDeclarationKind.Handle ? "@" + declaration.Name
-                : declaration.Kind is GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages or GesSchemaDeclarationKind.Imports ? declaration.Name
-                : ":" + declaration.Name;
-            throw Error(Code.ReservedName, declaration.Offset, $"'{written}' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.");
-        }
+        if (Module == "ges" || Module.StartsWith("ges.", StringComparison.Ordinal)) Report(Error(Code.ReservedName, _syntax.ModuleOffset, $"The module '{Module}' belongs to GES."));
     }
 
     internal static bool IsReservedName(string name) => name.Length > 3 && name.StartsWith("Ges", StringComparison.Ordinal) && name[3] is >= 'A' and <= 'Z';
 
+    // Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
+    // takes the name of a built-in schema or of a runtime type that generated code uses.
+    private GesSchemaException? ReservedName(GesSchemaDeclarationSyntax declaration)
+    {
+        if (declaration.Kind == GesSchemaDeclarationKind.Extension && GesReferenceNames.BelongsToGes(declaration.Name))
+            return Error(Code.ReservedName, declaration.Offset, $"The namespace ':{declaration.Name}' belongs to GES.");
+        if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.Extend || !IsReservedName(declaration.Name)) return null;
+        return Error(Code.ReservedName, declaration.Offset, $"'{Written(declaration)}' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.");
+    }
+
+    private static string Written(GesSchemaDeclarationSyntax declaration) => NamespaceOf(declaration.Kind) switch
+    {
+        '@' => "@" + declaration.Name,
+        '(' => declaration.Name,
+        _ => ":" + declaration.Name
+    };
+
+    // Messages, message sets and sets of imports share one namespace; schemas, projections, tag sets, named types, external types and
+    // networks the other.
+    private static char NamespaceOf(GesSchemaDeclarationKind kind) => kind switch
+    {
+        GesSchemaDeclarationKind.Constant => '$',
+        GesSchemaDeclarationKind.Parameter => ',',
+        GesSchemaDeclarationKind.Handle => '@',
+        GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages or GesSchemaDeclarationKind.Imports => '(',
+        _ => ':'
+    };
+
+    // Judges the name of a declaration, which is one part: reserved, built in or declared before. False when it is declared before, so that
+    // the earlier declaration keeps the name.
+    private bool DeclareName(GesSchemaDeclarationSyntax declaration, GesSchemaNames names, GesHiddenNames hidden, bool isReserved)
+    {
+        if (declaration.Name.Length == 0 || declaration.Kind is GesSchemaDeclarationKind.Extend or GesSchemaDeclarationKind.None) return true;
+        var error = isReserved ? ReservedName(declaration) : null;
+        var kind = NamespaceOf(declaration.Kind);
+        if (declaration.Kind != GesSchemaDeclarationKind.Extension)
+        {
+            if (kind is ':' or '(' && (declaration.Kind == GesSchemaDeclarationKind.External ? IsTaken(declaration.Name) : GesSchemaTypeNames.IsBuiltIn(declaration.Name)))
+                error ??= Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
+            var first = kind is '$' or ',' ? names.Declare(this, kind, declaration.Name, this, declaration.Offset) : null;
+            var isShared = kind == '$' && declaration.Shared;
+            if (kind is not ('$' or ',') || isShared) first ??= names.Declare(null, kind, declaration.Name, this, declaration.Offset);
+            if (first is { } before)
+            {
+                var location = before.Scope.Location(before.Offset);
+                Report(error ?? Error(Code.DuplicateName, declaration.Offset, declaration.Kind switch
+                {
+                    GesSchemaDeclarationKind.Constant => $"{(isShared && before.Scope != this ? "Shared constant" : "Constant")} '{declaration.Name}' is declared twice, first at {Place(location)}.",
+                    GesSchemaDeclarationKind.Parameter => $"Parameter '{declaration.Name}' is declared twice.",
+                    GesSchemaDeclarationKind.Handle => $"Handle type '@{declaration.Name}' is declared twice.",
+                    GesSchemaDeclarationKind.Imports => $"Message, message set or set of imports '{declaration.Name}' is declared twice.",
+                    GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages => $"Message or message set '{declaration.Name}' is declared twice.",
+                    _ => $"'{declaration.Name}' is declared twice."
+                }, location));
+                hidden.HideDeclaration(declaration.Name);
+                return false;
+            }
+        }
+
+        if (error is not null) Report(error);
+        return true;
+    }
+
     internal void DeclareNames(
+        GesSchemaNames names,
+        bool isReserved,
         Dictionary<string, GesResolvedDeclaration> all,
         Dictionary<string, GesResolvedDeclaration> messages,
         List<GesResolvedDeclaration> ordered,
         Dictionary<string, GesSchemaDeclarationSyntax> tagSets,
-        HashSet<string> networks,
         Dictionary<string, GesResolvedHandle> handles,
         List<GesResolvedHandle> orderedHandles,
         Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared,
@@ -1250,38 +1582,42 @@ internal sealed partial class GesFileScope
         _messages = messages;
         foreach (var declaration in _syntax.Declarations)
         {
+            var isFirst = DeclareName(declaration, names, _hidden, isReserved);
+            // What is known of a broken declaration is its name. One without a block whose text goes on behind it is broken too.
+            if (declaration.IsBroken || declaration.IsIncomplete && declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.Handle)
+            {
+                if (declaration.Name.Length > 0) _hidden.HideDeclaration(declaration.Name);
+                continue;
+            }
+
             switch (declaration.Kind)
             {
                 case GesSchemaDeclarationKind.TagSet:
                 {
-                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    if (externals.ByName.ContainsKey(declaration.Name) || all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
+                    if (isFirst) tagSets.TryAdd(declaration.Name, declaration);
                     var members = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var tag in declaration.Tags)
-                        if (!members.Add(tag)) throw Error(Code.DuplicateName, declaration.Offset, $"Tag '#{tag}' is listed twice.");
+                    {
+                        if (members.Add(tag)) continue;
+                        Report(Error(Code.DuplicateName, declaration.Offset, $"Tag '#{tag}' is listed twice."));
+                        declaration.IsBroken = true;
+                        break;
+                    }
+
                     break;
                 }
                 // A named union shares the data namespace with schemas, tag sets and networks.
                 case GesSchemaDeclarationKind.Union:
-                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    if (externals.ByName.ContainsKey(declaration.Name) || all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
+                    if (isFirst) tagSets.TryAdd(declaration.Name, declaration);
                     unions.Declare(declaration, this);
                     break;
                 case GesSchemaDeclarationKind.Network:
-                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    if (externals.ByName.ContainsKey(declaration.Name) || all.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || !networks.Add(declaration.Name))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
                     _networks.Add(declaration);
                     break;
                 case GesSchemaDeclarationKind.Handle:
                 {
                     var handle = new GesResolvedHandle { Name = declaration.Name, Offset = declaration.Offset, Scope = this, Syntax = declaration };
-                    if (!handles.TryAdd(declaration.Name, handle)) throw Error(Code.DuplicateName, declaration.Offset, $"Handle type '@{declaration.Name}' is declared twice.");
+                    if (isFirst) handles.TryAdd(declaration.Name, handle);
                     orderedHandles.Add(handle);
                     _ownHandles.Add(handle);
                     break;
@@ -1290,14 +1626,17 @@ internal sealed partial class GesFileScope
                     DeclareExtension(declaration, extensions);
                     break;
                 case GesSchemaDeclarationKind.External:
-                    DeclareExternal(declaration, all.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name));
+                {
+                    var external = new GesResolvedExternal { Syntax = declaration, Scope = this };
+                    if (isFirst) externals.ByName.TryAdd(declaration.Name, external);
+                    externals.Ordered.Add(external);
+                    _ownExternals.Add(external);
                     break;
+                }
                 case GesSchemaDeclarationKind.Imports:
                 {
-                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name)) throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
                     var set = new GesImportSet(this, declaration);
-                    if (messages.ContainsKey(declaration.Name) || !importSets.TryAdd(declaration.Name, set))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"Message, message set or set of imports '{declaration.Name}' is declared twice.");
+                    if (isFirst) importSets.TryAdd(declaration.Name, set);
                     orderedImportSets.Add(set);
                     break;
                 }
@@ -1305,24 +1644,11 @@ internal sealed partial class GesFileScope
                     // Declares no name; its fields join their schema once all of them are known.
                     break;
                 case GesSchemaDeclarationKind.Constant:
-                    if (_ownConstants.TryGetValue(declaration.Name, out var first))
-                    {
-                        var location = Location(first.Offset);
-                        throw Error(Code.DuplicateName, declaration.Offset, $"Constant '{declaration.Name}' is declared twice, first at {Place(location)}.", location);
-                    }
-
-                    if (declaration.Shared && shared.TryGetValue(declaration.Name, out var other))
-                    {
-                        var location = other.Scope.Location(other.Declaration.Offset);
-                        throw Error(Code.DuplicateName, declaration.Offset, $"Shared constant '{declaration.Name}' is declared twice, first at {Place(location)}.", location);
-                    }
-
-                    _ownConstants.Add(declaration.Name, declaration);
-                    _constants.Add(declaration.Name, declaration.Value!);
-                    if (declaration.Shared) shared.Add(declaration.Name, (this, declaration));
+                    _constants.TryAdd(declaration.Name, declaration.Value!);
+                    if (declaration.Shared) shared.TryAdd(declaration.Name, (this, declaration));
                     break;
                 case GesSchemaDeclarationKind.Parameter:
-                    if (!Parameters.TryAdd(declaration.Name, declaration.Type!)) throw Error(Code.DuplicateName, declaration.Offset, $"Parameter '{declaration.Name}' is declared twice.");
+                    Parameters.TryAdd(declaration.Name, declaration.Type!);
                     break;
                 default:
                     var resolved = new GesResolvedDeclaration
@@ -1339,13 +1665,9 @@ internal sealed partial class GesFileScope
                         Syntax = declaration,
                         Tags = declaration.Tags
                     };
-                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
-                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-                    // Messages, message sets and sets of imports share one namespace; schemas, tag sets and networks the other.
-                    if (resolved.Kind != GesSchemaKind.Schema
-                            ? importSets.ContainsKey(declaration.Name) || !messages.TryAdd(declaration.Name, resolved)
-                            : externals.ByName.ContainsKey(declaration.Name) || tagSets.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !all.TryAdd(declaration.Name, resolved))
-                        throw Error(Code.DuplicateName, declaration.Offset, resolved.Kind == GesSchemaKind.Schema ? $"'{declaration.Name}' is declared twice." : $"Message or message set '{declaration.Name}' is declared twice.");
+                    AddPossible(declaration, resolved);
+                    if (isFirst && _hidden.MayDeclare(declaration.Name)) resolved.AddAnyPossible();
+                    if (isFirst) (resolved.Kind == GesSchemaKind.Schema ? all : messages).TryAdd(declaration.Name, resolved);
                     ordered.Add(resolved);
                     _own.Add(resolved);
                     break;
@@ -1361,41 +1683,87 @@ internal sealed partial class GesFileScope
         foreach (var handle in _ownHandles)
         {
             var syntax = handle.Syntax;
-            RefuseExternal(syntax.State, syntax.StateOffset);
-            if (syntax.State.Length == 0) handle.State = null;
-            else if (!all.TryGetValue(syntax.State, out var state) || state.Kind != GesSchemaKind.Schema)
-                throw Error(Code.InvalidHandle, syntax.StateOffset, $"The state of '@{handle.Name}', ':{syntax.State}', is no declared schema.");
-            else if (state.Abstract) throw Error(Code.InvalidHandle, syntax.StateOffset, $"The state of '@{handle.Name}', ':{syntax.State}', is abstract.");
-            else handle.State = state;
-            if (syntax.Version == GesHandleVersionKind.GesHash && handle.State is null)
-                throw Error(Code.InvalidHandle, syntax.VersionOffset, $"'@{handle.Name}' has no state, whose content hash 'hash(#ges)' would be its version.");
-            if (syntax.Root.Length > 0)
+            try { handle.State = ResolveState(handle, all); }
+            catch (GesSchemaException error)
             {
-                var root = Handle(syntax.Root, syntax.RootOffset);
-                if (root.Syntax.Root.Length > 0)
-                    throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{syntax.Root}' has a root itself; a root has none.");
-                handle.Root = root;
+                handle.IsStateBroken = true;
+                Report(error);
             }
 
-            if (handle.IsLease) ResolveLease(handle);
+            try
+            {
+                if (syntax.Version == GesHandleVersionKind.GesHash && syntax.State.Length == 0)
+                    throw Error(Code.InvalidHandle, syntax.VersionOffset, $"'@{handle.Name}' has no state, whose content hash 'hash(#ges)' would be its version.");
+                if (syntax.Revision is { } revision) handle.Revision = ResolveRevision(revision, all);
+            }
+            catch (GesSchemaException error) { Report(error); }
+
+            try
+            {
+                if (syntax.Root.Length > 0) handle.Root = ResolveRoot(handle);
+            }
+            catch (GesSchemaException error)
+            {
+                handle.IsRootBroken = true;
+                Report(error);
+            }
+
+            if (handle.IsLease)
+            {
+                try { ResolveLeaseTimes(handle); }
+                catch (GesSchemaException error) { Report(error); }
+            }
 
             if (syntax.OnRemoveOffset > 0)
             {
                 if (!handle.IsKeyed)
-                    throw Error(Code.InvalidHandle, syntax.OnRemoveOffset, $"Only a type keyed by a root has 'on remove'; '@{handle.Name}' {(handle.Attached ? "is attached to its root and always removed with it" : "has no root")}.");
-                if (syntax.OnRemove != GesRemovePolicy.Keep && (handle.State is null || handle.Root!.Syntax.State.Length == 0))
-                    throw Error(Code.InvalidHandle, syntax.OnRemoveOffset, $"'@{(handle.State is null ? handle.Name : handle.Root!.Name)}' has no state, so its entries are not stored and 'on remove' can only keep.");
+                    Report(Error(Code.InvalidHandle, syntax.OnRemoveOffset, $"Only a type keyed by a root has 'on remove'; '@{handle.Name}' {(handle.Attached ? "is attached to its root and always removed with it" : "has no root")}."));
+                else if (syntax.OnRemove != GesRemovePolicy.Keep && (syntax.State.Length == 0 || handle.Root is { Syntax.State.Length: 0 }))
+                    Report(Error(Code.InvalidHandle, syntax.OnRemoveOffset, $"'@{(syntax.State.Length == 0 ? handle.Name : handle.Root!.Name)}' has no state, so its entries are not stored and 'on remove' can only keep."));
             }
 
-            if (syntax.Revision is { } revision) handle.Revision = ResolveRevision(revision, all);
             if (syntax.Id is null) continue;
-            handle.Id = ResolveHandleKey(syntax.Id, all, syntax.Root.Length > 0 ? "part" : "id");
-            if (handle.Id.Kind == GesSchemaTypeKind.Number)
-                foreach (var bound in new[] { handle.Id.Constraints.Lower!, handle.Id.Constraints.Upper! })
-                    if (bound.IsParameter) throw Error(Code.InvalidHandle, bound.Offset, "A handle type's bounds are literals or constants, never parameters.");
-                    else if (bound.Value.Exponent + Digits(bound.Value.Significand) > 18)
-                        throw Error(Code.InvalidHandle, bound.Offset, "An integer id or part lies within 18 digits.");
+            try
+            {
+                var id = ResolveHandleKey(syntax.Id, all, syntax.Root.Length > 0 ? "part" : "id");
+                if (id.Kind == GesSchemaTypeKind.Number)
+                    foreach (var bound in new[] { id.Constraints.Lower!, id.Constraints.Upper! })
+                        if (bound.IsParameter) throw Error(Code.InvalidHandle, bound.Offset, "A handle type's bounds are literals or constants, never parameters.");
+                        else if (bound.Value.Exponent + Digits(bound.Value.Significand) > 18)
+                            throw Error(Code.InvalidHandle, bound.Offset, "An integer id or part lies within 18 digits.");
+                handle.Id = id;
+            }
+            catch (GesSchemaException error)
+            {
+                handle.IsIdBroken = true;
+                Report(error);
+            }
         }
+    }
+
+    private GesResolvedDeclaration? ResolveState(GesResolvedHandle handle, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        var syntax = handle.Syntax;
+        if (syntax.State.Length == 0) return null;
+        RefuseExternal(syntax.State, syntax.StateOffset);
+        if (!all.TryGetValue(syntax.State, out var state) || state.Kind != GesSchemaKind.Schema)
+            throw Missing(GesMissing.Type, syntax.State, Code.InvalidHandle, syntax.StateOffset, $"The state of '@{handle.Name}', ':{syntax.State}', is no declared schema.");
+        if (state.Abstract) throw Error(Code.InvalidHandle, syntax.StateOffset, $"The state of '@{handle.Name}', ':{syntax.State}', is abstract.");
+        return state;
+    }
+
+    // The root of a type, which has none itself. A lease type and the type it leases both have a state, and a type has at most one lease type.
+    private GesResolvedHandle ResolveRoot(GesResolvedHandle handle)
+    {
+        var syntax = handle.Syntax;
+        var root = Handle(syntax.Root, syntax.RootOffset);
+        if (root.Syntax.Root.Length > 0) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{syntax.Root}' has a root itself; a root has none.");
+        if (!handle.IsLease) return root;
+        if (syntax.State.Length == 0) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{handle.Name}' has no state; that of a lease type is the record its owner gives the holder.");
+        if (root.Syntax.State.Length == 0) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{root.Name}' has no state, so it has no entries to lease.");
+        if (root.Leased) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{root.Name}' has two lease types; a type has at most one.");
+        root.Leased = true;
+        return root;
     }
 
     // The shortest and longest `idle` time and the longest `grace` time of a lease type, in microseconds: 10s, 24h and 1h.
@@ -1403,15 +1771,9 @@ internal sealed partial class GesFileScope
     private const long MaximumIdleMicroseconds = 86_400_000_000;
     private const long MaximumGraceMicroseconds = 3_600_000_000;
 
-    // A lease type and the type it leases both have a state, a type has at most one lease type, and the times lie in their bounds.
-    private void ResolveLease(GesResolvedHandle handle)
+    private void ResolveLeaseTimes(GesResolvedHandle handle)
     {
         var syntax = handle.Syntax;
-        var root = handle.Root!;
-        if (handle.State is null) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{handle.Name}' has no state; that of a lease type is the record its owner gives the holder.");
-        if (root.Syntax.State.Length == 0) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{root.Name}' has no state, so it has no entries to lease.");
-        if (root.Leased) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{root.Name}' has two lease types; a type has at most one.");
-        root.Leased = true;
         var idle = Microseconds(syntax.Idle!, "The idle time of a lease", Code.InvalidHandle, MaximumIdleMicroseconds);
         if (idle.Down < MinimumIdleMicroseconds || idle.Up > MaximumIdleMicroseconds)
             throw Error(Code.InvalidHandle, syntax.Idle!.Offset, "The idle time of a lease lies between 10s and 86400s.");
@@ -1431,9 +1793,10 @@ internal sealed partial class GesFileScope
         if (syntax.Kind != GesSchemaTypeKind.Reference) return ResolveType(syntax, all);
         RefuseExternal(syntax.Name, syntax.Offset);
         var named = IsNamedType(syntax.Name);
-        if (named ? _unions.Resolve(syntax.Name, all, this, syntax.Offset) is not [var only] || !(IsHandleKey(only) || (role == "id" && HoldsValues(only)))
+        if (named ? _unions.Resolve(syntax.Name, all) is not [var only] || !(IsHandleKey(only) || (role == "id" && HoldsValues(only)))
             : role != "id" || !all.TryGetValue(syntax.Name, out var schema) || schema.Kind != GesSchemaKind.Schema)
-            throw Error(Code.InvalidHandle, syntax.Offset, GesSchemaSourceReader.HandleKeyRule(role));
+            throw (named || all.ContainsKey(syntax.Name) ? Mismatch(syntax.Name, Code.InvalidHandle, syntax.Offset, GesSchemaSourceReader.HandleKeyRule(role))
+                : Missing(GesMissing.Type, syntax.Name, Code.InvalidHandle, syntax.Offset, GesSchemaSourceReader.HandleKeyRule(role)));
         return named ? ResolveType(syntax, all)
             : new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = all[syntax.Name], ReferenceName = syntax.Name, Offset = syntax.Offset };
     }
@@ -1443,14 +1806,25 @@ internal sealed partial class GesFileScope
     // Replaces an id of several values by the Text it is, of the longest canonical text, with its form.
     internal void ResolveIdForm(GesResolvedHandle handle)
     {
+        try { handle.Id = IdForm(handle); }
+        catch (GesSchemaException error)
+        {
+            handle.IsIdBroken = true;
+            Report(error);
+        }
+    }
+
+    private GesResolvedType IdForm(GesResolvedHandle handle)
+    {
         var type = handle.Id;
-        if (!HoldsValues(type)) return;
+        if (!HoldsValues(type)) return type;
+        if (type.Reference?.IsIncomplete == true) throw GesSchemaException.Hidden();
         if (type.Reference?.Syntax.Open == true) throw Error(Code.InvalidExtend, type.Offset, $"The id of '@{handle.Name}' cannot be ':{type.Reference.Name}', which is open; an added field would change the text of every id.");
         if (GesIdForm.Refusal(type) is { } reason) throw Error(Code.InvalidHandle, type.Offset, $"The id of '@{handle.Name}' cannot be this type: {reason}.");
         var form = new GesIdForm(type.Reference?.Name ?? "", GesSchemaBinder.BindId(this, type), GesSchemaCanonical.IdForm(type));
         if (form.MaxLength > GesIdForm.LargestLength)
             throw Error(Code.InvalidHandle, type.Offset, $"The longest text of an id of '@{handle.Name}' has {form.MaxLength} bytes, more than {GesIdForm.LargestLength}.");
-        handle.Id = new GesResolvedType { Kind = GesSchemaTypeKind.Text, Max = form.MaxLength, IdForm = form, Named = type.Named, Offset = type.Offset };
+        return new GesResolvedType { Kind = GesSchemaTypeKind.Text, Max = form.MaxLength, IdForm = form, Named = type.Named, Offset = type.Offset };
     }
 
     private static bool IsHandleKey(GesResolvedType type) => type.Kind switch
@@ -1476,7 +1850,7 @@ internal sealed partial class GesFileScope
 
 
     private GesResolvedHandle Handle(string name, int offset)
-        => _handles.TryGetValue(name, out var handle) ? handle : throw Error(Code.UnknownName, offset, $"Handle type '@{name}' is not declared.");
+        => _handles.TryGetValue(name, out var handle) ? handle : throw Missing(GesMissing.HandleType, name, Code.UnknownName, offset, $"Handle type '@{name}' is not declared.");
 
     internal void Resolve(Dictionary<string, GesResolvedDeclaration> all, Dictionary<string, GesResolvedDeclaration> messages)
     {
@@ -1486,17 +1860,25 @@ internal sealed partial class GesFileScope
             if (declaration.Kind == GesSchemaKind.Messages)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
-                var members = new GesResolvedDeclaration[syntax.Members.Length];
-                for (var index = 0; index < members.Length; index++)
+                var members = new List<GesResolvedDeclaration>(syntax.Members.Length);
+                for (var index = 0; index < syntax.Members.Length; index++)
                 {
                     var name = syntax.Members[index];
-                    if (!seen.Add(name)) throw Error(Code.DuplicateName, syntax.MemberOffsets[index], $"Message '{name}' is listed twice.");
-                    if (!messages.TryGetValue(name, out var member) || member.Kind != GesSchemaKind.Message)
-                        throw Error(Code.UnknownName, syntax.MemberOffsets[index], member is null ? $"Message '{name}' is not declared." : $"'{name}' is a message set; a set lists messages.");
-                    members[index] = member;
+                    try
+                    {
+                        if (!seen.Add(name)) throw Error(Code.DuplicateName, syntax.MemberOffsets[index], $"Message '{name}' is listed twice.");
+                        if (!messages.TryGetValue(name, out var member) || member.Kind != GesSchemaKind.Message)
+                            throw Missing(GesMissing.Message, name, Code.UnknownName, syntax.MemberOffsets[index], member is null ? $"Message '{name}' is not declared." : $"'{name}' is a message set; a set lists messages.");
+                        members.Add(member);
+                    }
+                    catch (GesSchemaException error)
+                    {
+                        declaration.AddPossible(name);
+                        Report(error);
+                    }
                 }
 
-                declaration.Members = members;
+                declaration.Members = members.ToArray();
             }
 
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -1504,29 +1886,58 @@ internal sealed partial class GesFileScope
             if (declaration.Kind == GesSchemaKind.Messages) names.Add(GesSchemaSet.MessageLabel);
             var tags = new HashSet<string>(StringComparer.Ordinal);
             foreach (var tag in syntax.Tags)
-                if (!tags.Add(tag)) throw Error(Code.DuplicateName, syntax.Offset, $"Tag '#{tag}' is listed twice.");
-            declaration.Lets = ResolveLets(syntax, names);
-            var fields = new GesResolvedField[syntax.Fields.Length];
-            var recursive = false;
-            for (var index = 0; index < fields.Length; index++)
             {
-                var field = syntax.Fields[index];
-                if (!names.Add(field.Name))
-                    throw Error(Code.DuplicateName, field.Offset, declaration.Kind == GesSchemaKind.Messages && field.Name == GesSchemaSet.MessageLabel
-                        ? $"A parameter of '{declaration.Name}' cannot be named '{GesSchemaSet.MessageLabel}', which names the carried message."
-                        : $"'{field.Name}' is declared twice in '{declaration.Name}'.");
-                fields[index] = ResolveField(field, index, declaration.Kind, all);
-                CheckDepth(field.Alternatives, fields[index].Alternatives, declaration, top: true);
-                if (fields[index].Alternatives[0].Depth == 0) continue;
-                if (syntax.Open) throw Error(Code.InvalidExtend, field.Alternatives[0].DepthOffset, "A schema with a List with depth is not open.");
-                if (recursive) throw Error(Code.InvalidConstraint, field.Alternatives[0].DepthOffset, "A schema holds at most one List with depth.");
-                recursive = true;
+                if (tags.Add(tag)) continue;
+                Report(Error(Code.DuplicateName, syntax.Offset, $"Tag '#{tag}' is listed twice."));
+                break;
             }
 
-            declaration.Fields = fields;
+            _holder = declaration;
+            declaration.Lets = ResolveLets(declaration, names);
+            var fields = new List<GesResolvedField>(syntax.Fields.Length);
+            var recursive = false;
+            for (var index = 0; index < syntax.Fields.Length; index++)
+            {
+                var field = syntax.Fields[index];
+                // The first field of a name counts; a later one is judged by its own rules all the same.
+                var isFirst = names.Add(field.Name);
+                if (!isFirst)
+                    Report(Error(Code.DuplicateName, field.Offset, declaration.Kind == GesSchemaKind.Messages && field.Name == GesSchemaSet.MessageLabel
+                        ? $"A parameter of '{declaration.Name}' cannot be named '{GesSchemaSet.MessageLabel}', which names the carried message."
+                        : $"'{field.Name}' is declared twice in '{declaration.Name}'."));
+                try
+                {
+                    var resolved = ResolveField(field, index, declaration.Kind, all);
+                    CheckDepth(field.Alternatives, resolved.Alternatives, declaration, top: true);
+                    if (resolved.Alternatives[0].Depth > 0)
+                    {
+                        if (syntax.Open) throw Error(Code.InvalidExtend, field.Alternatives[0].DepthOffset, "A schema with a List with depth is not open.");
+                        if (recursive) throw Error(Code.InvalidConstraint, field.Alternatives[0].DepthOffset, "A schema holds at most one List with depth.");
+                        recursive = true;
+                    }
+
+                    if (isFirst) fields.Add(resolved);
+                    else declaration.AddPossible(field.Name);
+                }
+                catch (GesSchemaException error)
+                {
+                    declaration.AddPossible(field.Name);
+                    Report(error);
+                }
+            }
+
+            _holder = null;
+            declaration.Fields = fields.ToArray();
             if (declaration.Kind != GesSchemaKind.Schema) ResolveArgumentDefaults(declaration);
         }
     }
+
+    // The own field of a declaration as it was written, or null for a broken one and a repeated name.
+    private static GesResolvedField? Own(GesResolvedDeclaration declaration, GesSchemaFieldSyntax written)
+        => Array.Find(declaration.Fields, field => IsOwn(declaration, field, written));
+
+    private static bool IsOwn(GesResolvedDeclaration declaration, GesResolvedField field, GesSchemaFieldSyntax written)
+        => field.Offset == written.Offset && field.Scope == declaration.Scope && field.Name == written.Name;
 
     // Resolves the fields of the `extend schema` blocks in their own file, whose constants they use, and finds the schemas they extend.
     internal void ResolveExtends(Dictionary<string, GesResolvedDeclaration> all, List<GesFieldAddition> additions)
@@ -1535,46 +1946,85 @@ internal sealed partial class GesFileScope
         foreach (var syntax in _syntax.Declarations)
         {
             if (syntax.Kind != GesSchemaDeclarationKind.Extend) continue;
-            RefuseExternal(syntax.Name, syntax.TargetOffset);
-            if (!all.TryGetValue(syntax.Name, out var target)) throw Error(Code.UnknownName, syntax.TargetOffset, $"Schema '{syntax.Name}' is not declared.");
-            if (!target.Syntax.Open)
+            if (syntax.IsBroken)
             {
-                var declared = target.Scope.Location(target.Offset);
-                throw Error(Code.InvalidExtend, syntax.TargetOffset, target.IsProjection ? $"':{syntax.Name}' is a projection, which is never extended; extend its source."
-                    : $"':{syntax.Name}' is not open; only an 'open schema' takes added fields, and it is declared at {Place(declared)}.", declared);
+                // Without a legible name it may extend any open schema.
+                foreach (var schema in all.Values)
+                    if (schema.Name == syntax.Name || syntax.Name.Length == 0 && schema.Syntax.Open) schema.AddAnyPossible();
+                continue;
             }
 
+            GesResolvedDeclaration? target = null;
+            try { target = ExtendedSchema(syntax, all); }
+            catch (GesSchemaException error) { Report(error); }
+
+            // What the block may add to the schema, also where the schema takes none.
+            var named = all.TryGetValue(syntax.Name, out var found) ? found : null;
+            if (named is not null) AddPossible(syntax, named);
             var location = Location(syntax.Offset);
-            var fields = new GesResolvedField[syntax.Fields.Length];
-            for (var index = 0; index < fields.Length; index++)
+            var fields = new List<GesResolvedField>(syntax.Fields.Length);
+            for (var index = 0; index < syntax.Fields.Length; index++)
             {
                 var written = syntax.Fields[index];
-                var field = ResolveField(written, index, GesSchemaKind.Schema, all);
-                CheckDepth(written.Alternatives, field.Alternatives, target, top: true);
-                if (field.Alternatives[0].Depth > 0) throw Error(Code.InvalidExtend, written.Alternatives[0].DepthOffset, "An added field makes no schema recursive.");
-                fields[index] = new GesResolvedField { Name = field.Name, Alternatives = field.Alternatives, Marker = field.Marker, Offset = field.Offset, Scope = this, AddedBy = location, AddedTo = target.Name };
+                try
+                {
+                    var field = ResolveField(written, index, GesSchemaKind.Schema, all);
+                    if (named is not null) CheckDepth(written.Alternatives, field.Alternatives, named, top: true);
+                    if (field.Alternatives[0].Depth > 0) throw Error(Code.InvalidExtend, written.Alternatives[0].DepthOffset, "An added field makes no schema recursive.");
+                    if (target is null) named?.AddPossible(field.Name);
+                    else
+                        fields.Add(new GesResolvedField
+                        {
+                            Name = field.Name,
+                            Alternatives = field.Alternatives,
+                            Marker = field.Marker,
+                            Offset = field.Offset,
+                            Scope = this,
+                            AddedBy = location,
+                            AddedAt = syntax.Offset,
+                            AddedTo = target.Name
+                        });
+                }
+                catch (GesSchemaException error)
+                {
+                    named?.AddPossible(written.Name);
+                    Report(error);
+                }
             }
 
-            additions.Add(new GesFieldAddition { Target = target, Fields = fields, Scope = this });
+            if (target is not null) additions.Add(new GesFieldAddition { Target = target, Fields = fields.ToArray(), Scope = this });
         }
+    }
+
+    private GesResolvedDeclaration ExtendedSchema(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        RefuseExternal(syntax.Name, syntax.TargetOffset);
+        if (!all.TryGetValue(syntax.Name, out var target)) throw Missing(GesMissing.Type, syntax.Name, Code.UnknownName, syntax.TargetOffset, $"Schema '{syntax.Name}' is not declared.");
+        if (target.Syntax.Open) return target;
+        var declared = target.Scope.Location(target.Offset);
+        throw Mismatch(syntax.Name, Code.InvalidExtend, syntax.TargetOffset, target.IsProjection ? $"':{syntax.Name}' is a projection, which is never extended; extend its source."
+            : $"':{syntax.Name}' is not open; only an 'open schema' takes added fields, and it is declared at {Place(declared)}.", declared);
     }
 
     // Adds the fields of a block to its complete schema: each name is new there, and the later of two blocks is wrong.
     internal void AddFields(GesFieldAddition addition)
     {
         var target = addition.Target;
-        for (var index = 0; index < addition.Fields.Length; index++)
+        var fields = addition.Fields;
+        for (var index = 0; index < fields.Length; index++)
         {
-            var field = addition.Fields[index];
-            var first = Array.Find(target.Fields, other => other.Name == field.Name) ?? (Array.FindIndex(addition.Fields, 0, index, other => other.Name == field.Name) is var earlier and >= 0 ? addition.Fields[earlier] : null);
+            var field = fields[index];
+            var first = Array.Find(target.Fields, other => other.Name == field.Name) ?? (Array.FindIndex(fields, 0, index, other => other.Name == field.Name) is var earlier and >= 0 ? fields[earlier] : null);
             var other = first is not null ? first.Scope.Location(first.Offset)
                 : Array.Find(target.Computed, computed => computed.Name == field.Name) is { } derived ? derived.Scope.Location(derived.Offset)
                 : Array.Find(target.Lets, let => let.Name == field.Name) is { } constant ? target.Scope.Location(constant.Offset) : null;
             if (other is null) continue;
-            throw Error(Code.DuplicateName, field.Offset, $"':{target.Name}' already has '{field.Name}', {(first?.AddedBy is null ? "declared" : "added")} at {Place(other)}.", other);
+            Report(Error(Code.DuplicateName, field.Offset, $"':{target.Name}' already has '{field.Name}', {(first?.AddedBy is null ? "declared" : "added")} at {Place(other)}.", other));
+            fields = Array.FindAll(fields, kept => kept != field);
+            index--;
         }
 
-        target.Add(addition.Fields);
+        target.Add(fields);
     }
 
     // An argument default is a literal number or constant, a Boolean, a tag of the argument's single type or the empty List
@@ -1582,39 +2032,88 @@ internal sealed partial class GesFileScope
     // parameters follow the same rules.
     private void ResolveArgumentDefaults(GesResolvedDeclaration declaration)
     {
-        for (var index = 0; index < declaration.Fields.Length; index++)
+        foreach (var argument in declaration.Syntax.Fields)
         {
-            if (declaration.Syntax.Fields[index].Default is not { } written) continue;
-            var field = declaration.Fields[index];
-            // `[:]` is the empty Map here, never a record literal.
-            var emptyMap = written.Record is { Length: 0 } && field.Alternatives[0].Kind == GesSchemaTypeKind.Map;
-            if (written.Value is { Name.Length: > 0 } || (written.Record is not null && !emptyMap))
-                throw Error(Code.InvalidDefault, written.Offset, "An argument default is a literal or a constant.");
-            if (field.Marker == GesSchemaFieldMarker.Optional) throw Error(Code.InvalidDefault, written.Offset, "An argument is optional or has a default, not both.");
-            if (field.Alternatives.Length != 1) throw Error(Code.InvalidDefault, written.Offset, "A union argument takes no default.");
-            field.Default = ResolveDefault(field.Alternatives[0], written);
+            if (argument.Default is not { } written || Own(declaration, argument) is not { } field) continue;
+            try
+            {
+                // `[:]` is the empty Map here, never a record literal.
+                var emptyMap = written.Record is { Length: 0 } && field.Alternatives[0].Kind == GesSchemaTypeKind.Map;
+                if (written.Value is { Name.Length: > 0 } || (written.Record is not null && !emptyMap))
+                    throw Error(Code.InvalidDefault, written.Offset, "An argument default is a literal or a constant.");
+                if (field.Marker == GesSchemaFieldMarker.Optional) throw Error(Code.InvalidDefault, written.Offset, "An argument is optional or has a default, not both.");
+                if (field.Alternatives.Length != 1) throw Error(Code.InvalidDefault, written.Offset, "A union argument takes no default.");
+                field.Default = ResolveDefault(field.Alternatives[0], written);
+            }
+            catch (GesSchemaException error) { Report(error); }
+        }
+    }
+
+    // The schema a `with` takes its fields from, or null for a broken `with`.
+    internal GesResolvedDeclaration? TakenSchema(GesSchemaWithSyntax with)
+    {
+        try
+        {
+            RefuseExternal(with.Name, with.Offset);
+            if (!_all.TryGetValue(with.Name, out var source) || source.Kind != GesSchemaKind.Schema)
+                throw Missing(GesMissing.Type, with.Name, Code.UnknownName, with.Offset, $"Schema '{with.Name}' is not declared.");
+            return source;
+        }
+        catch (GesSchemaException error)
+        {
+            Report(error);
+            return null;
+        }
+    }
+
+    // The source of a projection, or null for a broken one.
+    internal GesResolvedDeclaration? ProjectionSource(GesResolvedDeclaration projection)
+    {
+        var syntax = projection.Syntax;
+        try
+        {
+            RefuseExternal(syntax.State, syntax.StateOffset);
+            if (!_all.TryGetValue(syntax.State, out var source) || source.Kind != GesSchemaKind.Schema)
+                throw Missing(GesMissing.Type, syntax.State, Code.InvalidProjection, syntax.StateOffset, $"The source of '{projection.Name}', ':{syntax.State}', is no declared schema or projection.");
+            if (source.Abstract) throw Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{projection.Name}', ':{syntax.State}', is abstract.");
+            if (source.Packed) throw Error(Code.InvalidProjection, syntax.StateOffset, $"The source of '{projection.Name}', ':{syntax.State}', is packed.");
+            return source;
+        }
+        catch (GesSchemaException error)
+        {
+            Report(error);
+            return null;
         }
     }
 
     // Copies the fields that `with` takes in place, after every schema it takes is composed, then resolves the defaults,
-    // which may name a taken field. The taken fields keep their file and their defaults, unless `all optional` drops them.
-    internal void Compose(GesResolvedDeclaration declaration, Dictionary<string, GesResolvedDeclaration> all)
+    // which may name a taken field. The taken fields keep their file and their defaults, unless `all optional` drops them. `sources` holds
+    // the schema of each `with`, null for a broken one, whose fields nobody knows.
+    internal void Compose(GesResolvedDeclaration declaration, GesResolvedDeclaration?[] sources)
     {
         var syntax = declaration.Syntax;
-        var own = declaration.Fields;
         var merged = new List<GesResolvedField>();
         var origins = new List<int>();
         var takes = new List<(GesResolvedDeclaration, GesSchemaWithSyntax)>();
-        for (var index = 0; index <= own.Length; index++)
+        for (var at = 0; at < sources.Length; at++)
         {
-            foreach (var with in syntax.Withs)
+            var with = syntax.Withs[at];
+            if (sources[at] is { } source && IsLeftOutKnown(source, with)) declaration.AddPossible(source, with.Without);
+            else
             {
-                if (with.Position != index) continue;
-                var source = all[with.Name];
+                sources[at] = null;
+                declaration.AddAnyPossible();
+            }
+        }
+
+        var next = 0;
+        for (var index = 0; index <= syntax.Fields.Length; index++)
+        {
+            for (var at = 0; at < sources.Length; at++)
+            {
+                var with = syntax.Withs[at];
+                if (with.Position != index || sources[at] is not { } source) continue;
                 takes.Add((source, with));
-                for (var excluded = 0; excluded < with.Without.Length; excluded++)
-                    if (!Array.Exists(source.Fields, field => field.Name == with.Without[excluded]) && !Array.Exists(source.Computed, field => field.Name == with.Without[excluded]))
-                        throw Error(Code.UnknownName, with.WithoutOffsets[excluded], $"'{with.Without[excluded]}' is no field of '{source.Name}'.");
                 foreach (var field in source.Fields)
                 {
                     if (Array.IndexOf(with.Without, field.Name) >= 0) continue;
@@ -1630,6 +2129,7 @@ internal sealed partial class GesFileScope
                         Block = field.Block,
                         BlockOffset = field.BlockOffset,
                         Default = with.AllOptional ? null : field.Default,
+                        IsDefaultBroken = !with.AllOptional && field.IsDefaultBroken,
                         Offset = field.Offset,
                         Scope = field.Scope
                     });
@@ -1637,32 +2137,68 @@ internal sealed partial class GesFileScope
                 }
             }
 
-            if (index == own.Length) break;
-            merged.Add(own[index]);
+            if (index == syntax.Fields.Length) break;
+            // The fields that were resolved still stand in written order.
+            if (next == declaration.Fields.Length || !IsOwn(declaration, declaration.Fields[next], syntax.Fields[index])) continue;
+            var own = declaration.Fields[next++];
+            merged.Add(own);
             origins.Add(-1);
         }
 
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var let in declaration.Lets) names.Add(let.Name);
+        // A `with` whose fields do not fit gives one error.
+        HashSet<int>? wrong = null;
         for (var index = 0; index < merged.Count; index++)
         {
             var field = merged[index];
-            var offset = origins[index] >= 0 ? origins[index] : field.Offset;
-            if (!names.Add(field.Name)) throw Error(Code.DuplicateName, offset, $"'{field.Name}' is declared twice in '{declaration.Name}'.");
-            if (field.Marker == GesSchemaFieldMarker.Key && index != 0)
-                throw Error(Code.InvalidKey, offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
+            var isOwn = origins[index] < 0;
+            var offset = isOwn ? field.Offset : origins[index];
+            if (!names.Add(field.Name))
+            {
+                if (isOwn || (wrong ??= []).Add(offset)) Report(Error(Code.DuplicateName, offset, $"'{field.Name}' is declared twice in '{declaration.Name}'."));
+                declaration.AddPossible(field.Name);
+                merged.RemoveAt(index);
+                origins.RemoveAt(index--);
+            }
+            else if (field.Marker == GesSchemaFieldMarker.Key && index != 0 && (isOwn || (wrong ??= []).Add(offset)))
+                Report(Error(Code.InvalidKey, offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union."));
         }
 
         for (var index = 0; index < merged.Count; index++)
-            if (origins[index] >= 0 && merged[index].Default is { Kind: GesSchemaDefaultKind.Field } fallback && !merged.Exists(field => field.Name == fallback.Name))
-                throw Error(Code.InvalidDefault, origins[index], $"'{merged[index].Name}' defaults to '{fallback.Name}', which 'without' leaves out.");
-        ComposeBlock(declaration, merged, origins);
+        {
+            if (origins[index] < 0 || merged[index].Default is not { Kind: GesSchemaDefaultKind.Field } fallback || merged.Exists(field => field.Name == fallback.Name)) continue;
+            if (!declaration.MayHave(fallback.Name) && (wrong ??= []).Add(origins[index]))
+                Report(Error(Code.InvalidDefault, origins[index], $"'{merged[index].Name}' defaults to '{fallback.Name}', which 'without' leaves out."));
+            merged[index].Default = null;
+            merged[index].IsDefaultBroken = true;
+        }
+
+        try { ComposeBlock(declaration, merged, origins); }
+        catch (GesSchemaException error) { Report(error); }
         declaration.Fields = merged.ToArray();
         declaration.Takes = takes.ToArray();
-        declaration.Computed = DeclareComputed(declaration, ComputedEntries(declaration, all), names);
+        declaration.Computed = DeclareComputed(declaration, ComputedEntries(declaration, sources), names);
         _lets.Clear();
         foreach (var let in declaration.Lets) _lets[let.Name] = let;
+        _holder = declaration;
         ResolveDefaults(declaration);
+        _holder = null;
+    }
+
+    // Whether a composed schema has every field that a `with` leaves out.
+    private bool IsLeftOutKnown(GesResolvedDeclaration source, GesSchemaWithSyntax with)
+    {
+        for (var index = 0; index < with.Without.Length; index++)
+        {
+            var name = with.Without[index];
+            if (Array.Exists(source.Fields, field => field.Name == name) || Array.Exists(source.Computed, field => field.Name == name)) continue;
+            if (source.MayHave(name)) continue;
+            Report(Error(Code.UnknownName, with.WithoutOffsets[index], $"'{name}' is no field of '{source.Name}'."));
+            return false;
+        }
+
+        return true;
     }
 
     // Copies the fields a projection takes from its composed source along their paths (specs/Schemas.md#projections). A
@@ -1670,75 +2206,98 @@ internal sealed partial class GesFileScope
     // stays one only when taken bare, and a sibling default only when the sibling is taken bare too.
     internal void ComposeProjection(GesResolvedDeclaration declaration)
     {
-        var source = declaration.Source!;
         var syntax = declaration.Syntax;
+        if (declaration.Source is not { } source)
+        {
+            // Nobody knows what it takes, beside the names it writes.
+            declaration.AddPossible(null);
+            if (syntax.TakesAll) declaration.AddAnyPossible();
+            foreach (var entry in syntax.Taken) declaration.AddPossible(entry.Name);
+            return;
+        }
+
+        if (syntax.TakesAll) declaration.AddPossible(source, []);
         var taken = syntax.TakesAll
             ? Array.ConvertAll(source.Fields, field => new GesSchemaTakenSyntax { Name = field.Name, Path = [field.Name], PathOffsets = [syntax.StateOffset], Offset = syntax.StateOffset })
             : syntax.Taken;
-        var fields = new GesResolvedField[taken.Length];
-        var paths = new GesResolvedField[taken.Length][];
+        var fields = new List<GesResolvedField>(taken.Length);
+        var paths = new List<GesResolvedField[]>(taken.Length);
         var names = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < taken.Length; index++)
         {
             var entry = taken[index];
-            if (!names.Add(entry.Name)) throw Error(Code.InvalidProjection, entry.Offset, $"'{entry.Name}' is taken twice by '{declaration.Name}'.");
-            var holder = source;
-            var path = new GesResolvedField[entry.Path.Length];
-            var throughOptional = false;
-            for (var segment = 0; segment < path.Length; segment++)
+            try
             {
-                var name = entry.Path[segment];
-                var offset = entry.PathOffsets[segment];
-                var field = Array.Find(holder.Fields, candidate => candidate.Name == name);
-                if (field is null)
-                    throw Error(Code.InvalidProjection, offset, Array.Exists(holder.Computed, computed => computed.Name == name)
-                        ? $"'{name}' of '{holder.Name}' is computed; a projection takes stored fields."
-                        : $"'{name}' is no field of '{holder.Name}'.");
-                path[segment] = field;
-                if (segment == path.Length - 1) break;
-                if (field.Alternatives is not [{ Kind: GesSchemaTypeKind.Reference, Reference: { } record }])
-                    throw Error(Code.InvalidProjection, entry.PathOffsets[segment + 1], $"'{name}' of '{holder.Name}' is no Record, so a path cannot continue through it.");
-                throughOptional |= field.Marker == GesSchemaFieldMarker.Optional;
-                holder = record;
+                if (!names.Add(entry.Name)) throw Error(Code.InvalidProjection, entry.Offset, $"'{entry.Name}' is taken twice by '{declaration.Name}'.");
+                var field = Taken(source, entry, index, out var path);
+                if (field.Default is { Kind: GesSchemaDefaultKind.Field } fallback
+                    && (path.Length != 1 || !Array.Exists(taken, other => other.Name == fallback.Name && other.Path is [var only] && only == fallback.Name)))
+                    throw MissingField(declaration, fallback.Name, Code.InvalidDefault, entry.Offset, $"'{field.Name}' defaults to '{fallback.Name}', which '{declaration.Name}' does not take under its name.");
+                fields.Add(field);
+                paths.Add(path);
             }
-
-            var last = path[path.Length - 1];
-            if (Array.Exists(last.Alternatives, alternative => alternative.Depth > 0))
-                throw Error(Code.InvalidProjection, entry.PathOffsets[path.Length - 1], $"'{last.Name}' is a recursive List, which a projection does not take.");
-            var bare = path.Length == 1 && entry.Path[0] == entry.Name;
-            var marker = last.Marker;
-            if (marker == GesSchemaFieldMarker.Key)
+            catch (GesSchemaException error)
             {
-                if (!bare) marker = GesSchemaFieldMarker.None;
-                else if (index != 0) throw Error(Code.InvalidKey, entry.Offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
+                declaration.AddPossible(entry.Name);
+                Report(error);
             }
-
-            if (throughOptional)
-                marker = last.Alternatives.Length > 1 && Array.Exists(last.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing) ? GesSchemaFieldMarker.None : GesSchemaFieldMarker.Optional;
-            fields[index] = new GesResolvedField
-            {
-                Name = entry.Name,
-                Unlabeled = last.Unlabeled,
-                Alternatives = last.Alternatives,
-                Marker = marker,
-                Default = throughOptional ? null : last.Default,
-                Offset = last.Offset,
-                Scope = last.Scope
-            };
-            paths[index] = path;
         }
 
-        for (var index = 0; index < fields.Length; index++)
-            if (fields[index].Default is { Kind: GesSchemaDefaultKind.Field } fallback
-                && (paths[index].Length != 1 || !Array.Exists(taken, entry => entry.Name == fallback.Name && entry.Path is [var only] && only == fallback.Name)))
-                throw Error(Code.InvalidDefault, taken[index].Offset, $"'{fields[index].Name}' defaults to '{fallback.Name}', which '{declaration.Name}' does not take under its name.");
-        declaration.Fields = fields;
-        declaration.Paths = paths;
+        declaration.Fields = fields.ToArray();
+        declaration.Paths = paths.ToArray();
+    }
+
+    // The field at the end of one taken path, as the projection holds it.
+    private GesResolvedField Taken(GesResolvedDeclaration source, GesSchemaTakenSyntax entry, int index, out GesResolvedField[] path)
+    {
+        var holder = source;
+        path = new GesResolvedField[entry.Path.Length];
+        var throughOptional = false;
+        for (var segment = 0; segment < path.Length; segment++)
+        {
+            var name = entry.Path[segment];
+            var field = Array.Find(holder.Fields, candidate => candidate.Name == name);
+            if (field is null)
+                throw MissingField(holder, name, Code.InvalidProjection, entry.PathOffsets[segment], Array.Exists(holder.Computed, computed => computed.Name == name)
+                    ? $"'{name}' of '{holder.Name}' is computed; a projection takes stored fields."
+                    : $"'{name}' is no field of '{holder.Name}'.");
+            path[segment] = field;
+            if (segment == path.Length - 1) break;
+            if (field.Alternatives is not [{ Kind: GesSchemaTypeKind.Reference, Reference: { } record }])
+                throw Error(Code.InvalidProjection, entry.PathOffsets[segment + 1], $"'{name}' of '{holder.Name}' is no Record, so a path cannot continue through it.");
+            throughOptional |= field.Marker == GesSchemaFieldMarker.Optional;
+            holder = record;
+        }
+
+        var last = path[path.Length - 1];
+        if (Array.Exists(last.Alternatives, alternative => alternative.Depth > 0))
+            throw Error(Code.InvalidProjection, entry.PathOffsets[path.Length - 1], $"'{last.Name}' is a recursive List, which a projection does not take.");
+        var bare = path.Length == 1 && entry.Path[0] == entry.Name;
+        var marker = last.Marker;
+        if (marker == GesSchemaFieldMarker.Key)
+        {
+            if (!bare) marker = GesSchemaFieldMarker.None;
+            else if (index != 0) throw Error(Code.InvalidKey, entry.Offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
+        }
+
+        if (throughOptional)
+            marker = last.Alternatives.Length > 1 && Array.Exists(last.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing) ? GesSchemaFieldMarker.None : GesSchemaFieldMarker.Optional;
+        return new GesResolvedField
+        {
+            Name = entry.Name,
+            Unlabeled = last.Unlabeled,
+            Alternatives = last.Alternatives,
+            Marker = marker,
+            Default = throughOptional ? null : last.Default,
+            IsDefaultBroken = !throughOptional && last.IsDefaultBroken,
+            Offset = last.Offset,
+            Scope = last.Scope
+        };
     }
 
     // The computed fields in written order: own ones, and those of a schema taken by `with` where the `with` stands, without
     // the names it leaves out; `all optional` makes taken numbers optional.
-    private List<GesResolvedComputed> ComputedEntries(GesResolvedDeclaration declaration, Dictionary<string, GesResolvedDeclaration> all)
+    private List<GesResolvedComputed> ComputedEntries(GesResolvedDeclaration declaration, GesResolvedDeclaration?[] sources)
     {
         var entries = new List<GesResolvedComputed>();
         var syntax = declaration.Syntax;
@@ -1748,8 +2307,8 @@ internal sealed partial class GesFileScope
         {
             if (ownIndex == syntax.Computed.Length || withIndex < syntax.Withs.Length && syntax.Withs[withIndex].Sequence < syntax.Computed[ownIndex].Sequence)
             {
-                var with = syntax.Withs[withIndex++];
-                foreach (var taken in all[with.Name].Computed)
+                var with = syntax.Withs[withIndex];
+                foreach (var taken in sources[withIndex++]?.Computed ?? [])
                 {
                     if (Array.IndexOf(with.Without, taken.Name) >= 0) continue;
                     entries.Add(new GesResolvedComputed
@@ -1792,44 +2351,64 @@ internal sealed partial class GesFileScope
     // takes; chains resolve in dependency order and must not form a cycle.
     private void ResolveDefaults(GesResolvedDeclaration declaration)
     {
-        var syntax = declaration.Syntax.Fields;
-        for (var index = 0; index < syntax.Length; index++)
+        foreach (var written in declaration.Syntax.Fields)
         {
-            if (syntax[index].Default is not { } written) continue;
-            var field = Array.Find(declaration.Fields, candidate => candidate.Name == syntax[index].Name && candidate.Scope == this && candidate.Offset == syntax[index].Offset)!;
-            if (field.Marker == GesSchemaFieldMarker.Key) throw Error(Code.InvalidDefault, written.Offset, "A key takes no default.");
-            if (Array.Exists(field.Alternatives, alternative => alternative.Anchor != GesSchemaAnchorKind.None))
-                throw Error(Code.InvalidDefault, written.Offset, "A dependent field takes no default; its anchor decides its values.");
-            var name = written.Value?.Name ?? "";
-            if (name.Length > 0 && Array.Exists(declaration.Computed, candidate => candidate.Name == name))
-                throw Error(Code.InvalidDefault, written.Offset, $"'{name}' is computed; a default names a stored field.");
-            var sibling = name.Length > 0 ? Array.Find(declaration.Fields, candidate => candidate.Name == name) : null;
-            if (sibling is not null)
+            if (written.Default is not { } value || Own(declaration, written) is not { } field) continue;
+            try { field.Default = ResolveDefault(declaration, field, value); }
+            catch (GesSchemaException error)
             {
-                var type = GesSchemaCanonical.DefaultType(field.Alternatives);
-                if (type is null) throw Error(Code.InvalidDefault, written.Offset, $"The type of '{field.Name}' belongs to it alone, as a union, Flags or a closed Tag written in place does; a tag set can be shared.");
-                if (type != GesSchemaCanonical.DefaultType(sibling.Alternatives)) throw Error(Code.InvalidDefault, written.Offset, $"'{name}' has another type than '{field.Name}'.");
-                if ((sibling.Marker == GesSchemaFieldMarker.Optional) != (field.Marker == GesSchemaFieldMarker.Optional))
-                    throw Error(Code.InvalidDefault, written.Offset, "A field and the field it defaults to are both optional or both not.");
-                field.Default = new GesResolvedDefault { Kind = GesSchemaDefaultKind.Field, Name = name, Offset = written.Offset };
-                continue;
+                field.IsDefaultBroken = true;
+                Report(error);
             }
-
-            if (name.Length > 0 && !_lets.ContainsKey(name)) throw Error(Code.UnknownName, written.Value!.Offset, $"'{name}' is neither a field nor a let of '{declaration.Name}'.");
-            if (field.Marker == GesSchemaFieldMarker.Optional) throw Error(Code.InvalidDefault, written.Offset, "An optional field takes its default only from another optional field.");
-            if (field.Alternatives.Length != 1) throw Error(Code.InvalidDefault, written.Offset, "A union takes its default only from another field.");
-            field.Default = ResolveDefault(field.Alternatives[0], written);
         }
 
         foreach (var field in declaration.Fields)
         {
-            var seen = new HashSet<GesResolvedField>();
+            HashSet<GesResolvedField>? seen = null;
             for (var current = field; current.Default is { Kind: GesSchemaDefaultKind.Field } fallback;)
             {
-                if (!seen.Add(current)) throw Error(Code.Cycle, field.Default!.Offset, $"The defaults of '{field.Name}' form a cycle.");
+                if (!(seen ??= []).Add(current))
+                {
+                    // One error for the cycle at its first field. Without defaults no later field meets it again.
+                    if (current == field) Report(Error(Code.Cycle, field.Default!.Offset, $"The defaults of '{field.Name}' form a cycle."));
+                    else break;
+                    foreach (var member in seen)
+                    {
+                        member.Default = null;
+                        member.IsDefaultBroken = true;
+                    }
+
+                    break;
+                }
+
                 current = Array.Find(declaration.Fields, candidate => candidate.Name == fallback.Name)!;
             }
         }
+    }
+
+    private GesResolvedDefault ResolveDefault(GesResolvedDeclaration declaration, GesResolvedField field, GesSchemaDefaultSyntax written)
+    {
+        if (field.Marker == GesSchemaFieldMarker.Key) throw Error(Code.InvalidDefault, written.Offset, "A key takes no default.");
+        if (Array.Exists(field.Alternatives, alternative => alternative.Anchor != GesSchemaAnchorKind.None))
+            throw Error(Code.InvalidDefault, written.Offset, "A dependent field takes no default; its anchor decides its values.");
+        var name = written.Value?.Name ?? "";
+        if (name.Length > 0 && Array.Exists(declaration.Computed, candidate => candidate.Name == name))
+            throw Error(Code.InvalidDefault, written.Offset, $"'{name}' is computed; a default names a stored field.");
+        var sibling = name.Length > 0 ? Array.Find(declaration.Fields, candidate => candidate.Name == name) : null;
+        if (sibling is not null)
+        {
+            var type = GesSchemaCanonical.DefaultType(field.Alternatives);
+            if (type is null) throw Error(Code.InvalidDefault, written.Offset, $"The type of '{field.Name}' belongs to it alone, as a union, Flags or a closed Tag written in place does; a tag set can be shared.");
+            if (type != GesSchemaCanonical.DefaultType(sibling.Alternatives)) throw Error(Code.InvalidDefault, written.Offset, $"'{name}' has another type than '{field.Name}'.");
+            if ((sibling.Marker == GesSchemaFieldMarker.Optional) != (field.Marker == GesSchemaFieldMarker.Optional))
+                throw Error(Code.InvalidDefault, written.Offset, "A field and the field it defaults to are both optional or both not.");
+            return new GesResolvedDefault { Kind = GesSchemaDefaultKind.Field, Name = name, Offset = written.Offset };
+        }
+
+        if (name.Length > 0 && !_lets.ContainsKey(name)) throw MissingField(declaration, name, Code.UnknownName, written.Value!.Offset, $"'{name}' is neither a field nor a let of '{declaration.Name}'.");
+        if (field.Marker == GesSchemaFieldMarker.Optional) throw Error(Code.InvalidDefault, written.Offset, "An optional field takes its default only from another optional field.");
+        if (field.Alternatives.Length != 1) throw Error(Code.InvalidDefault, written.Offset, "A union takes its default only from another field.");
+        return ResolveDefault(field.Alternatives[0], written);
     }
 
     private GesResolvedDefault ResolveDefault(GesResolvedType type, GesSchemaDefaultSyntax written)
@@ -1890,7 +2469,11 @@ internal sealed partial class GesFileScope
 
     internal void ResolveRecordDefaults()
     {
-        foreach (var (record, schema, written) in _records) record.Entries = ResolveRecord(schema, written);
+        foreach (var (record, schema, written) in _records)
+        {
+            try { record.Entries = ResolveRecord(schema, written); }
+            catch (GesSchemaException error) { Report(error); }
+        }
     }
 
     // The fields a record literal names, in the field order of its schema. Each name is a stored field, at most once, whose
@@ -1902,7 +2485,7 @@ internal sealed partial class GesFileScope
         foreach (var entry in entries)
         {
             var index = Array.FindIndex(schema.Declared, field => field.Name == entry.Name);
-            if (index < 0) throw Error(Code.InvalidDefault, entry.Offset, $"'{entry.Name}' is no stored field of '{schema.Name}'.");
+            if (index < 0) throw MissingField(schema, entry.Name, Code.InvalidDefault, entry.Offset, $"'{entry.Name}' is no stored field of '{schema.Name}'.");
             if (resolved[index] is not null) throw Error(Code.InvalidDefault, entry.Offset, $"The record literal names '{entry.Name}' twice.");
             var field = schema.Declared[index];
             var value = entry.Value;
@@ -1934,7 +2517,7 @@ internal sealed partial class GesFileScope
         {
             var field = schema.Declared[index];
             if (resolved[index] is { } value) result.Add(new GesResolvedRecordEntry { Field = field, Value = value });
-            else if (field.Default is null && field.Marker != GesSchemaFieldMarker.Optional && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
+            else if (field is { Default: null, IsDefaultBroken: false } && field.Marker != GesSchemaFieldMarker.Optional && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
                 throw Error(Code.InvalidDefault, written.Offset, $"The record literal leaves out '{field.Name}' of '{schema.Name}', which has no default.");
         }
 
@@ -1978,31 +2561,43 @@ internal sealed partial class GesFileScope
 
     // A let is a literal or a file constant. Its name differs from the fields and other lets of its schema and from the
     // parameters of its file, since a bound names either.
-    private GesResolvedLet[] ResolveLets(GesSchemaDeclarationSyntax syntax, HashSet<string> names)
+    private GesResolvedLet[] ResolveLets(GesResolvedDeclaration declaration, HashSet<string> names)
     {
         _lets.Clear();
-        var lets = new GesResolvedLet[syntax.Lets.Length];
-        for (var index = 0; index < lets.Length; index++)
+        var written = declaration.Syntax.Lets;
+        if (written.Length == 0) return [];
+        var lets = new List<GesResolvedLet>(written.Length);
+        foreach (var let in written)
         {
-            var let = syntax.Lets[index];
-            if (!names.Add(let.Name)) throw Error(Code.DuplicateName, let.Offset, $"'{let.Name}' is declared twice in '{syntax.Name}'.");
-            if (Parameters.ContainsKey(let.Name)) throw Error(Code.DuplicateName, let.Offset, $"'{let.Name}' is a parameter of this file.");
-            var literal = let.Value;
-            if (literal.Constant.Length > 0 && !_constants.TryGetValue(literal.Constant, out literal!))
-                throw Error(Code.UnknownName, let.Value.Offset, $"Constant '${let.Value.Constant}' is neither declared in this file nor shared.");
-            var kind = literal.IsPercent ? GesSchemaTypeKind.Percentage : literal.Unit != GesQuantityUnit.UnitNone ? GesSchemaTypeKind.Quantity : GesSchemaTypeKind.Number;
-            var resolved = new GesResolvedLet { Name = let.Name, Kind = kind, Unit = literal.Unit, Value = literal.Value, Offset = let.Offset };
-            resolved.Integer = GesSchemaBinder.CheckLet(this, resolved);
-            lets[index] = resolved;
-            _lets[let.Name] = resolved;
+            try
+            {
+                if (!names.Add(let.Name)) throw Error(Code.DuplicateName, let.Offset, $"'{let.Name}' is declared twice in '{declaration.Name}'.");
+                if (Parameters.ContainsKey(let.Name)) throw Error(Code.DuplicateName, let.Offset, $"'{let.Name}' is a parameter of this file.");
+                var literal = Constant(let.Value);
+                var kind = literal.IsPercent ? GesSchemaTypeKind.Percentage : literal.Unit != GesQuantityUnit.UnitNone ? GesSchemaTypeKind.Quantity : GesSchemaTypeKind.Number;
+                var resolved = new GesResolvedLet { Name = let.Name, Kind = kind, Unit = literal.Unit, Value = literal.Value, Offset = let.Offset };
+                resolved.Integer = GesSchemaBinder.CheckLet(this, resolved);
+                lets.Add(resolved);
+                _lets[let.Name] = resolved;
+            }
+            catch (GesSchemaException error)
+            {
+                declaration.AddPossible(let.Name);
+                Report(error);
+            }
         }
 
-        return lets;
+        return lets.ToArray();
     }
+
+    // The literal a value is, its own or that of the constant it names.
+    private GesSchemaValueSyntax Constant(GesSchemaValueSyntax value)
+        => value.Constant.Length == 0 ? value : _constants.TryGetValue(value.Constant, out var literal) ? literal
+            : throw Missing(GesMissing.Name, value.Constant, Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is neither declared in this file nor shared.");
 
     private GesResolvedField ResolveField(GesSchemaFieldSyntax field, int index, GesSchemaKind owner, Dictionary<string, GesResolvedDeclaration> all)
     {
-        var alternatives = ResolveUnion(field.Alternatives, all);
+        var alternatives = ResolveUnion(field.Alternatives, all, parts: true);
         if (field.Marker == GesSchemaFieldMarker.Key)
         {
             var first = alternatives[0];
@@ -2054,7 +2649,7 @@ internal sealed partial class GesFileScope
             else if (lone < 0) lone = index;
         }
 
-        if (word is null && lone >= 0)
+        if (word is null && lone >= 0 && !declaration.IsIncomplete)
             throw Error(Code.InvalidBlock, origins[lone] >= 0 ? origins[lone] : fields[lone].BlockOffset,
                 $"'{declaration.Name}' has no field marked 'block word', so it has no block form for 'block {PartName(fields[lone].Block)}'.");
         declaration.HeadWords = word?.Alternatives[0].Tags;
@@ -2071,7 +2666,13 @@ internal sealed partial class GesFileScope
     // Two block-form alternatives of one union share no head word, so a block's head chooses among them; checked for every
     // union of the set's fields, List elements and Map values once every schema is composed, in the file that declares the
     // field.
-    internal void CheckBlockUnion(GesResolvedType[] alternatives)
+    internal void CheckBlockUnions(GesResolvedType[] alternatives)
+    {
+        try { CheckBlockUnion(alternatives); }
+        catch (GesSchemaException error) { Report(error); }
+    }
+
+    private void CheckBlockUnion(GesResolvedType[] alternatives)
     {
         if (alternatives.Length > 1)
         {
@@ -2114,67 +2715,31 @@ internal sealed partial class GesFileScope
 
     // A named union stands for its alternatives written in place, which keep its name when it stands alone. Each alternative
     // is checked against those before it as soon as it is resolved.
-    private GesResolvedType[] ResolveUnion(GesSchemaTypeSyntax[] alternatives, Dictionary<string, GesResolvedDeclaration> all)
+    private GesResolvedType[] ResolveUnion(GesSchemaTypeSyntax[] alternatives, Dictionary<string, GesResolvedDeclaration> all, bool parts = false)
     {
         var result = new List<GesResolvedType>(alternatives.Length);
         var labelOffsets = new List<int>(alternatives.Length);
         // A named type of one alternative is that type written in place, not a union.
-        var union = alternatives.Length > 1 || NamedUnion(alternatives[0]) is { } only && _unions.Resolve(only.Name, all, this, alternatives[0].Offset).Length > 1;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var labels = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var alternative in alternatives)
+        var union = alternatives.Length > 1 || NamedUnion(alternatives[0]) is { } only && _unions.Resolve(only.Name, all).Length > 1;
+        if (!parts || alternatives.Length == 1)
         {
-            var start = result.Count;
-            if (NamedUnion(alternative) is { } named)
+            foreach (var alternative in alternatives) AddAlternative(alternative, alternatives.Length == 1, union, all, result, labelOffsets);
+        }
+        else
+        {
+            // Each alternative is a part of its own, and the union is judged only as a whole.
+            var isBroken = false;
+            foreach (var alternative in alternatives)
             {
-                var namedTypes = _unions.Resolve(named.Name, all, this, alternative.Offset);
-                // A named type of one alternative stands where its type does and takes a label like it.
-                if (alternative.Label.Length > 0 && namedTypes.Length > 1)
-                    throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named union; its alternatives keep their own labels.");
-                foreach (var type in namedTypes)
+                try { AddAlternative(alternative, false, union, all, result, labelOffsets); }
+                catch (GesSchemaException error)
                 {
-                    var copy = Relocate(type, alternative.Offset);
-                    copy.Union = alternatives.Length == 1 && namedTypes.Length > 1 ? named.Name : "";
-                    if (namedTypes.Length == 1) copy.Named = named.Name;
-                    result.Add(copy);
-                    labelOffsets.Add(alternative.Label.Length > 0 ? alternative.LabelOffset : alternative.Offset);
-                    if (alternative.Label.Length > 0)
-                    {
-                        if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
-                        if (copy.Kind is GesSchemaTypeKind.Nothing or GesSchemaTypeKind.Failure) throw Error(Code.InvalidUnion, alternative.LabelOffset, $"A :{copy.Kind} alternative holds no value to label.");
-                        copy.Label = alternative.Label;
-                    }
-                }
-            }
-            else
-            {
-                var type = ResolveType(alternative, all);
-                result.Add(type);
-                labelOffsets.Add(alternative.LabelOffset);
-                if (alternative.Label.Length > 0)
-                {
-                    if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
-                    if (type.Kind is GesSchemaTypeKind.Nothing or GesSchemaTypeKind.Failure) throw Error(Code.InvalidUnion, alternative.LabelOffset, $"A :{type.Kind} alternative holds no value to label.");
-                    type.Label = alternative.Label;
+                    Report(error);
+                    isBroken = true;
                 }
             }
 
-            if (!union) continue;
-            for (var index = start; index < result.Count; index++)
-            {
-                var type = result[index];
-                if (!seen.Add(_inInterface ? InterfaceKey(type) : AlternativeKey(type)))
-                    throw type.Kind == GesSchemaTypeKind.Handle
-                        && result.Exists(other => other != type && other.Kind == GesSchemaTypeKind.Handle && other.Handle == type.Handle && other.Projection != type.Projection)
-                        ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")
-                        : result.Exists(other => other.Anchor != GesSchemaAnchorKind.None && other.Kind == type.Kind)
-                        ? Error(Code.InvalidUnion, type.Offset, $"A union repeats the type name {type.Kind}; to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text].")
-                        : type.Kind == GesSchemaTypeKind.Quantity
-                        ? Error(Code.InvalidUnion, type.Offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
-                        : _inInterface ? Error(Code.InvalidUnion, type.Offset, "A union repeats a type name with the same unit.")
-                        : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.");
-                if (type.Constraints.Delta is not null) throw Error(Code.InvalidUnion, type.Offset, "A union alternative has no delta within.");
-            }
+            if (isBroken) throw GesSchemaException.Hidden();
         }
 
         if (!union)
@@ -2183,12 +2748,80 @@ internal sealed partial class GesFileScope
             return result.ToArray();
         }
 
+        CheckAlternatives(result, labelOffsets);
+        return result.ToArray();
+    }
+
+    // Adds what one written alternative stands for: its type, or the alternatives of the named union it names.
+    private void AddAlternative(GesSchemaTypeSyntax alternative, bool isLone, bool union, Dictionary<string, GesResolvedDeclaration> all, List<GesResolvedType> result, List<int> labelOffsets)
+    {
+        var start = result.Count;
+        if (NamedUnion(alternative) is { } named)
+        {
+            var namedTypes = _unions.Resolve(named.Name, all);
+            // A named type of one alternative stands where its type does and takes a label like it.
+            if (alternative.Label.Length > 0 && namedTypes.Length > 1)
+                throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named union; its alternatives keep their own labels.");
+            foreach (var type in namedTypes)
+            {
+                var copy = Relocate(type, alternative.Offset);
+                copy.Union = isLone && namedTypes.Length > 1 ? named.Name : "";
+                if (namedTypes.Length == 1) copy.Named = named.Name;
+                result.Add(copy);
+                labelOffsets.Add(alternative.Label.Length > 0 ? alternative.LabelOffset : alternative.Offset);
+                if (alternative.Label.Length > 0)
+                {
+                    if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
+                    if (copy.Kind is GesSchemaTypeKind.Nothing or GesSchemaTypeKind.Failure) throw Error(Code.InvalidUnion, alternative.LabelOffset, $"A :{copy.Kind} alternative holds no value to label.");
+                    copy.Label = alternative.Label;
+                }
+            }
+        }
+        else
+        {
+            var type = ResolveType(alternative, all);
+            result.Add(type);
+            labelOffsets.Add(alternative.LabelOffset);
+            if (alternative.Label.Length > 0)
+            {
+                if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
+                if (type.Kind is GesSchemaTypeKind.Nothing or GesSchemaTypeKind.Failure) throw Error(Code.InvalidUnion, alternative.LabelOffset, $"A :{type.Kind} alternative holds no value to label.");
+                type.Label = alternative.Label;
+            }
+        }
+
+        if (!union) return;
+        for (var index = start; index < result.Count; index++)
+        {
+            if (result[index].Constraints.Delta is not null) throw Error(Code.InvalidUnion, result[index].Offset, "A union alternative has no delta within.");
+        }
+    }
+
+    // What the alternatives of a union must be together: each of another type and with another name.
+    private void CheckAlternatives(List<GesResolvedType> result, List<int> labelOffsets)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in result)
+        {
+            if (!seen.Add(_inInterface ? InterfaceKey(type) : AlternativeKey(type)))
+                throw type.Kind == GesSchemaTypeKind.Handle
+                    && result.Exists(other => other != type && other.Kind == GesSchemaTypeKind.Handle && other.Handle == type.Handle && other.Projection != type.Projection)
+                    ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")
+                    : result.Exists(other => other.Anchor != GesSchemaAnchorKind.None && other.Kind == type.Kind)
+                    ? Error(Code.InvalidUnion, type.Offset, $"A union repeats the type name {type.Kind}; to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text].")
+                    : type.Kind == GesSchemaTypeKind.Quantity
+                    ? Error(Code.InvalidUnion, type.Offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
+                    : _inInterface ? Error(Code.InvalidUnion, type.Offset, "A union repeats a type name with the same unit.")
+                    : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.");
+        }
+
         // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
         // must stay apart; in an extension or external declaration every unit does.
         var quantities = 0;
         foreach (var alternative in result)
             if (alternative.Kind == GesSchemaTypeKind.Quantity) quantities++;
         var byUnit = quantities > 1;
+        var labels = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < result.Count; index++)
         {
             var type = result[index];
@@ -2198,8 +2831,6 @@ internal sealed partial class GesFileScope
                 : _inInterface ? InterfaceKey(type) : type.Kind.ToString();
             if (!labels.Add(label)) throw Error(Code.DuplicateName, type.Label.Length > 0 ? labelOffsets[index] : type.Offset, $"Two alternatives are both named '{label}'.");
         }
-
-        return result.ToArray();
     }
 
     // Resolves a named type in the file that declares it, without the lets of a schema. Its alternatives are one or more,
@@ -2212,7 +2843,7 @@ internal sealed partial class GesFileScope
         _inNamedUnion = true;
         try
         {
-            var types = ResolveUnion(syntax.Union, all);
+            var types = ResolveUnion(syntax.Union, all, parts: true);
             foreach (var type in types)
             {
                 CheckNamed(type);
@@ -2316,17 +2947,19 @@ internal sealed partial class GesFileScope
     // `@Name(:P)` names a projection that narrows the state of a handle type without a root. Narrowing follows the declared sources by name, since projections are composed only later.
     private GesResolvedDeclaration HandleProjection(GesResolvedHandle handle, GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
     {
-        if (handle.Root is not null)
+        if (handle.Syntax.Root.Length > 0)
             throw Error(Code.InvalidProjection, type.ProjectionOffset, $"'@{type.Name}' has a root; a projection reads a handle type without one.");
+        if (handle.IsStateBroken) throw GesSchemaException.Hidden();
         if (handle.State is null)
             throw Error(Code.InvalidProjection, type.ProjectionOffset, $"'@{type.Name}' has no state, which a projection could read.");
         RefuseExternal(type.Projection, type.ProjectionOffset);
         if (!all.TryGetValue(type.Projection, out var projection) || !projection.IsProjection)
-            throw Error(Code.InvalidProjection, type.ProjectionOffset, $"':{type.Projection}' is no declared projection.");
+            throw Missing(GesMissing.Type, type.Projection, Code.InvalidProjection, type.ProjectionOffset, $"':{type.Projection}' is no declared projection.");
         var source = projection;
-        for (var steps = 0; source.IsProjection && steps <= all.Count; steps++)
+        for (var steps = 0; source.IsProjection; steps++)
         {
-            if (!all.TryGetValue(source.Syntax.State, out var next)) break;
+            // A source that is missing or leads back is reported there.
+            if (!all.TryGetValue(source.Syntax.State, out var next) || steps > all.Count) throw GesSchemaException.Hidden();
             source = next;
             if (source == handle.State) return projection;
         }
@@ -2339,26 +2972,30 @@ internal sealed partial class GesFileScope
     private GesResolvedDeclaration HandleWithin(GesResolvedHandle handle, GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
     {
         RefuseExternal(type.Within, type.WithinOffset);
+        if (handle.IsStateBroken) throw GesSchemaException.Hidden();
         if (!all.TryGetValue(type.Within, out var projection) || projection.Kind != GesSchemaKind.Schema)
         {
-            if (!_tagSets.ContainsKey(type.Within)) throw Error(Code.UnknownName, type.WithinOffset, $"Projection ':{type.Within}' is not declared.");
+            if (!_tagSets.ContainsKey(type.Within)) throw Missing(GesMissing.Type, type.Within, Code.UnknownName, type.WithinOffset, $"Projection ':{type.Within}' is not declared.");
         }
         else if (handle.State is { } state)
         {
-            var filtered = false;
+            var (filtered, isOpen) = (false, false);
             var source = projection;
-            for (var steps = 0; source.IsProjection && steps <= all.Count; steps++)
+            for (var steps = 0; source.IsProjection; steps++)
             {
                 filtered |= source.Syntax.Filter is not null;
-                if (!all.TryGetValue(source.Syntax.State, out var next)) break;
+                // What could not be read of a projection may be its rule.
+                isOpen |= source.Syntax.IsIncomplete;
+                if (!all.TryGetValue(source.Syntax.State, out var next) || steps > all.Count) throw GesSchemaException.Hidden();
                 source = next;
                 if (source != state) continue;
                 if (filtered) return projection;
+                if (isOpen) throw GesSchemaException.Hidden();
                 break;
             }
         }
 
-        throw Error(Code.InvalidProjection, type.WithinOffset, $"':{type.Within}' is no filtered projection of '@{type.Name}', whose rule an entry could pass.");
+        throw Mismatch(type.Within, Code.InvalidProjection, type.WithinOffset, $"':{type.Within}' is no filtered projection of '@{type.Name}', whose rule an entry could pass.");
     }
 
     private GesResolvedType ResolveType(GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
@@ -2366,6 +3003,7 @@ internal sealed partial class GesFileScope
         if (type.Kind == GesSchemaTypeKind.Handle)
         {
             var handle = Handle(type.Name, type.Offset);
+            if (type.Versioned && handle is { Attached: true, IsRootBroken: true }) throw GesSchemaException.Hidden();
             if (type.Versioned && !handle.Versioned)
                 throw Error(Code.InvalidHandle, type.Offset, $"'@{type.Name}' has no version, so '@{type.Name}~' does not exist.");
             var projection = type.Projection.Length > 0 ? HandleProjection(handle, type, all) : null;
@@ -2388,9 +3026,10 @@ internal sealed partial class GesFileScope
 
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if (type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var tagSet))
-            return tagSet.Kind != GesSchemaDeclarationKind.Union ? new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset }
+            return tagSet.IsBroken || tagSet.IsIncomplete ? throw GesSchemaException.Hidden()
+                : tagSet.Kind != GesSchemaDeclarationKind.Union ? new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset }
                 // A named type of one alternative stands wherever that type does, one of several only where a union does.
-                : _unions.Resolve(type.Name, all, this, type.Offset) is { Length: 1 } single ? Named(Relocate(single[0], type.Offset), type.Name)
+                : _unions.Resolve(type.Name, all) is { Length: 1 } single ? Named(Relocate(single[0], type.Offset), type.Name)
                 : throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named type of several alternatives, which stands only where a union does.");
         if (type.Kind == GesSchemaTypeKind.Reference)
         {
@@ -2401,13 +3040,13 @@ internal sealed partial class GesFileScope
 
         GesResolvedDeclaration? reference = null;
         if (type.Kind == GesSchemaTypeKind.Reference && (!all.TryGetValue(type.Name, out reference) || reference.Kind != GesSchemaKind.Schema))
-            throw Error(Code.UnknownName, type.Offset, $"Schema '{type.Name}' is not declared.");
+            throw Missing(GesMissing.Type, type.Name, Code.UnknownName, type.Offset, $"Schema '{type.Name}' is not declared.");
         if (reference is { Abstract: true }) throw Error(Code.InvalidAbstract, type.Offset, $"'{type.Name}' is abstract; only 'with' takes its fields.");
         if (type.Details.Length > 0)
         {
             RefuseExternal(type.Details, type.DetailsOffset);
             if (!all.TryGetValue(type.Details, out reference) || reference.Kind != GesSchemaKind.Schema)
-                throw Error(Code.UnknownName, type.DetailsOffset, $"Schema '{type.Details}' is not declared; the details of a :Failure are a schema.");
+                throw Missing(GesMissing.Type, type.Details, Code.UnknownName, type.DetailsOffset, $"Schema '{type.Details}' is not declared; the details of a :Failure are a schema.");
             if (reference.Abstract) throw Error(Code.InvalidAbstract, type.DetailsOffset, $"'{type.Details}' is abstract; only 'with' takes its fields.");
         }
 
@@ -2552,7 +3191,7 @@ internal sealed partial class GesFileScope
     {
         RefuseExternal(type.BoundName, type.BoundOffset);
         return all.TryGetValue(type.BoundName, out var schema) && schema.Kind == GesSchemaKind.Schema ? schema
-            : throw Error(Code.UnknownName, type.BoundOffset, $"Schema or named type '{type.BoundName}' is not declared.");
+            : throw Missing(GesMissing.Type, type.BoundName, Code.UnknownName, type.BoundOffset, $"Schema or named type '{type.BoundName}' is not declared.");
     }
 
     // Whether a name is a named type, `type :Name as ...`, rather than a tag set or another declaration.
@@ -2576,7 +3215,7 @@ internal sealed partial class GesFileScope
     private long LetMax(GesSchemaTypeSyntax type)
     {
         if (_inNamedUnion) throw NamedUnionValue(type.MaxName, type.MaxOffset);
-        if (!_lets.TryGetValue(type.MaxName, out var let)) throw Error(Code.UnknownName, type.MaxOffset, $"'{type.MaxName}' is no let of this schema.");
+        if (!_lets.TryGetValue(type.MaxName, out var let)) throw MissingField(_holder, type.MaxName, Code.UnknownName, type.MaxOffset, $"'{type.MaxName}' is no let of this schema.");
         if (let.Kind != GesSchemaTypeKind.Number) throw Error(Code.UnitMismatch, type.MaxOffset, $"Let '{type.MaxName}' has a unit; a maximum is a whole number.");
         if (!let.Integer || let.Value.Significand <= 0 || let.Value.Exponent + Digits(let.Value.Significand) > 12)
             throw Error(Code.InvalidConstraint, type.MaxOffset, $"Let '{type.MaxName}' is no positive whole number of at most 12 digits.");
@@ -2631,14 +3270,15 @@ internal sealed partial class GesFileScope
                 return new GesResolvedValue { Value = let.Value, Offset = value.Offset };
             }
 
-            if (!bound) throw Error(Code.UnknownName, value.Offset, $"'{value.Name}' is no let of this schema; a step and a delta range never name a parameter.");
-            if (!Parameters.TryGetValue(value.Name, out var parameter)) throw Error(Code.UnknownName, value.Offset, $"'{value.Name}' is neither a let of this schema nor a parameter of this file.");
+            if (!bound) throw MissingField(_holder, value.Name, Code.UnknownName, value.Offset, $"'{value.Name}' is no let of this schema; a step and a delta range never name a parameter.");
+            if (!Parameters.TryGetValue(value.Name, out var parameter))
+                throw _holder?.MayHave(value.Name) == true ? GesSchemaException.Hidden()
+                    : Missing(GesMissing.Name, value.Name, Code.UnknownName, value.Offset, $"'{value.Name}' is neither a let of this schema nor a parameter of this file.");
             if (parameter.Unit != unit || (parameter.Kind == GesSchemaTypeKind.Percentage) != percentage) throw Error(Code.UnitMismatch, value.Offset, $"Parameter '{value.Name}' has another kind or unit than its field.");
             return new GesResolvedValue { Parameter = value.Name, Offset = value.Offset };
         }
 
-        var literal = value;
-        if (value.Constant.Length > 0 && !_constants.TryGetValue(value.Constant, out literal!)) throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is neither declared in this file nor shared.");
+        var literal = Constant(value);
         if (literal.Unit != unit || literal.IsPercent != percentage) throw Error(Code.UnitMismatch, value.Offset, "A value has another unit than its field.");
         return new GesResolvedValue { Value = literal.Value, Offset = value.Offset };
     }

@@ -99,55 +99,67 @@ final class GesExternalNames {
 }
 
 extension GesFileScope {
-    func declareExternal(_ declaration: GesSchemaDeclarationSyntax, _ taken: Bool) throws {
-        if GesSchemaTypeNames.isBuiltIn(declaration.name) && !(isBuiltin && ["Box", "Poly", "Disc"].contains(declaration.name)) {
-            throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
-        }
-        if taken || externals.byName[declaration.name] != nil { throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.") }
-        let external = GesResolvedExternal(declaration, self)
-        externals.byName[declaration.name] = external
-        externals.ordered.append(external)
-        ownExternals.append(external)
-    }
+    // Whether an external type cannot have the name of a built-in type.
+    func isTaken(_ name: String) -> Bool { GesSchemaTypeNames.isBuiltIn(name) && !(isBuiltin && ["Box", "Poly", "Disc"].contains(name)) }
 
     // Refuses the name of an external type wherever a type needs an encoding (specs/Schemas.md#external-types).
     func refuseExternal(_ name: String, _ offset: Int) throws {
         if externals.byName[name] != nil {
-            throw error(Code.invalidExternal, offset, "':\(name)' is an external type, which has no encoding; only extensions and external types name it.")
+            throw mismatch(name, Code.invalidExternal, offset, "':\(name)' is an external type, which has no encoding; only extensions and external types name it.")
         }
     }
 
     // Resolves fields and constructors like the arguments of an extension.
-    func resolveExternals(_ all: [String: GesResolvedDeclaration]) throws {
+    func resolveExternals(_ all: [String: GesResolvedDeclaration]) {
         inInterface = true
         defer { inInterface = false }
         for external in ownExternals {
             let syntax = external.syntax
+            // Each name with its first field that is no broken one.
+            var fields: [String: GesResolvedField?] = [:]
+            // The names that its broken parts may declare.
+            var holder: GesResolvedDeclaration?
+            if syntax.isIncomplete {
+                holder = GesResolvedDeclaration(kind: .schema, name: syntax.name, offset: syntax.offset, scope: self, syntax: syntax, tags: [])
+                addPossible(syntax, holder!)
+            }
             for (index, written) in syntax.fields.enumerated() {
-                let field = try resolveField(written, index, .message, all)
-                if external.fields.contains(where: { $0.name == field.name }) {
-                    throw error(Code.duplicateName, field.offset, "'\(field.name)' is declared twice in ':\(syntax.name)'.")
+                if fields[written.name] == nil {
+                    fields[written.name] = .some(nil)
+                } else {
+                    report(error(Code.duplicateName, written.offset, "'\(written.name)' is declared twice in ':\(syntax.name)'."))
                 }
-                external.fields.append(field)
+                do {
+                    let field = try resolveField(written, index, .message, all)
+                    external.fields.append(field)
+                    if fields[field.name]! == nil { fields[field.name] = field }
+                } catch { report(error) }
             }
 
             var signatures: Set<String> = []
             for constructor in syntax.constructors {
+                var names: Set<String> = []
                 var arguments: [GesResolvedField] = []
                 for (index, argument) in constructor.arguments.enumerated() {
-                    guard let field = external.fields.first(where: { $0.name == argument.name }) else {
-                        throw error(Code.invalidExternal, argument.offset, "The argument '\(argument.name)' is no field of ':\(syntax.name)'; a constructor takes values of its fields.")
-                    }
-                    if arguments.contains(where: { $0.name == argument.name }) {
-                        throw error(Code.duplicateName, argument.offset, "The constructor takes '\(argument.name)' twice.")
-                    }
-                    arguments.append(argument.alternatives.isEmpty ? field : try resolveField(argument, index, .message, all))
+                    do {
+                        if !names.insert(argument.name).inserted { throw error(Code.duplicateName, argument.offset, "The constructor takes '\(argument.name)' twice.") }
+                        guard let field = fields[argument.name] else {
+                            throw missingField(
+                                holder,
+                                argument.name,
+                                Code.invalidExternal,
+                                argument.offset,
+                                "The argument '\(argument.name)' is no field of ':\(syntax.name)'; a constructor takes values of its fields."
+                            )
+                        }
+                        if let taken = argument.alternatives.isEmpty ? field : try resolveField(argument, index, .message, all) { arguments.append(taken) }
+                    } catch { report(error) }
                 }
 
                 // The labels decide which constructor a call means, whatever their order.
-                let signature = syntax.name + "(" + arguments.map(\.name).sorted(by: GesText.scalarLess).joined(separator: ",") + ")"
+                let signature = syntax.name + "(" + names.sorted(by: GesText.scalarLess).joined(separator: ",") + ")"
                 if !signatures.insert(signature).inserted {
-                    throw error(Code.duplicateName, constructor.offset, "':\(signature)' is declared twice; the labels of two constructors differ, not only their order.")
+                    report(error(Code.duplicateName, constructor.offset, "':\(signature)' is declared twice; the labels of two constructors differ, not only their order."))
                 }
                 external.constructors.append(arguments)
             }

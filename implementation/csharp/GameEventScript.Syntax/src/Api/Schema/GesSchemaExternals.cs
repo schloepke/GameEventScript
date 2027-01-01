@@ -104,20 +104,11 @@ internal sealed partial class GesFileScope
 
     private bool IsTaken(string name) => GesSchemaTypeNames.IsBuiltIn(name) && !(Builtin && name is "Box" or "Poly" or "Disc");
 
-    private void DeclareExternal(GesSchemaDeclarationSyntax declaration, bool taken)
-    {
-        if (IsTaken(declaration.Name)) throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
-        var external = new GesResolvedExternal { Syntax = declaration, Scope = this };
-        if (taken || !_externals.ByName.TryAdd(declaration.Name, external)) throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
-        _externals.Ordered.Add(external);
-        _ownExternals.Add(external);
-    }
-
     // Refuses the name of an external type wherever a type needs an encoding (specs/Schemas.md#external-types).
     internal void RefuseExternal(string name, int offset)
     {
         if (_externals.ByName.ContainsKey(name))
-            throw Error(Code.InvalidExternal, offset, $"':{name}' is an external type, which has no encoding; only extensions and external types name it.");
+            throw Mismatch(name, Code.InvalidExternal, offset, $"':{name}' is an external type, which has no encoding; only extensions and external types name it.");
     }
 
     // Resolves fields and constructors like the arguments of an extension.
@@ -128,35 +119,51 @@ internal sealed partial class GesFileScope
         foreach (var external in _ownExternals)
         {
             var syntax = external.Syntax;
-            var fields = new Dictionary<string, GesResolvedField>(StringComparer.Ordinal);
-            external.Fields = new GesResolvedField[syntax.Fields.Length];
-            for (var index = 0; index < external.Fields.Length; index++)
+            var fields = new Dictionary<string, GesResolvedField?>(StringComparer.Ordinal);
+            var resolved = new List<GesResolvedField>(syntax.Fields.Length);
+            // The names that its broken parts may declare.
+            GesResolvedDeclaration? holder = null;
+            if (syntax.IsIncomplete) AddPossible(syntax, holder = new GesResolvedDeclaration { Name = syntax.Name, Scope = this, Syntax = syntax });
+            for (var index = 0; index < syntax.Fields.Length; index++)
             {
-                var field = ResolveField(syntax.Fields[index], index, GesSchemaKind.Message, all);
-                if (!fields.TryAdd(field.Name, field)) throw Error(Code.DuplicateName, field.Offset, $"'{field.Name}' is declared twice in ':{syntax.Name}'.");
-                external.Fields[index] = field;
+                var written = syntax.Fields[index];
+                if (!fields.TryAdd(written.Name, null)) Report(Error(Code.DuplicateName, written.Offset, $"'{written.Name}' is declared twice in ':{syntax.Name}'."));
+                try
+                {
+                    var field = ResolveField(written, index, GesSchemaKind.Message, all);
+                    resolved.Add(field);
+                    fields[field.Name] ??= field;
+                }
+                catch (GesSchemaException error) { Report(error); }
             }
 
+            external.Fields = resolved.ToArray();
             var signatures = new HashSet<string>(StringComparer.Ordinal);
             external.Constructors = new GesResolvedField[syntax.Constructors.Length][];
             for (var index = 0; index < external.Constructors.Length; index++)
             {
                 var constructor = syntax.Constructors[index];
                 var names = new HashSet<string>(StringComparer.Ordinal);
-                var arguments = new GesResolvedField[constructor.Arguments.Length];
-                for (var position = 0; position < arguments.Length; position++)
+                var arguments = new List<GesResolvedField>(constructor.Arguments.Length);
+                for (var position = 0; position < constructor.Arguments.Length; position++)
                 {
                     var argument = constructor.Arguments[position];
-                    if (!fields.TryGetValue(argument.Name, out var field))
-                        throw Error(Code.InvalidExternal, argument.Offset, $"The argument '{argument.Name}' is no field of ':{syntax.Name}'; a constructor takes values of its fields.");
-                    if (!names.Add(argument.Name)) throw Error(Code.DuplicateName, argument.Offset, $"The constructor takes '{argument.Name}' twice.");
-                    arguments[position] = argument.Alternatives.Length == 0 ? field : ResolveField(argument, position, GesSchemaKind.Message, all);
+                    try
+                    {
+                        if (!names.Add(argument.Name)) throw Error(Code.DuplicateName, argument.Offset, $"The constructor takes '{argument.Name}' twice.");
+                        if (!fields.TryGetValue(argument.Name, out var field))
+                            throw MissingField(holder, argument.Name, Code.InvalidExternal, argument.Offset,
+                                $"The argument '{argument.Name}' is no field of ':{syntax.Name}'; a constructor takes values of its fields.");
+                        if (argument.Alternatives.Length > 0) field = ResolveField(argument, position, GesSchemaKind.Message, all);
+                        if (field is not null) arguments.Add(field);
+                    }
+                    catch (GesSchemaException error) { Report(error); }
                 }
 
                 // The labels decide which constructor a call means, whatever their order.
                 var signature = GesExternalTypeConstructorReference.CreateSignatureId(syntax.Name, names);
-                if (!signatures.Add(signature)) throw Error(Code.DuplicateName, constructor.Offset, $"':{signature}' is declared twice; the labels of two constructors differ, not only their order.");
-                external.Constructors[index] = arguments;
+                if (!signatures.Add(signature)) Report(Error(Code.DuplicateName, constructor.Offset, $"':{signature}' is declared twice; the labels of two constructors differ, not only their order."));
+                external.Constructors[index] = arguments.ToArray();
             }
         }
 

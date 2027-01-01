@@ -41,6 +41,12 @@ internal sealed partial class GesSchemaSourceReader
     // Whether a declaration or the end of the text ended the list being read without its bracket, so that nothing else of its declaration follows.
     private bool _ended;
 
+    // The broken entries of the declaration being read, each from its start to where reading went on; null without one.
+    private List<(int Start, int End)>? _skipped;
+
+    // From where to where the last look of IsInside went.
+    private (int Start, int End) _line = (0, -1);
+
     // How many parentheses and brackets were open before each open brace, while the reader looks for the next entry.
     private Stack<int>? _braces;
 
@@ -76,6 +82,29 @@ internal sealed partial class GesSchemaSourceReader
     // Notes why the entry that begins at `start` was not read, and goes to the next entry of its list or to the closing bracket. False when a
     // declaration or the end of the text comes first and ends the list, where the reader then stands.
     private bool NextEntry(int start, char closing, EntryKind kind)
+    {
+        if (_entryBefore >= 0 && kind != EntryKind.OwnsLine && MayGoOn(start, closing, kind)) (_skipped ??= []).Add((_entryBefore, start));
+        var found = FindEntry(start, closing, kind);
+        (_skipped ??= []).Add((start, _position));
+        return found;
+    }
+
+    // Whether what stands at `start` may belong to the entry in front of it: a line that begins like no entry, a sign behind a comma, or what
+    // stands in parentheses that it has not opened.
+    private bool MayGoOn(int start, char closing, EntryKind kind)
+    {
+        if (!IsEntry(start, kind) && (AtLineStart(start) || start < _text.Length && !GesText.IsAsciiLetter(_text[start]))) return true;
+        return closing == '}' && !AtLineStart(start) && IsInside(start);
+    }
+
+    // Where the next entry of a list begins, which is here.
+    private int NextStart()
+    {
+        _entryBefore = _entry;
+        return _entry = _position;
+    }
+
+    private bool FindEntry(int start, char closing, EntryKind kind)
     {
         _failed = false;
         _typeNesting = 0;
@@ -123,7 +152,7 @@ internal sealed partial class GesSchemaSourceReader
                 return false;
             }
 
-            if ((line || comma) && index >= _failure.Resume && open == 0 && braces.Count == 0 && IsEntry(index, kind))
+            if ((line || comma && (closing == ')' || !IsInside(index))) && index >= _failure.Resume && open == 0 && braces.Count == 0 && IsEntry(index, kind))
             {
                 _position = index;
                 return true;
@@ -153,7 +182,7 @@ internal sealed partial class GesSchemaSourceReader
                     open--;
                     break;
                 default:
-                    if (c != closing || braces.Count > 0) break;
+                    if (c != closing || braces.Count > 0 || c == '}' && IsSurplus(index)) break;
                     _position = index;
                     return true;
             }
@@ -164,6 +193,40 @@ internal sealed partial class GesSchemaSourceReader
         _position = _text.Length;
         _ended = true;
         return false;
+    }
+
+    // Whether what follows a comma at `index` stands in parentheses or brackets whose opening one is missing, because one of them closes on the
+    // same line without being opened: then `y:` is no field but a part of `:Point(x: 0m, y: 0m)`.
+    private bool IsInside(int index)
+    {
+        // One look serves every entry up to the place where it ended.
+        if (index < _line.Start || index > _line.End)
+        {
+            var open = 0;
+            var end = index;
+            for (; end < _text.Length && _text[end] is not ('\r' or '\n'); end++)
+            {
+                var c = _text[end];
+                if (c is '(' or '[') open++;
+                else if (c is ')' or ']' && --open < 0) break;
+                else if (c == '/' && end + 1 < _text.Length && _text[end + 1] == '/') end = LineEnd(end) - 1;
+                else if (c is '"' or '\'') end = GesSchemaHighlighting.TextEnd(_text, end) - 1;
+            }
+
+            _line = (index, end);
+        }
+
+        return _line.End < _text.Length && _text[_line.End] is ')' or ']';
+    }
+
+    // Whether the brace at `index` is one too many: reading failed at it or right in front of it, and what follows a closing one
+    // on its line is a comma, another one or a declaration.
+    private bool IsSurplus(int index)
+    {
+        for (var before = Math.Min(_failure.Offset, index); before < index; before++)
+            if (_text[before] is ' ' or '\t' or '\r' or '\n') return false;
+        for (index++; index < _text.Length && _text[index] is ' ' or '\t';) index++;
+        return index < _text.Length && _text[index] is not ('\r' or '\n' or ',' or '}' or '/') && !IsDeclaration(index);
     }
 
     // Notes why the declaration that begins at `start` was not read, and goes to the next line that begins like one.
@@ -183,6 +246,39 @@ internal sealed partial class GesSchemaSourceReader
 
         _position = index;
     }
+
+    // What is known of a declaration that was not read: its kind and name, if its head got so far, and its text.
+    private GesSchemaDeclarationSyntax Broken(GesSchemaDeclarationSyntax read, int start)
+    {
+        var kind = KindOf(_keyword);
+        // `schema :Name with` has lost its `extend`, and declares nothing.
+        if (kind == GesSchemaDeclarationKind.Schema && _nameEnd >= 0 && IsWordAt(_nameEnd, "with")) kind = GesSchemaDeclarationKind.Extend;
+        return new GesSchemaDeclarationSyntax { Kind = kind, Name = _name, NameEnd = _nameEnd, Offset = start, Shared = read.Shared, IsBroken = true, Skipped = [(start, _position)] };
+    }
+
+    private static GesSchemaDeclarationKind KindOf(string keyword) => keyword switch
+    {
+        "constant" => GesSchemaDeclarationKind.Constant,
+        "parameter" => GesSchemaDeclarationKind.Parameter,
+        "schema" => GesSchemaDeclarationKind.Schema,
+        "message" => GesSchemaDeclarationKind.Message,
+        "messages" => GesSchemaDeclarationKind.Messages,
+        "tags" => GesSchemaDeclarationKind.TagSet,
+        "type" => GesSchemaDeclarationKind.Union,
+        "network" => GesSchemaDeclarationKind.Network,
+        "handle" => GesSchemaDeclarationKind.Handle,
+        "projection" => GesSchemaDeclarationKind.Projection,
+        "extension" => GesSchemaDeclarationKind.Extension,
+        "external" => GesSchemaDeclarationKind.External,
+        "extend" => GesSchemaDeclarationKind.Extend,
+        "imports" => GesSchemaDeclarationKind.Imports,
+        _ => GesSchemaDeclarationKind.None
+    };
+
+    // Whether text at `start` that is no declaration may belong to the declaration in front of it, as behind a bracket too many. What follows a
+    // constant or parameter on a line of its own is rather a declaration with a misspelled keyword.
+    private bool MayContinue(GesSchemaDeclarationSyntax declaration, int start)
+        => !IsDeclaration(start) && (declaration.Kind is not (GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter) || !GesText.IsAsciiLower(_text[start]) || !AtLineStart(start));
 
     private int LineEnd(int index)
     {
@@ -207,8 +303,8 @@ internal sealed partial class GesSchemaSourceReader
             EntryKind.Field => AtLabel() || AtWithType() || AtLet(),
             EntryKind.Argument => AtLabel() || AtUnlabeled(),
             EntryKind.Member => _position < _text.Length && GesText.IsAsciiUpper(_text[_position]),
-            EntryKind.Taken => _position < _text.Length && GesText.IsAsciiLower(_text[_position]),
-            EntryKind.Route => AtWord("client") || AtWord("server") || AtWord("party") || AtWord("trim"),
+            EntryKind.Taken => AtTaken(),
+            EntryKind.Route => AtWord("client") || AtWord("server") || AtWord("trim") || SkipWord("party") && _position < _text.Length && _text[_position] != '.',
             EntryKind.OwnsLine => AtWord("as") || AtWord("attached"),
             EntryKind.Function => AtWord("function") || AtWord("predicate"),
             EntryKind.External => AtLabel() || AtConstructor(),
@@ -218,11 +314,33 @@ internal sealed partial class GesSchemaSourceReader
         return found;
     }
 
+    // Whether the word stands at `index`, behind any spaces.
+    private bool IsWordAt(int index, string word)
+    {
+        var start = _position;
+        _position = index;
+        SkipSpaces();
+        var found = AtWord(word);
+        _position = start;
+        return found;
+    }
+
     // `name:`
     private bool AtLabel()
     {
         var start = _position;
         var found = SkipName(upper: false) && ColonFollows(0);
+        _position = start;
+        return found;
+    }
+
+    // `name` or `name: path`, and nothing else on the line but another one.
+    private bool AtTaken()
+    {
+        var start = _position;
+        var found = SkipName(upper: false);
+        SkipSpaces();
+        found &= _position >= _text.Length || _text[_position] is ':' or ',' or '}' or '\r' or '\n' or '/';
         _position = start;
         return found;
     }
@@ -322,6 +440,43 @@ internal sealed partial class GesSchemaSourceReader
 /// <summary>Finds where a place in a schema source ends.</summary>
 internal static class GesSchemaPlaces
 {
+    // The names and signs of a text without comments, also those in quotes, of which one may be missing, as the words of a script: a name after `:`, `@` or `$` with its sign.
+    internal static List<GesToken> Tokens(string text, int start, int end)
+    {
+        var tokens = new List<GesToken>();
+        for (var index = start; index < end;)
+        {
+            var c = text[index];
+            if (c == '/' && index + 1 < text.Length && text[index + 1] == '/')
+            {
+                while (index < end && text[index] is not ('\r' or '\n')) index++;
+                continue;
+            }
+
+            var next = TokenEnd(text, index);
+            if (next == index || c is '"' or '\'')
+            {
+                index++;
+                continue;
+            }
+
+            var first = index;
+            // `_ name` is an argument without a label.
+            if (c == '_') while (first < next - 1 && text[first] is '_' or ' ' or '\t') first++;
+            var name = c is ':' or '@' or '$' ? index + 1 : first;
+            var upper = name < next && GesText.IsAsciiUpper(text[name]);
+            var kind = name == next || !GesText.IsAsciiLetter(text[name]) ? GesTokenKind.Illegal
+                : c == ':' ? upper ? GesTokenKind.TypeName : GesTokenKind.Selector
+                : c == '@' ? upper ? GesTokenKind.HandleTypeName : GesTokenKind.Illegal
+                : c == '$' ? upper ? GesTokenKind.Illegal : GesTokenKind.ConstantReference
+                : upper ? GesTokenKind.Message : GesTokenKind.Identifier;
+            tokens.Add(new GesToken(kind, text.Substring(first, next - first), 0, 0, 0, 0, first, first, next));
+            index = next;
+        }
+
+        return tokens;
+    }
+
     // The end of the token that starts at `offset`: a name with its `:`, `@`, `$`, `#` or `_`, a number, a quoted text or a symbol. A place where no
     // token starts, such as a space, the end of a line or of the text, has no length.
     internal static int TokenEnd(string text, int offset)

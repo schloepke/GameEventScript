@@ -23,14 +23,25 @@
     /// Whether an `extension` or `external` block is being read, whose types take no limits, anchors or field markers.
     var inInterface = false
     var expressionNesting = 0
-    /// Where the name of the declaration being read ends, or -1 before it.
+    /// The keyword of the declaration being read and its name, which ends at `nameEnd`; empty and -1 before them.
+    var keyword = ""
+    var declaredName = ""
     var nameEnd = -1
+    /// Whether the declaration being read began with `shared`.
+    var isSharedDeclaration = false
+    /// Where the last entry of its block or parentheses begins and where the one in front of it does, or -1 without one.
+    var entry = -1
+    var entryBefore = -1
     /// Where the last import began, from which the place of the next is counted.
     private var importPlace: GesDocumentLines.Place = (0, 1, 1)
     /// The findings by offset, then code; of several with the same offset and code the first stays.
     var findings: [Finding] = []
     /// Whether a declaration or the end of the text ended the list being read without its bracket, so that nothing else of its declaration follows.
     var hasEnded = false
+    /// The broken entries of the declaration being read, each from its start to where reading went on.
+    var skipped: [Range<Int>] = []
+    /// From where to where the last look of `isInside` went.
+    var line = (start: 0, end: -1)
 
     private init(_ bytes: [UInt8]) { self.bytes = bytes }
 
@@ -45,6 +56,9 @@
 
     private mutating func source() -> GesSchemaSourceSyntax {
         var declarations: [GesSchemaDeclarationSyntax] = []
+        // The declaration directly in front of the one being read, which text that is no declaration may belong to.
+        var before: Int?
+        var lastEntry = -1
         var module = ""
         var moduleEnd = 0
         position = GesDocumentLines.start(bytes).index
@@ -56,19 +70,35 @@
                 moduleEnd = position
             } catch {
                 nextDeclaration(error, from: moduleOffset)
+                keyword = ""
+                declaredName = ""
+                declarations.append(broken(moduleOffset))
             }
             skipTrivia()
         }
         while position < bytes.count {
             let start = position
-            nameEnd = -1
+            (keyword, declaredName, nameEnd, isSharedDeclaration, entry, entryBefore) = ("", "", -1, false, -1, -1)
             hasEnded = false
+            skipped.removeAll(keepingCapacity: true)
             do {
                 var read = try declaration()
                 read.nameEnd = nameEnd
+                read.isIncomplete = hasEnded || !skipped.isEmpty
+                if !skipped.isEmpty { read.skip(skipped) }
+                before = declarations.count
+                lastEntry = entry
                 declarations.append(read)
             } catch {
                 nextDeclaration(error, from: start)
+                if let before, mayContinue(declarations[before], start) {
+                    // On the same line it may belong to the last entry, which a bracket too many closed, or to a declaration without entries.
+                    if atLineStart(start) { lastEntry = start } else if lastEntry < 0 { declarations[before].isBroken = true }
+                    declarations[before].skip([(lastEntry < 0 ? start : lastEntry)..<position])
+                    declarations[before].isIncomplete = true
+                }
+                declarations.append(broken(start))
+                before = nil
             }
             skipTrivia()
         }
@@ -193,6 +223,7 @@
         } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection", "extension", "external", "extend", "imports"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
+        isSharedDeclaration = isShared
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
         result.isAbstract = isAbstract
         result.isOpen = isOpen
@@ -218,6 +249,7 @@
     private mutating func declaration(offset: Int, wordOffset: Int, word written: String) throws -> GesSchemaDeclarationSyntax {
         var result = GesSchemaDeclarationSyntax()
         result.offset = offset
+        keyword = written
         switch written {
         case "constant":
             skipSpaces()
@@ -255,7 +287,7 @@
             skipSeparators()
             var sequence = 0
             while !consume(125) {
-                let start = position
+                let start = nextStart()
                 do {
                     if let declared = try letDeclaration() {
                         try endEntry(125)
@@ -332,7 +364,7 @@
             var carrying = 0
             var isBroken = false
             while !consume(125) {
-                let routeOffset = position
+                let routeOffset = nextStart()
                 do {
                     // A route starts with its side, so `party` declares a party value.
                     if atWord("party") {
@@ -387,11 +419,13 @@
         // Whether a comma or the parenthesis stands in front of the next argument.
         var isSeparated = true
         while !consume(41) {
-            var start = position
+            var start = nextStart()
             do {
                 if !isSeparated {
                     // Only a comma is missing where another argument begins, which is read all the same.
                     if !consume(44) {
+                        // Whatever stands there may belong to the argument in front.
+                        skipped.append(fields[fields.count - 1].offset..<start)
                         if !isEntry(start, .argument) || atLineStart(start) && isDeclaration(start) { throw failure("Expected ','.") }
                         report(start, Code.syntax, "Expected ','.")
                     }
@@ -413,7 +447,7 @@
     private mutating func members(_ result: inout GesSchemaDeclarationSyntax) {
         while true {
             skipTrivia()
-            let start = position
+            let start = nextStart()
             do {
                 let name = try name(GesNames.type, "message name")
                 skipTrivia()
@@ -446,7 +480,7 @@
         skipSeparators()
         if position < bytes.count && bytes[position] == 125 { throw failure("An extend block adds at least one field.") }
         while !consume(125) {
-            let start = position
+            let start = nextStart()
             do {
                 if try letDeclaration() != nil {
                     throw Failure(offset: start, message: "An extend block holds no let; a constant of the file names a value.", code: Code.invalidExtend, resume: position)
@@ -482,7 +516,7 @@
             throw Failure(offset: start, message: "A script cannot call a namespace that begins with '\(namespace)'.", code: Code.invalidExtension)
         }
         while consume(46) { namespace += "." + (try name(GesNames.plain, "namespace segment")) }
-        nameEnd = position
+        (declaredName, nameEnd) = (namespace, position)
         skipTrivia()
         try expect(123)
         inInterface = true
@@ -493,14 +527,14 @@
         skipSeparators()
         if position < bytes.count && bytes[position] == 125 { throw failure("An extension declares at least one function or predicate.") }
         while !consume(125) {
-            let entry = position
+            let start = nextStart()
             do {
                 let member = try extensionMember()
                 try endEntry(125)
                 result.extensionMembers.append(member)
                 skipSeparators()
             } catch {
-                if !nextEntry(error, from: entry, closing: 125, .function) { break }
+                if !nextEntry(error, from: start, closing: 125, .function) { break }
             }
         }
         inInterface = false
@@ -520,7 +554,7 @@
         inInterface = true
         skipSeparators()
         while !consume(125) {
-            let start = position
+            let start = nextStart()
             do {
                 if atConstructor {
                     let constructor = try constructor()
@@ -556,7 +590,7 @@
         skipSeparators()
         while !consume(125) {
             if bytes[start..<position].contains(where: { $0 == 10 || $0 == 13 }) { open = false }
-            start = position
+            start = nextStart()
             if atOpen {
                 open = true
                 _ = word()
@@ -576,7 +610,7 @@
                     throw Failure(offset: failed.index, message: "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.", resume: position)
                 }
                 try endEntry(125)
-                result.importEntries.append(.init(syntax: syntax, isOpen: open))
+                result.importEntries.append(.init(syntax: syntax, isOpen: open, offset: start))
                 skipSeparators()
             } catch {
                 if !nextEntry(error, from: start, closing: 125, .import) { break }
@@ -764,7 +798,7 @@
             if !hasTaken { throw failure("Expected 'as' or 'where'.") }
             return result
         }
-        result.filterOffset = position
+        result.filterOffset = nextStart()
         _ = word()
         skipTrivia()
         expressionNesting = 0
@@ -781,7 +815,7 @@
         try expect(123)
         skipSeparators()
         while !consume(125) {
-            let start = position
+            let start = nextStart()
             do {
                 var taken = GesSchemaTakenSyntax()
                 taken.offset = start
@@ -2263,7 +2297,7 @@
             }
         }
         if !valid(written) { throw Failure(offset: start, message: "Expected a \(description).") }
-        if nameEnd < 0 { nameEnd = position }
+        if nameEnd < 0 { (declaredName, nameEnd) = (written, position) }
         return written
     }
 

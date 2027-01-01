@@ -13,10 +13,13 @@
     case sender
     /// What takes a sent message.
     case receiver
+    /// A message, message set or set of imports of a schema.
+    case message
 }
 
 /// What the errors of a program may hide (specs/Diagnostics.md#hidden-findings): the declarations and words in the parts of the sources
 /// that do not parse, and what failed imports would have brought. A finding that something does not exist is left out when it may be there.
+/// Schemas use it alike for the declarations they could not read (specs/Schemas.md#hidden-errors).
 @_spi(Syntax) public final class GesHiddenNames {
     private var declarations: Set<String> = []
     private var words: Set<String> = []
@@ -28,6 +31,9 @@
     private var allExtensions = false
     private var allSenders = false
     private var allReceivers = false
+    private var allMessages = false
+    /// Where the keyword of a broken declaration of a schema stands, which a field named like one cannot be.
+    private var firstWord = 0
 
     @_spi(Syntax) public init() {}
 
@@ -41,6 +47,24 @@
             return allExtensions || namespaces.contains(String(name[..<dot])) || declarations.contains(String(name[name.index(after: dot)...]))
         case .sender: return allSenders
         case .receiver: return allReceivers || words.contains(name)
+        case .message: return allMessages || declarations.contains(name)
+        }
+    }
+
+    /// Whether a broken part may declare this very name, which another declaration has.
+    func mayDeclare(_ name: String) -> Bool { declarations.contains(name) }
+
+    /// A name that is declared, but not in a way that tells what it is.
+    func hideDeclaration(_ name: String) { declarations.insert(name) }
+
+    /// All declarations of a kind, of which one has no legible name.
+    func hideAll(_ missing: GesMissing) {
+        switch missing {
+        case .name: allNames = true
+        case .type: allTypes = true
+        case .handleType: allHandleTypes = true
+        case .message: allMessages = true
+        default: break
         }
     }
 
@@ -107,57 +131,102 @@
         }
     }
 
-    // A broken declaration may declare its first two names, of which one may be its misspelled keyword. An unclosed brace also swallows
-    // the declarations behind it, so a name behind each declaration keyword counts as well. One whose name is not what stands there could
-    // be any of its kind.
     private func addError(_ tree: GesSyntaxTree, _ node: GesSyntaxNode, isDeclaration: Bool) {
+        addNames(tree.tokens, node.firstToken..<node.endToken, isDeclaration: isDeclaration, keyword: addKeyword)
+    }
+
+    // A broken declaration may declare its first two names, of which one may be its misspelled keyword. An unclosed brace also swallows
+    // the declarations behind it, so a name behind each declaration keyword counts as well; `keyword` looks for it. One whose name is not
+    // what stands there could be any of its kind.
+    private func addNames(_ tokens: [GesToken], _ range: Range<Int>, isDeclaration: Bool, keyword: ([GesToken], Int, Bool) -> Void) {
         var names = isDeclaration ? 2 : 0
-        for index in node.firstToken..<node.endToken {
-            let token = tree.tokens[index]
+        for index in range {
+            let token = tokens[index]
             if token.kind == .newLine { continue }
-            if token.isIdentifier("import") { hideImports() }
-            switch token.kind {
-            case .predicate, .function: if !declares(tree, index, .identifier, before: .leftParen) { allNames = true }
-            case .constant: if !declares(tree, index, .constantReference, before: .be) { allNames = true }
-            case .record: if !declares(tree, index, .typeName, before: .as) { allTypes = true }
-            case .on: if !Self.isHandler(tree, index) { allReceivers = true }
-            default: if isDeclaration && token.isIdentifier("handle") && !declares(tree, index, .handleTypeName, before: nil) { allHandleTypes = true }
-            }
+            keyword(tokens, index, isDeclaration)
             guard let name = Self.name(of: token) else { continue }
             words.insert(name)
             if token.kind == .selector { continue }
             // `$name be` stands only in a constant, whose misspelled keyword may belong to the line above.
-            if names > 0 || token.kind == .constantReference && tree.tokens[Self.significant(tree, index + 1)].kind == .be { declarations.insert(name) }
+            if names > 0 || token.kind == .constantReference && index + 1 < tokens.count && Self.isBe(tokens[Self.significant(tokens, index + 1)]) { declarations.insert(name) }
             names -= 1
         }
     }
 
+    private static func isBe(_ token: GesToken) -> Bool { token.kind == .be || token.isIdentifier("be") }
+
+    private func addKeyword(_ tokens: [GesToken], _ index: Int, _ isDeclaration: Bool) {
+        let token = tokens[index]
+        if token.isIdentifier("import") { hideImports() }
+        switch token.kind {
+        case .predicate, .function: if !declares(tokens, index, .identifier, before: .leftParen) { allNames = true }
+        case .constant: if !declares(tokens, index, .constantReference, before: .be) { allNames = true }
+        case .record: if !declares(tokens, index, .typeName, before: .as) { allTypes = true }
+        case .on: if !Self.isHandler(tokens, index) { allReceivers = true }
+        default: if isDeclaration && token.isIdentifier("handle") && !declares(tokens, index, .handleTypeName, before: nil) { allHandleTypes = true }
+        }
+    }
+
+    /// The declarations in a part of a schema source that was not read, in the same way.
+    func addSchema(_ tokens: [GesToken], isDeclaration: Bool) {
+        // The words in front of a keyword that say more about it are no names.
+        var first = 0
+        while isDeclaration && first < tokens.count
+            && (["wire", "model", "packed", "shared", "open", "abstract", "(", ")"].contains(tokens[first].text) || first > 0 && tokens[first - 1].text == "(")
+        { first += 1 }
+        firstWord = first
+        addNames(tokens, first..<tokens.count, isDeclaration: isDeclaration, keyword: addSchemaKeyword)
+    }
+
+    private func addSchemaKeyword(_ tokens: [GesToken], _ index: Int, _ isDeclaration: Bool) {
+        if tokens[index].kind != .identifier { return }
+        let (missing, name): (GesMissing, GesTokenKind)
+        switch tokens[index].text {
+        case "schema", "tags", "type", "network", "external", "projection": (missing, name) = (.type, .typeName)
+        case "message", "messages", "imports": (missing, name) = (.message, .message)
+        case "handle": (missing, name) = (.handleType, .handleTypeName)
+        case "constant": (missing, name) = (.name, .constantReference)
+        case "parameter": (missing, name) = (.name, .identifier)
+        default:
+            // A declaration behind the broken one whose own keyword is misspelled.
+            if isDeclaration, index + 2 < tokens.count, ["as", "of", "with", "("].contains(tokens[index + 2].text), [.typeName, .handleTypeName, .message].contains(tokens[index + 1].kind) {
+                declarations.insert(Self.name(of: tokens[index + 1])!)
+            }
+            return
+        }
+        // A field may be named like a keyword.
+        if (!isDeclaration || index > firstWord) && index + 1 < tokens.count && tokens[index + 1].text == ":" { return }
+        // The sign in front of the name may be what is missing.
+        if index + 1 < tokens.count && (declares(tokens, index, name, before: nil) || missing != .name && declares(tokens, index, .message, before: nil)) { return }
+        if isDeclaration { hideAll(missing) }
+    }
+
     // Whether the name that a declaration keyword needs stands behind it, with what follows a name; then it counts as declared.
-    private func declares(_ tree: GesSyntaxTree, _ keyword: Int, _ name: GesTokenKind, before next: GesTokenKind?) -> Bool {
-        let index = Self.significant(tree, keyword + 1)
-        if tree.tokens[index].kind != name { return false }
-        if let next, tree.tokens[Self.significant(tree, index + 1)].kind != next { return false }
-        declarations.insert(Self.name(of: tree.tokens[index])!)
+    private func declares(_ tokens: [GesToken], _ keyword: Int, _ name: GesTokenKind, before next: GesTokenKind?) -> Bool {
+        let index = Self.significant(tokens, keyword + 1)
+        if tokens[index].kind != name { return false }
+        if let next, tokens[Self.significant(tokens, index + 1)].kind != next { return false }
+        declarations.insert(Self.name(of: tokens[index])!)
         return true
     }
 
     // Whether a message name stands behind `on`, with what follows one.
-    private static func isHandler(_ tree: GesSyntaxTree, _ keyword: Int) -> Bool {
-        let name = significant(tree, keyword + 1)
-        if tree.tokens[name].kind != .message { return false }
-        let next = significant(tree, name + 1)
-        switch tree.tokens[next].kind {
-        case .as: return tree.tokens[significant(tree, next + 1)].kind == .identifier
+    private static func isHandler(_ tokens: [GesToken], _ keyword: Int) -> Bool {
+        let name = significant(tokens, keyword + 1)
+        if tokens[name].kind != .message { return false }
+        let next = significant(tokens, name + 1)
+        switch tokens[next].kind {
+        case .as: return tokens[significant(tokens, next + 1)].kind == .identifier
         case .leftParen, .leftBrace, .matching, .without: return true
         default: return false
         }
     }
 
     // The next token that is no line break, at most the last one of the source.
-    private static func significant(_ tree: GesSyntaxTree, _ start: Int) -> Int {
-        let last = tree.tokens.count - 1
+    private static func significant(_ tokens: [GesToken], _ start: Int) -> Int {
+        let last = tokens.count - 1
         var index = start
-        while index < last && tree.tokens[index].kind == .newLine { index += 1 }
+        while index < last && tokens[index].kind == .newLine { index += 1 }
         return min(index, last)
     }
 

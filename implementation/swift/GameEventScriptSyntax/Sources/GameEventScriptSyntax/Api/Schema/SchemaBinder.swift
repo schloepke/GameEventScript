@@ -435,9 +435,15 @@ public struct GesSchemaField: Sendable {
 
     // A packed schema holds only fields of a fixed width that no parameter decides: integers and quantized numbers with a range,
     // Booleans, closed Tags, Flags and packed schemas, with neither `optional`, a key nor `delta within`. Its bits, those of
-    // its record on the wire, fit its word. Nested packed schemas are checked first, since their bits count here.
-    static func checkPacked(_ declaration: GesResolvedDeclaration) throws {
-        if declaration.packedWidth > 0 { return }
+    // its record on the wire, fit its word. Nested packed schemas are checked first, since their bits count here. `known` holds the
+    // schemas already checked; one of them without a width has an error or is incomplete, and so has none that holds it.
+    static func checkPacked(_ declaration: GesResolvedDeclaration, _ known: inout Set<ObjectIdentifier>) {
+        if !known.insert(ObjectIdentifier(declaration)).inserted { return }
+        do { try findPackedWidth(declaration, &known) } catch { declaration.scope.report(error) }
+    }
+
+    private static func findPackedWidth(_ declaration: GesResolvedDeclaration, _ known: inout Set<ObjectIdentifier>) throws {
+        var isWhole = !declaration.isIncomplete
         let scope = declaration.scope
         if let computed = declaration.computed.first { throw scope.error(Code.packedField, computed.offset, "A packed schema holds no computed field.") }
         for field in declaration.fields {
@@ -465,8 +471,11 @@ public struct GesSchemaField: Sendable {
                     "A packed field is an integer or quantized number with a range and no delta range, a Boolean, a closed Tag, Flags or a packed schema."
                 )
             }
-            if type.kind == .reference { try checkPacked(type.reference!) }
+            if type.kind != .reference { continue }
+            checkPacked(type.reference!, &known)
+            if type.reference!.packedWidth == 0 { isWhole = false }
         }
+        if !isWhole { return }
         var build = Build(parameters: GesSchemaParameters())
         for field in declaration.fields { try addField(&build, field.scope, field, "", 0, top: false) }
         var bits = 0
@@ -1062,37 +1071,47 @@ public struct GesSchemaField: Sendable {
     // out (specs/Schemas.md#added-fields). This is the one place that says so; everything behind it binds and encodes them like any
     // field.
     static func refuseAddedFields(_ root: GesResolvedDeclaration) throws {
+        for error in try addedFieldErrors(root) { throw error }
+    }
+
+    // The same while the set loads, with one error for each block.
+    static func reportAddedFields(_ root: GesResolvedDeclaration) {
+        do {
+            for error in try addedFieldErrors(root) { root.scope.report(error) }
+        } catch { root.scope.report(error) }
+    }
+
+    private static func addedFieldErrors(_ root: GesResolvedDeclaration) throws -> [GesSchemaError] {
+        var errors: [GesSchemaError] = []
         var reached: [GesResolvedDeclaration] = []
         var parameters: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(root, &reached, &parameters)
         for declaration in reached {
-            guard let block = declaration.added.first?.addedBy else { continue }
-            let link = declaration === root ? "and" : "which it reaches, and"
-            throw GesSchemaError(
-                code: Code.notEncodable,
-                sourceName: block.sourceName,
-                line: block.line!,
-                column: block.column!,
-                message: "'\(root.name)' cannot be encoded: this block adds fields to ':\(declaration.name)', \(link) added fields have no encoding.",
-                other: declaration.scope.location(declaration.offset)
-            )
+            var block: GesSourceLocation?
+            for field in declaration.added where field.addedBy != block {
+                block = field.addedBy
+                let link = declaration === root ? "and" : "which it reaches, and"
+                let message = "'\(root.name)' cannot be encoded: this block adds fields to ':\(declaration.name)', \(link) added fields have no encoding."
+                errors.append(field.scope.error(Code.notEncodable, field.addedAt, message, other: declaration.scope.location(declaration.offset)))
+            }
         }
+        return errors
     }
 
     // References expand into nodes, so a small source can ask for more than any encoding holds.
     // The encodability of a wire root as far as it is known without parameter values: the same conditions as binding, in
     // the same depth-first order, so that `check` reports what binding would. Bounds that a parameter decides stay binding
     // errors.
-    static func checkEncodable(_ root: GesResolvedDeclaration) throws {
-        try refuseAddedFields(root)
+    static func checkEncodable(_ root: GesResolvedDeclaration) {
+        reportAddedFields(root)
         var known: Set<EncodableVisit> = []
         var levels: [ObjectIdentifier: Int] = [:]
         if root.kind == .messages {
-            try checkEncodable(root, 0, &known, &levels)
-            for member in root.members { try checkEncodable(member, 0, &known, &levels) }
+            checkEncodable(root, 0, &known, &levels)
+            for member in root.members { checkEncodable(member, 0, &known, &levels) }
             return
         }
-        try checkEncodable(root, 0, &known, &levels)
+        checkEncodable(root, 0, &known, &levels)
     }
 
     private struct EncodableVisit: Hashable {
@@ -1101,16 +1120,19 @@ public struct GesSchemaField: Sendable {
         let level: Int
     }
 
-    private static func checkEncodable(_ declaration: GesResolvedDeclaration, _ lists: Int, _ known: inout Set<EncodableVisit>, _ levels: inout [ObjectIdentifier: Int]) throws {
+    private static func checkEncodable(_ declaration: GesResolvedDeclaration, _ lists: Int, _ known: inout Set<EncodableVisit>, _ levels: inout [ObjectIdentifier: Int]) {
         let outer = levels[ObjectIdentifier(declaration)] ?? 0
         guard known.insert(EncodableVisit(declaration: ObjectIdentifier(declaration), lists: lists, level: outer + 1)).inserted else { return }
         levels[ObjectIdentifier(declaration)] = outer + 1
-        for field in declaration.fields {
-            if field.alternatives.count == 1 {
-                try checkEncodable(field.scope, field.alternatives[0], lists, &known, &levels)
-            } else {
-                for alternative in field.alternatives where alternative.kind != .nothing { try checkEncodable(field.scope, alternative, lists, &known, &levels) }
-            }
+        // An added field is an error already.
+        for field in declaration.declared {
+            do {
+                if field.alternatives.count == 1 {
+                    try checkEncodable(field.scope, field.alternatives[0], lists, &known, &levels)
+                } else {
+                    for alternative in field.alternatives where alternative.kind != .nothing { try checkEncodable(field.scope, alternative, lists, &known, &levels) }
+                }
+            } catch { field.scope.report(error) }
         }
         levels[ObjectIdentifier(declaration)] = outer == 0 ? nil : outer
     }
@@ -1149,10 +1171,10 @@ public struct GesSchemaField: Sendable {
             if type.max == nil { throw scope.error(Code.notEncodable, type.offset, "A Dice without max has no hard limit.") }
             if lists >= maximumListNesting { throw scope.error(Code.notEncodable, type.offset, "Lists nest at most \(maximumListNesting) levels for encoding.") }
         case .reference:
-            try checkEncodable(type.reference!, lists, &known, &levels)
+            checkEncodable(type.reference!, lists, &known, &levels)
         case .failure:
             if type.tags == nil { throw scope.error(Code.notEncodable, type.offset, openFailure) }
-            if let details = type.reference { try checkEncodable(details, lists, &known, &levels) }
+            if let details = type.reference { checkEncodable(details, lists, &known, &levels) }
         case .handle:
             try checkRootReach(scope, type.handle!, type.offset, levels)
         case .map where type.handle != nil:
@@ -1179,7 +1201,8 @@ public struct GesSchemaField: Sendable {
         case .tag: return type.tags?.count != 1
         case .nothing: return false
         case .point, .vector, .box, .disc: return type.axes.map { !$0.isEmpty } ?? true
-        case .reference: return type.reference!.fields.contains { $0.marker == .optional || hasBits($0.alternatives) }
+        // A broken field may have some.
+        case .reference: return type.reference!.isIncomplete || type.reference!.fields.contains { $0.marker == .optional || hasBits($0.alternatives) }
         default: return true
         }
     }

@@ -66,32 +66,57 @@ public sealed partial class GesSchemaSet
         => import.Direction == GesImportDirection.None && item.Kind == GesImportItemKind.Message && FindImportSet(item.Name) is { } set
             && (import.Origin is not { } origin || origin.Text == set.Module) ? set : null;
 
-    // A set may include others, but none that leads back to it, and at most 32 in a row (specs/Schemas.md#sets-of-imports).
+    // A set may include others, but none that leads back to it, and at most 32 in a row (specs/Schemas.md#sets-of-imports). One error for
+    // each group of sets that include each other, at the first of them, and one for each chain that is too long, where it passes the limit.
     private void CheckImportSets()
     {
         const int maximumLevels = 32;
-        // The levels of each set: 1 when it includes none, 0 while it is being checked.
-        var levels = new Dictionary<GesImportSet, int>();
-        foreach (var set in ImportSets) Visit(set, 1);
-
-        int Visit(GesImportSet set, int depth)
+        if (ImportSets.Count == 0) return;
+        var groups = GesSchemaCycles.Groups(ImportSets, set => Included(set).ConvertAll(included => included.Set));
+        foreach (var set in ImportSets)
         {
-            if (levels.TryGetValue(set, out var known)) return known;
-            levels[set] = 0;
-            var own = 1;
-            foreach (var entry in set.Entries)
-                foreach (var item in entry.Import.Items)
+            if (!groups.TryGetValue(set, out var group) || group[0] != set) continue;
+            var (included, item) = Included(set).Find(included => group.Contains(included.Set));
+            Report(set, item, $"The set of imports '{included.Name}' includes itself.");
+        }
+
+        // The greatest depth at which each set was visited, and the sets of the chains already reported.
+        var depths = new Dictionary<GesImportSet, int>();
+        var reported = new HashSet<GesImportSet>();
+        var path = new List<GesImportSet>();
+        foreach (var set in ImportSets) Visit(set);
+
+        void Visit(GesImportSet set)
+        {
+            if (groups.ContainsKey(set) || depths.TryGetValue(set, out var depth) && depth >= path.Count) return;
+            depths[set] = path.Count;
+            path.Add(set);
+            foreach (var (included, item) in Included(set))
+            {
+                if (path.Count < maximumLevels)
                 {
-                    if (FindImportSet(entry.Import, item) is not { } included) continue;
-                    var below = depth < maximumLevels ? Visit(included, depth + 1) : maximumLevels;
-                    if (below is 0 or maximumLevels)
-                        throw new GesSchemaException(Code.Cycle, set.SourceName, item.Place.Line, item.Place.Column,
-                            below == 0 ? $"The set of imports '{included.Name}' includes itself." : $"Sets of imports nest more than {maximumLevels} levels.", end: (item.Place.EndLine, item.Place.EndColumn));
-                    own = Math.Max(own, below + 1);
+                    Visit(included);
+                    continue;
                 }
 
-            levels[set] = own;
-            return own;
+                if (!reported.Contains(included) && !path.Exists(reported.Contains)) Report(set, item, $"Sets of imports nest more than {maximumLevels} levels.");
+                reported.UnionWith(path);
+                reported.Add(included);
+            }
+
+            path.RemoveAt(path.Count - 1);
         }
+
+        List<(GesImportSet Set, GesImportItem Item)> Included(GesImportSet set)
+        {
+            var included = new List<(GesImportSet, GesImportItem)>();
+            foreach (var entry in set.Entries)
+                foreach (var item in entry.Import.Items)
+                    if (FindImportSet(entry.Import, item) is { } other) included.Add((other, item));
+            return included;
+        }
+
+        static void Report(GesImportSet set, GesImportItem item, string message)
+            => set.Scope.Report(new GesSchemaException(Code.Cycle, set.SourceName, item.Place.Line, item.Place.Column, message, end: (item.Place.EndLine, item.Place.EndColumn)) { SourceIndex = set.Scope.Index });
     }
 }

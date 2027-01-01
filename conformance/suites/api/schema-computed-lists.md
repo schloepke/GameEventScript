@@ -354,7 +354,7 @@ schemaApi: {"sources": ["schema :Branch as {\n  own: :Number\n  branches: :List(
 
 ```yaml
 gesBlock: expect
-schema: {"error": {"code": "schema.cycle", "line": 5, "column": 29}}
+schema: {"error": {"code": "schema.cycle", "line": 4, "column": 51}}
 ```
 
 ---

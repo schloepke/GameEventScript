@@ -31,7 +31,7 @@ Usage:
   dotnet ges schema builtin [<Name>]
 
 Commands:
-  check      Read schemas and report all syntax errors with line and column, else the first broken rule or all errors in their sets of imports.
+  check      Read schemas and report all errors with line and column, and without one all errors in their sets of imports.
   format     Print a schema source in the recommended layout. Comments are dropped.
   hash       Print the schema hash and, with parameters, the binding hash.
   canonical  Print the canonical form that the schema hash runs over.

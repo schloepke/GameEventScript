@@ -25,8 +25,13 @@ internal sealed partial class GesSchemaSourceReader
     private int _typeNesting;
     // Whether an `extension` or `external` block is being read, whose types take no limits, anchors or field markers.
     private bool _inInterface;
-    // Where the name of the declaration being read ends, or -1 before it.
+    // The keyword of the declaration being read and its name, which ends at `_nameEnd`; empty and -1 before them.
+    private string _keyword = "";
+    private string _name = "";
     private int _nameEnd;
+    // Where the last entry of its block or parentheses begins and where the one in front of it does, or -1 without one.
+    private int _entry;
+    private int _entryBefore;
     // Where the last import began, from which the place of the next is counted.
     private (int Index, int Line, int Column) _importPlace = (0, 1, 1);
 
@@ -48,6 +53,9 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaSourceSyntax ReadSource()
     {
         var declarations = new List<GesSchemaDeclarationSyntax>();
+        // The declaration directly in front of the one being read, which text that is no declaration may belong to.
+        GesSchemaDeclarationSyntax? before = null;
+        var entry = -1;
         var module = "";
         var moduleEnd = 0;
         _position = GesDocumentLines.Start(_text);
@@ -62,6 +70,7 @@ internal sealed partial class GesSchemaSourceReader
             {
                 module = "";
                 NextDeclaration(moduleOffset);
+                declarations.Add(Broken(new GesSchemaDeclarationSyntax(), moduleOffset));
             }
 
             SkipTrivia();
@@ -70,14 +79,33 @@ internal sealed partial class GesSchemaSourceReader
         while (_position < _text.Length)
         {
             var start = _position;
-            _nameEnd = -1;
+            (_keyword, _name, _nameEnd, _entry, _entryBefore) = ("", "", -1, -1, -1);
             _ended = false;
+            _skipped = null;
             var declaration = ReadDeclaration();
-            if (_failed) NextDeclaration(start);
+            if (_failed)
+            {
+                NextDeclaration(start);
+                if (before is not null && MayContinue(before, start))
+                {
+                    // On the same line it may belong to the last entry, which a bracket too many closed, or to a declaration without entries.
+                    if (AtLineStart(start)) entry = start;
+                    else if (entry < 0) before.IsBroken = true;
+                    before.Skip([(entry < 0 ? start : entry, _position)]);
+                    before.IsIncomplete = true;
+                }
+
+                declarations.Add(Broken(declaration, start));
+                before = null;
+            }
             else
             {
                 declaration.NameEnd = _nameEnd;
+                declaration.IsIncomplete = _ended || _skipped is not null;
+                if (_skipped is not null) declaration.Skip(_skipped);
                 declarations.Add(declaration);
+                before = declaration;
+                entry = _entry;
             }
 
             SkipTrivia();
@@ -230,6 +258,7 @@ internal sealed partial class GesSchemaSourceReader
 
     private GesSchemaDeclarationSyntax ReadDeclaration(int offset, int wordOffset, string word)
     {
+        _keyword = word;
         switch (word)
         {
             case "constant":
@@ -272,7 +301,7 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSeparators();
                 for (var sequence = 0; !_failed && !Consume('}'); sequence++)
                 {
-                    var start = _position;
+                    var start = NextStart();
                     var let = ReadLet();
                     var with = let is null ? ReadWith(fields.Count, sequence) : null;
                     var field = let is null && with is null ? ReadField(message: false) : null;
@@ -377,7 +406,7 @@ internal sealed partial class GesSchemaSourceReader
                 var broken = false;
                 while (!_failed && !Consume('}'))
                 {
-                    var routeOffset = _position;
+                    var routeOffset = NextStart();
                     // A route starts with its side, so `party` declares a party value.
                     var party = AtWord("party") ? ReadParty() : null;
                     var trims = party is null && AtWord("trim");
@@ -435,12 +464,15 @@ internal sealed partial class GesSchemaSourceReader
         var separated = true;
         while (!_failed && !Consume(')'))
         {
-            var start = _position;
+            var start = NextStart();
             if (!separated)
             {
                 // Only a comma is missing where another argument begins, which is read all the same.
                 if (!Consume(',') && IsEntry(start, EntryKind.Argument) && !(AtLineStart(start) && IsDeclaration(start))) Report(start, Code.Syntax, "Expected ','.");
                 else if (_position == start) FailHere("Expected ','.");
+                // Whatever stands there may belong to the argument in front.
+                if (_failed || _text[start] != ',') (_skipped ??= []).Add((fields[^1].Offset, start));
+
                 SkipTrivia();
                 if (!_failed) start = _position;
             }
@@ -466,7 +498,7 @@ internal sealed partial class GesSchemaSourceReader
         while (!_failed)
         {
             SkipTrivia();
-            var start = _position;
+            var start = NextStart();
             var name = ReadName(GesText.IsMessageName, "message name");
             SkipTrivia();
             var more = Consume(',');
@@ -501,7 +533,7 @@ internal sealed partial class GesSchemaSourceReader
         if (_position < _text.Length && _text[_position] == '}') return FailedHere(new GesSchemaDeclarationSyntax(), "An extend block adds at least one field.");
         while (!_failed && !Consume('}'))
         {
-            var start = _position;
+            var start = NextStart();
             GesSchemaFieldSyntax? field = null;
             if (ReadLet() is not null) Fail(start, "An extend block holds no let; a constant of the file names a value.", Code.InvalidExtend, _position);
             else if (ReadWith(0, 0) is not null) Fail(start, "An extend block takes no fields with 'with'; it writes the fields it adds.", Code.InvalidExtend, _position);
@@ -538,7 +570,7 @@ internal sealed partial class GesSchemaSourceReader
         var name = ReadName(GesText.IsCallableName, "namespace");
         if (name is "integer" or "degree") return Failed(new GesSchemaDeclarationSyntax(), start, $"A script cannot call a namespace that begins with '{name}'.", Code.InvalidExtension);
         while (Consume('.')) name += "." + ReadName(GesText.IsCallableName, "namespace segment");
-        if (!_failed) _nameEnd = _position;
+        if (!_failed) (_name, _nameEnd) = (name, _position);
         SkipTrivia();
         Expect('{');
         _inInterface = true;
@@ -547,7 +579,7 @@ internal sealed partial class GesSchemaSourceReader
         if (_position < _text.Length && _text[_position] == '}') return FailedHere(new GesSchemaDeclarationSyntax(), "An extension declares at least one function or predicate.");
         while (!_failed && !Consume('}'))
         {
-            var entry = _position;
+            var entry = NextStart();
             var member = ReadExtensionMember();
             EndEntry('}');
             if (_failed)
@@ -578,7 +610,7 @@ internal sealed partial class GesSchemaSourceReader
         SkipSeparators();
         while (!_failed && !Consume('}'))
         {
-            var start = _position;
+            var start = NextStart();
             var constructor = AtConstructor() ? ReadConstructor() : null;
             var field = constructor is null ? ReadField(message: false) : null;
             EndEntry('}');
@@ -613,7 +645,7 @@ internal sealed partial class GesSchemaSourceReader
         while (!_failed && !Consume('}'))
         {
             open &= _text.IndexOfAny(['\r', '\n'], start, _position - start) < 0;
-            start = _position;
+            start = NextStart();
             if (AtOpen())
             {
                 open = true;
@@ -640,7 +672,7 @@ internal sealed partial class GesSchemaSourceReader
                 continue;
             }
 
-            entries.Add(new GesSchemaImportEntrySyntax(import!, open));
+            entries.Add(new GesSchemaImportEntrySyntax(import!, open, start));
             SkipSeparators();
         }
 
@@ -1192,7 +1224,7 @@ internal sealed partial class GesSchemaSourceReader
             return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Projection, Name = name, Offset = offset, State = source, StateOffset = sourceOffset, Taken = taken };
         }
 
-        var filterOffset = _position;
+        var filterOffset = NextStart();
         ReadWord();
         SkipContinuation();
         _expressionNesting = 0;
@@ -1221,7 +1253,7 @@ internal sealed partial class GesSchemaSourceReader
         SkipSeparators();
         while (!_failed && !Consume('}'))
         {
-            var fieldOffset = _position;
+            var fieldOffset = NextStart();
             var field = ReadName(GesText.IsFieldName, "field name");
             SkipSpaces();
             var path = new List<string> { field };
@@ -2628,7 +2660,7 @@ internal sealed partial class GesSchemaSourceReader
             }
         }
         if (!valid(name)) return Failed("", start, "Expected a " + description + ".");
-        if (_nameEnd < 0) _nameEnd = _position;
+        if (_nameEnd < 0) (_name, _nameEnd) = (name, _position);
         return name;
     }
 

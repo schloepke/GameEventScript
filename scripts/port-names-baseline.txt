@@ -285,6 +285,7 @@ only	swift	Runtime	GesValueKind
 only	swift	Runtime	GesValueObject
 only	swift	Runtime	GesValueOutput
 only	swift	Sockets	GesNetworkSocketOpening
+only	swift	Syntax	GesAnchorClause
 only	swift	Syntax	GesApiError
 only	swift	Syntax	GesArgument
 only	swift	Syntax	GesAssembly
@@ -299,6 +300,8 @@ only	swift	Syntax	GesModule
 only	swift	Syntax	GesNames
 only	swift	Syntax	GesParameter
 only	swift	Syntax	GesRecord
+only	swift	Syntax	GesResolvedNetwork
+only	swift	Syntax	GesSchemaHidden
 only	swift	Syntax	GesSchemaNodeInfo
 only	swift	Syntax	GesSelector
 only	swift	Syntax	GesSignatureStorage

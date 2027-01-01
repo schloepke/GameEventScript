@@ -54,6 +54,11 @@ internal sealed class GesAnchorNeed
     internal int Offset { get; init; }
 
     internal GesFileScope Scope { get; init; } = null!;
+
+    // The field whose clause it is, by its source and place, so that the clause gives one error.
+    internal int Field { get; init; }
+
+    internal (GesFileScope, int) Clause => (Scope, Field);
 }
 
 // Checks the anchors of dependent fields. An anchor is looked up in the field's own record and then in the records that
@@ -62,10 +67,13 @@ internal sealed class GesAnchorNeed
 // document. Each port keeps this order, which decides the first error.
 internal static class GesSchemaAnchors
 {
-    internal static void Check(List<GesResolvedDeclaration> ordered)
+    // `isWhole` tells whether every declaration is known completely; otherwise nobody knows what encloses a record.
+    internal static void Check(List<GesResolvedDeclaration> ordered, bool isWhole)
     {
+        // The clauses with an error, none of whose needs is judged any more.
+        var broken = new HashSet<(GesFileScope, int)>();
         // An abstract schema's fields are checked in the schemas that take them.
-        foreach (var declaration in ordered) declaration.OpenAnchors = declaration.Abstract ? [] : Local(declaration);
+        foreach (var declaration in ordered) declaration.OpenAnchors = declaration.Abstract ? [] : Local(declaration, broken);
         var tagNeeds = new List<GesAnchorNeed>();
         foreach (var declaration in ordered)
             foreach (var need in declaration.OpenAnchors)
@@ -84,7 +92,7 @@ internal static class GesSchemaAnchors
                     for (var index = 0; index < child.OpenAnchors.Count; index++)
                     {
                         var need = child.OpenAnchors[index];
-                        if (!verified.Add((declaration, need))) continue;
+                        if (broken.Contains(need.Clause) || !verified.Add((declaration, need))) continue;
                         if (need.Kind == GesAnchorNeedKind.EnclosingTag)
                         {
                             // Every record that can enclose the field counts, so the Tag t passes on outward.
@@ -92,9 +100,10 @@ internal static class GesSchemaAnchors
                         }
                         else if (Find(declaration, need.Name) is { } field)
                         {
-                            Verify(need, field);
+                            Verify(need, field, broken);
                             continue;
                         }
+                        else if (declaration.MayHave(need.Name)) continue;
 
                         if (!declaration.OpenAnchors.Contains(need))
                         {
@@ -106,13 +115,16 @@ internal static class GesSchemaAnchors
             }
         }
 
-        CheckHeld(tagNeeds, held);
+        if (!isWhole) return;
+        CheckHeld(tagNeeds, held, broken);
         var reached = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in ordered)
             foreach (var child in children[declaration])
                 if (child != declaration) reached.Add(child);
         foreach (var declaration in ordered)
-            if (!declaration.Abstract && !reached.Contains(declaration)) CheckRoot(declaration);
+            if (!declaration.Abstract && !reached.Contains(declaration))
+                foreach (var need in declaration.OpenAnchors)
+                    if (!Optional(need) && broken.Add(need.Clause)) need.Scope.Report(MissingAnchor(need, declaration));
     }
 
     // Whether a declaration's fields still look for an anchor or root list that no field of it holds; a relative path may
@@ -132,36 +144,59 @@ internal static class GesSchemaAnchors
     internal static void CheckRoot(GesResolvedDeclaration root)
     {
         foreach (var need in root.OpenAnchors)
-        {
-            if (Optional(need)) continue;
-            var what = need.Kind == GesAnchorNeedKind.Root ? "root list" : "anchor";
-            throw need.Scope.Error(Code.UnknownName, need.Offset,
-                $"The {what} '{need.Name}' of a field of '{need.Declaration}' is no field of it or of a record that encloses it from the root '{root.Name}'.");
-        }
+            if (!Optional(need)) throw MissingAnchor(need, root);
     }
 
+    private static GesSchemaException MissingAnchor(GesAnchorNeed need, GesResolvedDeclaration root)
+        => need.Scope.Error(Code.UnknownName, need.Offset,
+            $"The {(need.Kind == GesAnchorNeedKind.Root ? "root list" : "anchor")} '{need.Name}' of a field of '{need.Declaration}' is no field of it or of a record that encloses it from the root '{root.Name}'.");
+
     // The anchors of a declaration's own fields that none of its fields holds; those it holds are verified here.
-    private static List<GesAnchorNeed> Local(GesResolvedDeclaration declaration)
+    private static List<GesAnchorNeed> Local(GesResolvedDeclaration declaration, HashSet<(GesFileScope, int)> broken)
     {
         var needs = new List<GesAnchorNeed>();
         foreach (var field in declaration.Fields)
-            foreach (var type in field.Alternatives) Collect(declaration, field, type, needs);
+        {
+            try
+            {
+                foreach (var type in field.Alternatives) Collect(declaration, field, type, needs);
+            }
+            catch (GesSchemaException error)
+            {
+                broken.Add((field.Scope, field.Offset));
+                field.Scope.Report(error);
+            }
+        }
+
         var open = new List<GesAnchorNeed>();
         foreach (var need in needs)
         {
+            if (broken.Contains(need.Clause)) continue;
             // The own record is not enclosing, so a relative path and its Tag look only outward.
-            if (!Optional(need) && Find(declaration, need.Name) is { } field) Verify(need, field);
-            else open.Add(need);
+            if (Optional(need)) open.Add(need);
+            else if (Find(declaration, need.Name) is { } field) Verify(need, field, broken);
+            else if (!declaration.MayHave(need.Name)) open.Add(need);
         }
 
-        foreach (var field in declaration.Fields) CheckRelativeTo(declaration, field);
+        HashSet<GesResolvedField>? cyclic = null;
+        foreach (var field in declaration.Fields)
+        {
+            if (broken.Contains((field.Scope, field.Offset))) continue;
+            try { CheckRelativeTo(declaration, field, ref cyclic); }
+            catch (GesSchemaException error)
+            {
+                broken.Add((field.Scope, field.Offset));
+                field.Scope.Report(error);
+            }
+        }
+
         return open;
     }
 
     private static void Collect(GesResolvedDeclaration declaration, GesResolvedField field, GesResolvedType type, List<GesAnchorNeed> needs)
     {
         GesAnchorNeed Need(GesAnchorNeedKind kind, string name, int offset, string pathAnchor = "")
-            => new() { Kind = kind, Name = name, PathAnchor = pathAnchor, Declaration = declaration.Name, Offset = offset, Scope = field.Scope };
+            => new() { Kind = kind, Name = name, PathAnchor = pathAnchor, Declaration = declaration.Name, Offset = offset, Scope = field.Scope, Field = field.Offset };
 
         if (type.When.Length > 0) CheckWhen(declaration, field, type);
         if (type.EntryList is not null)
@@ -173,7 +208,8 @@ internal static class GesSchemaAnchors
                 EntryType = type,
                 Declaration = declaration.Name,
                 Offset = type.AnchorOffset,
-                Scope = field.Scope
+                Scope = field.Scope,
+                Field = field.Offset
             });
             foreach (var element in type.Element ?? []) Collect(declaration, field, element, needs);
             return;
@@ -201,7 +237,8 @@ internal static class GesSchemaAnchors
                         TagClause = type.TagClause,
                         Declaration = declaration.Name,
                         Offset = type.EnclosingTagOffset,
-                        Scope = field.Scope
+                        Scope = field.Scope,
+                        Field = field.Offset
                     });
                 }
 
@@ -213,7 +250,7 @@ internal static class GesSchemaAnchors
             case GesSchemaAnchorKind.ValueOf:
                 // `value of` reads a sibling's type, never one of an enclosing record.
                 var sibling = Find(declaration, type.AnchorName)
-                    ?? throw field.Scope.Error(Code.UnknownName, type.AnchorOffset, $"'{type.AnchorName}' is no field of '{declaration.Name}', whose :Type 'value of' reads.");
+                    ?? throw field.Scope.MissingField(declaration, type.AnchorName, Code.UnknownName, type.AnchorOffset, $"'{type.AnchorName}' is no field of '{declaration.Name}', whose :Type 'value of' reads.");
                 if (!Array.TrueForAll(sibling.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Type))
                     throw field.Scope.Error(Code.InvalidAnchor, type.AnchorOffset, $"'{type.AnchorName}' holds no :Type, which 'value of' reads.");
                 break;
@@ -223,7 +260,7 @@ internal static class GesSchemaAnchors
                 {
                     if (element.Reference is not { } record || !Array.Exists(record.Declared, candidate => Array.Exists(candidate.Alternatives,
                             alternative => alternative.Anchor == GesSchemaAnchorKind.Argument && alternative.AnchorName == type.AnchorName)))
-                        throw field.Scope.Error(Code.InvalidAnchor, type.AnchorOffset, $"Each element of a List covering '{type.AnchorName}' is a schema with an 'argument of {type.AnchorName}' field.");
+                        throw element.Reference?.IsIncomplete == true ? GesSchemaException.Hidden() : field.Scope.Error(Code.InvalidAnchor, type.AnchorOffset, $"Each element of a List covering '{type.AnchorName}' is a schema with an 'argument of {type.AnchorName}' field.");
                 }
 
                 break;
@@ -236,26 +273,29 @@ internal static class GesSchemaAnchors
     private static void CheckWhen(GesResolvedDeclaration declaration, GesResolvedField field, GesResolvedType type)
     {
         var tag = Find(declaration, type.When)
-            ?? throw field.Scope.Error(Code.UnknownName, type.WhenOffset, $"'{type.When}' is no field of '{declaration.Name}', whose tag 'when' reads.");
+            ?? throw field.Scope.MissingField(declaration, type.When, Code.UnknownName, type.WhenOffset, $"'{type.When}' is no field of '{declaration.Name}', whose tag 'when' reads.");
         if (tag.Alternatives is not [{ Kind: GesSchemaTypeKind.Tag, Tags: { } members }])
             throw field.Scope.Error(Code.InvalidAnchor, type.WhenOffset, $"'{type.When}' is not a closed :Tag field, whose tag 'when' reads.");
         foreach (var listed in type.WhenTags)
             if (Array.IndexOf(members, listed.Tag) < 0) throw field.Scope.Error(Code.InvalidAnchor, listed.Offset, $"'{type.When}' holds no '#{listed.Tag}'.");
     }
 
-    // `relative to g` reads in the type its sibling path selects, which must share its anchor; such siblings form no cycle.
-    private static void CheckRelativeTo(GesResolvedDeclaration declaration, GesResolvedField field)
+    // `relative to g` reads in the type its sibling path selects, which must share its anchor; such siblings form no cycle. What is wrong with
+    // a sibling is its own error, and a cycle that of its first field; `cyclic` holds the fields of the cycles found.
+    private static void CheckRelativeTo(GesResolvedDeclaration declaration, GesResolvedField field, ref HashSet<GesResolvedField>? cyclic)
     {
         var current = field;
         var seen = new HashSet<GesResolvedField> { field };
         while (PathOf(current) is { RelativeTo.Length: > 0 } path)
         {
             var sibling = Find(declaration, path.RelativeTo)
-                ?? throw current.Scope.Error(Code.UnknownName, path.RelativeToOffset, $"'{path.RelativeTo}' is no field of '{declaration.Name}', which 'relative to' names.");
+                ?? throw (current != field ? GesSchemaException.Hidden() : current.Scope.MissingField(declaration, path.RelativeTo, Code.UnknownName, path.RelativeToOffset, $"'{path.RelativeTo}' is no field of '{declaration.Name}', which 'relative to' names."));
             if (PathOf(sibling) is not { } other || other.AnchorName != path.AnchorName)
-                throw current.Scope.Error(Code.InvalidAnchor, path.RelativeToOffset, $"'{path.RelativeTo}' is no path in '{path.AnchorName}', which 'relative to' reads in.");
+                throw current != field ? GesSchemaException.Hidden() : current.Scope.Error(Code.InvalidAnchor, path.RelativeToOffset, $"'{path.RelativeTo}' is no path in '{path.AnchorName}', which 'relative to' reads in.");
             if (!seen.Add(sibling))
             {
+                if (sibling != field || cyclic?.Contains(field) == true) return;
+                (cyclic ??= []).UnionWith(seen);
                 var start = PathOf(field)!;
                 throw field.Scope.Error(Code.Cycle, start.RelativeToOffset, $"The relative paths of '{field.Name}' form a cycle.");
             }
@@ -273,12 +313,13 @@ internal static class GesSchemaAnchors
         var handles = Array.FindAll(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Handle);
         if (handles is not [{ Handle: { } handle }])
             throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' holds no handle of exactly one type, whose entry declares '{clause.List}'.");
+        if (handle.IsStateBroken) throw GesSchemaException.Hidden();
         if (handle.State is not { } state)
             throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'@{handle.Name}' has no state schema, whose List '{clause.List}' would declare names.");
         var list = Find(state, clause.List)
-            ?? throw need.Scope.Error(Code.UnknownName, clause.ListOffset, $"'{clause.List}' is no field of ':{state.Name}', the state of '@{handle.Name}'.");
+            ?? throw need.Scope.MissingField(state, clause.List, Code.UnknownName, clause.ListOffset, $"'{clause.List}' is no field of ':{state.Name}', the state of '@{handle.Name}'.");
         if (KeyedListProblem(list, typed: false) is { } problem)
-            throw need.Scope.Error(Code.InvalidRoot, clause.ListOffset, $"'{clause.List}' is not a keyed List, whose entries declare names: {problem}.");
+            throw HoldsIncomplete(list) ? GesSchemaException.Hidden() : need.Scope.Error(Code.InvalidRoot, clause.ListOffset, $"'{clause.List}' is not a keyed List, whose entries declare names: {problem}.");
         if (type.Anchor != GesSchemaAnchorKind.Covering) return;
 
         var entries = list.Alternatives[0].Element!;
@@ -287,6 +328,7 @@ internal static class GesSchemaAnchors
         foreach (var element in type.Element!)
             if (element.Reference is { } schema) elements.Add(schema);
         if (elements.Count == 0) throw need.Scope.Error(Code.InvalidAnchor, clause.ByOffset, $"No element of a List covering '{need.Name}.{clause.List}' is a schema, whose '{clause.By}' 'by' reads.");
+        if (elements.Exists(element => Find(element, clause.By) is null && element.MayHave(clause.By))) throw GesSchemaException.Hidden();
         if (!elements.Exists(element => Find(element, clause.By) is not null))
             throw need.Scope.Error(Code.UnknownName, clause.ByOffset, $"'{clause.By}' is no field of an element, which 'by' reads.");
         if (clause.ByTags.Length == 0)
@@ -311,7 +353,7 @@ internal static class GesSchemaAnchors
                 foreach (var element in held)
                 {
                     var named = Find(element, pair.Field)
-                        ?? throw need.Scope.Error(Code.UnknownName, pair.FieldOffset, $"'{pair.Field}' is no field of '{element.Name}', which 'by' reads.");
+                        ?? throw need.Scope.MissingField(element, pair.Field, Code.UnknownName, pair.FieldOffset, $"'{pair.Field}' is no field of '{element.Name}', which 'by' reads.");
                     CheckKey(need, type, named, pair.FieldOffset, key);
                 }
             }
@@ -321,7 +363,7 @@ internal static class GesSchemaAnchors
         foreach (var entry in entries)
         {
             var optional = Find(entry.Reference!, clause.Unless)
-                ?? throw need.Scope.Error(Code.UnknownName, clause.UnlessOffset, $"'{clause.Unless}' is no field of '{entry.Reference!.Name}', which 'unless' reads.");
+                ?? throw need.Scope.MissingField(entry.Reference!, clause.Unless, Code.UnknownName, clause.UnlessOffset, $"'{clause.Unless}' is no field of '{entry.Reference!.Name}', which 'unless' reads.");
             if (optional.Alternatives is not [{ Kind: GesSchemaTypeKind.Boolean }])
                 throw need.Scope.Error(Code.InvalidAnchor, clause.UnlessOffset, $"'{clause.Unless}' is no :Boolean, which 'unless' reads.");
         }
@@ -335,6 +377,20 @@ internal static class GesSchemaAnchors
         if (!type.OrFirst && field.Marker == GesSchemaFieldMarker.Optional)
             throw need.Scope.Error(Code.InvalidAnchor, offset, $"'{field.Name}' may be absent; 'or first' lets it stand for the first name.");
     }
+
+    private static void Verify(GesAnchorNeed need, GesResolvedField field, HashSet<(GesFileScope, int)> broken)
+    {
+        try { Verify(need, field); }
+        catch (GesSchemaException error)
+        {
+            broken.Add(need.Clause);
+            need.Scope.Report(error);
+        }
+    }
+
+    // Whether the entries of a List are not known completely, so that what is wrong with them as a keyed List may be missing only.
+    private static bool HoldsIncomplete(GesResolvedField field)
+        => Array.Exists(field.Alternatives, type => Array.Exists(type.Element ?? [], element => element.Reference?.IsIncomplete == true));
 
     private static void Verify(GesAnchorNeed need, GesResolvedField field)
     {
@@ -363,6 +419,7 @@ internal static class GesSchemaAnchors
             return;
         }
 
+        if (need.Kind is GesAnchorNeedKind.Root or GesAnchorNeedKind.Name && HoldsIncomplete(field)) throw GesSchemaException.Hidden();
         if (need.Kind == GesAnchorNeedKind.Root)
             throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a root list, whose entries start paths: {KeyedListProblem(field, typed: true)}.");
         if (need.Kind == GesAnchorNeedKind.Name)
@@ -392,15 +449,15 @@ internal static class GesSchemaAnchors
     }
 
     // A listed tag that no record able to enclose a field of the clause can hold in its t never starts a path: the first such
-    // tag, by the fields in declaration order and the pairs in written order, is the error.
-    private static void CheckHeld(List<GesAnchorNeed> tagNeeds, Dictionary<GesTagClause, HashSet<string>> held)
+    // tag of a clause, in written order, is its error.
+    private static void CheckHeld(List<GesAnchorNeed> tagNeeds, Dictionary<GesTagClause, HashSet<string>> held, HashSet<(GesFileScope, int)> broken)
     {
         foreach (var need in tagNeeds)
         {
             held.TryGetValue(need.TagClause!, out var tags);
             foreach (var start in need.TagStarts)
-                if (tags is null || !tags.Contains(start.Tag))
-                    throw need.Scope.Error(Code.InvalidAnchor, start.Offset, $"No record that encloses the path holds '#{start.Tag}' in a :Tag field '{need.Name}'.");
+                if ((tags is null || !tags.Contains(start.Tag)) && broken.Add(need.Clause))
+                    need.Scope.Report(need.Scope.Error(Code.InvalidAnchor, start.Offset, $"No record that encloses the path holds '#{start.Tag}' in a :Tag field '{need.Name}'."));
         }
     }
 

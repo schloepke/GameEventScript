@@ -534,10 +534,18 @@ internal static class GesSchemaBinder
 
     // A packed schema holds only fields of a fixed width that no parameter decides: integers and quantized numbers with a range,
     // Booleans, closed Tags, Flags and packed schemas, with neither `optional`, a key nor `delta within`. Its bits, those of
-    // its record on the wire, fit its word. Nested packed schemas are checked first, since their bits count here.
-    internal static void CheckPacked(GesResolvedDeclaration declaration)
+    // its record on the wire, fit its word. Nested packed schemas are checked first, since their bits count here. `known` holds the schemas
+    // already checked; one of them without a width has an error or is incomplete, and so has none that holds it.
+    internal static void CheckPacked(GesResolvedDeclaration declaration, HashSet<GesResolvedDeclaration> known)
     {
-        if (declaration.PackedWidth > 0) return;
+        if (!known.Add(declaration)) return;
+        try { FindPackedWidth(declaration, known); }
+        catch (GesSchemaException error) { declaration.Scope.Report(error); }
+    }
+
+    private static void FindPackedWidth(GesResolvedDeclaration declaration, HashSet<GesResolvedDeclaration> known)
+    {
+        var isWhole = !declaration.IsIncomplete;
         var scope = declaration.Scope;
         if (declaration.Computed.Length > 0) throw scope.Error(Code.PackedField, declaration.Computed[0].Offset, "A packed schema holds no computed field.");
         foreach (var field in declaration.Fields)
@@ -558,9 +566,12 @@ internal static class GesSchemaBinder
             };
             if (!accepted)
                 throw scope.Error(Code.PackedField, type.Offset, "A packed field is an integer or quantized number with a range and no delta range, a Boolean, a closed Tag, Flags or a packed schema.");
-            if (type.Kind == GesSchemaTypeKind.Reference) CheckPacked(type.Reference!);
+            if (type.Kind != GesSchemaTypeKind.Reference) continue;
+            CheckPacked(type.Reference!, known);
+            isWhole &= type.Reference!.PackedWidth > 0;
         }
 
+        if (!isWhole) return;
         var build = new Build(new GesSchemaParameters());
         foreach (var field in declaration.Fields) AddField(build, field.Scope, field, "", 0, top: false);
         var bits = 0;
@@ -1094,16 +1105,38 @@ internal static class GesSchemaBinder
     // (specs/Schemas.md#added-fields). This is the one place that says so; everything behind it binds and encodes them like any field.
     internal static void RefuseAddedFields(GesResolvedDeclaration root)
     {
+        foreach (var error in AddedFieldErrors(root)) throw error;
+    }
+
+    // The same while the set loads, with one error for each block.
+    internal static void ReportAddedFields(GesResolvedDeclaration root)
+    {
+        try
+        {
+            foreach (var error in AddedFieldErrors(root)) root.Scope.Report(error);
+        }
+        catch (GesSchemaException error) { root.Scope.Report(error); }
+    }
+
+    private static List<GesSchemaException> AddedFieldErrors(GesResolvedDeclaration root)
+    {
+        var errors = new List<GesSchemaException>();
         var reached = new List<GesResolvedDeclaration>();
         GesSchemaCanonical.Reach(root, reached, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
         foreach (var declaration in reached)
         {
-            if (declaration.Added.IsEmpty) continue;
-            var block = declaration.Added[0].AddedBy!;
-            var declared = declaration.Scope.Location(declaration.Offset);
-            throw new GesSchemaException(Code.NotEncodable, block.SourceName, block.Line!.Value, block.Column!.Value,
-                $"'{root.Name}' cannot be encoded: this block adds fields to ':{declaration.Name}', {(declaration == root ? "and" : "which it reaches, and")} added fields have no encoding.", declared);
+            GesSourceLocation? block = null;
+            foreach (var field in declaration.Added)
+            {
+                if (field.AddedBy == block) continue;
+                block = field.AddedBy;
+                errors.Add(field.Scope.Error(Code.NotEncodable, field.AddedAt,
+                    $"'{root.Name}' cannot be encoded: this block adds fields to ':{declaration.Name}', {(declaration == root ? "and" : "which it reaches, and")} added fields have no encoding.",
+                    declaration.Scope.Location(declaration.Offset)));
+            }
         }
+
+        return errors;
     }
 
     // The encodability of a wire root as far as it is known without parameter values: the same conditions as binding, in
@@ -1111,7 +1144,7 @@ internal static class GesSchemaBinder
     // errors.
     internal static void CheckEncodable(GesResolvedDeclaration root)
     {
-        RefuseAddedFields(root);
+        ReportAddedFields(root);
         var known = new HashSet<(GesResolvedDeclaration, int, int)>();
         var levels = new Dictionary<GesResolvedDeclaration, int>();
         if (root.Kind == GesSchemaKind.Messages)
@@ -1130,12 +1163,17 @@ internal static class GesSchemaBinder
         if (known.Add((declaration, lists, outer + 1)))
         {
             levels[declaration] = outer + 1;
-            foreach (var field in declaration.Fields)
+            // An added field is an error already.
+            foreach (var field in declaration.Declared)
             {
-                if (field.Alternatives.Length == 1) CheckEncodable(field.Scope, field.Alternatives[0], lists, known, levels);
-                else
-                    foreach (var alternative in field.Alternatives)
-                        if (alternative.Kind != GesSchemaTypeKind.Nothing) CheckEncodable(field.Scope, alternative, lists, known, levels);
+                try
+                {
+                    if (field.Alternatives.Length == 1) CheckEncodable(field.Scope, field.Alternatives[0], lists, known, levels);
+                    else
+                        foreach (var alternative in field.Alternatives)
+                            if (alternative.Kind != GesSchemaTypeKind.Nothing) CheckEncodable(field.Scope, alternative, lists, known, levels);
+                }
+                catch (GesSchemaException error) { field.Scope.Report(error); }
             }
 
             if (outer == 0) levels.Remove(declaration);
@@ -1230,7 +1268,8 @@ internal static class GesSchemaBinder
             case GesSchemaTypeKind.Reference:
                 foreach (var field in type.Reference!.Fields)
                     if (field.Marker == GesSchemaFieldMarker.Optional || HasBits(field.Alternatives)) return true;
-                return false;
+                // A broken field may have some.
+                return type.Reference.IsIncomplete;
             default:
                 return true;
         }

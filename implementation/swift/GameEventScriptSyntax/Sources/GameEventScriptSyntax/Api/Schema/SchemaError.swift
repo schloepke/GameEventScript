@@ -21,31 +21,35 @@ public struct GesSchemaError: Error, Sendable, Equatable {
     /// Every error, each in the phase `.schema`: source by source in the order given, each by place, then code. A binding or a document
     /// check reports one.
     public var diagnostics: [GesDiagnostic] {
-        ([first] + further).map { GesDiagnostic(phase: .schema, code: $0.code, message: $0.message, sourceLocation: $0.location, other: $0.other) }
+        findings.map { GesDiagnostic(phase: .schema, code: $0.code, message: $0.message, sourceLocation: $0.location, other: $0.other) }
     }
 
-    private let first: Finding
-    private let further: [Finding]
+    /// At least one. A single reference, because every place that throws one would copy a larger value, which costs 48 KB of code.
+    private let findings: [Finding]
+
+    var first: Finding { findings[0] }
 
     struct Finding: Sendable, Equatable {
         let code: String
         let message: String
         let location: GesSourceLocation?
         var other: GesSourceLocation?
+        /// The position of the source in its set, which orders the errors of a set that loads and tells no two errors apart.
+        var source = 0
+
+        static func == (left: Self, right: Self) -> Bool {
+            left.code == right.code && left.message == right.message && left.location == right.location && left.other == right.other
+        }
     }
 
-    @_spi(Syntax) public init(code: String, sourceName: String, line: Int, column: Int, message: String, other: GesSourceLocation? = nil, end: (line: Int, column: Int)? = nil) {
+    @_spi(Syntax) public init(code: String, sourceName: String, line: Int, column: Int, message: String, other: GesSourceLocation? = nil, end: (line: Int, column: Int)? = nil, source: Int = 0) {
         let location =
             line > 0
             ? GesSourceLocation(sourceName: sourceName, line: line, column: column, endLine: end?.line, endColumn: end?.column, moduleName: "")
             : sourceName.isEmpty ? nil : GesSourceLocation(sourceName: sourceName, moduleName: "")
-        first = Finding(code: code, message: message, location: location, other: other)
-        further = []
+        findings = [Finding(code: code, message: message, location: location, other: other, source: source)]
     }
 
     /// The errors of sources, at least one, in their order.
-    init(_ findings: [Finding]) {
-        first = findings[0]
-        further = Array(findings.dropFirst())
-    }
+    init(_ findings: [Finding]) { self.findings = findings }
 }

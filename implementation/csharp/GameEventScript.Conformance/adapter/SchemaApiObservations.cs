@@ -220,7 +220,7 @@ internal static class SchemaApiObservations
                 if (diagnostic.Other is { } first) entry["other"] = new { source = first.SourceName, line = first.Line, column = first.Column };
                 return entry;
             }).ToArray();
-            return new { status = "ok", schema = new { error, errors } };
+            return new { status = "ok", schema = new { error, errors, syntaxErrors = input.GetProperty("sources").EnumerateArray().Sum(static source => GesSchemaSourceReader.Read(source.GetString()!).Errors.Length) } };
         }
 
         return new { status = "ok", schema = result };

@@ -46,12 +46,12 @@ public enum GesNetworkClass
 /// <summary>One route of a network. Immutable.</summary>
 public sealed class GesNetworkRoute
 {
-    internal GesNetworkRoute(int index, GesNetworkSide side, GesNetworkVerb verb, GesSchema root, GesNetworkClass deliveryClass, long rateMicroseconds)
+    internal GesNetworkRoute(int index, GesNetworkSide side, GesNetworkVerb verb, GesResolvedDeclaration root, GesNetworkClass deliveryClass, long rateMicroseconds)
     {
         Index = index;
         Side = side;
         Verb = verb;
-        Root = root;
+        Declaration = root;
         DeliveryClass = deliveryClass;
         RateMicroseconds = rateMicroseconds;
     }
@@ -69,7 +69,9 @@ public sealed class GesNetworkRoute
     public GesNetworkVerb Verb { get; }
 
     /// <summary>Gets the schema, message or message set the route carries.</summary>
-    public GesSchema Root { get; }
+    public GesSchema Root => Declaration.Public;
+
+    internal GesResolvedDeclaration Declaration { get; }
 
     /// <summary>Gets the delivery class.</summary>
     public GesNetworkClass DeliveryClass { get; }
@@ -82,15 +84,15 @@ public sealed class GesNetworkRoute
 /// side reads of them. A route without a block has one view, a block one per <c>as</c> line. Immutable.</summary>
 public sealed class GesNetworkOwner
 {
-    internal GesNetworkOwner(GesNetworkSide side, GesHandleType handle, GesSchema? projection, bool sendsState, bool acceptsChanges, bool inBlock, GesResolvedComputed? changeRule,
+    internal GesNetworkOwner(GesNetworkSide side, GesResolvedHandle type, GesResolvedDeclaration? projected, bool sendsState, bool acceptsChanges, bool inBlock, GesResolvedComputed? changeRule,
         GesResolvedComputed? visibility)
     {
         InBlock = inBlock;
         ChangeRule = changeRule;
         Visibility = visibility;
         Side = side;
-        Handle = handle;
-        Projection = projection;
+        Type = type;
+        Projected = projected;
         SendsState = sendsState;
         AcceptsChanges = acceptsChanges;
     }
@@ -99,11 +101,11 @@ public sealed class GesNetworkOwner
     public GesNetworkSide Side { get; }
 
     /// <summary>Gets the owned handle type, which is never attached to a root.</summary>
-    public GesHandleType Handle { get; }
+    public GesHandleType Handle => Type.Public;
 
     /// <summary>Gets the projection of <c>owns @Unit as :UnitPublic</c> or of the line <c>as :UnitPublic</c>, the view of the
     /// state the other side reads; null when it reads the full state.</summary>
-    public GesSchema? Projection { get; }
+    public GesSchema? Projection => Projected?.Public;
 
     /// <summary>Gets whether the route is written <c>sending state</c>: the owner sends the state the other side reads with
     /// each handle instead of leaving it to a resolve.</summary>
@@ -124,7 +126,12 @@ public sealed class GesNetworkOwner
     internal GesResolvedComputed? Visibility { get; }
 
     // The schema the other side reads, the projection or else the state; null for a type without state.
-    internal GesResolvedDeclaration? View => Projection?.Declaration ?? Handle.Resolved.State;
+    internal GesResolvedDeclaration? View => Projected ?? Type.State;
+
+    // The type and projection as resolved, since the public descriptions exist only once the set has no error.
+    internal GesResolvedHandle Type { get; }
+
+    internal GesResolvedDeclaration? Projected { get; }
 }
 
 // An `attached @Part` line of an `owns` block: the store of a type attached to the owned root, with clauses of its own.
@@ -132,7 +139,9 @@ internal sealed class GesNetworkAttached
 {
     internal GesNetworkSide Side { get; init; }
 
-    internal GesHandleType Handle { get; init; } = null!;
+    internal GesResolvedHandle Type { get; init; } = null!;
+
+    internal GesHandleType Handle => Type.Public;
 
     internal bool SendsState { get; init; }
 
@@ -147,22 +156,26 @@ internal sealed class GesNetworkAttached
 /// on every connection (specs/Network.md#static-subscriptions). Immutable.</summary>
 public sealed class GesNetworkSubscription
 {
-    internal GesNetworkSubscription(GesNetworkSide side, GesHandleType handle, GesSchema? projection)
+    internal GesNetworkSubscription(GesNetworkSide side, GesResolvedHandle type, GesResolvedDeclaration? projected)
     {
         Side = side;
-        Handle = handle;
-        Projection = projection;
+        Type = type;
+        Projected = projected;
     }
+
+    internal GesResolvedHandle Type { get; }
+
+    internal GesResolvedDeclaration? Projected { get; }
 
     /// <summary>Gets the subscribing side, which does not own the store.</summary>
     public GesNetworkSide Side { get; }
 
     /// <summary>Gets the handle type.</summary>
-    public GesHandleType Handle { get; }
+    public GesHandleType Handle => Type.Public;
 
     /// <summary>Gets the projection of the subscribed view, also when the route names none and the rule for an unnamed view
     /// selects it; null for the full state.</summary>
-    public GesSchema? Projection { get; }
+    public GesSchema? Projection => Projected?.Public;
 }
 
 // A party value of a network (specs/Network.md#party-values): its name and type, a handle type, a Boolean, a closed Tag or a
@@ -227,7 +240,7 @@ public sealed class GesNetwork
         get
         {
             for (var index = 1; index < Owners.Count; index++)
-                if (Owners[index].Handle.Resolved == Owners[index - 1].Handle.Resolved) return true;
+                if (Owners[index].Type == Owners[index - 1].Type) return true;
             return Attached.Length > 0 || Unshared().Count > 0;
         }
     }
@@ -248,7 +261,7 @@ public sealed class GesNetwork
     {
         var views = new List<GesNetworkOwner>();
         foreach (var owner in Owners)
-            if (owner.Handle.Resolved == handle) views.Add(owner);
+            if (owner.Type == handle) views.Add(owner);
         return views;
     }
 
@@ -352,13 +365,13 @@ public sealed class GesNetworkStore
         var views = 0;
         foreach (var line in attached)
         {
-            if (line.Handle.Resolved.Root != root) continue;
+            if (line.Type.Root != root) continue;
             lines = true;
             hides |= (line.ChangeRule ?? line.Visibility) is not null;
         }
 
         foreach (var owner in owners)
-            if (owner.Handle.Resolved == root) hides |= ++views > 1 || (owner.ChangeRule ?? owner.Visibility) is not null;
+            if (owner.Type == root) hides |= ++views > 1 || (owner.ChangeRule ?? owner.Visibility) is not null;
         return lines && hides;
     }
 
@@ -381,16 +394,16 @@ public sealed class GesNetworkStore
 
         foreach (var owner in network.Owners)
         {
-            if (owner.Handle.Resolved.State is null) continue;
-            var lines = LinesHide(owner.Handle.Resolved, network.Owners, network.Attached);
+            if (owner.Type.State is null) continue;
+            var lines = LinesHide(owner.Type, network.Owners, network.Attached);
             Add(owner.Handle, owner.Side, owner.Projection, owner.SendsState, owner.AcceptsChanges,
-                Hides(owner.Handle.Resolved, owner.Projection is not null, network.Views(owner.Handle.Resolved).Count, lines), owner.ChangeRule, owner.Visibility);
+                Hides(owner.Type, owner.Projection is not null, network.Views(owner.Type).Count, lines), owner.ChangeRule, owner.Visibility);
         }
 
         foreach (var handle in Attached(network))
         {
-            if (Array.Find(network.Attached, line => line.Handle.Resolved == handle) is { } line)
-                Add(line.Handle, line.Side, null, line.SendsState, line.AcceptsChanges, line.Handle.Resolved.Versioned && LinesHide(handle.Root!, network.Owners, network.Attached), line.ChangeRule, line.Visibility);
+            if (Array.Find(network.Attached, line => line.Type == handle) is { } line)
+                Add(line.Handle, line.Side, null, line.SendsState, line.AcceptsChanges, line.Type.Versioned && LinesHide(handle.Root!, network.Owners, network.Attached), line.ChangeRule, line.Visibility);
             else
             {
                 var root = network.Views(handle.Root!)[0];
@@ -418,17 +431,17 @@ public sealed class GesNetworkStore
     {
         var owned = new HashSet<GesResolvedHandle>();
         foreach (var owner in network.Owners)
-            if (blocks || !owner.InBlock) owned.Add(owner.Handle.Resolved);
+            if (blocks || !owner.InBlock) owned.Add(owner.Type);
         var declarations = new List<GesResolvedDeclaration>();
-        foreach (var route in network.Routes) declarations.Add(route.Root.Declaration);
+        foreach (var route in network.Routes) declarations.Add(route.Declaration);
         foreach (var owner in network.Owners)
             if (owner.View is { } view) declarations.Add(view);
         var attached = new SortedDictionary<string, GesResolvedHandle>(GesText.ScalarComparer);
         foreach (var line in network.Attached)
-            if (attached.TryAdd(line.Handle.Name, line.Handle.Resolved)) declarations.Add(line.Handle.Resolved.State!);
+            if (attached.TryAdd(line.Type.Name, line.Type)) declarations.Add(line.Type.State!);
         foreach (var subscription in network.Subscriptions)
         {
-            var handle = subscription.Handle.Resolved;
+            var handle = subscription.Type;
             if (handle.Attached && attached.TryAdd(handle.Name, handle)) declarations.Add(handle.State!);
         }
 
@@ -660,22 +673,22 @@ public sealed class GesBoundNetwork
                 .Append(owner.Side == GesNetworkSide.Client ? "client" : "server").Append(' ')
                 .Append(owner.Handle.Name).Append(' ')
                 .Append(GesSchemaCanonical.Hex(owner.Handle.Hash)).Append(' ')
-                .Append(owner.Handle.Resolved.State is { } state ? GesSchemaCanonical.Hex(state.Public.Hash) : "none");
+                .Append(owner.Type.State is { } state ? GesSchemaCanonical.Hex(state.Public.Hash) : "none");
             if (owner.Projection is { } projection) text.Append(" as ").Append(projection.Name).Append(' ').Append(GesSchemaCanonical.Hex(projection.Hash));
             if (owner.SendsState) text.Append(" sending");
             Rights(owner.AcceptsChanges, owner.ChangeRule, owner.Visibility, text);
             text.Append('\n');
-            if (index + 1 < network.Owners.Count && network.Owners[index + 1].Handle.Resolved == owner.Handle.Resolved) continue;
+            if (index + 1 < network.Owners.Count && network.Owners[index + 1].Type == owner.Type) continue;
 
             // An attached line with a rule follows the views of its root; one without is told by its store line alone.
             foreach (var line in network.Attached)
             {
-                if (line.Handle.Resolved.Root != owner.Handle.Resolved || line.ChangeRule is null && line.Visibility is null) continue;
+                if (line.Type.Root != owner.Type || line.ChangeRule is null && line.Visibility is null) continue;
                 text.Append("attached ")
                     .Append(line.Side == GesNetworkSide.Client ? "client" : "server").Append(' ')
                     .Append(line.Handle.Name).Append(' ')
                     .Append(GesSchemaCanonical.Hex(line.Handle.Hash)).Append(' ')
-                    .Append(GesSchemaCanonical.Hex(line.Handle.Resolved.State!.Public.Hash));
+                    .Append(GesSchemaCanonical.Hex(line.Type.State!.Public.Hash));
                 Rights(line.AcceptsChanges, line.ChangeRule, line.Visibility, text);
                 text.Append('\n');
             }
@@ -725,185 +738,275 @@ internal sealed partial class GesFileScope
     // The largest rate, 3600 seconds, in microseconds.
     private const long MaximumRateMicroseconds = 3_600_000_000;
 
-    // Resolves the networks of this source once every declaration has its public description.
-    internal void ResolveNetworks(Dictionary<string, GesResolvedDeclaration> all, Dictionary<string, GesResolvedDeclaration> messages, List<GesNetwork> networks)
+    // Resolves the networks of this source once every declaration is checked.
+    internal void ResolveNetworks(Dictionary<string, GesResolvedDeclaration> all, Dictionary<string, GesResolvedDeclaration> messages, List<(GesNetwork Network, GesFileScope Scope)> networks)
     {
-        foreach (var syntax in _networks)
+        foreach (var syntax in _networks) networks.Add((ResolveNetwork(syntax, all, messages), this));
+    }
+
+    // What is known of a network while its routes are checked. Its owners are not known when it may own a type its text does not tell, or for a
+    // type one of whose lines is broken, so that nothing that needs them is judged.
+    private sealed class NetworkContext(GesResolvedDeclaration network)
+    {
+        // The network's name and the party values that a broken part of it may declare.
+        internal GesResolvedDeclaration Network { get; } = network;
+
+        internal GesResolvedParty[] Parties { get; set; } = [];
+
+        internal List<GesNetworkOwner> Owners { get; set; } = [];
+
+        internal List<GesNetworkAttached> Attached { get; set; } = [];
+
+        internal bool MayOwnAny { get; set; }
+
+        // The types of the owns routes, and those of them that are not known completely.
+        internal HashSet<GesResolvedHandle> Owned { get; } = [];
+
+        internal HashSet<GesResolvedHandle>? Broken { get; set; }
+
+        internal bool IsUnknown(GesResolvedHandle root) => MayOwnAny || Broken?.Contains(root) == true;
+    }
+
+    private GesNetwork ResolveNetwork(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all, Dictionary<string, GesResolvedDeclaration> messages)
+    {
+        var holder = new GesResolvedDeclaration { Name = syntax.Name, Offset = syntax.Offset, Scope = this, Syntax = syntax };
+        AddPossible(syntax, holder);
+        var context = new NetworkContext(holder) { MayOwnAny = syntax.IsIncomplete };
+        context.Parties = ResolveParties(syntax, holder, all);
+        var routes = new List<GesNetworkRoute>(syntax.Routes.Length);
+        var carried = new List<(GesSchemaRouteSyntax Syntax, GesResolvedDeclaration Root)>();
+        var seen = new HashSet<(bool, bool, GesResolvedDeclaration)>();
+        foreach (var route in syntax.Routes)
         {
-            var parties = ResolveParties(syntax, all);
-            var routes = new List<GesNetworkRoute>(syntax.Routes.Length);
-            var owners = new List<GesNetworkOwner>();
-            var attached = new List<GesNetworkAttached>();
-            var carried = new List<(GesSchemaRouteSyntax Syntax, GesResolvedDeclaration Root)>();
-            var seen = new HashSet<(bool, bool, GesResolvedDeclaration)>();
-            foreach (var route in syntax.Routes)
+            if (route.Subscribes) continue;
+            try
             {
-                if (route.Subscribes) continue;
                 if (route.Owns)
                 {
-                    ResolveOwns(route, syntax.Name, all, parties, owners, attached);
+                    ResolveOwns(route, all, context);
                     continue;
                 }
 
-                var index = routes.Count;
-                // A route names a message or message set without a colon and a schema with one.
-                if (!route.IsMessage) RefuseExternal(route.Root, route.RootOffset);
-                if (!(route.IsMessage ? messages : all).TryGetValue(route.Root, out var root))
-                    throw Error(Code.UnknownName, route.RootOffset, route.IsMessage ? $"Message or message set '{route.Root}' is not declared."
-                        : messages.TryGetValue(route.Root, out var set) && set.Kind == GesSchemaKind.Messages
-                            ? $"':{route.Root}' is no declared schema; a message set is named without ':', as '{route.Root}'."
-                            : $"':{route.Root}' is no declared schema.");
-                if (root.Syntax.WireGroup is null)
-                    throw Error(Code.InvalidRoute, route.RootOffset, $"'{route.Root}' has no wire role.");
-                if (root.Abstract) throw Error(Code.InvalidRoute, route.RootOffset, $"'{route.Root}' is abstract.");
-                if (route.Publishes && root.Kind != GesSchemaKind.Schema)
-                    throw Error(Code.InvalidRoute, route.RootOffset, $"'{route.Root}' is no schema; only a schema is published.");
-                var deliveryClass = route.Class switch
-                {
-                    GesSchemaRouteClass.Reliable => GesNetworkClass.Reliable,
-                    GesSchemaRouteClass.Latest => GesNetworkClass.Latest,
-                    _ => GesNetworkClass.Bulk
-                };
-                if (route.Publishes ? deliveryClass == GesNetworkClass.Bulk : deliveryClass == GesNetworkClass.Latest)
-                    throw Error(Code.InvalidRoute, route.ClassOffset, route.Publishes ? "A topic is published latest or reliable." : "A route sends reliable or bulk.");
-                long rate = 0;
-                if (route.Rate is { } value)
-                {
-                    if (!route.Publishes) throw Error(Code.InvalidRoute, value.Offset, "Only a published topic has a rate.");
-                    rate = RateMicroseconds(value);
-                }
-
-                if (!seen.Add((route.Server, route.Publishes, root)))
+                var resolved = ResolveRoute(route, routes.Count, all, messages);
+                if (!seen.Add((route.Server, route.Publishes, resolved.Declaration)))
                     throw Error(Code.DuplicateRoute, route.Offset, $"The {(route.Server ? "server" : "client")} {(route.Publishes ? "publishes" : "sends")} '{route.Root}' twice.");
-                routes.Add(new GesNetworkRoute(index, route.Server ? GesNetworkSide.Server : GesNetworkSide.Client,
-                    route.Publishes ? GesNetworkVerb.Publishes : GesNetworkVerb.Sends, root.Public, deliveryClass, rate));
-                carried.Add((route, root));
+                routes.Add(resolved);
+                carried.Add((route, resolved.Declaration));
             }
-
-            owners.Sort((left, right) => left.Handle.Name != right.Handle.Name ? GesText.CompareScalarOrdinal(left.Handle.Name, right.Handle.Name)
-                : GesText.CompareScalarOrdinal(left.Projection?.Name ?? "", right.Projection?.Name ?? ""));
-            attached.Sort((left, right) => GesText.CompareScalarOrdinal(left.Handle.Name, right.Handle.Name));
-            CheckLeases(syntax, owners);
-            foreach (var (route, root) in carried) CheckHandles(root, route, owners, attached, new HashSet<GesResolvedDeclaration>());
-            var subscriptions = Subscriptions(syntax, all, owners, attached);
-            var network = new GesNetwork(syntax.Name, Module, routes.ToArray(), owners.ToArray(), attached.ToArray(), subscriptions, parties, syntax.TrimIndex is not null);
-            // Without a block an attached store follows its root's route, whose rules cannot read the attached state.
-            foreach (var handle in GesNetworkStore.Attached(network))
-                foreach (var route in syntax.Routes)
-                    if (route is { Owns: true, Block: false } && route.Root == handle.Root!.Name && route.Lines[0] is { } line && (line.Visibility ?? line.ChangeRule) is not null)
-                        throw Error(Code.InvalidRoute, line.Visibility is null ? line.ChangeRuleOffset : line.VisibilityOffset,
-                            $"'@{handle.Name}' is attached to '@{route.Root}' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @{route.Root} {{ as @{route.Root} ... attached @{handle.Name} ... }}'.");
-            foreach (var view in GesNetworkStore.Views(network)) GesSchemaBinder.RefuseAddedFields(view);
-            networks.Add(network);
+            catch (GesSchemaException error) { Report(error); }
         }
+
+        var owners = context.Owners;
+        owners.Sort((left, right) => left.Type != right.Type ? GesText.CompareScalarOrdinal(left.Type.Name, right.Type.Name)
+            : GesText.CompareScalarOrdinal(left.Projected?.Name ?? "", right.Projected?.Name ?? ""));
+        context.Attached.Sort((left, right) => GesText.CompareScalarOrdinal(left.Type.Name, right.Type.Name));
+        CheckLeases(syntax, context);
+        foreach (var (route, root) in carried)
+        {
+            try { CheckHandles(root, route, context, new HashSet<GesResolvedDeclaration>()); }
+            catch (GesSchemaException error) { Report(error); }
+        }
+
+        var subscriptions = Subscriptions(syntax, all, context);
+        var network = new GesNetwork(syntax.Name, Module, routes.ToArray(), owners.ToArray(), context.Attached.ToArray(), subscriptions, context.Parties, syntax.TrimIndex is not null);
+        // Without a block an attached store follows its root's route, whose rules cannot read the attached state.
+        foreach (var handle in GesNetworkStore.Attached(network))
+            foreach (var route in syntax.Routes)
+                if (route is { Owns: true, Block: false } && route.Root == handle.Root!.Name && route.Lines is [var line] && (line.Visibility ?? line.ChangeRule) is not null)
+                    Report(Error(Code.InvalidRoute, line.Visibility is null ? line.ChangeRuleOffset : line.VisibilityOffset,
+                        $"'@{handle.Name}' is attached to '@{route.Root}' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @{route.Root} {{ as @{route.Root} ... attached @{handle.Name} ... }}'."));
+        foreach (var view in GesNetworkStore.Views(network)) GesSchemaBinder.ReportAddedFields(view);
+        return network;
+    }
+
+    // A route that sends or publishes: its root, its class and its rate.
+    private GesNetworkRoute ResolveRoute(GesSchemaRouteSyntax route, int index, Dictionary<string, GesResolvedDeclaration> all, Dictionary<string, GesResolvedDeclaration> messages)
+    {
+        // A route names a message or message set without a colon and a schema with one.
+        if (!route.IsMessage) RefuseExternal(route.Root, route.RootOffset);
+        if (!(route.IsMessage ? messages : all).TryGetValue(route.Root, out var root))
+            throw Missing(route.IsMessage ? GesMissing.Message : GesMissing.Type, route.Root, Code.UnknownName, route.RootOffset, route.IsMessage ? $"Message or message set '{route.Root}' is not declared."
+                : messages.TryGetValue(route.Root, out var set) && set.Kind == GesSchemaKind.Messages
+                    ? $"':{route.Root}' is no declared schema; a message set is named without ':', as '{route.Root}'."
+                    : $"':{route.Root}' is no declared schema.");
+        if (root.Syntax.WireGroup is null)
+            throw Error(Code.InvalidRoute, route.RootOffset, $"'{route.Root}' has no wire role.");
+        if (root.Abstract) throw Error(Code.InvalidRoute, route.RootOffset, $"'{route.Root}' is abstract.");
+        if (route.Publishes && root.Kind != GesSchemaKind.Schema)
+            throw Error(Code.InvalidRoute, route.RootOffset, $"'{route.Root}' is no schema; only a schema is published.");
+        var deliveryClass = route.Class switch
+        {
+            GesSchemaRouteClass.Reliable => GesNetworkClass.Reliable,
+            GesSchemaRouteClass.Latest => GesNetworkClass.Latest,
+            _ => GesNetworkClass.Bulk
+        };
+        if (route.Publishes ? deliveryClass == GesNetworkClass.Bulk : deliveryClass == GesNetworkClass.Latest)
+            throw Error(Code.InvalidRoute, route.ClassOffset, route.Publishes ? "A topic is published latest or reliable." : "A route sends reliable or bulk.");
+        long rate = 0;
+        if (route.Rate is { } value)
+        {
+            if (!route.Publishes) throw Error(Code.InvalidRoute, value.Offset, "Only a published topic has a rate.");
+            rate = RateMicroseconds(value);
+        }
+
+        return new GesNetworkRoute(index, route.Server ? GesNetworkSide.Server : GesNetworkSide.Client,
+            route.Publishes ? GesNetworkVerb.Publishes : GesNetworkVerb.Sends, root, deliveryClass, rate);
     }
 
     // A lease type's store stands beside the store of the leased type at the same owner, whose rights a request for a lease needs
     // (specs/Network.md#lease-stores).
-    private void CheckLeases(GesSchemaDeclarationSyntax syntax, List<GesNetworkOwner> owners)
+    private void CheckLeases(GesSchemaDeclarationSyntax syntax, NetworkContext context)
     {
         foreach (var route in syntax.Routes)
         {
-            if (!route.Owns || Handle(route.Root, route.RootOffset) is not { IsLease: true } lease) continue;
+            if (!route.Owns || !_handles.TryGetValue(route.Root, out var lease) || !lease.IsLease || lease.Root is not { } root || context.IsUnknown(root)) continue;
             var side = route.Server ? GesNetworkSide.Server : GesNetworkSide.Client;
-            if (!owners.Exists(owner => owner.Handle.Resolved == lease.Root && owner.Side == side))
-                throw Error(Code.InvalidRoute, route.RootOffset,
-                    $"'@{route.Root}' leases '@{lease.Root!.Name}', which the {(route.Server ? "server" : "client")} does not own; both have the same owner.");
+            if (!context.Owners.Exists(owner => owner.Type == root && owner.Side == side))
+                Report(Error(Code.InvalidRoute, route.RootOffset,
+                    $"'@{route.Root}' leases '@{root.Name}', which the {(route.Server ? "server" : "client")} does not own; both have the same owner."));
         }
     }
 
     // An `owns` route: one owner per view of its type, the one of a route without a block or the `as` lines of its block, and
-    // the `attached` lines of the block.
-    private void ResolveOwns(GesSchemaRouteSyntax route, string network, Dictionary<string, GesResolvedDeclaration> all, GesResolvedParty[] parties, List<GesNetworkOwner> owners,
-        List<GesNetworkAttached> attached)
+    // the `attached` lines of the block. Each line is judged on its own, and so is each of its rules.
+    private void ResolveOwns(GesSchemaRouteSyntax route, Dictionary<string, GesResolvedDeclaration> all, NetworkContext context)
     {
-        var handle = Handle(route.Root, route.RootOffset);
+        if (!_handles.TryGetValue(route.Root, out var handle))
+        {
+            context.MayOwnAny = true;
+            throw Missing(GesMissing.HandleType, route.Root, Code.UnknownName, route.RootOffset, $"Handle type '@{route.Root}' is not declared.");
+        }
+
         if (handle.Attached)
-            throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' is attached to '@{handle.Root!.Name}'; its root's owner owns it.");
-        if (owners.Exists(owner => owner.Handle.Name == route.Root))
-            throw Error(Code.DuplicateRoute, route.Offset, $"The network names '@{route.Root}' in two owns routes.");
+            throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' is attached to '@{handle.Syntax.Root}'; its root's owner owns it.");
         var side = route.Server ? GesNetworkSide.Server : GesNetworkSide.Client;
+        var (owners, attached) = (context.Owners, context.Attached);
+        if (!context.Owned.Add(handle))
+        {
+            // The first route counts, and this one is only judged.
+            Report(Error(Code.DuplicateRoute, route.Offset, $"The network names '@{route.Root}' in two owns routes."));
+            (owners, attached) = ([], []);
+        }
+
         foreach (var line in route.Lines)
         {
-            var type = handle;
-            if (line.Attached)
-            {
-                type = Handle(line.Handle, line.NameOffset);
-                if (!type.Attached || type.Root != handle || type.State is null)
-                    throw Error(Code.InvalidRoute, line.NameOffset, $"'@{line.Handle}' is no type with state attached to '@{route.Root}'.");
-                if (attached.Exists(other => other.Handle.Name == line.Handle))
-                    throw Error(Code.DuplicateRoute, line.Offset, $"The block of '@{route.Root}' names '@{line.Handle}' twice.");
-            }
-            else if (line.Handle.Length > 0 && line.Handle != route.Root)
-                throw Error(Code.InvalidRoute, line.NameOffset, $"The block of '@{route.Root}' lists its full state as '@{route.Root}', not as '@{line.Handle}'.");
-
-            if (line.SendingState && type.State is null)
-                throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to send.");
-            if (line.ChangesFrom.Length > 0 && line.ChangesFrom == (route.Server ? "server" : "client"))
-                throw Error(Code.InvalidRoute, line.ChangesOffset, $"The owner of '@{type.Name}' changes it itself; it accepts changes only from the other side.");
-            if (line.ChangesFrom.Length > 0 && type.State is null)
-                throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to change.");
-            GesResolvedDeclaration? projection = null;
-            if (line.Projection.Length > 0)
-            {
-                RefuseExternal(line.Projection, line.NameOffset);
-                if (!all.TryGetValue(line.Projection, out projection))
-                    throw Error(Code.UnknownName, line.NameOffset, $"':{line.Projection}' is no declared schema.");
-                if (handle.State is null || !projection.Narrows(handle.State))
-                    throw Error(Code.InvalidProjection, line.NameOffset, $"':{line.Projection}' is no projection of the state of '@{route.Root}'.");
-            }
-
-            if (!line.Attached && owners.Exists(owner => owner.Handle.Name == route.Root && owner.Projection == projection?.Public))
-                throw Error(Code.DuplicateRoute, line.Offset, $"The block of '@{route.Root}' lists '{(projection is null ? "@" + route.Root : ":" + projection.Name)}' twice.");
-            GesResolvedComputed? changes = null;
-            if (line.ChangeRule is { } changeRule) changes = ResolveVisibility(type, changeRule, line.ChangeRuleOffset, "change", network, parties);
-            GesResolvedComputed? visibility = null;
-            if (line.Visibility is { } rule)
-            {
-                if (type.State is null)
-                    throw Error(Code.InvalidRoute, line.VisibilityOffset, $"'@{route.Root}' has no state for a visibility rule to read.");
-                visibility = ResolveVisibility(type, rule, line.VisibilityOffset, "visibility", network, parties);
-            }
-
-            if (line.Attached)
-                attached.Add(new GesNetworkAttached
-                {
-                    Side = side,
-                    Handle = type.Public,
-                    SendsState = line.SendingState,
-                    AcceptsChanges = line.ChangesFrom.Length > 0,
-                    ChangeRule = changes,
-                    Visibility = visibility
-                });
-            else owners.Add(new GesNetworkOwner(side, handle.Public, projection?.Public, line.SendingState, line.ChangesFrom.Length > 0, route.Block, changes, visibility));
+            var isSound = false;
+            try { isSound = ResolveOwnsLine(route, line, handle, side, all, context, owners, attached); }
+            catch (GesSchemaException error) { Report(error); }
+            if (!isSound) (context.Broken ??= []).Add(handle);
         }
+    }
+
+    // One line of an `owns` route; false when one of its rules is wrong.
+    private bool ResolveOwnsLine(GesSchemaRouteSyntax route, GesSchemaOwnsLineSyntax line, GesResolvedHandle handle, GesNetworkSide side, Dictionary<string, GesResolvedDeclaration> all,
+        NetworkContext context, List<GesNetworkOwner> owners, List<GesNetworkAttached> attached)
+    {
+        var type = handle;
+        if (line.Attached)
+        {
+            type = Handle(line.Handle, line.NameOffset);
+            if (type.IsRootBroken || type.IsStateBroken) throw GesSchemaException.Hidden();
+            if (!type.Attached || type.Root != handle || type.State is null)
+                throw Error(Code.InvalidRoute, line.NameOffset, $"'@{line.Handle}' is no type with state attached to '@{route.Root}'.");
+            if (attached.Exists(other => other.Type == type))
+                throw Error(Code.DuplicateRoute, line.Offset, $"The block of '@{route.Root}' names '@{line.Handle}' twice.");
+        }
+        else if (line.Handle.Length > 0 && line.Handle != route.Root)
+            throw Error(Code.InvalidRoute, line.NameOffset, $"The block of '@{route.Root}' lists its full state as '@{route.Root}', not as '@{line.Handle}'.");
+
+        var hasState = type.State is not null || type.IsStateBroken;
+        if (line.SendingState && !hasState)
+            throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to send.");
+        if (line.ChangesFrom.Length > 0 && line.ChangesFrom == (route.Server ? "server" : "client"))
+            throw Error(Code.InvalidRoute, line.ChangesOffset, $"The owner of '@{type.Name}' changes it itself; it accepts changes only from the other side.");
+        if (line.ChangesFrom.Length > 0 && !hasState)
+            throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to change.");
+        GesResolvedDeclaration? projection = null;
+        if (line.Projection.Length > 0)
+        {
+            RefuseExternal(line.Projection, line.NameOffset);
+            if (!all.TryGetValue(line.Projection, out projection))
+                throw Missing(GesMissing.Type, line.Projection, Code.UnknownName, line.NameOffset, $"':{line.Projection}' is no declared schema.");
+            if (handle.IsStateBroken) throw GesSchemaException.Hidden();
+            if (handle.State is null || !projection.Narrows(handle.State))
+                throw Error(Code.InvalidProjection, line.NameOffset, $"':{line.Projection}' is no projection of the state of '@{route.Root}'.");
+        }
+
+        if (!line.Attached && owners.Exists(owner => owner.Type == handle && owner.Projected == projection))
+            throw Error(Code.DuplicateRoute, line.Offset, $"The block of '@{route.Root}' lists '{(projection is null ? "@" + route.Root : ":" + projection.Name)}' twice.");
+        if (line.Visibility is not null && !hasState)
+            throw Error(Code.InvalidRoute, line.VisibilityOffset, $"'@{route.Root}' has no state for a visibility rule to read.");
+        if (type.IsStateBroken) return false;
+        GesResolvedComputed? changes = null;
+        GesResolvedComputed? visibility = null;
+        var isSound = true;
+        if (line.ChangeRule is { } changeRule)
+        {
+            try { changes = ResolveVisibility(type, changeRule, line.ChangeRuleOffset, "change", context.Network, context.Parties); }
+            catch (GesSchemaException error)
+            {
+                Report(error);
+                isSound = false;
+            }
+        }
+
+        if (line.Visibility is { } rule)
+        {
+            try { visibility = ResolveVisibility(type, rule, line.VisibilityOffset, "visibility", context.Network, context.Parties); }
+            catch (GesSchemaException error)
+            {
+                Report(error);
+                isSound = false;
+            }
+        }
+
+        if (line.Attached)
+            attached.Add(new GesNetworkAttached
+            {
+                Side = side,
+                Type = type,
+                SendsState = line.SendingState,
+                AcceptsChanges = line.ChangesFrom.Length > 0,
+                ChangeRule = changes,
+                Visibility = visibility
+            });
+        else owners.Add(new GesNetworkOwner(side, handle, projection, line.SendingState, line.ChangesFrom.Length > 0, route.Block, changes, visibility));
+        return isSound;
     }
 
     // The party values of a network in declared order: each named once, a handle type without '~' and projection, a Boolean, a
     // closed Tag, or a Number, Quantity or Percentage with at most `integer` and a range of literals or constants.
-    private GesResolvedParty[] ResolveParties(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all)
+    private GesResolvedParty[] ResolveParties(GesSchemaDeclarationSyntax syntax, GesResolvedDeclaration network, Dictionary<string, GesResolvedDeclaration> all)
     {
         var parties = new List<GesResolvedParty>(syntax.Parties.Length);
         _lets.Clear();
         foreach (var party in syntax.Parties)
         {
-            if (parties.Exists(other => other.Name == party.Name))
-                throw Error(Code.DuplicateName, party.Offset, $"The network declares the party value '{party.Name}' twice.");
-            var type = ResolveType(party.Type, all);
-            var constraints = type.Constraints;
-            var valid = type.Kind switch
+            try
             {
-                GesSchemaTypeKind.Boolean => true,
-                GesSchemaTypeKind.Handle => type.Projection is null && type.Within is null && !type.Versioned,
-                GesSchemaTypeKind.Tag => type.Tags is not null && type.Anchor == GesSchemaAnchorKind.None,
-                GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage => !constraints.Wrapping && constraints.Step is null && constraints.Delta is null
-                    && constraints.Lower is not { IsParameter: true } && constraints.Upper is not { IsParameter: true },
-                _ => false
-            };
-            if (!valid)
-                throw Error(Code.InvalidRoute, party.Type.Offset,
-                    "A party value is a handle without '~', projection and 'in', a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants.");
-            parties.Add(new GesResolvedParty { Name = party.Name, Type = type, Offset = party.Offset });
+                if (parties.Exists(other => other.Name == party.Name))
+                    throw Error(Code.DuplicateName, party.Offset, $"The network declares the party value '{party.Name}' twice.");
+                var type = ResolveType(party.Type, all);
+                var constraints = type.Constraints;
+                var valid = type.Kind switch
+                {
+                    GesSchemaTypeKind.Boolean => true,
+                    GesSchemaTypeKind.Handle => type.Projection is null && type.Within is null && !type.Versioned,
+                    GesSchemaTypeKind.Tag => type.Tags is not null && type.Anchor == GesSchemaAnchorKind.None,
+                    GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage => !constraints.Wrapping && constraints.Step is null && constraints.Delta is null
+                        && constraints.Lower is not { IsParameter: true } && constraints.Upper is not { IsParameter: true },
+                    _ => false
+                };
+                if (!valid)
+                    throw Error(Code.InvalidRoute, party.Type.Offset,
+                        "A party value is a handle without '~', projection and 'in', a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants.");
+                parties.Add(new GesResolvedParty { Name = party.Name, Type = type, Offset = party.Offset });
+            }
+            catch (GesSchemaException error)
+            {
+                network.AddPossible(party.Name);
+                Report(error);
+            }
         }
 
         return parties.ToArray();
@@ -911,85 +1014,89 @@ internal sealed partial class GesFileScope
 
     // The subscribes routes by store: each names a type with state that the other side owns, directly or through its root, and a
     // listed view of it; without a projection the full state or else the only view.
-    private GesNetworkSubscription[] Subscriptions(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all, List<GesNetworkOwner> owners, List<GesNetworkAttached> attached)
+    private GesNetworkSubscription[] Subscriptions(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all, NetworkContext context)
     {
         var subscriptions = new List<GesNetworkSubscription>();
         foreach (var route in syntax.Routes)
         {
             if (!route.Subscribes) continue;
-            var handle = Handle(route.Root, route.RootOffset);
-            var side = route.Server ? "server" : "client";
-            var owned = handle.Attached ? handle.Root! : handle;
-            var views = owners.FindAll(owner => owner.Handle.Resolved == owned);
-            if (views.Count == 0)
-                throw Error(Code.InvalidRoute, route.RootOffset, $"No side owns '@{route.Root}'; a side subscribes only to a store the other side owns.");
-            if (views[0].Side == (route.Server ? GesNetworkSide.Server : GesNetworkSide.Client))
-                throw Error(Code.InvalidRoute, route.RootOffset, $"The {side} owns '@{route.Root}'; it subscribes only to a store the other side owns.");
-            if (handle.State is null) throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to subscribe to.");
-            if (handle.Attached && views[0].InBlock && !attached.Exists(line => line.Handle.Resolved == handle))
-                throw Error(Code.InvalidRoute, route.RootOffset, $"The block of '@{owned.Name}' has no line for '@{route.Root}', so it has no store.");
-            GesSchema? projection = null;
-            if (route.Projection.Length > 0)
-            {
-                RefuseExternal(route.Projection, route.ProjectionOffset);
-                if (!all.TryGetValue(route.Projection, out var named))
-                    throw Error(Code.UnknownName, route.ProjectionOffset, $"':{route.Projection}' is no declared schema.");
-                if (handle.Attached || !views.Exists(view => view.Projection == named.Public))
-                    throw Error(Code.InvalidRoute, route.ProjectionOffset, $"The network lists no view ':{route.Projection}' of '@{route.Root}'.");
-                projection = named.Public;
-            }
-            else if (!handle.Attached && views[0].Projection is { } first)
-            {
-                if (views.Count > 1)
-                    throw Error(Code.InvalidRoute, route.RootOffset, $"The network lists several views of '@{route.Root}' without its full state; name one, as in '@{route.Root}(:{first.Name})'.");
-                projection = first;
-            }
-
-            if (subscriptions.Exists(other => other.Handle.Name == route.Root && other.Projection == projection))
-                throw Error(Code.DuplicateRoute, route.Offset, projection is null ? $"The network names '@{route.Root}' in two subscribes routes."
-                    : $"The network names '@{route.Root}' as ':{projection.Name}' in two subscribes routes.");
-            subscriptions.Add(new GesNetworkSubscription(route.Server ? GesNetworkSide.Server : GesNetworkSide.Client, handle.Public, projection));
+            try { subscriptions.Add(Subscription(route, all, context, subscriptions)); }
+            catch (GesSchemaException error) { Report(error); }
         }
 
-        subscriptions.Sort((left, right) => left.Handle.Name != right.Handle.Name ? GesText.CompareScalarOrdinal(left.Handle.Name, right.Handle.Name)
-            : GesText.CompareScalarOrdinal(left.Projection?.Name ?? "", right.Projection?.Name ?? ""));
+        subscriptions.Sort((left, right) => left.Type != right.Type ? GesText.CompareScalarOrdinal(left.Type.Name, right.Type.Name)
+            : GesText.CompareScalarOrdinal(left.Projected?.Name ?? "", right.Projected?.Name ?? ""));
         return subscriptions.ToArray();
+    }
+
+    private GesNetworkSubscription Subscription(GesSchemaRouteSyntax route, Dictionary<string, GesResolvedDeclaration> all, NetworkContext context, List<GesNetworkSubscription> earlier)
+    {
+        var handle = Handle(route.Root, route.RootOffset);
+        var side = route.Server ? "server" : "client";
+        if (handle.IsStateBroken || (handle.Attached ? handle.Root : handle) is not { } owned || context.IsUnknown(owned)) throw GesSchemaException.Hidden();
+        var views = context.Owners.FindAll(owner => owner.Type == owned);
+        if (views.Count == 0)
+            throw Error(Code.InvalidRoute, route.RootOffset, $"No side owns '@{route.Root}'; a side subscribes only to a store the other side owns.");
+        if (views[0].Side == (route.Server ? GesNetworkSide.Server : GesNetworkSide.Client))
+            throw Error(Code.InvalidRoute, route.RootOffset, $"The {side} owns '@{route.Root}'; it subscribes only to a store the other side owns.");
+        if (handle.State is null) throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to subscribe to.");
+        if (handle.Attached && views[0].InBlock && !context.Attached.Exists(line => line.Type == handle))
+            throw Error(Code.InvalidRoute, route.RootOffset, $"The block of '@{owned.Name}' has no line for '@{route.Root}', so it has no store.");
+        GesResolvedDeclaration? projection = null;
+        if (route.Projection.Length > 0)
+        {
+            RefuseExternal(route.Projection, route.ProjectionOffset);
+            if (!all.TryGetValue(route.Projection, out projection))
+                throw Missing(GesMissing.Type, route.Projection, Code.UnknownName, route.ProjectionOffset, $"':{route.Projection}' is no declared schema.");
+            if (handle.Attached || !views.Exists(view => view.Projected == projection))
+                throw Error(Code.InvalidRoute, route.ProjectionOffset, $"The network lists no view ':{route.Projection}' of '@{route.Root}'.");
+        }
+        else if (!handle.Attached && views[0].Projected is { } first)
+        {
+            if (views.Count > 1)
+                throw Error(Code.InvalidRoute, route.RootOffset, $"The network lists several views of '@{route.Root}' without its full state; name one, as in '@{route.Root}(:{first.Name})'.");
+            projection = first;
+        }
+
+        if (earlier.Exists(other => other.Type == handle && other.Projected == projection))
+            throw Error(Code.DuplicateRoute, route.Offset, projection is null ? $"The network names '@{route.Root}' in two subscribes routes."
+                : $"The network names '@{route.Root}' as ':{projection.Name}' in two subscribes routes.");
+        return new GesNetworkSubscription(route.Server ? GesNetworkSide.Server : GesNetworkSide.Client, handle, projection);
     }
 
     // Every handle of a type that the route's side owns, at any depth of the route's root, reads a view that the other side has,
     // and pins a version only where the entries of that view carry it (specs/Network.md#reading-handles).
-    private void CheckHandles(GesResolvedDeclaration declaration, GesSchemaRouteSyntax route, List<GesNetworkOwner> owners, List<GesNetworkAttached> attached,
-        HashSet<GesResolvedDeclaration> visited)
+    private void CheckHandles(GesResolvedDeclaration declaration, GesSchemaRouteSyntax route, NetworkContext context, HashSet<GesResolvedDeclaration> visited)
     {
         if (!visited.Add(declaration)) return;
         foreach (var field in declaration.Fields)
-            foreach (var type in field.Alternatives) CheckHandles(type, route, owners, attached, visited);
-        foreach (var member in declaration.Members) CheckHandles(member, route, owners, attached, visited);
+            foreach (var type in field.Alternatives) CheckHandles(type, route, context, visited);
+        foreach (var member in declaration.Members) CheckHandles(member, route, context, visited);
     }
 
-    private void CheckHandles(GesResolvedType type, GesSchemaRouteSyntax route, List<GesNetworkOwner> owners, List<GesNetworkAttached> attached, HashSet<GesResolvedDeclaration> visited)
+    private void CheckHandles(GesResolvedType type, GesSchemaRouteSyntax route, NetworkContext context, HashSet<GesResolvedDeclaration> visited)
     {
-        if (type is { Kind: GesSchemaTypeKind.Handle, Handle: { } handle }) CheckHandle(type, handle, route, owners, attached);
+        if (type is { Kind: GesSchemaTypeKind.Handle, Handle: { } handle }) CheckHandle(type, handle, route, context);
         if (type.Element is { } element)
-            foreach (var alternative in element) CheckHandles(alternative, route, owners, attached, visited);
-        if (type.Reference is { } reference) CheckHandles(reference, route, owners, attached, visited);
+            foreach (var alternative in element) CheckHandles(alternative, route, context, visited);
+        if (type.Reference is { } reference) CheckHandles(reference, route, context, visited);
     }
 
-    private void CheckHandle(GesResolvedType type, GesResolvedHandle handle, GesSchemaRouteSyntax route, List<GesNetworkOwner> owners, List<GesNetworkAttached> attached)
+    private void CheckHandle(GesResolvedType type, GesResolvedHandle handle, GesSchemaRouteSyntax route, NetworkContext context)
     {
-        var root = handle.Attached ? handle.Root! : handle;
-        var views = owners.FindAll(owner => owner.Handle.Resolved == root);
+        if ((handle.Attached ? handle.Root : handle) is not { } root || handle.IsStateBroken || context.IsUnknown(root)) return;
+        var views = context.Owners.FindAll(owner => owner.Type == root);
         if (views.Count == 0 || views[0].Side == GesNetworkSide.Server != route.Server) return;
-        var lines = GesNetworkStore.LinesHide(root, owners, attached);
+        var lines = GesNetworkStore.LinesHide(root, context.Owners, context.Attached);
         bool hides;
         var written = $"'@{handle.Name}{(type.Projection is { } other ? "(:" + other.Name + ")" : "")}'";
         // A handle of an attached type pins its root's version, which needs a view that carries it.
-        if (handle.Attached) hides = lines || views.Count > 1 && views.TrueForAll(view => view.Projection is not null);
+        if (handle.Attached) hides = lines || views.Count > 1 && views.TrueForAll(view => view.Projected is not null);
         else if (views.Count == 1)
         {
             // The only view: the reading side applies what the handle's projection selects from it.
-            var projection = views[0].Projection;
-            if (projection is not null && type.Projection != projection.Declaration && type.Projection?.Narrows(projection.Declaration) != true)
+            var projection = views[0].Projected;
+            if (projection is not null && type.Projection != projection && type.Projection?.Narrows(projection) != true)
                 throw Error(Code.InvalidProjection, route.RootOffset, $"'{route.Root}' carries {written} to a side that reads it only as ':{projection.Name}'.");
             hides = projection is not null && handle.VersionKind == GesHandleVersionKind.Revision || GesNetworkStore.Hides(handle, projection is not null, 1, lines);
         }
@@ -998,7 +1105,7 @@ internal sealed partial class GesFileScope
             var read = GesNetworkStore.Read(handle.State!, type.Projection, views.ConvertAll(view => view.View!));
             if (read < 0)
                 throw Error(Code.InvalidProjection, route.RootOffset, $"'{route.Root}' carries {written}, which no view that the network lists of '@{handle.Name}' covers without dropping a rule.");
-            hides = GesNetworkStore.Hides(handle, views[read].Projection is not null, views.Count, lines);
+            hides = GesNetworkStore.Hides(handle, views[read].Projected is not null, views.Count, lines);
         }
 
         if (type.Versioned && hides)
@@ -1018,9 +1125,7 @@ internal sealed partial class GesFileScope
     // above the maximum for one beyond it.
     private (long Down, long Up) Microseconds(GesSchemaValueSyntax value, string what, string code, long maximum)
     {
-        var literal = value;
-        if (value.Constant.Length > 0 && !_constants.TryGetValue(value.Constant, out literal!))
-            throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is neither declared in this file nor shared.");
+        var literal = Constant(value);
         if (literal.Unit != GesQuantityUnit.UnitSecond || literal.IsPercent)
             throw Error(code, value.Offset, $"{what} is a time quantity.");
         var micros = literal.Value.Significand;

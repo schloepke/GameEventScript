@@ -377,7 +377,7 @@ schemaApi: {"sources": ["imports A { game.world, B }\n", "module b\nimports C { 
 
 ```yaml
 gesBlock: expect
-schema: {"error": {"code": "schema.cycle", "line": 2, "column": 13, "source": "schema1.gess"}}
+schema: {"error": {"code": "schema.cycle", "line": 1, "column": 25, "source": "schema0.gess"}}
 ```
 
 ---
@@ -398,7 +398,7 @@ schemaApi: {"sources": ["imports A { open B }\nimports B { :Size, A }\n"], "impo
 
 ```yaml
 gesBlock: expect
-schema: {"error": {"code": "schema.cycle", "line": 2, "column": 20, "source": "schema0.gess"}}
+schema: {"error": {"code": "schema.cycle", "line": 1, "column": 18, "source": "schema0.gess"}}
 ```
 
 ---

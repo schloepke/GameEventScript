@@ -34,7 +34,7 @@ schema :Player as {
 ges schema check game.gess
 ```
 
-It lists every syntax error of every file, and once there is none, the first rule the declarations break. An editor gets the same list with the
+It lists every error of every file, without those that only follow from another one. An editor gets the same list with the
 range of each error from `GesSchemaSet.Validate` in C# or `GesSchemaSet.validate(sources:)` in Swift *(Since: Unreleased)*.
 
 A range and a step decide how many bits a field takes. A record holds only these bits, with no

@@ -881,7 +881,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'errors', 'syntaxErrors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -889,8 +889,10 @@ def compare(case, observed, codec=False):
     def differ(path, wanted, seen):
         differences.append({'path': '/schema/' + path, 'expected': wanted, 'actual': seen})
     if 'error' in expected:
-        if not contains(expected['error'], actual.get('error')):
-            differ('error', expected['error'], actual)
+        # Exactly this error and no other, so that every case also finds one that only follows from it.
+        errors = actual.get('errors')
+        if not contains(expected['error'], actual.get('error')) or not isinstance(errors, list) or len(errors) != 1:
+            differ('error', expected['error'], errors if isinstance(errors, list) else actual)
         return ('passed', []) if not differences else ('failed', differences)
     if 'errors' in expected:
         if actual.get('errors') != expected['errors']:

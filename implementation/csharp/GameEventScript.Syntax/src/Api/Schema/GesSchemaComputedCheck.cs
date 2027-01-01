@@ -30,6 +30,9 @@ internal sealed class GesResolvedComputed
 
     internal GesComputedNode Expression { get; set; } = null!;
 
+    // Whether its expression is wrong or reads a computed field that is.
+    internal bool IsBroken { get; set; }
+
     // The proven range of an integer field.
     internal GesWholeRange Range { get; set; }
 
@@ -100,11 +103,12 @@ internal sealed partial class GesFileScope
     }
 
     // What `self` and `party.name` mean in the visibility rule of an owned type: the type's handle and the network's party values.
-    private sealed class VisibilityContext(GesResolvedHandle handle, string network, GesResolvedParty[] parties)
+    private sealed class VisibilityContext(GesResolvedHandle handle, GesResolvedDeclaration network, GesResolvedParty[] parties)
     {
         internal GesResolvedHandle Handle { get; } = handle;
 
-        internal string Network { get; } = network;
+        // The network's name and the party values that a broken part of it may declare.
+        internal GesResolvedDeclaration Network { get; } = network;
 
         internal GesResolvedParty[] Parties { get; } = parties;
     }
@@ -113,62 +117,87 @@ internal sealed partial class GesFileScope
     // ones where their `with` stands; their expressions follow once every schema is composed.
     internal static GesResolvedComputed[] DeclareComputed(GesResolvedDeclaration declaration, List<GesResolvedComputed> entries, HashSet<string> names)
     {
-        foreach (var entry in entries)
+        if (entries.Count == 0) return [];
+        for (var index = 0; index < entries.Count; index++)
         {
-            var scope = entry.Scope;
-            var syntax = entry.Syntax;
-            if (!names.Add(entry.Name)) throw scope.Error(Code.DuplicateName, entry.Offset, $"'{entry.Name}' is declared twice in '{declaration.Name}'.");
-            var type = syntax.Alternatives;
-            if (type.Length != 1 || type[0].Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Boolean
-                    or GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point or GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc or GesSchemaTypeKind.Poly)
-                || type[0].Constraints is { } constraints && (constraints.Lower is not null || constraints.Step is not null || constraints.Delta is not null)
-                || type[0].Axes is not null || type[0].Max is not null || type[0].MaxName.Length > 0)
-                throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without axes, max or constraints other than integer.");
-            if (entry.Integer && entry.Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity))
-                throw scope.Error(Code.InvalidExpression, entry.Offset, "Only a computed Number or Quantity is an integer.");
-            if (syntax.Marker == GesSchemaFieldMarker.Key) throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is no key.");
-            if (entry.Optional && entry.Kind == GesSchemaTypeKind.Boolean)
-                throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.");
+            try { DeclareComputed(declaration, entries[index], names); }
+            catch (GesSchemaException error)
+            {
+                entries[index].Scope.Report(error);
+                declaration.AddPossible(entries[index].Name);
+                entries.RemoveAt(index--);
+            }
         }
 
         return entries.ToArray();
     }
 
+    private static void DeclareComputed(GesResolvedDeclaration declaration, GesResolvedComputed entry, HashSet<string> names)
+    {
+        var scope = entry.Scope;
+        var syntax = entry.Syntax;
+        if (!names.Add(entry.Name)) throw scope.Error(Code.DuplicateName, entry.Offset, $"'{entry.Name}' is declared twice in '{declaration.Name}'.");
+        var type = syntax.Alternatives;
+        if (type.Length != 1 || type[0].Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Boolean
+                or GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point or GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc or GesSchemaTypeKind.Poly)
+            || type[0].Constraints is { } constraints && (constraints.Lower is not null || constraints.Step is not null || constraints.Delta is not null)
+            || type[0].Axes is not null || type[0].Max is not null || type[0].MaxName.Length > 0)
+            throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without axes, max or constraints other than integer.");
+        if (entry.Integer && entry.Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity))
+            throw scope.Error(Code.InvalidExpression, entry.Offset, "Only a computed Number or Quantity is an integer.");
+        if (syntax.Marker == GesSchemaFieldMarker.Key) throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is no key.");
+        if (entry.Optional && entry.Kind == GesSchemaTypeKind.Boolean)
+            throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.");
+    }
+
     // Checks the expressions of a schema's computed fields in order, each against this schema's fields, with the lets and
     // constants of where it was written. `reads` takes the computed fields each one reads, of this and of other schemas, with
-    // the place of each read.
-    internal static void CheckComputed(GesResolvedDeclaration declaration, Dictionary<GesResolvedComputed, List<(GesResolvedComputed Field, int Offset)>> reads)
+    // the place of each read, and `errors` what is wrong with one.
+    internal static void CheckComputed(GesResolvedDeclaration declaration, Dictionary<GesResolvedComputed, List<(GesResolvedComputed Field, int Offset)>> reads,
+        Dictionary<GesResolvedComputed, GesSchemaException> errors)
     {
+        if (declaration.Computed.Length == 0) return;
         var earlier = new List<GesResolvedComputed>();
         foreach (var entry in declaration.Computed)
         {
-            var scope = entry.Scope;
-            var syntax = entry.Syntax;
             var context = new ComputedContext(declaration, earlier, entry);
-            var result = scope.CheckExpression(syntax.Computed!, context).Node;
-            var expected = entry.Type;
-            if (result.Type != expected)
-                throw scope.Error(Code.InvalidExpression, syntax.Computed!.Offset, $"The expression gives a {Describe(result)}, but '{entry.Name}' is a {entry.Kind}.");
-            if (expected == GesComputedType.Number && result.Unit != entry.Unit)
-                throw scope.Error(Code.UnitMismatch, syntax.Computed!.Offset, $"The expression gives a {Describe(result)}, but '{entry.Name}' is a {(entry.Unit == GesQuantityUnit.UnitNone ? "Number" : "Quantity(" + entry.Unit.ToSuffix() + ")")}.");
-            if (entry.IsSpatial && result.Unit != entry.Unit)
-                throw scope.Error(Code.UnitMismatch, syntax.Computed!.Offset, $"The expression gives a {Describe(result)}, but '{entry.Name}' is a {DescribeSpatial(expected, entry.Unit)}.");
-            scope.CheckAlone(syntax.Computed!, result, alone: true);
-            Guard(result, []);
-            if (result.MayBeAbsent && !entry.Optional)
-                throw scope.Error(Code.ComputedMayBeAbsent, syntax.Computed!.Offset, entry.Kind == GesSchemaTypeKind.Boolean
-                    ? $"'{entry.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default."
-                    : $"'{entry.Name}' reads an optional field that may be absent; mark it optional, guard the field with has value or give a fallback with default.");
-            entry.Expression = result;
+            try { entry.Scope.CheckComputed(entry, context); }
+            catch (GesSchemaException error) { errors.Add(entry, error); }
             reads[entry] = context.Reads;
             earlier.Add(entry);
         }
     }
 
+    private void CheckComputed(GesResolvedComputed entry, ComputedContext context)
+    {
+        var syntax = entry.Syntax;
+        var result = CheckExpression(syntax.Computed!, context).Node;
+        var expected = entry.Type;
+        if (result.Type != expected)
+            throw Error(Code.InvalidExpression, syntax.Computed!.Offset, $"The expression gives a {Describe(result)}, but '{entry.Name}' is a {entry.Kind}.");
+        if (expected == GesComputedType.Number && result.Unit != entry.Unit)
+            throw Error(Code.UnitMismatch, syntax.Computed!.Offset, $"The expression gives a {Describe(result)}, but '{entry.Name}' is a {(entry.Unit == GesQuantityUnit.UnitNone ? "Number" : "Quantity(" + entry.Unit.ToSuffix() + ")")}.");
+        if (entry.IsSpatial && result.Unit != entry.Unit)
+            throw Error(Code.UnitMismatch, syntax.Computed!.Offset, $"The expression gives a {Describe(result)}, but '{entry.Name}' is a {DescribeSpatial(expected, entry.Unit)}.");
+        CheckAlone(syntax.Computed!, result, alone: true);
+        Guard(result, []);
+        if (result.MayBeAbsent && !entry.Optional)
+            throw Error(Code.ComputedMayBeAbsent, syntax.Computed!.Offset, entry.Kind == GesSchemaTypeKind.Boolean
+                ? $"'{entry.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default."
+                : $"'{entry.Name}' reads an optional field that may be absent; mark it optional, guard the field with has value or give a fallback with default.");
+        entry.Expression = result;
+    }
+
     // Checks the rule of a filtered projection like a computed Boolean of its source (specs/Schemas.md#filtered-projections):
     // it reads the source's fields, computed ones included, and the constants of the projection's file; a projection as
     // source offers its own fields. Lets are not taken by a projection, so the rule names none.
-    internal GesResolvedComputed ResolveFilter(GesResolvedDeclaration projection)
+    internal void ResolveFilter(GesResolvedDeclaration projection)
+    {
+        try { projection.Filter = Filter(projection); }
+        catch (GesSchemaException error) { Report(error); }
+    }
+
+    private GesResolvedComputed Filter(GesResolvedDeclaration projection)
     {
         var source = projection.Source!;
         var syntax = projection.Syntax;
@@ -181,7 +210,7 @@ internal sealed partial class GesFileScope
             Syntax = new GesSchemaFieldSyntax { Computed = syntax.Filter, Offset = syntax.FilterOffset }
         };
         var context = new ComputedContext(source, new List<GesResolvedComputed>(source.Computed), rule);
-        var result = CheckExpression(syntax.Filter!, context).Node;
+        var result = RuleExpression(syntax.Filter!, context);
         if (result.Type != GesComputedType.Boolean)
             throw Error(Code.InvalidExpression, syntax.Filter!.Offset, $"The rule of '{projection.Name}' gives a {Describe(result)}; a rule is a Boolean.");
         CheckAlone(syntax.Filter!, result, alone: true);
@@ -192,12 +221,22 @@ internal sealed partial class GesFileScope
         return rule;
     }
 
+    // The expression of a rule, which is silent when it reads a broken computed field.
+    private GesComputedNode RuleExpression(GesSchemaExpressionSyntax syntax, ComputedContext context)
+    {
+        GesSchemaException? error = null;
+        GesComputedNode? result = null;
+        try { result = CheckExpression(syntax, context).Node; }
+        catch (GesSchemaException thrown) { error = thrown; }
+        return context.Reads.Exists(read => read.Field.IsBroken) ? throw GesSchemaException.Hidden() : error is not null ? throw error : result!;
+    }
+
     // Checks a rule of an `owns` route, `visible where rule` (specs/Network.md#visibility-rules) or `accepting changes from side
     // where rule`, whose clause starts at the offset and which `name` names in an error, like a computed Boolean of
     // the type's full state: it reads the state's fields, computed ones included, the constants of the network's file, `self`,
     // the entry's handle, and `party.name`, a party value of the network. A party value is absent until the embedding sets
     // it, which hides an entry whose rule then gives nothing, so only the state's optional fields need a guard.
-    internal GesResolvedComputed ResolveVisibility(GesResolvedHandle handle, GesSchemaExpressionSyntax syntax, int offset, string name, string network, GesResolvedParty[] parties)
+    internal GesResolvedComputed ResolveVisibility(GesResolvedHandle handle, GesSchemaExpressionSyntax syntax, int offset, string name, GesResolvedDeclaration network, GesResolvedParty[] parties)
     {
         var state = handle.State!;
         var rule = new GesResolvedComputed
@@ -209,7 +248,7 @@ internal sealed partial class GesFileScope
             Syntax = new GesSchemaFieldSyntax { Computed = syntax, Offset = offset }
         };
         var context = new ComputedContext(state, new List<GesResolvedComputed>(state.Computed), rule) { Visibility = new VisibilityContext(handle, network, parties) };
-        var result = CheckExpression(syntax, context).Node;
+        var result = RuleExpression(syntax, context);
         if (result.Type != GesComputedType.Boolean)
             throw Error(Code.InvalidExpression, syntax.Offset, $"The {name} rule of '@{handle.Name}' gives a {Describe(result)}; a rule is a Boolean.");
         CheckAlone(syntax, result, alone: true);
@@ -365,7 +404,8 @@ internal sealed partial class GesFileScope
             case GesSchemaExpressionKind.Tag:
                 return new Checked(new GesComputedNode { Op = GesComputedOp.Literal, Type = GesComputedType.Tag, Literal = GesComputedLiteral.OfTag(syntax.Name) });
             case GesSchemaExpressionKind.Constant:
-                if (!_constants.TryGetValue(syntax.Name, out var constant)) throw Error(Code.UnknownName, syntax.Offset, $"Constant '${syntax.Name}' is neither declared in this file nor shared.");
+                if (!_constants.TryGetValue(syntax.Name, out var constant))
+                    throw Missing(GesMissing.Name, syntax.Name, Code.UnknownName, syntax.Offset, $"Constant '${syntax.Name}' is neither declared in this file nor shared.");
                 return new Checked(Literal(constant.Value, constant.Unit, constant.IsPercent));
             case GesSchemaExpressionKind.Name:
                 return Name(syntax, context);
@@ -378,7 +418,7 @@ internal sealed partial class GesFileScope
                 if (context.Visibility is not { } visibility)
                     throw Error(Code.InvalidExpression, syntax.Offset, "party reads a party value only in a visibility rule; a field named party is written `party`.");
                 if (Array.Find(visibility.Parties, party => party.Name == syntax.Name) is not { } found)
-                    throw Error(Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no party value of '{visibility.Network}'.");
+                    throw MissingField(visibility.Network, syntax.Name, Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no party value of '{visibility.Network.Name}'.");
                 // A party value may be absent, but its read never asks for a guard: a rule that gives nothing hides the entry.
                 return new Checked(TypeNode(found.Type, GesComputedOp.Party, [found.Name], syntax.Offset, out _, out _));
             }
@@ -393,7 +433,7 @@ internal sealed partial class GesFileScope
                     throw Error(Code.InvalidExpression, syntax.Offset, $"'.{syntax.Name}' reads a field of a schema, which this is not.");
                 var field = Array.Find(target.Record.Declared, candidate => candidate.Name == syntax.Name);
                 var computed = Array.Find(target.Record.Computed, candidate => candidate.Name == syntax.Name);
-                if (field is null && computed is null) throw Error(Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no field of '{target.Record.Name}'.");
+                if (field is null && computed is null) throw MissingField(target.Record, syntax.Name, Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no field of '{target.Record.Name}'.");
                 if (field is null) context.Reads.Add((computed!, syntax.Offset));
                 var path = new string[target.Node.Path.Length + 1];
                 target.Node.Path.CopyTo(path, 0);
@@ -498,6 +538,7 @@ internal sealed partial class GesFileScope
         if (context.Visibility is null) throw Error(Code.InvalidExpression, syntax.Offset, $"A visibility rule alone reads the meta member @{syntax.Name} of a handle.");
         if (target.Type != GesComputedType.Handle) throw Error(Code.InvalidExpression, syntax.Offset, $"@{syntax.Name} reads a handle, but this is a {Describe(target)}.");
         var handle = target.Handle!;
+        if (handle.IsRootBroken || handle.IsIdBroken && syntax.Name is "id" or "part") throw GesSchemaException.Hidden();
         switch (syntax.Name)
         {
             case "root":
@@ -595,7 +636,7 @@ internal sealed partial class GesFileScope
         if (Array.Exists(context.Declaration.Computed, field => field.Name == name))
             throw Error(Code.InvalidExpression, syntax.Offset, $"'{name}' is computed after '{context.Current.Name}'; a computed field reads only fields and the computed fields before it.");
         if (Array.Find(context.Current.Lets, let => let.Name == name) is { } let) return new Checked(Literal(let.Value, let.Unit, let.Kind == GesSchemaTypeKind.Percentage));
-        throw Error(Code.UnknownName, syntax.Offset, $"'{name}' is neither a field nor a let of '{context.Declaration.Name}'.");
+        throw MissingField(context.Declaration, name, Code.UnknownName, syntax.Offset, $"'{name}' is neither a field nor a let of '{context.Declaration.Name}'.");
     }
 
     private Checked Reach(GesResolvedField field, GesComputedOp op, string[] path, int offset)

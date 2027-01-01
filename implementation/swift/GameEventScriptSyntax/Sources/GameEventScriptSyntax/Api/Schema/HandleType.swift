@@ -444,6 +444,10 @@ public final class GesHandleType: @unchecked Sendable {
         set { ownId = newValue }
     }
     private var ownId: GesResolvedType?
+    /// The parts that are wrong, so that nothing that needs them is judged; they are nil or missing.
+    var isStateBroken = false
+    var isRootBroken = false
+    var isIdBroken = false
     /// The type of a revision, an integer Number with an optional range.
     @exclusivity(unchecked) @usableFromInline var _revision: GesResolvedType?
     @_spi(Syntax) public internal(set) var revision: GesResolvedType? {

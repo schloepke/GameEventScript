@@ -14,6 +14,8 @@ private typealias Code = GesSchemaDiagnostic
     /// Whether the type is written `integer`, whose expression binding proves whole and within Int64.
     @_spi(Syntax) public let isInteger: Bool
     let isOptional: Bool
+    /// Whether its expression is wrong or reads a computed field that is.
+    var isBroken = false
     /// The proven range of an integer field.
     var range = GesWholeRange.int64
     @exclusivity(unchecked) @usableFromInline var _expression: GesComputedNode!
@@ -108,7 +110,8 @@ extension GesFileScope {
     /// values.
     private struct VisibilityContext {
         @_spi(Syntax) public let handle: GesResolvedHandle
-        let network: String
+        /// The network's name and the party values that a broken part of it may declare.
+        let network: GesResolvedDeclaration
         @_spi(Syntax) public let parties: [GesResolvedParty]
     }
 
@@ -122,7 +125,7 @@ extension GesFileScope {
         _ syntax: GesSchemaExpressionSyntax,
         _ offset: Int,
         _ name: String,
-        _ network: String,
+        _ network: GesResolvedDeclaration,
         _ parties: [GesResolvedParty]
     ) throws -> GesResolvedComputed {
         let state = handle.state!
@@ -137,7 +140,7 @@ extension GesFileScope {
             lets: []
         )
         let context = Context(state, state.computed, rule, visibility: VisibilityContext(handle: handle, network: network, parties: parties))
-        let result = try check(syntax, context).node
+        let result = try ruleExpression(syntax, context)
         if result.type != .boolean {
             throw error(Code.invalidExpression, syntax.offset, "The \(name) rule of '@\(handle.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
         }
@@ -156,79 +159,100 @@ extension GesFileScope {
 
     /// Checks the names and types of the computed fields of a schema that is being composed, own ones where they stand and
     /// taken ones where their `with` stands; their expressions follow once every schema is composed.
-    static func declareComputed(_ declaration: GesResolvedDeclaration, _ entries: [GesResolvedComputed], _ names: inout Set<String>) throws -> [GesResolvedComputed] {
-        for entry in entries {
-            let scope = entry.scope
-            let syntax = entry.syntax
-            if !names.insert(entry.name).inserted { throw scope.error(Code.duplicateName, entry.offset, "'\(entry.name)' is declared twice in '\(declaration.name)'.") }
-            let type = syntax.alternatives
-            let constraints = type[0].constraints
-            if type.count != 1 || ![.number, .quantity, .percentage, .boolean, .vector, .point, .box, .disc, .poly].contains(type[0].kind)
-                || constraints.lower != nil || constraints.step != nil || constraints.delta != nil
-                || type[0].axes != nil || type[0].max != nil || !type[0].maxName.isEmpty
-            {
-                throw scope.error(
-                    Code.invalidExpression,
-                    entry.offset,
-                    "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without axes, max or constraints other than integer."
-                )
-            }
-            if entry.isInteger && entry.kind != .number && entry.kind != .quantity {
-                throw scope.error(Code.invalidExpression, entry.offset, "Only a computed Number or Quantity is an integer.")
-            }
-            if syntax.marker == .key { throw scope.error(Code.invalidExpression, entry.offset, "A computed field is no key.") }
-            if entry.isOptional && entry.kind == .boolean {
-                throw scope.error(Code.invalidExpression, entry.offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.")
+    static func declareComputed(_ declaration: GesResolvedDeclaration, _ entries: [GesResolvedComputed], _ names: inout Set<String>) -> [GesResolvedComputed] {
+        entries.filter { entry in
+            do {
+                try declareComputed(declaration, entry, &names)
+                return true
+            } catch {
+                entry.scope.report(error)
+                declaration.addPossible(entry.name)
+                return false
             }
         }
-        return entries
+    }
+
+    private static func declareComputed(_ declaration: GesResolvedDeclaration, _ entry: GesResolvedComputed, _ names: inout Set<String>) throws {
+        let scope = entry.scope
+        let syntax = entry.syntax
+        if !names.insert(entry.name).inserted { throw scope.error(Code.duplicateName, entry.offset, "'\(entry.name)' is declared twice in '\(declaration.name)'.") }
+        let type = syntax.alternatives
+        let constraints = type[0].constraints
+        if type.count != 1 || ![.number, .quantity, .percentage, .boolean, .vector, .point, .box, .disc, .poly].contains(type[0].kind)
+            || constraints.lower != nil || constraints.step != nil || constraints.delta != nil
+            || type[0].axes != nil || type[0].max != nil || !type[0].maxName.isEmpty
+        {
+            throw scope.error(
+                Code.invalidExpression,
+                entry.offset,
+                "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without axes, max or constraints other than integer."
+            )
+        }
+        if entry.isInteger && entry.kind != .number && entry.kind != .quantity {
+            throw scope.error(Code.invalidExpression, entry.offset, "Only a computed Number or Quantity is an integer.")
+        }
+        if syntax.marker == .key { throw scope.error(Code.invalidExpression, entry.offset, "A computed field is no key.") }
+        if entry.isOptional && entry.kind == .boolean {
+            throw scope.error(Code.invalidExpression, entry.offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.")
+        }
     }
 
     /// Checks the expressions of a schema's computed fields in order, each against this schema's fields, with the lets and
     /// constants of where it was written. `reads` takes the computed fields each one reads, of this and of other schemas,
-    /// with the place of each read.
-    static func checkComputed(_ declaration: GesResolvedDeclaration, _ reads: inout [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]]) throws {
+    /// with the place of each read, and `errors` what is wrong with one.
+    static func checkComputed(
+        _ declaration: GesResolvedDeclaration,
+        _ reads: inout [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]],
+        _ errors: inout [ObjectIdentifier: any Error]
+    ) {
         var earlier: [GesResolvedComputed] = []
         for entry in declaration.computed {
-            let scope = entry.scope
             let context = Context(declaration, earlier, entry)
-            let expression = entry.syntax.computed!
-            let result = try scope.check(expression, context).node
-            if result.type != entry.type {
-                throw scope.error(Code.invalidExpression, expression.offset, "The expression gives a \(describe(result)), but '\(entry.name)' is a \(entry.kind.rawValue).")
-            }
-            if entry.type == .number && result.unit != entry.unit {
-                let declared = entry.unit == .none ? "Number" : "Quantity(\(entry.unit.suffix))"
-                throw scope.error(Code.unitMismatch, expression.offset, "The expression gives a \(describe(result)), but '\(entry.name)' is a \(declared).")
-            }
-            if entry.isSpatial && result.unit != entry.unit {
-                throw scope.error(
-                    Code.unitMismatch,
-                    expression.offset,
-                    "The expression gives a \(describe(result)), but '\(entry.name)' is a \(describeSpatial(entry.type, entry.unit))."
-                )
-            }
-            try scope.checkAlone(expression, result, true)
-            guardReads(result, [])
-            if result.mayBeAbsent && !entry.isOptional {
-                throw scope.error(
-                    Code.computedMayBeAbsent,
-                    expression.offset,
-                    entry.kind == .boolean
-                        ? "'\(entry.name)' reads an optional field that may be absent; guard it with has value or give a fallback with default."
-                        : "'\(entry.name)' reads an optional field that may be absent; mark it optional, guard the field with has value or give a fallback with default."
-                )
-            }
-            entry.expression = result
+            do { try entry.scope.checkComputed(entry, context) } catch { errors[ObjectIdentifier(entry)] = error }
             reads[ObjectIdentifier(entry)] = context.reads
             earlier.append(entry)
         }
     }
 
+    private func checkComputed(_ entry: GesResolvedComputed, _ context: Context) throws {
+        let expression = entry.syntax.computed!
+        let result = try check(expression, context).node
+        if result.type != entry.type {
+            throw error(Code.invalidExpression, expression.offset, "The expression gives a \(Self.describe(result)), but '\(entry.name)' is a \(entry.kind.rawValue).")
+        }
+        if entry.type == .number && result.unit != entry.unit {
+            let declared = entry.unit == .none ? "Number" : "Quantity(\(entry.unit.suffix))"
+            throw error(Code.unitMismatch, expression.offset, "The expression gives a \(Self.describe(result)), but '\(entry.name)' is a \(declared).")
+        }
+        if entry.isSpatial && result.unit != entry.unit {
+            throw error(
+                Code.unitMismatch,
+                expression.offset,
+                "The expression gives a \(Self.describe(result)), but '\(entry.name)' is a \(Self.describeSpatial(entry.type, entry.unit))."
+            )
+        }
+        try checkAlone(expression, result, true)
+        Self.guardReads(result, [])
+        if result.mayBeAbsent && !entry.isOptional {
+            throw error(
+                Code.computedMayBeAbsent,
+                expression.offset,
+                entry.kind == .boolean
+                    ? "'\(entry.name)' reads an optional field that may be absent; guard it with has value or give a fallback with default."
+                    : "'\(entry.name)' reads an optional field that may be absent; mark it optional, guard the field with has value or give a fallback with default."
+            )
+        }
+        entry.expression = result
+    }
+
     /// Checks the rule of a filtered projection like a computed Boolean of its source (specs/Schemas.md#filtered-projections):
     /// it reads the source's fields, computed ones included, and the constants of the projection's file; a projection as
     /// source offers its own fields. Lets are not taken by a projection, so the rule names none.
-    func resolveFilter(_ projection: GesResolvedDeclaration) throws -> GesResolvedComputed {
+    func resolveFilter(_ projection: GesResolvedDeclaration) {
+        do { projection.filter = try filter(projection) } catch { report(error) }
+    }
+
+    private func filter(_ projection: GesResolvedDeclaration) throws -> GesResolvedComputed {
         let source = projection.source!
         let syntax = projection.syntax
         let filter = syntax.filter!
@@ -243,7 +267,7 @@ extension GesFileScope {
             lets: []
         )
         let context = Context(source, source.computed, rule)
-        let result = try check(filter, context).node
+        let result = try ruleExpression(filter, context)
         if result.type != .boolean {
             throw error(Code.invalidExpression, filter.offset, "The rule of '\(projection.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
         }
@@ -258,6 +282,13 @@ extension GesFileScope {
         }
         rule.expression = result
         return rule
+    }
+
+    /// The expression of a rule, which is silent when it reads a broken computed field.
+    private func ruleExpression(_ syntax: GesSchemaExpressionSyntax, _ context: Context) throws -> GesComputedNode {
+        let result = Result { try check(syntax, context).node }
+        if context.reads.contains(where: \.field.isBroken) { throw GesSchemaHidden() }
+        return try result.get()
     }
 
     /// Which reads `has value` proves present, and which nodes may give nothing for an absent optional field. A `has value`
@@ -369,7 +400,7 @@ extension GesFileScope {
         case .tag:
             return Checked(node: GesComputedNode(.literal, .tag, literal: .of(tag: syntax.name)))
         case .constant:
-            guard let constant = constants[syntax.name] else { throw error(Code.unknownName, syntax.offset, "Constant '$\(syntax.name)' is neither declared in this file nor shared.") }
+            guard let constant = constants[syntax.name] else { throw missing(.name, syntax.name, Code.unknownName, syntax.offset, "Constant '$\(syntax.name)' is neither declared in this file nor shared.") }
             return Checked(node: Self.literal(constant.value, constant.unit, constant.isPercent))
         case .name:
             return try name(syntax, context)
@@ -385,7 +416,7 @@ extension GesFileScope {
                 throw error(Code.invalidExpression, syntax.offset, "party reads a party value only in a visibility rule; a field named party is written `party`.")
             }
             guard let found = visibility.parties.first(where: { $0.name == syntax.name }) else {
-                throw error(Code.unknownName, syntax.offset, "'\(syntax.name)' is no party value of '\(visibility.network)'.")
+                throw missingField(visibility.network, syntax.name, Code.unknownName, syntax.offset, "'\(syntax.name)' is no party value of '\(visibility.network.name)'.")
             }
             // A party value may be absent, but its read never asks for a guard: a rule that gives nothing hides the entry.
             return Checked(node: Self.typeNode(found.type, .party, [found.name]).0)
@@ -406,7 +437,7 @@ extension GesFileScope {
                 context.reads.append((field: computed, offset: syntax.offset))
                 reached = Self.reach(computed, target.node.op, path)
             } else {
-                throw error(Code.unknownName, syntax.offset, "'\(syntax.name)' is no field of '\(record.name)'.")
+                throw missingField(record, syntax.name, Code.unknownName, syntax.offset, "'\(syntax.name)' is no field of '\(record.name)'.")
             }
             reached.node.optionalSteps = target.node.optionalSteps + [reached.optional]
             reached.optional = reached.optional || target.optional
@@ -622,7 +653,7 @@ extension GesFileScope {
         if let declared = context.current.lets.first(where: { $0.name == name }) {
             return Checked(node: Self.literal(declared.value, declared.unit, declared.kind == .percentage))
         }
-        throw error(Code.unknownName, syntax.offset, "'\(name)' is neither a field nor a let of '\(context.declaration.name)'.")
+        throw missingField(context.declaration, name, Code.unknownName, syntax.offset, "'\(name)' is neither a field nor a let of '\(context.declaration.name)'.")
     }
 
     private func reach(_ field: GesResolvedField, _ op: GesComputedOp, _ path: [String], _ offset: Int) throws -> Checked {
@@ -781,6 +812,7 @@ extension GesFileScope {
         if context.visibility == nil { throw error(Code.invalidExpression, syntax.offset, "A visibility rule alone reads the meta member @\(syntax.name) of a handle.") }
         if target.type != .handle { throw error(Code.invalidExpression, syntax.offset, "@\(syntax.name) reads a handle, but this is a \(Self.describe(target)).") }
         let handle = target.handle!
+        if handle.isRootBroken || handle.isIdBroken && (syntax.name == "id" || syntax.name == "part") { throw GesSchemaHidden() }
         switch syntax.name {
         case "root":
             guard let root = handle.root else { throw error(Code.invalidExpression, syntax.offset, "'@\(handle.name)' has no root.") }

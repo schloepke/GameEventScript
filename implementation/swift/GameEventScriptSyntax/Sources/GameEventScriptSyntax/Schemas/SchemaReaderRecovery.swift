@@ -61,6 +61,27 @@ extension GesSchemaSourceReader {
     /// Notes why the entry that begins at `start` was not read, and goes to the next entry of its list or to the closing bracket. False when a
     /// declaration or the end of the text comes first and ends the list, where the reader then stands.
     mutating func nextEntry(_ error: any Error, from start: Int, closing: UInt8, _ kind: EntryKind) -> Bool {
+        if entryBefore >= 0 && kind != .ownsLine && mayGoOn(start, closing, kind) { skipped.append(entryBefore..<start) }
+        let isFound = findEntry(error, from: start, closing: closing, kind)
+        skipped.append(start..<position)
+        return isFound
+    }
+
+    /// Whether what stands at `start` may belong to the entry in front of it: a line that begins like no entry, a sign behind a comma, or what
+    /// stands in parentheses that it has not opened.
+    private mutating func mayGoOn(_ start: Int, _ closing: UInt8, _ kind: EntryKind) -> Bool {
+        if !isEntry(start, kind) && (atLineStart(start) || start < bytes.count && !GesNames.lower(bytes[start]) && !GesNames.upper(bytes[start])) { return true }
+        return closing == 125 && !atLineStart(start) && isInside(start)
+    }
+
+    /// Where the next entry of a list begins, which is here.
+    mutating func nextStart() -> Int {
+        entryBefore = entry
+        entry = position
+        return position
+    }
+
+    private mutating func findEntry(_ error: any Error, from start: Int, closing: UInt8, _ kind: EntryKind) -> Bool {
         typeNesting = 0
         if atLineStart(start) && isDeclaration(start) {
             // The bracket in front of this declaration is missing.
@@ -98,7 +119,7 @@ extension GesSchemaSourceReader {
                 hasEnded = true
                 return false
             }
-            if (isLine || isComma) && index >= resume && open == 0 && braces.isEmpty && isEntry(index, kind) {
+            if (isLine || isComma && (closing == 41 || !isInside(index))) && index >= resume && open == 0 && braces.isEmpty && isEntry(index, kind) {
                 position = index
                 return true
             }
@@ -126,7 +147,7 @@ extension GesSchemaSourceReader {
                     return true
                 }
             default:
-                if byte == closing && braces.isEmpty {
+                if byte == closing && braces.isEmpty && !(byte == 125 && isSurplus(index, failure.offset)) {
                     position = index
                     return true
                 }
@@ -136,6 +157,40 @@ extension GesSchemaSourceReader {
         position = bytes.count
         hasEnded = true
         return false
+    }
+
+    /// Whether what follows a comma at `index` stands in parentheses or brackets whose opening one is missing, because one of them closes on the
+    /// same line without being opened: then `y:` is no field but a part of `:Point(x: 0m, y: 0m)`.
+    private mutating func isInside(_ index: Int) -> Bool {
+        // One look serves every entry up to the place where it ended.
+        if index < line.start || index > line.end {
+            var open = 0
+            var end = index
+            scan: while end < bytes.count {
+                switch bytes[end] {
+                case 13, 10: break scan
+                case 40, 91: open += 1
+                case 41, 93:
+                    open -= 1
+                    if open < 0 { break scan }
+                case 47 where end + 1 < bytes.count && bytes[end + 1] == 47: end = lineEnd(end) - 1
+                case 34, 39: end = GesSchemaPlaces.textEnd(bytes, end) - 1
+                default: break
+                }
+                end += 1
+            }
+            line = (index, end)
+        }
+        return line.end < bytes.count && (bytes[line.end] == 41 || bytes[line.end] == 93)
+    }
+
+    /// Whether the brace at `index` is one too many: reading failed at it or right in front of it, and what follows a closing one
+    /// on its line is a comma, another one or a declaration.
+    private mutating func isSurplus(_ index: Int, _ failed: Int) -> Bool {
+        for before in min(failed, index)..<index where bytes[before] == 32 || bytes[before] == 9 || bytes[before] == 13 || bytes[before] == 10 { return false }
+        var next = index + 1
+        while next < bytes.count && (bytes[next] == 32 || bytes[next] == 9) { next += 1 }
+        return next < bytes.count && ![13, 10, 44, 125, 47].contains(bytes[next]) && !isDeclaration(next)
     }
 
     /// Notes why the declaration that begins at `start` was not read, and goes to the next line that begins like one.
@@ -151,6 +206,47 @@ extension GesSchemaSourceReader {
             index = lineEnd(index)
         }
         position = index
+    }
+
+    /// What is known of a declaration that was not read: its kind and name, if its head got so far, and its text.
+    mutating func broken(_ start: Int) -> GesSchemaDeclarationSyntax {
+        var result = GesSchemaDeclarationSyntax()
+        result.kind = Self.kind(of: keyword)
+        // `schema :Name with` has lost its `extend`, and declares nothing.
+        if result.kind == .schema && nameEnd >= 0 && isWord("with", at: nameEnd) { result.kind = .extend }
+        result.name = declaredName
+        result.nameEnd = nameEnd
+        result.offset = start
+        result.isShared = isSharedDeclaration
+        result.isBroken = true
+        result.skipped = [start..<position]
+        return result
+    }
+
+    private static func kind(of keyword: String) -> GesSchemaDeclarationKind {
+        switch keyword {
+        case "constant": .constant
+        case "parameter": .parameter
+        case "schema": .schema
+        case "message": .message
+        case "messages": .messages
+        case "tags": .tagSet
+        case "type": .union
+        case "network": .network
+        case "handle": .handle
+        case "projection": .projection
+        case "extension": .extension
+        case "external": .external
+        case "extend": .extend
+        case "imports": .imports
+        default: .none
+        }
+    }
+
+    /// Whether text at `start` that is no declaration may belong to the declaration in front of it, as behind a bracket too many. What follows a
+    /// constant or parameter on a line of its own is rather a declaration with a misspelled keyword.
+    mutating func mayContinue(_ declaration: GesSchemaDeclarationSyntax, _ start: Int) -> Bool {
+        !isDeclaration(start) && (declaration.kind != .constant && declaration.kind != .parameter || !GesNames.lower(bytes[start]) || !atLineStart(start))
     }
 
     private func lineEnd(_ start: Int) -> Int {
@@ -174,14 +270,23 @@ extension GesSchemaSourceReader {
         switch kind {
         case .field: return atLabel() || atWithType() || atLet()
         case .argument: return atLabel() || atUnlabeled()
-        case .member: return GesNames.upper(bytes[index])
-        case .taken: return GesNames.lower(bytes[index])
-        case .route: return atWord("client") || atWord("server") || atWord("party") || atWord("trim")
+        case .member: return index < bytes.count && GesNames.upper(bytes[index])
+        case .taken: return atTaken()
+        case .route: return atWord("client") || atWord("server") || atWord("trim") || skipWord("party") && position < bytes.count && bytes[position] != 46
         case .ownsLine: return atWord("as") || atWord("attached")
         case .function: return atWord("function") || atWord("predicate")
         case .external: return atConstructor || atLabel()
-        case .import: return GesNames.lower(bytes[index]) || Self.startsName(bytes[index])
+        case .import: return index < bytes.count && (GesNames.lower(bytes[index]) || Self.startsName(bytes[index]))
         }
+    }
+
+    /// Whether the word stands at `index`, behind any spaces.
+    private mutating func isWord(_ word: String, at index: Int) -> Bool {
+        let start = position
+        position = index
+        defer { position = start }
+        skipSpaces()
+        return atWord(word)
     }
 
     // `name:`
@@ -189,6 +294,15 @@ extension GesSchemaSourceReader {
         let start = position
         defer { position = start }
         return skipName(upper: false) && colonFollows(0)
+    }
+
+    // `name` or `name: path`, and nothing else on the line but another one.
+    private mutating func atTaken() -> Bool {
+        let start = position
+        defer { position = start }
+        if !skipName(upper: false) { return false }
+        skipSpaces()
+        return position == bytes.count || [58, 44, 125, 13, 10, 47].contains(bytes[position])
     }
 
     // `_ name:`
@@ -272,6 +386,45 @@ extension GesSchemaSourceReader {
 
 /// Finds where a place in a schema source ends.
 enum GesSchemaPlaces {
+    /// The names and signs of a text without comments, also those in quotes, of which one may be missing, as the words of a script: a name after
+    /// `:`, `@` or `$` with its sign.
+    static func tokens(_ bytes: [UInt8], _ range: Range<Int>) -> [GesToken] {
+        var tokens: [GesToken] = []
+        var index = range.lowerBound
+        while index < range.upperBound {
+            let byte = bytes[index]
+            if byte == 47 && index + 1 < bytes.count && bytes[index + 1] == 47 {
+                while index < range.upperBound && bytes[index] != 13 && bytes[index] != 10 { index += 1 }
+                continue
+            }
+            let next = tokenEnd(bytes, index)
+            if next == index || byte == 34 || byte == 39 {
+                index += 1
+                continue
+            }
+            var first = index
+            // `_ name` is an argument without a label.
+            if byte == 95 { while first < next - 1 && (bytes[first] == 95 || bytes[first] == 32 || bytes[first] == 9) { first += 1 } }
+            let name = byte == 58 || byte == 64 || byte == 36 ? index + 1 : first
+            let isUpper = name < next && GesNames.upper(bytes[name])
+            let kind: GesTokenKind
+            if name == next || !letter(bytes[name]) {
+                kind = .illegal
+            } else {
+                switch byte {
+                case 58: kind = isUpper ? .typeName : .selector
+                case 64: kind = isUpper ? .handleTypeName : .illegal
+                case 36: kind = isUpper ? .illegal : .constantReference
+                default: kind = isUpper ? .message : .identifier
+                }
+            }
+            let text = String(decoding: bytes[first..<next], as: UTF8.self)
+            tokens.append(GesToken(kind: kind, text: text, isWord: false, line: 0, column: 0, endLine: 0, endColumn: 0, fullStart: first, start: first, end: next))
+            index = next
+        }
+        return tokens
+    }
+
     /// The end of the token that starts at `offset`: a name with its `:`, `@`, `$`, `#` or `_`, a number, a quoted text or a symbol. A place
     /// where no token starts, such as a space, the end of a line or of the text, has no length.
     static func tokenEnd(_ bytes: [UInt8], _ offset: Int) -> Int {

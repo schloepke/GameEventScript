@@ -24,6 +24,20 @@ public sealed class GesSchemaException : Exception
         Diagnostics = GesReadOnlyArray<GesDiagnostic>.FromOwnedArray([new GesDiagnostic(GesDiagnosticPhase.Schema, code, message, SourceLocation: place) { Other = other }]);
     }
 
+    private GesSchemaException() : base("")
+    {
+        Code = SourceName = "";
+        Diagnostics = [];
+    }
+
+    // Ends a part that needs a broken one, which is the error; it is never given out.
+    internal static GesSchemaException Hidden() => new();
+
+    internal bool IsHidden => Code.Length == 0;
+
+    // The position of the source in its set, which orders the errors of a set that loads.
+    internal int SourceIndex { get; init; }
+
     // The errors of sources, at least one, in their order.
     internal GesSchemaException(GesDiagnostic[] diagnostics) : base(diagnostics[0].Message)
     {

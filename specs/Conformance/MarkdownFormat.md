@@ -1389,8 +1389,8 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
 *Since: Unreleased —* all errors. In place of `error`, the expectation `errors` is the complete list of the [errors of the sources](../Schemas.md#source-errors) in
-order, each with `code`, `source`, `line`, `column`, `endLine`, `endColumn` and, where the error has one, `other`. It stands alone too and is compared exactly, while
-`error` compares the first error and only the fields it gives.
+order, each with `code`, `source`, `line`, `column`, `endLine`, `endColumn` and, where the error has one, `other`. It stands alone too and is compared exactly. `error`
+compares only the fields it gives, and requires that the sources have this error and no other, so that each such case also finds an error that only follows from it.
 
 *Since: Unreleased —* extensions. `extensions: true` observes what the [extension blocks](../Schemas.md#extensions) of all sources
 declare; its expectation `extensions` lists them in order, each a mapping with its `signature` and any of `namespace`, `name`,

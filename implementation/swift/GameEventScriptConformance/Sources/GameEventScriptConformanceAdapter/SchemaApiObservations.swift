@@ -105,7 +105,8 @@ enum SchemaApiObservations {
                 if let other = diagnostic.other { entry["other"] = ["source": other.sourceName, "line": other.line ?? 0, "column": other.column ?? 0] }
                 return entry
             }
-            return ["status": "ok", "schema": ["error": reported, "errors": errors]]
+            let syntaxErrors = (input["sources"]?.arrayValue ?? []).reduce(0) { $0 + GesSchemaSourceReader.read($1.stringValue!).errors.count }
+            return ["status": "ok", "schema": ["error": reported, "errors": errors, "syntaxErrors": syntaxErrors]]
         }
         return ["status": "ok", "schema": result]
     }

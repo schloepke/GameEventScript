@@ -233,6 +233,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
 }
 
 @_spi(Syntax) public enum GesSchemaDeclarationKind: Sendable, Equatable {
+    /// A broken declaration whose keyword was not read.
+    case none
     case constant
     case parameter
     case schema
@@ -743,6 +745,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
 @_spi(Syntax) public struct GesSchemaImportEntrySyntax: Sendable {
     @_spi(Syntax) public let syntax: GesImportSyntax
     @_spi(Syntax) public let isOpen: Bool
+    let offset: Int
 }
 
 @_spi(Syntax) public struct GesSchemaDeclarationSyntax: Sendable {
@@ -751,6 +754,13 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var offset = 0
     /// Where its name ends, through which an error about the whole declaration reaches.
     var nameEnd = 0
+    /// A declaration that was not read: only its text is known and, where its head was read so far, its kind and name.
+    var isBroken = false
+    /// Whether something of a declaration that was read is missing: a broken entry, its closing bracket or what stands behind it and is no
+    /// declaration.
+    var isIncomplete = false
+    /// The text that was not read and belongs to it, or may.
+    var skipped: [Range<Int>] = []
     @_spi(Syntax) public var value: GesSchemaValueSyntax?
     /// The kind and unit of a parameter.
     @_spi(Syntax) public var type: GesSchemaTypeSyntax?
@@ -826,6 +836,35 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The group of a wire or model root, or nil when the declaration has no such role.
     @_spi(Syntax) public var wireGroup: String?
     @_spi(Syntax) public var modelGroup: String?
+
+    /// Notes texts that were not read as they are meant, in their order, and takes the entries in them out again.
+    mutating func skip(_ texts: [Range<Int>]) {
+        skipped += texts
+
+        func isKept(_ offset: Int) -> Bool {
+            var (low, high) = (0, texts.count)
+            while low < high {
+                let middle = (low + high) / 2
+                if texts[middle].lowerBound <= offset { low = middle + 1 } else { high = middle }
+            }
+            // Two texts overlap only where the first is an entry that the second goes on with.
+            return (low == 0 || offset >= texts[low - 1].upperBound) && (low < 2 || offset >= texts[low - 2].upperBound)
+        }
+
+        fields.removeAll { !isKept($0.offset) }
+        computed.removeAll { !isKept($0.offset) }
+        lets.removeAll { !isKept($0.offset) }
+        withs.removeAll { !isKept($0.offset) }
+        extensionMembers.removeAll { !isKept($0.offset) }
+        constructors.removeAll { !isKept($0.offset) }
+        importEntries.removeAll { !isKept($0.offset) }
+        members = members.indices.filter { isKept(memberOffsets[$0]) }.map { members[$0] }
+        memberOffsets.removeAll { !isKept($0) }
+        routes.removeAll { !isKept($0.offset) }
+        parties.removeAll { !isKept($0.offset) }
+        taken.removeAll { !isKept($0.offset) }
+        if !isKept(filterOffset) { filter = nil }
+    }
 }
 
 /// A field a projection takes: its name and the path of field names from the source's root, one segment for a bare name.
@@ -906,7 +945,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The UTF-8 bytes of the text, which all offsets index.
     @_spi(Syntax) public let bytes: [UInt8]
     @_spi(Syntax) public let declarations: [GesSchemaDeclarationSyntax]
-    /// Every syntax error, in the order of the text. With one, `declarations` holds what could be read, without the broken declarations and entries.
+    /// Every syntax error, in the order of the text. With one, `declarations` holds what could be read, and of a broken declaration what is known.
     @_spi(Syntax) public let errors: [GesSchemaDiagnostic]
     /// The module the source names (specs/Schemas.md#schema-modules), or empty.
     @_spi(Syntax) public var module = ""

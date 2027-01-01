@@ -122,7 +122,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     }
 
     /// Reads and validates one or several sources as `init(sources:)` does and returns what is wrong with them instead of throwing it: every
-    /// syntax error of every source, or, where all sources can be read, the first rule they break.
+    /// syntax error and every broken rule of every source, without what another error may have caused (specs/Schemas.md#hidden-errors).
     public static func validate(sources: [GesSchemaSource]) -> GesSchemaValidation { GesSchemaValidation { try GesSchemaSet(sources: sources) } }
 
     /// Reads and validates further sources together with those of a set as `init(extending:sources:)` does and returns what is wrong with
@@ -144,37 +144,53 @@ public final class GesSchemaSet: @unchecked Sendable {
                 for handle in orderedHandles { handle.root = nil }
             }
         }
-        var errors: [GesSchemaError.Finding] = []
+        let findings = GesSchemaFindings()
+        var extensions = GesExtensionNames()
+        var networks: [GesResolvedNetwork] = []
+        try link(findings, &files, &orderedHandles, &extensions, &networks)
+        // No hash, canonical form or public description of a set with an error.
+        try findings.throwAll()
+        try describe(orderedHandles, extensions, networks)
+        loaded = true
+    }
+
+    // Reads the sources and checks every rule on the resolved declarations. Each part of a declaration is judged on its own, and one that
+    // needs a broken part gives no error (specs/Schemas.md#hidden-errors).
+    private func link(
+        _ findings: GesSchemaFindings,
+        _ files: inout [GesFileScope],
+        _ orderedHandles: inout [GesResolvedHandle],
+        _ extensions: inout GesExtensionNames,
+        _ networks: inout [GesResolvedNetwork]
+    ) throws {
+        let hidden = GesHiddenNames()
         for source in sources {
-            let syntax = GesSchemaSourceReader.read(source.text)
-            for error in syntax.errors {
-                let location = GesSourceLocation(sourceName: source.name, line: error.line, column: error.column, endLine: error.endLine, endColumn: error.endColumn, moduleName: "")
-                errors.append(.init(code: error.code, message: error.message, location: location))
-            }
-            files.append(GesFileScope(source, syntax, isBuiltin: files.count < builtinCount))
+            let file = GesFileScope(source, GesSchemaSourceReader.read(source.text), index: files.count, isBuiltin: files.count < builtinCount)
+            file.begin(findings, hidden)
+            files.append(file)
         }
-        // Nothing is linked while a source could not be read.
-        if !errors.isEmpty { throw GesSchemaError(errors) }
         for file in files where !file.module.isEmpty && !modules.contains(file.module) { modules.append(file.module) }
         var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
-        var networkNames: Set<String> = []
+        var declared = GesSchemaNames()
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
         let unions = GesNamedUnions()
-        var extensions = GesExtensionNames()
         let externals = GesExternalNames()
         var importNames = GesImportSet.Names()
-        for (index, file) in files.enumerated() {
-            if index >= builtinCount { try file.checkReservedNames() }
-            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions, &extensions, externals, &importNames)
+        for file in files {
+            let isReserved = file.index >= builtinCount
+            if isReserved { file.checkModule() }
+            file.declareNames(&declared, isReserved, &declarations, &messages, &ordered, &tagSets, &handles, &orderedHandles, &shared, unions, &extensions, externals, &importNames)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = (file.sourceName, file.module) }
         }
+        // Whether every declaration is known, each once, so that what encloses a record can be told.
+        let isWhole = findings.isEmpty
         self.importNames = importNames
-        try importNames.check()
+        importNames.check()
         for (name, declaration) in tagSets where declaration.kind == .union { unionNames.insert(name) }
         for file in files { file.shareNames(tagSets, unions) }
-        for file in files { try file.shareConstants(shared) }
-        for file in files { try file.resolveHandles(declarations, handles) }
-        let names = GesSchemaSet.Names(
+        for file in files { file.shareConstants(declared, shared) }
+        for file in files { file.resolveHandles(declarations, handles) }
+        names = GesSchemaSet.Names(
             schemas: declarations,
             messages: messages,
             handles: handles,
@@ -182,62 +198,79 @@ public final class GesSchemaSet: @unchecked Sendable {
             unions: unions,
             tagSets: tagSets.compactMapValues { $0.kind == .union ? nil : $0.tags }
         )
-        self.names = names
-        try unions.resolveAll(declarations)
-        for file in files { try file.resolve(declarations, messages) }
+        unions.resolveAll(declarations)
+        for file in files { file.resolve(declarations, messages) }
         var additions: [GesFieldAddition] = []
         if !isPlain {
-            for file in files { try file.resolveExtends(declarations, &additions) }
+            for file in files { file.resolveExtends(declarations, &additions) }
         }
         self.externals = externals
         for file in files {
-            try file.resolveExternals(declarations)
-            try file.resolveExtensions(declarations)
+            file.resolveExternals(declarations)
+            file.resolveExtensions(declarations)
         }
         var composed: Set<ObjectIdentifier> = []
+        var isCyclic = false
         for declaration in ordered where declaration.kind == .schema {
             var path: [GesResolvedDeclaration] = []
-            try compose(declaration, &path, &composed)
+            compose(declaration, &path, &composed, &isCyclic)
         }
-        // An id that is a schema has the fields `with` copies too, so the types are complete only now.
-        for handle in orderedHandles where handle.root == nil { try handle.scope.resolveIdForm(handle) }
+        if isCyclic { reportTakingCycles() }
+        // An id that is a schema has the fields `with` copies too, so its form waits until now.
+        for handle in orderedHandles where handle.syntax.root.isEmpty && !handle.isIdBroken { handle.scope.resolveIdForm(handle) }
+        // Only now, so that neither `with`, a projection nor an id takes an added field.
+        for addition in additions { addition.scope.addFields(addition) }
+        if ordered.contains(where: \.syntax.isOpen) { Self.markOpen(ordered) }
+        Self.markFailures(ordered)
+        for declaration in ordered {
+            for field in declaration.fields { field.scope.checkBlockUnions(field.alternatives) }
+        }
+        for declared in extensions.ordered {
+            for argument in declared.arguments { declared.scope.checkBlockUnions(argument.alternatives) }
+            declared.scope.checkBlockUnions(declared.result)
+        }
+        for external in externals.ordered {
+            for field in external.fields + external.constructors.joined() { external.scope.checkBlockUnions(field.alternatives) }
+        }
+        checkNesting()
+        checkComputed()
+        for declaration in ordered where declaration.isProjection && declaration.source != nil && declaration.syntax.filter != nil { declaration.scope.resolveFilter(declaration) }
+        for file in files { file.resolveRecordDefaults() }
+        GesSchemaAnchors.check(ordered, isWhole: isWhole && !ordered.contains(where: \.isIncomplete))
+        var packed: Set<ObjectIdentifier> = []
+        for declaration in ordered where declaration.isPacked { GesSchemaBinder.checkPacked(declaration, &packed) }
+        for declaration in ordered where declaration.syntax.wireGroup != nil { GesSchemaBinder.checkEncodable(declaration) }
+        checkParameterKinds(files)
+        for file in files { file.resolveNetworks(declarations, messages, &networks) }
+    }
+
+    // Two files that one root reaches give a parameter of one name one kind and unit, since binding has one value for both.
+    private func checkParameterKinds(_ files: [GesFileScope]) {
+        var known: [String: GesSchemaTypeSyntax] = [:]
+        for file in files {
+            for (name, type) in file.parameters {
+                guard let first = known[name] else {
+                    known[name] = type
+                    continue
+                }
+                if first.kind == type.kind && first.unit == type.unit { continue }
+                for declaration in ordered {
+                    do { try GesSchemaCanonical.checkParameters(declaration) } catch { declaration.scope.report(error) }
+                }
+                return
+            }
+        }
+    }
+
+    // The public descriptions with their canonical forms and hashes.
+    private func describe(_ orderedHandles: [GesResolvedHandle], _ extensions: GesExtensionNames, _ resolvedNetworks: [GesResolvedNetwork]) throws {
         let handleTypes = orderedHandles.map { handle in
             let type = GesHandleType(handle, declarations, names)
             handle.publicType = type
             return type
         }
-        for type in handleTypes {
-            type.root = type.resolved.root?.publicType
-        }
+        for type in handleTypes { type.root = type.resolved.root?.publicType }
         self.handleTypes = handleTypes
-        // Only now, so that neither `with`, a projection nor an id takes an added field.
-        for addition in additions { try addition.scope.addFields(addition) }
-        if ordered.contains(where: \.syntax.isOpen) { Self.markOpen(ordered) }
-        Self.markFailures(ordered)
-        for declaration in ordered {
-            for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
-        }
-        for declared in extensions.ordered {
-            for argument in declared.arguments { try declared.scope.checkBlockUnion(argument.alternatives) }
-            try declared.scope.checkBlockUnion(declared.result)
-        }
-        for external in externals.ordered {
-            for field in external.fields + external.constructors.joined() { try external.scope.checkBlockUnion(field.alternatives) }
-        }
-        var visited: [ObjectIdentifier: Int] = [:]
-        for declaration in ordered {
-            var path: [GesResolvedDeclaration] = []
-            var added: [GesResolvedField?] = []
-            try Self.checkNesting(declaration, &path, &added, &visited)
-        }
-        try checkComputed()
-        for declaration in ordered where declaration.isProjection && declaration.syntax.filter != nil {
-            declaration.filter = try declaration.scope.resolveFilter(declaration)
-        }
-        for file in files { try file.resolveRecordDefaults() }
-        try GesSchemaAnchors.check(ordered)
-        for declaration in ordered where declaration.isPacked { try GesSchemaBinder.checkPacked(declaration) }
-        for declaration in ordered where declaration.syntax.wireGroup != nil { try GesSchemaBinder.checkEncodable(declaration) }
         schemas = ordered.map { declaration in
             let schema = GesSchema(declaration, names)
             declaration.schema = schema
@@ -257,15 +290,12 @@ public final class GesSchemaSet: @unchecked Sendable {
             if type.isAttached { type.root!.attachedTypes.append(type.name) }
             if type.isLease { type.root!.leaseTypeName = type.name }
         }
-        var networks: [GesNetwork] = []
-        for file in files {
-            let start = networks.count
-            try file.resolveNetworks(declarations, messages, names, &networks)
-            for network in networks[start...] { networkSources[network.name] = (file.sourceName, file.module) }
+        networks = resolvedNetworks.map { resolved in
+            let network = GesNetwork(resolved, names)
+            networkSources[network.name] = (resolved.scope.sourceName, resolved.scope.module)
+            networksByName[network.name] = network
+            return network
         }
-        for network in networks { networksByName[network.name] = network }
-        self.networks = networks
-        loaded = true
     }
 
     // The links of field types that would close a cycle of strong references between the public objects of the set, by the
@@ -349,7 +379,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     }
 
     // The strongly connected component of each of `count` nodes (Tarjan's algorithm, without recursion).
-    private static func components(_ count: Int, _ targets: (Int) -> [Int]) -> [Int] {
+    static func components(_ count: Int, _ targets: (Int) -> [Int]) -> [Int] {
         var order = [Int](repeating: -1, count: count)
         var low = [Int](repeating: 0, count: count)
         var component = [Int](repeating: -1, count: count)
@@ -393,41 +423,60 @@ public final class GesSchemaSet: @unchecked Sendable {
         return component
     }
 
-    /// Composes the schemas a schema takes before it, so that it copies their complete fields; `with` must not form a cycle.
-    private func compose(_ declaration: GesResolvedDeclaration, _ path: inout [GesResolvedDeclaration], _ composed: inout Set<ObjectIdentifier>) throws {
+    /// Composes the schemas a schema takes before it, so that it copies their complete fields. One that takes itself that way takes nothing
+    /// where the cycle closes, and any member of the cycle may have any field.
+    private func compose(_ declaration: GesResolvedDeclaration, _ path: inout [GesResolvedDeclaration], _ composed: inout Set<ObjectIdentifier>, _ isCyclic: inout Bool) {
         if composed.contains(ObjectIdentifier(declaration)) { return }
         path.append(declaration)
         if declaration.isProjection {
-            let syntax = declaration.syntax
-            try declaration.scope.refuseExternal(syntax.state, syntax.stateOffset)
-            guard let source = declarations[syntax.state], source.kind == .schema else {
-                throw declaration.scope.error(Code.invalidProjection, syntax.stateOffset, "The source of '\(declaration.name)', ':\(syntax.state)', is no declared schema or projection.")
+            var source = declaration.scope.projectionSource(declaration, declarations)
+            if let found = source, path.contains(where: { $0 === found }) {
+                source = nil
+                isCyclic = true
             }
-            if source.isAbstract { throw declaration.scope.error(Code.invalidProjection, syntax.stateOffset, "The source of '\(declaration.name)', ':\(syntax.state)', is abstract.") }
-            if source.isPacked { throw declaration.scope.error(Code.invalidProjection, syntax.stateOffset, "The source of '\(declaration.name)', ':\(syntax.state)', is packed.") }
-            if path.contains(where: { $0 === source }) {
-                throw declaration.scope.error(Code.invalidProjection, syntax.stateOffset, "'\(declaration.name)' projects ':\(syntax.state)', which projects it in turn.")
-            }
-            try compose(source, &path, &composed)
+            if let source { compose(source, &path, &composed, &isCyclic) }
             path.removeLast()
             declaration.source = source
-            try declaration.scope.composeProjection(declaration)
+            declaration.scope.composeProjection(declaration)
             composed.insert(ObjectIdentifier(declaration))
             return
         }
+        var taken: [GesResolvedDeclaration?] = []
         for with in declaration.syntax.withs {
-            try declaration.scope.refuseExternal(with.name, with.offset)
-            guard let source = declarations[with.name], source.kind == .schema else {
-                throw declaration.scope.error(Code.unknownName, with.offset, "Schema '\(with.name)' is not declared.")
+            var source = declaration.scope.takenSchema(with, declarations)
+            if let found = source, path.contains(where: { $0 === found }) {
+                source = nil
+                isCyclic = true
             }
-            if path.contains(where: { $0 === source }) {
-                throw declaration.scope.error(Code.cycle, with.offset, "'\(declaration.name)' takes the fields of '\(with.name)', which takes its own.")
-            }
-            try compose(source, &path, &composed)
+            if let source { compose(source, &path, &composed, &isCyclic) }
+            taken.append(source)
         }
         path.removeLast()
-        try declaration.scope.compose(declaration, declarations)
+        declaration.scope.compose(declaration, taken)
         composed.insert(ObjectIdentifier(declaration))
+    }
+
+    /// One error for each group of schemas and projections that take each other's fields, at the first of them.
+    private func reportTakingCycles() {
+        func sources(_ declaration: GesResolvedDeclaration) -> [(schema: GesResolvedDeclaration, offset: Int)] {
+            let syntax = declaration.syntax
+            let written = declaration.isProjection ? [(syntax.state, syntax.stateOffset)] : syntax.withs.map { ($0.name, $0.offset) }
+            return written.compactMap { name, offset in declarations[name].flatMap { $0.kind == .schema ? ($0, offset) : nil } }
+        }
+
+        var index: [ObjectIdentifier: Int] = [:]
+        for (position, declaration) in ordered.enumerated() { index[ObjectIdentifier(declaration)] = position }
+        let cycles = GesSchemaCycles(ordered) { sources($0).map(\.schema) }
+        for (position, declaration) in ordered.enumerated() where cycles.contains(position) {
+            declaration.addAnyPossible()
+            if !cycles.isFirst(position) { continue }
+            let (source, offset) = sources(declaration).first { cycles.joins(position, index[ObjectIdentifier($0.schema)]!) }!
+            declaration.scope.report(
+                declaration.isProjection
+                    ? declaration.scope.error(Code.invalidProjection, offset, "'\(declaration.name)' projects ':\(source.name)', which projects it in turn.")
+                    : declaration.scope.error(Code.cycle, offset, "'\(declaration.name)' takes the fields of '\(source.name)', which takes its own.")
+            )
+        }
     }
 
     /// Reads and validates one source named `schema.gess`.
@@ -623,10 +672,14 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// Checks the expressions of all computed fields once every schema is composed, so that they read the computed fields of
     /// another schema whatever the order of declarations and files. Within a schema a computed field reads only those before
     /// it, so one needs itself only through a recursive List, whose elements hold the same field. An integer field is proven
-    /// once those it reads are.
-    private func checkComputed() throws {
+    /// once those it reads are. A field that reads a broken one is broken without an error of its own.
+    private func checkComputed() {
         var reads: [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]] = [:]
-        for declaration in ordered { try GesFileScope.checkComputed(declaration, &reads) }
+        var errors: [ObjectIdentifier: any Error] = [:]
+        for declaration in ordered { GesFileScope.checkComputed(declaration, &reads, &errors) }
+        // The fields in the order of their needs, and whether one needs itself.
+        var sorted: [GesResolvedComputed] = []
+        var isCyclic = false
         var finished: [ObjectIdentifier: Bool] = [:]
         var open: [(field: GesResolvedComputed, next: Int)] = []
         for declaration in ordered {
@@ -637,71 +690,159 @@ public final class GesSchemaSet: @unchecked Sendable {
                     let needed = reads[ObjectIdentifier(current)]!
                     if next == needed.count {
                         finished[ObjectIdentifier(current)] = true
-                        if current.isInteger { try current.scope.checkWhole(current) }
+                        sorted.append(current)
                         continue
                     }
                     open.append((current, next + 1))
-                    let read = needed[next]
-                    switch finished[ObjectIdentifier(read.field)] {
+                    let read = needed[next].field
+                    switch finished[ObjectIdentifier(read)] {
                     case nil:
-                        finished[ObjectIdentifier(read.field)] = false
-                        open.append((read.field, 0))
-                    case false?:
-                        throw current.scope.error(Code.cycle, read.offset, "'\(read.field.name)' needs itself through the elements of a recursive List.")
-                    case true?:
-                        break
+                        finished[ObjectIdentifier(read)] = false
+                        open.append((read, 0))
+                    case false?: isCyclic = true
+                    case true?: break
                     }
+                }
+            }
+        }
+        if isCyclic {
+            let all = ordered.flatMap(\.computed)
+            var index: [ObjectIdentifier: Int] = [:]
+            for (position, field) in all.enumerated() { index[ObjectIdentifier(field)] = position }
+            let cycles = GesSchemaCycles(all) { reads[ObjectIdentifier($0)]!.map(\.field) }
+            for (position, field) in all.enumerated() where cycles.contains(position) {
+                field.isBroken = true
+                if !cycles.isFirst(position) { continue }
+                let (read, offset) = reads[ObjectIdentifier(field)]!.first { cycles.joins(position, index[ObjectIdentifier($0.field)]!) }!
+                field.scope.report(field.scope.error(Code.cycle, offset, "'\(read.name)' needs itself through the elements of a recursive List."))
+            }
+        }
+        for field in sorted where !field.isBroken {
+            if reads[ObjectIdentifier(field)]!.contains(where: { $0.field.isBroken }) {
+                field.isBroken = true
+            } else if let error = errors[ObjectIdentifier(field)] {
+                field.isBroken = true
+                field.scope.report(error)
+            } else if field.isInteger {
+                do { try field.scope.checkWhole(field) } catch {
+                    field.isBroken = true
+                    field.scope.report(error)
                 }
             }
         }
     }
 
-    // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so
-    // the check stays polynomial however often schemas refer to each other. `added` holds, for each schema of the path, the added
-    // field the path leaves it through, or nil; an error such a field takes part in stands there, not in the schema.
-    private static func checkNesting(
+    /// Reference cycles and too deep nesting. Only a set with one of them takes the longer way, which finds where to report it.
+    private func checkNesting() {
+        var visited: [ObjectIdentifier: Int] = [:]
+        var path: [GesResolvedDeclaration] = []
+        if ordered.allSatisfy({ Self.nests($0, &path, &visited) }) { return }
+        reportHoldingCycles(withAdded: false)
+        reportHoldingCycles(withAdded: true)
+        visited = [:]
+        path = []
+        var fields: [GesResolvedField] = []
+        var reported: Set<ObjectIdentifier> = []
+        for declaration in ordered where declaration.kind == .schema { Self.cutNesting(declaration, &path, &fields, &visited, &reported) }
+    }
+
+    /// Whether a schema holds no schema twice in a row and nests none too deep. A declaration already finished at this depth or deeper is
+    /// sound, so the check stays polynomial however often schemas refer to each other.
+    private static func nests(_ declaration: GesResolvedDeclaration, _ path: inout [GesResolvedDeclaration], _ visited: inout [ObjectIdentifier: Int]) -> Bool {
+        if declaration.kind != .schema { return true }
+        if path.count >= maximumNesting || path.contains(where: { $0 === declaration }) { return false }
+        if let depth = visited[ObjectIdentifier(declaration)], depth >= path.count { return true }
+        visited[ObjectIdentifier(declaration)] = path.count
+        path.append(declaration)
+        for field in declaration.fields {
+            for type in field.alternatives where !nests(type, declaration, &path, &visited) { return false }
+        }
+        path.removeLast()
+        return true
+    }
+
+    private static func nests(_ type: GesResolvedType, _ holder: GesResolvedDeclaration, _ path: inout [GesResolvedDeclaration], _ visited: inout [ObjectIdentifier: Int]) -> Bool {
+        if let reference = type.reference, !nests(reference, &path, &visited) { return false }
+        // A List with depth in the schema it holds is a limited recursion; where `with` copies it into another schema, it is
+        // an ordinary List of the declaring schema.
+        guard let element = type.element else { return true }
+        if let recursion = type.recursion, recursion === holder { return true }
+        for alternative in element where !nests(alternative, holder, &path, &visited) { return false }
+        return true
+    }
+
+    /// The schemas a field of `holder` holds, in the order of its type.
+    private static func held(_ field: GesResolvedField, _ holder: GesResolvedDeclaration) -> [GesResolvedDeclaration] {
+        var held: [GesResolvedDeclaration] = []
+
+        func add(_ type: GesResolvedType) {
+            if let reference = type.reference { held.append(reference) }
+            guard let element = type.element else { return }
+            if let recursion = type.recursion, recursion === holder { return }
+            element.forEach(add)
+        }
+
+        field.alternatives.forEach(add)
+        return held
+    }
+
+    /// One error for each group of schemas that hold each other, at the first of them, or for a group that only added fields close at the
+    /// first such field. Each field that leads on in the group is cut, so that no later rule goes round.
+    private func reportHoldingCycles(withAdded: Bool) {
+        let schemas = ordered.filter { $0.kind == .schema }
+        var index: [ObjectIdentifier: Int] = [:]
+        for (position, declaration) in schemas.enumerated() { index[ObjectIdentifier(declaration)] = position }
+        let cycles = GesSchemaCycles(schemas) { declaration in (withAdded ? declaration.fields : declaration.declared).flatMap { Self.held($0, declaration) } }
+        var reported: Set<Int> = []
+        for (position, declaration) in schemas.enumerated() where cycles.contains(position) {
+            for field in withAdded ? Array(declaration.added) : declaration.declared {
+                if !Self.held(field, declaration).contains(where: { cycles.joins(position, index[ObjectIdentifier($0)]!) }) { continue }
+                if reported.insert(cycles.group(position)).inserted {
+                    field.scope.report(
+                        withAdded
+                            ? field.scope.error(Code.cycle, field.offset, "The added field '\(field.name)' leads back to ':\(field.addedTo)'.")
+                            : declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' refers to itself.")
+                    )
+                }
+                declaration.removeField(field.name)
+            }
+        }
+    }
+
+    /// Too deep nesting, one error for each chain where it passes the limit: a schema of a chain already reported gives no other. The field
+    /// that passes the limit is cut, so that no later rule goes deeper.
+    private static func cutNesting(
         _ declaration: GesResolvedDeclaration,
         _ path: inout [GesResolvedDeclaration],
-        _ added: inout [GesResolvedField?],
-        _ visited: inout [ObjectIdentifier: Int]
-    ) throws {
-        if declaration.kind != .schema { return }
-        if let start = path.firstIndex(where: { $0 === declaration }) {
-            if let back = firstAdded(added[start...]) { throw back.scope.error(Code.cycle, back.offset, "The added field '\(back.name)' leads back to ':\(back.addedTo)'.") }
-            throw declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' refers to itself.")
-        }
-        if path.count >= maximumNesting {
-            if let deep = firstAdded(added[...]) {
-                throw deep.scope.error(Code.cycle, deep.offset, "With the added field '\(deep.name)', ':\(path[0].name)' nests schemas more than \(maximumNesting) levels deep.")
-            }
-            throw declaration.scope.error(Code.cycle, declaration.offset, "Schema '\(declaration.name)' is nested more than \(maximumNesting) levels deep.")
-        }
+        _ fields: inout [GesResolvedField],
+        _ visited: inout [ObjectIdentifier: Int],
+        _ reported: inout Set<ObjectIdentifier>
+    ) {
         if let depth = visited[ObjectIdentifier(declaration)], depth >= path.count { return }
         visited[ObjectIdentifier(declaration)] = path.count
         path.append(declaration)
-        added.append(nil)
         for field in declaration.fields {
-            added[path.count - 1] = field.addedBy == nil ? nil : field
-            for type in field.alternatives { try checkNesting(type, declaration, &path, &added, &visited) }
+            fields.append(field)
+            for next in held(field, declaration) {
+                if path.count < maximumNesting {
+                    cutNesting(next, &path, &fields, &visited, &reported)
+                    continue
+                }
+                if !reported.contains(ObjectIdentifier(next)) && !path.contains(where: { reported.contains(ObjectIdentifier($0)) }) {
+                    if let deep = fields.first(where: { $0.addedBy != nil }) {
+                        deep.scope.report(deep.scope.error(Code.cycle, deep.offset, "With the added field '\(deep.name)', ':\(path[0].name)' nests schemas more than \(maximumNesting) levels deep."))
+                    } else {
+                        next.scope.report(next.scope.error(Code.cycle, next.offset, "Schema '\(next.name)' is nested more than \(maximumNesting) levels deep."))
+                    }
+                }
+                for passed in path { reported.insert(ObjectIdentifier(passed)) }
+                reported.insert(ObjectIdentifier(next))
+                declaration.removeField(field.name)
+                break
+            }
+            fields.removeLast()
         }
         path.removeLast()
-        added.removeLast()
-    }
-
-    private static func firstAdded(_ added: ArraySlice<GesResolvedField?>) -> GesResolvedField? { added.lazy.compactMap { $0 }.first }
-
-    private static func checkNesting(
-        _ type: GesResolvedType,
-        _ holder: GesResolvedDeclaration,
-        _ path: inout [GesResolvedDeclaration],
-        _ added: inout [GesResolvedField?],
-        _ visited: inout [ObjectIdentifier: Int]
-    ) throws {
-        if let reference = type.reference { try checkNesting(reference, &path, &added, &visited) }
-        // A List with depth in the schema it holds is a limited recursion; where `with` copies it into another schema, it is
-        // an ordinary List of the declaring schema.
-        if let recursion = type.recursion, recursion === holder { return }
-        for alternative in type.element ?? [] { try checkNesting(alternative, holder, &path, &added, &visited) }
     }
 }
 
@@ -1005,6 +1146,8 @@ final class GesTagClause {}
     @_spi(Syntax) public let marker: GesSchemaFieldMarker
     let offset: Int
     @_spi(Syntax) public var defaultValue: GesResolvedDefault?
+    /// Whether the field has a default that is wrong, so that none of its rules can be told.
+    var isDefaultBroken = false
     /// The file that declares the field, whose constants, parameters and positions it uses, also where `with` takes it.
     let scope: GesFileScope
     /// The part of a block the field fills and where its marker stands (specs/Schemas.md#block-forms); a projection takes none.
@@ -1013,6 +1156,8 @@ final class GesTagClause {}
     /// The place of the `extend schema` block that adds the field, and the name of the schema it adds it to; nil and empty for a
     /// field its schema declares or takes (specs/Schemas.md#added-fields).
     var addedBy: GesSourceLocation?
+    /// Where that block starts in its source.
+    var addedAt = 0
     var addedTo = ""
 }
 
@@ -1098,6 +1243,43 @@ struct GesFieldAddition {
     }
     // The declared fields once a block added others; nil while there are none.
     private var ownFields: [GesResolvedField]?
+    /// What a broken part of an incomplete declaration may declare: names, or any (specs/Schemas.md#hidden-errors).
+    private var possible: Set<String> = []
+    private var mayHaveAny = false
+    private(set) var isIncomplete = false
+
+    func mayHave(_ name: String) -> Bool { mayHaveAny || possible.contains(name) }
+
+    /// Something of it is missing.
+    func setIncomplete() { isIncomplete = true }
+
+    func addPossible(_ name: String) {
+        isIncomplete = true
+        possible.insert(name)
+    }
+
+    func addAnyPossible() {
+        isIncomplete = true
+        mayHaveAny = true
+    }
+
+    /// What a schema it takes fields from may have, without the names it leaves out.
+    func addPossible(_ source: GesResolvedDeclaration, without: [String]) {
+        if !source.isIncomplete { return }
+        isIncomplete = true
+        mayHaveAny = mayHaveAny || source.mayHaveAny
+        for name in source.possible where !without.contains(name) { possible.insert(name) }
+    }
+
+    /// Takes out a field that turned out to be broken.
+    func removeField(_ name: String) {
+        addPossible(name)
+        guard let index = fields.firstIndex(where: { $0.name == name }) else { return }
+        if isProjection && index < paths.count { paths.remove(at: index) }
+        if let own = ownFields, index < own.count { ownFields!.remove(at: index) }
+        fields.remove(at: index)
+    }
+
     /// The names of the declared fields in canonical order, whose positions the field operands of transaction verbs are.
     @_spi(Syntax) public var declaredNames: [String] { declared.map(\.name).sorted(by: GesText.scalarLess) }
     var lets: [GesResolvedLet] = []
@@ -1154,6 +1336,8 @@ struct GesFieldAddition {
     }
     // Whether this projection or a projection it selects from has a rule.
     @_spi(Syntax) public var isFiltered: Bool { filter != nil || source?.isFiltered == true }
+    // Whether no source on the way to the schema at its end is broken.
+    var isSourceKnown: Bool { !isProjection || source?.isSourceKnown == true }
     // The public description, which exists once all declarations are resolved. It holds this declaration, so this side is weak.
     @exclusivity(unchecked) @usableFromInline weak var _schema: GesSchema?
     @_spi(Syntax) public internal(set) var schema: GesSchema? {
@@ -1189,6 +1373,12 @@ struct GesFieldAddition {
         source = nil
     }
 
+    /// The same while the set loads; nobody knows it when a source on the way is broken.
+    func knownToNarrow(_ target: GesResolvedDeclaration) throws -> Bool {
+        if !isSourceKnown { throw GesSchemaHidden() }
+        return narrows(target)
+    }
+
     // Whether this schema is a projection that narrows the other: the other is its source or a schema its source narrows.
     @_spi(Syntax) public func narrows(_ other: GesResolvedDeclaration) -> Bool {
         var source = self.source
@@ -1204,45 +1394,109 @@ struct GesFieldAddition {
 /// the handle types for one that nothing uses. A union that holds itself through others is a cycle.
 final class GesNamedUnions {
     private var declared: [(syntax: GesSchemaDeclarationSyntax, scope: GesFileScope)] = []
-    // nil while a union is being resolved.
+    // The first declaration of each name, and its alternatives once it is resolved: nil for a broken one.
+    private var byName: [String: Int] = [:]
     private var resolved: [String: [GesResolvedType]?] = [:]
+    // The names being resolved, and whether one of them led back to itself.
+    private var open: Set<String> = []
+    private var isCyclic = false
 
-    func declare(_ syntax: GesSchemaDeclarationSyntax, _ scope: GesFileScope) { declared.append((syntax, scope)) }
+    func declare(_ syntax: GesSchemaDeclarationSyntax, _ scope: GesFileScope) {
+        if byName[syntax.name] == nil { byName[syntax.name] = declared.count }
+        declared.append((syntax, scope))
+    }
 
-    func resolve(_ name: String, _ all: [String: GesResolvedDeclaration], _ user: GesFileScope, _ offset: Int) throws -> [GesResolvedType] {
+    func resolve(_ name: String, _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
         if let known = resolved[name] {
-            guard let known else { throw user.error(Code.cycle, offset, "The named type ':\(name)' holds itself.") }
+            guard let known else { throw GesSchemaHidden() }
             return known
         }
-        let (syntax, scope) = declared.first { $0.syntax.name == name }!
-        resolved[name] = .some(nil)
-        let types = try scope.resolveNamedUnion(syntax, all)
-        resolved[name] = types
+        if open.contains(name) {
+            isCyclic = true
+            throw GesSchemaHidden()
+        }
+        guard let types = resolveFirst(byName[name]!, all) else { throw GesSchemaHidden() }
         return types
+    }
+
+    private func resolveFirst(_ index: Int, _ all: [String: GesResolvedDeclaration]) -> [GesResolvedType]? {
+        let (syntax, scope) = declared[index]
+        open.insert(syntax.name)
+        let types = Self.resolve(syntax, scope, all)
+        resolved[syntax.name] = .some(types)
+        open.remove(syntax.name)
+        return types
+    }
+
+    private static func resolve(_ syntax: GesSchemaDeclarationSyntax, _ scope: GesFileScope, _ all: [String: GesResolvedDeclaration]) -> [GesResolvedType]? {
+        do {
+            let types = try scope.resolveNamedUnion(syntax, all)
+            return syntax.isIncomplete ? nil : types
+        } catch {
+            scope.report(error)
+            return nil
+        }
     }
 
     /// The alternatives of a union already resolved.
     func resolvedTypes(_ name: String) -> [GesResolvedType] { resolved[name]!! }
 
-    func resolveAll(_ all: [String: GesResolvedDeclaration]) throws {
-        for (syntax, scope) in declared { _ = try resolve(syntax.name, all, scope, syntax.offset) }
+    func resolveAll(_ all: [String: GesResolvedDeclaration]) {
+        for (index, (syntax, scope)) in declared.enumerated() {
+            if byName[syntax.name] != index {
+                _ = Self.resolve(syntax, scope, all)
+            } else if resolved[syntax.name] == nil {
+                _ = resolveFirst(index, all)
+            }
+        }
+        if isCyclic { reportCycles() }
+    }
+
+    /// One error for each group of unions that hold each other, at the first of them where its alternative leads on in the group.
+    private func reportCycles() {
+        func names(_ index: Int) -> [(union: Int, offset: Int)] {
+            var names: [(union: Int, offset: Int)] = []
+
+            func add(_ type: GesSchemaTypeSyntax) {
+                if type.kind == .reference, let index = byName[type.name] { names.append((index, type.offset)) }
+                type.element?.forEach(add)
+                for start in type.tagStarts { add(start.type) }
+            }
+
+            declared[index].syntax.union.forEach(add)
+            return names
+        }
+
+        let cycles = GesSchemaCycles(declared.count) { names($0).map(\.union) }
+        for (index, (syntax, scope)) in declared.enumerated() where cycles.isFirst(index) {
+            let offset = names(index).first { cycles.joins(index, $0.union) }!.offset
+            scope.report(scope.error(Code.cycle, offset, "The named type ':\(syntax.name)' holds itself."))
+        }
     }
 }
 
 /// One source: its constants and parameters, which only its own declarations see.
 @_spi(Syntax) public final class GesFileScope {
     private let source: GesSchemaSource
-    private let syntax: GesSchemaSourceSyntax
+    let syntax: GesSchemaSourceSyntax
+    /// The position of the source in its set, which orders the errors.
+    let index: Int
+    /// Where the errors go while the set loads; nil afterwards, when hosts on other threads may share it.
+    var findings: GesSchemaFindings?
+    /// What skipped text may declare, in the whole set and, for constants and parameters, in this source; nil without any.
+    var hidden = GesHiddenNames()
+    var hiddenHere: GesHiddenNames?
+    /// The declaration whose lets a value may name while its fields are resolved.
+    private var holder: GesResolvedDeclaration?
+    var lines: GesDocumentLines?
     /// The constants this source sees: its own and, once the set is declared, the shared constants of the other sources.
     private(set) var constants: [String: GesSchemaValueSyntax] = [:]
-    /// The constants this source declares, for the first location of a repeated name.
-    private var ownConstants: [String: GesSchemaDeclarationSyntax] = [:]
     private var own: [GesResolvedDeclaration] = []
     /// The named tag sets and unions of the set, by name.
     private var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
     private var unions = GesNamedUnions()
     private var ownHandles: [GesResolvedHandle] = []
-    private var handles: [String: GesResolvedHandle] = [:]
+    private(set) var handles: [String: GesResolvedHandle] = [:]
     var ownExtensions: [GesResolvedExtension] = []
     var ownExternals: [GesResolvedExternal] = []
     /// The external types of the set, which name this scope until it lets go of them.
@@ -1266,54 +1520,43 @@ final class GesNamedUnions {
     /// The module the source names, or empty.
     var module: String { syntax.module }
 
-    init(_ source: GesSchemaSource, _ syntax: GesSchemaSourceSyntax, isBuiltin: Bool) {
+    init(_ source: GesSchemaSource, _ syntax: GesSchemaSourceSyntax, index: Int, isBuiltin: Bool) {
         self.source = source
         self.syntax = syntax
+        self.index = index
         self.isBuiltin = isBuiltin
     }
 
     func error(_ code: String, _ offset: Int, _ message: String, other: GesSourceLocation? = nil) -> GesSchemaError {
-        let (line, column) = GesDocumentSyntax.location(syntax.bytes, offset)
+        let (line, column) = place(offset)
         // An error about a whole declaration reaches through its name, any other over the token it stands at.
         let end =
             offset == syntax.moduleOffset && !module.isEmpty
-            ? syntax.moduleEnd : syntax.declarations.first { $0.offset == offset }?.nameEnd ?? GesSchemaPlaces.tokenEnd(syntax.bytes, offset)
-        return GesSchemaError(code: code, sourceName: source.name, line: line, column: column, message: message, other: other, end: GesDocumentSyntax.location(syntax.bytes, end))
+            ? syntax.moduleEnd : declaration(at: offset)?.nameEnd ?? GesSchemaPlaces.tokenEnd(syntax.bytes, offset)
+        return GesSchemaError(code: code, sourceName: source.name, line: line, column: column, message: message, other: other, end: place(end), source: index)
     }
 
     /// Where a declaration of this source starts, as the other location of a conflict.
     func location(_ offset: Int) -> GesSourceLocation {
-        let (line, column) = GesDocumentSyntax.location(syntax.bytes, offset)
+        let (line, column) = place(offset)
         return GesSourceLocation(sourceName: source.name, line: line, column: column, moduleName: "")
     }
 
     static func place(_ location: GesSourceLocation) -> String { "\(location.sourceName)(\(location.line ?? 0),\(location.column ?? 0))" }
 
     /// Makes the shared constants of the other sources visible here; a constant of this source must not shadow one.
-    func shareConstants(_ shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)]) throws {
-        for declaration in syntax.declarations where declaration.kind == .constant {
-            if let other = shared[declaration.name], other.scope !== self {
-                let location = other.scope.location(other.declaration.offset)
-                throw error(Code.duplicateName, declaration.offset, "Constant '\(declaration.name)' shadows the shared constant at \(Self.place(location)).", other: location)
-            }
+    func shareConstants(_ names: GesSchemaNames, _ shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)]) {
+        for declaration in syntax.declarations where declaration.kind == .constant && !declaration.isShared && !declaration.name.isEmpty {
+            guard let first = names.shared(declaration.name), first.scope !== self else { continue }
+            let location = first.scope.location(first.offset)
+            report(error(Code.duplicateName, declaration.offset, "Constant '\(declaration.name)' shadows the shared constant at \(Self.place(location)).", other: location))
         }
-        for (name, other) in shared where other.scope !== self { constants[name] = other.declaration.value }
+        for (name, other) in shared where other.scope !== self && constants[name] == nil { constants[name] = other.declaration.value }
     }
 
-    /// Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
-    /// takes the name of a built-in schema or of a runtime type that generated code uses.
-    func checkReservedNames() throws {
-        if module == "ges" || module.hasPrefix("ges.") { throw error(Code.reservedName, syntax.moduleOffset, "The module '\(module)' belongs to GES.") }
-        for declaration in syntax.declarations {
-            if declaration.kind == .extension {
-                if GesReferenceNames.belongsToGes(declaration.name) { throw error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") }
-                continue
-            }
-            if declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .extend || !Self.isReservedName(declaration.name) { continue }
-            let isPlain = declaration.kind == .message || declaration.kind == .messages || declaration.kind == .imports
-            let written = declaration.kind == .handle ? "@" + declaration.name : isPlain ? declaration.name : ":" + declaration.name
-            throw error(Code.reservedName, declaration.offset, "'\(written)' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.")
-        }
+    /// Only GES's own schemas may name a module of GES.
+    func checkModule() {
+        if module == "ges" || module.hasPrefix("ges.") { report(error(Code.reservedName, syntax.moduleOffset, "The module '\(module)' belongs to GES.")) }
     }
 
     static func isReservedName(_ name: String) -> Bool {
@@ -1321,12 +1564,69 @@ final class GesNamedUnions {
         return scalars.count == 4 && scalars[0] == "G" && scalars[1] == "e" && scalars[2] == "s" && ("A"..."Z").contains(scalars[3])
     }
 
+    /// Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
+    /// takes the name of a built-in schema or of a runtime type that generated code uses.
+    private func reservedName(_ declaration: GesSchemaDeclarationSyntax) -> GesSchemaError? {
+        if declaration.kind == .extension {
+            return GesReferenceNames.belongsToGes(declaration.name) ? error(Code.reservedName, declaration.offset, "The namespace ':\(declaration.name)' belongs to GES.") : nil
+        }
+        if declaration.kind == .constant || declaration.kind == .parameter || !Self.isReservedName(declaration.name) { return nil }
+        let space = Self.namespace(declaration.kind)
+        let written = (space == .handle ? "@" : space == .message ? "" : ":") + declaration.name
+        return error(Code.reservedName, declaration.offset, "'\(written)' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.")
+    }
+
+    private static func namespace(_ kind: GesSchemaDeclarationKind) -> GesSchemaNames.Kind {
+        switch kind {
+        case .constant: .constant
+        case .parameter: .parameter
+        case .handle: .handle
+        case .message, .messages, .imports: .message
+        default: .data
+        }
+    }
+
+    /// Judges the name of a declaration, which is one part: reserved, built in or declared before. False when it is declared before, so that
+    /// the earlier declaration keeps the name.
+    private func declareName(_ declaration: GesSchemaDeclarationSyntax, _ names: inout GesSchemaNames, _ isReserved: Bool) -> Bool {
+        if declaration.name.isEmpty || declaration.kind == .extend || declaration.kind == .none { return true }
+        var error = isReserved ? reservedName(declaration) : nil
+        if declaration.kind != .extension {
+            let kind = Self.namespace(declaration.kind)
+            if error == nil, kind == .data || kind == .message, declaration.kind == .external ? isTaken(declaration.name) : GesSchemaTypeNames.isBuiltIn(declaration.name) {
+                error = self.error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
+            }
+            let isLocal = kind == .constant || kind == .parameter
+            let isShared = kind == .constant && declaration.isShared
+            var first = isLocal ? names.declare(onlyHere: true, kind, declaration.name, self, declaration.offset) : nil
+            if !isLocal || isShared, let before = names.declare(onlyHere: false, kind, declaration.name, self, declaration.offset), first == nil { first = before }
+            if let first {
+                let location = first.scope.location(first.offset)
+                let message: String
+                switch declaration.kind {
+                case .constant: message = "\(isShared && first.scope !== self ? "Shared constant" : "Constant") '\(declaration.name)' is declared twice, first at \(Self.place(location))."
+                case .parameter: message = "Parameter '\(declaration.name)' is declared twice."
+                case .handle: message = "Handle type '@\(declaration.name)' is declared twice."
+                case .imports: message = "Message, message set or set of imports '\(declaration.name)' is declared twice."
+                case .message, .messages: message = "Message or message set '\(declaration.name)' is declared twice."
+                default: message = "'\(declaration.name)' is declared twice."
+                }
+                report(error ?? self.error(Code.duplicateName, declaration.offset, message, other: location))
+                hidden.hideDeclaration(declaration.name)
+                return false
+            }
+        }
+        if let error { report(error) }
+        return true
+    }
+
     func declareNames(
+        _ names: inout GesSchemaNames,
+        _ isReserved: Bool,
         _ all: inout [String: GesResolvedDeclaration],
         _ messages: inout [String: GesResolvedDeclaration],
         _ ordered: inout [GesResolvedDeclaration],
         _ tagSets: inout [String: GesSchemaDeclarationSyntax],
-        _ networks: inout Set<String>,
         _ handles: inout [String: GesResolvedHandle],
         _ orderedHandles: inout [GesResolvedHandle],
         _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)],
@@ -1334,89 +1634,58 @@ final class GesNamedUnions {
         _ extensions: inout GesExtensionNames,
         _ externals: GesExternalNames,
         _ importSets: inout GesImportSet.Names
-    ) throws {
+    ) {
         self.externals = externals
         for declaration in syntax.declarations {
+            let isFirst = declareName(declaration, &names, isReserved)
+            // What is known of a broken declaration is its name. One without a block whose text goes on behind it is broken too.
+            if declaration.isBroken || declaration.isIncomplete && (declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .handle) {
+                if !declaration.name.isEmpty { hidden.hideDeclaration(declaration.name) }
+                continue
+            }
             switch declaration.kind {
             case .tagSet:
-                if GesSchemaTypeNames.isBuiltIn(declaration.name) {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
-                }
-                if externals.byName[declaration.name] != nil || all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
-                }
-                tagSets[declaration.name] = declaration
+                if isFirst && tagSets[declaration.name] == nil { tagSets[declaration.name] = declaration }
                 var members: Set<String> = []
                 for tag in declaration.tags where !members.insert(tag).inserted {
-                    throw error(Code.duplicateName, declaration.offset, "Tag '#\(tag)' is listed twice.")
+                    report(error(Code.duplicateName, declaration.offset, "Tag '#\(tag)' is listed twice."))
+                    if isFirst { tagSets[declaration.name]!.isBroken = true }
+                    break
                 }
             // A named union shares the data namespace with schemas, tag sets and networks.
             case .union:
-                if GesSchemaTypeNames.isBuiltIn(declaration.name) {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
-                }
-                if externals.byName[declaration.name] != nil || all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
-                }
-                tagSets[declaration.name] = declaration
+                if isFirst && tagSets[declaration.name] == nil { tagSets[declaration.name] = declaration }
                 unions.declare(declaration, self)
-            case .network:
-                if GesSchemaTypeNames.isBuiltIn(declaration.name) {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
-                }
-                if externals.byName[declaration.name] != nil || all[declaration.name] != nil || tagSets[declaration.name] != nil || !networks.insert(declaration.name).inserted {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
-                }
-                networkSyntaxes.append(declaration)
+            case .network: networkSyntaxes.append(declaration)
             case .handle:
                 let handle = GesResolvedHandle(name: declaration.name, offset: declaration.offset, scope: self, syntax: declaration)
-                if handles[declaration.name] != nil { throw error(Code.duplicateName, declaration.offset, "Handle type '@\(declaration.name)' is declared twice.") }
-                handles[declaration.name] = handle
+                if isFirst && handles[declaration.name] == nil { handles[declaration.name] = handle }
                 orderedHandles.append(handle)
                 ownHandles.append(handle)
-            case .extension: try declareExtension(declaration, &extensions)
+            case .extension: declareExtension(declaration, &extensions)
             case .external:
-                try declareExternal(declaration, all[declaration.name] != nil || tagSets[declaration.name] != nil || networks.contains(declaration.name))
-            case .imports:
-                if GesSchemaTypeNames.isBuiltIn(declaration.name) { throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.") }
-                if messages[declaration.name] != nil || importSets.byName[declaration.name] != nil {
-                    throw error(Code.duplicateName, declaration.offset, "Message, message set or set of imports '\(declaration.name)' is declared twice.")
-                }
-                importSets.add(GesImportSet(declaration, module: module, sourceName: sourceName))
+                let external = GesResolvedExternal(declaration, self)
+                if isFirst && externals.byName[declaration.name] == nil { externals.byName[declaration.name] = external }
+                externals.ordered.append(external)
+                ownExternals.append(external)
+            case .imports: importSets.add(GesImportSet(declaration, module: module, sourceName: sourceName), self, isFirst: isFirst)
             // Declares no name; its fields join their schema once all of them are known.
-            case .extend: break
+            case .extend, .none: break
             case .constant:
-                if let first = ownConstants[declaration.name] {
-                    let firstLocation = location(first.offset)
-                    throw error(Code.duplicateName, declaration.offset, "Constant '\(declaration.name)' is declared twice, first at \(Self.place(firstLocation)).", other: firstLocation)
-                }
-                if declaration.isShared, let other = shared[declaration.name] {
-                    let location = other.scope.location(other.declaration.offset)
-                    throw error(Code.duplicateName, declaration.offset, "Shared constant '\(declaration.name)' is declared twice, first at \(Self.place(location)).", other: location)
-                }
-                ownConstants[declaration.name] = declaration
-                constants[declaration.name] = declaration.value
-                if declaration.isShared { shared[declaration.name] = (self, declaration) }
-            case .parameter:
-                if parameters[declaration.name] != nil { throw error(Code.duplicateName, declaration.offset, "Parameter '\(declaration.name)' is declared twice.") }
-                parameters[declaration.name] = declaration.type
-            default:
-                let kind: GesSchemaKind = declaration.kind == .schema || declaration.kind == .projection ? .schema : declaration.kind == .message ? .message : .messages
+                if constants[declaration.name] == nil { constants[declaration.name] = declaration.value }
+                if declaration.isShared && shared[declaration.name] == nil { shared[declaration.name] = (self, declaration) }
+            case .parameter: if parameters[declaration.name] == nil { parameters[declaration.name] = declaration.type }
+            case .schema, .projection, .message, .messages:
+                let kind: GesSchemaKind = declaration.kind == .message ? .message : declaration.kind == .messages ? .messages : .schema
                 let resolved = GesResolvedDeclaration(kind: kind, name: declaration.name, offset: declaration.offset, scope: self, syntax: declaration, tags: declaration.tags)
-                if GesSchemaTypeNames.isBuiltIn(declaration.name) {
-                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
-                }
-                // Messages, message sets and sets of imports share one namespace; schemas, tag sets and networks the other.
-                if kind != .schema {
-                    if messages[declaration.name] != nil || importSets.byName[declaration.name] != nil {
-                        throw error(Code.duplicateName, declaration.offset, "Message or message set '\(declaration.name)' is declared twice.")
+                addPossible(declaration, resolved)
+                if isFirst {
+                    if hidden.mayDeclare(declaration.name) { resolved.addAnyPossible() }
+                    if kind == .schema {
+                        if all[declaration.name] == nil { all[declaration.name] = resolved }
+                    } else if messages[declaration.name] == nil {
+                        messages[declaration.name] = resolved
                     }
-                    messages[declaration.name] = resolved
-                } else {
-                    if externals.byName[declaration.name] != nil || all[declaration.name] != nil || tagSets[declaration.name] != nil || networks.contains(declaration.name) {
-                        throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
-                    }
-                    all[declaration.name] = resolved
                 }
                 ordered.append(resolved)
                 own.append(resolved)
@@ -1432,55 +1701,82 @@ final class GesNamedUnions {
 
     // A handle type's state, when it has one, is a declared, non-abstract schema; the root of a type attached to or keyed by one
     // is a handle type without a root itself; its id, part and revision are resolved like field types, without lets.
-    func resolveHandles(_ all: [String: GesResolvedDeclaration], _ handles: [String: GesResolvedHandle]) throws {
+    func resolveHandles(_ all: [String: GesResolvedDeclaration], _ handles: [String: GesResolvedHandle]) {
         self.handles = handles
         lets.removeAll()
         for handle in ownHandles {
             let syntax = handle.syntax
-            try refuseExternal(syntax.state, syntax.stateOffset)
-            if syntax.state.isEmpty {
-                handle.state = nil
-            } else {
-                guard let state = all[syntax.state], state.kind == .schema else {
-                    throw error(Code.invalidHandle, syntax.stateOffset, "The state of '@\(handle.name)', ':\(syntax.state)', is no declared schema.")
+            do { handle.state = try resolveState(handle, all) } catch {
+                handle.isStateBroken = true
+                report(error)
+            }
+            do {
+                if syntax.version == .gesHash && syntax.state.isEmpty {
+                    throw error(Code.invalidHandle, syntax.versionOffset, "'@\(handle.name)' has no state, whose content hash 'hash(#ges)' would be its version.")
                 }
-                if state.isAbstract { throw error(Code.invalidHandle, syntax.stateOffset, "The state of '@\(handle.name)', ':\(syntax.state)', is abstract.") }
-                handle.state = state
+                if let revision = syntax.revision { handle.revision = try resolveRevision(revision, all) }
+            } catch { report(error) }
+            do {
+                if !syntax.root.isEmpty { handle.root = try resolveRoot(handle) }
+            } catch {
+                handle.isRootBroken = true
+                report(error)
             }
-            if syntax.version == .gesHash && handle.state == nil {
-                throw error(Code.invalidHandle, syntax.versionOffset, "'@\(handle.name)' has no state, whose content hash 'hash(#ges)' would be its version.")
+            if handle.isLease {
+                do { try resolveLeaseTimes(handle) } catch { report(error) }
             }
-            if !syntax.root.isEmpty {
-                let root = try self.handle(syntax.root, syntax.rootOffset)
-                if !root.syntax.root.isEmpty {
-                    throw error(Code.invalidHandle, syntax.rootOffset, "'@\(syntax.root)' has a root itself; a root has none.")
-                }
-                handle.root = root
-            }
-            if handle.isLease { try resolveLease(handle) }
             if syntax.onRemoveOffset > 0 {
                 if syntax.form != .keyed {
                     let problem = syntax.form == .attached ? "is attached to its root and always removed with it" : "has no root"
-                    throw error(Code.invalidHandle, syntax.onRemoveOffset, "Only a type keyed by a root has 'on remove'; '@\(handle.name)' \(problem).")
-                }
-                if syntax.onRemove != .keep && (handle.state == nil || handle.root!.syntax.state.isEmpty) {
-                    let stateless = handle.state == nil ? handle.name : handle.root!.name
-                    throw error(Code.invalidHandle, syntax.onRemoveOffset, "'@\(stateless)' has no state, so its entries are not stored and 'on remove' can only keep.")
+                    report(error(Code.invalidHandle, syntax.onRemoveOffset, "Only a type keyed by a root has 'on remove'; '@\(handle.name)' \(problem)."))
+                } else if syntax.onRemove != .keep && (syntax.state.isEmpty || handle.root?.syntax.state.isEmpty == true) {
+                    let stateless = syntax.state.isEmpty ? handle.name : handle.root!.name
+                    report(error(Code.invalidHandle, syntax.onRemoveOffset, "'@\(stateless)' has no state, so its entries are not stored and 'on remove' can only keep."))
                 }
             }
-            if let revision = syntax.revision { handle.revision = try resolveRevision(revision, all) }
             guard let idSyntax = syntax.id else { continue }
-            let id = try resolveHandleKey(idSyntax, all, syntax.root.isEmpty ? "id" : "part")
-            handle.id = id
-            if id.kind == .number {
-                for bound in [id.constraints.lower!, id.constraints.upper!] {
-                    if bound.isParameter { throw error(Code.invalidHandle, bound.offset, "A handle type's bounds are literals or constants, never parameters.") }
-                    if bound.value.exponent + String(bound.value.significand.magnitude).count > 18 {
-                        throw error(Code.invalidHandle, bound.offset, "An integer id or part lies within 18 digits.")
+            do {
+                let id = try resolveHandleKey(idSyntax, all, syntax.root.isEmpty ? "id" : "part")
+                if id.kind == .number {
+                    for bound in [id.constraints.lower!, id.constraints.upper!] {
+                        if bound.isParameter { throw error(Code.invalidHandle, bound.offset, "A handle type's bounds are literals or constants, never parameters.") }
+                        if bound.value.exponent + String(bound.value.significand.magnitude).count > 18 {
+                            throw error(Code.invalidHandle, bound.offset, "An integer id or part lies within 18 digits.")
+                        }
                     }
                 }
+                handle.id = id
+            } catch {
+                handle.isIdBroken = true
+                report(error)
             }
         }
+    }
+
+    private func resolveState(_ handle: GesResolvedHandle, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration? {
+        let syntax = handle.syntax
+        if syntax.state.isEmpty { return nil }
+        try refuseExternal(syntax.state, syntax.stateOffset)
+        guard let state = all[syntax.state], state.kind == .schema else {
+            throw missing(.type, syntax.state, Code.invalidHandle, syntax.stateOffset, "The state of '@\(handle.name)', ':\(syntax.state)', is no declared schema.")
+        }
+        if state.isAbstract { throw error(Code.invalidHandle, syntax.stateOffset, "The state of '@\(handle.name)', ':\(syntax.state)', is abstract.") }
+        return state
+    }
+
+    // The root of a type, which has none itself. A lease type and the type it leases both have a state, and a type has at most one lease type.
+    private func resolveRoot(_ handle: GesResolvedHandle) throws -> GesResolvedHandle {
+        let syntax = handle.syntax
+        let root = try self.handle(syntax.root, syntax.rootOffset)
+        if !root.syntax.root.isEmpty { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(syntax.root)' has a root itself; a root has none.") }
+        if !handle.isLease { return root }
+        if syntax.state.isEmpty {
+            throw error(Code.invalidHandle, syntax.rootOffset, "'@\(handle.name)' has no state; that of a lease type is the record its owner gives the holder.")
+        }
+        if root.syntax.state.isEmpty { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(root.name)' has no state, so it has no entries to lease.") }
+        if root.leased { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(root.name)' has two lease types; a type has at most one.") }
+        root.leased = true
+        return root
     }
 
     // The shortest and longest `idle` time and the longest `grace` time of a lease type, in microseconds: 10s, 24h and 1h.
@@ -1488,16 +1784,8 @@ final class GesNamedUnions {
     private static let maximumIdleMicroseconds: Int64 = 86_400_000_000
     private static let maximumGraceMicroseconds: Int64 = 3_600_000_000
 
-    // A lease type and the type it leases both have a state, a type has at most one lease type, and the times lie in their bounds.
-    private func resolveLease(_ handle: GesResolvedHandle) throws {
+    private func resolveLeaseTimes(_ handle: GesResolvedHandle) throws {
         let syntax = handle.syntax
-        let root = handle.root!
-        if handle.state == nil {
-            throw error(Code.invalidHandle, syntax.rootOffset, "'@\(handle.name)' has no state; that of a lease type is the record its owner gives the holder.")
-        }
-        if root.syntax.state.isEmpty { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(root.name)' has no state, so it has no entries to lease.") }
-        if root.leased { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(root.name)' has two lease types; a type has at most one.") }
-        root.leased = true
         let idle = try microseconds(syntax.idle!, "The idle time of a lease", Code.invalidHandle, Self.maximumIdleMicroseconds)
         if idle.down < Self.minimumIdleMicroseconds || idle.up > Self.maximumIdleMicroseconds {
             throw error(Code.invalidHandle, syntax.idle!.offset, "The idle time of a lease lies between 10s and 86400s.")
@@ -1531,10 +1819,14 @@ final class GesNamedUnions {
                 offset: syntax.offset
             )
         }
-        guard isNamedType(syntax.name) else { throw error(Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role)) }
-        let alternatives = try unions.resolve(syntax.name, all, self, syntax.offset)
+        guard isNamedType(syntax.name) else {
+            throw all[syntax.name] != nil
+                ? mismatch(syntax.name, Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role))
+                : missing(.type, syntax.name, Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role))
+        }
+        let alternatives = try unions.resolve(syntax.name, all)
         guard alternatives.count == 1, Self.isHandleKey(alternatives[0]) || role == "id" && Self.holdsValues(alternatives[0]) else {
-            throw error(Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role))
+            throw mismatch(syntax.name, Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role))
         }
         return try resolveType(syntax, all)
     }
@@ -1542,9 +1834,17 @@ final class GesNamedUnions {
     private static func holdsValues(_ type: GesResolvedType) -> Bool { type.kind == .list || type.kind == .reference }
 
     // Replaces an id of several values by the Text it is, of the longest canonical text, with its form.
-    func resolveIdForm(_ handle: GesResolvedHandle) throws {
+    func resolveIdForm(_ handle: GesResolvedHandle) {
+        do { handle.id = try idForm(handle) } catch {
+            handle.isIdBroken = true
+            report(error)
+        }
+    }
+
+    private func idForm(_ handle: GesResolvedHandle) throws -> GesResolvedType {
         let type = handle.id!
-        if !Self.holdsValues(type) { return }
+        if !Self.holdsValues(type) { return type }
+        if type.reference?.isIncomplete == true { throw GesSchemaHidden() }
         if let record = type.reference, record.syntax.isOpen {
             throw error(Code.invalidExtend, type.offset, "The id of '@\(handle.name)' cannot be ':\(record.name)', which is open; an added field would change the text of every id.")
         }
@@ -1568,7 +1868,7 @@ final class GesNamedUnions {
         )
         text.idForm = form
         text.named = type.named
-        handle.id = text
+        return text
     }
 
     private static func isHandleKey(_ type: GesResolvedType) -> Bool {
@@ -1618,48 +1918,54 @@ final class GesNamedUnions {
     }
 
     @_spi(Syntax) public func handle(_ name: String, _ offset: Int) throws -> GesResolvedHandle {
-        guard let handle = handles[name] else { throw error(Code.unknownName, offset, "Handle type '@\(name)' is not declared.") }
+        guard let handle = handles[name] else { throw missing(.handleType, name, Code.unknownName, offset, "Handle type '@\(name)' is not declared.") }
         return handle
     }
 
-    func resolve(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration]) throws {
+    func resolve(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration]) {
         for declaration in own {
             let syntax = declaration.syntax
-            if declaration.kind == .messages {
-                var seen: Set<String> = []
-                for (index, name) in syntax.members.enumerated() {
-                    if !seen.insert(name).inserted { throw error(Code.duplicateName, syntax.memberOffsets[index], "Message '\(name)' is listed twice.") }
-                    guard let member = messages[name], member.kind == .message else {
-                        let message = messages[name] == nil ? "Message '\(name)' is not declared." : "'\(name)' is a message set; a set lists messages."
-                        throw error(Code.unknownName, syntax.memberOffsets[index], message)
-                    }
-                    declaration.members.append(member)
-                }
-            }
+            if declaration.kind == .messages { resolveMembers(declaration, messages) }
             var tags: Set<String> = []
-            for tag in syntax.tags where !tags.insert(tag).inserted { throw error(Code.duplicateName, syntax.offset, "Tag '#\(tag)' is listed twice.") }
+            for tag in syntax.tags where !tags.insert(tag).inserted {
+                report(error(Code.duplicateName, syntax.offset, "Tag '#\(tag)' is listed twice."))
+                break
+            }
             var names: Set<String> = []
             // A set's parameter cannot be named `message`, which the set's value names the carried message by.
             if declaration.kind == .messages { names.insert(GesSchemaSet.messageLabel) }
-            declaration.lets = try resolveLets(syntax, &names)
-            var recursive = false
+            holder = declaration
+            declaration.lets = resolveLets(declaration, &names)
+            var fields: [GesResolvedField] = []
+            fields.reserveCapacity(syntax.fields.count)
+            var isRecursive = false
             for (index, field) in syntax.fields.enumerated() {
-                if !names.insert(field.name).inserted {
+                // The first field of a name counts; a later one is judged by its own rules all the same.
+                let isFirst = names.insert(field.name).inserted
+                if !isFirst {
                     let message =
                         declaration.kind == .messages && field.name == GesSchemaSet.messageLabel
                         ? "A parameter of '\(declaration.name)' cannot be named '\(GesSchemaSet.messageLabel)', which names the carried message."
                         : "'\(field.name)' is declared twice in '\(declaration.name)'."
-                    throw error(Code.duplicateName, field.offset, message)
+                    report(error(Code.duplicateName, field.offset, message))
                 }
-                let resolved = try resolveField(field, index, declaration.kind, all)
-                declaration.fields.append(resolved)
-                try checkDepth(field.alternatives, resolved.alternatives, declaration, top: true)
-                if resolved.alternatives[0].depth == 0 { continue }
-                if syntax.isOpen { throw error(Code.invalidExtend, field.alternatives[0].depthOffset, "A schema with a List with depth is not open.") }
-                if recursive { throw error(Code.invalidConstraint, field.alternatives[0].depthOffset, "A schema holds at most one List with depth.") }
-                recursive = true
+                do {
+                    let resolved = try resolveField(field, index, declaration.kind, all)
+                    try checkDepth(field.alternatives, resolved.alternatives, declaration, top: true)
+                    if resolved.alternatives[0].depth > 0 {
+                        if syntax.isOpen { throw error(Code.invalidExtend, field.alternatives[0].depthOffset, "A schema with a List with depth is not open.") }
+                        if isRecursive { throw error(Code.invalidConstraint, field.alternatives[0].depthOffset, "A schema holds at most one List with depth.") }
+                        isRecursive = true
+                    }
+                    if isFirst { fields.append(resolved) } else { declaration.addPossible(field.name) }
+                } catch {
+                    declaration.addPossible(field.name)
+                    report(error)
+                }
             }
-            if declaration.kind != .schema { try resolveArgumentDefaults(declaration) }
+            holder = nil
+            if declaration.kind != .schema { resolveArgumentDefaults(declaration, &fields) }
+            declaration.fields = fields
         }
         // A declaration holds its scope, so the scope lets go of them once they are resolved; the party values of a network
         // still name tag sets and named types, so a file that declares some keeps the names until its networks are
@@ -1667,6 +1973,34 @@ final class GesNamedUnions {
         own = []
         if !resolvesParties && !declaresInterface && !extendsSchemas { releaseNames() }
         lets = [:]
+    }
+
+    private func resolveMembers(_ declaration: GesResolvedDeclaration, _ messages: [String: GesResolvedDeclaration]) {
+        let syntax = declaration.syntax
+        var seen: Set<String> = []
+        for (index, name) in syntax.members.enumerated() {
+            do {
+                if !seen.insert(name).inserted { throw error(Code.duplicateName, syntax.memberOffsets[index], "Message '\(name)' is listed twice.") }
+                guard let member = messages[name], member.kind == .message else {
+                    let message = messages[name] == nil ? "Message '\(name)' is not declared." : "'\(name)' is a message set; a set lists messages."
+                    throw missing(.message, name, Code.unknownName, syntax.memberOffsets[index], message)
+                }
+                declaration.members.append(member)
+            } catch {
+                declaration.addPossible(name)
+                report(error)
+            }
+        }
+    }
+
+    // The own field of a declaration as it was written, or nil for a broken one and a repeated name. The fields stand in written order, so
+    // `next` tells where the following one is.
+    private func own(_ fields: [GesResolvedField], _ written: GesSchemaFieldSyntax, _ next: inout Int) -> Int? {
+        func isOwn(_ field: GesResolvedField) -> Bool { field.offset == written.offset && field.scope === self && field.name == written.name }
+
+        guard let index = fields[next...].firstIndex(where: isOwn) ?? fields[..<next].firstIndex(where: isOwn) else { return nil }
+        next = index + 1
+        return index
     }
 
     // Whether the file declares extensions or external types, whose types still name tag sets and named types.
@@ -1677,46 +2011,72 @@ final class GesNamedUnions {
 
     /// Resolves the fields of the `extend schema` blocks in their own file, whose constants they use, and finds the schemas they
     /// extend.
-    func resolveExtends(_ all: [String: GesResolvedDeclaration], _ additions: inout [GesFieldAddition]) throws {
+    func resolveExtends(_ all: [String: GesResolvedDeclaration], _ additions: inout [GesFieldAddition]) {
         for syntax in syntax.declarations where syntax.kind == .extend {
-            try refuseExternal(syntax.name, syntax.targetOffset)
-            guard let target = all[syntax.name] else { throw error(Code.unknownName, syntax.targetOffset, "Schema '\(syntax.name)' is not declared.") }
-            if !target.syntax.isOpen {
-                let declared = target.scope.location(target.offset)
-                let message =
-                    target.isProjection
-                    ? "':\(syntax.name)' is a projection, which is never extended; extend its source."
-                    : "':\(syntax.name)' is not open; only an 'open schema' takes added fields, and it is declared at \(Self.place(declared))."
-                throw error(Code.invalidExtend, syntax.targetOffset, message, other: declared)
+            if syntax.isBroken {
+                // Without a legible name it may extend any open schema.
+                for schema in all.values where schema.name == syntax.name || syntax.name.isEmpty && schema.syntax.isOpen { schema.addAnyPossible() }
+                continue
             }
+            var target: GesResolvedDeclaration?
+            do { target = try extendedSchema(syntax, all) } catch { report(error) }
+            // What the block may add to the schema, also where the schema takes none.
+            let named = all[syntax.name]
+            if let named { addPossible(syntax, named) }
             let location = location(syntax.offset)
             var fields: [GesResolvedField] = []
             for (index, written) in syntax.fields.enumerated() {
-                var field = try resolveField(written, index, .schema, all)
-                try checkDepth(written.alternatives, field.alternatives, target, top: true)
-                if field.alternatives[0].depth > 0 { throw error(Code.invalidExtend, written.alternatives[0].depthOffset, "An added field makes no schema recursive.") }
-                field.addedBy = location
-                field.addedTo = target.name
-                fields.append(field)
+                do {
+                    var field = try resolveField(written, index, .schema, all)
+                    if let named { try checkDepth(written.alternatives, field.alternatives, named, top: true) }
+                    if field.alternatives[0].depth > 0 { throw error(Code.invalidExtend, written.alternatives[0].depthOffset, "An added field makes no schema recursive.") }
+                    guard let target else {
+                        named?.addPossible(field.name)
+                        continue
+                    }
+                    field.addedBy = location
+                    field.addedAt = syntax.offset
+                    field.addedTo = target.name
+                    fields.append(field)
+                } catch {
+                    named?.addPossible(written.name)
+                    report(error)
+                }
             }
-            additions.append(GesFieldAddition(target: target, fields: fields, scope: self))
+            if let target { additions.append(GesFieldAddition(target: target, fields: fields, scope: self)) }
         }
         if extendsSchemas && !resolvesParties && !declaresInterface { releaseNames() }
     }
 
+    private func extendedSchema(_ syntax: GesSchemaDeclarationSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
+        try refuseExternal(syntax.name, syntax.targetOffset)
+        guard let target = all[syntax.name] else { throw missing(.type, syntax.name, Code.unknownName, syntax.targetOffset, "Schema '\(syntax.name)' is not declared.") }
+        if target.syntax.isOpen { return target }
+        let declared = target.scope.location(target.offset)
+        let message =
+            target.isProjection
+            ? "':\(syntax.name)' is a projection, which is never extended; extend its source."
+            : "':\(syntax.name)' is not open; only an 'open schema' takes added fields, and it is declared at \(Self.place(declared))."
+        throw mismatch(syntax.name, Code.invalidExtend, syntax.targetOffset, message, other: declared)
+    }
+
     /// Adds the fields of a block to its complete schema: each name is new there, and the later of two blocks is wrong.
-    func addFields(_ addition: GesFieldAddition) throws {
+    func addFields(_ addition: GesFieldAddition) {
         let target = addition.target
-        for (index, field) in addition.fields.enumerated() {
-            let first = target.fields.first { $0.name == field.name } ?? addition.fields[..<index].first { $0.name == field.name }
+        var fields: [GesResolvedField] = []
+        for field in addition.fields {
+            let first = target.fields.first { $0.name == field.name } ?? fields.first { $0.name == field.name }
             var other = first.map { $0.scope.location($0.offset) }
             if other == nil { other = target.computed.first { $0.name == field.name }.map { $0.scope.location($0.offset) } }
             if other == nil { other = target.lets.first { $0.name == field.name }.map { target.scope.location($0.offset) } }
-            guard let other else { continue }
+            guard let other else {
+                fields.append(field)
+                continue
+            }
             let kind = first?.addedBy == nil ? "declared" : "added"
-            throw error(Code.duplicateName, field.offset, "':\(target.name)' already has '\(field.name)', \(kind) at \(Self.place(other)).", other: other)
+            report(error(Code.duplicateName, field.offset, "':\(target.name)' already has '\(field.name)', \(kind) at \(Self.place(other)).", other: other))
         }
-        target.add(addition.fields)
+        target.add(fields)
     }
 
     // Whether a network of the file declares party values, which still name tag sets and named types.
@@ -1738,48 +2098,97 @@ final class GesNamedUnions {
         externals = GesExternalNames()
         records = []
         lets = [:]
+        holder = nil
+        findings = nil
+        lines = nil
         releaseNames()
     }
 
     /// A let is a literal or a file constant. Its name differs from the fields and other lets of its schema and from the
     /// parameters of its file, since a bound names either.
-    private func resolveLets(_ syntax: GesSchemaDeclarationSyntax, _ names: inout Set<String>) throws -> [GesResolvedLet] {
+    private func resolveLets(_ declaration: GesResolvedDeclaration, _ names: inout Set<String>) -> [GesResolvedLet] {
         lets = [:]
         var result: [GesResolvedLet] = []
-        for declared in syntax.lets {
-            if !names.insert(declared.name).inserted { throw error(Code.duplicateName, declared.offset, "'\(declared.name)' is declared twice in '\(syntax.name)'.") }
-            if parameters[declared.name] != nil { throw error(Code.duplicateName, declared.offset, "'\(declared.name)' is a parameter of this file.") }
-            var literal = declared.value
-            if !literal.constant.isEmpty {
-                guard let constant = constants[literal.constant] else {
-                    throw error(Code.unknownName, declared.value.offset, "Constant '$\(declared.value.constant)' is neither declared in this file nor shared.")
-                }
-                literal = constant
+        for declared in declaration.syntax.lets {
+            do {
+                if !names.insert(declared.name).inserted { throw error(Code.duplicateName, declared.offset, "'\(declared.name)' is declared twice in '\(declaration.name)'.") }
+                if parameters[declared.name] != nil { throw error(Code.duplicateName, declared.offset, "'\(declared.name)' is a parameter of this file.") }
+                let literal = try constant(declared.value)
+                let kind: GesSchemaTypeKind = literal.isPercent ? .percentage : literal.unit != .none ? .quantity : .number
+                var resolved = GesResolvedLet(name: declared.name, kind: kind, unit: literal.unit, value: literal.value, offset: declared.offset)
+                resolved.integer = try GesSchemaBinder.checkLet(self, resolved)
+                result.append(resolved)
+                lets[declared.name] = resolved
+            } catch {
+                declaration.addPossible(declared.name)
+                report(error)
             }
-            let kind: GesSchemaTypeKind = literal.isPercent ? .percentage : literal.unit != .none ? .quantity : .number
-            var resolved = GesResolvedLet(name: declared.name, kind: kind, unit: literal.unit, value: literal.value, offset: declared.offset)
-            resolved.integer = try GesSchemaBinder.checkLet(self, resolved)
-            result.append(resolved)
-            lets[declared.name] = resolved
         }
         return result
     }
 
+    /// The literal a value is, its own or that of the constant it names.
+    func constant(_ value: GesSchemaValueSyntax) throws -> GesSchemaValueSyntax {
+        if value.constant.isEmpty { return value }
+        guard let literal = constants[value.constant] else {
+            throw missing(.name, value.constant, Code.unknownName, value.offset, "Constant '$\(value.constant)' is neither declared in this file nor shared.")
+        }
+        return literal
+    }
+
+    /// The schema a `with` takes its fields from, or nil for a broken `with`.
+    func takenSchema(_ with: GesSchemaWithSyntax, _ all: [String: GesResolvedDeclaration]) -> GesResolvedDeclaration? {
+        do {
+            try refuseExternal(with.name, with.offset)
+            guard let source = all[with.name], source.kind == .schema else { throw missing(.type, with.name, Code.unknownName, with.offset, "Schema '\(with.name)' is not declared.") }
+            return source
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
+    /// The source of a projection, or nil for a broken one.
+    func projectionSource(_ projection: GesResolvedDeclaration, _ all: [String: GesResolvedDeclaration]) -> GesResolvedDeclaration? {
+        let syntax = projection.syntax
+        let written = "The source of '\(projection.name)', ':\(syntax.state)',"
+        do {
+            try refuseExternal(syntax.state, syntax.stateOffset)
+            guard let source = all[syntax.state], source.kind == .schema else {
+                throw missing(.type, syntax.state, Code.invalidProjection, syntax.stateOffset, "\(written) is no declared schema or projection.")
+            }
+            if source.isAbstract { throw error(Code.invalidProjection, syntax.stateOffset, "\(written) is abstract.") }
+            if source.isPacked { throw error(Code.invalidProjection, syntax.stateOffset, "\(written) is packed.") }
+            return source
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
     /// Copies the fields that `with` takes in place, after every schema it takes is composed, then resolves the defaults,
-    /// which may name a taken field. The taken fields keep their file and their defaults, unless `all optional` drops them.
-    func compose(_ declaration: GesResolvedDeclaration, _ all: [String: GesResolvedDeclaration]) throws {
+    /// which may name a taken field. The taken fields keep their file and their defaults, unless `all optional` drops them. `sources` holds
+    /// the schema of each `with`, nil for a broken one, whose fields nobody knows.
+    func compose(_ declaration: GesResolvedDeclaration, _ sources: [GesResolvedDeclaration?]) {
         let own = declaration.fields
+        let written = declaration.syntax.fields
+        var sources = sources
         var merged: [GesResolvedField] = []
         var origins: [Int] = []
         var takes: [(schema: GesResolvedDeclaration, with: GesSchemaWithSyntax)] = []
-        for index in 0...own.count {
-            for with in declaration.syntax.withs where with.position == index {
-                let source = all[with.name]!
+        for (at, with) in declaration.syntax.withs.enumerated() {
+            if let source = sources[at], isLeftOutKnown(source, with) {
+                declaration.addPossible(source, without: with.without)
+            } else {
+                sources[at] = nil
+                declaration.addAnyPossible()
+            }
+        }
+        var next = 0
+        for index in 0...written.count {
+            for (at, with) in declaration.syntax.withs.enumerated() where with.position == index {
+                guard let source = sources[at] else { continue }
                 takes.append((source, with))
-                for (excluded, name) in with.without.enumerated()
-                where !source.fields.contains(where: { $0.name == name }) && !source.computed.contains(where: { $0.name == name }) {
-                    throw error(Code.unknownName, with.withoutOffsets[excluded], "'\(name)' is no field of '\(source.name)'.")
-                }
                 for field in source.fields where !with.without.contains(field.name) {
                     var marker = field.marker
                     if with.allOptional {
@@ -1793,6 +2202,7 @@ final class GesNamedUnions {
                             marker: marker,
                             offset: field.offset,
                             defaultValue: with.allOptional ? nil : field.defaultValue,
+                            isDefaultBroken: !with.allOptional && field.isDefaultBroken,
                             scope: field.scope,
                             block: field.block,
                             blockOffset: field.blockOffset
@@ -1801,38 +2211,77 @@ final class GesNamedUnions {
                     origins.append(with.offset)
                 }
             }
-            if index == own.count { break }
-            merged.append(own[index])
+            // The fields that were resolved still stand in written order.
+            if index == written.count || next == own.count || own[next].offset != written[index].offset { continue }
+            merged.append(own[next])
             origins.append(-1)
+            next += 1
         }
         var names = Set(declaration.lets.map(\.name))
+        // A `with` whose fields do not fit gives one error.
+        var wrong: Set<Int> = []
+        var kept: [Int] = []
         for (index, field) in merged.enumerated() {
-            let offset = origins[index] >= 0 ? origins[index] : field.offset
-            if !names.insert(field.name).inserted { throw error(Code.duplicateName, offset, "'\(field.name)' is declared twice in '\(declaration.name)'.") }
-            if field.marker == .key && index != 0 {
-                throw error(Code.invalidKey, offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
+            let isOwn = origins[index] < 0
+            let offset = isOwn ? field.offset : origins[index]
+            if !names.insert(field.name).inserted {
+                if isOwn || wrong.insert(offset).inserted { report(error(Code.duplicateName, offset, "'\(field.name)' is declared twice in '\(declaration.name)'.")) }
+                declaration.addPossible(field.name)
+                continue
             }
+            if field.marker == .key && !kept.isEmpty && (isOwn || wrong.insert(offset).inserted) {
+                report(error(Code.invalidKey, offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union."))
+            }
+            kept.append(index)
+        }
+        if kept.count < merged.count {
+            merged = kept.map { merged[$0] }
+            origins = kept.map { origins[$0] }
         }
         for (index, field) in merged.enumerated() where origins[index] >= 0 {
-            if let fallback = field.defaultValue, fallback.kind == .field, !merged.contains(where: { $0.name == fallback.name }) {
-                throw error(Code.invalidDefault, origins[index], "'\(field.name)' defaults to '\(fallback.name)', which 'without' leaves out.")
+            guard let fallback = field.defaultValue, fallback.kind == .field, !merged.contains(where: { $0.name == fallback.name }) else { continue }
+            if !declaration.mayHave(fallback.name) && wrong.insert(origins[index]).inserted {
+                report(error(Code.invalidDefault, origins[index], "'\(field.name)' defaults to '\(fallback.name)', which 'without' leaves out."))
             }
+            merged[index].defaultValue = nil
+            merged[index].isDefaultBroken = true
         }
-        try composeBlock(declaration, merged, origins)
-        declaration.fields = merged
+        do { try composeBlock(declaration, merged, origins) } catch { report(error) }
         declaration.takes = takes
-        declaration.computed = try Self.declareComputed(declaration, computedEntries(declaration, all), &names)
+        declaration.computed = Self.declareComputed(declaration, computedEntries(declaration, sources), &names)
         lets = Dictionary(uniqueKeysWithValues: declaration.lets.map { ($0.name, $0) })
-        defer { lets = [:] }
-        try resolveDefaults(declaration)
+        holder = declaration
+        defer {
+            lets = [:]
+            holder = nil
+        }
+        resolveDefaults(declaration, &merged)
+        declaration.fields = merged
+    }
+
+    /// Whether a composed schema has every field that a `with` leaves out.
+    private func isLeftOutKnown(_ source: GesResolvedDeclaration, _ with: GesSchemaWithSyntax) -> Bool {
+        for (index, name) in with.without.enumerated() {
+            if source.fields.contains(where: { $0.name == name }) || source.computed.contains(where: { $0.name == name }) || source.mayHave(name) { continue }
+            report(error(Code.unknownName, with.withoutOffsets[index], "'\(name)' is no field of '\(source.name)'."))
+            return false
+        }
+        return true
     }
 
     // Copies the fields a projection takes from its composed source along their paths (specs/Schemas.md#projections). A
     // field keeps its type, file and marker; a path through an optional Record makes it optional without default, a key
     // stays one only when taken bare, and a sibling default only when the sibling is taken bare too.
-    func composeProjection(_ declaration: GesResolvedDeclaration) throws {
-        let source = declaration.source!
+    func composeProjection(_ declaration: GesResolvedDeclaration) {
         let syntax = declaration.syntax
+        guard let source = declaration.source else {
+            // Nobody knows what it takes, beside the names it writes.
+            declaration.setIncomplete()
+            if syntax.takesAll { declaration.addAnyPossible() }
+            for entry in syntax.taken { declaration.addPossible(entry.name) }
+            return
+        }
+        if syntax.takesAll { declaration.addPossible(source, without: []) }
         let taken =
             syntax.takesAll
             ? source.fields.map { GesSchemaTakenSyntax(name: $0.name, path: [$0.name], offset: syntax.stateOffset, pathOffsets: [syntax.stateOffset]) }
@@ -1841,70 +2290,76 @@ final class GesNamedUnions {
         var paths: [[GesResolvedField]] = []
         var names: Set<String> = []
         for (index, entry) in taken.enumerated() {
-            if !names.insert(entry.name).inserted { throw error(Code.invalidProjection, entry.offset, "'\(entry.name)' is taken twice by '\(declaration.name)'.") }
-            var holder = source
-            var path: [GesResolvedField] = []
-            var throughOptional = false
-            for (segment, name) in entry.path.enumerated() {
-                let offset = entry.pathOffsets[segment]
-                guard let field = holder.fields.first(where: { $0.name == name }) else {
-                    throw error(
-                        Code.invalidProjection,
-                        offset,
-                        holder.computed.contains { $0.name == name } ? "'\(name)' of '\(holder.name)' is computed; a projection takes stored fields." : "'\(name)' is no field of '\(holder.name)'."
-                    )
+            do {
+                if !names.insert(entry.name).inserted { throw error(Code.invalidProjection, entry.offset, "'\(entry.name)' is taken twice by '\(declaration.name)'.") }
+                let (field, path) = try self.taken(source, entry, index)
+                if let fallback = field.defaultValue, fallback.kind == .field, path.count != 1 || !taken.contains(where: { $0.name == fallback.name && $0.path == [fallback.name] }) {
+                    throw missingField(declaration, fallback.name, Code.invalidDefault, entry.offset, "'\(field.name)' defaults to '\(fallback.name)', which '\(declaration.name)' does not take under its name.")
                 }
-                path.append(field)
-                if segment == entry.path.count - 1 { break }
-                guard field.alternatives.count == 1, field.alternatives[0].kind == .reference, let record = field.alternatives[0].reference else {
-                    throw error(Code.invalidProjection, entry.pathOffsets[segment + 1], "'\(name)' of '\(holder.name)' is no Record, so a path cannot continue through it.")
-                }
-                throughOptional = throughOptional || field.marker == .optional
-                holder = record
-            }
-            let last = path[path.count - 1]
-            if last.alternatives.contains(where: { $0.depth > 0 }) {
-                throw error(Code.invalidProjection, entry.pathOffsets[path.count - 1], "'\(last.name)' is a recursive List, which a projection does not take.")
-            }
-            let bare = path.count == 1 && entry.path[0] == entry.name
-            var marker = last.marker
-            if marker == .key {
-                if !bare {
-                    marker = .none
-                } else if index != 0 {
-                    throw error(Code.invalidKey, entry.offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
-                }
-            }
-            if throughOptional {
-                marker = last.alternatives.count > 1 && last.alternatives.contains(where: { $0.kind == .nothing }) ? .none : .optional
-            }
-            fields.append(
-                GesResolvedField(
-                    name: entry.name,
-                    unlabeled: last.unlabeled,
-                    alternatives: last.alternatives,
-                    marker: marker,
-                    offset: last.offset,
-                    defaultValue: throughOptional ? nil : last.defaultValue,
-                    scope: last.scope
-                )
-            )
-            paths.append(path)
-        }
-        for (index, field) in fields.enumerated() {
-            if let fallback = field.defaultValue, fallback.kind == .field,
-                paths[index].count != 1 || !taken.contains(where: { $0.name == fallback.name && $0.path == [fallback.name] })
-            {
-                throw error(Code.invalidDefault, taken[index].offset, "'\(field.name)' defaults to '\(fallback.name)', which '\(declaration.name)' does not take under its name.")
+                fields.append(field)
+                paths.append(path)
+            } catch {
+                declaration.addPossible(entry.name)
+                report(error)
             }
         }
         declaration.fields = fields
         declaration.paths = paths
     }
 
+    // The field at the end of one taken path, as the projection holds it, and the fields along the path.
+    private func taken(_ source: GesResolvedDeclaration, _ entry: GesSchemaTakenSyntax, _ index: Int) throws -> (GesResolvedField, [GesResolvedField]) {
+        var holder = source
+        var path: [GesResolvedField] = []
+        var throughOptional = false
+        for (segment, name) in entry.path.enumerated() {
+            guard let field = holder.fields.first(where: { $0.name == name }) else {
+                throw missingField(
+                    holder,
+                    name,
+                    Code.invalidProjection,
+                    entry.pathOffsets[segment],
+                    holder.computed.contains { $0.name == name } ? "'\(name)' of '\(holder.name)' is computed; a projection takes stored fields." : "'\(name)' is no field of '\(holder.name)'."
+                )
+            }
+            path.append(field)
+            if segment == entry.path.count - 1 { break }
+            guard field.alternatives.count == 1, field.alternatives[0].kind == .reference, let record = field.alternatives[0].reference else {
+                throw error(Code.invalidProjection, entry.pathOffsets[segment + 1], "'\(name)' of '\(holder.name)' is no Record, so a path cannot continue through it.")
+            }
+            throughOptional = throughOptional || field.marker == .optional
+            holder = record
+        }
+        let last = path[path.count - 1]
+        if last.alternatives.contains(where: { $0.depth > 0 }) {
+            throw error(Code.invalidProjection, entry.pathOffsets[path.count - 1], "'\(last.name)' is a recursive List, which a projection does not take.")
+        }
+        let isBare = path.count == 1 && entry.path[0] == entry.name
+        var marker = last.marker
+        if marker == .key {
+            if !isBare {
+                marker = .none
+            } else if index != 0 {
+                throw error(Code.invalidKey, entry.offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
+            }
+        }
+        if throughOptional { marker = last.alternatives.count > 1 && last.alternatives.contains(where: { $0.kind == .nothing }) ? .none : .optional }
+        let field = GesResolvedField(
+            name: entry.name,
+            unlabeled: last.unlabeled,
+            alternatives: last.alternatives,
+            marker: marker,
+            offset: last.offset,
+            defaultValue: throughOptional ? nil : last.defaultValue,
+            isDefaultBroken: !throughOptional && last.isDefaultBroken,
+            scope: last.scope
+        )
+        return (field, path)
+    }
+
     /// The computed fields in written order: own ones, and those of a schema taken by `with` where the `with` stands, without
     /// the names it leaves out; `all optional` makes taken numbers optional.
-    private func computedEntries(_ declaration: GesResolvedDeclaration, _ all: [String: GesResolvedDeclaration]) -> [GesResolvedComputed] {
+    private func computedEntries(_ declaration: GesResolvedDeclaration, _ sources: [GesResolvedDeclaration?]) -> [GesResolvedComputed] {
         var entries: [GesResolvedComputed] = []
         let syntax = declaration.syntax
         var withIndex = 0
@@ -1912,8 +2367,9 @@ final class GesNamedUnions {
         while withIndex < syntax.withs.count || ownIndex < syntax.computed.count {
             if ownIndex == syntax.computed.count || (withIndex < syntax.withs.count && syntax.withs[withIndex].sequence < syntax.computed[ownIndex].sequence) {
                 let with = syntax.withs[withIndex]
+                let source = sources[withIndex]
                 withIndex += 1
-                for taken in all[with.name]!.computed where !with.without.contains(taken.name) {
+                for taken in source?.computed ?? [] where !with.without.contains(taken.name) {
                     entries.append(
                         GesResolvedComputed(
                             name: taken.name,
@@ -1954,58 +2410,88 @@ final class GesNamedUnions {
     /// An argument default is a literal number or constant, a Boolean, a tag of the argument's single type or the empty List
     /// or Map; it fills a missing argument in a lenient read, so a defaulted argument is required on the wire. A set's
     /// parameters follow the same rules.
-    private func resolveArgumentDefaults(_ declaration: GesResolvedDeclaration) throws {
-        for (index, field) in declaration.syntax.fields.enumerated() {
-            guard let written = field.defaultValue else { continue }
-            let resolved = declaration.fields[index]
-            // `[:]` is the empty Map here, never a record literal.
-            let emptyMap = written.record?.isEmpty == true && resolved.alternatives[0].kind == .map
-            if !(written.value?.name ?? "").isEmpty || (written.record != nil && !emptyMap) {
-                throw error(Code.invalidDefault, written.offset, "An argument default is a literal or a constant.")
-            }
-            if resolved.marker == .optional { throw error(Code.invalidDefault, written.offset, "An argument is optional or has a default, not both.") }
-            if resolved.alternatives.count != 1 { throw error(Code.invalidDefault, written.offset, "A union argument takes no default.") }
-            declaration.fields[index].defaultValue = try resolveDefault(resolved.alternatives[0], written)
+    private func resolveArgumentDefaults(_ declaration: GesResolvedDeclaration, _ fields: inout [GesResolvedField]) {
+        var next = 0
+        for argument in declaration.syntax.fields {
+            guard let written = argument.defaultValue, let index = own(fields, argument, &next) else { continue }
+            do {
+                let resolved = fields[index]
+                // `[:]` is the empty Map here, never a record literal.
+                let emptyMap = written.record?.isEmpty == true && resolved.alternatives[0].kind == .map
+                if !(written.value?.name ?? "").isEmpty || (written.record != nil && !emptyMap) {
+                    throw error(Code.invalidDefault, written.offset, "An argument default is a literal or a constant.")
+                }
+                if resolved.marker == .optional { throw error(Code.invalidDefault, written.offset, "An argument is optional or has a default, not both.") }
+                if resolved.alternatives.count != 1 { throw error(Code.invalidDefault, written.offset, "A union argument takes no default.") }
+                fields[index].defaultValue = try resolveDefault(resolved.alternatives[0], written)
+            } catch { report(error) }
         }
     }
 
-    private func resolveDefaults(_ declaration: GesResolvedDeclaration) throws {
-        for field in declaration.syntax.fields {
-            guard let written = field.defaultValue else { continue }
-            let index = declaration.fields.firstIndex { $0.name == field.name && $0.scope === self && $0.offset == field.offset }!
-            let resolved = declaration.fields[index]
-            if resolved.marker == .key { throw error(Code.invalidDefault, written.offset, "A key takes no default.") }
-            if resolved.alternatives.contains(where: { $0.anchor != .none }) {
-                throw error(Code.invalidDefault, written.offset, "A dependent field takes no default; its anchor decides its values.")
-            }
-            let name = written.value?.name ?? ""
-            if !name.isEmpty && declaration.computed.contains(where: { $0.name == name }) {
-                throw error(Code.invalidDefault, written.offset, "'\(name)' is computed; a default names a stored field.")
-            }
-            if !name.isEmpty, let sibling = declaration.fields.first(where: { $0.name == name }) {
-                guard let type = GesSchemaCanonical.defaultType(resolved.alternatives) else {
-                    throw error(Code.invalidDefault, written.offset, "The type of '\(resolved.name)' belongs to it alone, as a union, Flags or a closed Tag written in place does; a tag set can be shared.")
-                }
-                if type != GesSchemaCanonical.defaultType(sibling.alternatives) { throw error(Code.invalidDefault, written.offset, "'\(name)' has another type than '\(resolved.name)'.") }
-                if (sibling.marker == .optional) != (resolved.marker == .optional) {
-                    throw error(Code.invalidDefault, written.offset, "A field and the field it defaults to are both optional or both not.")
-                }
-                declaration.fields[index].defaultValue = GesResolvedDefault(kind: .field, name: name, offset: written.offset)
-                continue
-            }
-            if !name.isEmpty && lets[name] == nil { throw error(Code.unknownName, written.value!.offset, "'\(name)' is neither a field nor a let of '\(declaration.name)'.") }
-            if resolved.marker == .optional { throw error(Code.invalidDefault, written.offset, "An optional field takes its default only from another optional field.") }
-            if resolved.alternatives.count != 1 { throw error(Code.invalidDefault, written.offset, "A union takes its default only from another field.") }
-            declaration.fields[index].defaultValue = try resolveDefault(resolved.alternatives[0], written)
-        }
-        for field in declaration.fields {
-            var seen: Set<String> = []
-            var current = field
-            while let fallback = current.defaultValue, fallback.kind == .field {
-                if !seen.insert(current.name).inserted { throw error(Code.cycle, field.defaultValue!.offset, "The defaults of '\(field.name)' form a cycle.") }
-                current = declaration.fields.first { $0.name == fallback.name }!
+    private func resolveDefaults(_ declaration: GesResolvedDeclaration, _ fields: inout [GesResolvedField]) {
+        var next = 0
+        var followsFields = false
+        for written in declaration.syntax.fields {
+            guard let value = written.defaultValue, let index = own(fields, written, &next) else { continue }
+            do { fields[index].defaultValue = try resolveDefault(declaration, fields, fields[index], value) } catch {
+                fields[index].isDefaultBroken = true
+                report(error)
             }
         }
+        for field in fields where field.defaultValue?.kind == .field { followsFields = true }
+        if !followsFields { return }
+        var positions: [String: Int] = [:]
+        for (index, field) in fields.enumerated() { positions[field.name] = index }
+        for start in fields.indices {
+            var seen: [Int] = []
+            var current = start
+            while let fallback = fields[current].defaultValue, fallback.kind == .field {
+                if seen.contains(current) {
+                    // One error for the cycle at its first field. Without defaults no later field meets it again.
+                    if current != start { break }
+                    report(error(Code.cycle, fallback.offset, "The defaults of '\(fields[start].name)' form a cycle."))
+                    for member in seen {
+                        fields[member].defaultValue = nil
+                        fields[member].isDefaultBroken = true
+                    }
+                    break
+                }
+                seen.append(current)
+                current = positions[fallback.name]!
+            }
+        }
+    }
+
+    private func resolveDefault(
+        _ declaration: GesResolvedDeclaration,
+        _ fields: [GesResolvedField],
+        _ resolved: GesResolvedField,
+        _ written: GesSchemaDefaultSyntax
+    ) throws -> GesResolvedDefault {
+        if resolved.marker == .key { throw error(Code.invalidDefault, written.offset, "A key takes no default.") }
+        if resolved.alternatives.contains(where: { $0.anchor != .none }) {
+            throw error(Code.invalidDefault, written.offset, "A dependent field takes no default; its anchor decides its values.")
+        }
+        let name = written.value?.name ?? ""
+        if !name.isEmpty && declaration.computed.contains(where: { $0.name == name }) {
+            throw error(Code.invalidDefault, written.offset, "'\(name)' is computed; a default names a stored field.")
+        }
+        if !name.isEmpty, let sibling = fields.first(where: { $0.name == name }) {
+            guard let type = GesSchemaCanonical.defaultType(resolved.alternatives) else {
+                throw error(Code.invalidDefault, written.offset, "The type of '\(resolved.name)' belongs to it alone, as a union, Flags or a closed Tag written in place does; a tag set can be shared.")
+            }
+            if type != GesSchemaCanonical.defaultType(sibling.alternatives) { throw error(Code.invalidDefault, written.offset, "'\(name)' has another type than '\(resolved.name)'.") }
+            if (sibling.marker == .optional) != (resolved.marker == .optional) {
+                throw error(Code.invalidDefault, written.offset, "A field and the field it defaults to are both optional or both not.")
+            }
+            return GesResolvedDefault(kind: .field, name: name, offset: written.offset)
+        }
+        if !name.isEmpty && lets[name] == nil {
+            throw missingField(declaration, name, Code.unknownName, written.value!.offset, "'\(name)' is neither a field nor a let of '\(declaration.name)'.")
+        }
+        if resolved.marker == .optional { throw error(Code.invalidDefault, written.offset, "An optional field takes its default only from another optional field.") }
+        if resolved.alternatives.count != 1 { throw error(Code.invalidDefault, written.offset, "A union takes its default only from another field.") }
+        return try resolveDefault(resolved.alternatives[0], written)
     }
 
     private func resolveDefault(_ type: GesResolvedType, _ written: GesSchemaDefaultSyntax) throws -> GesResolvedDefault {
@@ -2061,8 +2547,10 @@ final class GesNamedUnions {
         return GesResolvedDefault(kind: .text, name: canonical, offset: offset, temporal: type.kind)
     }
 
-    func resolveRecordDefaults() throws {
-        for (record, schema, written) in records { record.entries = try resolveRecord(schema, written) }
+    func resolveRecordDefaults() {
+        for (record, schema, written) in records {
+            do { record.entries = try resolveRecord(schema, written) } catch { report(error) }
+        }
     }
 
     /// The fields a record literal names, in the field order of its schema. Each name is a stored field, at most once, whose
@@ -2071,7 +2559,7 @@ final class GesNamedUnions {
         var resolved = [GesResolvedDefault?](repeating: nil, count: schema.declared.count)
         for entry in written.record! {
             guard let index = schema.declared.firstIndex(where: { $0.name == entry.name }) else {
-                throw error(Code.invalidDefault, entry.offset, "'\(entry.name)' is no stored field of '\(schema.name)'.")
+                throw missingField(schema, entry.name, Code.invalidDefault, entry.offset, "'\(entry.name)' is no stored field of '\(schema.name)'.")
             }
             if resolved[index] != nil { throw error(Code.invalidDefault, entry.offset, "The record literal names '\(entry.name)' twice.") }
             let field = schema.declared[index]
@@ -2105,7 +2593,7 @@ final class GesNamedUnions {
         for (index, field) in schema.declared.enumerated() {
             if let value = resolved[index] {
                 result.append(GesResolvedRecordEntry(field: field, value: value))
-            } else if field.defaultValue == nil && field.marker != .optional && !field.alternatives.contains(where: { $0.kind == .nothing }) {
+            } else if field.defaultValue == nil && !field.isDefaultBroken && field.marker != .optional && !field.alternatives.contains(where: { $0.kind == .nothing }) {
                 throw error(Code.invalidDefault, written.offset, "The record literal leaves out '\(field.name)' of '\(schema.name)', which has no default.")
             }
         }
@@ -2113,7 +2601,7 @@ final class GesNamedUnions {
     }
 
     func resolveField(_ field: GesSchemaFieldSyntax, _ index: Int, _ owner: GesSchemaKind, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedField {
-        let alternatives = try resolveUnion(field.alternatives, all)
+        let alternatives = try resolveUnion(field.alternatives, all, parts: true)
         if field.marker == .key {
             let first = alternatives[0]
             let keyable = (first.constraints.integer || first.kind == .tag || first.kind == .text) && first.anchor == .none
@@ -2170,7 +2658,7 @@ final class GesNamedUnions {
                 lone = index
             }
         }
-        if word == nil && lone >= 0 {
+        if word == nil && lone >= 0 && !declaration.isIncomplete {
             throw error(
                 Code.invalidBlock,
                 origins[lone] >= 0 ? origins[lone] : fields[lone].blockOffset,
@@ -2192,7 +2680,11 @@ final class GesNamedUnions {
     /// Two block-form alternatives of one union share no head word, so a block's head chooses among them; checked for every
     /// union of the set's fields, List elements and Map values once every schema is composed, in the file that declares the
     /// field.
-    func checkBlockUnion(_ alternatives: [GesResolvedType]) throws {
+    func checkBlockUnions(_ alternatives: [GesResolvedType]) {
+        do { try checkBlockUnion(alternatives) } catch { report(error) }
+    }
+
+    private func checkBlockUnion(_ alternatives: [GesResolvedType]) throws {
         if alternatives.count > 1 {
             var words: Set<String> = []
             for alternative in alternatives {
@@ -2216,76 +2708,93 @@ final class GesNamedUnions {
 
     // A named union stands for its alternatives written in place, which keep its name when it stands alone. Each alternative
     // is checked against those before it as soon as it is resolved.
-    func resolveUnion(_ alternatives: [GesSchemaTypeSyntax], _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
+    func resolveUnion(_ alternatives: [GesSchemaTypeSyntax], _ all: [String: GesResolvedDeclaration], parts: Bool = false) throws -> [GesResolvedType] {
         var result: [GesResolvedType] = []
         var labelOffsets: [Int] = []
         // A named type of one alternative is that type written in place, not a union.
-        var union = alternatives.count > 1
-        if !union, let only = namedUnion(alternatives[0]) { union = try unions.resolve(only.name, all, self, alternatives[0].offset).count > 1 }
-        var seen: Set<String> = []
-        var labels: Set<String> = []
-        for alternative in alternatives {
-            let start = result.count
-            if let named = namedUnion(alternative) {
-                let namedTypes = try unions.resolve(named.name, all, self, alternative.offset)
-                // A named type of one alternative stands where its type does and takes a label like it.
-                if !alternative.label.isEmpty && namedTypes.count > 1 {
-                    throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named union; its alternatives keep their own labels.")
-                }
-                for type in namedTypes {
-                    let copy = Self.relocate(type, alternative.offset)
-                    copy.union = alternatives.count == 1 && namedTypes.count > 1 ? named.name : ""
-                    if namedTypes.count == 1 { copy.named = named.name }
-                    result.append(copy)
-                    labelOffsets.append(alternative.label.isEmpty ? alternative.offset : alternative.labelOffset)
-                    if !alternative.label.isEmpty {
-                        if !union { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
-                        if copy.kind == .nothing || copy.kind == .failure { throw error(Code.invalidUnion, alternative.labelOffset, "A :\(copy.kind.rawValue) alternative holds no value to label.") }
-                        copy.label = alternative.label
-                    }
-                }
-            } else {
-                let type = try resolveType(alternative, all)
-                result.append(type)
-                labelOffsets.append(alternative.labelOffset)
-                if !alternative.label.isEmpty {
-                    if !union { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
-                    if type.kind == .nothing || type.kind == .failure { throw error(Code.invalidUnion, alternative.labelOffset, "A :\(type.kind.rawValue) alternative holds no value to label.") }
-                    type.label = alternative.label
+        var isUnion = alternatives.count > 1
+        if !isUnion, let only = namedUnion(alternatives[0]) { isUnion = try unions.resolve(only.name, all).count > 1 }
+        if !parts || alternatives.count == 1 {
+            for alternative in alternatives { try addAlternative(alternative, isLone: alternatives.count == 1, isUnion, all, &result, &labelOffsets) }
+        } else {
+            // Each alternative is a part of its own, and the union is judged only as a whole.
+            var isBroken = false
+            for alternative in alternatives {
+                do { try addAlternative(alternative, isLone: false, isUnion, all, &result, &labelOffsets) } catch {
+                    report(error)
+                    isBroken = true
                 }
             }
-            if !union { continue }
-            for index in start..<result.count {
-                let type = result[index]
-                if !seen.insert(inInterface ? Self.interfaceKey(type) : Self.alternativeKey(type)).inserted {
-                    let projected =
-                        type.kind == .handle
-                        && result.contains { $0 !== type && $0.kind == .handle && $0.handle === type.handle && $0.projection !== type.projection }
-                    let dependent = !projected && result.contains { $0.anchor != .none && $0.kind == type.kind }
-                    throw projected
-                        ? error(Code.invalidProjection, type.offset, "A union holds '@\(type.referenceName)' with two projections or with and without one.")
-                        : dependent
-                            ? error(
-                                Code.invalidUnion,
-                                type.offset,
-                                "A union repeats the type name \(type.kind.rawValue); to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text]."
-                            )
-                            : type.kind == .quantity
-                                ? error(Code.invalidUnion, type.offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
-                                : inInterface
-                                    ? error(Code.invalidUnion, type.offset, "A union repeats a type name with the same unit.")
-                                    : error(Code.invalidUnion, type.offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.")
-                }
-                if type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
-            }
+            if isBroken { throw GesSchemaHidden() }
         }
-        if !union {
+        if !isUnion {
             if !inNamedUnion { try checkFailureAlternative(result[0]) }
             return result
+        }
+        try checkAlternatives(result, labelOffsets)
+        return result
+    }
+
+    // Adds what one written alternative stands for: its type, or the alternatives of the named union it names.
+    private func addAlternative(
+        _ alternative: GesSchemaTypeSyntax,
+        isLone: Bool,
+        _ isUnion: Bool,
+        _ all: [String: GesResolvedDeclaration],
+        _ result: inout [GesResolvedType],
+        _ labelOffsets: inout [Int]
+    ) throws {
+        let start = result.count
+        if let named = namedUnion(alternative) {
+            let namedTypes = try unions.resolve(named.name, all)
+            // A named type of one alternative stands where its type does and takes a label like it.
+            if !alternative.label.isEmpty && namedTypes.count > 1 {
+                throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named union; its alternatives keep their own labels.")
+            }
+            for type in namedTypes {
+                let copy = Self.relocate(type, alternative.offset)
+                copy.union = isLone && namedTypes.count > 1 ? named.name : ""
+                if namedTypes.count == 1 { copy.named = named.name }
+                result.append(copy)
+                labelOffsets.append(alternative.label.isEmpty ? alternative.offset : alternative.labelOffset)
+            }
+        } else {
+            result.append(try resolveType(alternative, all))
+            labelOffsets.append(alternative.labelOffset)
+        }
+        if !alternative.label.isEmpty {
+            let type = result[start]
+            if !isUnion { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
+            if type.kind == .nothing || type.kind == .failure { throw error(Code.invalidUnion, alternative.labelOffset, "A :\(type.kind.rawValue) alternative holds no value to label.") }
+            type.label = alternative.label
+        }
+        if !isUnion { return }
+        for type in result[start...] where type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
+    }
+
+    // What the alternatives of a union must be together: each of another type and with another name.
+    private func checkAlternatives(_ result: [GesResolvedType], _ labelOffsets: [Int]) throws {
+        var seen: Set<String> = []
+        for type in result where !seen.insert(inInterface ? Self.interfaceKey(type) : Self.alternativeKey(type)).inserted {
+            let projected = type.kind == .handle && result.contains { $0 !== type && $0.kind == .handle && $0.handle === type.handle && $0.projection !== type.projection }
+            if projected { throw error(Code.invalidProjection, type.offset, "A union holds '@\(type.referenceName)' with two projections or with and without one.") }
+            let message: String
+            if result.contains(where: { $0.anchor != .none && $0.kind == type.kind }) {
+                message =
+                    "A union repeats the type name \(type.kind.rawValue); to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text]."
+            } else if type.kind == .quantity {
+                message = "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives."
+            } else if inInterface {
+                message = "A union repeats a type name with the same unit."
+            } else {
+                message = "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type."
+            }
+            throw error(Code.invalidUnion, type.offset, message)
         }
         // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
         // must stay apart; in an extension or external declaration every unit does.
         let byUnit = result.count(where: { $0.kind == .quantity }) > 1
+        var labels: Set<String> = []
         for (index, type) in result.enumerated() {
             let given = inInterface ? type.label : GesSchemaType.alternativeLabel(type.label, type.kind, type.unit, byUnit: byUnit)
             var label =
@@ -2296,7 +2805,6 @@ final class GesNamedUnions {
                 throw error(Code.duplicateName, type.label.isEmpty ? type.offset : labelOffsets[index], "Two alternatives are both named '\(label)'.")
             }
         }
-        return result
     }
 
     // Resolves a named type in the file that declares it, without the lets of a schema. Its alternatives are one or more,
@@ -2310,7 +2818,7 @@ final class GesNamedUnions {
             lets = saved
             inNamedUnion = savedInNamedUnion
         }
-        let types = try resolveUnion(syntax.union, all)
+        let types = try resolveUnion(syntax.union, all, parts: true)
         for type in types {
             try checkNamed(type)
             type.union = ""
@@ -2404,20 +2912,22 @@ final class GesNamedUnions {
     // `@Name(:P)` names a projection that narrows the state of a handle type without a root. Narrowing follows the declared
     // sources by name, since projections are composed only later.
     private func handleProjection(_ handle: GesResolvedHandle, _ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
-        if handle.root != nil {
+        if !handle.syntax.root.isEmpty {
             throw error(Code.invalidProjection, type.projectionOffset, "'@\(type.name)' has a root; a projection reads a handle type without one.")
         }
+        if handle.isStateBroken { throw GesSchemaHidden() }
         guard let state = handle.state else {
             throw error(Code.invalidProjection, type.projectionOffset, "'@\(type.name)' has no state, which a projection could read.")
         }
         try refuseExternal(type.projection, type.projectionOffset)
         guard let projection = all[type.projection], projection.isProjection else {
-            throw error(Code.invalidProjection, type.projectionOffset, "':\(type.projection)' is no declared projection.")
+            throw missing(.type, type.projection, Code.invalidProjection, type.projectionOffset, "':\(type.projection)' is no declared projection.")
         }
         var source = projection
         var steps = 0
-        while source.isProjection && steps <= all.count {
-            guard let next = all[source.syntax.state] else { break }
+        while source.isProjection {
+            // A source that is missing or leads back is reported there.
+            guard let next = all[source.syntax.state], steps <= all.count else { throw GesSchemaHidden() }
             source = next
             if source === state { return projection }
             steps += 1
@@ -2429,24 +2939,30 @@ final class GesNamedUnions {
     // the sources, the rules are read as written, since projections are composed only later.
     private func handleWithin(_ handle: GesResolvedHandle, _ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
         try refuseExternal(type.within, type.withinOffset)
+        if handle.isStateBroken { throw GesSchemaHidden() }
         if let projection = all[type.within], projection.kind == .schema {
-            var filtered = false
+            var isFiltered = false
+            var isOpen = false
             var source = projection
             var steps = 0
-            while let state = handle.state, source.isProjection && steps <= all.count {
-                if source.syntax.filter != nil { filtered = true }
-                guard let next = all[source.syntax.state] else { break }
+            // Without a state no projection fits, whatever it selects from.
+            while handle.state != nil && source.isProjection {
+                if source.syntax.filter != nil { isFiltered = true }
+                // What could not be read of a projection may be its rule.
+                if source.syntax.isIncomplete { isOpen = true }
+                guard let next = all[source.syntax.state], steps <= all.count else { throw GesSchemaHidden() }
                 source = next
                 steps += 1
-                if source === state {
-                    if filtered { return projection }
+                if source === handle.state {
+                    if isFiltered { return projection }
+                    if isOpen { throw GesSchemaHidden() }
                     break
                 }
             }
         } else if tagSets[type.within] == nil {
-            throw error(Code.unknownName, type.withinOffset, "Projection ':\(type.within)' is not declared.")
+            throw missing(.type, type.within, Code.unknownName, type.withinOffset, "Projection ':\(type.within)' is not declared.")
         }
-        throw error(Code.invalidProjection, type.withinOffset, "':\(type.within)' is no filtered projection of '@\(type.name)', whose rule an entry could pass.")
+        throw mismatch(type.within, Code.invalidProjection, type.withinOffset, "':\(type.within)' is no filtered projection of '@\(type.name)', whose rule an entry could pass.")
     }
 
     /// The type of a network's party value, resolved like a field type without lets.
@@ -2498,6 +3014,7 @@ final class GesNamedUnions {
     private func resolveType(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedType {
         if type.kind == .handle {
             let handle = try self.handle(type.name, type.offset)
+            if type.versioned && handle.attached && handle.isRootBroken { throw GesSchemaHidden() }
             if type.versioned && !handle.versioned {
                 throw error(Code.invalidHandle, type.offset, "'@\(type.name)' has no version, so '@\(type.name)~' does not exist.")
             }
@@ -2525,9 +3042,10 @@ final class GesNamedUnions {
         if type.kind.isTemporal { return try resolveTemporal(type) }
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if type.kind == .reference, let tagSet = tagSets[type.name] {
+            if tagSet.isBroken || tagSet.isIncomplete { throw GesSchemaHidden() }
             if tagSet.kind == .union {
                 // A named type of one alternative stands wherever that type does, one of several only where a union does.
-                let single = try unions.resolve(type.name, all, self, type.offset)
+                let single = try unions.resolve(type.name, all)
                 if single.count == 1 {
                     let copy = Self.relocate(single[0], type.offset)
                     copy.named = type.name
@@ -2566,14 +3084,14 @@ final class GesNamedUnions {
         }
         var reference: GesResolvedDeclaration?
         if type.kind == .reference {
-            guard let found = all[type.name], found.kind == .schema else { throw error(Code.unknownName, type.offset, "Schema '\(type.name)' is not declared.") }
+            guard let found = all[type.name], found.kind == .schema else { throw missing(.type, type.name, Code.unknownName, type.offset, "Schema '\(type.name)' is not declared.") }
             if found.isAbstract { throw error(Code.invalidAbstract, type.offset, "'\(type.name)' is abstract; only 'with' takes its fields.") }
             reference = found
         }
         if !type.details.isEmpty {
             try refuseExternal(type.details, type.detailsOffset)
             guard let found = all[type.details], found.kind == .schema else {
-                throw error(Code.unknownName, type.detailsOffset, "Schema '\(type.details)' is not declared; the details of a :Failure are a schema.")
+                throw missing(.type, type.details, Code.unknownName, type.detailsOffset, "Schema '\(type.details)' is not declared; the details of a :Failure are a schema.")
             }
             if found.isAbstract { throw error(Code.invalidAbstract, type.detailsOffset, "'\(type.details)' is abstract; only 'with' takes its fields.") }
             reference = found
@@ -2702,7 +3220,7 @@ final class GesNamedUnions {
     private func boundSchema(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
         try refuseExternal(type.boundName, type.boundOffset)
         guard let schema = all[type.boundName], schema.kind == .schema else {
-            throw error(Code.unknownName, type.boundOffset, "Schema or named type '\(type.boundName)' is not declared.")
+            throw missing(.type, type.boundName, Code.unknownName, type.boundOffset, "Schema or named type '\(type.boundName)' is not declared.")
         }
         return schema
     }
@@ -2755,7 +3273,7 @@ final class GesNamedUnions {
     /// A maximum that names a let takes its whole unitless value, which has at most 12 digits like a written one.
     private func letMax(_ type: GesSchemaTypeSyntax) throws -> Int64 {
         if inNamedUnion { throw namedUnionValue(type.maxName, type.maxOffset) }
-        guard let declared = lets[type.maxName] else { throw error(Code.unknownName, type.maxOffset, "'\(type.maxName)' is no let of this schema.") }
+        guard let declared = lets[type.maxName] else { throw missingField(holder, type.maxName, Code.unknownName, type.maxOffset, "'\(type.maxName)' is no let of this schema.") }
         if declared.kind != .number { throw error(Code.unitMismatch, type.maxOffset, "Let '\(type.maxName)' has a unit; a maximum is a whole number.") }
         let significand = declared.value.significand
         if !declared.integer || significand <= 0 || declared.value.exponent + String(significand).count > 12 {
@@ -2794,16 +3312,15 @@ final class GesNamedUnions {
                 }
                 return GesResolvedValue(value: declared.value, offset: value.offset)
             }
-            if !bound { throw error(Code.unknownName, value.offset, "'\(value.name)' is no let of this schema; a step and a delta range never name a parameter.") }
-            guard let parameter = parameters[value.name] else { throw error(Code.unknownName, value.offset, "'\(value.name)' is neither a let of this schema nor a parameter of this file.") }
+            if !bound { throw missingField(holder, value.name, Code.unknownName, value.offset, "'\(value.name)' is no let of this schema; a step and a delta range never name a parameter.") }
+            guard let parameter = parameters[value.name] else {
+                if holder?.mayHave(value.name) == true { throw GesSchemaHidden() }
+                throw missing(.name, value.name, Code.unknownName, value.offset, "'\(value.name)' is neither a let of this schema nor a parameter of this file.")
+            }
             if parameter.unit != unit || (parameter.kind == .percentage) != percentage { throw error(Code.unitMismatch, value.offset, "Parameter '\(value.name)' has another kind or unit than its field.") }
             return GesResolvedValue(parameter: value.name, offset: value.offset)
         }
-        var literal = value
-        if !value.constant.isEmpty {
-            guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is neither declared in this file nor shared.") }
-            literal = constant
-        }
+        let literal = try constant(value)
         if literal.unit != unit || literal.isPercent != percentage { throw error(Code.unitMismatch, value.offset, "A value has another unit than its field.") }
         return GesResolvedValue(value: literal.value, offset: value.offset)
     }
@@ -2835,6 +3352,12 @@ final class GesNamedUnions {
             }
         }
         return output
+    }
+
+    /// Finds two kinds of one parameter among the files a declaration reaches.
+    static func checkParameters(_ root: GesResolvedDeclaration) throws {
+        var reached = Reached(order: nil)
+        try reach(root, &reached)
     }
 
     private static func writeParameter(_ name: String, _ type: GesSchemaTypeSyntax, _ output: inout String) { output += "parameter \(name) \(parameterKind(type))\n" }

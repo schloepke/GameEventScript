@@ -468,7 +468,7 @@ A connection gives a party value, no document.
 ```yaml
 gesBlock: case
 id: party
-schemaApi: {"sources": ["handle @View of :View with id :Text max 16\nhandle @Bare with id :Text max 16\ntags :Kinds as (#a, #b)\nschema :View as { slots: :List(:Slot) max 8 default [], size: :Number default 0, open: :Boolean optional, body: :S optional }\nschema :Slot as { name: :Tag max 8 key, optional: :Boolean default false }\nprojection :Page of :View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0\nprojection :Small of :Page as { slots }\nprojection :Head of :View as { size }\nprojection :Other of :Slot as { name } where optional\nschema :S as { a: :Number }\nnetwork :Net as { party viewer: @View in :Page\n  client sends :S reliable }\n"], "bind": false}
+schemaApi: {"sources": ["handle @View of :View with id :Text max 16\nhandle @Bare with id :Text max 16\ntags :Kinds as (#a, #b)\nschema :View as { slots: :List(:Slot) max 8 default [], size: :Number default 0, open: :Boolean optional, body: :S optional }\nschema :Slot as { name: :Tag max 8 key, optional: :Boolean default false }\nprojection :Page of :View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0\nprojection :Small of :Page as { slots }\nprojection :Head of :View as { size }\nprojection :Other of :Slot as { name } where optional\nwire schema :S as { a: :Boolean }\nnetwork :Net as { party viewer: @View in :Page\n  client sends :S reliable }\n"], "bind": false}
 ```
 
 ### Expectation

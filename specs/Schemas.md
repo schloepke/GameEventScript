@@ -2618,16 +2618,20 @@ Source errors use the phase `schema` with line and column, in the manner of
 takes a shared constant's name, also names the source, line and column of the other declaration. *Since: 0.7.0 —
 the other declaration.*
 
-*Since: Unreleased —* every source is read to its end before anything across declarations is checked, and every syntax error of every source is
-reported. A **syntax error** is an error that one source alone shows while it is read: every `schema.syntax`, and the other codes where the source itself breaks their rule,
-such as `schema.tooLarge` for a source over its size limit or the 65th route of a network. While a source has one, no other rule is checked and nothing
-of any source is declared. Where all sources can be read, the first broken rule is reported alone.
+*Since: Unreleased —* every source is read to its end, every rule is checked, and all errors of all sources are reported, also rules of other declarations beside a
+**syntax error**, which is an error that one source alone shows while it is read: every `schema.syntax`, and the other codes where the source itself breaks their rule,
+such as `schema.tooLarge` for a source over its size limit or the 65th route of a network. What one error costs is its [part](#parts-of-a-declaration), and an
+error that another one may explain is [left out](#hidden-errors). Nothing of any source is declared as long as one has an error. Errors that depend on the values of
+parameters or on a chosen root arise at [binding](#binding), one at a time.
 
 The errors stand in the order of the sources as given, in each by place, then by code. Each has a range in lines and columns of Unicode scalars:
 
 - It begins at the place of the error and covers the token there: a name with the `:`, `@`, `$`, `#` or `_` before it, a number, a quoted text or a symbol.
 - An error that stands at the start of a declaration reaches through its name, as in `network :Main`. Where the name was not read, it covers the first word.
 - Where no token begins, at a space, the end of a line or of the text, it is empty.
+
+Errors with the same place and code are one error, with the text of the first in the order of the declarations. So a wrong field is one error, however many
+schemas take it by `with`, messages encode it or projections show it.
 
 #### Reading on after a syntax error
 
@@ -2662,7 +2666,68 @@ What lies between is skipped without an error. Where such a line stands at the p
 `Expected ','.` is reported at the second, which is read too. Rules about a whole list, such as that a network has a route, are not checked where one of its
 parts is broken.
 
+What follows a comma is no entry where a `)` or `]` closes on the same line without having been opened: in `a: :Point x: 0m, y: 0m)` the `y:` belongs to the broken field.
+A `}` where reading failed is one too many, and closes nothing, where something other than a comma, a `}` or a declaration follows it on its line.
+
 There is no limit on the number of errors, and the time to find them grows in step with the length of the source.
+
+#### Parts of a declaration
+
+> **Since: Unreleased**
+
+Each part of this table is judged on its own and has at most one error for what it says itself:
+
+| Declaration | Parts |
+| --- | --- |
+| each with a name | its name: reserved, built-in, used twice, a constant that takes the name of a shared one |
+| `module` | its name |
+| constant, parameter | its name only; a value that does not fit is an error of the part that uses it |
+| tag set | the list of its tags |
+| named type | each alternative; the union as a whole |
+| schema | each `let`; each `with`; each field; a second List with `depth`, its block form, its packed width, and that it leads back to itself or nests too deep |
+| field, argument, parameter of a set | each alternative of its type with bounds, step, delta range and limits; its anchor clause; that it can be encoded, where a wire root reaches it; the union as a whole; its name and markers; its default; its expression |
+| projection | its source; each field it takes; its rule |
+| message, message set | each argument or parameter; its tags; each message of the set |
+| handle type | its state; its root; its id or part; its version; `on remove`; the times of a lease |
+| `extend schema` | the schema it names; each field |
+| extension | its namespace; for each function or predicate its signature, each argument and its result |
+| external type | each field; for each constructor its labels and each argument |
+| network | each `party`; each route with its root, class and rate; the handles a route carries; each line of `owns`, its change rule and its visibility rule; each `subscribes`; the lease types of an `owns` route |
+| set of imports | that it includes itself or nests too deep |
+
+An alternative owns everything inside it, such as the element type of a List. The union as a whole, such as two alternatives of one kind, is judged only where each alternative is sound.
+
+The first declaration of a name counts for all its uses. Each later one is one error, `schema.duplicateName`, which names the first, and is then judged by its own
+rules. A declaration with a broken rule or a syntax error behind its name takes part.
+
+Declarations that lead back to each other are one error, at the first of them in the order of the errors, and a chain that nests too deep is one where it passes the limit.
+
+#### Hidden errors
+
+> **Since: Unreleased**
+
+An error that only follows from another one is not reported, because it would vanish with the repair of the first. Where a rule cannot tell whether its input is whole, it says nothing;
+the error that hides another always stands in the list itself.
+
+- **Broken parts.** A part with an error is broken, and so is each part that needs a broken one, without an error of its own: a default or an expression that reads a
+  broken field, a route that sends a broken message.
+- **Names in broken parts.** A name is not reported as missing where a part that was not read may declare it. A broken declaration may declare its first two names, of
+  which one may be a misspelled keyword, and each name behind a declaration keyword or in front of the `as`, `of`, `with` or `(` of a declaration inside it. Where no name can be read, it may declare any name of its
+  kind, and a source over its size limit any name at all. A broken constant or parameter that is not `shared` hides its name in its own source only.
+- **Incomplete declarations.** One with a part that was not read is known with its other parts and may have more fields, and a field it lacks is not reported where it may have it:
+
+  | Cause | Fields it may have |
+  | --- | --- |
+  | a broken entry, and what reading skipped behind it | the first two names of the entry, and each `name:` and `let name` in the skipped text; in a projection each name |
+  | text directly behind the declaration that is none, as after a `}` or `)` too many | the same of that text; any field where it holds a `with :` |
+  | a broken head | any field |
+  | a `with :Name` that cannot be read, or that names no schema or one that leads back | any field |
+  | a `with` or a projection of an incomplete declaration | what that one may have, except names that the `with` leaves out |
+  | an `extend schema :Name` with a broken entry, or that is refused | its names, for `:Name` |
+  | an `extend schema` with a broken head | any field, for the schemas it may name |
+
+  Rules about the whole of an incomplete declaration are not checked, such as its packed width, a required field that a record default leaves out, an anchor not found
+  below it, or, for a network, a missing route, owner or view.
 
 #### Error codes
 

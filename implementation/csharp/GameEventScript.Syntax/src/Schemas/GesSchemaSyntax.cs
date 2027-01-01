@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using GameEventScript.Api;
 
 namespace GameEventScript.Syntax;
@@ -25,6 +26,8 @@ internal enum GesSchemaHandleForm : byte
 
 internal enum GesSchemaDeclarationKind : byte
 {
+    // A broken declaration whose keyword was not read.
+    None,
     Constant,
     Parameter,
     Schema,
@@ -609,7 +612,7 @@ internal sealed class GesSchemaConstructorSyntax
 
 // One entry of an `imports` block, a standard import of the host or, after the word `open`, one that scripts may write themselves. The
 // places of the import count in the schema source.
-internal sealed record GesSchemaImportEntrySyntax(GesImportSyntax Import, bool IsOpen);
+internal sealed record GesSchemaImportEntrySyntax(GesImportSyntax Import, bool IsOpen, int Offset);
 
 internal sealed class GesSchemaDeclarationSyntax
 {
@@ -622,19 +625,63 @@ internal sealed class GesSchemaDeclarationSyntax
     // Where its name ends, through which an error about the whole declaration reaches.
     internal int NameEnd { get; set; }
 
+    // A declaration that was not read: only its text is known and, where its head was read so far, its kind and name.
+    internal bool IsBroken { get; set; }
+
+    // Whether something of a declaration that was read is missing: a broken entry, its closing bracket or what stands behind it and is no
+    // declaration.
+    internal bool IsIncomplete { get; set; }
+
+    // The text that was not read and belongs to it, or may; null without any.
+    internal List<(int Start, int End)>? Skipped { get; set; }
+
+    // Notes texts that were not read as they are meant, in their order, and takes the entries in them out again.
+    internal void Skip(List<(int Start, int End)> texts)
+    {
+        (Skipped ??= []).AddRange(texts);
+        Fields = Array.FindAll(Fields, field => IsKept(field.Offset));
+        Computed = Array.FindAll(Computed, field => IsKept(field.Offset));
+        Lets = Array.FindAll(Lets, let => IsKept(let.Offset));
+        Withs = Array.FindAll(Withs, with => IsKept(with.Offset));
+        ExtensionMembers = Array.FindAll(ExtensionMembers, member => IsKept(member.Offset));
+        Constructors = Array.FindAll(Constructors, constructor => IsKept(constructor.Offset));
+        ImportEntries = Array.FindAll(ImportEntries, entry => IsKept(entry.Offset));
+        var member = 0;
+        Members = Array.FindAll(Members, _ => IsKept(MemberOffsets[member++]));
+        MemberOffsets = Array.FindAll(MemberOffsets, IsKept);
+        Routes = Array.FindAll(Routes, route => IsKept(route.Offset));
+        Parties = Array.FindAll(Parties, party => IsKept(party.Offset));
+        Taken = Array.FindAll(Taken, taken => IsKept(taken.Offset));
+        if (!IsKept(FilterOffset)) Filter = null;
+
+        bool IsKept(int offset)
+        {
+            var (low, high) = (0, texts.Count);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (texts[middle].Start <= offset) low = middle + 1;
+                else high = middle;
+            }
+
+            // Two texts overlap only where the first is an entry that the second goes on with.
+            return (low == 0 || offset >= texts[low - 1].End) && (low < 2 || offset >= texts[low - 2].End);
+        }
+    }
+
     internal GesSchemaValueSyntax? Value { get; init; }
 
     // The kind and unit of a parameter.
     internal GesSchemaTypeSyntax? Type { get; init; }
 
-    internal GesSchemaFieldSyntax[] Fields { get; init; } = [];
+    internal GesSchemaFieldSyntax[] Fields { get; set; } = [];
 
-    internal GesSchemaLetSyntax[] Lets { get; init; } = [];
+    internal GesSchemaLetSyntax[] Lets { get; set; } = [];
 
-    internal GesSchemaWithSyntax[] Withs { get; init; } = [];
+    internal GesSchemaWithSyntax[] Withs { get; set; } = [];
 
     // The fields written `computed by`, in declared order; Fields holds the others.
-    internal GesSchemaFieldSyntax[] Computed { get; init; } = [];
+    internal GesSchemaFieldSyntax[] Computed { get; set; } = [];
 
     // An abstract schema only lends its fields with `with`.
     internal bool Abstract { get; set; }
@@ -658,38 +705,38 @@ internal sealed class GesSchemaDeclarationSyntax
     internal string[] Tags { get; init; } = [];
 
     // The members of an `extension` block, whose namespace without `:` is its name.
-    internal GesSchemaExtensionMemberSyntax[] ExtensionMembers { get; init; } = [];
+    internal GesSchemaExtensionMemberSyntax[] ExtensionMembers { get; set; } = [];
 
     // The constructors of an `external` declaration, whose fields are Fields.
-    internal GesSchemaConstructorSyntax[] Constructors { get; init; } = [];
+    internal GesSchemaConstructorSyntax[] Constructors { get; set; } = [];
 
     // The entries of an `imports` block.
-    internal GesSchemaImportEntrySyntax[] ImportEntries { get; init; } = [];
+    internal GesSchemaImportEntrySyntax[] ImportEntries { get; set; } = [];
 
     // The alternatives of a named type, `type :Name as :A | :B`, one or more.
     internal GesSchemaTypeSyntax[] Union { get; init; } = [];
 
-    internal string[] Members { get; init; } = [];
+    internal string[] Members { get; set; } = [];
 
-    internal int[] MemberOffsets { get; init; } = [];
+    internal int[] MemberOffsets { get; set; } = [];
 
     // The routes of a network in declared order.
-    internal GesSchemaRouteSyntax[] Routes { get; init; } = [];
+    internal GesSchemaRouteSyntax[] Routes { get; set; } = [];
 
     // The party values of a network in declared order.
-    internal GesSchemaPartySyntax[] Parties { get; init; } = [];
+    internal GesSchemaPartySyntax[] Parties { get; set; } = [];
 
     // How many routes stand before a network's line `trim text from client`; null without the line.
     internal int? TrimIndex { get; init; }
 
     // The fields a projection takes from its source, which State names, in written order; TakesAll without `as { … }`,
     // where the projection takes every stored field of its source under its own name.
-    internal GesSchemaTakenSyntax[] Taken { get; init; } = [];
+    internal GesSchemaTakenSyntax[] Taken { get; set; } = [];
 
     internal bool TakesAll { get; init; }
 
     // The rule of a filtered projection written `where`, and where the word starts; null without one.
-    internal GesSchemaExpressionSyntax? Filter { get; init; }
+    internal GesSchemaExpressionSyntax? Filter { get; set; }
 
     internal int FilterOffset { get; init; }
 
@@ -833,7 +880,7 @@ internal sealed class GesSchemaSourceSyntax
 
     internal GesSchemaDeclarationSyntax[] Declarations { get; }
 
-    // Every syntax error, in the order of the text. With one, Declarations holds what could be read, without the broken declarations and entries.
+    // Every syntax error, in the order of the text. With one, Declarations holds what could be read, and of a broken declaration what is known.
     internal GesSchemaDiagnostic[] Errors { get; }
 
     // The module the source names (specs/Schemas.md#schema-modules), or empty, and where its declaration starts.

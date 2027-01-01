@@ -130,8 +130,10 @@ public sealed class GesSchemaExtendTests
         var good = new GesSchemaSource("good.gess", "schema :Good as { active: :Boolean }");
         Assert.AreEqual("bad.gess(2,1) schema.duplicateName", Place(Failure(set, good, new GesSchemaSource("bad.gess", "\nschema :Unit as { active: :Boolean }"))));
         Assert.AreEqual("bad.gess(1,23) schema.unknownName", Place(Failure(set, good, new GesSchemaSource("bad.gess", "schema :Bad as { kit: :Missing }"))));
-        // Every source is read before names are compared.
-        Assert.AreEqual("schema.syntax", Failure(set, new GesSchemaSource("twice.gess", "schema :Unit as { active: :Boolean }"), new GesSchemaSource("bad.gess", "schema")).Code);
+        // The error is that of the first source, also where a later one cannot be read.
+        var both = Failure(set, new GesSchemaSource("twice.gess", "schema :Unit as { active: :Boolean }"), new GesSchemaSource("bad.gess", "schema"));
+        Assert.AreEqual("twice.gess(1,1) schema.duplicateName", Place(both));
+        CollectionAssert.AreEqual(new[] { "schema.duplicateName", "schema.syntax" }, both.Diagnostics.Select(diagnostic => diagnostic.Code).ToArray());
 
         // A file constant of the base meets a further shared one: the error stands at the file constant.
         var constant = Failure(set, new GesSchemaSource("shared.gess", "\nshared constant $slots be 8"));

@@ -43,10 +43,16 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             positioned({'code': 'document.syntax', 'source': 'a.gesd'}, DOCUMENT_CODE)
         case = self.cases['error-shared-constant-twice']
         error = case.expected['schema']['error']
-        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'error': {**error, 'message': 'extra'}}})[0])
-        moved = {**error, 'other': {**error['other'], 'line': 2}}
-        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
-        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
+
+        def verdict(seen, errors):
+            return compare(case, {'status': 'ok', 'schema': {'error': seen, 'errors': errors}})[0]
+
+        self.assertEqual('passed', verdict({**error, 'message': 'extra'}, [error]))
+        self.assertEqual('failed', verdict({**error, 'other': {**error['other'], 'line': 2}}, [error]))
+        self.assertEqual('failed', verdict({k: v for k, v in error.items() if k != 'other'}, [error]))
+        # `error` is the only error of the sources, so one that follows from it fails the case.
+        for errors in ([error, error], [], None):
+            self.assertEqual('failed', verdict(error, errors))
 
     def test_all_errors_are_compared_as_one_complete_list(self):
         case = self.cases['all-errors-files']

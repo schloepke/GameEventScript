@@ -100,12 +100,12 @@ internal sealed partial class GesFileScope
             var path = declaration.Name + "." + member.Name;
             var signature = path + "(" + string.Join(",", Labels(member)) + ")";
             if (names.Signatures.TryGetValue(signature, out var first))
-                throw Error(Code.DuplicateName, member.Offset, $"':{signature}' is declared twice, first at {Place(first)}.", first);
-            if (names.Names.TryGetValue(path, out var other) && other.IsPredicate != member.IsPredicate)
-                throw Error(Code.DuplicateName, member.Offset, $"':{path}' is a {(other.IsPredicate ? "predicate" : "function")} at {Place(other.Location)}; one name is not both.", other.Location);
-            if (names.Namespaces.TryGetValue(path, out var space))
-                throw Error(Code.DuplicateName, member.Offset, $"':{path}' is a namespace at {Place(space)}, whose functions a call could not tell from members of a result.", space);
-            names.Signatures.Add(signature, location);
+                Report(Error(Code.DuplicateName, member.Offset, $"':{signature}' is declared twice, first at {Place(first)}.", first));
+            else if (names.Names.TryGetValue(path, out var other) && other.IsPredicate != member.IsPredicate)
+                Report(Error(Code.DuplicateName, member.Offset, $"':{path}' is a {(other.IsPredicate ? "predicate" : "function")} at {Place(other.Location)}; one name is not both.", other.Location));
+            else if (names.Namespaces.TryGetValue(path, out var space))
+                Report(Error(Code.DuplicateName, member.Offset, $"':{path}' is a namespace at {Place(space)}, whose functions a call could not tell from members of a result.", space));
+            names.Signatures.TryAdd(signature, location);
             names.Names.TryAdd(path, (member.IsPredicate, location));
             var extension = new GesResolvedExtension { Namespace = declaration.Name, Syntax = member, Scope = this };
             names.Ordered.Add(extension);
@@ -116,7 +116,7 @@ internal sealed partial class GesFileScope
     private void DeclareNamespace(string name, int offset, GesExtensionNames names)
     {
         if (names.Names.TryGetValue(name, out var function))
-            throw Error(Code.DuplicateName, offset, $"':{name}' is a {(function.IsPredicate ? "predicate" : "function")} at {Place(function.Location)}; a namespace of its name would hide members of its result.", function.Location);
+            Report(Error(Code.DuplicateName, offset, $"':{name}' is a {(function.IsPredicate ? "predicate" : "function")} at {Place(function.Location)}; a namespace of its name would hide members of its result.", function.Location));
         names.Namespaces.TryAdd(name, Location(offset));
     }
 
@@ -130,18 +130,23 @@ internal sealed partial class GesFileScope
         {
             var syntax = extension.Syntax;
             var names = new HashSet<string>(StringComparer.Ordinal);
-            var arguments = new GesResolvedField[syntax.Arguments.Length];
-            for (var index = 0; index < arguments.Length; index++)
+            var arguments = new List<GesResolvedField>(syntax.Arguments.Length);
+            for (var index = 0; index < syntax.Arguments.Length; index++)
             {
                 var argument = syntax.Arguments[index];
-                if (!names.Add(argument.Name)) throw Error(Code.DuplicateName, argument.Offset, $"'{argument.Name}' is declared twice in ':{extension.Namespace}.{syntax.Name}'.");
-                arguments[index] = ResolveField(argument, index, GesSchemaKind.Message, all);
+                if (!names.Add(argument.Name)) Report(Error(Code.DuplicateName, argument.Offset, $"'{argument.Name}' is declared twice in ':{extension.Namespace}.{syntax.Name}'."));
+                try { arguments.Add(ResolveField(argument, index, GesSchemaKind.Message, all)); }
+                catch (GesSchemaException error) { Report(error); }
             }
 
-            extension.Arguments = arguments;
-            extension.Result = syntax.IsPredicate ? [new GesResolvedType { Kind = GesSchemaTypeKind.Boolean, Offset = syntax.Offset }] : ResolveUnion(syntax.Result, all);
-            if (syntax.ResultOptional && extension.Result.Length > 1 && Array.Exists(extension.Result, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
-                throw Error(Code.InvalidUnion, syntax.ResultOffset, "A union with Nothing already holds an absent value; it is not optional as well.");
+            extension.Arguments = arguments.ToArray();
+            try
+            {
+                extension.Result = syntax.IsPredicate ? [new GesResolvedType { Kind = GesSchemaTypeKind.Boolean, Offset = syntax.Offset }] : ResolveUnion(syntax.Result, all, parts: true);
+                if (syntax.ResultOptional && extension.Result.Length > 1 && Array.Exists(extension.Result, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
+                    throw Error(Code.InvalidUnion, syntax.ResultOffset, "A union with Nothing already holds an absent value; it is not optional as well.");
+            }
+            catch (GesSchemaException error) { Report(error); }
         }
 
         _inInterface = false;

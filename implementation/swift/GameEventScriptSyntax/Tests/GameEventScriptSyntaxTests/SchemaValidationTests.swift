@@ -90,6 +90,86 @@ final class SchemaValidationTests: XCTestCase {
         }
     }
 
+    func testTheErrorDescribesTheFirstOfSyntaxAndRuleErrors() {
+        let sources = [
+            GesSchemaSource(name: "b.gess", text: "schema :B as {\n  x: :Missing\n  y: 3\n}"),
+            GesSchemaSource(name: "a.gess", text: "shared constant $a be 1\nschema :B as { z: :Number between 3 and 1 }"),
+        ]
+        guard let error = Self.failure(sources) else { return XCTFail("The sources are read") }
+        XCTAssertEqual(["schema.unknownName", "b.gess", "2", "6"], [error.code, error.sourceName, "\(error.line)", "\(error.column)"])
+        XCTAssertNil(error.other)
+        XCTAssertEqual(["schema.unknownName", "schema.syntax", "schema.duplicateName", "schema.invalidRange"], error.diagnostics.map(\.code))
+        XCTAssertEqual("b.gess", error.diagnostics[2].other?.sourceName)
+    }
+
+    /// Nobody knows what a source over its size limit declares, so no name is missing; what the others get wrong themselves is reported.
+    func testASourceOverItsSizeLimitHidesEveryName() {
+        let validation = GesSchemaSet.validate(sources: [
+            GesSchemaSource(name: "a.gess", text: String(repeating: " ", count: 1_048_577)),
+            GesSchemaSource(
+                name: "b.gess",
+                text: "schema :B as {\n  a: :Missing\n  b: @Missing\n  c: :Number between 0 and $missing\n  d: :Number between 3 and 1\n}\nmessages S as (Gone)"
+            ),
+        ])
+        XCTAssertEqual(["schema.tooLarge", "schema.invalidRange"], validation.diagnostics.map(\.code))
+    }
+
+    /// Whatever stands in a source, `validate` returns, and there is a set exactly without a finding.
+    func testRandomTextsNeverTrap() {
+        let words = [
+            "schema", ":A", ":B", "as", "{", "}", "(", ")", "[", "]", "with", "x", ":", "y:", ":Number", "between", "0", "and", "$c", "constant", "be", "message", "M", "messages", "@H", "handle", "of", "id", ":Text", "max",
+            "8", "projection", "where", "=", "computed by", "+", "default", "network", "owns", "client", "server", "sends", "reliable", "|", ",", "\n", "\n", "optional", "extend", "open", "type", "tags", "#a", "let", "imports",
+            "external", "extension", "function", "\"", "//", ":List", "depth", "key", "\0", "\u{fffd}", "é",
+        ]
+        var state: UInt64 = 20_270_101
+
+        func next(_ bound: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(bound))
+        }
+
+        for _ in 0..<20_000 {
+            var text = ""
+            for _ in 0..<next(60) {
+                text += next(20) == 0 ? String(Unicode.Scalar(UInt8(next(256)))) : words[next(words.count)]
+                if next(4) != 0 { text += " " }
+            }
+            let validation = GesSchemaSet.validate(sources: [GesSchemaSource(name: "", text: text)])
+            XCTAssertEqual(validation.diagnostics.isEmpty, validation.schemas != nil, text)
+        }
+    }
+
+    #if canImport(Darwin)
+        /// A set that fails to load lets go of its declarations, also of those that hold each other.
+        func testAFailedLoadLeavesNothingBehind() {
+            let texts = [
+                "schema :A as { with :A }\nschema :B as { with :C, b: :Missing }\nschema :C as { with :B }",
+                "projection :P of :Q as { a }\nprojection :Q of :P as { a }",
+                "schema :A as { a: :List(:A) max 3 depth 4, b: :A }\nschema :A as { c: :A }",
+                "handle @A of :A attached to @B\nhandle @B of :B attached to @A\nschema :A as { b: @B, c: :Gone }\nschema :B as { a: @A }\nhandle @A of :A with id :Text max 8",
+                "type :A as :B | :Number\ntype :B as :A | :Text max 8\nschema :C as { a: :A }",
+                "handle @A of :A with id :Text max 8\nschema :A as { a: :Number }\nprojection :P of :A as { a } where b = 1\nwire message M(a: @A)\nnetwork :N as {\n  client sends M reliable\n  server owns @A as :P\n  client subscribes @B\n}",
+                "open schema :A as { a :Number }\nextend schema :A with { b: :A optional }\nimports I { I }\nexternal :E as { a: :Gone }\nextension :a.b { function f(x: :Gone) }",
+            ]
+
+            func load(_ rounds: Int) -> Bool {
+                var failed = true
+                for _ in 0..<rounds { for text in texts { failed = failed && GesSchemaSet.validate(sources: [GesSchemaSource(name: "", text: text)]).hasErrors } }
+                return failed
+            }
+
+            // XCTest keeps what it notes of a thrown error until the pool is empty.
+            let warm = load(5)
+            var before = malloc_statistics_t()
+            malloc_zone_statistics(nil, &before)
+            let counted = autoreleasepool { load(100) }
+            var after = malloc_statistics_t()
+            malloc_zone_statistics(nil, &after)
+            XCTAssertTrue(warm && counted)
+            XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 100)
+        }
+    #endif
+
     /// A megabyte of broken entries is read in one pass. The bound is far above the time it takes, so that only quadratic work fails.
     func testAMegabyteOfBrokenLinesIsReadInOnePass() {
         let kinds = [
@@ -100,6 +180,22 @@ final class SchemaValidationTests: XCTestCase {
             let text = head + String(repeating: line, count: (1_048_576 - head.utf8.count) / line.utf8.count)
             let start = Date()
             XCTAssertTrue(GesSchemaSet.validate(sources: [GesSchemaSource(name: "", text: text)]).hasErrors)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 60, line)
+        }
+    }
+
+    /// So are declarations that each break a rule, `#` being a number of their own.
+    func testAMegabyteOfBrokenRulesIsCheckedInOnePass() {
+        let kinds = [
+            "schema :A# as { a: :B }\n", "schema :A as { a: :Number }\n", "schema :A# as { a: :Number default b }\n", "schema :A# as { a: :Number computed by b }\n",
+            "projection :P# of :P as { a }\n",
+        ]
+        for line in kinds {
+            var text = ""
+            let parts = line.split(separator: "#", omittingEmptySubsequences: false)
+            for number in 0..<((1_048_576 - 16) / (line.utf8.count + 5)) { text += parts.count == 1 ? line : "\(parts[0])\(number)\(parts[1])" }
+            let start = Date()
+            XCTAssertGreaterThan(GesSchemaSet.validate(sources: [GesSchemaSource(name: "", text: text)]).diagnostics.count, 10_000)
             XCTAssertLessThan(Date().timeIntervalSince(start), 60, line)
         }
     }

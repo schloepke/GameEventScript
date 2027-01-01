@@ -35,10 +35,14 @@ extension GesImportSet {
     @_spi(Syntax) public struct Names {
         private(set) var byName: [String: GesImportSet] = [:]
         private(set) var ordered: [GesImportSet] = []
+        // The source of each set of `ordered` while the schema set loads.
+        private var scopes: [GesFileScope] = []
 
-        mutating func add(_ set: GesImportSet) {
-            byName[set.name] = set
+        // A set whose name stands before is judged all the same, but the earlier one keeps the name.
+        mutating func add(_ set: GesImportSet, _ scope: GesFileScope, isFirst: Bool) {
+            if isFirst && byName[set.name] == nil { byName[set.name] = set }
             ordered.append(set)
+            scopes.append(scope)
         }
 
         // The set that an item of an import names, which has no direction, or nil.
@@ -47,39 +51,64 @@ extension GesImportSet {
             return set
         }
 
-        // A set may include others, but none that leads back to it, and at most 32 in a row (specs/Schemas.md#sets-of-imports).
-        func check() throws {
-            // The levels of each set: 1 when it includes none, 0 while it is being checked.
-            var levels: [String: Int] = [:]
-
-            func visit(_ set: GesImportSet, _ depth: Int) throws -> Int {
-                if let known = levels[set.name] { return known }
-                levels[set.name] = 0
-                var own = 1
-                for entry in set.entries {
-                    for item in entry.syntax.items {
-                        guard let included = named(item, of: entry.syntax) else { continue }
-                        let below = depth < Self.maximumLevels ? try visit(included, depth + 1) : Self.maximumLevels
-                        guard below > 0, below < Self.maximumLevels else {
-                            throw GesSchemaError(
-                                code: Code.cycle,
-                                sourceName: set.sourceName,
-                                line: item.place.line,
-                                column: item.place.column,
-                                message: below == 0 ? "The set of imports '\(included.name)' includes itself." : "Sets of imports nest more than \(Self.maximumLevels) levels.",
-                                end: (item.place.endLine, item.place.endColumn)
-                            )
-                        }
-                        own = max(own, below + 1)
-                    }
+        // A set may include others, but none that leads back to it, and at most 32 in a row (specs/Schemas.md#sets-of-imports). One error
+        // for each group of sets that include each other, at the first of them, and one for each chain that is too long, where it passes the
+        // limit.
+        mutating func check() {
+            defer { scopes = [] }
+            if ordered.isEmpty { return }
+            let maximumLevels = 32
+            var positions: [String: Int] = [:]
+            for (index, set) in ordered.enumerated() where positions[set.name] == nil { positions[set.name] = index }
+            let included = ordered.map { set in
+                set.entries.flatMap { entry in
+                    entry.syntax.items.compactMap { item in named(item, of: entry.syntax).map { (set: positions[$0.name]!, item: item) } }
                 }
-                levels[set.name] = own
-                return own
+            }
+            let cycles = GesSchemaCycles(ordered.count) { included[$0].map(\.set) }
+
+            func report(_ set: Int, _ item: GesImportItem, _ message: String) {
+                let place = item.place
+                scopes[set].report(
+                    GesSchemaError(
+                        code: Code.cycle,
+                        sourceName: ordered[set].sourceName,
+                        line: place.line,
+                        column: place.column,
+                        message: message,
+                        end: (place.endLine, place.endColumn),
+                        source: scopes[set].index
+                    )
+                )
             }
 
-            for set in ordered { _ = try visit(set, 1) }
-        }
+            for index in ordered.indices where cycles.isFirst(index) {
+                let (set, item) = included[index].first { cycles.joins(index, $0.set) }!
+                report(index, item, "The set of imports '\(ordered[set].name)' includes itself.")
+            }
+            // The greatest depth at which each set was visited, and the sets of the chains already reported.
+            var depths: [Int: Int] = [:]
+            var reported: Set<Int> = []
+            var path: [Int] = []
 
-        private static let maximumLevels = 32
+            func visit(_ index: Int) {
+                if cycles.contains(index) { return }
+                if let depth = depths[index], depth >= path.count { return }
+                depths[index] = path.count
+                path.append(index)
+                for (set, item) in included[index] {
+                    if path.count < maximumLevels {
+                        visit(set)
+                        continue
+                    }
+                    if !reported.contains(set) && !path.contains(where: reported.contains) { report(index, item, "Sets of imports nest more than \(maximumLevels) levels.") }
+                    reported.formUnion(path)
+                    reported.insert(set)
+                }
+                path.removeLast()
+            }
+
+            for index in ordered.indices { visit(index) }
+        }
     }
 }

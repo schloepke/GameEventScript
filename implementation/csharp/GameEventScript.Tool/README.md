@@ -997,8 +997,8 @@ dotnet ges schema generate map.gess --wire map --language csharp --namespace Gam
 dotnet ges schema generate network.gess --root Game --param worldSize=2km --language typescript -o game.ts
 ```
 
-`check` and `format` report every syntax error of every file, one line for each, and every other command that reads schemas does the same. Without one,
-`check` reports the first broken rule across the files ([Source errors](../../../specs/Schemas.md#source-errors)). *Since: Unreleased;* before, the first error only.
+`check` and every other command that reads schemas report every error of every file, one line for each, without those that only follow from another; `format`
+reports the syntax errors, because it checks no other rule ([Source errors](../../../specs/Schemas.md#source-errors)). *Since: Unreleased;* before, the first error only.
 
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
 TypeScript modules for browser and Node clients (Since: 0.7.0; both CLIs write identical text, see

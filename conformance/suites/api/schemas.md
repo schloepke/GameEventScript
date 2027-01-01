@@ -1066,7 +1066,7 @@ gesBlock: expect
 schema:
   error:
     code: "schema.cycle"
-    line: 2
+    line: 1
     column: 12
 ```
 
@@ -4416,7 +4416,7 @@ gesBlock: expect
 schema:
   error:
     code: "schema.cycle"
-    line: 2
+    line: 1
     column: 16
 ```
 
@@ -37091,7 +37091,7 @@ gesBlock: case
 id: error-reserved-network-name
 schemaApi:
   sources:
-    - "message Ping()\nnetwork :GesNet as {\n  server sends Ping reliable\n}\n"
+    - "wire message Ping()\nnetwork :GesNet as {\n  server sends Ping reliable\n}\n"
 ```
 
 ### Expectation

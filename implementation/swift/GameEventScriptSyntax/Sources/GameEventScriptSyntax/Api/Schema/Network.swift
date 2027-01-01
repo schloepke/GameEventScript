@@ -73,8 +73,6 @@ public final class GesNetworkOwner: @unchecked Sendable {
     /// Whether the route is written `accepting changes from` the other side: the owner takes change requests to the type
     /// from it (specs/HostRuntime.md#change-requests); without it, it rejects them with `noRight`.
     public let acceptsChanges: Bool
-    // Whether the route is written with a block, whose attached types have a store only with a line of their own.
-    let inBlock: Bool
     // The checked rule of `accepting changes from side where rule`; nil without one.
     @_spi(Syntax) public let changeRule: GesResolvedComputed?
     // The checked rule of `visible where rule` (specs/Network.md#visibility-rules); nil without one.
@@ -83,16 +81,12 @@ public final class GesNetworkOwner: @unchecked Sendable {
     /// The visibility rule of `owns @X visible where rule` as a generated layout describes it; nil without one.
     @_spi(Syntax) public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, handle.names, name: "", projection: "") } }
 
-    // The schema the other side reads, the projection or else the state; nil for a type without state.
-    var view: GesResolvedDeclaration? { projection?.declaration ?? handle.resolved.state }
-
     init(
         side: GesNetworkSide,
         handle: GesHandleType,
         projection: GesSchema?,
         sendsState: Bool,
         acceptsChanges: Bool,
-        inBlock: Bool,
         changeRule: GesResolvedComputed?,
         rule: GesResolvedComputed?
     ) {
@@ -101,7 +95,6 @@ public final class GesNetworkOwner: @unchecked Sendable {
         self.projection = projection
         self.sendsState = sendsState
         self.acceptsChanges = acceptsChanges
-        self.inBlock = inBlock
         self.changeRule = changeRule
         self.rule = rule
     }
@@ -175,6 +168,75 @@ public final class GesNetworkSubscription: @unchecked Sendable {
     }
 }
 
+// A network while its set loads, when the public descriptions of schemas and handle types do not exist yet.
+final class GesResolvedNetwork {
+    struct Route {
+        let side: GesNetworkSide
+        let verb: GesNetworkVerb
+        let root: GesResolvedDeclaration
+        let deliveryClass: GesNetworkClass
+        let rateMicroseconds: Int64
+    }
+
+    // One view of an `owns` route.
+    struct Owner {
+        let side: GesNetworkSide
+        let type: GesResolvedHandle
+        let projection: GesResolvedDeclaration?
+        let sendsState: Bool
+        let acceptsChanges: Bool
+        let inBlock: Bool
+        let changeRule: GesResolvedComputed?
+        let rule: GesResolvedComputed?
+
+        // The schema the other side reads, the projection or else the state; nil for a type without state.
+        var view: GesResolvedDeclaration? { projection ?? type.state }
+    }
+
+    // An `attached` line of an `owns` block.
+    struct Attached {
+        let side: GesNetworkSide
+        let type: GesResolvedHandle
+        let sendsState: Bool
+        let acceptsChanges: Bool
+        let changeRule: GesResolvedComputed?
+        let rule: GesResolvedComputed?
+    }
+
+    struct Subscription {
+        let side: GesNetworkSide
+        let type: GesResolvedHandle
+        let projection: GesResolvedDeclaration?
+    }
+
+    let syntax: GesSchemaDeclarationSyntax
+    let scope: GesFileScope
+    // The network's name and the party values that a broken part of it may declare.
+    let declaration: GesResolvedDeclaration
+    var parties: [GesResolvedParty] = []
+    var routes: [Route] = []
+    var owners: [Owner] = []
+    var attached: [Attached] = []
+    var subscriptions: [Subscription] = []
+    // The attached types with a store.
+    var attachedStores: [GesResolvedHandle] = []
+    // Whether it may own a type that its text does not tell.
+    var mayOwnAny: Bool
+    // The types of the owns routes, and those of them that are not known completely.
+    var owned: Set<ObjectIdentifier> = []
+    var broken: Set<ObjectIdentifier> = []
+
+    init(_ syntax: GesSchemaDeclarationSyntax, _ scope: GesFileScope) {
+        self.syntax = syntax
+        self.scope = scope
+        declaration = GesResolvedDeclaration(kind: .schema, name: syntax.name, offset: syntax.offset, scope: scope, syntax: syntax, tags: [])
+        mayOwnAny = syntax.isIncomplete
+    }
+
+    // Whether the owners of a type are not known, so that nothing that needs them is judged.
+    func isUnknown(_ root: GesResolvedHandle) -> Bool { mayOwnAny || broken.contains(ObjectIdentifier(root)) }
+}
+
 /// A network declaration: the routes of one client–server pair. Immutable; it can be bound any number of times.
 public final class GesNetwork: @unchecked Sendable {
     /// The declared name without the leading `:`.
@@ -237,31 +299,42 @@ public final class GesNetwork: @unchecked Sendable {
     // The views of an owned type; none for another type.
     @_spi(Syntax) public func views(_ handle: GesResolvedHandle) -> [GesNetworkOwner] { owners.filter { $0.handle.resolved === handle } }
 
-    init(
-        name: String,
-        module: String,
-        routes: [GesNetworkRoute],
-        owners: [GesNetworkOwner],
-        attached: [GesNetworkAttached],
-        subscriptions: [GesNetworkSubscription],
-        parties: [GesResolvedParty],
-        trimsText: Bool,
-        attachedStores: [GesResolvedHandle],
-        names: GesSchemaSet.Names
-    ) {
+    init(_ resolved: GesResolvedNetwork, _ names: GesSchemaSet.Names) {
         self.names = names
-        self.trimsText = trimsText
-        self.attached = attached
-        self.parties = parties
-        self.name = name
-        self.module = module
-        self.routes = routes
-        self.owners = owners
-        self.subscriptions = subscriptions
+        trimsText = resolved.syntax.trimIndex != nil
+        parties = resolved.parties
+        name = resolved.syntax.name
+        module = resolved.scope.module
+        routes = resolved.routes.enumerated().map { index, route in
+            GesNetworkRoute(index: index, side: route.side, verb: route.verb, root: route.root.schema!, deliveryClass: route.deliveryClass, rateMicroseconds: route.rateMicroseconds)
+        }
+        owners = resolved.owners.map { owner in
+            GesNetworkOwner(
+                side: owner.side,
+                handle: owner.type.publicType!,
+                projection: owner.projection?.schema,
+                sendsState: owner.sendsState,
+                acceptsChanges: owner.acceptsChanges,
+                changeRule: owner.changeRule,
+                rule: owner.rule
+            )
+        }
+        attached = resolved.attached.map { line in
+            GesNetworkAttached(
+                side: line.side,
+                handle: line.type.publicType!,
+                state: line.type.state!.schema!,
+                sendsState: line.sendsState,
+                acceptsChanges: line.acceptsChanges,
+                changeRule: line.changeRule,
+                rule: line.rule
+            )
+        }
+        subscriptions = resolved.subscriptions.map { GesNetworkSubscription(side: $0.side, handle: $0.type.publicType!, projection: $0.projection?.schema) }
         ownerStates = owners.map { $0.handle.resolved.state?.schema }
-        storePlans = GesNetworkStore.plan(owners, attached, attachedStores, subscriptions, parties)
+        storePlans = GesNetworkStore.plan(resolved)
         let several = zip(owners, owners.dropFirst()).contains { $0.handle.resolved === $1.handle.resolved }
-        unshared = GesNetworkStore.attached(routes, owners, attached, subscriptions, blocks: true).filter { handle in !attachedStores.contains { $0 === handle } }
+        unshared = GesNetworkStore.attached(resolved, blocks: true).filter { handle in !resolved.attachedStores.contains { $0 === handle } }
         hasBlockStores = several || !attached.isEmpty || !unshared.isEmpty
     }
 
@@ -358,48 +431,43 @@ public final class GesNetworkStore: @unchecked Sendable {
 
     // Whether the attached lines of a root's block hide its version, which may count changes of the attached state: with several
     // views or a rule in the block. Otherwise the block equals a route without one, whose stores carry the version.
-    static func linesHide(_ root: GesResolvedHandle, _ owners: [GesNetworkOwner], _ attached: [GesNetworkAttached]) -> Bool {
-        let lines = attached.filter { $0.handle.resolved.root === root }
-        let views = owners.filter { $0.handle.resolved === root }
+    static func linesHide(_ root: GesResolvedHandle, _ network: GesResolvedNetwork) -> Bool {
+        let lines = network.attached.filter { $0.type.root === root }
+        let views = network.owners.filter { $0.type === root }
         return !lines.isEmpty
             && (views.count > 1 || lines.contains { $0.changeRule != nil || $0.rule != nil } || views.contains { $0.changeRule != nil || $0.rule != nil })
     }
 
     // The stores of a network: every view of an owned type with state in the order of the owners, then by name the attached types
     // with a store. Runs while the schema set exists.
-    static func plan(
-        _ owners: [GesNetworkOwner],
-        _ lines: [GesNetworkAttached],
-        _ attached: [GesResolvedHandle],
-        _ subscriptions: [GesNetworkSubscription],
-        _ parties: [GesResolvedParty]
-    ) -> [Plan] {
-        func subscribed(_ type: GesHandleType, _ projection: GesSchema?) -> Bool { subscriptions.contains { $0.handle.name == type.name && $0.projection === projection } }
+    static func plan(_ network: GesResolvedNetwork) -> [Plan] {
+        func subscribed(_ type: GesResolvedHandle, _ projection: GesResolvedDeclaration?) -> Bool {
+            network.subscriptions.contains { $0.type === type && $0.projection === projection }
+        }
 
         var plans: [Plan] = []
-        for owner in owners {
-            let handle: GesResolvedHandle = owner.handle.resolved
-            guard let state = handle.state else { continue }
-            let views = owners.reduce(0) { $1.handle.resolved === handle ? $0 + 1 : $0 }
+        for owner in network.owners {
+            guard let view = owner.view, owner.type.state != nil else { continue }
+            let views = network.owners.count { $0.type === owner.type }
             plans.append(
                 Plan(
-                    type: owner.handle,
+                    type: owner.type.publicType!,
                     side: owner.side,
-                    projection: owner.projection,
-                    view: owner.projection ?? state.schema!,
+                    projection: owner.projection?.schema,
+                    view: view.schema!,
                     sendsState: owner.sendsState,
                     acceptsChanges: owner.acceptsChanges,
-                    subscribed: subscribed(owner.handle, owner.projection),
-                    hidesVersion: hides(handle, owner.projection != nil, views, linesHide(handle, owners, lines)),
+                    subscribed: subscribed(owner.type, owner.projection),
+                    hidesVersion: hides(owner.type, owner.projection != nil, views, linesHide(owner.type, network)),
                     changeRule: owner.changeRule,
                     rule: owner.rule,
-                    parties: parties
+                    parties: network.parties
                 )
             )
         }
-        for handle in attached {
-            let line = lines.first { $0.handle.resolved === handle }
-            let root = owners.first { $0.handle.resolved === handle.root }!
+        for handle in network.attachedStores {
+            let line = network.attached.first { $0.type === handle }
+            let root = network.owners.first { $0.type === handle.root }!
             plans.append(
                 Plan(
                     type: handle.publicType!,
@@ -408,11 +476,11 @@ public final class GesNetworkStore: @unchecked Sendable {
                     view: handle.state!.schema!,
                     sendsState: line?.sendsState ?? root.sendsState,
                     acceptsChanges: line?.acceptsChanges ?? root.acceptsChanges,
-                    subscribed: subscribed(handle.publicType!, nil),
-                    hidesVersion: line != nil && handle.versioned && linesHide(handle.root!, owners, lines),
+                    subscribed: subscribed(handle, nil),
+                    hidesVersion: line != nil && handle.versioned && linesHide(handle.root!, network),
                     changeRule: line?.changeRule,
                     rule: line?.rule,
-                    parties: parties
+                    parties: network.parties
                 )
             )
         }
@@ -422,23 +490,13 @@ public final class GesNetworkStore: @unchecked Sendable {
     // The attached types with a store, by name, which follow the views of the owned types: those of `attached` lines and those
     // with state attached to a root owned without a block that a route root, a store view or a subscribes route reaches; with
     // `blocks` also those a block leaves without a store.
-    static func attached(
-        _ routes: [GesNetworkRoute],
-        _ owners: [GesNetworkOwner],
-        _ lines: [GesNetworkAttached],
-        _ subscriptions: [GesNetworkSubscription],
-        blocks: Bool = false
-    ) -> [GesResolvedHandle] {
+    static func attached(_ network: GesResolvedNetwork, blocks: Bool = false) -> [GesResolvedHandle] {
         var owned: Set<ObjectIdentifier> = []
-        for owner in owners where blocks || !owner.inBlock { owned.insert(ObjectIdentifier(owner.handle.resolved)) }
-        var declarations = routes.map { $0.root.declaration }
-        for owner in owners {
-            if let view = owner.view { declarations.append(view) }
-        }
+        for owner in network.owners where blocks || !owner.inBlock { owned.insert(ObjectIdentifier(owner.type)) }
+        var declarations = network.routes.map(\.root) + network.owners.compactMap(\.view)
         var attached: [GesResolvedHandle] = []
         var attachedNames = Set<String>()
-        for type in lines.map({ $0.handle }) + subscriptions.map({ $0.handle }) {
-            let handle: GesResolvedHandle = type.resolved
+        for handle in network.attached.map(\.type) + network.subscriptions.map(\.type) {
             if handle.attached, let state = handle.state, attachedNames.insert(handle.name).inserted {
                 attached.append(handle)
                 declarations.append(state)
@@ -448,7 +506,7 @@ public final class GesNetworkStore: @unchecked Sendable {
         var next = 0
         while next < declarations.count {
             for (handle, _) in GesNetworkReach.handles(declarations[next], &visited) {
-                guard handle.attached, let state = handle.state, owned.contains(ObjectIdentifier(handle.root!)), attachedNames.insert(handle.name).inserted else { continue }
+                guard handle.attached, let state = handle.state, let root = handle.root, owned.contains(ObjectIdentifier(root)), attachedNames.insert(handle.name).inserted else { continue }
                 attached.append(handle)
                 declarations.append(state)
             }
@@ -677,278 +735,310 @@ extension GesFileScope {
     // The largest rate, 3600 seconds, in microseconds.
     private static let maximumRateMicroseconds: Int64 = 3_600_000_000
 
-    /// Resolves the networks of this source once every declaration has its public description.
-    func resolveNetworks(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration], _ names: GesSchemaSet.Names, _ networks: inout [GesNetwork]) throws {
+    /// Resolves the networks of this source once every declaration is checked.
+    func resolveNetworks(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration], _ networks: inout [GesResolvedNetwork]) {
         defer { releaseNames() }
         for syntax in networkSyntaxes {
-            let parties = try resolveParties(syntax, all)
-            var routes: [GesNetworkRoute] = []
-            var owners: [GesNetworkOwner] = []
-            var attached: [GesNetworkAttached] = []
-            var carried: [(syntax: GesSchemaRouteSyntax, root: GesResolvedDeclaration)] = []
-            var seen: Set<String> = []
-            for route in syntax.routes {
-                if route.subscribes { continue }
+            let network = GesResolvedNetwork(syntax, self)
+            resolve(network, all, messages)
+            networks.append(network)
+        }
+    }
+
+    private func resolve(_ network: GesResolvedNetwork, _ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration]) {
+        let syntax = network.syntax
+        addPossible(syntax, network.declaration)
+        resolveParties(network, all)
+        var carried: [(syntax: GesSchemaRouteSyntax, root: GesResolvedDeclaration)] = []
+        for route in syntax.routes where !route.subscribes {
+            do {
                 if route.owns {
-                    try resolveOwns(route, syntax.name, all, parties, &owners, &attached)
+                    try resolveOwns(route, all, network)
                     continue
                 }
-                let index = routes.count
-                // A route names a message or message set without a colon and a schema with one.
-                if !route.isMessage { try refuseExternal(route.root, route.rootOffset) }
-                guard let root = (route.isMessage ? messages : all)[route.root] else {
-                    let message =
-                        route.isMessage
-                        ? "Message or message set '\(route.root)' is not declared."
-                        : messages[route.root]?.kind == .messages
-                            ? "':\(route.root)' is no declared schema; a message set is named without ':', as '\(route.root)'." : "':\(route.root)' is no declared schema."
-                    throw error(Code.unknownName, route.rootOffset, message)
+                let resolved = try resolveRoute(route, all, messages)
+                if network.routes.contains(where: { $0.side == resolved.side && $0.verb == resolved.verb && $0.root === resolved.root }) {
+                    throw error(Code.duplicateRoute, route.offset, "The \(route.server ? "server" : "client") \(route.publishes ? "publishes" : "sends") '\(route.root)' twice.")
                 }
-                if root.syntax.wireGroup == nil { throw error(Code.invalidRoute, route.rootOffset, "'\(route.root)' has no wire role.") }
-                if root.isAbstract { throw error(Code.invalidRoute, route.rootOffset, "'\(route.root)' is abstract.") }
-                if route.publishes && root.kind != .schema {
-                    throw error(Code.invalidRoute, route.rootOffset, "'\(route.root)' is no schema; only a schema is published.")
-                }
-                let deliveryClass: GesNetworkClass
-                switch route.routeClass {
-                case .reliable: deliveryClass = .reliable
-                case .latest: deliveryClass = .latest
-                case .bulk: deliveryClass = .bulk
-                }
-                if route.publishes ? deliveryClass == .bulk : deliveryClass == .latest {
-                    throw error(Code.invalidRoute, route.classOffset, route.publishes ? "A topic is published latest or reliable." : "A route sends reliable or bulk.")
-                }
-                var rate: Int64 = 0
-                if let value = route.rate {
-                    if !route.publishes { throw error(Code.invalidRoute, value.offset, "Only a published topic has a rate.") }
-                    rate = try rateMicroseconds(value)
-                }
-                let side = route.server ? "server" : "client"
-                let verb = route.publishes ? "publishes" : "sends"
-                if !seen.insert("\(side) \(verb) \(route.isMessage ? "" : ":")\(route.root)").inserted {
-                    throw error(Code.duplicateRoute, route.offset, "The \(side) \(verb) '\(route.root)' twice.")
-                }
-                routes.append(
-                    GesNetworkRoute(
-                        index: index,
-                        side: route.server ? .server : .client,
-                        verb: route.publishes ? .publishes : .sends,
-                        root: root.schema!,
-                        deliveryClass: deliveryClass,
-                        rateMicroseconds: rate
-                    )
-                )
-                carried.append((route, root))
-            }
-            owners.sort {
-                if $0.handle.name != $1.handle.name { return GesText.scalarLess($0.handle.name, $1.handle.name) }
-                return GesText.scalarLess($0.projection?.name ?? "", $1.projection?.name ?? "")
-            }
-            attached.sort { GesText.scalarLess($0.handle.name, $1.handle.name) }
-            try checkLeases(syntax, owners)
-            for (route, root) in carried {
-                var visited: Set<ObjectIdentifier> = []
-                try checkHandles(root, route, owners, attached, &visited)
-            }
-            let subscriptions = try subscriptions(syntax, all, owners, attached)
-            let attachedStores = GesNetworkStore.attached(routes, owners, attached, subscriptions)
-            // Without a block an attached store follows its root's route, whose rules cannot read the attached state.
-            for handle in attachedStores {
-                for route in syntax.routes where route.owns && !route.block && route.root == handle.root!.name {
-                    let line = route.lines[0]
-                    if line.visibility == nil && line.changeRule == nil { continue }
-                    throw error(
+                network.routes.append(resolved)
+                carried.append((route, resolved.root))
+            } catch { report(error) }
+        }
+        network.owners.sort { Self.isBefore($0.type, $0.projection, $1.type, $1.projection) }
+        network.attached.sort { GesText.scalarLess($0.type.name, $1.type.name) }
+        checkLeases(network)
+        for (route, root) in carried {
+            var visited: Set<ObjectIdentifier> = []
+            do { try checkHandles(root, route, network, &visited) } catch { report(error) }
+        }
+        for route in syntax.routes where route.subscribes {
+            do { network.subscriptions.append(try subscription(route, all, network)) } catch { report(error) }
+        }
+        network.subscriptions.sort { Self.isBefore($0.type, $0.projection, $1.type, $1.projection) }
+        network.attachedStores = GesNetworkStore.attached(network)
+        // Without a block an attached store follows its root's route, whose rules cannot read the attached state.
+        for handle in network.attachedStores {
+            for route in syntax.routes where route.owns && !route.block && route.root == handle.root!.name && route.lines.count == 1 {
+                let line = route.lines[0]
+                if line.visibility == nil && line.changeRule == nil { continue }
+                report(
+                    error(
                         Code.invalidRoute,
                         line.visibility == nil ? line.changeRuleOffset : line.visibilityOffset,
                         "'@\(handle.name)' is attached to '@\(route.root)' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @\(route.root) { as @\(route.root) ... attached @\(handle.name) ... }'."
                     )
-                }
+                )
             }
-            // The schemas the stores encode their entries with.
-            for view in owners.compactMap(\.view) + attachedStores.compactMap(\.state) { try GesSchemaBinder.refuseAddedFields(view) }
-            networks.append(
-                GesNetwork(name: syntax.name, module: module, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores, names: names)
-            )
         }
+        // The schemas the stores encode their entries with.
+        for view in network.owners.compactMap(\.view) + network.attachedStores.compactMap(\.state) { GesSchemaBinder.reportAddedFields(view) }
+    }
+
+    // The order of views: by the type's name, then the full state and the projections by name.
+    private static func isBefore(_ left: GesResolvedHandle, _ view: GesResolvedDeclaration?, _ right: GesResolvedHandle, _ other: GesResolvedDeclaration?) -> Bool {
+        left === right ? GesText.scalarLess(view?.name ?? "", other?.name ?? "") : GesText.scalarLess(left.name, right.name)
+    }
+
+    /// A route that sends or publishes: its root, its class and its rate.
+    private func resolveRoute(
+        _ route: GesSchemaRouteSyntax,
+        _ all: [String: GesResolvedDeclaration],
+        _ messages: [String: GesResolvedDeclaration]
+    ) throws -> GesResolvedNetwork.Route {
+        // A route names a message or message set without a colon and a schema with one.
+        if !route.isMessage { try refuseExternal(route.root, route.rootOffset) }
+        guard let root = (route.isMessage ? messages : all)[route.root] else {
+            let message =
+                route.isMessage
+                ? "Message or message set '\(route.root)' is not declared."
+                : messages[route.root]?.kind == .messages
+                    ? "':\(route.root)' is no declared schema; a message set is named without ':', as '\(route.root)'." : "':\(route.root)' is no declared schema."
+            throw missing(route.isMessage ? .message : .type, route.root, Code.unknownName, route.rootOffset, message)
+        }
+        if root.syntax.wireGroup == nil { throw error(Code.invalidRoute, route.rootOffset, "'\(route.root)' has no wire role.") }
+        if root.isAbstract { throw error(Code.invalidRoute, route.rootOffset, "'\(route.root)' is abstract.") }
+        if route.publishes && root.kind != .schema {
+            throw error(Code.invalidRoute, route.rootOffset, "'\(route.root)' is no schema; only a schema is published.")
+        }
+        let deliveryClass: GesNetworkClass
+        switch route.routeClass {
+        case .reliable: deliveryClass = .reliable
+        case .latest: deliveryClass = .latest
+        case .bulk: deliveryClass = .bulk
+        }
+        if route.publishes ? deliveryClass == .bulk : deliveryClass == .latest {
+            throw error(Code.invalidRoute, route.classOffset, route.publishes ? "A topic is published latest or reliable." : "A route sends reliable or bulk.")
+        }
+        var rate: Int64 = 0
+        if let value = route.rate {
+            if !route.publishes { throw error(Code.invalidRoute, value.offset, "Only a published topic has a rate.") }
+            rate = try rateMicroseconds(value)
+        }
+        return GesResolvedNetwork.Route(
+            side: route.server ? .server : .client,
+            verb: route.publishes ? .publishes : .sends,
+            root: root,
+            deliveryClass: deliveryClass,
+            rateMicroseconds: rate
+        )
     }
 
     /// An `owns` route: one owner per view of its type, the one of a route without a block or the `as` lines of its block, and
-    /// the `attached` lines of the block.
-    private func resolveOwns(
-        _ route: GesSchemaRouteSyntax,
-        _ network: String,
-        _ all: [String: GesResolvedDeclaration],
-        _ parties: [GesResolvedParty],
-        _ owners: inout [GesNetworkOwner],
-        _ attached: inout [GesNetworkAttached]
-    ) throws {
-        let handle = try handle(route.root, route.rootOffset)
-        if handle.attached { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' is attached to '@\(handle.root!.name)'; its root's owner owns it.") }
-        if owners.contains(where: { $0.handle.name == route.root }) {
-            throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two owns routes.")
+    /// the `attached` lines of the block. Each line is judged on its own, and so is each of its rules.
+    private func resolveOwns(_ route: GesSchemaRouteSyntax, _ all: [String: GesResolvedDeclaration], _ network: GesResolvedNetwork) throws {
+        guard let handle = handles[route.root] else {
+            network.mayOwnAny = true
+            throw missing(.handleType, route.root, Code.unknownName, route.rootOffset, "Handle type '@\(route.root)' is not declared.")
         }
-        let side = route.server ? GesNetworkSide.server : .client
+        if handle.attached {
+            throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' is attached to '@\(handle.syntax.root)'; its root's owner owns it.")
+        }
+        let isFirst = network.owned.insert(ObjectIdentifier(handle)).inserted
+        // The first route counts, and another one is only judged.
+        if !isFirst { report(error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two owns routes.")) }
+        var owners: [GesResolvedNetwork.Owner] = []
+        var attached: [GesResolvedNetwork.Attached] = []
         for line in route.lines {
-            var type = handle
-            if line.attached {
-                type = try self.handle(line.handle, line.nameOffset)
-                if !type.attached || type.root !== handle || type.state == nil {
-                    throw error(Code.invalidRoute, line.nameOffset, "'@\(line.handle)' is no type with state attached to '@\(route.root)'.")
-                }
-                if attached.contains(where: { $0.handle.name == line.handle }) {
-                    throw error(Code.duplicateRoute, line.offset, "The block of '@\(route.root)' names '@\(line.handle)' twice.")
-                }
-            } else if !line.handle.isEmpty && line.handle != route.root {
-                throw error(Code.invalidRoute, line.nameOffset, "The block of '@\(route.root)' lists its full state as '@\(route.root)', not as '@\(line.handle)'.")
+            var isSound = false
+            do { isSound = try resolveOwnsLine(route, line, handle, all, network, &owners, &attached) } catch { report(error) }
+            if !isSound { network.broken.insert(ObjectIdentifier(handle)) }
+        }
+        if !isFirst { return }
+        network.owners += owners
+        network.attached += attached
+    }
+
+    /// One line of an `owns` route; false when one of its rules is wrong.
+    private func resolveOwnsLine(
+        _ route: GesSchemaRouteSyntax,
+        _ line: GesSchemaOwnsLineSyntax,
+        _ handle: GesResolvedHandle,
+        _ all: [String: GesResolvedDeclaration],
+        _ network: GesResolvedNetwork,
+        _ owners: inout [GesResolvedNetwork.Owner],
+        _ attached: inout [GesResolvedNetwork.Attached]
+    ) throws -> Bool {
+        var type = handle
+        if line.attached {
+            type = try self.handle(line.handle, line.nameOffset)
+            if type.isRootBroken || type.isStateBroken { throw GesSchemaHidden() }
+            if !type.attached || type.root !== handle || type.state == nil {
+                throw error(Code.invalidRoute, line.nameOffset, "'@\(line.handle)' is no type with state attached to '@\(route.root)'.")
             }
-            if line.sendingState && type.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to send.") }
-            if !line.changesFrom.isEmpty && line.changesFrom == (route.server ? "server" : "client") {
-                throw error(Code.invalidRoute, line.changesOffset, "The owner of '@\(type.name)' changes it itself; it accepts changes only from the other side.")
+            if attached.contains(where: { $0.type === type }) {
+                throw error(Code.duplicateRoute, line.offset, "The block of '@\(route.root)' names '@\(line.handle)' twice.")
             }
-            if !line.changesFrom.isEmpty && type.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to change.") }
-            var projection: GesResolvedDeclaration?
-            if !line.projection.isEmpty {
-                try refuseExternal(line.projection, line.nameOffset)
-                projection = all[line.projection]
-                guard let projection else { throw error(Code.unknownName, line.nameOffset, "':\(line.projection)' is no declared schema.") }
-                guard let state = handle.state, projection.narrows(state) else {
-                    throw error(Code.invalidProjection, line.nameOffset, "':\(line.projection)' is no projection of the state of '@\(route.root)'.")
-                }
-            }
-            if !line.attached && owners.contains(where: { $0.handle.name == route.root && $0.projection === projection?.schema }) {
-                throw error(Code.duplicateRoute, line.offset, "The block of '@\(route.root)' lists '\(projection.map { ":" + $0.name } ?? "@" + route.root)' twice.")
-            }
-            var changes: GesResolvedComputed?
-            if let rule = line.changeRule { changes = try resolveVisibility(type, rule, line.changeRuleOffset, "change", network, parties) }
-            var visibility: GesResolvedComputed?
-            if let rule = line.visibility {
-                if type.state == nil { throw error(Code.invalidRoute, line.visibilityOffset, "'@\(route.root)' has no state for a visibility rule to read.") }
-                visibility = try resolveVisibility(type, rule, line.visibilityOffset, "visibility", network, parties)
-            }
-            if line.attached {
-                attached.append(
-                    GesNetworkAttached(
-                        side: side,
-                        handle: type.publicType!,
-                        state: type.state!.schema!,
-                        sendsState: line.sendingState,
-                        acceptsChanges: !line.changesFrom.isEmpty,
-                        changeRule: changes,
-                        rule: visibility
-                    )
-                )
-            } else {
-                owners.append(
-                    GesNetworkOwner(
-                        side: side,
-                        handle: handle.publicType!,
-                        projection: projection?.schema,
-                        sendsState: line.sendingState,
-                        acceptsChanges: !line.changesFrom.isEmpty,
-                        inBlock: route.block,
-                        changeRule: changes,
-                        rule: visibility
-                    )
-                )
+        } else if !line.handle.isEmpty && line.handle != route.root {
+            throw error(Code.invalidRoute, line.nameOffset, "The block of '@\(route.root)' lists its full state as '@\(route.root)', not as '@\(line.handle)'.")
+        }
+        let hasState = type.state != nil || type.isStateBroken
+        if line.sendingState && !hasState { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to send.") }
+        if !line.changesFrom.isEmpty && line.changesFrom == (route.server ? "server" : "client") {
+            throw error(Code.invalidRoute, line.changesOffset, "The owner of '@\(type.name)' changes it itself; it accepts changes only from the other side.")
+        }
+        if !line.changesFrom.isEmpty && !hasState { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to change.") }
+        var projection: GesResolvedDeclaration?
+        if !line.projection.isEmpty {
+            try refuseExternal(line.projection, line.nameOffset)
+            projection = all[line.projection]
+            guard let projection else { throw missing(.type, line.projection, Code.unknownName, line.nameOffset, "':\(line.projection)' is no declared schema.") }
+            if handle.isStateBroken { throw GesSchemaHidden() }
+            guard let state = handle.state, try projection.knownToNarrow(state) else {
+                throw error(Code.invalidProjection, line.nameOffset, "':\(line.projection)' is no projection of the state of '@\(route.root)'.")
             }
         }
+        if !line.attached && owners.contains(where: { $0.projection === projection }) {
+            throw error(Code.duplicateRoute, line.offset, "The block of '@\(route.root)' lists '\(projection.map { ":" + $0.name } ?? "@" + route.root)' twice.")
+        }
+        if line.visibility != nil && !hasState { throw error(Code.invalidRoute, line.visibilityOffset, "'@\(route.root)' has no state for a visibility rule to read.") }
+        if type.isStateBroken { return false }
+        var isSound = true
+
+        func rule(_ syntax: GesSchemaExpressionSyntax?, _ offset: Int, _ name: String) -> GesResolvedComputed? {
+            guard let syntax else { return nil }
+            do { return try resolveVisibility(type, syntax, offset, name, network.declaration, network.parties) } catch {
+                report(error)
+                isSound = false
+                return nil
+            }
+        }
+
+        let changes = rule(line.changeRule, line.changeRuleOffset, "change")
+        let visibility = rule(line.visibility, line.visibilityOffset, "visibility")
+        let side: GesNetworkSide = route.server ? .server : .client
+        let accepts = !line.changesFrom.isEmpty
+        if line.attached {
+            attached.append(.init(side: side, type: type, sendsState: line.sendingState, acceptsChanges: accepts, changeRule: changes, rule: visibility))
+        } else {
+            owners.append(
+                .init(
+                    side: side,
+                    type: handle,
+                    projection: projection,
+                    sendsState: line.sendingState,
+                    acceptsChanges: accepts,
+                    inBlock: route.block,
+                    changeRule: changes,
+                    rule: visibility
+                )
+            )
+        }
+        return isSound
     }
 
     /// The party values of a network in declared order: each named once, a handle type without `~` and projection, a Boolean,
     /// a closed Tag, or a Number, Quantity or Percentage with at most `integer` and a range of literals or constants.
-    private func resolveParties(_ syntax: GesSchemaDeclarationSyntax, _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedParty] {
-        var parties: [GesResolvedParty] = []
-        for party in syntax.parties {
-            if parties.contains(where: { $0.name == party.name }) { throw error(Code.duplicateName, party.offset, "The network declares the party value '\(party.name)' twice.") }
-            let type = try resolvePartyType(party.type, all)
-            let constraints = type.constraints
-            let valid: Bool
-            switch type.kind {
-            case .boolean: valid = true
-            case .handle: valid = type.projection == nil && type.within == nil && !type.versioned
-            case .tag: valid = type.tags != nil && type.anchor == .none
-            case .number, .quantity, .percentage:
-                valid = !constraints.wrapping && constraints.step == nil && constraints.delta == nil && !(constraints.lower?.isParameter ?? false) && !(constraints.upper?.isParameter ?? false)
-            default: valid = false
-            }
-            if !valid {
-                throw error(
-                    Code.invalidRoute,
-                    party.type.offset,
-                    "A party value is a handle without '~', projection and 'in', a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants."
-                )
-            }
-            parties.append(GesResolvedParty(name: party.name, type: type, offset: party.offset))
-        }
-        return parties
-    }
-
-    /// The subscribes routes by store: each names a type with state that the other side owns, directly or through its root, and a
-    /// listed view of it; without a projection the full state or else the only view.
-    private func subscriptions(
-        _ syntax: GesSchemaDeclarationSyntax,
-        _ all: [String: GesResolvedDeclaration],
-        _ owners: [GesNetworkOwner],
-        _ attached: [GesNetworkAttached]
-    ) throws -> [GesNetworkSubscription] {
-        var subscriptions: [GesNetworkSubscription] = []
-        for route in syntax.routes where route.subscribes {
-            let handle = try handle(route.root, route.rootOffset)
-            let side = route.server ? "server" : "client"
-            let owned = handle.attached ? handle.root! : handle
-            let views = owners.filter { $0.handle.resolved === owned }
-            if views.isEmpty { throw error(Code.invalidRoute, route.rootOffset, "No side owns '@\(route.root)'; a side subscribes only to a store the other side owns.") }
-            if views[0].side == (route.server ? .server : .client) {
-                throw error(Code.invalidRoute, route.rootOffset, "The \(side) owns '@\(route.root)'; it subscribes only to a store the other side owns.")
-            }
-            if handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to subscribe to.") }
-            if handle.attached && views[0].inBlock && !attached.contains(where: { $0.handle.resolved === handle }) {
-                throw error(Code.invalidRoute, route.rootOffset, "The block of '@\(owned.name)' has no line for '@\(route.root)', so it has no store.")
-            }
-            var projection: GesSchema?
-            if !route.projection.isEmpty {
-                try refuseExternal(route.projection, route.projectionOffset)
-                guard let named = all[route.projection] else { throw error(Code.unknownName, route.projectionOffset, "':\(route.projection)' is no declared schema.") }
-                if handle.attached || !views.contains(where: { $0.projection === named.schema }) {
-                    throw error(Code.invalidRoute, route.projectionOffset, "The network lists no view ':\(route.projection)' of '@\(route.root)'.")
+    private func resolveParties(_ network: GesResolvedNetwork, _ all: [String: GesResolvedDeclaration]) {
+        for party in network.syntax.parties {
+            do {
+                if network.parties.contains(where: { $0.name == party.name }) {
+                    throw error(Code.duplicateName, party.offset, "The network declares the party value '\(party.name)' twice.")
                 }
-                projection = named.schema
-            } else if !handle.attached, let first = views[0].projection {
-                if views.count > 1 {
+                let type = try resolvePartyType(party.type, all)
+                let constraints = type.constraints
+                let valid: Bool
+                switch type.kind {
+                case .boolean: valid = true
+                case .handle: valid = type.projection == nil && type.within == nil && !type.versioned
+                case .tag: valid = type.tags != nil && type.anchor == .none
+                case .number, .quantity, .percentage:
+                    valid = !constraints.wrapping && constraints.step == nil && constraints.delta == nil && !(constraints.lower?.isParameter ?? false) && !(constraints.upper?.isParameter ?? false)
+                default: valid = false
+                }
+                if !valid {
                     throw error(
                         Code.invalidRoute,
-                        route.rootOffset,
-                        "The network lists several views of '@\(route.root)' without its full state; name one, as in '@\(route.root)(:\(first.name))'."
+                        party.type.offset,
+                        "A party value is a handle without '~', projection and 'in', a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants."
                     )
                 }
-                projection = first
+                network.parties.append(GesResolvedParty(name: party.name, type: type, offset: party.offset))
+            } catch {
+                network.declaration.addPossible(party.name)
+                report(error)
             }
-            if subscriptions.contains(where: { $0.handle.name == route.root && $0.projection === projection }) {
-                throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)'\(projection.map { " as ':\($0.name)'" } ?? "") in two subscribes routes.")
+        }
+    }
+
+    /// A `subscribes` route: it names a type with state that the other side owns, directly or through its root, and a listed view
+    /// of it; without a projection the full state or else the only view.
+    private func subscription(_ route: GesSchemaRouteSyntax, _ all: [String: GesResolvedDeclaration], _ network: GesResolvedNetwork) throws -> GesResolvedNetwork.Subscription {
+        let handle = try handle(route.root, route.rootOffset)
+        let side: GesNetworkSide = route.server ? .server : .client
+        guard !handle.isStateBroken, let owned = handle.attached ? handle.root : handle, !network.isUnknown(owned) else { throw GesSchemaHidden() }
+        let views = network.owners.filter { $0.type === owned }
+        if views.isEmpty { throw error(Code.invalidRoute, route.rootOffset, "No side owns '@\(route.root)'; a side subscribes only to a store the other side owns.") }
+        if views[0].side == side {
+            throw error(
+                Code.invalidRoute,
+                route.rootOffset,
+                "The \(route.server ? "server" : "client") owns '@\(route.root)'; it subscribes only to a store the other side owns."
+            )
+        }
+        if handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to subscribe to.") }
+        if handle.attached && views[0].inBlock && !network.attached.contains(where: { $0.type === handle }) {
+            throw error(Code.invalidRoute, route.rootOffset, "The block of '@\(owned.name)' has no line for '@\(route.root)', so it has no store.")
+        }
+        var projection: GesResolvedDeclaration?
+        if !route.projection.isEmpty {
+            try refuseExternal(route.projection, route.projectionOffset)
+            guard let named = all[route.projection] else {
+                throw missing(.type, route.projection, Code.unknownName, route.projectionOffset, "':\(route.projection)' is no declared schema.")
             }
-            subscriptions.append(GesNetworkSubscription(side: route.server ? .server : .client, handle: handle.publicType!, projection: projection))
+            if handle.attached || !views.contains(where: { $0.projection === named }) {
+                throw error(Code.invalidRoute, route.projectionOffset, "The network lists no view ':\(route.projection)' of '@\(route.root)'.")
+            }
+            projection = named
+        } else if !handle.attached, let first = views[0].projection {
+            if views.count > 1 {
+                throw error(
+                    Code.invalidRoute,
+                    route.rootOffset,
+                    "The network lists several views of '@\(route.root)' without its full state; name one, as in '@\(route.root)(:\(first.name))'."
+                )
+            }
+            projection = first
         }
-        subscriptions.sort {
-            if $0.handle.name != $1.handle.name { return GesText.scalarLess($0.handle.name, $1.handle.name) }
-            return GesText.scalarLess($0.projection?.name ?? "", $1.projection?.name ?? "")
+        if network.subscriptions.contains(where: { $0.type === handle && $0.projection === projection }) {
+            throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)'\(projection.map { " as ':\($0.name)'" } ?? "") in two subscribes routes.")
         }
-        return subscriptions
+        return GesResolvedNetwork.Subscription(side: side, type: handle, projection: projection)
     }
 
     /// A lease type's store stands beside the store of the leased type at the same owner, whose rights a request for a lease needs
     /// (specs/Network.md#lease-stores).
-    private func checkLeases(_ syntax: GesSchemaDeclarationSyntax, _ owners: [GesNetworkOwner]) throws {
-        for route in syntax.routes where route.owns {
-            let lease = try handle(route.root, route.rootOffset)
-            if !lease.isLease { continue }
+    private func checkLeases(_ network: GesResolvedNetwork) {
+        for route in network.syntax.routes where route.owns {
+            guard let lease = handles[route.root], lease.isLease, let root = lease.root, !network.isUnknown(root) else { continue }
             let side: GesNetworkSide = route.server ? .server : .client
-            if !owners.contains(where: { $0.handle.resolved === lease.root && $0.side == side }) {
-                throw error(
+            if network.owners.contains(where: { $0.type === root && $0.side == side }) { continue }
+            report(
+                error(
                     Code.invalidRoute,
                     route.rootOffset,
-                    "'@\(route.root)' leases '@\(lease.root!.name)', which the \(route.server ? "server" : "client") does not own; both have the same owner."
+                    "'@\(route.root)' leases '@\(root.name)', which the \(route.server ? "server" : "client") does not own; both have the same owner."
                 )
-            }
+            )
         }
     }
 
@@ -957,36 +1047,29 @@ extension GesFileScope {
     private func checkHandles(
         _ declaration: GesResolvedDeclaration,
         _ route: GesSchemaRouteSyntax,
-        _ owners: [GesNetworkOwner],
-        _ attached: [GesNetworkAttached],
+        _ network: GesResolvedNetwork,
         _ visited: inout Set<ObjectIdentifier>
     ) throws {
         if !visited.insert(ObjectIdentifier(declaration)).inserted { return }
         for field in declaration.fields {
-            for type in field.alternatives { try checkHandles(type, route, owners, attached, &visited) }
+            for type in field.alternatives { try checkHandles(type, route, network, &visited) }
         }
-        for member in declaration.members { try checkHandles(member, route, owners, attached, &visited) }
+        for member in declaration.members { try checkHandles(member, route, network, &visited) }
     }
 
-    private func checkHandles(
-        _ type: GesResolvedType,
-        _ route: GesSchemaRouteSyntax,
-        _ owners: [GesNetworkOwner],
-        _ attached: [GesNetworkAttached],
-        _ visited: inout Set<ObjectIdentifier>
-    ) throws {
-        if type.kind == .handle, let handle = type.handle { try checkHandle(type, handle, route, owners, attached) }
+    private func checkHandles(_ type: GesResolvedType, _ route: GesSchemaRouteSyntax, _ network: GesResolvedNetwork, _ visited: inout Set<ObjectIdentifier>) throws {
+        if type.kind == .handle, let handle = type.handle { try checkHandle(type, handle, route, network) }
         if let element = type.element {
-            for alternative in element { try checkHandles(alternative, route, owners, attached, &visited) }
+            for alternative in element { try checkHandles(alternative, route, network, &visited) }
         }
-        if let reference = type.reference { try checkHandles(reference, route, owners, attached, &visited) }
+        if let reference = type.reference { try checkHandles(reference, route, network, &visited) }
     }
 
-    private func checkHandle(_ type: GesResolvedType, _ handle: GesResolvedHandle, _ route: GesSchemaRouteSyntax, _ owners: [GesNetworkOwner], _ attached: [GesNetworkAttached]) throws {
-        let root = handle.attached ? handle.root! : handle
-        let views = owners.filter { $0.handle.resolved === root }
+    private func checkHandle(_ type: GesResolvedType, _ handle: GesResolvedHandle, _ route: GesSchemaRouteSyntax, _ network: GesResolvedNetwork) throws {
+        guard let root = handle.attached ? handle.root : handle, !handle.isStateBroken, !network.isUnknown(root) else { return }
+        let views = network.owners.filter { $0.type === root }
         if views.isEmpty || (views[0].side == .server) != route.server { return }
-        let lines = GesNetworkStore.linesHide(root, owners, attached)
+        let lines = GesNetworkStore.linesHide(root, network)
         let written = "'@\(handle.name)\(type.projection.map { "(:\($0.name))" } ?? "")'"
         let hides: Bool
         if handle.attached {
@@ -995,7 +1078,7 @@ extension GesFileScope {
         } else if views.count == 1 {
             // The only view: the reading side applies what the handle's projection selects from it.
             let projection = views[0].projection
-            if let projection, type.projection !== projection.declaration, !(type.projection?.narrows(projection.declaration) ?? false) {
+            if let projection, type.projection !== projection, try type.projection?.knownToNarrow(projection) != true {
                 throw error(Code.invalidProjection, route.rootOffset, "'\(route.root)' carries \(written) to a side that reads it only as ':\(projection.name)'.")
             }
             hides = projection != nil && handle.versionKind == .revision || GesNetworkStore.hides(handle, projection != nil, 1, lines)
@@ -1025,11 +1108,7 @@ extension GesFileScope {
     /// A time quantity, a literal or a constant, in microseconds rounded down and up: -1 for a negative one and some number
     /// above the maximum for one beyond it.
     func microseconds(_ value: GesSchemaValueSyntax, _ what: String, _ code: String, _ maximum: Int64) throws -> (down: Int64, up: Int64) {
-        var literal = value
-        if !value.constant.isEmpty {
-            guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is neither declared in this file nor shared.") }
-            literal = constant
-        }
+        let literal = try constant(value)
         if literal.unit != .second || literal.isPercent { throw error(code, value.offset, "\(what) is a time quantity.") }
         var micros = literal.value.significand
         if micros < 0 { return (-1, -1) }

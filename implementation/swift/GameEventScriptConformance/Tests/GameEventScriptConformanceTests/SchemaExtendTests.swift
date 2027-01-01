@@ -142,8 +142,10 @@ final class SchemaExtendTests: XCTestCase {
         let good = "schema :Good as { active: :Boolean }"
         XCTAssertEqual(place(try failure(try extend(set, ["good.gess": good, "bad.gess": "\nschema :Unit as { active: :Boolean }"]))), "bad.gess(2,1) schema.duplicateName")
         XCTAssertEqual(place(try failure(try extend(set, ["good.gess": good, "bad.gess": "schema :Bad as { kit: :Missing }"]))), "bad.gess(1,23) schema.unknownName")
-        // Every source is read before names are compared.
-        XCTAssertEqual(try failure(try extend(set, ["twice.gess": "schema :Unit as { active: :Boolean }", "bad.gess": "schema"])).code, "schema.syntax")
+        // The error is that of the first source, also where a later one cannot be read.
+        let both = try failure(try extend(set, ["twice.gess": "schema :Unit as { active: :Boolean }", "bad.gess": "schema"]))
+        XCTAssertEqual(place(both), "twice.gess(1,1) schema.duplicateName")
+        XCTAssertEqual(both.diagnostics.map(\.code), ["schema.duplicateName", "schema.syntax"])
 
         // A file constant of the base meets a further shared one: the error stands at the file constant.
         let constant = try failure(try extend(set, ["shared.gess": "\nshared constant $slots be 8"]))

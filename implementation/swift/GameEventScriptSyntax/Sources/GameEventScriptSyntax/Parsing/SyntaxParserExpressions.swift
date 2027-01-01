@@ -1145,40 +1145,28 @@ extension GesSyntaxParser {
             return wrap(checkpoint, .collectionAccessExpression, result)
         }
         newlines()
-        // In an object pattern after `:has`, brackets form patterns and their entries.
-        let pattern = objectPattern
-        objectPattern = false
-        defer { objectPattern = pattern }
-        // As in C#, an object pattern holds only `key: value` entries, so anything else fails at its first token.
-        if pattern {
-            if match(.rightBracket) { return wrap(checkpoint, .objectPattern, try node(start)) }
-            return wrap(checkpoint, .objectPattern, try mapLiteral(previousIndex, pattern: true))
-        }
         if match(.colon) {
             newlines()
             try expect(.rightBracket)
-            return wrap(checkpoint, pattern ? .objectPattern : .mapLiteralExpression, try node(start))
+            return wrap(checkpoint, .mapLiteralExpression, try node(start))
         }
-        if match(.rightBracket) { return wrap(checkpoint, pattern ? .objectPattern : .listLiteralExpression, try node(start)) }
+        if match(.rightBracket) { return wrap(checkpoint, .listLiteralExpression, try node(start)) }
         // A non-empty literal starts at the last token before its first entry, a skipped line break for a multi-line
         // literal. A map entry starts with a plain identifier key.
-        if currentKind == .identifier && peekKind() == .colon { return wrap(checkpoint, pattern ? .objectPattern : .mapLiteralExpression, try mapLiteral(previousIndex, pattern: pattern)) }
-        return wrap(checkpoint, pattern ? .objectPattern : .listLiteralExpression, try listLiteral(previousIndex))
+        if currentKind == .identifier && peekKind() == .colon { return wrap(checkpoint, .mapLiteralExpression, try mapLiteral(previousIndex)) }
+        return wrap(checkpoint, .listLiteralExpression, try listLiteral(previousIndex))
     }
 
-    func mapLiteral(_ literalStart: Int, pattern: Bool = false) throws -> Expression {
+    func mapLiteral(_ literalStart: Int) throws -> Expression {
         repeat {
             newlines()
-            startNode(pattern ? .objectPatternEntry : .mapEntry)
+            startNode(.mapEntry)
             let t = index
             _ = try identifier()
             role(.mapKey)
             try expect(.colon)
             newlines()
-            // A nested pattern value is itself a pattern.
-            objectPattern = pattern && currentKind == .leftBracket
             _ = currentKind == .comma || currentKind == .rightBracket ? try node(t) : try expression()
-            objectPattern = false
             finishNode()
             newlines()
         } while match(.comma)
@@ -1416,20 +1404,41 @@ extension GesSyntaxParser {
             finishNode()
             return false
         }
-        // As in C#, the outermost object pattern counts one recursion level, so the limit names the same pattern.
+        // The access over the pattern has no range, so one that passes the limit reports at the closing bracket.
+        if try objectPattern() >= 32 { throw expressionNestingLimit() }
+        return true
+    }
+
+    // An object pattern adds one level to the greatest depth of its entry values. Returns its depth.
+    func objectPattern() throws -> Int {
         if expressionDepth >= 32 { throw expressionNestingLimit() }
         expressionDepth += 1
         defer { expressionDepth -= 1 }
-        let checkpoint = mark()
-        objectPattern = true
+        startNode(.objectPattern)
         let start = index
-        advance()
-        let value = try collection(start, checkpoint)
-        completedDepths.append((start, value.depth))
-        // The access over the pattern has no range, so one that passes the limit reports at the closing bracket.
-        if value.depth >= 32 { throw expressionNestingLimit() }
-        return true
+        try expect(.leftBracket)
+        newlines()
+        if currentKind != .rightBracket {
+            repeat {
+                newlines()
+                startNode(.objectPatternEntry)
+                _ = try identifier()
+                role(.mapKey)
+                try expect(.colon)
+                newlines()
+                if isNestedPatternStart { _ = try objectPattern() } else { _ = try expression() }
+                finishNode()
+                newlines()
+            } while match(.comma)
+        }
+        try expect(.rightBracket)
+        let depth = finishNode(try node(start)).depth
+        completedDepths.append((start, depth))
+        return depth
     }
+
+    // Only brackets that begin with an entry hold a nested pattern; `[]`, `[:]` and every other value are expressions.
+    var isNestedPatternStart: Bool { currentKind == .leftBracket && peekKind(1) == .identifier && peekKind(2) == .colon }
 
     func direction() throws {
         newlines()

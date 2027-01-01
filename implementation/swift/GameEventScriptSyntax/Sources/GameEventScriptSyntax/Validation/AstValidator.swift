@@ -705,7 +705,7 @@
             count(dice, "dice count", e.location)
             count(sides, "dice side count", e.location)
         case .unary, .binary, .between, .range, .random, .combined, .list, .extensionCall, .assembly: operands(e, types)
-        case .name, .handler, .member, .map, .generated: namedReferences(e, types)
+        case .name, .handler, .member, .map, .objectPattern, .generated: namedReferences(e, types)
         case .store, .storeRead: storeReferences(e, types)
         case .call, .message, .constructor: argumentReferences(e, types)
         case .predicate, .send, .watch, .cancel, .subscribe, .fail, .intrinsic, .seeded, .check, .signatureCheck, .cast, .typeValue: checkedOperands(e, types)
@@ -818,7 +818,7 @@
                 }
             }
             expression(target, types)
-        case .map(let entries): for (_, value) in entries { expression(value, types) }
+        case .map(let entries), .objectPattern(let entries): for (_, value) in entries { expression(value, types) }
         case .generated(_, _, let source, _, let predicate, let projection):
             expression(source, types)
             if let predicate { expression(predicate, types) }

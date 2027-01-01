@@ -86,7 +86,7 @@ extension GesCompiler {
         case .literal, .constant, .handler, .typeValue, .dice, .series: return false
         case .message(_, let arguments), .extensionCall(_, _, let arguments), .constructor(_, let arguments): return mayMention(arguments, name)
         case .list(let items), .intrinsic(_, let items), .combined(_, let items): return mayMention(items, name)
-        case .map(let entries): return entries.contains { mayMention($0.1, name) }
+        case .map(let entries), .objectPattern(let entries): return entries.contains { mayMention($0.1, name) }
         case .unary(_, let operand): return mayMention(operand, name)
         case .between(let value, let minimum, let maximum): return mayMention(value, name) || mayMention(minimum, name) || mayMention(maximum, name)
         case .range(let from, let to, let step): return mayMention(from, name) || mayMention(to, name) || mayMention(step, name)

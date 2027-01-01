@@ -10,12 +10,14 @@ A form is a text with one hole:
 - `‹` takes an operand; a form that is none stands there in parentheses, which add a level.
 - `«` also takes the form itself as it stands, as in `- - c`.
 - `°` is a `«` whose parentheses belong to the form and add no level.
-- `¤` takes any expression but one whose start means something else there: a pattern, a type name or a range.
+- `¤` takes any expression but one whose start means something else there: a type name or a range.
+- `†` takes any expression but one that starts with an entry in brackets, as in `[k: c]`, which would be a nested pattern.
 
 `%` numbers the names a form binds, because a binding may not repeat one that is visible. The number behind the text says how many levels the
 form adds to the expression in its hole."""
 
 import random
+import re
 
 LIMIT = 32
 SEED = 20270101
@@ -50,7 +52,9 @@ OPERANDS = {
     "distinct": ("b[:distinct by x% => §]", 1), "group": ("b[:group by x% => §]", 1), "order": ("b[:order by x% => § ascending]", 1),
     "split": ("b[:split on §]", 1), "contains": ("b[:contains §]", 1), "contains all": ("b[:contains all §]", 1), "term": ("b[:term §]", 1),
     "has pair": ("b[:has pair of ‹]", 1), "has three": ("b[:has three of ‹]", 1), "take four": ("b[:take four of ‹]", 1),
-    "has pattern": ("b[:has [k: ¤]]", 2), "has nested pattern": ("b[:has [l: 1, k: [k: ¤]]]", 3),
+    "has pattern": ("b[:has [k: †]]", 2), "has nested pattern": ("b[:has [l: 1, k: [k: †]]]", 3), "has pattern list": ("b[:has [k: [§]]]", 3),
+    "has pattern map": ("b[:has [k: ([k: §])]]", 4), "has pattern list of maps": ("b[:has [k: [[k: §]]]]", 4),
+    "has pattern later": ("b[:has [l: [], m: [:], n: ([:]), k: †]]", 2),
     "choose": ("b[:choose 1 x% where §]", 1), "choose weighted": ("b[:choose 1 weighted by x% => §]", 1),
     "cartesian": ("b[:cartesian §]", 1), "lockstep": ("b[:lockstep §]", 1), "zip selector": ("b[:zip b, §]", 1), "union selector": ("b[:union §]", 1),
     "intersect selector": ("b[:intersect §]", 1), "difference selector": ("b[:difference §]", 1),
@@ -107,7 +111,7 @@ FORMS = {**OPERANDS, **OPERATIONS}
 
 # The depth of what stands beside the hole, where it is more than one: a message with an argument, a pattern or the selector before it.
 LEAST = {name: 2 for name in FORMS if name.startswith("message constructor") and name.endswith("tag") or name.startswith("emit ") and name != "emit message"}
-LEAST.update({"message constructor tags": 2, "has source": 2, "two steps": 2})
+LEAST.update({"message constructor tags": 2, "has pattern later": 2, "has source": 2, "two steps": 2})
 
 # Places of an expression: the source around it and how many levels the place adds. The statements stand in a function, where `fail` and
 # `return` are words; what may not stand there is for the validation, which both ports have to report alike.
@@ -155,19 +159,23 @@ def means_else(text):
     return text.startswith(("[", ":List[", "from "))
 
 
+def means_pattern(text):
+    return re.match(r"\[[a-z]+:", text) is not None
+
+
 def nest(names, pad=0):
     """The expression of the forms, the outermost first, around the name c in `pad` parentheses, and its depth."""
     text, depth, inner = "(" * pad + "c" + ")" * pad, pad + 1, None
     for index, name in enumerate(reversed(names)):
         template, levels = FORMS[name]
-        hole = next(character for character in template if character in "§‹«°¤")
+        hole = next(character for character in template if character in "§‹«°¤†")
         operand = inner is None or inner in OPERANDS or hole in "«°" and inner == name
         # A list of tags would take what follows a comma.
         if inner in TAGGED and hole == "§":
             text, depth = f"({text})", depth + 1
         if hole == "°" and text.startswith(("(", "@")):
             operand = False
-        if hole in "‹«°" and not operand or hole == "¤" and means_else(text):
+        if hole in "‹«°" and not operand or hole == "¤" and means_else(text) or hole == "†" and means_pattern(text):
             text, depth = f"({text})", depth + (hole != "°")
         text, depth = template.replace("%", str(index)).replace(hole, text), max(depth, LEAST.get(name, 1)) + levels
         inner = name

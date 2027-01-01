@@ -196,7 +196,7 @@ struct GesAstOptimizer {
         case .unary, .member, .cast, .check, .signatureCheck, .predicate, .store, .storeRead: return optimizedOperand(kind)
         case .binary, .random, .seeded: return optimizedPair(kind)
         case .call, .extensionCall, .constructor, .message: return optimizedArguments(kind)
-        case .between, .list, .combined, .intrinsic, .map: return optimizedItems(kind)
+        case .between, .list, .combined, .intrinsic, .map, .objectPattern: return optimizedItems(kind)
         case .send, .watch, .cancel, .subscribe, .fail, .range, .choice, .generated: return optimizedClauses(kind)
         case .selector: return optimizedSelector(kind)
         }
@@ -246,6 +246,7 @@ struct GesAstOptimizer {
         case .combined(let mode, let sources): return changedList(sources).map { .combined(mode, $0) }
         case .intrinsic(let name, let args): return changedList(args).map { .intrinsic(name, $0) }
         case .map(let entries): return Self.changedMap(entries) { entry in changed(entry.1).map { (entry.0, $0) } }.map { .map($0) }
+        case .objectPattern(let entries): return Self.changedMap(entries) { entry in changed(entry.1).map { (entry.0, $0) } }.map { .objectPattern($0) }
         default: preconditionFailure()
         }
     }
@@ -305,12 +306,7 @@ struct GesAstOptimizer {
 
     @inline(never) func optimizedSelector(_ kind: GesExpression.Kind) -> GesExpression.Kind? {
         guard case .selector(let target, let selector) = kind else { preconditionFailure() }
-        let expressions =
-            selector.operation == "objectMatch"
-            ? Self.changedMap(selector.expressions) { child in
-                let value = pattern(child)
-                return value === child ? nil : value
-            } : changedList(selector.expressions)
+        let expressions = changedList(selector.expressions)
         let optimizedTarget = changed(target)
         let keys = selector.keys.flatMap(changed)
         guard expressions != nil || optimizedTarget != nil || keys != nil else { return nil }
@@ -318,23 +314,6 @@ struct GesAstOptimizer {
         if let expressions { optimized.expressions = expressions }
         if let keys { optimized.keys = keys }
         return .selector(optimizedTarget ?? target, optimized)
-    }
-
-    // An object pattern is not a map literal: as in C#, only its entry values are optimized and nested patterns recurse.
-    func pattern(_ e: GesExpression) -> GesExpression {
-        guard case .map(let entries) = e.kind else { return expression(e) }
-        guard
-            let optimized = Self.changedMap(
-                entries,
-                { entry -> (String, GesExpression)? in
-                    let value = pattern(entry.1)
-                    return value === entry.1 ? nil : (entry.0, value)
-                }
-            )
-        else { return e }
-        let result = GesExpression(.map(optimized), e.location)
-        result.decimalLiteral = e.decimalLiteral
-        return result
     }
 
     // Literals keep their source spelling metadata, such as the decimal form that selects continuous random bounds.

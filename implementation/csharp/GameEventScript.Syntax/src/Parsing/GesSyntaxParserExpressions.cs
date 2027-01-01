@@ -1141,8 +1141,11 @@ internal sealed partial class GesSyntaxParser
         Role(GesSyntaxRole.MapKey);
         Expect(Colon);
         SkipNewLines();
-        return FinishNode(Is(LeftBracket) ? ParseObjectMatchPattern().Depth : ParseExpression().Depth);
+        return FinishNode(IsNestedPatternStart() ? ParseObjectMatchPattern().Depth : ParseExpression().Depth);
     }
+
+    // Only brackets that begin with an entry hold a nested pattern; `[]`, `[:]` and every other value are expressions.
+    private bool IsNestedPatternStart() => Is(LeftBracket) && _reader.PeekSignificant(1).Kind == Identifier && _reader.PeekSignificant(2).Kind == Colon;
 
     private Expression ParsePrimaryExpression()
     {

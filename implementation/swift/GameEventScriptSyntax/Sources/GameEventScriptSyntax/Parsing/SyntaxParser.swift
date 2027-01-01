@@ -123,8 +123,6 @@
     var completedCeiling = Int.max
     // Whether the unary intrinsic just completed took its operand in parentheses, which makes it a power base.
     var intrinsicParenthesized = false
-    // Set while the brackets after `:has` form an object pattern rather than a collection literal.
-    var objectPattern = false
 
     init(_ text: String) {
         self.text = text

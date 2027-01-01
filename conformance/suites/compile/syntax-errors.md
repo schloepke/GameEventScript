@@ -3327,3 +3327,50 @@ errors:
   - { phase: parse, code: parse.syntax, line: 21, column: 24 }
   - { phase: parse, code: parse.syntax, line: 22, column: 29 }
 ```
+
+---
+
+## Test: malformed object patterns
+
+This case verifies that a pattern holds only entries with a value, and that nothing but the next entry or the end follows a nested pattern.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: malformed-object-patterns
+kind: compileError
+level: atomic
+```
+
+### Source code under test
+
+```ges
+on Start(x) { emit A(x[:has [:]]) }
+on Start(x) { emit A(x[:has [k:]]) }
+on Start(x) { emit A(x[:has [k: [a:]]]) }
+on Start(x) { emit A(x[:has [k: [a: 1,]]]) }
+on Start(x) { emit A(x[:has [k: [a: 1, 2]]]) }
+on Start(x) { emit A(x[:has [k: [a: 1] | [b: 2]]]) }
+on Start(x) { emit A(x[:has [k: [a: 1][:count]]]) }
+on Start(x) { emit A(x[:has [k: [a: 1].a]]) }
+on Start(x) { emit A(x[:has ([k: 1])]) }
+on Start(x) { emit A(x[:has [:cartesian x, x]]) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: parse, code: parse.syntax, line: 1, column: 30 }
+  - { phase: parse, code: parse.syntax, line: 2, column: 32 }
+  - { phase: parse, code: parse.syntax, line: 3, column: 36 }
+  - { phase: parse, code: parse.syntax, line: 4, column: 39 }
+  - { phase: parse, code: parse.syntax, line: 5, column: 40 }
+  - { phase: parse, code: parse.syntax, line: 6, column: 40 }
+  - { phase: parse, code: parse.syntax, line: 7, column: 39 }
+  - { phase: parse, code: parse.syntax, line: 8, column: 39 }
+  - { phase: parse, code: parse.syntax, line: 9, column: 29 }
+  - { phase: parse, code: parse.syntax, line: 10, column: 30 }
+```

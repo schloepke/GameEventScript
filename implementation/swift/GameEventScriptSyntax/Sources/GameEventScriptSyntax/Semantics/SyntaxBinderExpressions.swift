@@ -57,7 +57,7 @@ extension GesSyntaxBinder {
         case .seededRandomExpression: return try seededRandom(node)
         case .seriesExpression: return try series(node)
         case .diceExpression: return try dice(node)
-        case .listLiteralExpression, .mapLiteralExpression, .objectPattern: return try collection(node)
+        case .listLiteralExpression, .mapLiteralExpression: return try collection(node)
         case .messageExpression: return try messageLiteral(node)
         case .callExpression: return try call(node)
         case .handlerLiteralExpression: return try handlerLiteral(node)
@@ -703,7 +703,7 @@ extension GesSyntaxBinder {
         return Int(clamping: value)
     }
 
-    // A list, map or object pattern literal from its opening bracket.
+    // A list or map literal from its opening bracket.
     func collection(_ literal: GesSyntaxNode) throws -> GesExpression {
         var c = cursor(literal)
         let start = try c.expect(.leftBracket)
@@ -716,7 +716,7 @@ extension GesSyntaxBinder {
         if try c.match(.rightBracket) { return node(.list([]), start, c.previous) }
         // A non-empty literal starts at the last token before its first entry, as in the parser.
         let literalStart = c.previous
-        if c.isNode(.mapEntry) || c.isNode(.objectPatternEntry) {
+        if c.isNode(.mapEntry) {
             var pairs: [(String, GesExpression)] = []
             repeat {
                 try c.newlines()
@@ -1079,11 +1079,32 @@ extension GesSyntaxBinder {
     func hasClause(_ c: inout Cursor, _ s: inout GesSelector) throws {
         if c.isNode(.objectPattern) {
             s.operation = "objectMatch"
-            s.expressions = [try collection(c.takeNode())]
+            s.expressions = [try objectPattern(c.takeNode())]
         } else {
             s.operation = "hasPattern"
             try pattern(c.takeNode(.dicePattern), &s)
         }
+    }
+
+    func objectPattern(_ pattern: GesSyntaxNode) throws -> GesExpression {
+        var c = cursor(pattern)
+        let start = try c.expect(.leftBracket)
+        try c.newlines()
+        var entries: [(String, GesExpression)] = []
+        if c.isNode(.objectPatternEntry) {
+            repeat {
+                try c.newlines()
+                var e = cursor(try c.takeNode(.objectPatternEntry))
+                let key = try e.identifier()
+                try e.expect(.colon)
+                try e.newlines()
+                entries.append((key, e.isNode(.objectPattern) ? try objectPattern(e.takeNode()) : try expression(&e)))
+                try c.newlines()
+            } while try c.match(.comma)
+        }
+        try c.newlines()
+        try c.expect(.rightBracket)
+        return node(.objectPattern(entries), start, c.previous)
     }
 
     func bindingClause(_ c: inout Cursor, _ s: inout GesSelector, word: String?) throws {

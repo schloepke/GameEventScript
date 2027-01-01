@@ -1249,6 +1249,230 @@ steps:
 
 ---
 
+## Test: an object pattern compares values and matches nested patterns
+
+This case verifies for each form of an entry's value which elements match: only non-empty brackets directly behind the colon are a nested pattern, which ignores other keys; `[]`, `[:]`, Lists, a Map in parentheses and every other expression are values compared with `=`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: object-pattern-values
+kind: scriptApi
+level: scenario
+sources:
+  - name: object-pattern-values.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(n) {
+  let wanted be [a: n]
+  let all be [
+    [name: 'number', k: 5],
+    [name: 'text', k: 'ab'],
+    [name: 'emptyList', k: []],
+    [name: 'emptyMap', k: [:]],
+    [name: 'one', k: [a: 1]],
+    [name: 'two', k: [a: 1, b: 2]],
+    [name: 'listOfOne', k: [[a: 1]]],
+    [name: 'listOfTwo', k: [[a: 1, b: 2]]],
+    [name: 'numbers', k: [1, 2]],
+    [name: 'innerList', k: [a: []]],
+    [name: 'innerMap', k: [a: [:]]],
+    [name: 'innerOne', k: [a: [a: 1]]],
+    [name: 'innerTwo', k: [a: [a: 1, b: 2]]],
+    [name: 'missing']
+  ]
+  emit Done(
+    emptyList: all[:filter x where [x][:has [k: []]] :select x => x.name],
+    emptyMap: all[:filter x where [x][:has [k: [:]]] :select x => x.name],
+    emptyListInParentheses: all[:filter x where [x][:has [k: ([])]] :select x => x.name],
+    emptyMapInParentheses: all[:filter x where [x][:has [k: ([:])]] :select x => x.name],
+    nested: all[:filter x where [x][:has [k: [a: 1]]] :select x => x.name],
+    map: all[:filter x where [x][:has [k: ([a: 1])]] :select x => x.name],
+    mapTwice: all[:filter x where [x][:has [k: (([a: 1]))]] :select x => x.name],
+    computedMap: all[:filter x where [x][:has [k: ([a: n])]] :select x => x.name],
+    computedNested: all[:filter x where [x][:has [k: [a: n]]] :select x => x.name],
+    variable: all[:filter x where [x][:has [k: wanted]] :select x => x.name],
+    list: all[:filter x where [x][:has [k: [1, 2]]] :select x => x.name],
+    listOfMaps: all[:filter x where [x][:has [k: [[a: 1]]]] :select x => x.name],
+    listOperation: all[:filter x where [x][:has [k: [1] + 2]] :select x => x.name],
+    mapOperation: all[:filter x where [x][:has [k: ([a: n] | [b: 2])]] :select x => x.name],
+    nestedList: all[:filter x where [x][:has [k: [a: []]]] :select x => x.name],
+    nestedMap: all[:filter x where [x][:has [k: [a: [:]]]] :select x => x.name],
+    nestedNested: all[:filter x where [x][:has [k: [a: [a: 1]]]] :select x => x.name],
+    nestedMapValue: all[:filter x where [x][:has [k: [a: ([a: 1])]]] :select x => x.name],
+    mapOfMaps: all[:filter x where [x][:has [k: ([a: [a: 1]])]] :select x => x.name]
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input:
+      args:
+        - { name: n, value: { type: ":Number.int64", value: "1" } }
+    local:
+      - name: Done
+        args:
+          - {"name": "emptyList", "value": {"type": ":List", "items": [{"type": ":Text", "value": "emptyList"}]}}
+          - {"name": "emptyMap", "value": {"type": ":List", "items": [{"type": ":Text", "value": "emptyMap"}]}}
+          - {"name": "emptyListInParentheses", "value": {"type": ":List", "items": [{"type": ":Text", "value": "emptyList"}]}}
+          - {"name": "emptyMapInParentheses", "value": {"type": ":List", "items": [{"type": ":Text", "value": "emptyMap"}]}}
+          - {"name": "nested", "value": {"type": ":List", "items": [{"type": ":Text", "value": "one"}, {"type": ":Text", "value": "two"}]}}
+          - {"name": "map", "value": {"type": ":List", "items": [{"type": ":Text", "value": "one"}]}}
+          - {"name": "mapTwice", "value": {"type": ":List", "items": [{"type": ":Text", "value": "one"}]}}
+          - {"name": "computedMap", "value": {"type": ":List", "items": [{"type": ":Text", "value": "one"}]}}
+          - {"name": "computedNested", "value": {"type": ":List", "items": [{"type": ":Text", "value": "one"}, {"type": ":Text", "value": "two"}]}}
+          - {"name": "variable", "value": {"type": ":List", "items": [{"type": ":Text", "value": "one"}]}}
+          - {"name": "list", "value": {"type": ":List", "items": [{"type": ":Text", "value": "numbers"}]}}
+          - {"name": "listOfMaps", "value": {"type": ":List", "items": [{"type": ":Text", "value": "listOfOne"}]}}
+          - {"name": "listOperation", "value": {"type": ":List", "items": [{"type": ":Text", "value": "numbers"}]}}
+          - {"name": "mapOperation", "value": {"type": ":List", "items": [{"type": ":Text", "value": "two"}]}}
+          - {"name": "nestedList", "value": {"type": ":List", "items": [{"type": ":Text", "value": "innerList"}]}}
+          - {"name": "nestedMap", "value": {"type": ":List", "items": [{"type": ":Text", "value": "innerMap"}]}}
+          - {"name": "nestedNested", "value": {"type": ":List", "items": [{"type": ":Text", "value": "innerOne"}, {"type": ":Text", "value": "innerTwo"}]}}
+          - {"name": "nestedMapValue", "value": {"type": ":List", "items": [{"type": ":Text", "value": "innerOne"}]}}
+          - {"name": "mapOfMaps", "value": {"type": ":List", "items": [{"type": ":Text", "value": "innerOne"}]}}
+```
+
+---
+
+## Test: line breaks and comments in object patterns
+
+This case verifies that line breaks and comments change no form of a pattern, and that List and Map literals behind a pattern keep their meaning.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: object-pattern-layout
+kind: scriptApi
+level: scenario
+sources:
+  - name: object-pattern-layout.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(n) {
+  let lists be [[k: []], [k: n]][:count x where [x][:has [ // an entry
+    k: [ // no entry, so the empty List
+    ]
+  ]]]
+  let after be [[a: n], [n]]
+  let nested be [[k: [a: 1, b: 2]], [k: [a: 1]], [k: 1]][:count x where [x][:has [
+    k: [
+      // one entry
+      a
+      : 1
+    ] // behind the pattern
+  ]]]
+  let more be [a: [n, 2], b: [:]]
+  let map be [[k: [a: 1, b: 2]], [k: [a: 1]], [k: 1]][:count x where [x][:has [k: ( // a value
+    [a: 1]
+  )
+  ]]]
+  emit Done(lists: lists, after: after, nested: nested, more: more, map: map)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input:
+      args:
+        - { name: n, value: { type: ":Number.int64", value: "1" } }
+    local:
+      - name: Done
+        args:
+          - {"name": "lists", "value": {"type": ":Number.int64", "value": "1"}}
+          - {"name": "after", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "a", "value": {"type": ":Number.int64", "value": "1"}}]}, {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}]}]}}
+          - {"name": "nested", "value": {"type": ":Number.int64", "value": "2"}}
+          - {"name": "more", "value": {"type": ":Map", "entries": [{"key": "a", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}]}}, {"key": "b", "value": {"type": ":Map", "entries": []}}]}}
+          - {"name": "map", "value": {"type": ":Number.int64", "value": "1"}}
+```
+
+---
+
+## Test: an object pattern without entries matches every element
+
+This case verifies that the outer pattern `[]` is no value: it matches whatever a List or Map holds, and nothing in an empty List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: object-pattern-without-entries
+kind: scriptApi
+level: scenario
+sources:
+  - name: object-pattern-without-entries.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start(n) {
+  let list be [n, [a: n]]
+  let none be [n][:filter x where x > 1]
+  emit Done(list: list[:has []], multiline: list[:has [ // nothing
+  ]], map: [a: n][:has []], nothingIn: none[:has []], entry: none[:has [a: 1]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input:
+      args:
+        - { name: n, value: { type: ":Number.int64", value: "1" } }
+    local:
+      - name: Done
+        args:
+          - {"name": "list", "value": {"type": ":Boolean", "value": true}}
+          - {"name": "multiline", "value": {"type": ":Boolean", "value": true}}
+          - {"name": "map", "value": {"type": ":Boolean", "value": true}}
+          - {"name": "nothingIn", "value": {"type": ":Boolean", "value": false}}
+          - {"name": "entry", "value": {"type": ":Boolean", "value": false}}
+```
+
+---
+
 ## Test: keys values and entries iterate through public output
 
 This runtime case exercises “keys values and entries iterate through public output” and verifies the declared messages, values, and execution result.

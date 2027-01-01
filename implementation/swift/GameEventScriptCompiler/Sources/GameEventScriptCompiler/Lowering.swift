@@ -354,6 +354,7 @@ extension GesCompiler {
         case .message: try messageExpression(e, d, r, scope)
         case .constructor: try constructorExpression(e, d, r, scope)
         case .list, .map: try collectionLiteral(e, d, r, scope)
+        case .objectPattern: preconditionFailure("an object pattern stands only in its selector")
         case .member: try memberExpression(e, d, r, scope)
         case .storeRead: try storeReadExpression(e, d, r, scope)
         case .store: try storeHandleExpression(e, d, r, scope)

@@ -571,12 +571,12 @@ extension GesCompiler {
     func objectMatch(_ value: Int, _ pattern: GesExpression, _ r: GesRoutinePlan, _ scope: GesScope) throws -> Int {
         var result = r.temporary()
         r.emit(.loadTrue, result)
-        guard case .map(let entries) = pattern.kind else { return result }
+        guard case .objectPattern(let entries) = pattern.kind else { return result }
         for (name, expression) in entries {
             let member = r.temporary()
             r.emit(.memberAccess, member, builder.text(name), value)
             let match: Int
-            if case .map = expression.kind {
+            if case .objectPattern = expression.kind {
                 match = try objectMatch(member, expression, r, scope)
             } else {
                 let expected = try self.expression(expression, r, scope)

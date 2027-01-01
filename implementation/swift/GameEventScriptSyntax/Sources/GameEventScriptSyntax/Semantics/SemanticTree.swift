@@ -202,6 +202,8 @@ extension GesSourceLocation {
         case handler(String, [GesParameter])
         case list([GesExpression])
         case map([(String, GesExpression)])
+        // The pattern of `[:has [...]]`, which stands only there and in the value place of another one. Its other values are compared.
+        case objectPattern([(String, GesExpression)])
         case member(GesExpression, String)
         // `@X`, `@X(root)` and `@X(root, part)` before their selector; only a store read may hold one, and with a root of
         // an internal type it constructs that handle (specs/Language.md#stores). The type name keeps its `@`.

@@ -4233,7 +4233,28 @@ Object matching checks map-like structures:
 ```ges
 units[:has [hp: 10]]
 units[:has [position: [x: 1, y: 2]]]
+units[:has [tags: [#boss, #flying]]]
+units[:has [position: ([x: 1, y: 2])]]
 ```
+
+It is `true` when one element matches every entry of the pattern; the pattern
+`[]` has no entry and matches every element. What follows the colon of an entry
+decides how the field is matched:
+
+- Brackets that begin with an entry, such as `[x: 1, y: 2]`, are a nested
+  pattern. The field matches when it matches every entry of it; other keys of
+  the field do not matter. A nested pattern has at least one entry, and nothing
+  but the next entry or the end of the pattern follows it.
+- Everything else is an expression, and the field matches when it equals the
+  value as with `=`. That includes `[]`, the empty List, `[:]`, the empty Map,
+  a List such as `[[x: 1]]`, whose Maps are no patterns, and a Map in
+  parentheses, which has to have exactly the same keys.
+
+So `[position: [x: 1, y: 2]]` also finds a position with a `z`,
+`[position: ([x: 1, y: 2])]` does not. An expression that begins with a
+non-empty Map, such as `([x: 1] | rest)`, stands in parentheses. Unlike an entry
+of a Map literal, an entry of a pattern always has a value. Line breaks and
+comments inside the brackets change nothing.
 
 ### Collection Operators
 
@@ -4883,8 +4904,9 @@ dice_pattern ::= 'pair' ['of' unary_expression] |
                  dice_count_word 'of' ('a' 'kind' | unary_expression) |
                  'full' 'house' | 'straight'
 dice_count_word ::= 'three' | 'four' | 'five' | 'six' | 'seven'
-object_pattern ::= '[' [object_entry (',' object_entry)*] ']'
-object_entry ::= LOWER_NAME ':' (expression | object_pattern)
+object_pattern ::= '[' ']' | nested_pattern
+nested_pattern ::= '[' object_entry (',' object_entry)* ']'
+object_entry ::= LOWER_NAME ':' (nested_pattern | expression)
 
 type_reference ::= built_in_type_tag | custom_type_tag
 built_in_type_tag ::= ':Boolean' | ':Number' | ':Percentage' |
@@ -4896,6 +4918,10 @@ handle_union ::= HANDLE_TYPE ('|' HANDLE_TYPE)*
 unit_name ::= 'none' | 'meter' | 'second' | 'degree' | 'degree/s' | UNIT_SYMBOL
 numeric_check ::= 'numeric' | 'integer' | 'fractional'
 ```
+
+After the colon of an `object_entry`, `[` followed by `LOWER_NAME` and `:` always
+begins a `nested_pattern`, never an expression; see
+[Dice Patterns and Object Matching](#dice-patterns-and-object-matching).
 
 An uppercase call is resolved contextually because messages and handler values
 share the same leading syntax. An empty argument list, or a list containing only

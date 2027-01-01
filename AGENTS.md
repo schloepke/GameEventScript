@@ -1042,8 +1042,9 @@ against `scripts/compiler-output-baseline.txt` (`--update-baseline` after a deli
 change); `--mutants N` also compiles seeded broken variants of single-source programs, which must agree without a
 baseline (`test-swift.sh` uses 1500), a fifth as many of joint programs with every source mutated, and another fifth of variants that change only the
 name or first label of an extension; every second mutant compiles at `error`. `--limits` compiles generated sources on both sides of each numeric limit (specs/BinaryFormat.md#numeric-limits)
-and compares the dumps of two of them; its controls are `python3 scripts/test-compiler-output-controls.py`. The full
-Swift test script runs both. `python3 scripts/test-constructor-forms.py` runs a matrix of
+and compares the dumps of two of them; its controls are `python3 scripts/test-compiler-output-controls.py`.
+`test-syntax-roundtrip.py --nesting N` and `compare-compiler-output.py --limits` nest every expression form of `scripts/nesting_sources.py` in every place around the nesting limit; a new form, place or body is added there.
+The full Swift test script runs both. `python3 scripts/test-constructor-forms.py` runs a matrix of
 type-constructor forms through both CLIs as source, `parse`, `parse strict` and document
 and requires equal values, codes and first positions; the corpus owns the expected
 results (`--self-test` qualifies the comparison).

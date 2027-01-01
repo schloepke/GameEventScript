@@ -334,6 +334,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - A constructor of an external type with labels no constructor of the type has, such as `:Box(lower: a, size: b)`, is
   `validate.invalidTypeConstructor` at the constructor in both ports, once for each and beside the other errors of the program; the text names the
   constructors of the type. C# reported `compile.unresolvedSymbol`, and both ports only the first one, after everything else was correct.
+- An object pattern means the same in both compilers (specs/Language.md#dice-patterns-and-object-matching): only non-empty brackets such as
+  `[a: 1]` directly behind the colon are a nested pattern, everything else is a value compared with `=`. C#: `units[:has [tags: []]]` finds only
+  elements whose `tags` are the empty List; it found every element. Swift: `units[:has [at: ([a: 1])]]` finds only elements whose `at` equals
+  the Map; it also found those with more keys, and `([:])` found every element. Both take Lists and `[:]` as values, as in `[tags: [1, 2]]`, which were `parse.syntax`.
+  Swift refuses an entry without a value, as in `[:has [a:]]`, and an operator or selector behind a nested pattern, as C# does.
+- Swift: a List or Map literal after `[:has [...]]` in the same source compiles; it was `parse.syntax`.
 - Swift evaluates the arguments of an external constructor in the order they are written, as C# does, not in that of the declaration:
   random draws in the arguments give the same values in both ports, and both compile to the same bytes.
 - A state whose schema has a `:List` without an element type no longer takes values in it that no document can hold, such as a `:Box`, in both

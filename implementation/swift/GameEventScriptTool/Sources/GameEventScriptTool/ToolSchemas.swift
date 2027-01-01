@@ -27,7 +27,7 @@ extension ToolHelp {
           ges schema builtin [<Name>]
 
         Commands:
-          check      Read schemas and report the first error with its line and column, or all errors in their sets of imports.
+          check      Read schemas and report all syntax errors with line and column, else the first broken rule or all errors in their sets of imports.
           format     Print a schema source in the recommended layout. Comments are dropped.
           hash       Print the schema hash and, with parameters, the binding hash.
           canonical  Print the canonical form that the schema hash runs over.
@@ -257,10 +257,8 @@ extension Tool {
         do {
             if command == "format" {
                 let syntax = GesSchemaSourceReader.read(try ToolFiles.source(paths[0]))
-                if let error = syntax.error {
-                    io.line("\(paths[0])(\(error.line),\(error.column)): error \(error.code): \(error.message)", toError: true)
-                    return 1
-                }
+                for error in syntax.errors { io.line("\(paths[0])(\(error.line),\(error.column)): error \(error.code): \(error.message)", toError: true) }
+                if !syntax.errors.isEmpty { return 1 }
                 let printed = GesSchemaFormatter.print(syntax)
                 if let output { try ToolFiles.write(Data(printed.utf8), to: try ToolFiles.fullPath(output)) } else { io.write(printed) }
                 return 0
@@ -333,8 +331,7 @@ extension Tool {
             io.write(dump.text)
             return dump.isValid ? 0 : 1
         } catch let error as GesSchemaError {
-            let place = error.line > 0 ? "\(error.sourceName)(\(error.line),\(error.column))" : "schema"
-            io.line("\(place): error \(error.code): \(error.message)", toError: true)
+            io.report(error)
             return 1
         }
     }

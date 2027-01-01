@@ -86,7 +86,7 @@ public sealed partial class GesSchemaSet
                     var below = depth < maximumLevels ? Visit(included, depth + 1) : maximumLevels;
                     if (below is 0 or maximumLevels)
                         throw new GesSchemaException(Code.Cycle, set.SourceName, item.Place.Line, item.Place.Column,
-                            below == 0 ? $"The set of imports '{included.Name}' includes itself." : $"Sets of imports nest more than {maximumLevels} levels.");
+                            below == 0 ? $"The set of imports '{included.Name}' includes itself." : $"Sets of imports nest more than {maximumLevels} levels.", end: (item.Place.EndLine, item.Place.EndColumn));
                     own = Math.Max(own, below + 1);
                 }
 

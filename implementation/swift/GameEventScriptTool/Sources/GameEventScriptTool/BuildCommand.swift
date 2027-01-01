@@ -442,7 +442,7 @@ final class BuildContext {
         for source in files {
             guard let data = FileManager.default.contents(atPath: BuildGlob.join(directory, source.path)), let text = String(data: data, encoding: .utf8) else { return nil }
             let syntax = GesSchemaSourceReader.read(text)
-            if syntax.error != nil { return nil }
+            if !syntax.errors.isEmpty { return nil }
             for declaration in syntax.declarations where declaration.kind == .parameter {
                 if let type = declaration.type, declarations[declaration.name] == nil { declarations[declaration.name] = (type, show(source.path)) }
             }

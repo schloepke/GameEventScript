@@ -2618,6 +2618,54 @@ Source errors use the phase `schema` with line and column, in the manner of
 takes a shared constant's name, also names the source, line and column of the other declaration. *Since: 0.7.0 —
 the other declaration.*
 
+*Since: Unreleased —* every source is read to its end before anything across declarations is checked, and every syntax error of every source is
+reported. A **syntax error** is an error that one source alone shows while it is read: every `schema.syntax`, and the other codes where the source itself breaks their rule,
+such as `schema.tooLarge` for a source over its size limit or the 65th route of a network. While a source has one, no other rule is checked and nothing
+of any source is declared. Where all sources can be read, the first broken rule is reported alone.
+
+The errors stand in the order of the sources as given, in each by place, then by code. Each has a range in lines and columns of Unicode scalars:
+
+- It begins at the place of the error and covers the token there: a name with the `:`, `@`, `$`, `#` or `_` before it, a number, a quoted text or a symbol.
+- An error that stands at the start of a declaration reaches through its name, as in `network :Main`. Where the name was not read, it covers the first word.
+- Where no token begins, at a space, the end of a line or of the text, it is empty.
+
+#### Reading on after a syntax error
+
+> **Since: Unreleased**
+
+A syntax error costs the smallest **part** it stands in, which gives one error. A part is an entry of a list, or a whole declaration:
+
+| Where | Parts |
+| --- | --- |
+| schema, `extend schema` block | each field, `let` and `with :Name` |
+| projection | each field it takes |
+| message | each argument |
+| message set | each parameter and each message |
+| network | each route, `party` and `trim`, and in the braces of an `owns` route each line |
+| extension | each function or predicate, with its arguments and its result |
+| external type | each field, and each constructor with its arguments |
+| set of imports | each import |
+| constant, parameter, tag set, named type, handle type, `module` | the whole declaration |
+
+Where the head of a declaration is broken, nothing behind it is read, also not its braces. A broken `module` line leaves the source without a module.
+
+Behind a broken part, reading goes on at the first of these places, outside quoted texts and comments:
+
+1. An entry of the same list: behind a comma or at the start of a line, outside all brackets opened since the part began, stands what an entry of the list begins with, such as
+   `name:`, `let name be` or `with :Name` in a schema, or `function` or `predicate` in an extension. It lies at the error or behind it.
+2. The closing bracket of the list. A `}` closes every parenthesis opened behind its `{`.
+3. A line that begins like a declaration. It ends every open list. Role words, the keyword and what must follow it have to stand there, such as
+   `schema :Name as`, `message Name(` or `constant $name be`, because a field may be named `message` or `type`.
+
+What lies between is skipped without an error. Where such a line stands at the place of an entry, the closing bracket in front of it is missing:
+`Expected '}'.` is reported at the start of the line, and the declaration is read. Between two arguments of a message that only lack their comma,
+`Expected ','.` is reported at the second, which is read too. Rules about a whole list, such as that a network has a route, are not checked where one of its
+parts is broken.
+
+There is no limit on the number of errors, and the time to find them grows in step with the length of the source.
+
+#### Error codes
+
 | Code | Condition |
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
@@ -3629,7 +3677,8 @@ on every platform including [Unity](#unity). The dump tool and the value path us
 
 Names follow [port conventions](../implementation/PortConventions.md); the concepts are
 the same in every port. Errors of schemas are their own types: C# `GesSchemaException`
-and `GesWireException`, Swift `GesSchemaError` and `GesWireError`. In C#:
+and `GesWireException`, Swift `GesSchemaError` and `GesWireError`. An editor or tool that wants all [errors of the sources](#source-errors) as a value instead calls
+`GesSchemaSet.Validate(sources)`, Swift `GesSchemaSet.validate(sources:)`; the thrown error lists the same ones in `Diagnostics` (*Since: Unreleased*). In C#:
 
 ```csharp
 var schemas = GesSchemaSet.Parse(sources);                        // once
@@ -3758,8 +3807,9 @@ sources of `baseSet` followed by `sources`, for example for content whose schema
 - Every hash and canonical form of `baseSet` stays the same, with one exception: a further [projection](#projections) of the
   state of a handle type changes the [link hash](#canonical-form) of that type, as everywhere. A Program compiled with
   such a projection therefore does not load in a host whose handle type comes from `baseSet`.
-- The names of `baseSet` are taken. The first error is reported as when all sources are read at once: it stands in a further
-  source, except where a further `shared constant` has the name of a file constant of `baseSet`, which is reported at that
+- `GesSchemaSet.Validate(baseSet, sources)`, Swift `GesSchemaSet.validate(extending: baseSet, sources: sources)`, returns the errors instead of throwing them.
+- The names of `baseSet` are taken. Errors are reported as when all sources are read at once: they stand in the further
+  sources, except where a further `shared constant` has the name of a file constant of `baseSet`, which is reported at that
   file constant and names the shared one as the other declaration.
 - Names of sources need not differ, as when sources are read at once. Those of one name count as one source for a document
   header that names a file, so a further source with a name of `baseSet` can leave such a header without a single root schema.
@@ -3922,7 +3972,8 @@ converts them explicitly with `as :Number`.
 
 ## Tools
 
-Both CLIs provide:
+Both CLIs print every [error of the sources](#source-errors) on a line of its own, `bot.gess(3,8): error schema.syntax: …`, wherever they read schemas
+(*Since: Unreleased*; before, the first only), and provide:
 
 ```bash
 ges schema check bot.gess

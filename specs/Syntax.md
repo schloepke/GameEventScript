@@ -235,7 +235,8 @@ The Syntax module reads the declarations of [schema sources](Schemas.md#source-l
 set of them: it checks their rules, resolves references, extensions, computed fields and networks,
 computes the canonical forms and hashes and binds parameters into the flat layout of a bound schema.
 All of that needs neither a value of GES nor the virtual machine and reports `GesSchemaException`
-(Swift `GesSchemaError`). Runtime builds on the linked set and keeps everything that touches bytes,
+(Swift `GesSchemaError`). Reading goes on [behind a syntax error](Schemas.md#reading-on-after-a-syntax-error), so an editor that links only Syntax gets all errors of
+its schema files from `GesSchemaSet.Validate`. Runtime builds on the linked set and keeps everything that touches bytes,
 values or a registry: the wire format with its writer, reader, deltas and dump, the conversion of
 Records and Messages, the document and message checks, the evaluation of computed fields and the
 registry checks. What Runtime derives from a declaration once, such as the value of a record default,

@@ -22,7 +22,9 @@ public enum GesDiagnosticPhase
     /// <summary>Resolving a Program against a host: limits, extensions, external types and the call graph.</summary>
     Link = 5,
     /// <summary>Execution of script handlers, native handlers, extensions or the publish sink.</summary>
-    Runtime = 6
+    Runtime = 6,
+    /// <summary>Reading, validating or binding schema sources, or checking a document against them; most codes begin with <c>schema.</c>.</summary>
+    Schema = 7
 }
 
 /// <summary>Tells whether a diagnostic keeps a script from compiling; the numeric values are stable.</summary>
@@ -363,6 +365,12 @@ public sealed record GesDiagnostic(
     string? TechnicalDetails = null,
     GesDiagnosticSeverity Severity = GesDiagnosticSeverity.Error)
 {
+    /// <summary>
+    /// Gets the earlier declaration that an error of a schema source conflicts with, such as the first of two with one name, or
+    /// <see langword="null"/>; its <see cref="GesSourceLocation.ModuleName"/> is empty.
+    /// </summary>
+    public GesSourceLocation? Other { get; init; }
+
     /// <summary>Formats the diagnostic as <c>[code] message</c> for display.</summary>
     /// <returns>The code in brackets followed by the message.</returns>
     public override string ToString() => $"[{Code}] {Message}";

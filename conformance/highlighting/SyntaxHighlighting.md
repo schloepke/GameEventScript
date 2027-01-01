@@ -243,7 +243,7 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema text default","language":"gess","source":"schema :T as {\n  due: :Text max 5 default \"17:00\" // usual\n  note: :Text default 'it''s // no comment'\n  open: :Text default \"x\n}\n","expect":[{"text":"\"17:00\"","kind":"string"},{"text":"// usual","kind":"comment"},{"text":"'it''s // no comment'","kind":"string"},{"text":"\"x","kind":"string"}],"diagnostics":[{"code":"schema.syntax","text":"\"","occurrence":2}]}
+{"name":"schema text default","language":"gess","source":"schema :T as {\n  due: :Text max 5 default \"17:00\" // usual\n  note: :Text default 'it''s // no comment'\n  open: :Text default \"x\n}\n","expect":[{"text":"\"17:00\"","kind":"string"},{"text":"// usual","kind":"comment"},{"text":"'it''s // no comment'","kind":"string"},{"text":"\"x","kind":"string"}],"diagnostics":[{"code":"schema.syntax","text":"\"x"}]}
 ```
 
 ```highlight
@@ -295,7 +295,7 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema error in a clause on its own line","language":"gess","source":"schema :N as {\n  a: :Number\n    integer\n    between 0 or 9\n}\n","expect":[{"text":"integer","kind":"keyword"},{"text":"between","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"o"}]}
+{"name":"schema error in a clause on its own line","language":"gess","source":"schema :N as {\n  a: :Number\n    integer\n    between 0 or 9\n}\n","expect":[{"text":"integer","kind":"keyword"},{"text":"between","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"or"}]}
 ```
 
 ```highlight
@@ -323,11 +323,11 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema role on a constant","language":"gess","source":"wire constant $a be 1\n","expect":[{"text":"wire","kind":"keyword"}],"diagnostics":[{"code":"schema.invalidRole","text":"w"}]}
+{"name":"schema role on a constant","language":"gess","source":"wire constant $a be 1\n","expect":[{"text":"wire","kind":"keyword"}],"diagnostics":[{"code":"schema.invalidRole","text":"wire"}]}
 ```
 
 ```highlight
-{"name":"schema shared constant","language":"gess","source":"shared constant $cap be 3\nshared schema :S as { n: :Number }\n","expect":[{"text":"shared","occurrence":0,"kind":"keyword"},{"text":"constant","kind":"keyword"},{"text":"$cap","kind":"constant"},{"text":"shared","occurrence":1,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"s","occurrence":3}]}
+{"name":"schema shared constant","language":"gess","source":"shared constant $cap be 3\nshared schema :S as { n: :Number }\n","expect":[{"text":"shared","occurrence":0,"kind":"keyword"},{"text":"constant","kind":"keyword"},{"text":"$cap","kind":"constant"},{"text":"shared","occurrence":1,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"schema"}]}
 ```
 
 ```highlight
@@ -391,15 +391,19 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema network trims the server","language":"gess","source":"network :G as {\n  trim text from server\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"keyword"},{"text":"text","occurrence":0,"kind":"keyword"},{"text":"from","occurrence":0,"kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"s","occurrence":1}]}
+{"name":"schema network trims the server","language":"gess","source":"network :G as {\n  trim text from server\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"keyword"},{"text":"text","occurrence":0,"kind":"keyword"},{"text":"from","occurrence":0,"kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"server"}]}
 ```
 
 ```highlight
-{"name":"schema lease type without idle time","language":"gess","source":"handle @L of :C leases @U grace 60s\n","expect":[{"text":"leases","occurrence":0,"kind":"keyword"},{"text":"grace","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"g"}]}
+{"name":"schema lease type without idle time","language":"gess","source":"handle @L of :C leases @U grace 60s\n","expect":[{"text":"leases","occurrence":0,"kind":"keyword"},{"text":"grace","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"grace"}]}
 ```
 
 ```highlight
 {"name":"schema network without routes","language":"gess","source":"network :Game as {\n}\n","expect":[{"text":"network","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"}"}]}
+```
+
+```highlight
+{"name":"schema source every syntax error","language":"gess","source":"module Game\nschema :A as {\n  title\r\n  count: :Number integer betwen 0 and 5\n}\nmessage Hit(unit: @Unit amount: 😀)\nwire handle @Unit with id :Text max 8","expect":[{"text":"count","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"Game"},{"code":"schema.syntax","text":"title","after":true,"length":0},{"code":"schema.syntax","text":"betwen"},{"code":"schema.syntax","text":"amount"},{"code":"schema.syntax","text":"😀"},{"code":"schema.invalidHandle","text":"wire"}]}
 ```
 
 ```highlight
@@ -571,19 +575,19 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema module only before a name","language":"gess","source":"module\nengine\n","expect":[{"text":"module","kind":"identifier"},{"text":"engine","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"\n","length":1}]}
+{"name":"schema module only before a name","language":"gess","source":"module\nengine\n","expect":[{"text":"module","kind":"identifier"},{"text":"engine","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"\n","length":0}]}
 ```
 
 ```highlight
-{"name":"schema module late","language":"gess","source":"message Hit()\nmodule engine.damage\n","expect":[{"text":"module","kind":"identifier"},{"text":"engine","kind":"identifier"},{"text":"damage","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"module","length":1}]}
+{"name":"schema module late","language":"gess","source":"message Hit()\nmodule engine.damage\n","expect":[{"text":"module","kind":"identifier"},{"text":"engine","kind":"identifier"},{"text":"damage","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"module"}]}
 ```
 
 ```highlight
-{"name":"schema module with an invalid name","language":"gess","source":"module engine.Damage\n","expect":[{"text":"module","kind":"keyword"},{"text":"engine","kind":"module"},{"text":"Damage","kind":"message"}],"diagnostics":[{"code":"schema.syntax","text":"D","length":1}]}
+{"name":"schema module with an invalid name","language":"gess","source":"module engine.Damage\n","expect":[{"text":"module","kind":"keyword"},{"text":"engine","kind":"module"},{"text":"Damage","kind":"message"}],"diagnostics":[{"code":"schema.syntax","text":"Damage"}]}
 ```
 
 ```highlight
-{"name":"schema module behind a name","language":"gess","source":"modules engine\n","expect":[{"text":"modules","kind":"identifier"},{"text":"engine","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"m","length":1}]}
+{"name":"schema module behind a name","language":"gess","source":"modules engine\n","expect":[{"text":"modules","kind":"identifier"},{"text":"engine","kind":"identifier"}],"diagnostics":[{"code":"schema.syntax","text":"modules"}]}
 ```
 
 ```highlight
@@ -595,7 +599,7 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema extension limits","language":"gess","source":"extension :area { function find() -> :Text max 8 }\n","expect":[{"text":":area","kind":"builtin"},{"text":"find","kind":"function"}],"diagnostics":[{"code":"schema.invalidExtension","text":"max","length":1}]}
+{"name":"schema extension limits","language":"gess","source":"extension :area { function find() -> :Text max 8 }\n","expect":[{"text":":area","kind":"builtin"},{"text":"find","kind":"function"}],"diagnostics":[{"code":"schema.invalidExtension","text":"max"}]}
 ```
 
 ```highlight
@@ -607,7 +611,7 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema external type in a schema","language":"gess","source":"external :Arc as { }\nschema :A as { size: :Quantity(unit) }\n","expect":[{"text":"external","kind":"keyword"},{"text":"size","kind":"identifier"},{"text":"unit","kind":"identifier"}],"diagnostics":[{"code":"schema.invalidConstraint","text":"unit","length":1}]}
+{"name":"schema external type in a schema","language":"gess","source":"external :Arc as { }\nschema :A as { size: :Quantity(unit) }\n","expect":[{"text":"external","kind":"keyword"},{"text":"size","kind":"identifier"},{"text":"unit","kind":"identifier"}],"diagnostics":[{"code":"schema.invalidConstraint","text":"unit"}]}
 ```
 
 ```highlight
@@ -623,7 +627,7 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema import error","language":"gess","source":"imports A {\n  :Size frm world\n}\n","expect":[{"text":"imports","kind":"keyword"},{"text":":Size","kind":"type"}],"diagnostics":[{"code":"schema.syntax","text":"frm","length":1}]}
+{"name":"schema import error","language":"gess","source":"imports A {\n  :Size frm world\n}\n","expect":[{"text":"imports","kind":"keyword"},{"text":":Size","kind":"type"}],"diagnostics":[{"code":"schema.syntax","text":"frm"}]}
 ```
 
 ```highlight
@@ -647,7 +651,7 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema open declaration of another kind","language":"gess","source":"open message Go()\n","expect":[{"text":"open","occurrence":0,"kind":"identifier"},{"text":"message","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"m"}]}
+{"name":"schema open declaration of another kind","language":"gess","source":"open message Go()\n","expect":[{"text":"open","occurrence":0,"kind":"identifier"},{"text":"message","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"message"}]}
 ```
 
 ```highlight

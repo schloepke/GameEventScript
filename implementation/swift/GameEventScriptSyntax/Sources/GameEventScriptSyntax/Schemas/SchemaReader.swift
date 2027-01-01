@@ -1,8 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// Reads schema source text (`.gess`) into its declarations. Reading stops at the first syntax error; the rules across
-/// declarations belong to the Runtime.
+/// Reads schema source text (`.gess`) into its declarations and finds all its syntax errors. The rules across declarations
+/// belong to `GesSchemaSet`.
 @_spi(Syntax) public struct GesSchemaSourceReader {
     private typealias Code = GesSchemaDiagnostic
 
@@ -10,6 +10,8 @@
         let offset: Int
         let message: String
         var code = GesSchemaDiagnostic.syntax
+        /// Where the next entry may begin: behind an entry that was read whole and then refused; nil for at the error.
+        var resume: Int?
     }
 
     private static let maximumTypeNesting = 32
@@ -17,40 +19,60 @@
 
     let bytes: [UInt8]
     var position = 0
-    private var typeNesting = 0
+    var typeNesting = 0
     /// Whether an `extension` or `external` block is being read, whose types take no limits, anchors or field markers.
-    private var inInterface = false
+    var inInterface = false
     var expressionNesting = 0
+    /// Where the name of the declaration being read ends, or -1 before it.
+    var nameEnd = -1
+    /// Where the last import began, from which the place of the next is counted.
+    private var importPlace: GesDocumentLines.Place = (0, 1, 1)
+    /// The findings by offset, then code; of several with the same offset and code the first stays.
+    var findings: [Finding] = []
+    /// Whether a declaration or the end of the text ended the list being read without its bracket, so that nothing else of its declaration follows.
+    var hasEnded = false
 
     private init(_ bytes: [UInt8]) { self.bytes = bytes }
 
     @_spi(Syntax) public static func read(_ text: String) -> GesSchemaSourceSyntax {
         let bytes = Array(text.utf8)
         if text.unicodeScalars.count > 1_048_576 {
-            return GesSchemaSourceSyntax(bytes: bytes, declarations: [], error: Code(Code.tooLarge, bytes, 0, "The schema source is too long."))
+            return GesSchemaSourceSyntax(bytes: bytes, declarations: [], errors: [Code(code: Code.tooLarge, offset: 0, end: 0, place: (1, 1), endPlace: (1, 1), message: "The schema source is too long.")])
         }
         var reader = Self(bytes)
+        return reader.source()
+    }
+
+    private mutating func source() -> GesSchemaSourceSyntax {
         var declarations: [GesSchemaDeclarationSyntax] = []
         var module = ""
-        var moduleOffset = 0
-        do {
-            if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { reader.position = 3 }
-            reader.skipTrivia()
-            moduleOffset = reader.position
-            if reader.atWord("module") {
-                module = try reader.moduleName()
-                reader.skipTrivia()
+        var moduleEnd = 0
+        position = GesDocumentLines.start(bytes).index
+        skipTrivia()
+        let moduleOffset = position
+        if atWord("module") {
+            do {
+                module = try moduleName()
+                moduleEnd = position
+            } catch {
+                nextDeclaration(error, from: moduleOffset)
             }
-            while reader.position < bytes.count {
-                declarations.append(try reader.declaration())
-                reader.skipTrivia()
-            }
-        } catch let failure as Failure {
-            return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: Code(failure.code, bytes, failure.offset, failure.message), module: module, moduleOffset: moduleOffset)
-        } catch {
-            return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: Code(Code.syntax, bytes, reader.position, "Invalid schema source."), module: module, moduleOffset: moduleOffset)
+            skipTrivia()
         }
-        return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, error: nil, module: module, moduleOffset: moduleOffset)
+        while position < bytes.count {
+            let start = position
+            nameEnd = -1
+            hasEnded = false
+            do {
+                var read = try declaration()
+                read.nameEnd = nameEnd
+                declarations.append(read)
+            } catch {
+                nextDeclaration(error, from: start)
+            }
+            skipTrivia()
+        }
+        return GesSchemaSourceSyntax(bytes: bytes, declarations: declarations, errors: diagnostics(), module: module, moduleOffset: moduleOffset, moduleEnd: moduleEnd)
     }
 
     /// `module engine.damage`, which only stands before every other declaration. The name is contiguous and one a script's
@@ -233,18 +255,25 @@
             skipSeparators()
             var sequence = 0
             while !consume(125) {
-                if let declared = try letDeclaration() {
-                    result.lets.append(declared)
-                } else if var with = try withEntry(result.fields.count) {
-                    with.sequence = sequence
-                    result.withs.append(with)
-                } else {
-                    var entry = try field(message: false)
-                    entry.sequence = sequence
-                    if entry.computed == nil { result.fields.append(entry) } else { result.computed.append(entry) }
+                let start = position
+                do {
+                    if let declared = try letDeclaration() {
+                        try endEntry(125)
+                        result.lets.append(declared)
+                    } else if var with = try withEntry(result.fields.count) {
+                        try endEntry(125)
+                        with.sequence = sequence
+                        result.withs.append(with)
+                    } else {
+                        var entry = try field(message: false)
+                        try endEntry(125)
+                        entry.sequence = sequence
+                        if entry.computed == nil { result.fields.append(entry) } else { result.computed.append(entry) }
+                    }
+                    skipSeparators()
+                } catch {
+                    if !nextEntry(error, from: start, closing: 125, .field) { break }
                 }
-                try endEntry(125)
-                skipSeparators()
                 sequence += 1
             }
         case "message":
@@ -253,17 +282,9 @@
             result.name = try name(GesNames.type, "message name")
             skipSpaces()
             try expect(40)
-            skipTrivia()
-            while !consume(41) {
-                if !result.fields.isEmpty {
-                    try expect(44)
-                    skipTrivia()
-                }
-                result.fields.append(try field(message: true))
-                skipTrivia()
-            }
+            result.fields = arguments()
             skipSpaces()
-            if atWord("tags") {
+            if !hasEnded && atWord("tags") {
                 _ = word()
                 skipSpaces()
                 result.tags = try tagSet()
@@ -276,28 +297,14 @@
             result.kind = .messages
             result.name = try name(GesNames.type, "message set name")
             skipSpaces()
-            if consume(40) {
-                skipTrivia()
-                while !consume(41) {
-                    if !result.fields.isEmpty {
-                        try expect(44)
-                        skipTrivia()
-                    }
-                    result.fields.append(try field(message: true))
-                    skipTrivia()
-                }
+            if consume(40) { result.fields = arguments() }
+            if !hasEnded {
                 skipSpaces()
+                try expectWord("as")
+                skipTrivia()
+                try expect(40)
+                members(&result)
             }
-            try expectWord("as")
-            skipTrivia()
-            try expect(40)
-            repeat {
-                skipTrivia()
-                result.memberOffsets.append(position)
-                result.members.append(try name(GesNames.type, "message name"))
-                skipTrivia()
-            } while consume(44)
-            try expect(41)
         case "tags":
             result.kind = .tagSet
             result.name = try typeName()
@@ -323,33 +330,38 @@
             if position < bytes.count && bytes[position] == 125 { throw failure("A network has at least one route.") }
             // Owns and subscribes routes carry no payload and do not count towards the route limit.
             var carrying = 0
+            var isBroken = false
             while !consume(125) {
                 let routeOffset = position
-                // A route starts with its side, so `party` declares a party value.
-                if atWord("party") {
-                    result.parties.append(try party())
-                    try endEntry(125)
+                do {
+                    // A route starts with its side, so `party` declares a party value.
+                    if atWord("party") {
+                        let party = try party()
+                        try endEntry(125)
+                        result.parties.append(party)
+                    } else if atWord("trim") {
+                        try trim()
+                        if result.trimIndex != nil { throw Failure(offset: routeOffset, message: "A network says 'trim text from client' once.", code: Code.duplicateRoute) }
+                        try endEntry(125)
+                        result.trimIndex = result.routes.count
+                    } else {
+                        let route = try route()
+                        if hasEnded { break }
+                        if !route.owns && !route.subscribes {
+                            carrying += 1
+                            // One route too many says it for all behind it.
+                            if carrying == Self.maximumRoutes + 1 { throw Failure(offset: routeOffset, message: "A network has at most 64 routes.", code: Code.tooLarge) }
+                        }
+                        try endEntry(125)
+                        result.routes.append(route)
+                    }
                     skipSeparators()
-                    continue
+                } catch {
+                    isBroken = true
+                    if !nextEntry(error, from: routeOffset, closing: 125, .route) { break }
                 }
-                if atWord("trim") {
-                    try trim()
-                    if result.trimIndex != nil { throw Failure(offset: routeOffset, message: "A network says 'trim text from client' once.", code: Code.duplicateRoute) }
-                    result.trimIndex = result.routes.count
-                    try endEntry(125)
-                    skipSeparators()
-                    continue
-                }
-                let route = try route()
-                if !route.owns && !route.subscribes {
-                    carrying += 1
-                    if carrying > Self.maximumRoutes { throw Failure(offset: routeOffset, message: "A network has at most 64 routes.", code: Code.tooLarge) }
-                }
-                result.routes.append(route)
-                try endEntry(125)
-                skipSeparators()
             }
-            if carrying == 0 { throw Failure(offset: offset, message: "A network has at least one route that sends or publishes.") }
+            if carrying == 0 && !isBroken && !hasEnded { throw Failure(offset: offset, message: "A network has at least one route that sends or publishes.") }
         case "handle":
             return try handle(offset)
         case "projection":
@@ -366,6 +378,54 @@
             throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external, extend or imports.")
         }
         return result
+    }
+
+    /// The arguments of a message or the parameters of a message set after `(`, through `)`.
+    private mutating func arguments() -> [GesSchemaFieldSyntax] {
+        var fields: [GesSchemaFieldSyntax] = []
+        skipTrivia()
+        // Whether a comma or the parenthesis stands in front of the next argument.
+        var isSeparated = true
+        while !consume(41) {
+            var start = position
+            do {
+                if !isSeparated {
+                    // Only a comma is missing where another argument begins, which is read all the same.
+                    if !consume(44) {
+                        if !isEntry(start, .argument) || atLineStart(start) && isDeclaration(start) { throw failure("Expected ','.") }
+                        report(start, Code.syntax, "Expected ','.")
+                    }
+                    skipTrivia()
+                    start = position
+                }
+                fields.append(try field(message: true))
+                skipTrivia()
+                isSeparated = false
+            } catch {
+                if !nextEntry(error, from: start, closing: 41, .argument) { break }
+                isSeparated = true
+            }
+        }
+        return fields
+    }
+
+    /// The names of a message set after `(`, through `)`; at least one.
+    private mutating func members(_ result: inout GesSchemaDeclarationSyntax) {
+        while true {
+            skipTrivia()
+            let start = position
+            do {
+                let name = try name(GesNames.type, "message name")
+                skipTrivia()
+                let hasMore = consume(44)
+                if !hasMore { try expect(41) }
+                result.members.append(name)
+                result.memberOffsets.append(start)
+                if !hasMore { return }
+            } catch {
+                if !nextEntry(error, from: start, closing: 41, .member) || consume(41) { return }
+            }
+        }
     }
 
     /// `extend schema :Name with { field ... }` with at least one field. An added field says that it may be absent and nothing else
@@ -387,22 +447,26 @@
         if position < bytes.count && bytes[position] == 125 { throw failure("An extend block adds at least one field.") }
         while !consume(125) {
             let start = position
-            if try letDeclaration() != nil {
-                throw Failure(offset: start, message: "An extend block holds no let; a constant of the file names a value.", code: Code.invalidExtend)
+            do {
+                if try letDeclaration() != nil {
+                    throw Failure(offset: start, message: "An extend block holds no let; a constant of the file names a value.", code: Code.invalidExtend, resume: position)
+                }
+                if try withEntry(0) != nil {
+                    throw Failure(offset: start, message: "An extend block takes no fields with 'with'; it writes the fields it adds.", code: Code.invalidExtend, resume: position)
+                }
+                let added = try field(message: false)
+                let refused =
+                    added.computed != nil ? "is computed" : added.defaultValue != nil ? "has a default" : added.block != .none ? "fills a part of a block" : added.marker == .key ? "is a key" : nil
+                if let refused { throw Failure(offset: start, message: "An added field is only optional, so none \(refused).", code: Code.invalidExtend, resume: position) }
+                if added.marker != .optional {
+                    throw Failure(offset: start, message: "An added field is optional, since values and documents without it stay valid.", code: Code.invalidExtend, resume: position)
+                }
+                try endEntry(125)
+                result.fields.append(added)
+                skipSeparators()
+            } catch {
+                if !nextEntry(error, from: start, closing: 125, .field) { break }
             }
-            if try withEntry(0) != nil {
-                throw Failure(offset: start, message: "An extend block takes no fields with 'with'; it writes the fields it adds.", code: Code.invalidExtend)
-            }
-            let added = try field(message: false)
-            let refused =
-                added.computed != nil ? "is computed" : added.defaultValue != nil ? "has a default" : added.block != .none ? "fills a part of a block" : added.marker == .key ? "is a key" : nil
-            if let refused { throw Failure(offset: start, message: "An added field is only optional, so none \(refused).", code: Code.invalidExtend) }
-            if added.marker != .optional {
-                throw Failure(offset: start, message: "An added field is optional, since values and documents without it stay valid.", code: Code.invalidExtend)
-            }
-            result.fields.append(added)
-            try endEntry(125)
-            skipSeparators()
         }
         return result
     }
@@ -418,6 +482,7 @@
             throw Failure(offset: start, message: "A script cannot call a namespace that begins with '\(namespace)'.", code: Code.invalidExtension)
         }
         while consume(46) { namespace += "." + (try name(GesNames.plain, "namespace segment")) }
+        nameEnd = position
         skipTrivia()
         try expect(123)
         inInterface = true
@@ -428,9 +493,15 @@
         skipSeparators()
         if position < bytes.count && bytes[position] == 125 { throw failure("An extension declares at least one function or predicate.") }
         while !consume(125) {
-            result.extensionMembers.append(try extensionMember())
-            try endEntry(125)
-            skipSeparators()
+            let entry = position
+            do {
+                let member = try extensionMember()
+                try endEntry(125)
+                result.extensionMembers.append(member)
+                skipSeparators()
+            } catch {
+                if !nextEntry(error, from: entry, closing: 125, .function) { break }
+            }
         }
         inInterface = false
         return result
@@ -449,9 +520,21 @@
         inInterface = true
         skipSeparators()
         while !consume(125) {
-            if atConstructor { result.constructors.append(try constructor()) } else { result.fields.append(try field(message: false)) }
-            try endEntry(125)
-            skipSeparators()
+            let start = position
+            do {
+                if atConstructor {
+                    let constructor = try constructor()
+                    try endEntry(125)
+                    result.constructors.append(constructor)
+                } else {
+                    let field = try field(message: false)
+                    try endEntry(125)
+                    result.fields.append(field)
+                }
+                skipSeparators()
+            } catch {
+                if !nextEntry(error, from: start, closing: 125, .external) { break }
+            }
         }
         inInterface = false
         return result
@@ -467,7 +550,7 @@
         result.name = try name(GesNames.type, "name of a set of imports")
         skipTrivia()
         try expect(123)
-        var place = GesDocumentLines.start(bytes)
+        if importPlace.index == 0 { importPlace = GesDocumentLines.start(bytes) }
         var open = false
         var start = position
         skipSeparators()
@@ -480,20 +563,24 @@
                 skipSpaces()
             }
             let first = position
-            GesDocumentLines.walk(bytes, to: first, &place)
-            position = importEnd()
-            let (syntax, error) = GesImportSyntax.parse(String(decoding: bytes[first..<position], as: UTF8.self), line: place.line, column: place.column)
-            guard let syntax else {
-                let (line, column) = (error?.line ?? place.line, error?.column ?? place.column)
-                var failed = place
-                while failed.index < position && (failed.line < line || failed.line == line && failed.column < column) { GesDocumentLines.walk(bytes, to: failed.index + 1, &failed) }
-                // The rest of a character belongs to it.
-                while failed.index < position && bytes[failed.index] & 0xC0 == 0x80 { failed.index += 1 }
-                throw Failure(offset: failed.index, message: "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.")
+            GesDocumentLines.walk(bytes, to: first, &importPlace)
+            do {
+                position = importEnd()
+                let (syntax, error) = GesImportSyntax.parse(String(decoding: bytes[first..<position], as: UTF8.self), line: importPlace.line, column: importPlace.column)
+                guard let syntax else {
+                    let (line, column) = (error?.line ?? importPlace.line, error?.column ?? importPlace.column)
+                    var failed = importPlace
+                    while failed.index < position && (failed.line < line || failed.line == line && failed.column < column) { GesDocumentLines.walk(bytes, to: failed.index + 1, &failed) }
+                    // The rest of a character belongs to it.
+                    while failed.index < position && bytes[failed.index] & 0xC0 == 0x80 { failed.index += 1 }
+                    throw Failure(offset: failed.index, message: "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.", resume: position)
+                }
+                try endEntry(125)
+                result.importEntries.append(.init(syntax: syntax, isOpen: open))
+                skipSeparators()
+            } catch {
+                if !nextEntry(error, from: start, closing: 125, .import) { break }
             }
-            result.importEntries.append(.init(syntax: syntax, isOpen: open))
-            try endEntry(125)
-            skipSeparators()
         }
         return result
     }
@@ -508,7 +595,7 @@
     }
 
     // An uppercase letter, `:` or `@`, with which every name in a list of an import starts.
-    private static func startsName(_ byte: UInt8) -> Bool { GesNames.upper(byte) || byte == 58 || byte == 64 }
+    static func startsName(_ byte: UInt8) -> Bool { GesNames.upper(byte) || byte == 58 || byte == 64 }
 
     /// Where the import that starts here ends: with its line, unless parentheses are open, or before a comma or brace. A comma goes on
     /// with a list of names, whatever the line, where another name follows and the list has neither `from` nor a form yet.
@@ -529,7 +616,8 @@
                 reader.position += 1
                 continue
             }
-            if byte == 125 { break }
+            // No import holds a brace, so an open parenthesis does not reach over one.
+            if byte == 125 || byte == 123 && depth > 0 { break }
             if byte == 44 && depth == 0 {
                 if !isList { break }
                 reader.position += 1
@@ -560,7 +648,7 @@
     }
 
     /// `constructor` is a word only before `(`; before `:` it names a field.
-    private var atConstructor: Bool {
+    var atConstructor: Bool {
         if !atWord("constructor") { return false }
         var at = position + "constructor".utf8.count
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
@@ -672,7 +760,7 @@
             result.taken = try projectionTaken()
             skipSpaces()
         }
-        if !atClause("where") {
+        if hasEnded || !atClause("where") {
             if !hasTaken { throw failure("Expected 'as' or 'where'.") }
             return result
         }
@@ -693,25 +781,30 @@
         try expect(123)
         skipSeparators()
         while !consume(125) {
-            var taken = GesSchemaTakenSyntax()
-            taken.offset = position
-            taken.name = try name(GesNames.plain, "field name")
-            skipSpaces()
-            taken.path = [taken.name]
-            taken.pathOffsets = [taken.offset]
-            if consume(58) {
+            let start = position
+            do {
+                var taken = GesSchemaTakenSyntax()
+                taken.offset = start
+                taken.name = try name(GesNames.plain, "field name")
                 skipSpaces()
-                taken.path = []
-                taken.pathOffsets = []
-                repeat {
-                    taken.pathOffsets.append(position)
-                    taken.path.append(try name(GesNames.plain, "field name"))
-                } while consume(46)
-                skipSpaces()
+                taken.path = [taken.name]
+                taken.pathOffsets = [taken.offset]
+                if consume(58) {
+                    skipSpaces()
+                    taken.path = []
+                    taken.pathOffsets = []
+                    repeat {
+                        taken.pathOffsets.append(position)
+                        taken.path.append(try name(GesNames.plain, "field name"))
+                    } while consume(46)
+                    skipSpaces()
+                }
+                try endEntry(125)
+                result.append(taken)
+                skipSeparators()
+            } catch {
+                if !nextEntry(error, from: start, closing: 125, .taken) { break }
             }
-            result.append(taken)
-            try endEntry(125)
-            skipSeparators()
         }
         return result
     }
@@ -960,7 +1053,7 @@
     }
 
     /// Whether ':' follows, after spaces, the word of this length at the reader.
-    private func colonFollows(_ length: Int) -> Bool {
+    func colonFollows(_ length: Int) -> Bool {
         var end = position + length
         while end < bytes.count && (bytes[end] == 32 || bytes[end] == 9) { end += 1 }
         return end < bytes.count && bytes[end] == 58
@@ -1102,14 +1195,22 @@
     private mutating func ownsBlock(_ handle: String) throws -> [GesSchemaOwnsLineSyntax] {
         var lines: [GesSchemaOwnsLineSyntax] = []
         let open = position - 1
+        var isBroken = false
         skipSeparators()
         while !consume(125) {
-            lines.append(try ownsLine(true))
-            try endEntry(125)
-            skipSeparators()
+            let start = position
+            do {
+                let line = try ownsLine(true)
+                try endEntry(125)
+                lines.append(line)
+                skipSeparators()
+            } catch {
+                isBroken = true
+                if !nextEntry(error, from: start, closing: 125, .ownsLine) { return lines }
+            }
         }
         skipSpaces()
-        if lines.allSatisfy({ $0.attached }) { throw Failure(offset: open, message: "The block of '@\(handle)' has at least one view, 'as @\(handle)' or 'as :Projection'.") }
+        if !isBroken && lines.allSatisfy({ $0.attached }) { throw Failure(offset: open, message: "The block of '@\(handle)' has at least one view, 'as @\(handle)' or 'as :Projection'.") }
         return lines
     }
 
@@ -1861,11 +1962,11 @@
         // A unit such as `J/(kg·K)` nests parentheses; the closing one at depth zero ends it.
         var end = start
         var depth = 0
-        while end < bytes.count && (bytes[end] != 41 || depth > 0) {
+        while end < bytes.count && bytes[end] != 10 && bytes[end] != 13 && (bytes[end] != 41 || depth > 0) {
             if bytes[end] == 40 { depth += 1 } else if bytes[end] == 41 { depth -= 1 }
             end += 1
         }
-        if end == bytes.count { throw Failure(offset: start, message: "Expected ')'.") }
+        if end == bytes.count || bytes[end] != 41 { throw Failure(offset: start, message: "Expected ')'.") }
         var written: [UInt8] = []
         var index = start
         while index < end {
@@ -2162,6 +2263,7 @@
             }
         }
         if !valid(written) { throw Failure(offset: start, message: "Expected a \(description).") }
+        if nameEnd < 0 { nameEnd = position }
         return written
     }
 

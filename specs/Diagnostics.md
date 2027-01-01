@@ -13,12 +13,12 @@ compiler, `.gesb` decoder, dynamic linker, host, and VM.
 Every diagnostic contains these required fields:
 
 - `phase`: `parse` (1), `validate` (2), `compile` (3), `decode` (4),
-  `link` (5), or `runtime` (6);
+  `link` (5), `runtime` (6), or `schema` (7), an error of [schema sources](Schemas.md#source-errors) (**Since: Unreleased** — `schema` and `other`);
 - `code`: a stable ASCII identifier such as `validate.missingCallable`;
 - `message`: a human-readable explanation that may change and must never decide
   portable conformance.
 
-It may additionally contain `symbol`, `symbolKind`, `sourceLocation`,
+It may additionally contain `symbol`, `symbolKind`, `sourceLocation`, `other`, the location of the earlier declaration that an error of a schema source conflicts with,
 `programName`, `handlerName`, and `technicalDetails`. Missing data is represented
 by absence/null, never by a magic string. Its `severity` is `error` (1) or, only for a finding of a script's validation, `warning` (2),
 which leaves the script compilable; **Since: Unreleased** — severity. `technicalDetails` is intended for

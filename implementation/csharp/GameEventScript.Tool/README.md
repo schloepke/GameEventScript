@@ -122,8 +122,8 @@ to the compilation, so sources may use `@Name` in parameters, `is @Name` and han
 fields. The option is repeatable and available for `compile`, `check` and `run`;
 `document check` uses it to check documents against their schemas.
 File-name patterns expand as for sources. All given files are read as one
-strict UTF-8 schema set before any source is compiled; a schema error is reported
-as `ges schema check` reports it, for example `catalog.gess(3,1): error schema.syntax: …`,
+strict UTF-8 schema set before any source is compiled; schema errors are reported
+as `ges schema check` reports them, one line for each, for example `catalog.gess(3,1): error schema.syntax: …`,
 and exits with code `1`. Without the option, a source naming a handle type fails with
 `validate.unknownHandleType`. The compiled Program records the HandleType imports,
 which `dump` lists.
@@ -789,8 +789,8 @@ Invalid arguments use `cli.usage` with exit code `2`.
 
 `document check --schema <file.gess>` reads the given schema files as one strict
 UTF-8 schema set before any document; the option is repeatable and file-name
-patterns expand as for sources. A schema error is reported as `ges schema check`
-reports it and exits with code `1`. Each readable document with a header is then
+patterns expand as for sources. Schema errors are reported as `ges schema check`
+reports them and exit with code `1`. Each readable document with a header is then
 checked against its schema as [schema document checking](../../../specs/Schemas.md#document-checking)
 describes, so, for example, a version or ref in an unpinned handle field fails with
 `document.unexpectedVersion`. `:Schema(:Name)` names a schema of the set;
@@ -996,6 +996,9 @@ dotnet ges schema generate world.gess view.gess --model view --language csharp -
 dotnet ges schema generate map.gess --wire map --language csharp --namespace Game.Net --models Game.Model -o MapWire.g.cs
 dotnet ges schema generate network.gess --root Game --param worldSize=2km --language typescript -o game.ts
 ```
+
+`check` and `format` report every syntax error of every file, one line for each, and every other command that reads schemas does the same. Without one,
+`check` reports the first broken rule across the files ([Source errors](../../../specs/Schemas.md#source-errors)). *Since: Unreleased;* before, the first error only.
 
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
 TypeScript modules for browser and Node clients (Since: 0.7.0; both CLIs write identical text, see

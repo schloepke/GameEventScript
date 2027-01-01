@@ -37,7 +37,7 @@ generation layout as JSON instead. The options select the language, a namespace,
 and writes the result. Equal inputs give identical text in the C# and Swift ports.
 
 Errors of the sources, of binding and of parameters are `GesSchemaError`s with a
-`schema.*` code; a request that cannot be generated is a `GesGeneratorError` with a
+`schema.*` code, and `diagnostics` lists all errors of the sources; a request that cannot be generated is a `GesGeneratorError` with a
 `generate.*` code.
 
 Generated Swift classes skip the dynamic exclusivity checks unless `checkedExclusivity`

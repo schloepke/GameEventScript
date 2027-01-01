@@ -367,8 +367,11 @@ final class ToolDocumentSchemas {
                 return try action(set)
             }
         } catch let error as GesSchemaError {
-            let place = error.line > 0 && error.sourceName.isEmpty ? "\(path)(\(error.line),\(error.column))" : error.line > 0 ? "\(error.sourceName)(\(error.line),\(error.column))" : path
-            io.line("\(place): error \(error.code): \(error.message)", toError: true)
+            for value in error.diagnostics {
+                let source = value.sourceLocation?.sourceName ?? ""
+                let place = value.sourceLocation?.line.map { "\(source.isEmpty ? path : source)(\($0),\(value.sourceLocation?.column ?? 0))" } ?? path
+                io.line("\(place): error \(value.code): \(value.message)", toError: true)
+            }
             return nil
         } catch {
             io.report(error)

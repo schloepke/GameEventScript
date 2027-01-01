@@ -67,6 +67,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and diagnostics are unchanged.
 
 ### Added
+- All syntax errors of all schema files at once: after a broken field, route, argument or declaration, reading goes on with the next one
+  (specs/Schemas.md#reading-on-after-a-syntax-error). `GesSchemaSet.Validate(sources)` and `Validate(baseSet, sources)` (Swift
+  `validate(sources:)`, `validate(extending:sources:)`) give them as a `GesSchemaValidation` with `Diagnostics`, `HasErrors` and the set in `Schemas`,
+  without an exception, for editors and tools that link only the Syntax module. Each error has its range, `GesSchemaException.Diagnostics` (Swift `GesSchemaError.diagnostics`)
+  lists them too, and the highlighter marks all of them in `.gess` sources. `GesDiagnostic` has the new phase `Schema` and `Other`, the place of the earlier
+  declaration of a conflict.
 - `GesSchemaValues.CheckMessage(schema, message, parameters)` (Swift `checkMessage(_:_:parameters:)`) checks a message as it was sent against its
   schema and lists every issue at once: labels, kinds, units, ranges, lengths, tags and what stands inside Records and Lists
   (specs/Schemas.md#message-check). Each `GesSchemaIssue` has the code of encoding, the place, such as `entries[3].level`, its wire path
@@ -219,6 +225,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- `ges schema check` and every other command that reads schemas print one line for each syntax error of all files, where they stopped at the first
+  (specs/Schemas.md#source-errors); exit codes stay. What changes for code that reads schemas:
+  - Breaking: with a syntax error anywhere, no other rule is checked, and the thrown error describes the first syntax error in the order of the sources. An
+    earlier source with a broken rule was reported before the syntax error of a later one.
+  - Breaking: a missing `}` or `)` is reported at the next line that begins like a declaration, `Expected '}'.`, not at the word that did not fit there.
+  - Breaking: `GesSyntaxHighlighter` gives several diagnostics for a `.gess` source, each over its whole token, and empty ones at the end of a line, where it gave
+    one over one character.
+  - Breaking: `GesDiagnosticPhase` has the value `Schema` (7), which a Swift `switch` over all cases has to handle.
 - Scripts whose messages no schema declares now give warnings, in `Warnings`, `Validate()` and on the standard error of `ges check`, `compile`, `run` and build steps,
   which then run with every build. They compile to the same bytes. Declare the messages of the host in a schema, `message Hit(part: :Text)`, and import them with their
   direction, `.WithImports("inbound Hit", "outbound Fire")`, or turn the check off with `WithMessageStrictness(GesMessageStrictness.Off)`, `--messages off` or

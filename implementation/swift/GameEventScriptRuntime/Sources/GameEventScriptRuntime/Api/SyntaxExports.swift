@@ -59,6 +59,7 @@
 @_exported import struct GameEventScriptSyntax.GesSchemaType
 @_exported import enum GameEventScriptSyntax.GesSchemaTypeBound
 @_exported import enum GameEventScriptSyntax.GesSchemaTypeKind
+@_exported import struct GameEventScriptSyntax.GesSchemaValidation
 @_exported import class GameEventScriptSyntax.GesScriptValidation
 @_exported import class GameEventScriptSyntax.GesScriptValidator
 @_exported import struct GameEventScriptSyntax.GesSourceLocation

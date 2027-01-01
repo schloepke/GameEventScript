@@ -15,4 +15,6 @@ public enum GesDiagnosticPhase: Int, Sendable {
     case link = 5
     /// Execution of script or native callbacks.
     case runtime = 6
+    /// Reading, validating or binding schema sources, or checking a document against them; most codes begin with `schema.`.
+    case schema = 7
 }

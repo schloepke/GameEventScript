@@ -8,7 +8,7 @@ using Code = GameEventScript.Syntax.GesSchemaDiagnostic;
 namespace GameEventScript.Syntax;
 
 // Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
-// comments. The diagnostic is the reader's.
+// comments. The diagnostics are the reader's.
 internal static class GesSchemaHighlighting
 {
     private static readonly HashSet<string> Keywords = new(System.StringComparer.Ordinal)
@@ -271,12 +271,7 @@ internal static class GesSchemaHighlighting
             spans.Add(start, position - start, kind);
         }
 
-        if (GesSchemaSourceReader.Read(text).Error is { } error)
-        {
-            // The scalar at the error, or a position at the end of the text, as Swift measures it.
-            var length = error.Offset >= text.Length ? 0 : char.IsHighSurrogate(text[error.Offset]) && error.Offset + 1 < text.Length ? 2 : 1;
-            diagnostics.Add(new GesHighlightDiagnostic(error.Code, error.Message, Math.Min(error.Offset, text.Length), length));
-        }
+        foreach (var error in GesSchemaSourceReader.Read(text).Errors) diagnostics.Add(new GesHighlightDiagnostic(error.Code, error.Message, error.Offset, error.End - error.Offset));
     }
 
     // The end of a name in backticks on one line, or 0 where the backtick closes none.
@@ -288,7 +283,7 @@ internal static class GesSchemaHighlighting
     }
 
     // The end of a text literal: after its closing quote, where a doubled quote stays inside, or at the end of its line.
-    private static int TextEnd(string text, int position)
+    internal static int TextEnd(string text, int position)
     {
         var quote = text[position++];
         while (position < text.Length && text[position] is not ('\r' or '\n'))

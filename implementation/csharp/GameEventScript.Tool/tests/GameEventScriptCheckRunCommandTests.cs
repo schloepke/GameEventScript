@@ -929,6 +929,22 @@ public sealed class GameEventScriptCheckRunCommandTests
         var broken = Run("schema", "check", "broken.gess");
         Assert.AreEqual(1, broken.ExitCode);
         StringAssert.Contains(broken.StandardError, "broken.gess(2,16): error schema.syntax");
+
+        // Every error of every file has a line of its own, whichever command reads the schemas.
+        Write("first.gess", "schema :A as {\n  a b\n  b: 3\n}\n");
+        Write("second.gess", "schema :B as { b }\n");
+        Write("main.ges", "on Main(args) { ConsoleOut(args) }\n");
+        Write("empty.gesd", "a: 1\n");
+        var first = $"first.gess(2,5): error schema.syntax: Expected ':'.{Environment.NewLine}first.gess(3,6): error schema.syntax: Expected ':'.{Environment.NewLine}";
+        var both = first + $"second.gess(1,18): error schema.syntax: Expected ':'.{Environment.NewLine}";
+        foreach (var arguments in new[] { new[] { "schema", "check", "first.gess", "second.gess" }, ["schema", "canonical", "first.gess", "second.gess", "--root", "A"], ["check", "main.ges", "--schema", "first.gess", "--schema", "second.gess"], ["document", "check", "empty.gesd", "--schema", "first.gess", "--schema", "second.gess"] })
+        {
+            var all = Run(arguments);
+            Assert.AreEqual(1, all.ExitCode, all.StandardError);
+            Assert.AreEqual(both, all.StandardError);
+        }
+
+        Assert.AreEqual(first, Run("schema", "format", "first.gess").StandardError);
     }
 
     /// <summary>Verifies existing malformed-binary fixtures are rejected before execution.</summary>

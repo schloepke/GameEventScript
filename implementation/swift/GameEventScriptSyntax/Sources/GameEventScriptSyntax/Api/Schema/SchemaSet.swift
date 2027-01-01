@@ -87,7 +87,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     }
 
     /// Reads and validates one or several sources. References resolve across all of them.
-    /// - Throws: `GesSchemaError` for the first rule a source breaks.
+    /// - Throws: `GesSchemaError` with the errors of the sources, which are those of `validate(sources:)`.
     public init(sources: [GesSchemaSource]) throws {
         self.sources = sources
         isBuiltin = false
@@ -101,7 +101,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     ///
     /// `base` stays as it is and is not kept, and the result can be extended again. Every call reads all sources, so pass all
     /// further sources at once. Without any, the result declares what `base` does.
-    /// - Throws: `GesSchemaError` for the first rule a further source breaks, alone or together with `base`.
+    /// - Throws: `GesSchemaError` with the errors of the further sources, alone or together with `base`.
     public init(extending base: GesSchemaSet, sources: [GesSchemaSource]) throws {
         self.sources = base.sources + sources
         isBuiltin = base.isBuiltin
@@ -112,13 +112,23 @@ public final class GesSchemaSet: @unchecked Sendable {
 
     /// Reads and validates GES's own schema sources, such as the built-in schemas of the CLIs, whose names may begin with
     /// `Ges` and an uppercase letter; generated code of such a set calls it.
-    /// - Throws: `GesSchemaError` for the first rule a source breaks.
+    /// - Throws: `GesSchemaError` with the errors of the sources.
     @_spi(Builtin) public init(builtinSources sources: [GesSchemaSource]) throws {
         self.sources = sources
         isBuiltin = true
         builtinCount = sources.count
         isPlain = false
         try load()
+    }
+
+    /// Reads and validates one or several sources as `init(sources:)` does and returns what is wrong with them instead of throwing it: every
+    /// syntax error of every source, or, where all sources can be read, the first rule they break.
+    public static func validate(sources: [GesSchemaSource]) -> GesSchemaValidation { GesSchemaValidation { try GesSchemaSet(sources: sources) } }
+
+    /// Reads and validates further sources together with those of a set as `init(extending:sources:)` does and returns what is wrong with
+    /// them instead of throwing it.
+    public static func validate(extending base: GesSchemaSet, sources: [GesSchemaSource]) -> GesSchemaValidation {
+        GesSchemaValidation { try GesSchemaSet(extending: base, sources: sources) }
     }
 
     private func load() throws {
@@ -134,11 +144,17 @@ public final class GesSchemaSet: @unchecked Sendable {
                 for handle in orderedHandles { handle.root = nil }
             }
         }
+        var errors: [GesSchemaError.Finding] = []
         for source in sources {
             let syntax = GesSchemaSourceReader.read(source.text)
-            if let error = syntax.error { throw GesSchemaError(code: error.code, sourceName: source.name, line: error.line, column: error.column, message: error.message) }
+            for error in syntax.errors {
+                let location = GesSourceLocation(sourceName: source.name, line: error.line, column: error.column, endLine: error.endLine, endColumn: error.endColumn, moduleName: "")
+                errors.append(.init(code: error.code, message: error.message, location: location))
+            }
             files.append(GesFileScope(source, syntax, isBuiltin: files.count < builtinCount))
         }
+        // Nothing is linked while a source could not be read.
+        if !errors.isEmpty { throw GesSchemaError(errors) }
         for file in files where !file.module.isEmpty && !modules.contains(file.module) { modules.append(file.module) }
         var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
         var networkNames: Set<String> = []
@@ -1258,7 +1274,11 @@ final class GesNamedUnions {
 
     func error(_ code: String, _ offset: Int, _ message: String, other: GesSourceLocation? = nil) -> GesSchemaError {
         let (line, column) = GesDocumentSyntax.location(syntax.bytes, offset)
-        return GesSchemaError(code: code, sourceName: source.name, line: line, column: column, message: message, other: other)
+        // An error about a whole declaration reaches through its name, any other over the token it stands at.
+        let end =
+            offset == syntax.moduleOffset && !module.isEmpty
+            ? syntax.moduleEnd : syntax.declarations.first { $0.offset == offset }?.nameEnd ?? GesSchemaPlaces.tokenEnd(syntax.bytes, offset)
+        return GesSchemaError(code: code, sourceName: source.name, line: line, column: column, message: message, other: other, end: GesDocumentSyntax.location(syntax.bytes, end))
     }
 
     /// Where a declaration of this source starts, as the other location of a conflict.

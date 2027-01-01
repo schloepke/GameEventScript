@@ -619,6 +619,9 @@ internal sealed class GesSchemaDeclarationSyntax
 
     internal int Offset { get; init; }
 
+    // Where its name ends, through which an error about the whole declaration reaches.
+    internal int NameEnd { get; set; }
+
     internal GesSchemaValueSyntax? Value { get; init; }
 
     // The kind and unit of a parameter.
@@ -789,42 +792,54 @@ internal sealed class GesSchemaDiagnostic
     internal const string InvalidExternal = "schema.invalidExternal";
     internal const string InvalidExtend = "schema.invalidExtend";
 
-    internal GesSchemaDiagnostic(string code, string text, int offset, string message)
+    internal GesSchemaDiagnostic(string code, int offset, int end, (int Line, int Column) place, (int Line, int Column) endPlace, string message)
     {
         Code = code;
         Offset = offset;
+        End = end;
+        (Line, Column) = place;
+        (EndLine, EndColumn) = endPlace;
         Message = message;
-        (Line, Column) = GesDocumentSyntax.Location(text, offset);
     }
 
     internal string Code { get; }
 
     internal int Offset { get; }
 
+    // Where the token at the error ends (specs/Schemas.md#source-errors).
+    internal int End { get; }
+
     internal int Line { get; }
 
     internal int Column { get; }
+
+    internal int EndLine { get; }
+
+    internal int EndColumn { get; }
 
     internal string Message { get; }
 }
 
 internal sealed class GesSchemaSourceSyntax
 {
-    internal GesSchemaSourceSyntax(string text, GesSchemaDeclarationSyntax[] declarations, GesSchemaDiagnostic? error)
+    internal GesSchemaSourceSyntax(string text, GesSchemaDeclarationSyntax[] declarations, GesSchemaDiagnostic[] errors)
     {
         Text = text;
         Declarations = declarations;
-        Error = error;
+        Errors = errors;
     }
 
     internal string Text { get; }
 
     internal GesSchemaDeclarationSyntax[] Declarations { get; }
 
-    internal GesSchemaDiagnostic? Error { get; }
+    // Every syntax error, in the order of the text. With one, Declarations holds what could be read, without the broken declarations and entries.
+    internal GesSchemaDiagnostic[] Errors { get; }
 
     // The module the source names (specs/Schemas.md#schema-modules), or empty, and where its declaration starts.
     internal string Module { get; init; } = "";
 
     internal int ModuleOffset { get; init; }
+
+    internal int ModuleEnd { get; init; }
 }

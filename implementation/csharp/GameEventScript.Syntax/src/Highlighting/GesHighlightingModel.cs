@@ -16,7 +16,7 @@ public enum GesSyntaxLanguage
     Gesa,
     /// <summary>GES document data (<c>.gesd</c>) with its schema header; diagnostics report its first document error.</summary>
     Gesd,
-    /// <summary>GES schema source (<c>.gess</c>); diagnostics report its first syntax error.</summary>
+    /// <summary>GES schema source (<c>.gess</c>); diagnostics report all its syntax errors.</summary>
     Gess
 }
 

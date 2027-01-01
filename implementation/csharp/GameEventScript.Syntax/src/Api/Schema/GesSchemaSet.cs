@@ -153,7 +153,7 @@ public sealed partial class GesSchemaSet
     /// <param name="sources">The sources.</param>
     /// <returns>The validated set.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sources"/> is <see langword="null"/>.</exception>
-    /// <exception cref="GesSchemaException">A source breaks a rule; the first error is reported.</exception>
+    /// <exception cref="GesSchemaException">The sources have errors, which it lists; they are those of <see cref="Validate(GesSchemaSource[])"/>.</exception>
     public static GesSchemaSet Parse(params GesSchemaSource[] sources)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
@@ -172,7 +172,7 @@ public sealed partial class GesSchemaSet
     /// <param name="sources">The further sources; without any, the result declares what <paramref name="baseSet"/> does.</param>
     /// <returns>The new, validated set.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="baseSet"/> or <paramref name="sources"/> is <see langword="null"/>.</exception>
-    /// <exception cref="GesSchemaException">A further source breaks a rule, alone or together with the set; the first error is reported.</exception>
+    /// <exception cref="GesSchemaException">The further sources have errors, alone or together with the set, which it lists.</exception>
     public static GesSchemaSet Extend(GesSchemaSet baseSet, params GesSchemaSource[] sources)
     {
         if (baseSet is null) throw new ArgumentNullException(nameof(baseSet));
@@ -183,6 +183,33 @@ public sealed partial class GesSchemaSet
         var set = new GesSchemaSet(all, baseSet.Builtin, baseSet._builtinCount);
         set.Load();
         return set;
+    }
+
+    /// <summary>
+    /// Reads and validates one or several sources as <see cref="Parse(GesSchemaSource[])"/> does and returns what is wrong with them instead of
+    /// throwing it: every syntax error of every source, or, where all sources can be read, the first rule they break.
+    /// </summary>
+    /// <param name="sources">The sources.</param>
+    /// <returns>The set or its errors.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sources"/> is <see langword="null"/>.</exception>
+    public static GesSchemaValidation Validate(params GesSchemaSource[] sources)
+    {
+        try { return new GesSchemaValidation(Parse(sources)); }
+        catch (GesSchemaException exception) { return new GesSchemaValidation(exception.Diagnostics); }
+    }
+
+    /// <summary>
+    /// Reads and validates further sources together with those of a set as <see cref="Extend"/> does and returns what is wrong with them instead
+    /// of throwing it.
+    /// </summary>
+    /// <param name="baseSet">The set to build on, which stays as it is.</param>
+    /// <param name="sources">The further sources.</param>
+    /// <returns>The new set or its errors.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="baseSet"/> or <paramref name="sources"/> is <see langword="null"/>.</exception>
+    public static GesSchemaValidation Validate(GesSchemaSet baseSet, params GesSchemaSource[] sources)
+    {
+        try { return new GesSchemaValidation(Extend(baseSet, sources)); }
+        catch (GesSchemaException exception) { return new GesSchemaValidation(exception.Diagnostics); }
     }
 
     // Reads and validates GES's own schema sources, such as the built-in schemas of the CLIs, whose names may begin with
@@ -198,7 +225,7 @@ public sealed partial class GesSchemaSet
     /// <summary>Reads and validates one source named <c>schema.gess</c>.</summary>
     /// <param name="text">The source text.</param>
     /// <returns>The validated set.</returns>
-    /// <exception cref="GesSchemaException">The source breaks a rule; the first error is reported.</exception>
+    /// <exception cref="GesSchemaException">The source has errors, which it lists.</exception>
     public static GesSchemaSet Parse(string text) => Parse(new GesSchemaSource("schema.gess", text));
 
     /// <summary>Gets the names of the modules the sources name with <c>module</c>, each once, in order of appearance; empty when none
@@ -373,12 +400,18 @@ public sealed partial class GesSchemaSet
     private void Load()
     {
         var files = new List<GesFileScope>();
+        List<GesDiagnostic>? errors = null;
         foreach (var source in _sources)
         {
             var syntax = GesSchemaSourceReader.Read(source.Text);
-            if (syntax.Error is { } error) throw new GesSchemaException(error.Code, source.Name, error.Line, error.Column, error.Message);
+            foreach (var error in syntax.Errors)
+                (errors ??= []).Add(new GesDiagnostic(GesDiagnosticPhase.Schema, error.Code, error.Message,
+                    SourceLocation: new GesSourceLocation(source.Name, error.Line, error.Column, error.EndLine, error.EndColumn, ModuleName: "")));
             files.Add(new GesFileScope(source, syntax) { Builtin = files.Count < _builtinCount });
         }
+
+        // Nothing is linked while a source could not be read.
+        if (errors is not null) throw new GesSchemaException(errors.ToArray());
 
         var modules = new List<string>();
         foreach (var file in files)
@@ -1112,7 +1145,10 @@ internal sealed partial class GesFileScope
     internal GesSchemaException Error(string code, int offset, string message, GesSourceLocation? other = null)
     {
         var (line, column) = GesDocumentSyntax.Location(_syntax.Text, offset);
-        return new GesSchemaException(code, _source.Name, line, column, message, other);
+        // An error about a whole declaration reaches through its name, any other over the token it stands at.
+        var end = offset == _syntax.ModuleOffset && Module.Length > 0 ? _syntax.ModuleEnd
+            : Array.Find(_syntax.Declarations, declaration => declaration.Offset == offset)?.NameEnd ?? GesSchemaPlaces.TokenEnd(_syntax.Text, offset);
+        return new GesSchemaException(code, _source.Name, line, column, message, other, GesDocumentSyntax.Location(_syntax.Text, end));
     }
 
     // Where a declaration of this source starts, as the other location of a conflict.

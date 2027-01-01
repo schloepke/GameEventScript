@@ -137,10 +137,11 @@ internal sealed class ToolDocumentSchemas
         }
         catch (GesSchemaException exception)
         {
-            var place = exception.Line > 0 && exception.SourceName.Length == 0 ? $"{path}({exception.Line},{exception.Column})"
-                : exception.Line > 0 ? $"{exception.SourceName}({exception.Line},{exception.Column})"
-                : path;
-            Console.Error.WriteLine($"{place}: error {exception.Code}: {exception.Message}");
+            foreach (var error in exception.Diagnostics)
+            {
+                var place = error.SourceLocation is { Line: { } line, Column: { } column } location ? $"{(location.SourceName.Length == 0 ? path : location.SourceName)}({line},{column})" : path;
+                Console.Error.WriteLine($"{place}: error {error.Code}: {error.Message}");
+            }
             return null;
         }
     }

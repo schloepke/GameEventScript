@@ -749,6 +749,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var kind = GesSchemaDeclarationKind.constant
     @_spi(Syntax) public var name = ""
     @_spi(Syntax) public var offset = 0
+    /// Where its name ends, through which an error about the whole declaration reaches.
+    var nameEnd = 0
     @_spi(Syntax) public var value: GesSchemaValueSyntax?
     /// The kind and unit of a parameter.
     @_spi(Syntax) public var type: GesSchemaTypeSyntax?
@@ -882,15 +884,21 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public let code: String
     /// The UTF-8 offset of the error.
     @_spi(Syntax) public let offset: Int
+    /// Where the token at the error ends (specs/Schemas.md#source-errors).
+    @_spi(Syntax) public let end: Int
     @_spi(Syntax) public let line: Int
     @_spi(Syntax) public let column: Int
+    @_spi(Syntax) public let endLine: Int
+    @_spi(Syntax) public let endColumn: Int
     @_spi(Syntax) public let message: String
 
-    @_spi(Syntax) public init(_ code: String, _ bytes: [UInt8], _ offset: Int, _ message: String) {
+    init(code: String, offset: Int, end: Int, place: (line: Int, column: Int), endPlace: (line: Int, column: Int), message: String) {
         self.code = code
         self.offset = offset
+        self.end = end
+        (line, column) = place
+        (endLine, endColumn) = endPlace
         self.message = message
-        (line, column) = GesDocumentSyntax.location(bytes, offset)
     }
 }
 
@@ -898,9 +906,12 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The UTF-8 bytes of the text, which all offsets index.
     @_spi(Syntax) public let bytes: [UInt8]
     @_spi(Syntax) public let declarations: [GesSchemaDeclarationSyntax]
-    @_spi(Syntax) public let error: GesSchemaDiagnostic?
+    /// Every syntax error, in the order of the text. With one, `declarations` holds what could be read, without the broken declarations and entries.
+    @_spi(Syntax) public let errors: [GesSchemaDiagnostic]
     /// The module the source names (specs/Schemas.md#schema-modules), or empty.
     @_spi(Syntax) public var module = ""
     /// Where the module declaration starts.
     @_spi(Syntax) public var moduleOffset = 0
+    /// Where it ends.
+    @_spi(Syntax) public var moduleEnd = 0
 }

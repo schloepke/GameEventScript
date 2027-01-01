@@ -185,9 +185,8 @@ braces that follow, `open` is Keyword at the start of an entry before spaces and
 letter, `:` or `@`; `from`, `partial`, `leading` and `by` where no entry starts, and `name` behind such a `by` and spaces. The words in the parentheses of `leading` are Identifier. Any
 other lowercase word starts a dotted path that is one Module, and with a `:` before it one Builtin. *Since: Unreleased.*
 
-The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.
-Its range covers the scalar at the position, both UTF-16 units of one outside the BMP, or has length zero at the end
-of the text. Binding and generation errors need parameters or roots and are not reported.
+The diagnostics hold every syntax error of the source, with the code, order and range [Schemas](Schemas.md#source-errors) defines: the token
+at the error, or length zero where none begins (*Since: Unreleased*; before, the first error over one scalar). Rules across declarations are not reported. Binding and generation errors need parameters or roots and are not reported.
 
 ## Categories
 

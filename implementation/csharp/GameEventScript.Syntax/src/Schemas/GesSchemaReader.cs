@@ -9,8 +9,8 @@ using Code = GameEventScript.Syntax.GesSchemaDiagnostic;
 namespace GameEventScript.Syntax;
 
 /// <summary>
-/// Reads schema source text (<c>.gess</c>) into its declarations. Reading stops at the first syntax error; the rules
-/// across declarations belong to the Runtime.
+/// Reads schema source text (<c>.gess</c>) into its declarations and finds all its syntax errors. The rules across declarations
+/// belong to <see cref="GesSchemaSet"/>.
 /// </summary>
 internal sealed partial class GesSchemaSourceReader
 {
@@ -20,52 +20,70 @@ internal sealed partial class GesSchemaSourceReader
     private const long MaximumWholeNumber = 1_000_000_000_000;
     internal const int MaximumRoutes = 64;
 
-    private sealed class SyntaxFailure(int offset, string message, string code = Code.Syntax) : Exception(message)
-    {
-        internal int Offset { get; } = offset;
-
-        internal string Code { get; } = code;
-    }
-
     private readonly string _text;
     private int _position;
     private int _typeNesting;
     // Whether an `extension` or `external` block is being read, whose types take no limits, anchors or field markers.
     private bool _inInterface;
+    // Where the name of the declaration being read ends, or -1 before it.
+    private int _nameEnd;
+    // Where the last import began, from which the place of the next is counted.
+    private (int Index, int Line, int Column) _importPlace = (0, 1, 1);
+
+    // The first error of the entry or declaration being read. It is no exception, because a source with an error in each of its lines would take
+    // many seconds. With it the reader stands at the end of the text, so that what still reads finds nothing; errors after the first are ignored,
+    // and the entry and everything read since is dropped.
+    private bool _failed;
+    private (int Offset, string Code, string Message, int Resume) _failure;
 
     private GesSchemaSourceReader(string text) => _text = text;
 
     internal static GesSchemaSourceSyntax Read(string text)
     {
         if (GesText.CountScalars(text) > MaximumInputScalars)
-            return new GesSchemaSourceSyntax(text, [], new Code(Code.TooLarge, text, 0, "The schema source is too long."));
-        var reader = new GesSchemaSourceReader(text);
+            return new GesSchemaSourceSyntax(text, [], [new Code(Code.TooLarge, 0, 0, (1, 1), (1, 1), "The schema source is too long.")]);
+        return new GesSchemaSourceReader(text).ReadSource();
+    }
+
+    private GesSchemaSourceSyntax ReadSource()
+    {
         var declarations = new List<GesSchemaDeclarationSyntax>();
         var module = "";
-        var moduleOffset = 0;
-        try
+        var moduleEnd = 0;
+        _position = GesDocumentLines.Start(_text);
+        SkipTrivia();
+        var moduleOffset = _position;
+        if (AtWord("module"))
         {
-            if (text.Length > 0 && text[0] == '﻿') reader._position = 1;
-            reader.SkipTrivia();
-            moduleOffset = reader._position;
-            if (reader.AtWord("module"))
+            _nameEnd = -1;
+            module = ReadModule();
+            moduleEnd = _position;
+            if (_failed)
             {
-                module = reader.ReadModule();
-                reader.SkipTrivia();
+                module = "";
+                NextDeclaration(moduleOffset);
             }
 
-            while (reader._position < text.Length)
-            {
-                declarations.Add(reader.ReadDeclaration());
-                reader.SkipTrivia();
-            }
-        }
-        catch (SyntaxFailure failure)
-        {
-            return new GesSchemaSourceSyntax(text, declarations.ToArray(), new Code(failure.Code, text, failure.Offset, failure.Message)) { Module = module, ModuleOffset = moduleOffset };
+            SkipTrivia();
         }
 
-        return new GesSchemaSourceSyntax(text, declarations.ToArray(), null) { Module = module, ModuleOffset = moduleOffset };
+        while (_position < _text.Length)
+        {
+            var start = _position;
+            _nameEnd = -1;
+            _ended = false;
+            var declaration = ReadDeclaration();
+            if (_failed) NextDeclaration(start);
+            else
+            {
+                declaration.NameEnd = _nameEnd;
+                declarations.Add(declaration);
+            }
+
+            SkipTrivia();
+        }
+
+        return new GesSchemaSourceSyntax(_text, declarations.ToArray(), Diagnostics()) { Module = module, ModuleOffset = moduleOffset, ModuleEnd = moduleEnd };
     }
 
     // `module engine.damage`, which only stands before every other declaration. The name is contiguous and one a script's
@@ -82,7 +100,7 @@ internal sealed partial class GesSchemaSourceReader
         {
             var start = _position;
             var segment = ReadName(GesText.IsModuleName, "module name of lowercase letters and digits");
-            if (!IsPlainName(segment)) throw new SyntaxFailure(start, $"'{segment}' is a GES keyword or constant and no part of a module name.");
+            if (!IsPlainName(segment)) return Failed("", start, $"'{segment}' is a GES keyword or constant and no part of a module name.");
             return segment;
         }
     }
@@ -101,11 +119,11 @@ internal sealed partial class GesSchemaSourceReader
             {
                 var groupOffset = _position;
                 group = ReadWord();
-                if (!GesText.IsFieldName(group)) throw new SyntaxFailure(groupOffset, "A role group is a lowercase name.", Code.InvalidRole);
+                if (!GesText.IsFieldName(group)) return Failed(new GesSchemaDeclarationSyntax(), groupOffset, "A role group is a lowercase name.", Code.InvalidRole);
                 Expect(')');
             }
 
-            if ((word == "wire" ? wire : model) is not null) throw new SyntaxFailure(wordOffset, $"The declaration is already a {word} root.", Code.DuplicateRole);
+            if ((word == "wire" ? wire : model) is not null) return Failed(new GesSchemaDeclarationSyntax(), wordOffset, $"The declaration is already a {word} root.", Code.DuplicateRole);
             if (word == "wire") wire = group;
             else model = group;
             SkipSpaces();
@@ -113,18 +131,18 @@ internal sealed partial class GesSchemaSourceReader
             word = ReadWord();
         }
 
-        if (word == "module") throw new SyntaxFailure(wordOffset, "A module declaration stands before all other declarations and only once.");
+        if (word == "module") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "A module declaration stands before all other declarations and only once.");
 
         // `shared constant` makes a constant visible in every source of the schema set.
         var shared = false;
         if (word == "shared" && _position < _text.Length && _text[_position] is ' ' or '\t')
         {
-            if (wire is not null || model is not null) throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            if (wire is not null || model is not null) return Failed(new GesSchemaDeclarationSyntax(), offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
             shared = true;
             SkipSpaces();
             wordOffset = _position;
             word = ReadWord();
-            if (word != "constant") throw new SyntaxFailure(wordOffset, "Expected 'constant' after 'shared'.");
+            if (word != "constant") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "Expected 'constant' after 'shared'.");
         }
 
         // `open` lets `extend schema` blocks add fields to a schema (specs/Schemas.md#added-fields).
@@ -136,20 +154,20 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             wordOffset = _position;
             word = ReadWord();
-            if (word is "abstract" or "packed" or "projection") throw new SyntaxFailure(openOffset, word == "projection" ? "A projection is not open; its source can be." : $"No schema is open and {word}.", Code.InvalidExtend);
-            if (word != "schema") throw new SyntaxFailure(wordOffset, "Expected 'schema' after 'open'.");
+            if (word is "abstract" or "packed" or "projection") return Failed(new GesSchemaDeclarationSyntax(), openOffset, word == "projection" ? "A projection is not open; its source can be." : $"No schema is open and {word}.", Code.InvalidExtend);
+            if (word != "schema") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "Expected 'schema' after 'open'.");
         }
 
         var isAbstract = false;
         if (word == "abstract" && _position < _text.Length && _text[_position] is ' ' or '\t')
         {
-            if (wire is not null || model is not null) throw new SyntaxFailure(offset, "An abstract schema only lends its fields and takes no role.", Code.InvalidRole);
+            if (wire is not null || model is not null) return Failed(new GesSchemaDeclarationSyntax(), offset, "An abstract schema only lends its fields and takes no role.", Code.InvalidRole);
             isAbstract = true;
             SkipSpaces();
             wordOffset = _position;
             word = ReadWord();
-            if (word == "open") throw new SyntaxFailure(wordOffset, "No schema is open and abstract.", Code.InvalidExtend);
-            if (word != "schema") throw new SyntaxFailure(wordOffset, "Expected 'schema' after 'abstract'.");
+            if (word == "open") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "No schema is open and abstract.", Code.InvalidExtend);
+            if (word != "schema") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "Expected 'schema' after 'abstract'.");
         }
 
         // `packed` or `packed(width)` makes a schema one machine word of 8, 16, 32 or 64 bits.
@@ -158,7 +176,7 @@ internal sealed partial class GesSchemaSourceReader
         var packedOffset = 0;
         if (word == "packed" && _position < _text.Length && _text[_position] is ' ' or '\t' or '(')
         {
-            if (isAbstract) throw new SyntaxFailure(wordOffset, "An abstract schema is not packed.");
+            if (isAbstract) return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "An abstract schema is not packed.");
             packed = true;
             packedOffset = wordOffset;
             if (Consume('('))
@@ -166,7 +184,7 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSpaces();
                 var widthOffset = _position;
                 var width = ReadWord();
-                packedWidth = width switch { "8" => 8, "16" => 16, "32" => 32, "64" => 64, _ => throw new SyntaxFailure(widthOffset, "A packed width is 8, 16, 32 or 64.") };
+                packedWidth = width switch { "8" => 8, "16" => 16, "32" => 32, "64" => 64, _ => Failed(0, widthOffset, "A packed width is 8, 16, 32 or 64.") };
                 SkipSpaces();
                 Expect(')');
             }
@@ -174,18 +192,18 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             wordOffset = _position;
             word = ReadWord();
-            if (word == "open") throw new SyntaxFailure(wordOffset, "No schema is open and packed.", Code.InvalidExtend);
-            if (word != "schema") throw new SyntaxFailure(wordOffset, "Expected 'schema' after 'packed'.");
+            if (word == "open") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "No schema is open and packed.", Code.InvalidExtend);
+            if (word != "schema") return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "Expected 'schema' after 'packed'.");
         }
 
         if (wire is not null || model is not null)
         {
-            if (word == "handle") throw new SyntaxFailure(offset, "A handle type takes no role; the schemas that name it reach it.", Code.InvalidHandle);
-            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension" or "external" or "extend" or "imports") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
-            if (model is not null && word is "message") throw new SyntaxFailure(offset, "A model root is a schema or message set.", Code.InvalidRole);
+            if (word == "handle") return Failed(new GesSchemaDeclarationSyntax(), offset, "A handle type takes no role; the schemas that name it reach it.", Code.InvalidHandle);
+            if (word is "constant" or "parameter" or "tags" or "type" or "network" or "extension" or "external" or "extend" or "imports") return Failed(new GesSchemaDeclarationSyntax(), offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            if (model is not null && word is "message") return Failed(new GesSchemaDeclarationSyntax(), offset, "A model root is a schema or message set.", Code.InvalidRole);
         }
         else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection" or "extension" or "external" or "extend" or "imports") && AtRoleEnd())
-            throw new SyntaxFailure(offset, $"'{word}' is no role; a root is marked wire or model.", Code.InvalidRole);
+            return Failed(new GesSchemaDeclarationSyntax(), offset, $"'{word}' is no role; a root is marked wire or model.", Code.InvalidRole);
 
         var declaration = ReadDeclaration(offset, wordOffset, word);
         declaration.Abstract = isAbstract;
@@ -217,7 +235,7 @@ internal sealed partial class GesSchemaSourceReader
             case "constant":
             {
                 SkipSpaces();
-                if (!Consume('$')) throw Failure("Expected a constant name.");
+                if (!Consume('$')) return FailedHere(new GesSchemaDeclarationSyntax(), "Expected a constant name.");
                 var name = ReadName(GesText.IsConstantName, "constant name");
                 SkipSpaces();
                 ExpectWord("be");
@@ -234,10 +252,10 @@ internal sealed partial class GesSchemaSourceReader
                 var start = _position;
                 var type = ReadType();
                 if (type.Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity))
-                    throw new SyntaxFailure(start, "A parameter is a Number, Percentage or Quantity.");
+                    return Failed(new GesSchemaDeclarationSyntax(), start, "A parameter is a Number, Percentage or Quantity.");
                 var constraints = type.Constraints;
                 if (constraints.Integer || constraints.Lower is not null || constraints.Step is not null || constraints.Delta is not null)
-                    throw new SyntaxFailure(start, "A parameter has only a kind and a unit; its value comes with the binding.");
+                    return Failed(new GesSchemaDeclarationSyntax(), start, "A parameter has only a kind and a unit; its value comes with the binding.");
                 return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Parameter, Name = name, Offset = offset, Type = type };
             }
             case "schema":
@@ -252,18 +270,27 @@ internal sealed partial class GesSchemaSourceReader
                 var lets = new List<GesSchemaLetSyntax>();
                 var withs = new List<GesSchemaWithSyntax>();
                 SkipSeparators();
-                for (var sequence = 0; !Consume('}'); sequence++)
+                for (var sequence = 0; !_failed && !Consume('}'); sequence++)
                 {
-                    if (ReadLet() is { } let) lets.Add(let);
-                    else if (ReadWith(fields.Count, sequence) is { } with) withs.Add(with);
+                    var start = _position;
+                    var let = ReadLet();
+                    var with = let is null ? ReadWith(fields.Count, sequence) : null;
+                    var field = let is null && with is null ? ReadField(message: false) : null;
+                    EndEntry('}');
+                    if (_failed)
+                    {
+                        if (!NextEntry(start, '}', EntryKind.Field)) break;
+                        continue;
+                    }
+
+                    if (let is not null) lets.Add(let);
+                    else if (with is not null) withs.Add(with);
                     else
                     {
-                        var field = ReadField(message: false);
-                        field.Sequence = sequence;
+                        field!.Sequence = sequence;
                         (field.Computed is null ? fields : computed).Add(field);
                     }
 
-                    EndEntry('}');
                     SkipSeparators();
                 }
 
@@ -284,23 +311,10 @@ internal sealed partial class GesSchemaSourceReader
                 var name = ReadName(GesText.IsMessageName, "message name");
                 SkipSpaces();
                 Expect('(');
-                var fields = new List<GesSchemaFieldSyntax>();
-                SkipTrivia();
-                while (!Consume(')'))
-                {
-                    if (fields.Count > 0)
-                    {
-                        Expect(',');
-                        SkipTrivia();
-                    }
-
-                    fields.Add(ReadField(message: true));
-                    SkipTrivia();
-                }
-
+                var fields = ReadArguments();
                 SkipSpaces();
                 string[] tags = [];
-                if (AtWord("tags"))
+                if (!_ended && AtWord("tags"))
                 {
                     ReadWord();
                     SkipSpaces();
@@ -313,42 +327,21 @@ internal sealed partial class GesSchemaSourceReader
             {
                 SkipSpaces();
                 if (_position < _text.Length && _text[_position] == ':')
-                    throw new SyntaxFailure(_position, "A message set is named without ':', as a message is: messages Name as (...).");
+                    return Failed(new GesSchemaDeclarationSyntax(), _position, "A message set is named without ':', as a message is: messages Name as (...).");
                 var name = ReadName(GesText.IsMessageName, "message set name");
                 SkipSpaces();
-                var parameters = new List<GesSchemaFieldSyntax>();
-                if (Consume('('))
-                {
-                    SkipTrivia();
-                    while (!Consume(')'))
-                    {
-                        if (parameters.Count > 0)
-                        {
-                            Expect(',');
-                            SkipTrivia();
-                        }
-
-                        parameters.Add(ReadField(message: true));
-                        SkipTrivia();
-                    }
-
-                    SkipSpaces();
-                }
-
-                ExpectWord("as");
-                SkipTrivia();
-                Expect('(');
+                var parameters = Consume('(') ? ReadArguments() : [];
                 var members = new List<string>();
                 var offsets = new List<int>();
-                do
+                if (!_ended)
                 {
+                    SkipSpaces();
+                    ExpectWord("as");
                     SkipTrivia();
-                    offsets.Add(_position);
-                    members.Add(ReadName(GesText.IsMessageName, "message name"));
-                    SkipTrivia();
+                    Expect('(');
+                    ReadMembers(members, offsets);
                 }
-                while (Consume(','));
-                Expect(')');
+
                 return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Messages, Name = name, Offset = offset, Fields = parameters.ToArray(), Members = members.ToArray(), MemberOffsets = offsets.ToArray() };
             }
             case "tags":
@@ -378,39 +371,41 @@ internal sealed partial class GesSchemaSourceReader
                 var parties = new List<GesSchemaPartySyntax>();
                 int? trimIndex = null;
                 SkipSeparators();
-                if (_position < _text.Length && _text[_position] == '}') throw Failure("A network has at least one route.");
+                if (_position < _text.Length && _text[_position] == '}') return FailedHere(new GesSchemaDeclarationSyntax(), "A network has at least one route.");
                 // Owns and subscribes routes carry no payload and do not count towards the route limit.
                 var carrying = 0;
-                while (!Consume('}'))
+                var broken = false;
+                while (!_failed && !Consume('}'))
                 {
                     var routeOffset = _position;
                     // A route starts with its side, so `party` declares a party value.
-                    if (AtWord("party"))
-                    {
-                        parties.Add(ReadParty());
-                        EndEntry('}');
-                        SkipSeparators();
-                        continue;
-                    }
-
-                    if (AtWord("trim"))
+                    var party = AtWord("party") ? ReadParty() : null;
+                    var trims = party is null && AtWord("trim");
+                    var route = party is null && !trims ? ReadRoute() : null;
+                    if (_ended) break;
+                    if (trims)
                     {
                         ReadTrim();
-                        if (trimIndex is not null) throw new SyntaxFailure(routeOffset, "A network says 'trim text from client' once.", Code.DuplicateRoute);
-                        trimIndex = routes.Count;
-                        EndEntry('}');
-                        SkipSeparators();
+                        if (trimIndex is not null) Fail(routeOffset, "A network says 'trim text from client' once.", Code.DuplicateRoute);
+                    }
+                    // One route too many says it for all behind it.
+                    else if (!_failed && route is { Owns: false, Subscribes: false } && ++carrying == MaximumRoutes + 1) Fail(routeOffset, "A network has at most 64 routes.", Code.TooLarge);
+
+                    EndEntry('}');
+                    if (_failed)
+                    {
+                        broken = true;
+                        if (!NextEntry(routeOffset, '}', EntryKind.Route)) break;
                         continue;
                     }
 
-                    var route = ReadRoute();
-                    if (!route.Owns && !route.Subscribes && ++carrying > MaximumRoutes) throw new SyntaxFailure(routeOffset, "A network has at most 64 routes.", Code.TooLarge);
-                    routes.Add(route);
-                    EndEntry('}');
+                    if (party is not null) parties.Add(party);
+                    else if (trims) trimIndex = routes.Count;
+                    else routes.Add(route!);
                     SkipSeparators();
                 }
 
-                if (carrying == 0) throw new SyntaxFailure(offset, "A network has at least one route that sends or publishes.");
+                if (carrying == 0 && !broken && !_ended) return Failed(new GesSchemaDeclarationSyntax(), offset, "A network has at least one route that sends or publishes.");
 
                 return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Network, Name = name, Offset = offset, Routes = routes.ToArray(), Parties = parties.ToArray(), TrimIndex = trimIndex };
             }
@@ -427,7 +422,64 @@ internal sealed partial class GesSchemaSourceReader
             case "imports":
                 return ReadImports(offset);
             default:
-                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external, extend or imports.");
+                return Failed(new GesSchemaDeclarationSyntax(), wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle, projection, extension, external, extend or imports.");
+        }
+    }
+
+    // The arguments of a message or the parameters of a message set after `(`, through `)`.
+    private List<GesSchemaFieldSyntax> ReadArguments()
+    {
+        var fields = new List<GesSchemaFieldSyntax>();
+        SkipTrivia();
+        // Whether a comma or the parenthesis stands in front of the next argument.
+        var separated = true;
+        while (!_failed && !Consume(')'))
+        {
+            var start = _position;
+            if (!separated)
+            {
+                // Only a comma is missing where another argument begins, which is read all the same.
+                if (!Consume(',') && IsEntry(start, EntryKind.Argument) && !(AtLineStart(start) && IsDeclaration(start))) Report(start, Code.Syntax, "Expected ','.");
+                else if (_position == start) FailHere("Expected ','.");
+                SkipTrivia();
+                if (!_failed) start = _position;
+            }
+
+            var field = ReadField(message: true);
+            separated = _failed;
+            if (_failed)
+            {
+                if (!NextEntry(start, ')', EntryKind.Argument)) break;
+                continue;
+            }
+
+            fields.Add(field);
+            SkipTrivia();
+        }
+
+        return fields;
+    }
+
+    // The names of a message set after `(`, through `)`; at least one.
+    private void ReadMembers(List<string> members, List<int> offsets)
+    {
+        while (!_failed)
+        {
+            SkipTrivia();
+            var start = _position;
+            var name = ReadName(GesText.IsMessageName, "message name");
+            SkipTrivia();
+            var more = Consume(',');
+            if (!more) Expect(')');
+            if (_failed)
+            {
+                if (!NextEntry(start, ')', EntryKind.Member) || Consume(')')) return;
+                continue;
+            }
+
+            members.Add(name);
+            offsets.Add(start);
+            if (!more) return;
         }
     }
 
@@ -446,19 +498,30 @@ internal sealed partial class GesSchemaSourceReader
         Expect('{');
         var fields = new List<GesSchemaFieldSyntax>();
         SkipSeparators();
-        if (_position < _text.Length && _text[_position] == '}') throw Failure("An extend block adds at least one field.");
-        while (!Consume('}'))
+        if (_position < _text.Length && _text[_position] == '}') return FailedHere(new GesSchemaDeclarationSyntax(), "An extend block adds at least one field.");
+        while (!_failed && !Consume('}'))
         {
             var start = _position;
-            if (ReadLet() is not null) throw new SyntaxFailure(start, "An extend block holds no let; a constant of the file names a value.", Code.InvalidExtend);
-            if (ReadWith(0, 0) is not null) throw new SyntaxFailure(start, "An extend block takes no fields with 'with'; it writes the fields it adds.", Code.InvalidExtend);
-            var field = ReadField(message: false);
-            var refused = field.Computed is not null ? "is computed" : field.Default is not null ? "has a default"
-                : field.Block != GesSchemaBlockPart.None ? "fills a part of a block" : field.Marker == GesSchemaFieldMarker.Key ? "is a key" : null;
-            if (refused is not null) throw new SyntaxFailure(start, $"An added field is only optional, so none {refused}.", Code.InvalidExtend);
-            if (field.Marker != GesSchemaFieldMarker.Optional) throw new SyntaxFailure(start, "An added field is optional, since values and documents without it stay valid.", Code.InvalidExtend);
-            fields.Add(field);
+            GesSchemaFieldSyntax? field = null;
+            if (ReadLet() is not null) Fail(start, "An extend block holds no let; a constant of the file names a value.", Code.InvalidExtend, _position);
+            else if (ReadWith(0, 0) is not null) Fail(start, "An extend block takes no fields with 'with'; it writes the fields it adds.", Code.InvalidExtend, _position);
+            else
+            {
+                field = ReadField(message: false);
+                var refused = field.Computed is not null ? "is computed" : field.Default is not null ? "has a default"
+                    : field.Block != GesSchemaBlockPart.None ? "fills a part of a block" : field.Marker == GesSchemaFieldMarker.Key ? "is a key" : null;
+                if (refused is not null) Fail(start, $"An added field is only optional, so none {refused}.", Code.InvalidExtend, _position);
+                else if (field.Marker != GesSchemaFieldMarker.Optional) Fail(start, "An added field is optional, since values and documents without it stay valid.", Code.InvalidExtend, _position);
+            }
+
             EndEntry('}');
+            if (_failed)
+            {
+                if (!NextEntry(start, '}', EntryKind.Field)) break;
+                continue;
+            }
+
+            fields.Add(field!);
             SkipSeparators();
         }
 
@@ -473,18 +536,27 @@ internal sealed partial class GesSchemaSourceReader
         var start = _position;
         Expect(':');
         var name = ReadName(GesText.IsCallableName, "namespace");
-        if (name is "integer" or "degree") throw new SyntaxFailure(start, $"A script cannot call a namespace that begins with '{name}'.", Code.InvalidExtension);
+        if (name is "integer" or "degree") return Failed(new GesSchemaDeclarationSyntax(), start, $"A script cannot call a namespace that begins with '{name}'.", Code.InvalidExtension);
         while (Consume('.')) name += "." + ReadName(GesText.IsCallableName, "namespace segment");
+        if (!_failed) _nameEnd = _position;
         SkipTrivia();
         Expect('{');
         _inInterface = true;
         var members = new List<GesSchemaExtensionMemberSyntax>();
         SkipSeparators();
-        if (_position < _text.Length && _text[_position] == '}') throw Failure("An extension declares at least one function or predicate.");
-        while (!Consume('}'))
+        if (_position < _text.Length && _text[_position] == '}') return FailedHere(new GesSchemaDeclarationSyntax(), "An extension declares at least one function or predicate.");
+        while (!_failed && !Consume('}'))
         {
-            members.Add(ReadExtensionMember());
+            var entry = _position;
+            var member = ReadExtensionMember();
             EndEntry('}');
+            if (_failed)
+            {
+                if (!NextEntry(entry, '}', EntryKind.Function)) break;
+                continue;
+            }
+
+            members.Add(member);
             SkipSeparators();
         }
 
@@ -504,11 +576,20 @@ internal sealed partial class GesSchemaSourceReader
         var fields = new List<GesSchemaFieldSyntax>();
         var constructors = new List<GesSchemaConstructorSyntax>();
         SkipSeparators();
-        while (!Consume('}'))
+        while (!_failed && !Consume('}'))
         {
-            if (AtConstructor()) constructors.Add(ReadConstructor());
-            else fields.Add(ReadField(message: false));
+            var start = _position;
+            var constructor = AtConstructor() ? ReadConstructor() : null;
+            var field = constructor is null ? ReadField(message: false) : null;
             EndEntry('}');
+            if (_failed)
+            {
+                if (!NextEntry(start, '}', EntryKind.External)) break;
+                continue;
+            }
+
+            if (constructor is not null) constructors.Add(constructor);
+            else fields.Add(field!);
             SkipSeparators();
         }
 
@@ -525,11 +606,11 @@ internal sealed partial class GesSchemaSourceReader
         SkipTrivia();
         Expect('{');
         var entries = new List<GesSchemaImportEntrySyntax>();
-        var place = (Index: GesDocumentLines.Start(_text), Line: 1, Column: 1);
+        if (_importPlace.Index == 0) _importPlace.Index = GesDocumentLines.Start(_text);
         var open = false;
         var start = _position;
         SkipSeparators();
-        while (!Consume('}'))
+        while (!_failed && !Consume('}'))
         {
             open &= _text.IndexOfAny(['\r', '\n'], start, _position - start) < 0;
             start = _position;
@@ -541,17 +622,25 @@ internal sealed partial class GesSchemaSourceReader
             }
 
             var first = _position;
-            GesDocumentLines.Walk(_text, first, ref place.Index, ref place.Line, ref place.Column);
-            _position = ImportEnd();
-            if (GesImportSyntax.Parse(_text.Substring(first, _position - first), out var error, place.Line, place.Column) is not { } import)
+            GesDocumentLines.Walk(_text, first, ref _importPlace.Index, ref _importPlace.Line, ref _importPlace.Column);
+            var end = ImportEnd();
+            _position = end;
+            var import = GesImportSyntax.Parse(_text.Substring(first, end - first), out var error, _importPlace.Line, _importPlace.Column);
+            if (import is null)
             {
-                var (index, line, column) = place;
-                while (index < _position && (line < error!.Line || line == error.Line && column < error.Column)) GesDocumentLines.Walk(_text, index + 1, ref index, ref line, ref column);
-                throw new SyntaxFailure(index, "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.");
+                var (index, line, column) = _importPlace;
+                while (index < end && (line < error!.Line || line == error.Line && column < error.Column)) GesDocumentLines.Walk(_text, index + 1, ref index, ref line, ref column);
+                Fail(index, "Expected an import such as 'game.maps', 'inbound Ping from game.maps' or ':Tile'.", resume: end);
             }
 
-            entries.Add(new GesSchemaImportEntrySyntax(import, open));
             EndEntry('}');
+            if (_failed)
+            {
+                if (!NextEntry(start, '}', EntryKind.Import)) break;
+                continue;
+            }
+
+            entries.Add(new GesSchemaImportEntrySyntax(import!, open));
             SkipSeparators();
         }
 
@@ -594,7 +683,8 @@ internal sealed partial class GesSchemaSourceReader
                     continue;
                 }
 
-                if (c == '}') break;
+                // No import holds a brace, so an open parenthesis does not reach over one.
+                if (c == '}' || c == '{' && depth > 0) break;
                 if (c == ',' && depth == 0)
                 {
                     if (!isList) break;
@@ -654,7 +744,7 @@ internal sealed partial class GesSchemaSourceReader
         Expect('(');
         var arguments = new List<GesSchemaFieldSyntax>();
         SkipTrivia();
-        while (!Consume(')'))
+        while (!_failed && !Consume(')'))
         {
             if (arguments.Count > 0)
             {
@@ -680,7 +770,7 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaExtensionMemberSyntax ReadExtensionMember()
     {
         var offset = _position;
-        if (!AtWord("function") && !AtWord("predicate")) throw Failure("Expected 'function' or 'predicate'.");
+        if (!AtWord("function") && !AtWord("predicate")) return FailedHere(new GesSchemaExtensionMemberSyntax(), "Expected 'function' or 'predicate'.");
         var predicate = ReadWord() == "predicate";
         SkipSpaces();
         var name = ReadName(GesText.IsCallableName, predicate ? "predicate name" : "function name");
@@ -688,7 +778,7 @@ internal sealed partial class GesSchemaSourceReader
         Expect('(');
         var arguments = new List<GesSchemaFieldSyntax>();
         SkipTrivia();
-        while (!Consume(')'))
+        while (!_failed && !Consume(')'))
         {
             if (arguments.Count > 0)
             {
@@ -705,12 +795,12 @@ internal sealed partial class GesSchemaSourceReader
         var hasArrow = Consume('→') || Consume('-') && Consume('>');
         if (predicate)
         {
-            if (hasArrow) throw new SyntaxFailure(arrow, "A predicate names no result: it gives a Boolean or nothing.");
+            if (hasArrow) return Failed(new GesSchemaExtensionMemberSyntax(), arrow, "A predicate names no result: it gives a Boolean or nothing.");
             _position = arrow;
             return new GesSchemaExtensionMemberSyntax { Name = name, IsPredicate = true, Arguments = arguments.ToArray(), Offset = offset };
         }
 
-        if (!hasArrow) throw new SyntaxFailure(arrow, "Expected '->' and the result, ':Nothing' for a function called for its effect.");
+        if (!hasArrow) return Failed(new GesSchemaExtensionMemberSyntax(), arrow, "Expected '->' and the result, ':Nothing' for a function called for its effect.");
         SkipSpaces();
         var resultOffset = _position;
         var result = ReadUnion();
@@ -732,8 +822,8 @@ internal sealed partial class GesSchemaSourceReader
     // the value of an extension or external type could keep (specs/Schemas.md#extensions). `integer`, `exact`, `calendar` and `optional` stay.
     private static readonly string[] RefusedClauses = ["max", "exactly", "depth", "untrimmed", "covering", "between", "wrapping", "step", "delta", "key", "block", "default", "computed"];
 
-    private SyntaxFailure RefusedClause(string clause)
-        => new(_position, $"An extension or external type names the kinds and units of its values; '{clause}' belongs to a field or a named type.", Code.InvalidExtension);
+    private T RefuseClause<T>(T result, string clause)
+        => Failed(result, _position, $"An extension or external type names the kinds and units of its values; '{clause}' belongs to a field or a named type.", Code.InvalidExtension);
 
     // Refuses a clause after a complete type or `optional` in an extension or external type; AtFieldClause fails on each.
     private void RefuseClauses()
@@ -743,7 +833,7 @@ internal sealed partial class GesSchemaSourceReader
         AtFieldClause("path", "in");
         AtFieldClause("name", "in");
         AtFieldClause("argument", "of");
-        if (AtWord("in")) throw RefusedClause("in");
+        if (AtWord("in")) RefuseClause(false, "in");
     }
 
     // `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]
@@ -761,22 +851,22 @@ internal sealed partial class GesSchemaSourceReader
             ReadWord();
             SkipSpaces();
             stateOffset = _position;
-            if (AtWord("nothing")) throw new SyntaxFailure(stateOffset, "A handle type without state omits 'of'.");
+            if (AtWord("nothing")) return Failed(new GesSchemaDeclarationSyntax(), stateOffset, "A handle type without state omits 'of'.");
             state = ReadTypeName();
-            if (state == "Nothing") throw new SyntaxFailure(stateOffset, "A handle type without state omits 'of'.");
+            if (state == "Nothing") return Failed(new GesSchemaDeclarationSyntax(), stateOffset, "A handle type without state omits 'of'.");
             if (_position < _text.Length && _text[_position] == '(')
             {
                 if (state == "Store")
-                    throw new SyntaxFailure(stateOffset, "Store file types are removed: a store is read from root handles and the path of each root file.");
-                throw new SyntaxFailure(stateOffset, $"Type ':{state}(...)' is not declared.", Code.UnknownName);
+                    return Failed(new GesSchemaDeclarationSyntax(), stateOffset, "Store file types are removed: a store is read from root handles and the path of each root file.");
+                return Failed(new GesSchemaDeclarationSyntax(), stateOffset, $"Type ':{state}(...)' is not declared.", Code.UnknownName);
             }
 
             SkipSpaces();
         }
 
         if (AtWord("as"))
-            throw new SyntaxFailure(_position, "A handle type is declared with clauses, such as 'with id :Text max 64 versioned by revision'.");
-        if (AtWord("composite")) throw new SyntaxFailure(_position, "'composite @Root' is written 'attached to @Root'.");
+            return Failed(new GesSchemaDeclarationSyntax(), _position, "A handle type is declared with clauses, such as 'with id :Text max 64 versioned by revision'.");
+        if (AtWord("composite")) return Failed(new GesSchemaDeclarationSyntax(), _position, "'composite @Root' is written 'attached to @Root'.");
         var form = GesSchemaHandleForm.Plain;
         var root = "";
         var rootOffset = 0;
@@ -787,12 +877,12 @@ internal sealed partial class GesSchemaSourceReader
             clauseOffset = _position;
             ReadWord();
             SkipSpaces();
-            if (AtWord("part")) throw new SyntaxFailure(clauseOffset, "Only a type attached to or keyed by a root has 'with part'; any other has 'with id'.");
+            if (AtWord("part")) return Failed(new GesSchemaDeclarationSyntax(), clauseOffset, "Only a type attached to or keyed by a root has 'with part'; any other has 'with id'.");
             ExpectWord("id");
             SkipSpaces();
             id = ReadHandleKey("id");
             if (AtClause("attached") || AtClause("keyed") || AtClause("leases"))
-                throw new SyntaxFailure(_position, "A type with a root has no 'with id'; its identity is the root's id and its part.");
+                return Failed(new GesSchemaDeclarationSyntax(), _position, "A type with a root has no 'with id'; its identity is the root's id and its part.");
         }
         else if (AtClause("attached") || AtClause("keyed"))
         {
@@ -810,7 +900,7 @@ internal sealed partial class GesSchemaSourceReader
                 var withOffset = _position;
                 ReadWord();
                 SkipSpaces();
-                if (AtWord("id")) throw new SyntaxFailure(withOffset, "A type attached to or keyed by a root has no 'with id'; its identity is the root's id and its part.");
+                if (AtWord("id")) return Failed(new GesSchemaDeclarationSyntax(), withOffset, "A type attached to or keyed by a root has no 'with id'; its identity is the root's id and its part.");
                 ExpectWord("part");
                 SkipSpaces();
                 id = ReadHandleKey("part");
@@ -823,10 +913,10 @@ internal sealed partial class GesSchemaSourceReader
             rootOffset = _position;
             root = ReadHandleName();
             SkipSpaces();
-            if (!AtClause("idle")) throw new SyntaxFailure(_position, LeaseRule);
+            if (!AtClause("idle")) return Failed(new GesSchemaDeclarationSyntax(), _position, LeaseRule);
             var idle = ReadLeaseTime();
             var grace = AtClause("grace") ? ReadLeaseTime() : null;
-            if (AtClause("with") || AtClause("versioned") || AtClause("conflicts") || AtClause("without") || AtClause("on")) throw new SyntaxFailure(_position, LeaseRule);
+            if (AtClause("with") || AtClause("versioned") || AtClause("conflicts") || AtClause("without") || AtClause("on")) return Failed(new GesSchemaDeclarationSyntax(), _position, LeaseRule);
             return new GesSchemaDeclarationSyntax
             {
                 Kind = GesSchemaDeclarationKind.Handle,
@@ -843,7 +933,7 @@ internal sealed partial class GesSchemaSourceReader
         }
         else
         {
-            throw new SyntaxFailure(_position, "A handle type has 'with id <type>', 'attached to @Root', 'keyed by @Root' or 'leases @Root'.");
+            return Failed(new GesSchemaDeclarationSyntax(), _position, "A handle type has 'with id <type>', 'attached to @Root', 'keyed by @Root' or 'leases @Root'.");
         }
 
         var version = GesHandleVersionKind.None;
@@ -852,7 +942,7 @@ internal sealed partial class GesSchemaSourceReader
         if (AtClause("versioned"))
         {
             if (form == GesSchemaHandleForm.Attached)
-                throw new SyntaxFailure(_position, "A type attached to a root has its root's version and no 'versioned by'.");
+                return Failed(new GesSchemaDeclarationSyntax(), _position, "A type attached to a root has its root's version and no 'versioned by'.");
             ReadWord();
             SkipSpaces();
             ExpectWord("by");
@@ -871,7 +961,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             var policyOffset = _position;
             var policy = AtWord("keep") || AtWord("reject") ? ReadWord() : "";
-            if (policy.Length == 0) throw new SyntaxFailure(policyOffset, "A conflict policy is 'conflicts reject' or 'conflicts keep [max n]'.");
+            if (policy.Length == 0) return Failed(new GesSchemaDeclarationSyntax(), policyOffset, "A conflict policy is 'conflicts reject' or 'conflicts keep [max n]'.");
             SkipSpaces();
             if (policy == "keep")
             {
@@ -910,7 +1000,7 @@ internal sealed partial class GesSchemaSourceReader
                 "keep" => GesRemovePolicy.Keep,
                 "cascade" => GesRemovePolicy.Cascade,
                 "restrict" => GesRemovePolicy.Restrict,
-                _ => throw new SyntaxFailure(policyOffset, "A removal policy is 'on remove keep', 'on remove cascade' or 'on remove restrict'.")
+                _ => Failed(GesRemovePolicy.Keep, policyOffset, "A removal policy is 'on remove keep', 'on remove cascade' or 'on remove restrict'.")
             };
             SkipSpaces();
         }
@@ -945,7 +1035,7 @@ internal sealed partial class GesSchemaSourceReader
     {
         ReadWord();
         SkipSpaces();
-        if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) throw Failure("The time of a lease is a literal or a constant.");
+        if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) return FailedHere(new GesSchemaValueSyntax(), "The time of a lease is a literal or a constant.");
         var time = ReadValue();
         SkipSpaces();
         return time;
@@ -959,7 +1049,7 @@ internal sealed partial class GesSchemaSourceReader
         while (_position < _text.Length && _text[_position] is >= '0' and <= '9' && value <= int.MaxValue)
             value = value * 10 + (_text[_position++] - '0');
         if (_position == start || value is < 1 or > int.MaxValue || _position < _text.Length && (GesText.IsAsciiLetter(_text[_position]) || _text[_position] is '.' or '_' or (>= '0' and <= '9')))
-            throw new SyntaxFailure(start, "The most conflicts are an integer literal from 1 to 2147483647.", Code.InvalidHandle);
+            return Failed(0, start, "The most conflicts are an integer literal from 1 to 2147483647.", Code.InvalidHandle);
         SkipSpaces();
         return (int)value;
     }
@@ -978,7 +1068,7 @@ internal sealed partial class GesSchemaSourceReader
                 "Nothing" => "no 'versioned by' clause",
                 _ => "'revision', 'revision max n', 'hash(#ges)', 'hash(#sha256)' or 'hash(#sha1)'"
             };
-            throw new SyntaxFailure(offset, $"A version kind ':{type}' is written {spelling}.");
+            return Failed((GesHandleVersionKind.Revision, (GesSchemaTypeSyntax?)null), offset, $"A version kind ':{type}' is written {spelling}.");
         }
 
         var word = ReadWord();
@@ -993,7 +1083,7 @@ internal sealed partial class GesSchemaSourceReader
                     ReadWord();
                     SkipSpaces();
                     var upper = ReadValue();
-                    if (upper.Name.Length > 0) throw new SyntaxFailure(upper.Offset, "A revision's maximum is a literal or a constant.", Code.InvalidHandle);
+                    if (upper.Name.Length > 0) return Failed((GesHandleVersionKind.Revision, (GesSchemaTypeSyntax?)null), upper.Offset, "A revision's maximum is a literal or a constant.", Code.InvalidHandle);
                     SkipSpaces();
                     var zero = new GesSchemaValueSyntax { Value = new GesSchemaDecimal(0, 0), Text = "0", Offset = offset };
                     constraints = new GesSchemaConstraintsSyntax { Integer = true, Lower = zero, Upper = upper };
@@ -1011,11 +1101,11 @@ internal sealed partial class GesSchemaSourceReader
                     ["ges"] => (GesHandleVersionKind.GesHash, null),
                     ["sha256"] => (GesHandleVersionKind.Sha256, null),
                     ["sha1"] => (GesHandleVersionKind.Sha1, null),
-                    _ => throw new SyntaxFailure(algorithmOffset, "A hash version is hash(#ges), hash(#sha256) or hash(#sha1).", Code.InvalidHandle)
+                    _ => Failed((GesHandleVersionKind.Revision, (GesSchemaTypeSyntax?)null), algorithmOffset, "A hash version is hash(#ges), hash(#sha256) or hash(#sha1).", Code.InvalidHandle)
                 };
             }
             default:
-                throw new SyntaxFailure(offset, "A version kind is 'revision', 'revision max n', 'hash(#ges)', 'hash(#sha256)' or 'hash(#sha1)'.");
+                return Failed((GesHandleVersionKind.Revision, (GesSchemaTypeSyntax?)null), offset, "A version kind is 'revision', 'revision max n', 'hash(#ges)', 'hash(#sha256)' or 'hash(#sha1)'.");
         }
     }
 
@@ -1040,7 +1130,7 @@ internal sealed partial class GesSchemaSourceReader
         if (!AtClause(word)) return false;
         if ((_position == start || !ColonFollows(word.Length)) && (second is null || AtWords(word, second)))
         {
-            if (_inInterface && word is not ("integer" or "exact" or "calendar" or "optional")) throw RefusedClause(second is null ? word : word + " " + second);
+            if (_inInterface && word is not ("integer" or "exact" or "calendar" or "optional")) return RefuseClause(false, second is null ? word : word + " " + second);
             return true;
         }
 
@@ -1067,7 +1157,7 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaTypeSyntax ReadHandleKey(string role)
     {
         var start = _position;
-        if (_position >= _text.Length || _text[_position] != ':') throw Failure("Expected ':'.");
+        if (_position >= _text.Length || _text[_position] != ':') return FailedHere(new GesSchemaTypeSyntax(), "Expected ':'.");
         var type = ReadType();
         var valid = type.Kind switch
         {
@@ -1078,7 +1168,7 @@ internal sealed partial class GesSchemaSourceReader
             GesSchemaTypeKind.List => role == "id",
             _ => false
         };
-        if (!valid) throw new SyntaxFailure(start, HandleKeyRule(role), Code.InvalidHandle);
+        if (!valid) return Failed(new GesSchemaTypeSyntax(), start, HandleKeyRule(role), Code.InvalidHandle);
         SkipSpaces();
         return type;
     }
@@ -1096,9 +1186,9 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         var taken = AtWord("as") ? ReadTaken() : null;
         if (taken is not null) SkipSpaces();
-        if (!AtClause("where"))
+        if (_ended || !AtClause("where"))
         {
-            if (taken is null) throw Failure("Expected 'as' or 'where'.");
+            if (taken is null) return FailedHere(new GesSchemaDeclarationSyntax(), "Expected 'as' or 'where'.");
             return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Projection, Name = name, Offset = offset, State = source, StateOffset = sourceOffset, Taken = taken };
         }
 
@@ -1129,7 +1219,7 @@ internal sealed partial class GesSchemaSourceReader
         Expect('{');
         var taken = new List<GesSchemaTakenSyntax>();
         SkipSeparators();
-        while (!Consume('}'))
+        while (!_failed && !Consume('}'))
         {
             var fieldOffset = _position;
             var field = ReadName(GesText.IsFieldName, "field name");
@@ -1150,8 +1240,14 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSpaces();
             }
 
-            taken.Add(new GesSchemaTakenSyntax { Name = field, Path = path.ToArray(), PathOffsets = offsets.ToArray(), Offset = fieldOffset });
             EndEntry('}');
+            if (_failed)
+            {
+                if (!NextEntry(fieldOffset, '}', EntryKind.Taken)) break;
+                continue;
+            }
+
+            taken.Add(new GesSchemaTakenSyntax { Name = field, Path = path.ToArray(), PathOffsets = offsets.ToArray(), Offset = fieldOffset });
             SkipSeparators();
         }
 
@@ -1161,7 +1257,7 @@ internal sealed partial class GesSchemaSourceReader
     // `@Name` of a handle type, returned without `@`.
     private string ReadHandleName()
     {
-        if (!Consume('@')) throw Failure("Expected '@' and a handle type name.");
+        if (!Consume('@')) return FailedHere("", "Expected '@' and a handle type name.");
         return ReadName(GesText.IsTypeName, "handle type name");
     }
 
@@ -1201,7 +1297,11 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         ExpectWord("from");
         SkipSpaces();
-        if (AtWord("server")) throw Failure("Only the Texts a client sends are trimmed, 'trim text from client'.");
+        if (AtWord("server"))
+        {
+            FailHere("Only the Texts a client sends are trimmed, 'trim text from client'.");
+            return;
+        }
         ExpectWord("client");
         SkipSpaces();
     }
@@ -1209,7 +1309,7 @@ internal sealed partial class GesSchemaSourceReader
     // `visible where rule` after a route that is no owns route, which has no rule.
     private void RejectVisibility()
     {
-        if (AtWord("visible")) throw new SyntaxFailure(_position, "Only an owns route has a visibility rule.", Code.InvalidRoute);
+        if (AtWord("visible")) Fail(_position, "Only an owns route has a visibility rule.", Code.InvalidRoute);
     }
 
     // `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]`,
@@ -1220,7 +1320,7 @@ internal sealed partial class GesSchemaSourceReader
     {
         var offset = _position;
         var side = ReadWord();
-        if (side is not ("client" or "server")) throw new SyntaxFailure(offset, "A route starts with client or server.");
+        if (side is not ("client" or "server")) return Failed(new GesSchemaRouteSyntax(), offset, "A route starts with client or server.");
         SkipSpaces();
         var verbOffset = _position;
         var verb = ReadWord();
@@ -1261,7 +1361,7 @@ internal sealed partial class GesSchemaSourceReader
             };
         }
 
-        if (verb is not ("sends" or "publishes")) throw new SyntaxFailure(verbOffset, "Expected 'sends', 'publishes', 'owns' or 'subscribes'.");
+        if (verb is not ("sends" or "publishes")) return Failed(new GesSchemaRouteSyntax(), verbOffset, "Expected 'sends', 'publishes', 'owns' or 'subscribes'.");
         SkipSpaces();
         var rootOffset = _position;
         var isMessage = _position < _text.Length && _text[_position] != ':';
@@ -1273,7 +1373,7 @@ internal sealed partial class GesSchemaSourceReader
             "reliable" => GesSchemaRouteClass.Reliable,
             "latest" => GesSchemaRouteClass.Latest,
             "bulk" => GesSchemaRouteClass.Bulk,
-            _ => throw new SyntaxFailure(classOffset, "Expected 'reliable', 'latest' or 'bulk'.")
+            _ => Failed(GesSchemaRouteClass.Reliable, classOffset, "Expected 'reliable', 'latest' or 'bulk'.")
         };
         SkipSpaces();
         GesSchemaValueSyntax? rate = null;
@@ -1285,7 +1385,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             ExpectWord("every");
             SkipSpaces();
-            if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) throw Failure("A rate is a literal or a constant.");
+            if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) return FailedHere(new GesSchemaRouteSyntax(), "A rate is a literal or a constant.");
             rate = ReadValue();
             SkipSpaces();
         }
@@ -1299,16 +1399,26 @@ internal sealed partial class GesSchemaSourceReader
     {
         var lines = new List<GesSchemaOwnsLineSyntax>();
         var open = _position - 1;
+        var broken = false;
         SkipSeparators();
-        while (!Consume('}'))
+        while (!_failed && !Consume('}'))
         {
-            lines.Add(ReadOwnsLine(true));
+            var start = _position;
+            var line = ReadOwnsLine(true);
             EndEntry('}');
+            if (_failed)
+            {
+                broken = true;
+                if (!NextEntry(start, '}', EntryKind.OwnsLine)) return lines.ToArray();
+                continue;
+            }
+
+            lines.Add(line);
             SkipSeparators();
         }
 
         SkipSpaces();
-        if (!lines.Exists(line => !line.Attached)) throw new SyntaxFailure(open, $"The block of '@{handle}' has at least one view, 'as @{handle}' or 'as :Projection'.");
+        if (!broken && !lines.Exists(line => !line.Attached)) return Failed(Array.Empty<GesSchemaOwnsLineSyntax>(), open, $"The block of '@{handle}' has at least one view, 'as @{handle}' or 'as :Projection'.");
         return lines.ToArray();
     }
 
@@ -1331,7 +1441,7 @@ internal sealed partial class GesSchemaSourceReader
             else projection = ReadTypeName();
             SkipSpaces();
         }
-        else if (block) throw Failure("Expected 'as' or 'attached'.");
+        else if (block) return FailedHere(new GesSchemaOwnsLineSyntax(), "Expected 'as' or 'attached'.");
 
         var sending = AtWord("sending");
         if (sending)
@@ -1356,7 +1466,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             changesOffset = _position;
             changesFrom = ReadWord();
-            if (changesFrom is not ("client" or "server")) throw new SyntaxFailure(changesOffset, "Expected 'client' or 'server'.");
+            if (changesFrom is not ("client" or "server")) return Failed(new GesSchemaOwnsLineSyntax(), changesOffset, "Expected 'client' or 'server'.");
             SkipSpaces();
             if (AtWord("where"))
             {
@@ -1420,7 +1530,7 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         ExpectWord("be");
         SkipSpaces();
-        if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) throw Failure("A let is a literal or a constant.");
+        if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) return FailedHere((GesSchemaLetSyntax?)null, "A let is a literal or a constant.");
         return new GesSchemaLetSyntax { Name = name, Value = ReadValue(), Offset = offset };
     }
 
@@ -1507,7 +1617,7 @@ internal sealed partial class GesSchemaSourceReader
             blockOffset = _position;
             ReadWord();
             SkipSpaces();
-            block = AtWord("word") ? GesSchemaBlockPart.Word : AtWord("value") ? GesSchemaBlockPart.Value : AtWord("body") ? GesSchemaBlockPart.Body : throw Failure("A block marker is 'block word', 'block value' or 'block body'.");
+            block = AtWord("word") ? GesSchemaBlockPart.Word : AtWord("value") ? GesSchemaBlockPart.Value : AtWord("body") ? GesSchemaBlockPart.Body : FailedHere(GesSchemaBlockPart.None, "A block marker is 'block word', 'block value' or 'block body'.");
             ReadWord();
         }
 
@@ -1515,8 +1625,8 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         if (AtFieldClause("computed"))
         {
-            if (message) throw Failure("A message argument is not computed.");
-            if (block != GesSchemaBlockPart.None) throw new SyntaxFailure(blockOffset, "A computed field is never written in a document, so it takes no block marker.", Code.InvalidBlock);
+            if (message) return FailedHere(new GesSchemaFieldSyntax(), "A message argument is not computed.");
+            if (block != GesSchemaBlockPart.None) return Failed(new GesSchemaFieldSyntax(), blockOffset, "A computed field is never written in a document, so it takes no block marker.", Code.InvalidBlock);
             ReadWord();
             SkipSpaces();
             ExpectWord("by");
@@ -1547,7 +1657,7 @@ internal sealed partial class GesSchemaSourceReader
     // `[:]`, `[]`, or `[name: value, ...]` with comma-separated entries; comments and line breaks may stand between the tokens.
     private GesSchemaDefaultSyntax ReadRecordDefault(int offset, int depth)
     {
-        if (depth > MaximumTypeNesting) throw Failure($"Record defaults nest at most {MaximumTypeNesting} levels.");
+        if (depth > MaximumTypeNesting) return FailedHere(new GesSchemaDefaultSyntax(), $"Record defaults nest at most {MaximumTypeNesting} levels.");
         Expect('[');
         SkipTrivia();
         var entries = new List<GesSchemaRecordEntrySyntax>();
@@ -1597,7 +1707,7 @@ internal sealed partial class GesSchemaSourceReader
     {
         var start = _position;
         var text = GesTextLiteralReader.Read(_text, ref _position);
-        if (text is null || text.IndexOfAny(['\r', '\n']) >= 0) throw new SyntaxFailure(start, "A text literal ends with its quote on the line where it starts.");
+        if (text is null || text.IndexOfAny(['\r', '\n']) >= 0) return Failed("", start, "A text literal ends with its quote on the line where it starts.");
         return text;
     }
 
@@ -1645,9 +1755,9 @@ internal sealed partial class GesSchemaSourceReader
     {
         var type = ReadTypeAndClauses();
         if (AtFieldClause("untrimmed"))
-            throw Failure(type.Kind == GesSchemaTypeKind.Text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.");
+            return FailedHere(new GesSchemaTypeSyntax(), type.Kind == GesSchemaTypeKind.Text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.");
         if (AtFieldClause("exact") || AtFieldClause("calendar"))
-            throw new SyntaxFailure(_position, type.Kind == GesSchemaTypeKind.Duration ? "'exact' or 'calendar' follows ':Duration' directly, once." : "Only a Duration is exact or calendar.", Code.InvalidConstraint);
+            return Failed(new GesSchemaTypeSyntax(), _position, type.Kind == GesSchemaTypeKind.Duration ? "'exact' or 'calendar' follows ':Duration' directly, once." : "Only a Duration is exact or calendar.", Code.InvalidConstraint);
         RefuseClauses();
         return type;
     }
@@ -1659,7 +1769,7 @@ internal sealed partial class GesSchemaSourceReader
         foreach (var (first, second, anchor) in new[] { ("type", "at", GesSchemaAnchorKind.TypeAt), ("value", "of", GesSchemaAnchorKind.ValueOf) })
         {
             if (!AtWords(first, second)) continue;
-            if (_inInterface) throw RefusedClause(first + " " + second);
+            if (_inInterface) return RefuseClause(new GesSchemaTypeSyntax(), first + " " + second);
             var (anchorName, anchorOffset) = ReadAnchor(first, second);
             return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Dependent, Anchor = anchor, AnchorName = anchorName, AnchorOffset = anchorOffset, Offset = offset };
         }
@@ -1712,7 +1822,7 @@ internal sealed partial class GesSchemaSourceReader
             case GesSchemaTypeKind.Percentage: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Percentage, Offset = offset, Constraints = ReadConstraints() };
             case GesSchemaTypeKind.Quantity:
             {
-                var unit = ReadUnit(out var free) ?? throw new SyntaxFailure(_position, "Expected a unit in parentheses.");
+                var unit = ReadUnit(out var free) ?? FailedHere(GesQuantityUnit.UnitNone, "Expected a unit in parentheses.");
                 SkipSpaces();
                 var kind = unit == GesQuantityUnit.UnitNone && !free ? GesSchemaTypeKind.Number : GesSchemaTypeKind.Quantity;
                 return new GesSchemaTypeSyntax { Kind = kind, Unit = unit, FreeUnit = free, Offset = offset, Constraints = ReadConstraints() };
@@ -1767,7 +1877,7 @@ internal sealed partial class GesSchemaSourceReader
                 if (Consume('('))
                 {
                     // Every pass over a type recurses, so its nesting has a limit below any stack.
-                    if (++_typeNesting > MaximumTypeNesting) throw new SyntaxFailure(offset, $"List types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
+                    if (++_typeNesting > MaximumTypeNesting) return Failed(new GesSchemaTypeSyntax(), offset, $"List types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
                     SkipTrivia();
                     element = ReadUnion();
                     SkipTrivia();
@@ -1788,7 +1898,7 @@ internal sealed partial class GesSchemaSourceReader
                     SkipSpaces();
                     var start = _position;
                     var written = ReadInteger();
-                    if (written is not (>= 1 and <= 999)) throw new SyntaxFailure(start, "Expected a depth from 1 to 999.");
+                    if (written is not (>= 1 and <= 999)) return Failed(new GesSchemaTypeSyntax(), start, "Expected a depth from 1 to 999.");
                     depth = (int)written.Value;
                     SkipSpaces();
                 }
@@ -1821,18 +1931,18 @@ internal sealed partial class GesSchemaSourceReader
             {
                 if (!Consume('(')) return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Map, Offset = offset };
                 // `:Map(@Name → T) max n`: a Map from handles of one type to values of the union T.
-                if (++_typeNesting > MaximumTypeNesting) throw new SyntaxFailure(offset, $"Map types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
+                if (++_typeNesting > MaximumTypeNesting) return Failed(new GesSchemaTypeSyntax(), offset, $"Map types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
                 SkipTrivia();
                 var keyOffset = _position;
-                if (_position >= _text.Length || _text[_position] != '@') throw new SyntaxFailure(keyOffset, "A Map key is one handle type.", Code.InvalidHandle);
+                if (_position >= _text.Length || _text[_position] != '@') return Failed(new GesSchemaTypeSyntax(), keyOffset, "A Map key is one handle type.", Code.InvalidHandle);
                 var key = ReadType();
-                if (key.Versioned) throw new SyntaxFailure(keyOffset, "A Map key is a handle type without '~'.", Code.InvalidHandle);
-                if (key.Projection.Length > 0) throw new SyntaxFailure(key.ProjectionOffset, "A Map key is a handle type without a projection.", Code.InvalidProjection);
-                if (key.Within.Length > 0) throw new SyntaxFailure(key.WithinOffset, "A Map key is a handle type without 'in'.", Code.InvalidProjection);
+                if (key.Versioned) return Failed(new GesSchemaTypeSyntax(), keyOffset, "A Map key is a handle type without '~'.", Code.InvalidHandle);
+                if (key.Projection.Length > 0) return Failed(new GesSchemaTypeSyntax(), key.ProjectionOffset, "A Map key is a handle type without a projection.", Code.InvalidProjection);
+                if (key.Within.Length > 0) return Failed(new GesSchemaTypeSyntax(), key.WithinOffset, "A Map key is a handle type without 'in'.", Code.InvalidProjection);
                 SkipTrivia();
                 if (!Consume('→'))
                 {
-                    if (!(Consume('-') && Consume('>'))) throw Failure("Expected '→' or '->'.");
+                    if (!(Consume('-') && Consume('>'))) return FailedHere(new GesSchemaTypeSyntax(), "Expected '→' or '->'.");
                 }
 
                 SkipTrivia();
@@ -1915,7 +2025,7 @@ internal sealed partial class GesSchemaSourceReader
     private void RefuseNumberClauses()
     {
         foreach (var word in new[] { "integer", "wrapping", "step", "delta" })
-            if (AtFieldClause(word)) throw new SyntaxFailure(_position, "A date and time type takes only a range: between 'from' and 'to'.", Code.InvalidConstraint);
+            if (AtFieldClause(word)) Fail(_position, "A date and time type takes only a range: between 'from' and 'to'.", Code.InvalidConstraint);
     }
 
     // A quoted ISO text, or any other value, which the set refuses as a bound of a date and time type.
@@ -1943,7 +2053,7 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         var nameOffset = _position;
         var handle = Consume('@');
-        if (!handle && !Consume(':')) throw Failure("Expected '@Name' or ':Name'.");
+        if (!handle && !Consume(':')) return FailedHere(new GesSchemaTypeSyntax(), "Expected '@Name' or ':Name'.");
         var name = ReadName(GesText.IsTypeName, handle ? "handle type name" : "type name");
         SkipSpaces();
         return new GesSchemaTypeSyntax
@@ -2068,7 +2178,7 @@ internal sealed partial class GesSchemaSourceReader
     private (GesSchemaEntryListSyntax? List, bool OrFirst) ReadCoveredList()
     {
         if (ReadEntryList() is not var (list, listOffset)) return (null, false);
-        if (!AtWord("by")) throw Failure("Expected 'by'.");
+        if (!AtWord("by")) return FailedHere(((GesSchemaEntryListSyntax?)null, false), "Expected 'by'.");
         var (by, byOffset) = ReadAnchor("by", null);
         var tags = new List<GesSchemaByTagSyntax>();
         if (Consume('('))
@@ -2152,7 +2262,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             Expect(':');
             SkipSpaces();
-            if (++_typeNesting > MaximumTypeNesting) throw new SyntaxFailure(offset, $"Types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
+            if (++_typeNesting > MaximumTypeNesting) return Failed((tag, tagOffset, Array.Empty<GesSchemaTagStartSyntax>()), offset, $"Types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
             var type = ReadType();
             _typeNesting--;
             starts.Add(new GesSchemaTagStartSyntax { Tag = name, Offset = offset, Type = type });
@@ -2203,17 +2313,17 @@ internal sealed partial class GesSchemaSourceReader
         // A polygon lies in the plane z = 0, so it has a count and only the axes x and y; a disc lies there too and has a radius.
         var max = kind == GesSchemaTypeKind.Poly ? ReadMax() : (null, "", 0);
         GesSchemaAxisSyntax[]? axes = null;
-        if (_inInterface && _position < _text.Length && _text[_position] == '{') throw RefusedClause("{");
+        if (_inInterface && _position < _text.Length && _text[_position] == '{') return RefuseClause(new GesSchemaTypeSyntax(), "{");
         if (Consume('{'))
         {
             var list = new List<GesSchemaAxisSyntax>();
             SkipSeparators();
-            while (!Consume('}'))
+            while (!_failed && !Consume('}'))
             {
                 var axisOffset = _position;
                 var axis = ReadWord();
                 if (kind switch { GesSchemaTypeKind.Poly => axis is not ("x" or "y"), GesSchemaTypeKind.Disc => axis is not ("x" or "y" or "radius"), _ => axis is not ("x" or "y" or "z") })
-                    throw new SyntaxFailure(axisOffset, kind switch
+                    return Failed(new GesSchemaTypeSyntax(), axisOffset, kind switch
                     {
                         GesSchemaTypeKind.Poly => "Expected the axis x or y of a Poly.",
                         GesSchemaTypeKind.Disc => "Expected the axis x or y or the radius of a Disc.",
@@ -2225,7 +2335,7 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSeparators();
             }
 
-            if (list.Count == 0) throw new SyntaxFailure(offset, "An axis block names at least one axis.");
+            if (list.Count == 0) return Failed(new GesSchemaTypeSyntax(), offset, "An axis block names at least one axis.");
             axes = list.ToArray();
         }
 
@@ -2240,9 +2350,9 @@ internal sealed partial class GesSchemaSourceReader
         var start = _position;
         // A unit such as `J/(kg·K)` nests parentheses; the closing one at depth zero ends it.
         var end = start;
-        for (var depth = 0; end < _text.Length && (_text[end] != ')' || depth > 0); end++)
+        for (var depth = 0; end < _text.Length && _text[end] is not ('\r' or '\n') && (_text[end] != ')' || depth > 0); end++)
             depth += _text[end] == '(' ? 1 : _text[end] == ')' ? -1 : 0;
-        if (end == _text.Length) throw new SyntaxFailure(start, "Expected ')'.");
+        if (end == _text.Length || _text[end] != ')') return Failed((GesQuantityUnit?)null, start, "Expected ')'.");
         var builder = new System.Text.StringBuilder();
         for (var index = start; index < end; index++)
             if (_text[index] is not (' ' or '\t')) builder.Append(_text[index] switch { '÷' => '/', '×' or '⋅' => '*', var other => other });
@@ -2250,12 +2360,12 @@ internal sealed partial class GesSchemaSourceReader
         var name = builder.ToString();
         if (name == "unit")
         {
-            if (!_inInterface) throw new SyntaxFailure(start, "'unit' stands for any one unit only in an extension or external type; a field names its unit.", Code.InvalidConstraint);
+            if (!_inInterface) return Failed((GesQuantityUnit?)null, start, "'unit' stands for any one unit only in an extension or external type; a field names its unit.", Code.InvalidConstraint);
             free = true;
             return GesQuantityUnit.UnitNone;
         }
 
-        return GesQuantityUnits.ParseQuantityName(name) ?? throw new SyntaxFailure(start, "A type names a base unit; a prefixed spelling such as kN is only for literals.");
+        return GesQuantityUnits.ParseQuantityName(name) ?? Failed((GesQuantityUnit?)null, start, "A type names a base unit; a prefixed spelling such as kN is only for literals.");
     }
 
     // A whole number, or the name of a let that holds one.
@@ -2275,7 +2385,7 @@ internal sealed partial class GesSchemaSourceReader
         // A whole number below 10^12, decimal without a leading zero or hexadecimal, as in `max 10_000` or `max 0x400`.
         var start = _position;
         var value = ReadInteger();
-        if (value is not (>= 0 and < MaximumWholeNumber)) throw new SyntaxFailure(start, "Expected a whole number.");
+        if (value is not (>= 0 and < MaximumWholeNumber)) return Failed(((long?)null, "", start), start, "Expected a whole number.");
         SkipSpaces();
         return (value, "", start);
     }
@@ -2382,8 +2492,8 @@ internal sealed partial class GesSchemaSourceReader
     {
         var offset = _position;
         var end = LiteralEnd(offset, expression: false);
-        if (end == offset) throw Failure("Expected a number.");
-        var value = GesSchemaLiterals.Read(_text, offset, end) ?? throw new SyntaxFailure(offset, "Expected an exact finite number with a unit known to literals.");
+        if (end == offset) return FailedHere(new GesSchemaValueSyntax(), "Expected a number.");
+        if (GesSchemaLiterals.Read(_text, offset, end) is not { } value) return Failed(new GesSchemaValueSyntax(), offset, "Expected an exact finite number with a unit known to literals.");
         _position = end;
         return new GesSchemaValueSyntax { Value = value.Value, Unit = value.Unit, IsPercent = value.IsPercent, Text = _text.Substring(offset, end - offset), Offset = offset };
     }
@@ -2423,9 +2533,13 @@ internal sealed partial class GesSchemaSourceReader
     private void EndEntry(char closing)
     {
         SkipSpacesAndComments();
-        if (_position == _text.Length) throw Failure("Expected '" + closing + "'.");
+        if (_position == _text.Length)
+        {
+            FailHere("Expected '" + closing + "'.");
+            return;
+        }
         if (_text[_position] is ',' or '\r' or '\n' || _text[_position] == closing) return;
-        throw Failure("Expected a comma, a line break or '" + closing + "'.");
+        FailHere("Expected a comma, a line break or '" + closing + "'.");
     }
 
     private void SkipSeparators()
@@ -2466,7 +2580,7 @@ internal sealed partial class GesSchemaSourceReader
 
     private void Expect(char c)
     {
-        if (!Consume(c)) throw Failure("Expected '" + c + "'.");
+        if (!Consume(c)) FailHere("Expected '" + c + "'.");
     }
 
     private bool AtWord(string word)
@@ -2478,7 +2592,11 @@ internal sealed partial class GesSchemaSourceReader
 
     private void ExpectWord(string word)
     {
-        if (!AtWord(word)) throw Failure("Expected '" + word + "'.");
+        if (!AtWord(word))
+        {
+            FailHere("Expected '" + word + "'.");
+            return;
+        }
         _position += word.Length;
     }
 
@@ -2509,13 +2627,32 @@ internal sealed partial class GesSchemaSourceReader
                 name = _text.Substring(start, end - start);
             }
         }
-        if (!valid(name)) throw new SyntaxFailure(start, "Expected a " + description + ".");
+        if (!valid(name)) return Failed("", start, "Expected a " + description + ".");
+        if (_nameEnd < 0) _nameEnd = _position;
         return name;
     }
 
     private static bool IsNameCharacter(char c) => GesText.IsAsciiLetter(c) || c is >= '0' and <= '9';
 
-    private SyntaxFailure Failure(string message) => new(_position, message);
+    private void FailHere(string message) => Fail(_position, message);
+
+    private T FailedHere<T>(T result, string message) => Failed(result, _position, message);
+
+    // Notes the error and gives `result` for the value that could not be read.
+    private T Failed<T>(T result, int offset, string message, string code = Code.Syntax, int? resume = null)
+    {
+        Fail(offset, message, code, resume);
+        return result;
+    }
+
+    // Notes the error and leaves the rest of the text unread, until NextEntry or NextDeclaration goes on. `resume` is where the next entry may
+    // begin: behind an entry that was read whole and then refused, else at the error.
+    private void Fail(int offset, string message, string code = Code.Syntax, int? resume = null)
+    {
+        if (!_failed) _failure = (offset, code, message, resume ?? offset);
+        _failed = true;
+        _position = _text.Length;
+    }
 }
 
 /// <summary>Reads schema literals exactly, with the number grammar and spelling table of GES literals.</summary>

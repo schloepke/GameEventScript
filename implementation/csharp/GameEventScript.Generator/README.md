@@ -35,7 +35,7 @@ no files: the caller passes the source text and writes the result. Equal inputs 
 identical text in the C# and Swift ports.
 
 Errors of the sources, of binding and of parameters are `GesSchemaException`s with a
-`schema.*` code; a request that cannot be generated is a `GesGeneratorException` with a
+`schema.*` code, and `Diagnostics` lists all errors of the sources; a request that cannot be generated is a `GesGeneratorException` with a
 `generate.*` code.
 
 In Unity, import the `generator` DLL set (Syntax, Runtime and Generator) into an

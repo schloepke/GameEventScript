@@ -205,7 +205,22 @@ internal static class SchemaApiObservations
         {
             var error = new Dictionary<string, object?> { ["code"] = exception.Code, ["line"] = exception.Line, ["column"] = exception.Column, ["source"] = exception.SourceName };
             if (exception.Other is { } other) error["other"] = new { source = other.SourceName, line = other.Line, column = other.Column };
-            return new { status = "ok", schema = new { error } };
+            var errors = exception.Diagnostics.Select(static diagnostic =>
+            {
+                var location = diagnostic.SourceLocation;
+                var entry = new Dictionary<string, object?>
+                {
+                    ["code"] = diagnostic.Code,
+                    ["source"] = location?.SourceName ?? "",
+                    ["line"] = location?.Line ?? 0,
+                    ["column"] = location?.Column ?? 0,
+                    ["endLine"] = location?.EndLine ?? 0,
+                    ["endColumn"] = location?.EndColumn ?? 0
+                };
+                if (diagnostic.Other is { } first) entry["other"] = new { source = first.SourceName, line = first.Line, column = first.Column };
+                return entry;
+            }).ToArray();
+            return new { status = "ok", schema = new { error, errors } };
         }
 
         return new { status = "ok", schema = result };

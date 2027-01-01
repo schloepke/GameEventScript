@@ -31,7 +31,7 @@ Usage:
   dotnet ges schema builtin [<Name>]
 
 Commands:
-  check      Read schemas and report the first error with its line and column, or all errors in their sets of imports.
+  check      Read schemas and report all syntax errors with line and column, else the first broken rule or all errors in their sets of imports.
   format     Print a schema source in the recommended layout. Comments are dropped.
   hash       Print the schema hash and, with parameters, the binding hash.
   canonical  Print the canonical form that the schema hash runs over.
@@ -243,11 +243,8 @@ Options:
             {
                 var text = StrictUtf8.GetString(File.ReadAllBytes(paths[0]));
                 var syntax = GesSchemaSourceReader.Read(text);
-                if (syntax.Error is { } error)
-                {
-                    Console.Error.WriteLine($"{paths[0]}({error.Line},{error.Column}): error {error.Code}: {error.Message}");
-                    return 1;
-                }
+                foreach (var error in syntax.Errors) Console.Error.WriteLine($"{paths[0]}({error.Line},{error.Column}): error {error.Code}: {error.Message}");
+                if (syntax.Errors.Length > 0) return 1;
 
                 var printed = GesSchemaFormatter.Print(syntax);
                 if (output is null) Console.Write(printed);
@@ -340,8 +337,7 @@ Options:
         }
         catch (GesSchemaException exception)
         {
-            var place = exception.Line > 0 ? $"{exception.SourceName}({exception.Line},{exception.Column})" : "schema";
-            Console.Error.WriteLine($"{place}: error {exception.Code}: {exception.Message}");
+            ToolSchemas.Report(exception);
             return 1;
         }
         catch (DecoderFallbackException exception)

@@ -23,6 +23,9 @@ public struct GesDiagnostic: Sendable {
     public let technicalDetails: String?
     /// Whether the diagnostic keeps a script from compiling.
     public let severity: GesDiagnosticSeverity
+    /// The earlier declaration that an error of a schema source conflicts with, such as the first of two with one name, or `nil`; its
+    /// `moduleName` is empty.
+    public let other: GesSourceLocation?
 
     /// Creates a diagnostic from a stable phase/code pair and optional structured context.
     public init(
@@ -35,7 +38,8 @@ public struct GesDiagnostic: Sendable {
         programName: String? = nil,
         handlerName: String? = nil,
         technicalDetails: String? = nil,
-        severity: GesDiagnosticSeverity = .error
+        severity: GesDiagnosticSeverity = .error,
+        other: GesSourceLocation? = nil
     ) {
         self.phase = phase
         self.code = code
@@ -47,5 +51,6 @@ public struct GesDiagnostic: Sendable {
         self.handlerName = handlerName
         self.technicalDetails = technicalDetails
         self.severity = severity
+        self.other = other
     }
 }

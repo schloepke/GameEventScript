@@ -9,7 +9,7 @@ public enum GesSyntaxLanguage: String, Sendable {
     case gesa
     /// GES document data (`.gesd`) with its schema header; diagnostics report its first document error.
     case gesd
-    /// GES schema source (`.gess`); diagnostics report its first syntax error.
+    /// GES schema source (`.gess`); diagnostics report all its syntax errors.
     case gess
 }
 

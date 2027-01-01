@@ -186,7 +186,7 @@ by its handle.
 
 `--schema <file.gess>` loads a schema set and declares its handle types to `compile`, `check` and `run`, as the
 [C# CLI's handle types](../../csharp/GameEventScript.Tool/README.md#handle-types) describe: it is repeatable, expands
-file-name patterns, reads all files as one schema set and reports schema errors in the `schema check` format.
+file-name patterns, reads all files as one schema set and reports schema errors in the `schema check` format, one line for each.
 `run` passes the types to every compilation of the session (scenarios, console input, `:load`, `:reload`, `:edit`)
 and checks every HandleType import of a binary input against them (`link.mismatchedHandleType`). `:reload` reads the
 schema files again and keeps the old session if they fail. The CLI registers no handle resolver, so a Program that reads

@@ -69,6 +69,18 @@ def positioned(raw, pattern, located=False):
     return raw
 
 
+def error_list(raw):
+    """Every error of the sources in order, each with its whole place."""
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument('Errors are a list of at least one')
+    for entry in raw:
+        if not isinstance(entry, dict) or set(entry) - {'other'} != {'code', 'source', 'line', 'column', 'endLine', 'endColumn'}:
+            raise InvalidDocument('Each of the errors has a code, source, line, column, endLine and endColumn')
+        if any(type(entry[key]) is not int or entry[key] < 1 for key in ('endLine', 'endColumn')) or (entry['endLine'], entry['endColumn']) < (entry['line'], entry['column']):
+            raise InvalidDocument('Invalid end of a schema error')
+        positioned({key: item for key, item in entry.items() if key not in ('endLine', 'endColumn')}, SCHEMA_CODE, located=True)
+
+
 def location(raw):
     for key in ('line', 'column'):
         if key in raw and (type(raw[key]) is not int or raw[key] < 0):
@@ -318,13 +330,17 @@ def prepare(case):
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
+    closed(expected, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
         if set(expected) != {'error'}:
             raise InvalidDocument('A schema error stands alone')
         positioned(expected['error'], SCHEMA_CODE, located=True)
+    if 'errors' in expected:
+        if set(expected) != {'errors'}:
+            raise InvalidDocument('The errors of the sources stand alone')
+        error_list(expected['errors'])
     if 'canonical' in expected:
         text(expected['canonical'], 'canonical')
     if 'network' in expected:
@@ -451,7 +467,7 @@ def prepare(case):
             hexadecimal(expected['completed']['bytes'])
     if 'description' in expected and not request['describe']:
         raise InvalidDocument('A description expectation requires describe')
-    if 'error' not in expected and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('importSets' in expected) != request['importSets'] or ('modules' in expected) != request['modules'] or ('formatted' in expected) != request['format']):
+    if not {'error', 'errors'} & set(expected) and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('importSets' in expected) != request['importSets'] or ('modules' in expected) != request['modules'] or ('formatted' in expected) != request['format']):
         raise InvalidDocument('The extensions, externals, importSets, modules and format flags expect exactly their results')
     if 'modules' in expected:
         modules = expected['modules']
@@ -469,7 +485,7 @@ def prepare(case):
             not isinstance(entry, dict) or set(entry) != {'module', 'name', 'imports', 'open'} or not all(isinstance(entry[key], str) for key in ('module', 'name'))
             or not all(isinstance(entry[key], list) and all(isinstance(line, str) for line in entry[key]) for key in ('imports', 'open')) for entry in expected['importSets'])):
         raise InvalidDocument('Sets of imports are listed with their module, name, imports and what they open')
-    if 'error' not in expected and ('externalIssues' in expected) != (request['checkExternalTypes'] is not None):
+    if not {'error', 'errors'} & set(expected) and ('externalIssues' in expected) != (request['checkExternalTypes'] is not None):
         raise InvalidDocument('External type checks expect exactly their issues')
     if 'externalIssues' in expected:
         issues = expected['externalIssues']
@@ -477,7 +493,7 @@ def prepare(case):
             raise InvalidDocument('Every external type check has its issues')
         if any(entry != 'invalidArgument' and not (isinstance(entry, list) and all(isinstance(issue, str) and EXTERNAL_ISSUE.fullmatch(issue) for issue in entry)) for entry in issues):
             raise InvalidDocument('An external type check gives a list of missing, undeclared or different names, or invalidArgument')
-    if 'error' not in expected and ('extensionIssues' in expected) != (request['checkExtensions'] is not None):
+    if not {'error', 'errors'} & set(expected) and ('extensionIssues' in expected) != (request['checkExtensions'] is not None):
         raise InvalidDocument('Extension checks expect exactly their issues')
     if 'extensionIssues' in expected:
         issues = expected['extensionIssues']
@@ -485,7 +501,7 @@ def prepare(case):
             raise InvalidDocument('Every extension check has its issues')
         if any(entry != 'invalidArgument' and not (isinstance(entry, list) and all(isinstance(issue, str) and EXTENSION_ISSUE.fullmatch(issue) for issue in entry)) for entry in issues):
             raise InvalidDocument('An extension check gives a list of missing or undeclared signatures, or invalidArgument')
-    if 'error' not in expected and ('messageIssues' in expected) != (request['checkMessages'] is not None):
+    if not {'error', 'errors'} & set(expected) and ('messageIssues' in expected) != (request['checkMessages'] is not None):
         raise InvalidDocument('Message checks expect exactly their issues')
     if 'messageIssues' in expected:
         lists = expected['messageIssues']
@@ -802,7 +818,7 @@ def codec_case(case, computed=False):
     environment derives them from the expressions the layout carries. Only `encoded` and `decoded` are compared."""
     raw = case.metadata.get('schemaApi')
     expected = case.expected.get('schema')
-    if not isinstance(raw, dict) or not isinstance(expected, dict) or 'error' in expected or 'root' not in raw:
+    if not isinstance(raw, dict) or not isinstance(expected, dict) or {'error', 'errors'} & set(expected) or 'root' not in raw:
         return False
     if not {'encoded', 'decoded'} & set(expected) or CODEC_EXCLUDED & set(raw):
         return False
@@ -865,7 +881,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -875,6 +891,10 @@ def compare(case, observed, codec=False):
     if 'error' in expected:
         if not contains(expected['error'], actual.get('error')):
             differ('error', expected['error'], actual)
+        return ('passed', []) if not differences else ('failed', differences)
+    if 'errors' in expected:
+        if actual.get('errors') != expected['errors']:
+            differ('errors', expected['errors'], actual.get('errors'))
         return ('passed', []) if not differences else ('failed', differences)
     if 'error' in actual:
         differ('error', None, actual['error'])

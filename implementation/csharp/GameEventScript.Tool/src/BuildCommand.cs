@@ -528,7 +528,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 foreach (var source in files)
                 {
                     var syntax = GesSchemaSourceReader.Read(StrictUtf8.GetString(File.ReadAllBytes(BuildGlob.Join(directory, source.Path))));
-                    if (syntax.Error is not null) return null;
+                    if (syntax.Errors.Length > 0) return null;
                     foreach (var declaration in syntax.Declarations)
                         if (declaration.Kind == GesSchemaDeclarationKind.Parameter && declaration.Type is { } type) declarations.TryAdd(declaration.Name, (type, Show(source.Path)));
                 }

@@ -114,11 +114,14 @@ internal static class ToolSchemas
         return sources;
     }
 
-    // Reported as `ges schema check` reports it.
+    // Every error on a line of its own.
     internal static void Report(GesSchemaException exception)
     {
-        var place = exception.Line > 0 ? $"{exception.SourceName}({exception.Line},{exception.Column})" : "schema";
-        Console.Error.WriteLine($"{place}: error {exception.Code}: {exception.Message}");
+        foreach (var error in exception.Diagnostics)
+        {
+            var place = error.SourceLocation is { Line: { } line, Column: { } column } location ? $"{location.SourceName}({line},{column})" : "schema";
+            Console.Error.WriteLine($"{place}: error {error.Code}: {error.Message}");
+        }
     }
 
     // The messages of the CLI (`ges.cli`), which its sources handle and send without an import of their own.

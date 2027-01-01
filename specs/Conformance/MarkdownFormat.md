@@ -1388,6 +1388,10 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 `error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
+*Since: Unreleased —* all errors. In place of `error`, the expectation `errors` is the complete list of the [errors of the sources](../Schemas.md#source-errors) in
+order, each with `code`, `source`, `line`, `column`, `endLine`, `endColumn` and, where the error has one, `other`. It stands alone too and is compared exactly, while
+`error` compares the first error and only the fields it gives.
+
 *Since: Unreleased —* extensions. `extensions: true` observes what the [extension blocks](../Schemas.md#extensions) of all sources
 declare; its expectation `extensions` lists them in order, each a mapping with its `signature` and any of `namespace`, `name`,
 `predicate`, `optional`, `arguments` and `result`, the last two as in a `description`. `format: true` prints every source in the

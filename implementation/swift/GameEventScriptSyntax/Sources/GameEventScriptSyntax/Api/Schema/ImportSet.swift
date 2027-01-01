@@ -66,7 +66,8 @@ extension GesImportSet {
                                 sourceName: set.sourceName,
                                 line: item.place.line,
                                 column: item.place.column,
-                                message: below == 0 ? "The set of imports '\(included.name)' includes itself." : "Sets of imports nest more than \(Self.maximumLevels) levels."
+                                message: below == 0 ? "The set of imports '\(included.name)' includes itself." : "Sets of imports nest more than \(Self.maximumLevels) levels.",
+                                end: (item.place.endLine, item.place.endColumn)
                             )
                         }
                         own = max(own, below + 1)

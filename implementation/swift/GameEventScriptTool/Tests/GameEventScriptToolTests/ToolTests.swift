@@ -776,6 +776,23 @@ final class ToolTests: XCTestCase {
         let failed = run(["schema", "check", broken])
         XCTAssertEqual(failed.code, 1)
         XCTAssertTrue(failed.error.contains("(2,16): error schema.syntax"), failed.error)
+
+        // Every error of every file has a line of its own, whichever command reads the schemas.
+        let first = try file("first.gess", "schema :A as {\n  a b\n  b: 3\n}\n")
+        let second = try file("second.gess", "schema :B as { b }\n")
+        let script = try file("main.ges", "on Main(args) { ConsoleOut(args) }\n")
+        let document = try file("empty.gesd", "a: 1\n")
+        let firstErrors = "\(first)(2,5): error schema.syntax: Expected ':'.\n\(first)(3,6): error schema.syntax: Expected ':'.\n"
+        let allErrors = firstErrors + "\(second)(1,18): error schema.syntax: Expected ':'.\n"
+        for arguments in [
+            ["schema", "check", first, second], ["schema", "canonical", first, second, "--root", "A"], ["check", script, "--schema", first, "--schema", second],
+            ["document", "check", document, "--schema", first, "--schema", second],
+        ] {
+            let all = run(arguments)
+            XCTAssertEqual(all.code, 1)
+            XCTAssertEqual(all.error, allErrors)
+        }
+        XCTAssertEqual(run(["schema", "format", first]).error, firstErrors)
     }
 
     func testHelpVersionAndUsage() {

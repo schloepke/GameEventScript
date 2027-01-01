@@ -20,6 +20,12 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         case.metadata['schemaApi'].update(changes)
         return case
 
+    def refuses(self, case, expected):
+        broken = copy.deepcopy(case)
+        broken.expected['schema'] = expected
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+
     def test_the_corpus_inputs_reach_the_adapter(self):
         request = prepare(self.cases['external-value-getter-failure'])
         self.assertTrue(request['encodeExternal'])
@@ -41,6 +47,20 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         moved = {**error, 'other': {**error['other'], 'line': 2}}
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
+
+    def test_all_errors_are_compared_as_one_complete_list(self):
+        case = self.cases['all-errors-files']
+        errors = case.expected['schema']['errors']
+        observed = {'error': {'code': 'ignored'}, 'errors': errors}
+        self.assertEqual(('passed', []), compare(case, {'status': 'ok', 'schema': observed}))
+        for wrong in (None, errors[:1], errors + errors[-1:], list(reversed(errors)), [{**errors[0], 'endColumn': 1}, *errors[1:]], [{**errors[0], 'other': {}}, *errors[1:]]):
+            self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {**observed, 'errors': wrong}})[0])
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'hash': '0'}})[0])
+        first = errors[0]
+        for broken in ([], {}, [{key: item for key, item in first.items() if key != 'endLine'}], [{**first, 'message': 'x'}], [{**first, 'endColumn': 0}],
+                       [{**first, 'endColumn': first['column'] - 1}], [{**first, 'code': 'document.syntax'}]):
+            self.refuses(case, {'errors': broken})
+        self.refuses(case, {'errors': errors, 'hash': '0000000000000000'})
 
     def test_modules_are_compared(self):
         case = self.cases['module-every-kind']

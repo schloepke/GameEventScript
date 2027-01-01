@@ -18,7 +18,7 @@ internal sealed partial class GesSchemaSourceReader
     // A guarded choice `value when condition, …, otherwise fallback`, or a single expression.
     private GesSchemaExpressionSyntax ReadExpression()
     {
-        if (++_expressionNesting > MaximumExpressionDepth) throw Failure("The expression is nested too deeply.");
+        if (++_expressionNesting > MaximumExpressionDepth) return FailedHere(new GesSchemaExpressionSyntax(), "The expression is nested too deeply.");
         var offset = _position;
         var first = ReadDefaultLevel();
         SkipSpaces();
@@ -49,12 +49,12 @@ internal sealed partial class GesSchemaSourceReader
             if (!comma)
             {
                 _position = end;
-                throw Failure("Expected 'otherwise'.");
+                return FailedHere(new GesSchemaExpressionSyntax(), "Expected 'otherwise'.");
             }
 
             parts.Add(ReadDefaultLevel());
             SkipSpaces();
-            if (!AtWord("when")) throw Failure("Expected 'when'.");
+            if (!AtWord("when")) return FailedHere(new GesSchemaExpressionSyntax(), "Expected 'when'.");
         }
 
         _expressionNesting--;
@@ -203,7 +203,7 @@ internal sealed partial class GesSchemaSourceReader
                     return "round half " + mode;
                 }
 
-            throw Failure("Expected 'even', 'up' or 'down'.");
+            return FailedHere((string?)null, "Expected 'even', 'up' or 'down'.");
         }
 
         return null;
@@ -289,9 +289,9 @@ internal sealed partial class GesSchemaSourceReader
             }
 
             if (selector == "filter")
-                throw new SyntaxFailure(start, "A computed expression has no :filter. Count the elements with [:count item where condition], or test them with [:any item where condition] or [:all item where condition].");
+                return Failed(new GesSchemaExpressionSyntax(), start, "A computed expression has no :filter. Count the elements with [:count item where condition], or test them with [:any item where condition] or [:all item where condition].");
             if (selector is not ("sum" or "count" or "any" or "all" or "select"))
-                throw new SyntaxFailure(start, "A computed expression takes the list selectors :sum, :count, :any, :all and :select.");
+                return Failed(new GesSchemaExpressionSyntax(), start, "A computed expression takes the list selectors :sum, :count, :any, :all and :select.");
             if (selector == "sum" && Consume(']'))
             {
                 value = Node(GesSchemaExpressionKind.Sum, start, value);
@@ -302,7 +302,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             if (selector is "sum" or "select")
             {
-                if (!At("=>")) throw Failure("Expected '=>'.");
+                if (!At("=>")) return FailedHere(new GesSchemaExpressionSyntax(), "Expected '=>'.");
                 _position += 2;
             }
             else ExpectWord("where");
@@ -333,7 +333,7 @@ internal sealed partial class GesSchemaSourceReader
     {
         SkipSpaces();
         var offset = _position;
-        if (_position >= _text.Length) throw Failure("Expected an expression.");
+        if (_position >= _text.Length) return FailedHere(new GesSchemaExpressionSyntax(), "Expected an expression.");
         if (Consume('('))
         {
             SkipContinuation();
@@ -350,7 +350,7 @@ internal sealed partial class GesSchemaSourceReader
             var items = new List<GesSchemaExpressionSyntax>();
             if (!Consume(']'))
             {
-                while (true)
+                while (!_failed)
                 {
                     items.Add(ReadExpression());
                     SkipContinuation();
@@ -360,7 +360,7 @@ internal sealed partial class GesSchemaSourceReader
                 }
             }
 
-            if (items.Count == 0) throw new SyntaxFailure(offset, "A list in a computed expression holds at least one item.", Code.InvalidExpression);
+            if (items.Count == 0) return Failed(new GesSchemaExpressionSyntax(), offset, "A list in a computed expression holds at least one item.", Code.InvalidExpression);
             return Node(GesSchemaExpressionKind.List, offset, items.ToArray());
         }
 
@@ -389,7 +389,7 @@ internal sealed partial class GesSchemaSourceReader
                 arguments.Add(ReadBinary(4));
             }
 
-            if (arguments.Count < 2) throw new SyntaxFailure(offset, "min of and max of take at least two values joined by and.");
+            if (arguments.Count < 2) return Failed(new GesSchemaExpressionSyntax(), offset, "min of and max of take at least two values joined by and.");
             return Node(kind, offset, arguments.ToArray());
         }
 
@@ -425,7 +425,7 @@ internal sealed partial class GesSchemaSourceReader
 
             Expect(')');
             if (function == "atan2" ? arguments.Count != 2 : arguments.Count is not (2 or 3))
-                throw new SyntaxFailure(offset, function == "atan2" ? "atan2 takes two arguments: atan2(y, x)." : "hypot takes two or three arguments.", Code.InvalidExpression);
+                return Failed(new GesSchemaExpressionSyntax(), offset, function == "atan2" ? "atan2 takes two arguments: atan2(y, x)." : "hypot takes two or three arguments.", Code.InvalidExpression);
             return Function(function, offset, arguments.ToArray());
         }
 
@@ -441,7 +441,7 @@ internal sealed partial class GesSchemaSourceReader
         {
             ReadWord();
             if (!At(".") || _position + 1 >= _text.Length || !(GesText.IsAsciiLower(_text[_position + 1]) || _text[_position + 1] == '`'))
-                throw new SyntaxFailure(offset, "party reads a party value as party.name; a field named party is written `party`.", Code.InvalidExpression);
+                return Failed(new GesSchemaExpressionSyntax(), offset, "party reads a party value as party.name; a field named party is written `party`.", Code.InvalidExpression);
             _position++;
             var party = At("`") ? ReadQuotedName() : ReadName(GesText.IsFieldName, "party value name");
             return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Party, Name = party, Offset = offset };
@@ -452,12 +452,12 @@ internal sealed partial class GesSchemaSourceReader
         {
             var name = ReadName(GesText.IsFieldName, "name");
             if (!IsPlainName(name))
-                throw new SyntaxFailure(offset, $"'{name}' is a GES keyword or constant; a computed expression names a field or let '{name}' in backticks, as `{name}`.", Code.InvalidExpression);
+                return Failed(new GesSchemaExpressionSyntax(), offset, $"'{name}' is a GES keyword or constant; a computed expression names a field or let '{name}' in backticks, as `{name}`.", Code.InvalidExpression);
             return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Name, Name = name, Offset = offset };
         }
 
         if (_text[_position] is >= '0' and <= '9') return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Literal, Literal = ReadExpressionLiteral(), Offset = offset };
-        throw Failure("Expected an expression.");
+        return FailedHere(new GesSchemaExpressionSyntax(), "Expected an expression.");
     }
 
     // A number with its suffix. Besides the ends of other literals it stops at an operator; a minus continues only an exponent.
@@ -476,7 +476,7 @@ internal sealed partial class GesSchemaSourceReader
                 end = cut;
             }
 
-        if (value is null) throw new SyntaxFailure(offset, "Expected an exact finite number with a unit known to literals.");
+        if (value is null) return Failed(new GesSchemaValueSyntax(), offset, "Expected an exact finite number with a unit known to literals.");
         _position = end;
         return new GesSchemaValueSyntax { Value = value.Value.Value, Unit = value.Value.Unit, IsPercent = value.Value.IsPercent, Text = _text.Substring(offset, end - offset), Offset = offset };
     }
@@ -488,7 +488,7 @@ internal sealed partial class GesSchemaSourceReader
         var offset = _position++;
         var type = ReadName(name => name.Length > 0 && name[0] is >= 'A' and <= 'Z', "type name");
         if (type is not ("Vector" or "Point" or "Box" or "Disc" or "Poly"))
-            throw new SyntaxFailure(offset, $"A computed expression constructs :Vector, :Point, :Box, :Disc or :Poly, not :{type}.", Code.InvalidExpression);
+            return Failed(new GesSchemaExpressionSyntax(), offset, $"A computed expression constructs :Vector, :Point, :Box, :Disc or :Poly, not :{type}.", Code.InvalidExpression);
         SkipSpaces();
         Expect('(');
         SkipContinuation();
@@ -496,7 +496,7 @@ internal sealed partial class GesSchemaSourceReader
         var labels = new List<string>();
         if (!Consume(')'))
         {
-            while (true)
+            while (!_failed)
             {
                 var start = _position;
                 var label = "";
@@ -538,7 +538,7 @@ internal sealed partial class GesSchemaSourceReader
         var close = _position;
         while (close < _text.Length && _text[close] is not ('`' or '\r' or '\n')) close++;
         var name = _text.Substring(_position, close - _position);
-        if (close >= _text.Length || _text[close] != '`' || !GesText.IsFieldName(name)) throw new SyntaxFailure(start, "Expected a name between two backticks, such as `length`.");
+        if (close >= _text.Length || _text[close] != '`' || !GesText.IsFieldName(name)) return Failed("", start, "Expected a name between two backticks, such as `length`.");
         _position = close + 1;
         return name;
     }
@@ -574,7 +574,7 @@ internal sealed partial class GesSchemaSourceReader
     {
         var depth = 0;
         foreach (var child in node.Children) depth = System.Math.Max(depth, child.Depth);
-        if (depth + 1 > MaximumExpressionDepth) throw new SyntaxFailure(node.Offset, "The expression is nested too deeply.");
+        if (depth + 1 > MaximumExpressionDepth) return Failed(new GesSchemaExpressionSyntax(), node.Offset, "The expression is nested too deeply.");
         return node.Depth == depth + 1 ? node : new GesSchemaExpressionSyntax
         {
             Kind = node.Kind,

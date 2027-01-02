@@ -317,7 +317,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   compiled from such a source no longer loads and fails with `InvalidProgram`.
 - Breaking: `fail`, `try` and `failure` are words in the places of [failures](specs/Language.md#failures): `fail` before a Tag, name or constant
   on its line, `try` at the start of a statement, `failure` before `of`, `details of` and behind `is`. Backticks keep them names there. A
-  predicate cannot be named `failure`, and a record, schema, message, named type or external type cannot be named `Failure`.
+  predicate cannot be named `failure`, and a record, schema, message, named type or external type cannot be named `Failure`. `x as :Failure` and
+  `x is :Failure`, which could name such a record, are `validate.invalidTypeConstructor`; write `x is failure`.
 - Breaking for hosts that switch over `GesTransactionReason`: a `transaction` whose verb would write a failure, or whose target, index or key is one,
   is rejected with the new reason `#failedValue` (23), and `@Transaction` has it as `failure` with one issue. A plain `nothing` is written as before; drop the
   reason with `default nothing`. Sides of a network of an earlier version close at the new reason, so update them together.
@@ -381,6 +382,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `GesHandleAccess` moves from Runtime to the Syntax module in the same way, and in Swift `GesMessageSignature` too, where it stands in C# already.
 
 ### Fixed
+- `x is :Record`, a record field of the type `:Record` or `:List(:Record)` and a record named `:Quantity(m)` are errors at their place
+  (`validate.invalidTypeConstructor`, `validate.duplicateType`). They passed the checks, and then the compiler ended with
+  `GesProgramFormatException` (Swift `GesProgramFormatError`), the C# CLI with a stack trace. So did a wrong name in inline assembly, as in
+  `LoadTag x, 'a b'` or `CastCustom x, a, 'record'`, which is `compile.invalidAssembly` now. `CastCustom`, `CheckCustomType` and `MemberAccess` import a
+  handle type that nothing else names. A Program of the compiler that its own validator refuses is `compile.invariantViolation`.
 - Both compilers accept the same line breaks: C# takes the `[` of `:List[...]` on the next line, as Swift and `:Dice[...]` did, and Swift takes a line
   break behind each word of `clamp a between b and c`, and between `-` and `9223372036854775808` in inline assembly, as C# did.
 - Swift reports an error of a field inside a nested explicit form of a document at that form, as C# does: in `:Record('U', :Map([a: 9]))` at the

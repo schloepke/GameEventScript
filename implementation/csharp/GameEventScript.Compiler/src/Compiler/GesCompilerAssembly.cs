@@ -27,6 +27,33 @@ internal static partial class GesCompiler
                 _ => throw AssemblyFailure("Expected literal text or tag.", operand: operand)
             };
 
+        // Checks the name a text operand holds as the Program validator does, so that a wrong one is an error of the source.
+        private void ValidateAssemblyText(string opcode, GesExpressionNode operand)
+        {
+            var text = AssemblyText(operand);
+            var namesHandle = text.Length > 1 && text[0] == '@' && text[1] is not (>= 'a' and <= 'z');
+            var expected = opcode switch
+            {
+                "LoadTag" => GesText.IsTagName(text) ? null : "a tag name",
+                "CastCustom" or "CheckCustomType" => (namesHandle ? NamesDeclaredHandle(text) : GesText.IsTypeName(text)) ? null : "a custom type name or a declared handle type",
+                "MemberAccess" => !namesHandle || text[^1] != '~' && NamesDeclaredHandle(text) ? null : "a member name or a declared handle type",
+                "CountStore" or "KeysOfStore" or "ValuesOfStore" or "EntriesOfStore" or "CountParts" or "KeysOfParts" or "ValuesOfParts" or "EntriesOfParts"
+                    => namesHandle && text[^1] != '~' && NamesDeclaredHandle(text) ? null : "a declared handle type",
+                _ => null
+            };
+            if (expected is not null) throw AssemblyFailure($"{opcode} expects {expected}, not '{text}'.", text, operand);
+        }
+
+        // Whether the text is `@Name`, `@Name~` or `@Name(:P)` of a declared type, which the Program then imports.
+        private bool NamesDeclaredHandle(string text)
+        {
+            var (name, versioned) = GesHandleTypeNames.Split(text);
+            var projection = GesHandleTypeNames.Projection(text);
+            if (text != "@" + name + (projection.Length == 0 ? "" : "(:" + projection + ")") + (versioned ? "~" : "") || projection.Length != 0 && !GesText.IsTypeName(projection)) return false;
+            if (module.HandleTypes.ContainsKey(name)) NameHandleType(name);
+            return module.HandleTypes.ContainsKey(name) || name is GesHandleType.TransactionTypeName or GesHandleType.ConflictTypeName;
+        }
+
         private long AssemblyInteger(GesExpressionNode operand, long minimum, long maximum)
         {
             var value = operand switch
@@ -133,7 +160,7 @@ internal static partial class GesCompiler
                         case 's': AssemblyInteger(operand, short.MinValue, short.MaxValue); break;
                         case 'u': AssemblyInteger(operand, ushort.MinValue, ushort.MaxValue); break;
                         case 'f': AssemblyNumber(operand); break;
-                        case 't': AssemblyText(operand); break;
+                        case 't': ValidateAssemblyText(line.Name, operand); break;
                         case 'y': AssemblyType(operand); break;
                         case 'q': AssemblyUnit(operand); break;
                         case 'p': AssemblyPattern(operand); break;

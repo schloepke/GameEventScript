@@ -90,10 +90,9 @@ internal static partial class GesCompiler
             return source;
         }
 
-        // An assembled store read names its type like a source one, when the module declares it.
+        // An assembled store read, whose type NamesDeclaredHandle has checked and named like a source one.
         private void AssemblyStoreRead(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef? root, string typeName)
         {
-            if (typeName.Length > 1 && typeName[0] == '@' && module.HandleTypes.ContainsKey(GesHandleTypeNames.Split(typeName).Name)) NameHandleType(GesHandleTypeNames.Split(typeName).Name);
             if (root is { } rootRegister) _builder.ReadStoreParts(opcode, destination, rootRegister, typeName);
             else _builder.ReadStore(opcode, destination, typeName);
         }

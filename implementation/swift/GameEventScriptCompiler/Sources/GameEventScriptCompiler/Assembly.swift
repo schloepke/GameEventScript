@@ -19,6 +19,39 @@ extension GesCompiler {
         return text
     }
 
+    // Checks the name a text operand holds as the Program validator does, so that a wrong one is an error of the source.
+    func validateAssemblyText(_ opcode: String, _ operand: GesExpression) throws {
+        let text = try assemblyText(operand)
+        let bytes = Array(text.utf8)
+        let namesHandle = bytes.count > 1 && bytes[0] == 64 && !GesNames.lower(bytes[1])
+        let expected: String
+        switch opcode {
+        case "LoadTag":
+            if GesText.isLowerName(text) { return }
+            expected = "a tag name"
+        case "CastCustom", "CheckCustomType":
+            if namesHandle ? namesDeclaredHandle(text) : GesText.isUpperName(text) { return }
+            expected = "a custom type name or a declared handle type"
+        case "MemberAccess":
+            if !namesHandle || bytes.last != 126 && namesDeclaredHandle(text) { return }
+            expected = "a member name or a declared handle type"
+        case _ where Self.assemblyStoreReads[opcode] != nil:
+            if namesHandle && bytes.last != 126 && namesDeclaredHandle(text) { return }
+            expected = "a declared handle type"
+        default: return
+        }
+        throw assemblyFailure(operand.location, "\(opcode) expects \(expected), not '\(text)'.", text)
+    }
+
+    // Whether the text is `@Name`, `@Name~` or `@Name(:P)` of a declared type, which the Program then imports.
+    private func namesDeclaredHandle(_ text: String) -> Bool {
+        let (name, versioned) = GesHandleTypeNames.split(text)
+        let projection = GesHandleTypeNames.projection(text)
+        guard GesText.scalarEqual(text, "@" + name + (projection.isEmpty ? "" : "(:" + projection + ")") + (versioned ? "~" : "")), projection.isEmpty || GesText.isUpperName(projection) else { return false }
+        if handleTypes[name] != nil { namedHandleTypes.insert(name) }
+        return handleTypes[name] != nil || name == GesHandleType.transactionTypeName || name == GesHandleType.conflictTypeName
+    }
+
     func assemblyInteger(_ expression: GesExpression, _ minimum: Int64 = Int64.min, _ maximum: Int64 = Int64.max) throws -> Int64 {
         guard case .literal(let value) = expression.kind, !value.hasUnit, let integer = value.integerValue, integer >= minimum, integer <= maximum else {
             throw assemblyFailure(expression.location, "Expected an exact integer within the operand range.")
@@ -94,7 +127,7 @@ extension GesCompiler {
                 case "s": _ = try assemblyInteger(operand, Int64(Int16.min), Int64(Int16.max))
                 case "u": _ = try assemblyInteger(operand, 0, Int64(UInt16.max))
                 case "f": _ = try assemblyNumber(operand)
-                case "t": _ = try assemblyText(operand)
+                case "t": try validateAssemblyText(line.name, operand)
                 case "y": _ = try assemblyType(operand)
                 case "q": _ = try assemblyUnit(operand)
                 case "p": _ = try assemblyPattern(operand)

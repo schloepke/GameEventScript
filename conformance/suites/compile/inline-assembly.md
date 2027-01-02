@@ -3376,3 +3376,241 @@ on Start(text) { let result be asm { ParseLiteral result, text, #lenient } }
 gesBlock: expect
 error: { phase: compile, code: compile.invalidAssembly }
 ```
+
+---
+
+## Test: a cast to no type name
+
+`CastCustom` takes the name of a custom type, never a built-in name or a value form.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cast-name
+kind: compileError
+level: atomic
+sources:
+  - name: cast-name.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Data as { a: :Number }
+handle @Foo of :Data with id :Number integer between 1 and 9
+on Start(a) {
+  let r be asm { CastCustom r, a, "failure" }
+  emit Done(r: r)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "compile", "code": "compile.invalidAssembly", "symbol": "failure", "line": 5, "column": 35}
+```
+
+---
+
+## Test: a check of an undeclared handle type
+
+`CheckCustomType` takes a handle type only when the compilation declares it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-name
+kind: compileError
+level: atomic
+sources:
+  - name: check-name.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Data as { a: :Number }
+handle @Foo of :Data with id :Number integer between 1 and 9
+on Start(a) {
+  let r be asm { CheckCustomType r, a, "@Bar" }
+  emit Done(r: r)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "compile", "code": "compile.invalidAssembly", "symbol": "@Bar", "line": 5, "column": 40}
+```
+
+---
+
+## Test: a tag that is no name
+
+`LoadTag` takes the name of a tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-name
+kind: compileError
+level: atomic
+sources:
+  - name: tag-name.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Data as { a: :Number }
+handle @Foo of :Data with id :Number integer between 1 and 9
+on Start(a) {
+  let r be asm { LoadTag r, 'a b' }
+  emit Done(r: r)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "compile", "code": "compile.invalidAssembly", "symbol": "a b", "line": 5, "column": 29}
+```
+
+---
+
+## Test: a store read of a versioned handle type
+
+A store read takes a declared handle type without `~`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-name
+kind: compileError
+level: atomic
+sources:
+  - name: store-name.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Data as { a: :Number }
+handle @Foo of :Data with id :Number integer between 1 and 9
+on Start(a) {
+  let r be asm { CountStore r, "@Foo~" }
+  emit Done(r: r)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "compile", "code": "compile.invalidAssembly", "symbol": "@Foo~", "line": 5, "column": 32}
+```
+
+---
+
+## Test: a root member of an undeclared type
+
+`MemberAccess` takes any member name; one of the form `@Name` is a root and needs its handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: member-name
+kind: compileError
+level: atomic
+sources:
+  - name: member-name.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Data as { a: :Number }
+handle @Foo of :Data with id :Number integer between 1 and 9
+on Start(a) {
+  let r be asm { MemberAccess r, "@Bar", a }
+  emit Done(r: r)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "compile", "code": "compile.invalidAssembly", "symbol": "@Bar", "line": 5, "column": 34}
+```
+
+---
+
+## Test: a handle type only assembly names
+
+A check and a cast import the handle type they name, as a store read does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: named-handle-type
+kind: scriptApi
+level: scenario
+sources:
+  - name: named-handle-type.ges
+    program: main
+handles: {"schemas": ["schema :Contact as { label: :Text max 16 optional }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Other of :Contact with id :Number integer between 0 and 9\n"], "resolvers": ["Target", "Other"], "answers": []}
+```
+
+### Source code under test
+
+```ges
+module main
+on Start(a) {
+  let check be asm { CheckCustomType check, a, "@Target" }
+  let cast be asm { CastCustom cast, a, "@Other" }
+  emit Done(check: check, cast: cast)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: {"args": [{"name": "a", "value": {"type": ":Number.int64", "value": "1"}}]}
+    local:
+      - {"name": "Done", "args": [{"name": "check", "value": {"type": ":Boolean", "value": "false"}}, {"name": "cast", "value": {"type": ":Nothing"}}]}
+    diagnostics: []
+```

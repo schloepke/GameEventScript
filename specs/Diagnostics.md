@@ -111,8 +111,8 @@ Validation uses the following semantic codes:
   a warning, see below); **Since: Unreleased** — functions.
 - `validate.failOutsideFunction` (a [`fail`](Language.md#fail) outside a function or predicate, located at it) and
   `validate.invalidTry` (a [`try`](Language.md#try) in front of a `transaction` block, an `emit` or a `publish`, located at that
-  block or send). A predicate named `failure` is `validate.invalidPredicate`, a record named `Failure` `validate.duplicateType`, a schema, message or named type of that name `schema.duplicateName`, and `:Failure` as the target of
-  a cast, check or type declaration as well as details that are known to be neither a Map nor a Record
+  block or send). A predicate named `failure` is `validate.invalidPredicate`, a record named `Failure` `validate.duplicateType`, a schema, message or named type of that name `schema.duplicateName`, and `:Failure` or `:Record` as the
+  target of a cast or check or as the type of a parameter, field or element as well as details that are known to be neither a Map nor a Record
   `validate.invalidTypeConstructor`; **Since: Unreleased** — failures.
 - `validate.exportedCall` (a script that calls an [exported function](Language.md#exported-functions), which only the application
   calls, located at the call); **Since: Unreleased** — exported functions.
@@ -145,7 +145,7 @@ A script without an error of the validation fails to compile for two reasons onl
 [limit of the whole Program](BinaryFormat.md#numeric-limits), `compile.numericLimitExceeded`, whose numbers exist only in the finished
 code, and its [inline assembly](InlineAssembly.md), `compile.invalidAssembly` for a wrong instruction or operand and
 `compile.unresolvedSymbol` for a name that no operand can mean. `compile.invariantViolation` reports a defect of the compiler
-itself; no source may cause it. **Since: Unreleased** — the other `compile.*` codes became errors of the validation.
+itself, also where the finished Program does not pass its own validator; no source may cause it. **Since: Unreleased** — the other `compile.*` codes became errors of the validation.
 
 ## Compiler diagnostic collection
 

@@ -411,6 +411,136 @@ gesBlock: expect
 errors:
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 2, "column": 19}
   - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 3, "column": 10}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 4, "column": 16}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 4, "column": 34}
+```
+
+---
+
+## Test: Failure in casts and checks
+
+Nothing is cast to `:Failure` and nothing is tested against it; `:Failure(...)` builds a failure and `is failure` asks for one. The cast that is the details of a failure is one error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failure-casts
+kind: compileError
+level: atomic
+sources:
+  - name: failure-casts.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+predicate failed(x) be x is :Failure
+function cast(x) be (x as :Failure) default 1
+on Start(x, y) {
+  let a be x as :Failure
+  let b be parse x as :Failure
+  let c be y[:filter item where item is not :Failure]
+  let d be y[:select item => item as :Failure]
+  if let found be x as :Failure; found is failure { emit Found(found: found) }
+  let f be :Failure(#a, x as :Failure)
+  emit Done(a: a, b: b, c: c, d: d, f: f, g: x is failed, h: cast(x: x))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 2, "column": 24}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 3, "column": 22}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 5, "column": 12}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 6, "column": 12}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 7, "column": 33}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 8, "column": 30}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 9, "column": 19}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "failure", "line": 10, "column": 25}
+```
+
+---
+
+## Test: a record of any type
+
+`:Record` builds a Record of a name known at run time. It is no type of a field or an element, and no value is tested against it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: record-type
+kind: compileError
+level: atomic
+sources:
+  - name: record-type.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Data as { a: :Record, b: :List(:Record) max 3, c: :Number, d: :Record computed by c }
+on Start(x) {
+  let a be :Record('Data', [a: 1])
+  let b be a is :Data
+  emit Done(a: x is :Record, b: x is not :Record, c: b, d: x[:count item where item is :Record])
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "record", "line": 2, "column": 19}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "record", "line": 2, "column": 31}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "record", "line": 2, "column": 68}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "record", "line": 6, "column": 16}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "record", "line": 6, "column": 33}
+  - {"phase": "validate", "code": "validate.invalidTypeConstructor", "symbol": "record", "line": 6, "column": 80}
+```
+
+---
+
+## Test: a record named like a quantity
+
+`:Quantity(m)` is a built-in type, while `:Quantity` alone is a name like any other.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: record-quantity
+kind: compileError
+level: atomic
+sources:
+  - name: record-quantity.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Quantity(m) as { a: :Number }
+record :Quantity as { a: :Number }
+on Start(x) { emit Done(x: x, y: :Quantity(a: 1)) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - {"phase": "validate", "code": "validate.duplicateType", "symbol": "Quantity", "line": 2, "column": 1}
 ```
 
 ---

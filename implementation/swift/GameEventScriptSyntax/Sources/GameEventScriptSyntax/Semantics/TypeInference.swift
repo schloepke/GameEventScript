@@ -35,7 +35,7 @@ extension GesAstValidator {
         case .constructor("number", let args) where args.count == 2: return numberWithUnit(args)
         // A failure is nothing with a reason, and `fail` gives no value at all.
         case .constructor("failure", _), .fail: return "nothing"
-        case .cast(_, let type): return isUnknownHandleType(type) || Self.isUnknownUnit(type) ? Self.openType : type
+        case .cast(_, let type): return type == "failure" || isUnknownHandleType(type) || Self.isUnknownUnit(type) ? Self.openType : type
         case .constructor(let type, _): return type == "__split" || type == "__splitWhitespace" ? type : declaredType(type)
         case .check, .signatureCheck, .predicate, .between: return "boolean"
         case .typeValue: return "type"

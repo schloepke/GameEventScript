@@ -183,10 +183,10 @@ internal static class GesAstValidator
                 var field = typeDefinition.Fields[fieldIndex];
                 if (GesHandleTypeNames.IsHandleType(field.TypeName))
                     ValidateHandleTypeName(parsedScript, field.TypeName, callables.HandleTypes, errors, field);
-                else if (!IsKnownType(field.TypeName, typeDefinitions))
+                else if (field.TypeName == "record" || !IsKnownType(field.TypeName, typeDefinitions))
                     UnknownType(parsedScript, $"Field '{field.Name}'", "type", field.TypeName, field, callables, errors);
 
-                if (field.ElementTypeName is { } element && !IsKnownType(element, typeDefinitions))
+                if (field.ElementTypeName is { } element && (element == "record" || !IsKnownType(element, typeDefinitions)))
                     UnknownType(parsedScript, $"Field '{field.Name}'", "element type", element, field, callables, errors);
 
                 if (field.MinimumExpression is not null) ValidateExpressionReferences(parsedScript, field.MinimumExpression, callables, typeDefinitions, errors, callables.ConstantTypes);
@@ -507,9 +507,17 @@ internal static class GesAstValidator
     private static void UnknownType(GesParsedScript parsedScriptContext, string user, string what, string typeName, GesScriptNode node, ValidationCallables callables, GesFindings errors)
     {
         if (GesQuantityUnits.IsQuantityTypeName(typeName)) UnknownUnit(parsedScriptContext, user, typeName, node, errors);
+        else if (typeName is "failure" or "record")
+            NoType(parsedScriptContext, typeName, typeName == "failure"
+                ? $"{user} cannot have the type ':Failure'; name the type of its value, which keeps a failure."
+                : $"{user} cannot have the type ':Record'; name the record, such as ':Name'.", node, errors);
         else
             errors.Add(parsedScriptContext, $"{user} uses unknown {what} ':{typeName}'" + callables.TypeHint(typeName), typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, node, GesMissing.Type);
     }
+
+    // `:Failure` and `:Record` build values; nothing is cast to them, checked against them or declared with them.
+    private static void NoType(GesParsedScript parsedScriptContext, string typeName, string message, GesScriptNode node, GesFindings errors)
+        => errors.Add(parsedScriptContext, message, typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, node);
 
     private static void UnknownUnit(GesParsedScript parsedScriptContext, string user, string typeName, GesScriptNode node, GesFindings errors)
     {
@@ -797,7 +805,7 @@ internal static class GesAstValidator
 
             case GesCallExpressionNode call: return ClassifyCall(call, callables, typeDefinitions, declaredTypes, callableResults);
 
-            case GesTypeCastExpressionNode typeCast: return callables.IsUnknownHandleType(typeCast.TypeName) || IsUnknownUnit(typeCast.TypeName) ? StaticExpressionInfo.Open : FromDeclaredType(typeCast.TypeName);
+            case GesTypeCastExpressionNode typeCast: return typeCast.TypeName == "failure" || callables.IsUnknownHandleType(typeCast.TypeName) || IsUnknownUnit(typeCast.TypeName) ? StaticExpressionInfo.Open : FromDeclaredType(typeCast.TypeName);
 
             case GesTypeConstructorExpressionNode { TypeName: "number", Arguments.Count: 2 } numberWithUnit: return ClassifyNumberWithUnit(numberWithUnit);
 
@@ -1431,6 +1439,8 @@ internal static class GesAstValidator
                     // A check may name a custom type bound only later, such as a record value that a message delivers.
                     if (GesHandleTypeNames.IsHandleType(typeCheck.TypeName)) ValidateHandleTypeName(parsedScriptContext, typeCheck.TypeName, callables.HandleTypes, errors, typeCheck);
                     else if (IsUnknownUnit(typeCheck.TypeName)) UnknownUnit(parsedScriptContext, "'is'", typeCheck.TypeName, typeCheck, errors);
+                    else if (typeCheck.TypeName == "failure") NoType(parsedScriptContext, "failure", "':Failure' is no type to test for; use 'is failure'.", typeCheck, errors);
+                    else if (typeCheck.TypeName == "record") NoType(parsedScriptContext, "record", "':Record' is no type to test for; name the record, such as 'is :Name'.", typeCheck, errors);
                     expression = typeCheck.Value;
                     continue;
 
@@ -1452,7 +1462,9 @@ internal static class GesAstValidator
                             GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
                     if (IsUnknownUnit(typeCast.TypeName)) UnknownUnit(parsedScriptContext, "'as'", typeCast.TypeName, typeCast, errors);
                     if (typeCast.TypeName == "record")
-                        errors.Add(parsedScriptContext, "':Record' is no cast target; use ':Record(type, fields)' to build a Record.", "record", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
+                        NoType(parsedScriptContext, "record", "':Record' is no cast target; use ':Record(type, fields)' to build a Record.", typeCast, errors);
+                    if (typeCast.TypeName == "failure")
+                        NoType(parsedScriptContext, "failure", "':Failure' is no cast target; use ':Failure(#tag)' to build a failure or 'is failure' to test for one.", typeCast, errors);
                     // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
                     if (GesHandleTypeNames.IsHandleType(typeCast.TypeName))
                         errors.Add(

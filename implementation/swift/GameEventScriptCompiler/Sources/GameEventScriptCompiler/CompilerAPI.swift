@@ -153,7 +153,11 @@ public final class GesProgramBuilder {
         let configuration = options ?? self.options
         guard configuration.debugInfo.rawValue & ~GesDebugInfoOptions.all.rawValue == 0 else { throw GesApiError.invalidArgument("Unknown debug information option") }
         guard let model = validation.model else { throw GesCompileError(diagnostics: validation.diagnostics.filter { $0.severity == .error }) }
-        return try GesCompiler(model, sources: validation.sources, options: configuration).compile()
+        do { return try GesCompiler(model, sources: validation.sources, options: configuration).compile() } catch let error as GesProgramFormatError {
+            // Only a defect of the compiler makes a Program its own validator refuses.
+            let message = "The compiler made an invalid Program, which is a defect of the compiler: \(error.message)"
+            throw GesCompileError(diagnostics: [.init(phase: .compile, code: GesDiagnosticCodes.compileInvariantViolation, message: message, programName: model.moduleName)])
+        }
     }
 
 }

@@ -210,11 +210,12 @@ internal static class GesSyntaxValidator
 
         private void Record(GesSyntaxNode node)
         {
-            var written = Text(Child(node, NodeKind.TypeReference)!.FirstToken)[1..];
+            var reference = Child(node, NodeKind.TypeReference)!;
+            var written = Text(reference.FirstToken)[1..];
             var typeName = GesText.CanonicalTypeName(written);
             RemovedType(typeName, Span(node));
-            // A built-in type, such as `:Tag`, already defines its name.
-            if (typeName != written) Report(DuplicateType, $"Type ':{written}' is a built-in type", written, GesSyntaxSymbolKind.Type, Span(node));
+            // A built-in type, such as `:Tag` or `:Quantity(m)`, already defines its name.
+            if (typeName != written || reference.EndToken > reference.FirstToken + 1) Report(DuplicateType, $"Type ':{written}' is a built-in type", written, GesSyntaxSymbolKind.Type, Span(node));
             Effects(node, "A record's computed fields, defaults and bounds");
             _effectFree = true;
             var fields = new List<(GesSyntaxNode Node, string Name)>();

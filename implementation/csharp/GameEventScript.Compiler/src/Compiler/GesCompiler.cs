@@ -15,9 +15,18 @@ internal static partial class GesCompiler
     {
         _ = module ?? throw new ArgumentNullException(nameof(module));
         var compileOptions = options ?? new GesCompileOptions();
-        var program = new BinaryCompiler(module, compileOptions).Build();
-        program.Validate();
-        return program;
+        try
+        {
+            var program = new BinaryCompiler(module, compileOptions).Build();
+            program.Validate();
+            return program;
+        }
+        catch (GesProgramFormatException exception)
+        {
+            // Only a defect of the compiler makes a Program its own validator refuses.
+            throw new GesCompileException(new GesDiagnostic(GesDiagnosticPhase.Compile, GesDiagnosticCodes.CompileInvariantViolation,
+                $"The compiler made an invalid Program, which is a defect of the compiler: {exception.Message}", ProgramName: module.ModuleName));
+        }
     }
 
     private sealed partial class BinaryCompiler(GesSyntaxTreeModule module, GesCompileOptions options)

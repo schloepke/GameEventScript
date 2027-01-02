@@ -670,8 +670,8 @@ on Go(value, other as ) {
 gesBlock: expect
 answers:
   - {"has": [":Size", ":Number"], "lacks": ["@Unit", ":Failure", ":Record"]}
-  - {"has": ["@Unit", ":Size", ":Failure"]}
-  - {"has": ["@Unit", ":Size"], "lacks": [":Failure"], "inserts": {":Quantity": ":Quantity("}}
+  - {"has": ["@Unit", ":Size", "failure"], "lacks": [":Failure", ":Record"]}
+  - {"has": ["@Unit", ":Size"], "lacks": [":Failure", ":Record"], "inserts": {":Quantity": ":Quantity("}}
 ```
 
 ## Test: roots of an own store

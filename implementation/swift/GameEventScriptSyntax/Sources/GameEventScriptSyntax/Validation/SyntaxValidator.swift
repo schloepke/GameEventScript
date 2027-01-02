@@ -253,11 +253,12 @@
         // MARK: Declarations
 
         func record(_ node: GesSyntaxNode) {
-            let written = String(text(child(node, .typeReference)!.firstToken).dropFirst())
+            let reference = child(node, .typeReference)!
+            let written = String(text(reference.firstToken).dropFirst())
             let typeName = GesSyntaxValidator.canonicalTypeName(written)
             removedType(typeName, span(node))
-            // A built-in type, such as `:Tag`, already defines its name.
-            if typeName != written { report(duplicateType, "Type ':\(written)' is a built-in type", written, .type, span(node)) }
+            // A built-in type, such as `:Tag` or `:Quantity(m)`, already defines its name.
+            if typeName != written || reference.endToken > reference.firstToken + 1 { report(duplicateType, "Type ':\(written)' is a built-in type", written, .type, span(node)) }
             effects(node, "A record's computed fields, defaults and bounds")
             effectFree = true
             defer { effectFree = false }

@@ -80,7 +80,7 @@ extension GesCompiler {
     // An assembled or source store read; an assembled one names its type like a source one when the module declares it.
     func storeRead(_ opcode: GesBytecodeOpCode, _ d: Int, _ root: Int?, _ typeName: String, _ r: GesRoutinePlan, iterate: Bool = false) {
         let name = GesHandleTypeNames.split(typeName).name
-        if typeName.hasPrefix("@"), handleTypes[name] != nil { namedHandleTypes.insert(name) }
+        if handleTypes[name] != nil { namedHandleTypes.insert(name) }
         var payload: UInt64 = 0
         if [.valuesOfStore, .entriesOfStore, .valuesOfParts, .entriesOfParts].contains(opcode) {
             builder.handleStateReads.append([name])

@@ -2278,8 +2278,9 @@ Text and documents write the argument list. Tags of a message name follow `with`
 Message `value`, unlike `with` on a send, which replaces them. The labels `value` and
 `tags` are `validate.invalidTypeConstructor`. The literal `nothing`, also inside a list literal, and a constant with that value are
 no tags (`validate.invalidTag`), and a tag value that is `nothing` at runtime makes the tag
-clause invalid like any other invalid tag. `:Record` is no cast target:
-`value as :Record` is `validate.invalidTypeConstructor`. Handler labels describe data,
+clause invalid like any other invalid tag. `:Record` and `:Failure` build values and are
+no types: as the target of a cast or check, as the type of a parameter or field and as the element type of a List each is
+`validate.invalidTypeConstructor`. A check names the record, `value is :Hit`, and [`value is failure`](#asking-for-a-failure) asks for a failure. Handler labels describe data,
 not local variable bindings; repeated `_` labels are allowed.
 
 `:Record(type, fields)` requires a Text name of the

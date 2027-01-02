@@ -20,7 +20,8 @@ internal sealed class GesScriptCompletion
     // The order of a list: what the place expects, then what is nearest.
     private const int Expected = 0, Near = 1, Program = 2, Imported = 3, Unsure = 4, Language = 5;
 
-    private static readonly string[] Types = ["Bytes", "Boolean", "Date", "DateTime", "Dice", "Duration", "Failure", "Handler", "HandlerSet", "Instant", "List", "Map", "Message", "Nothing", "Number", "Percentage", "Point", "Quantity", "Range", "Record", "Series", "Tag", "Text", "Time", "Type", "Vector", "YearMonth", "YearWeek"];
+    // What a cast, a check, a parameter or a field may name; `:Failure` and `:Record` only build values.
+    private static readonly string[] Types = ["Bytes", "Boolean", "Date", "DateTime", "Dice", "Duration", "Handler", "HandlerSet", "Instant", "List", "Map", "Message", "Nothing", "Number", "Percentage", "Point", "Quantity", "Range", "Series", "Tag", "Text", "Time", "Type", "Vector", "YearMonth", "YearWeek"];
     private static readonly string[] Constructors = ["Bytes", "Date", "DateTime", "Dice", "Duration", "Failure", "Instant", "Number", "Percentage", "Point", "Quantity", "Record", "Tag", "Text", "Time", "Type", "Vector", "YearMonth", "YearWeek"];
     private static readonly string[] Selectors =
     [
@@ -218,14 +219,12 @@ internal sealed class GesScriptCompletion
         foreach (var name in Types) Add(":" + name, GesCompletionKind.Type, rank);
     }
 
-    // What stands behind the colon of a field or the `as` of a parameter. A quantity has its unit there, and a failure is no type.
-    private void DeclaredTypes(bool isParameter)
+    // What stands behind the colon of a field or the `as` of a parameter. A quantity has its unit there.
+    private void DeclaredTypes()
     {
-        if (isParameter) _seen.Add(":Record");
         TypeNames(Expected);
         Handles(Expected);
         Add(":Quantity", GesCompletionKind.Type, Language, "(unit)", ":Quantity(", ":Quantity(${1:m})");
-        _seen.Add(":Failure");
         BuiltInTypes(Language);
     }
 
@@ -557,7 +556,7 @@ internal sealed class GesScriptCompletion
         {
             if (previous is TokenKind.As or TokenKind.OperatorCollectionUnion)
             {
-                DeclaredTypes(true);
+                DeclaredTypes();
             }
             else if (previous is TokenKind.LeftParen or TokenKind.Comma)
             {
@@ -741,7 +740,7 @@ internal sealed class GesScriptCompletion
         if (colon > _before) return;
         if (_before == colon || Kind(_before) == TokenKind.OperatorCollectionUnion)
         {
-            DeclaredTypes(false);
+            DeclaredTypes();
             return;
         }
 
@@ -889,9 +888,7 @@ internal sealed class GesScriptCompletion
             TypeNames(Expected);
             if (previous == TokenKind.As)
             {
-                // A value becomes no handle, and a record of no type is none.
-                _seen.Add(":Failure");
-                _seen.Add(":Record");
+                // A value becomes no handle.
                 BuiltInTypes(Near);
                 return;
             }

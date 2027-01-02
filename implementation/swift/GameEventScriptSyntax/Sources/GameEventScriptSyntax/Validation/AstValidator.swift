@@ -336,10 +336,10 @@
             for field in record.fields {
                 if GesHandleTypeNames.isHandleType(field.type) {
                     handleTypeName(field.type, field.location)
-                } else if !knownType(field.type) {
+                } else if field.type == "record" || !knownType(field.type) {
                     unknownType("Field '\(field.name)'", "type", field.type, field.location)
                 }
-                if let element = field.elementType, !knownType(element) { unknownType("Field '\(field.name)'", "element type", element, field.location) }
+                if let element = field.elementType, element == "record" || !knownType(element) { unknownType("Field '\(field.name)'", "element type", element, field.location) }
                 for value in [field.minimum, field.maximum, field.computed, field.fallback].compactMap({ $0 }) { expression(value, [:]) }
             }
         }
@@ -351,8 +351,13 @@
     // Reports a type or unit that `user` names and nothing declares.
     private func unknownType(_ user: String, _ what: String, _ type: String, _ location: GesSourceLocation) {
         if type.hasPrefix("quantity:") { return unknownUnit(user, type, location) }
+        if type == "failure" { return noType(type, "\(user) cannot have the type ':Failure'; name the type of its value, which keeps a failure.", location) }
+        if type == "record" { return noType(type, "\(user) cannot have the type ':Record'; name the record, such as ':Name'.", location) }
         report("validate.invalidTypeConstructor", location, symbol: type, kind: .type, message: "\(user) uses unknown \(what) ':\(type)'." + typeHint(type), missing: .type)
     }
+
+    // `:Failure` and `:Record` build values; nothing is cast to them, checked against them or declared with them.
+    private func noType(_ type: String, _ message: String, _ location: GesSourceLocation) { report("validate.invalidTypeConstructor", location, symbol: type, kind: .type, message: message) }
 
     private func unknownUnit(_ user: String, _ type: String, _ location: GesSourceLocation) {
         let unit = type.dropFirst("quantity:".count)
@@ -900,6 +905,8 @@
         // A cast or check may name a custom type that is bound only later, such as a record value a message delivers.
         case .check(let value, let type):
             if GesHandleTypeNames.isHandleType(type) { handleTypeName(type, e.location) } else if Self.isUnknownUnit(type) { unknownUnit("'is'", type, e.location) }
+            if type == "failure" { noType(type, "':Failure' is no type to test for; use 'is failure'.", e.location) }
+            if type == "record" { noType(type, "':Record' is no type to test for; name the record, such as 'is :Name'.", e.location) }
             expression(value, types)
         case .signatureCheck(let value, _, _): expression(value, types)
         // A type value names a type without constructing it; only a handle type must be declared.
@@ -915,7 +922,8 @@
                 report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "The constant is no value of ':\(name)'.")
             }
             if Self.isUnknownUnit(type) { unknownUnit("'as'", type, e.location) }
-            if type == "record" { report("validate.invalidTypeConstructor", e.location, symbol: "record", kind: .type, message: "':Record' is no cast target; use ':Record(type, fields)' to build a Record.") }
+            if type == "record" { noType(type, "':Record' is no cast target; use ':Record(type, fields)' to build a Record.", e.location) }
+            if type == "failure" { noType(type, "':Failure' is no cast target; use ':Failure(#tag)' to build a failure or 'is failure' to test for one.", e.location) }
             // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
             if GesHandleTypeNames.isHandleType(type) {
                 report("validate.invalidHandleUse", e.location, symbol: type, kind: .type, message: "'as \(type)' is only a parameter or field type; use 'is \(type)' to test a value.")

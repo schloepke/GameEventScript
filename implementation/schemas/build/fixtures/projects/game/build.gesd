@@ -25,6 +25,8 @@ steps: [
   compile #programs, files: ['scripts/**/*.ges'], folder: 'out/programs', debug: false
   export #crew, set: all, files: ['data/crew.gesd'], output: 'out/crew.json'
   run #bundle, program: 'npm', arguments: ['run', 'build'], systems: [#windows]
+  headers #license, lines: ['Copyright 2026 Stephan Schlöpke', 'SPDX-License-Identifier: Apache-2.0'],
+    files: ['**/*.gess', '**/*.ges', '**/*.gesd'], exclude: ['out/**']
 ]
 
 targets: [

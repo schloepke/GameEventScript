@@ -66,8 +66,9 @@ enum ToolHelp {
         file order. Paths in the file are relative to it; the CLI prints them relative to the current
         directory. A run step starts its program without a shell and prefixes each line of its output
         with the step's name; under --check it is skipped unless it says checks: true. A copy step
-        writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
-        without a value fails only the steps that run and use it. A step whose arguments, input files
+        writes the files whose bytes or permissions differ. A headers step checks that files hold the
+        lines of a header; with tracked: true it asks git which files it tracks. Texts name variables as
+        {name}; a variable without a value fails only the steps that run and use it. A step whose arguments, input files
         and outputs are unchanged since its last successful run prints 'up to date' instead of running;
         .ges-build/state.json beside the build file keeps its key, and a run step without inputs always
         runs. Ctrl-C stops the running program and exits with 130. With --watch the CLI checks the

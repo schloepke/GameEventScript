@@ -16,7 +16,7 @@ namespace GameEventScript.Tool.Build
     internal sealed class GesBuild : IEquatable<GesBuild>, IGesModel
     {
         /// <summary>The hash of the schema <c>:GesBuild</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0xd05f9c8a72d21d5bUL;
+        public const ulong SchemaHash = 0x0e4bc8eaf9f0abf2UL;
 
         /// <summary>The name of the schema <c>:GesBuild</c>, which a resolver that answers this model names.</summary>
         public const string SchemaName = "GesBuild";
@@ -71,7 +71,7 @@ namespace GameEventScript.Tool.Build
         /// <summary><c>defaults: :GesBuild_Defaults optional</c></summary>
         public GesBuild_Defaults? Defaults { get; set; }
 
-        /// <summary><c>steps: :List(:GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy) max 256</c></summary>
+        /// <summary><c>steps: :List(:GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy | :GesBuild_Headers) max 256</c></summary>
         public List<GesBuild_Step> Steps { get; set; }
 
         /// <summary><c>targets: :List(:GesBuild_Target) max 64 optional</c></summary>
@@ -1489,6 +1489,166 @@ namespace GameEventScript.Tool.Build
         {
             /// <summary>The tag <c>#hash</c>.</summary>
             Hash,
+        }
+    }
+
+    /// <summary>The model of the schema <c>:GesBuild_Headers</c>: a plain value that is never encoded and compares by value.</summary>
+    internal sealed class GesBuild_Headers : IEquatable<GesBuild_Headers>, IGesBuild_StepCommon, IGesBuild_Files, IGesModel
+    {
+        /// <summary>The hash of the schema <c>:GesBuild_Headers</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
+        public const ulong SchemaHash = 0x536b24d18742ec72UL;
+
+        /// <summary>The name of the schema <c>:GesBuild_Headers</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "GesBuild_Headers";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<GesBuild_Headers> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<GesBuild_Headers>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override GesBuild_Headers Read(GesValue value) => FromGesValue(value);
+        }
+
+        /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
+        public GesBuild_Headers()
+        {
+            Lines = new List<string>();
+            Files = new List<GesBuild_Input>();
+        }
+
+        /// <summary>Creates a record from its fields.</summary>
+        /// <param name="name">The field <c>name</c>.</param>
+        /// <param name="kind">The field <c>kind</c>.</param>
+        /// <param name="after">The field <c>after</c>.</param>
+        /// <param name="systems">The field <c>systems</c>.</param>
+        /// <param name="lines">The field <c>lines</c>.</param>
+        /// <param name="files">The field <c>files</c>.</param>
+        /// <param name="exclude">The field <c>exclude</c>.</param>
+        /// <param name="within">The field <c>within</c>.</param>
+        /// <param name="tracked">The field <c>tracked</c>.</param>
+        public GesBuild_Headers(string name, KindTag kind, List<string>? after, List<GesBuild_System>? systems, List<string> lines, List<GesBuild_Input> files, List<string>? exclude, long within = 6, bool tracked = false)
+        {
+            Name = name;
+            Kind = kind;
+            After = after;
+            Systems = systems;
+            Lines = lines;
+            Files = files;
+            Exclude = exclude;
+            Within = within;
+            Tracked = tracked;
+        }
+
+        /// <summary><c>name: :Tag max 32 key</c></summary>
+        public string Name { get; set; } = "";
+
+        /// <summary><c>kind: :Tag(#headers)</c></summary>
+        public KindTag Kind { get; set; }
+
+        /// <summary><c>after: :List(:Tag max 32 name in steps) max 16 optional</c></summary>
+        public List<string>? After { get; set; }
+
+        /// <summary><c>systems: :List(:Tag(#macos, #linux, #windows)) max 3 optional</c></summary>
+        public List<GesBuild_System>? Systems { get; set; }
+
+        /// <summary><c>lines: :List(:Text max 1024) max 16</c></summary>
+        public List<string> Lines { get; set; }
+
+        /// <summary><c>files: :List(:Text max 256 | :GesBuild_Optional) max 64</c></summary>
+        public List<GesBuild_Input> Files { get; set; }
+
+        /// <summary><c>exclude: :List(:Text max 256) max 32 optional</c></summary>
+        public List<string>? Exclude { get; set; }
+
+        /// <summary><c>within: :Number integer between 1 and 100 default 6</c></summary>
+        public long Within { get; set; } = 6;
+
+        /// <summary><c>tracked: :Boolean default false</c></summary>
+        public bool Tracked { get; set; } = false;
+
+        /// <summary>Compares every field by value.</summary>
+        /// <param name="other">The other record.</param>
+        /// <returns>Whether both hold equal values.</returns>
+        public bool Equals(GesBuild_Headers? other)
+        {
+            if (other is null) return false;
+            if (ReferenceEquals(this, other)) return true;
+            return EqualityComparer<string>.Default.Equals(Name, other.Name)
+                && EqualityComparer<KindTag>.Default.Equals(Kind, other.Kind)
+                && __GesModels93ea4b826a97615a.ListEquals(After, other.After, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && __GesModels93ea4b826a97615a.ListEquals(Systems, other.Systems, (x0, y0) => EqualityComparer<GesBuild_System>.Default.Equals(x0, y0))
+                && __GesModels93ea4b826a97615a.ListEquals(Lines, other.Lines, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && __GesModels93ea4b826a97615a.ListEquals(Files, other.Files, (x0, y0) => EqualityComparer<GesBuild_Input>.Default.Equals(x0, y0))
+                && __GesModels93ea4b826a97615a.ListEquals(Exclude, other.Exclude, (x0, y0) => EqualityComparer<string>.Default.Equals(x0, y0))
+                && EqualityComparer<long>.Default.Equals(Within, other.Within)
+                && EqualityComparer<bool>.Default.Equals(Tracked, other.Tracked);
+        }
+
+        /// <inheritdoc />
+        public override bool Equals(object? obj) => obj is GesBuild_Headers other && Equals(other);
+
+        /// <inheritdoc />
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                var hash = 17;
+                hash = (hash * 31) + (Name?.GetHashCode() ?? 0);
+                hash = (hash * 31) + Kind.GetHashCode();
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(After, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Systems, x0 => x0.GetHashCode());
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Lines, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Files, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + __GesModels93ea4b826a97615a.ListHash(Exclude, x0 => (x0?.GetHashCode() ?? 0));
+                hash = (hash * 31) + Within.GetHashCode();
+                hash = (hash * 31) + Tracked.GetHashCode();
+                return hash;
+            }
+        }
+
+        /// <summary>Compares two records by value.</summary>
+        /// <param name="left">The first value.</param>
+        /// <param name="right">The second value.</param>
+        /// <returns>Whether both are null or equal.</returns>
+        public static bool operator ==(GesBuild_Headers? left, GesBuild_Headers? right) => left is null ? right is null : left.Equals(right);
+
+        /// <summary>Compares two records by value.</summary>
+        /// <param name="left">The first value.</param>
+        /// <param name="right">The second value.</param>
+        /// <returns>Whether they differ.</returns>
+        public static bool operator !=(GesBuild_Headers? left, GesBuild_Headers? right) => !(left == right);
+
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues93ea4b826a97615a.Value(this, true);
+
+        /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The record.</returns>
+        /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
+        public static GesBuild_Headers FromGesValue(GesValue value) => __GesModelValues93ea4b826a97615a.ReadGesBuild_Headers(value, "");
+
+        /// <summary>The tags, in declared order.</summary>
+        public enum KindTag
+        {
+            /// <summary>The tag <c>#headers</c>.</summary>
+            Headers,
         }
     }
 
@@ -3486,6 +3646,26 @@ namespace GameEventScript.Tool.Build
 
             /// <inheritdoc />
             public override int GetHashCode() => unchecked((9 * 397) ^ (Value?.GetHashCode() ?? 0));
+        }
+
+        /// <summary>The alternative <c>:GesBuild_Headers</c>.</summary>
+        public sealed class GesBuild_Headers : GesBuild_Step
+        {
+            /// <summary>Creates the alternative.</summary>
+            /// <param name="value">Its value.</param>
+            public GesBuild_Headers(global::GameEventScript.Tool.Build.GesBuild_Headers value)
+            {
+                Value = value;
+            }
+
+            /// <summary>Gets or sets the value.</summary>
+            public global::GameEventScript.Tool.Build.GesBuild_Headers Value { get; set; }
+
+            /// <inheritdoc />
+            public override bool Equals(GesBuild_Step? other) => other is GesBuild_Headers alternative && EqualityComparer<global::GameEventScript.Tool.Build.GesBuild_Headers>.Default.Equals(Value, alternative.Value);
+
+            /// <inheritdoc />
+            public override int GetHashCode() => unchecked((10 * 397) ^ (Value?.GetHashCode() ?? 0));
         }
     }
 

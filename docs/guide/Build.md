@@ -158,6 +158,32 @@ write anything; give a step that only checks `checks: true` to run it there too.
 removes what no `copy` step into the folder copies, so a file deleted from `Content` disappears from `dist` too; it only
 cleans folders inside the project. `copy` and `run` show up in `--plan` as well.
 
+## Check license headers
+
+> **Since: Unreleased**
+
+A `headers` step checks that files hold the lines of a header, such as a license. It works for files of any kind, because
+a line may stand behind any comment sign:
+
+```gesd
+steps: [
+  headers #license, lines: ['Copyright 2026 Ada Lovelace', 'SPDX-License-Identifier: Apache-2.0'],
+    files: ['**/*.swift', '**/*.py', '**/*.ges'], exclude: ['**/Generated/**'], tracked: true
+]
+```
+
+```text
+$ ges build license
+Build build.gesd, step license: 1 step.
+Server/Main.swift: error build.missingHeader: 'SPDX-License-Identifier: Apache-2.0' is missing in the first 6 lines.
+headers license: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).
+```
+
+The lines stand once each, in this order, within the first 6 lines of a file; `within: 10` allows more. `tracked: true`
+checks only files that git tracks, so build folders and downloaded packages do not count. The step changes no file. See
+[Headers steps](../../specs/Build.md#headers-steps).
+
 ## Skip an expensive program
 
 `ges build` cannot know what a program reads, so a `run` step without `inputs` runs every time. Declare `inputs` and

@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 // The build file of `ges build` (specs/Build.md): a document `:Schema(:GesBuild)` that names schema sets once, declares
-// steps over them (a command of the CLI with its options as fields, a program, or a copy of files), targets that select
+// steps over them (a command of the CLI with its options as fields, a program, a copy of files or a check of headers), targets that select
 // steps and launches that start programs. `:GesBuild_Local` is the per-machine file `build.local.gesd` beside it. Paths
 // are relative to the build file and use `/`; texts and paths may name variables as `{name}`.
 
@@ -20,6 +20,7 @@ tags :GesBuild_Split as (#schema, #file)
 tags :GesBuild_Messages as (#off, #warn, #error)
 type :GesBuild_Step as :GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents
   | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy
+  | :GesBuild_Headers
 
 model(build) schema :GesBuild as {
   variables: :List(:GesBuild_Variable) max 32 optional
@@ -86,7 +87,7 @@ abstract schema :GesBuild_RootSelection as {
   model: :Text max 32 optional
 }
 
-// The input files of a check, compilation or export, less the excluded ones.
+// The input files of a check, compilation, export or copy, less the excluded ones.
 abstract schema :GesBuild_Files as {
   files: :List(:GesBuild_Input) max 64
   exclude: :List(:GesBuild_Path) max 32 optional
@@ -231,6 +232,18 @@ schema :GesBuild_Copy as {
   base: :GesBuild_Path optional
   folder: :GesBuild_Path
   clean: :Boolean default false
+}
+
+// A check that files of any kind hold the `lines` of a header, such as a license, once each and in this order within their
+// first `within` lines. `tracked` takes only the files that git tracks.
+schema :GesBuild_Headers as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#headers) block word
+  with :GesBuild_StepCommon
+  lines: :List(:GesBuild_Text) max 16
+  with :GesBuild_Files
+  within: :Number integer between 1 and 100 default 6
+  tracked: :Boolean default false
 }
 
 // What `ges build <target>` builds: its members, the targets it includes and everything they depend on.

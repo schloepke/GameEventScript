@@ -71,6 +71,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and diagnostics are unchanged.
 
 ### Added
+- `headers` steps in build files (specs/Build.md#headers-steps): `ges build` checks that files hold the lines of a header, such as a license, once each
+  and in order within the first lines. Each file that does not is reported as `build.missingHeader`, and the step fails. `tracked: true` checks only the
+  files that git tracks, without starting a program that the repository configures. The step changes no file.
 - All errors of all schema files at once: after a broken field, route, argument or declaration, reading goes on with the next one
   (specs/Schemas.md#reading-on-after-a-syntax-error), and every rule is checked for each part of a declaration (specs/Schemas.md#parts-of-a-declaration). What only follows
   from another error is left out (specs/Schemas.md#hidden-errors). `GesSchemaSet.Validate(sources)` and `Validate(baseSet, sources)` (Swift

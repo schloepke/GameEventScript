@@ -124,6 +124,7 @@ extension Build {
             case .gesBuild_Export(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
             case .gesBuild_Run(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
             case .gesBuild_Copy(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Headers(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
             }
         }
 
@@ -138,6 +139,7 @@ extension Build {
             if let alternative = __GesModelValues14944b1632c0cea1.decodeGesBuild_Export(value) { return .gesBuild_Export(alternative) }
             if let alternative = __GesModelValues14944b1632c0cea1.decodeGesBuild_Run(value) { return .gesBuild_Run(alternative) }
             if let alternative = __GesModelValues14944b1632c0cea1.decodeGesBuild_Copy(value) { return .gesBuild_Copy(alternative) }
+            if let alternative = __GesModelValues14944b1632c0cea1.decodeGesBuild_Headers(value) { return .gesBuild_Headers(alternative) }
             return nil
         }
 
@@ -1162,6 +1164,121 @@ extension Build {
                 let field6 = __GesModels14944b1632c0cea1.text(fields.get("output") ?? .nothing)
             else { return nil }
             return GesBuild_Hash(name: field0, kind: field1, after: field2, systems: field3, set: field4, root: field5, output: field6)
+        }
+
+        static let GesBuild_Headers__Fields = ["name", "kind", "after", "systems", "lines", "files", "exclude", "within", "tracked"]
+
+        static let GesBuild_Headers__Canonical = ["after", "exclude", "files", "kind", "lines", "name", "systems", "tracked", "within"]
+
+        static let GesBuild_Headers__Absentable = [0, 1, 6]
+
+        static func value(_ record: GesBuild_Headers, stored: Bool) -> GesValue {
+            present("GesBuild_Headers", GesBuild_Headers__Canonical, [
+                __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
+                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                .list(record.lines.map { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                .boolean(record.tracked),
+                .integer(Int64(record.within), unit: .none),
+            ], GesBuild_Headers__Absentable)
+        }
+
+        static func lazyValue(_ record: GesBuild_Headers) -> GesValue {
+            try! .record(GesBuild_Headers__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Headers__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Headers", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_Headers__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .nested, .nested, .nested, .plain, .plain])
+
+            let record: GesBuild_Headers
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+
+            init(_ record: GesBuild_Headers) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = .list(record.lines.map { .text($0) })
+                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                var count = 3
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: .integer(Int64(record.within), unit: .none)
+                case 8: .boolean(record.tracked)
+                default: .nothing
+                }
+            }
+        }
+
+        static func readGesBuild_Headers(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Headers {
+            if let source = value.recordSource as? GesBuild_Headers__Source { return source.record }
+            guard let fields = recordFields(value, "GesBuild_Headers", GesBuild_Headers__Fields) else { throw failure(value, path) }
+            let value0 = try required(fields, "name", path)
+            guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
+            let value1 = try required(fields, "kind", path)
+            guard let field1 = __GesModels14944b1632c0cea1.tag(value1).flatMap(GesBuild_Headers.KindTag.init(rawValue:)) else { throw failure(value1, fieldPath(path, "kind")) }
+            let value2 = fields.get("after") ?? .nothing
+            let field2 = try readOptional(value2, fieldPath(path, "after")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.tag(x1), x1, p1) } }
+            let value3 = fields.get("systems") ?? .nothing
+            let field3 = try readOptional(value3, fieldPath(path, "systems")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.tag(x1).flatMap(GesBuild_System.init(rawValue:)), x1, p1) } }
+            let value4 = try required(fields, "lines", path)
+            let field4 = try readList(value4, fieldPath(path, "lines")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x0), x0, p0) }
+            let value5 = try required(fields, "files", path)
+            let field5 = try readList(value5, fieldPath(path, "files")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValues14944b1632c0cea1.decodeGesBuild_Input(x0), x0, p0) }
+            let value6 = fields.get("exclude") ?? .nothing
+            let field6 = try readOptional(value6, fieldPath(path, "exclude")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels14944b1632c0cea1.text(x1), x1, p1) } }
+            let value7 = fields.get("within") ?? .integer(Int64(6), unit: .none)
+            guard let field7 = __GesModels14944b1632c0cea1.integer(value7, .none) else { throw failure(value7, fieldPath(path, "within")) }
+            let value8 = fields.get("tracked") ?? .boolean(false)
+            guard let field8 = __GesModels14944b1632c0cea1.boolean(value8) else { throw failure(value8, fieldPath(path, "tracked")) }
+            return GesBuild_Headers(name: field0, kind: field1, after: field2, systems: field3, lines: field4, files: field5, exclude: field6, within: field7, tracked: field8)
+        }
+
+        static func decodeGesBuild_Headers(_ value: GesValue) -> GesBuild_Headers? {
+            if let source = value.recordSource as? GesBuild_Headers__Source { return source.record }
+            guard
+                let fields = recordFields(value, "GesBuild_Headers", GesBuild_Headers__Fields),
+                let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
+                let field1 = __GesModels14944b1632c0cea1.tag(fields.get("kind") ?? .nothing).flatMap(GesBuild_Headers.KindTag.init(rawValue:)),
+                let field2 = __GesModels14944b1632c0cea1.optional(fields.get("after") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0) }) }),
+                let field3 = __GesModels14944b1632c0cea1.optional(fields.get("systems") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_System.init(rawValue:)) }) }),
+                let field4 = __GesModels14944b1632c0cea1.list(fields.get("lines") ?? .nothing, { __GesModels14944b1632c0cea1.text($0) }),
+                let field5 = __GesModels14944b1632c0cea1.list(fields.get("files") ?? .nothing, { __GesModelValues14944b1632c0cea1.decodeGesBuild_Input($0) }),
+                let field6 = __GesModels14944b1632c0cea1.optional(fields.get("exclude") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModels14944b1632c0cea1.text($0) }) }),
+                let field7 = __GesModels14944b1632c0cea1.integer(fields.get("within") ?? .integer(Int64(6), unit: .none), .none),
+                let field8 = __GesModels14944b1632c0cea1.boolean(fields.get("tracked") ?? .boolean(false))
+            else { return nil }
+            return GesBuild_Headers(name: field0, kind: field1, after: field2, systems: field3, lines: field4, files: field5, exclude: field6, within: field7, tracked: field8)
         }
 
         static let GesBuild_Launch__Fields = ["name", "kind", "build", "parameters", "processes"]
@@ -2416,7 +2533,7 @@ extension Build {
         }
 
         /// The FNV-1a 64 hash over the embedded sources and the parameter values.
-        static let hash: UInt64 = 0x3d00d2e84575569a
+        static let hash: UInt64 = 0x1cfe6c29dae9ad3b
 
         private static let __set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(builtinSources: [
@@ -2424,7 +2541,7 @@ extension Build {
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
                     "// SPDX-License-Identifier: Apache-2.0",
                     "// The build file of `ges build` (specs/Build.md): a document `:Schema(:GesBuild)` that names schema sets once, declares",
-                    "// steps over them (a command of the CLI with its options as fields, a program, or a copy of files), targets that select",
+                    "// steps over them (a command of the CLI with its options as fields, a program, a copy of files or a check of headers), targets that select",
                     "// steps and launches that start programs. `:GesBuild_Local` is the per-machine file `build.local.gesd` beside it. Paths",
                     "// are relative to the build file and use `/`; texts and paths may name variables as `{name}`.",
                     "",
@@ -2443,6 +2560,7 @@ extension Build {
                     "tags :GesBuild_Messages as (#off, #warn, #error)",
                     "type :GesBuild_Step as :GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents",
                     "  | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy",
+                    "  | :GesBuild_Headers",
                     "",
                     "model(build) schema :GesBuild as {",
                     "  variables: :List(:GesBuild_Variable) max 32 optional",
@@ -2509,7 +2627,7 @@ extension Build {
                     "  model: :Text max 32 optional",
                     "}",
                     "",
-                    "// The input files of a check, compilation or export, less the excluded ones.",
+                    "// The input files of a check, compilation, export or copy, less the excluded ones.",
                     "abstract schema :GesBuild_Files as {",
                     "  files: :List(:GesBuild_Input) max 64",
                     "  exclude: :List(:GesBuild_Path) max 32 optional",
@@ -2654,6 +2772,18 @@ extension Build {
                     "  base: :GesBuild_Path optional",
                     "  folder: :GesBuild_Path",
                     "  clean: :Boolean default false",
+                    "}",
+                    "",
+                    "// A check that files of any kind hold the `lines` of a header, such as a license, once each and in this order within their",
+                    "// first `within` lines. `tracked` takes only the files that git tracks.",
+                    "schema :GesBuild_Headers as {",
+                    "  name: :GesBuild_Name key block value",
+                    "  kind: :Tag(#headers) block word",
+                    "  with :GesBuild_StepCommon",
+                    "  lines: :List(:GesBuild_Text) max 16",
+                    "  with :GesBuild_Files",
+                    "  within: :Number integer between 1 and 100 default 6",
+                    "  tracked: :Boolean default false",
                     "}",
                     "",
                     "// What `ges build <target>` builds: its members, the targets it includes and everything they depend on.",
@@ -2914,6 +3044,14 @@ extension Build {
         static func tag(_ value: GesBuild_Hash.KindTag) -> GesValue {
             switch value {
             case .hash: GesBuild_HashKindTagTags[0]
+            }
+        }
+
+        nonisolated(unsafe) static let GesBuild_HeadersKindTagTags: [GesValue] = [try! GesValue.tag("headers")]
+
+        static func tag(_ value: GesBuild_Headers.KindTag) -> GesValue {
+            switch value {
+            case .headers: GesBuild_HeadersKindTagTags[0]
             }
         }
 

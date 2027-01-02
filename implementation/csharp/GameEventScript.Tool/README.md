@@ -912,7 +912,9 @@ dependency order in this process through the commands they name: `schema generat
 `schema check`, `document check`, `check`, `compile` and `store export`. A `run` step starts its program without a
 shell, in its `directory` with its `environment` entries, and prints each output line as `<step> | <line>` on the
 stream the program wrote it to; another exit code than 0 fails it. A `copy` step copies files into a folder, keeping
-their permissions and writing only what changed, and with `clean` removes what no copy into that folder copies. Paths
+their permissions and writing only what changed, and with `clean` removes what no copy into that folder copies. A `headers` step checks that
+files hold the lines of a header, such as a license, with `tracked: true` only the files that git tracks
+([Headers steps](../../../specs/Build.md#headers-steps), Since: Unreleased). Paths
 in the file are relative to it and printed relative to the current directory. A step writes a file only when its
 content changes. A step whose arguments, input files and output files, and the CLI itself, are unchanged since its last
 successful run prints `<kind> <name>: up to date.` instead of running, and the summary counts it (`0 steps done, 10 up

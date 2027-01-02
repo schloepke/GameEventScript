@@ -50,6 +50,9 @@ enum BuildGlob {
     // Whether a normalized path matches a pattern.
     static func matches(_ pattern: String, _ path: String) -> Bool { matchSegments(segments(pattern), 0, segments(path), 0, prefix: false) }
 
+    // The same for the segments of both.
+    static func matches(_ pattern: [String], _ path: [String]) -> Bool { matchSegments(pattern, 0, path, 0, prefix: false) }
+
     // Whether some path below the folder, a normalized path, can match the pattern.
     static func matchesBelow(_ pattern: String, _ folder: String) -> Bool { matchSegments(segments(pattern), 0, segments(folder), 0, prefix: true) }
 

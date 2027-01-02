@@ -9,7 +9,7 @@ import TerminalSupport
 
 // `build`: reads and checks a build file (specs/Build.md#running-a-build), selects its targets or steps with everything
 // they depend on, orders them, and runs each CLI step in process through the command it names, each run step's program
-// and each copy; `--plan` prints those commands instead, `--check` compares what the steps would write with the files.
+// each copy and each check of headers; `--plan` prints those commands instead, `--check` compares what the steps would write with the files.
 extension Tool {
     func build(_ arguments: [String]) throws -> Int {
         var path: String?
@@ -286,6 +286,12 @@ final class BuildContext {
     private var printedWarnings = false
     // Whether a step whose level nobody chose had a finding about its messages.
     private var judgedMessages = false
+    // The files that git tracks below the build file's directory for the step being built, nil when git gives none, and whether
+    // git was asked.
+    private var tracked: [String]?
+    private var askedGit = false
+    // Whether a headers step checked every matching file because git gave no list.
+    private var missedGit = false
     // The lines about schema sources that the build has printed, which a later step with the same schemas does not repeat.
     private var schemaErrors: Swift.Set<String> = []
     private var program: Int32 = 0
@@ -511,6 +517,9 @@ final class BuildContext {
             case .gesBuild_Copy(let copy):
                 io.line(planCopy(step, copy))
                 continue
+            case .gesBuild_Headers(let headers):
+                io.line(planHeaders(step, headers))
+                continue
             default:
                 break
             }
@@ -563,6 +572,15 @@ final class BuildContext {
         return line + "."
     }
 
+    // A headers step: the lines it looks for, in how many lines of which files.
+    private func planHeaders(_ step: BuildFile.Step, _ headers: Build.GesBuild_Headers) -> String {
+        var line = "\(step.title): " + step.lines.map { Self.quote($0.value) }.joined(separator: " ") + " in \(Self.firstLines(headers.within)) of "
+        line += step.files.map { Self.quote(show(BuildGlob.normalize($0.pattern))) }.joined(separator: " ")
+        if !step.exclude.isEmpty { line += " except " + step.exclude.map { Self.quote(show(BuildGlob.normalize($0))) }.joined(separator: " ") }
+        if headers.tracked { line += ", tracked by git" }
+        return line + "."
+    }
+
     // An argument as a POSIX shell reads it: bare when it holds only safe characters, else in single quotes.
     static func quote(_ argument: String) -> String {
         let safe =
@@ -588,6 +606,7 @@ final class BuildContext {
         var upToDate = 0
         var stopped = false
         schemaErrors = []
+        missedGit = false
         var interrupt: (any DispatchSourceSignal)?
         if !watching {
             ges_build_ignore_interrupt()
@@ -620,6 +639,7 @@ final class BuildContext {
                 skipped += 1
                 continue
             }
+            askedGit = false
             // The key's inputs as they are before the step runs, so that an input changed while it runs runs it again.
             let start = state == nil ? nil : keyStart(step)
             if let state, !force, state.isCurrent(step.name, keyEnd(start)) {
@@ -634,6 +654,7 @@ final class BuildContext {
             switch step.model {
             case .gesBuild_Run: outcome = runProgram(step)
             case .gesBuild_Copy(let copy): outcome = self.copy(step, copy)
+            case .gesBuild_Headers(let headers): outcome = checkHeaders(step, headers)
             default: outcome = runStep(step)
             }
             outcomes[index] = outcome
@@ -649,6 +670,7 @@ final class BuildContext {
         }
         if cancelled { return 130 }
         if judgedMessages { io.line("note: Messages are checked against what schemas declare and imports bring. 'messages: #off' in a step or in defaults turns that off.", toError: true) }
+        if missedGit { io.line("note: 'tracked: true' needs git and a repository; without them every matching file is checked.", toError: true) }
         let notRun = selection.count - done - upToDate - skipped - failed.count - outdated.count
         if failed.isEmpty && outdated.isEmpty {
             let seconds = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), ProcessInfo.processInfo.systemUptime - started)
@@ -699,6 +721,7 @@ final class BuildContext {
     // without the files that a selected step writes and the state's folder. Entries that match nothing add nothing.
     func watchedInputs(_ selection: [Int]) -> [Int: Swift.Set<String>] {
         var watched: [Int: Swift.Set<String>] = [:]
+        askedGit = false
         for index in selection {
             let step = file.steps[index]
             if !step.runsHere { continue }
@@ -708,6 +731,8 @@ final class BuildContext {
                 for match in expand(step.files, []).files { inputs.insert(match.path) }
             case .gesBuild_Copy:
                 for match in expand(step.files, step.exclude).files where !BuildGlob.isWithin(match.path, step.folderPath!) { inputs.insert(match.path) }
+            case .gesBuild_Headers(let headers):
+                inputs.formUnion(headerFiles(step, headers).files)
             default:
                 var visited: [String] = []
                 addSources(step, &inputs, &visited)
@@ -786,6 +811,12 @@ final class BuildContext {
                 key.outputs.insert(target)
             }
             if copy.clean { key.cleaned = files }
+        case .gesBuild_Headers(let headers):
+            let (files, errors) = headerFiles(step, headers)
+            if !errors.isEmpty { return nil }
+            key.parts += ["within", String(headers.within), "tracked", headers.tracked ? "true" : "false"]
+            for line in step.lines { key.parts += ["line", line.value] }
+            inputs.formUnion(files)
         default:
             var errors: [BuildFile.Diagnostic] = []
             var fileCount = 0
@@ -908,7 +939,7 @@ final class BuildContext {
             }
         case .gesBuild_Export(let export):
             invocations.append(Invocation(arguments: ["store", "export"] + files + schemas + Self.stores(export.stores), output: step.outputPath))
-        case .gesBuild_Run, .gesBuild_Copy:
+        case .gesBuild_Run, .gesBuild_Copy, .gesBuild_Headers:
             break
         }
         return invocations
@@ -1215,9 +1246,7 @@ final class BuildContext {
     // Writes the lines of a program's standard output and error with a prefix until both end: split at `\n`, one `\r` before
     // it removed, decoded as UTF-8 with replacement characters; a last line without `\n` too.
     static func pump(_ output: Int32, _ error: Int32, _ prefix: String, _ write: (String, Bool) -> Void) {
-        var descriptors = [output, error]
         var lines: [[UInt8]] = [[], []]
-        var buffer = [UInt8](repeating: 0, count: 8192)
 
         func emit(_ index: Int) {
             var line = lines[index]
@@ -1226,6 +1255,18 @@ final class BuildContext {
             lines[index].removeAll(keepingCapacity: true)
         }
 
+        drain(output, error) { index, bytes in
+            for byte in bytes {
+                if byte == 10 { emit(index) } else { lines[index].append(byte) }
+            }
+            if bytes.isEmpty && !lines[index].isEmpty { emit(index) }
+        }
+    }
+
+    // Reads a program's standard output (0) and error (1) as they arrive until both end, each end given as no bytes.
+    private static func drain(_ output: Int32, _ error: Int32, _ receive: (Int, ArraySlice<UInt8>) -> Void) {
+        var descriptors = [output, error]
+        var buffer = [UInt8](repeating: 0, count: 8192)
         while descriptors[0] >= 0 || descriptors[1] >= 0 {
             var readyOutput: Int32 = 0
             var readyError: Int32 = 0
@@ -1233,14 +1274,10 @@ final class BuildContext {
             let ready = [readyOutput, readyError]
             for index in 0..<2 where ready[index] != 0 {
                 let count = buffer.withUnsafeMutableBytes { ges_build_read(descriptors[index], $0.baseAddress, UInt($0.count)) }
+                receive(index, buffer[0..<max(count, 0)])
                 if count <= 0 {
-                    if !lines[index].isEmpty { emit(index) }
                     close(descriptors[index])
                     descriptors[index] = -1
-                    continue
-                }
-                for byte in buffer[0..<count] {
-                    if byte == 10 { emit(index) } else { lines[index].append(byte) }
                 }
             }
         }
@@ -1348,6 +1385,152 @@ final class BuildContext {
                 : "\(step.title): \(Self.count(copied, "file")) copied to \(shown)\(removed > 0 ? ", \(removed) removed" : "")."
         )
         return .done
+    }
+
+    // The files a headers step checks, in scalar order: each match of its files, less the excluded ones, with tracked only of the
+    // files that git tracks and that exist, when git gives their list. Errors when an entry matches nothing.
+    private func headerFiles(_ step: BuildFile.Step, _ headers: Build.GesBuild_Headers) -> (files: [String], errors: [BuildFile.Diagnostic]) {
+        var files: [String] = []
+        var errors: [BuildFile.Diagnostic] = []
+        if headers.tracked, let tracked = trackedFiles() {
+            let inputs = step.files.map { (input: $0, segments: BuildGlob.segments($0.pattern), wildcard: BuildGlob.hasWildcard($0.pattern), rooted: $0.pattern.hasPrefix("/")) }
+            let exclude = step.exclude.map { BuildGlob.segments($0) }
+            var matched = [Bool](repeating: false, count: inputs.count)
+            for name in tracked {
+                var found: String?
+                let relative = BuildGlob.segments(name)
+                for (index, input) in inputs.enumerated() {
+                    let path = input.rooted ? BuildGlob.join(directory, name) : name
+                    let segments = input.rooted ? BuildGlob.segments(path) : relative
+                    if !BuildGlob.matches(input.segments, segments) { continue }
+                    // A deleted file matches nothing. A name that is no UTF-8 names no file here and stays, so that it is reported.
+                    let full = BuildGlob.join(directory, name)
+                    var isDirectory: ObjCBool = false
+                    if !name.unicodeScalars.contains("\u{FFFD}") {
+                        guard FileManager.default.fileExists(atPath: full, isDirectory: &isDirectory), !isDirectory.boolValue, !input.wildcard || !BuildGlob.isLink(full) else { continue }
+                    }
+                    matched[index] = true
+                    if found == nil && !exclude.contains(where: { BuildGlob.matches($0, segments) }) { found = path }
+                }
+                if let found { files.append(found) }
+            }
+            for (index, input) in inputs.enumerated() where !matched[index] && !input.input.optional {
+                errors.append(
+                    BuildFile.Diagnostic(
+                        offset: input.input.offset,
+                        code: "build.noMatch",
+                        message: "'\(input.input.pattern)' matches no file that git tracks; write [optional: '\(input.input.pattern)'] if it may be missing."
+                    )
+                )
+            }
+        } else {
+            let (matches, missing) = expand(step.files, step.exclude)
+            files = matches.map(\.path)
+            errors = missing
+        }
+        if errors.isEmpty && files.isEmpty {
+            errors.append(BuildFile.Diagnostic(offset: step.filesOffset, code: "build.noMatch", message: "The files of \(step.title) match no file that exclude leaves."))
+        }
+        return (files.sorted(by: GesText.scalarLess), errors)
+    }
+
+    // The files that git tracks below the build file's directory, or nil without git or a repository that it reads; asked once
+    // per step. The repository may be a foreign one, so nothing that its configuration names may start: a file system monitor
+    // is switched off, and the objects of a partial clone that a sparse index lacks are not fetched, since a fetch starts the
+    // programs of the remote (GIT_NO_LAZY_FETCH, and GIT_ALLOW_PROTOCOL for git before 2.45).
+    private func trackedFiles() -> [String]? {
+        if askedGit { return tracked }
+        askedGit = true
+        tracked = nil
+        guard let git = Self.resolveProgram("git", directory).path else { return nil }
+        var environment = ProcessInfo.processInfo.environment
+        environment["GIT_NO_LAZY_FETCH"] = "1"
+        environment["GIT_ALLOW_PROTOCOL"] = "none"
+        let command: [String] = ["git", "-c", "core.fsmonitor=false", "ls-files", "-z"]
+        let argv = command.map { strdup($0) } + [nil]
+        let envp = environment.map { strdup($0.key + "=" + $0.value) } + [nil]
+        defer {
+            for pointer in argv { free(pointer) }
+            for pointer in envp { free(pointer) }
+        }
+        var pid: Int32 = 0
+        var output: Int32 = -1
+        var error: Int32 = -1
+        gate.lock()
+        let failure = isCancelled ? ECANCELED : ges_build_spawn(git, argv, envp, directory, &pid, &output, &error)
+        if failure == 0 { program = pid }
+        gate.unlock()
+        if failure != 0 { return nil }
+        var list: [UInt8] = []
+        Self.drain(output, error) { index, bytes in
+            if index == 0 { list += bytes }
+        }
+        var code: Int32 = 0
+        _ = ges_build_wait(pid, &code)
+        gate.lock()
+        program = 0
+        gate.unlock()
+        if code != 0 { return nil }
+        // A file in conflict is listed once per version, one after the other.
+        var names: [String] = []
+        for bytes in list.split(separator: 0) {
+            let name = String(decoding: bytes, as: UTF8.self)
+            if names.last.map({ BuildGlob.same($0, name) }) != true { names.append(name) }
+        }
+        tracked = names
+        return names
+    }
+
+    private static func firstLines(_ within: Int) -> String { within == 1 ? "the first line" : "the first \(within) lines" }
+
+    // Checks the files of a headers step and prints one finding for each that does not hold the header.
+    private func checkHeaders(_ step: BuildFile.Step, _ headers: Build.GesBuild_Headers) -> Outcome {
+        let (files, errors) = headerFiles(step, headers)
+        if cancelled { return .failed }
+        if !errors.isEmpty { return fail(step, errors) }
+        if headers.tracked && tracked == nil { missedGit = true }
+        let lines = step.lines.map(\.value)
+        var failed = false
+        for path in files {
+            if cancelled { return .failed }
+            let data = try? Data(contentsOf: URL(fileURLWithPath: BuildGlob.join(directory, path)))
+            guard let finding = data.map({ Self.headerFinding(Array($0), lines, headers.within) }) ?? "cli.io: The file cannot be read." else { continue }
+            io.line("\(show(path)): error \(finding)", toError: true)
+            failed = true
+        }
+        if failed {
+            io.line("\(step.title): failed.", toError: true)
+            return .failed
+        }
+        io.line("\(step.title): \(Self.count(files.count, "file")) checked.")
+        return .done
+    }
+
+    // Why a file does not hold a header, or nil: of its first lines, those that hold any header line must be as many as the header
+    // has and hold one each, in order. Lines end at `\n`, `\r\n` or `\r`; the texts compare byte by byte.
+    static func headerFinding(_ bytes: [UInt8], _ lines: [String], _ within: Int) -> String? {
+        guard String(bytes: bytes, encoding: .utf8) != nil else { return "cli.invalidEncoding: Expected valid UTF-8." }
+        var held = [Bool](repeating: false, count: lines.count)
+        var count = 0
+        var ordered = true
+        var start = 0
+        for _ in 0..<within where start < bytes.count {
+            let end = bytes[start...].firstIndex { $0 == 10 || $0 == 13 } ?? bytes.count
+            let line = bytes[start..<end]
+            start = end + (end + 1 < bytes.count && bytes[end] == 13 && bytes[end + 1] == 10 ? 2 : 1)
+            var holds: [Int] = []
+            for (index, text) in lines.enumerated() where contains(line, Array(text.utf8)) { holds.append(index) }
+            if holds.isEmpty { continue }
+            for index in holds { held[index] = true }
+            if !holds.contains(count) { ordered = false }
+            count += 1
+        }
+        if let missing = held.firstIndex(of: false) { return "build.missingHeader: '\(lines[missing])' is missing in \(firstLines(within))." }
+        return ordered && count == lines.count ? nil : "build.missingHeader: The header lines do not stand once each and in order in \(firstLines(within))."
+    }
+
+    private static func contains(_ line: ArraySlice<UInt8>, _ text: [UInt8]) -> Bool {
+        line.count >= text.count && (line.startIndex...(line.endIndex - text.count)).contains { line[$0] == text[0] && line[$0..<($0 + text.count)].elementsEqual(text) }
     }
 
     // The files in a copy step's folder that it or another copy step into that folder that runs here copies.

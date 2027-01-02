@@ -11,7 +11,8 @@ expectations write this system and architecture as `<system>` and `<architecture
 process the CLI started is left. The lines of different processes may interleave (specs/Build.md#starting), so the output of
 a launch is compared as the CLI's own lines in order and each process's lines in order; a process's lines must also precede
 the line that reports its end. Watch sessions start a command with --watch, change files whenever the CLI printed the lines
-they wait for, then send SIGINT and require exit code 130 and no process left that wrote a `.pid` file.
+they wait for, then send SIGINT and require exit code 130 and no process left that wrote a `.pid` file. The cases of `headers`
+steps run `git` from PATH on repositories of their own, without the configuration of the user and the system.
 With both CLIs, the files each case leaves must also be equal, except the compiled Programs, whose BuildMetadata names the
 producing CLI, and the build states, whose keys name it. `--self-test` qualifies the comparison with negative controls and runs no CLI. POSIX only (the interrupt
 uses SIGINT).
@@ -378,6 +379,90 @@ MESSAGES_FILES = {"build.gesd": MESSAGES, "bot.ges": BOT, "lost.ges": HEADER + "
 
 LOST = ("lost.ges(3,22): {} validate.undeliverableSend: Nothing takes the message Lost(). "
         "This program does not handle it; if the host takes it, a schema declares it and an outbound import brings it.\n")
+
+# Headers: the lines once each, in order, within the first lines, anywhere in a line, behind a BOM and with every line end;
+# one finding per file in scalar order, whatever the entry; a changed line, `within` or file checks again.
+LICENSE = ["Copyright 2026 Ada", "SPDX-License-Identifier: MIT"]
+LICENSED = "".join(f"// {line}\n" for line in LICENSE)
+
+HEADERS = HEADER + """:Schema(:GesBuild)
+variables: [variable #owner, default: 'Ada']
+steps: [
+  headers #license, lines: ['Copyright 2026 {owner}', 'SPDX-License-Identifier: MIT'],
+    files: ['src/**/*.ts', 'src/**/*.py', [optional: 'src/*.css']], exclude: ['src/generated/**'], within: 3
+  headers #first, lines: ['Ada'], files: ['src/a.ts'], within: 1, after: [license]
+]
+"""
+
+HEADERS_FILES = {
+    "build.gesd": HEADERS, "src/a.ts": LICENSED + "export const a = 1\n", "src/b.py": "#!/usr/bin/env python3\n" + LICENSED.replace("//", "#"),
+    "src/sub/crlf.ts": LICENSED.replace("\n", "\r\n").encode(), "src/cr.ts": LICENSED.replace("\n", "\r").encode(),
+    "src/bom.ts": "\ufeff" + LICENSED, "src/apart.ts": f"/* {LICENSE[0]}\n\n * {LICENSE[1]} */", "src/generated/g.ts": "const g = 1\n",
+}
+
+HEADERS_BROKEN = {
+    "src/a.ts": "\n\n" + LICENSED, "src/swapped.py": f"# {LICENSE[1]}\n# {LICENSE[0]}\n", "src/double.ts": LICENSED + "// " + LICENSE[0] + "\n",
+    "src/one.ts": f"// {LICENSE[0]}, {LICENSE[1]}\n", "src/empty.py": "", "src/bytes.ts": LICENSED.encode() + b"// \xff\n",
+    "src/utf16.ts": LICENSED.encode("utf-16"), "src/sub/other.ts": LICENSED.replace("Ada", "ada"),
+}
+
+HEADERS_FOUND = """src/a.ts: error build.missingHeader: 'SPDX-License-Identifier: MIT' is missing in the first 3 lines.
+src/bytes.ts: error cli.invalidEncoding: Expected valid UTF-8.
+src/double.ts: error build.missingHeader: The header lines do not stand once each and in order in the first 3 lines.
+src/empty.py: error build.missingHeader: 'Copyright 2026 Ada' is missing in the first 3 lines.
+src/one.ts: error build.missingHeader: The header lines do not stand once each and in order in the first 3 lines.
+src/sub/other.ts: error build.missingHeader: 'Copyright 2026 Ada' is missing in the first 3 lines.
+src/swapped.py: error build.missingHeader: The header lines do not stand once each and in order in the first 3 lines.
+src/utf16.ts: error cli.invalidEncoding: Expected valid UTF-8.
+headers license: failed.
+"""
+
+HEADERS_ORDER = HEADER + """:Schema(:GesBuild)
+steps: [
+  run #write, program: 'python3', arguments: ['-c', 'print()'], outputs: ['out/gen/**', 'out/two.ts']
+  headers #all, lines: ['Ada'], files: ['**/*.ts'], exclude: ['**/gen/*', 'out/two.js']
+  headers #own, lines: ['Ada'], files: ['**/*.ts'], exclude: ['**/gen/**', 'out/two.ts']
+]
+"""
+
+HEADERS_INVALID = HEADER + """:Schema(:GesBuild)
+variables: [variable #blank, default: ' ', variable #unset]
+steps: [
+  headers #a, lines: [], files: ['*.ts']
+  headers #b, lines: ['x', '{blank}', 'y
+z'], files: ['*.ts'], within: 2
+  headers #c, lines: ['1', '2', '3', '4', '5', '6', '7'], files: ['*.ts']
+  headers #d, lines: ['{other}'], files: ['*.ts']
+]
+"""
+
+HEADERS_UNSET = HEADER + """:Schema(:GesBuild)
+variables: [variable #unset]
+steps: [
+  headers #license, lines: ['{unset}'], files: ['*.none']
+  headers #none, lines: ['x'], files: ['*.none', [optional: '*.maybe']]
+  headers #excluded, lines: ['x'], files: ['*.gesd'], exclude: ['build.*']
+]
+"""
+
+# With `tracked` only the files of the repository that exist count, with every name; in a folder of a repository only its own.
+TRACKED = HEADER + """:Schema(:GesBuild)
+steps: [
+  headers #license, lines: ['Copyright 2026 Ada', 'SPDX-License-Identifier: MIT'], files: ['**/*.ts', [optional: '{root}/**/*.py']],
+    exclude: ['old/**'], tracked: true
+]
+"""
+
+TRACKED_FILES = {
+    "sub/build.gesd": TRACKED, "sub/a.ts": LICENSED, "sub/old/o.ts": "const o = 1\n", "sub/deep/ü 'q' \\ \t$(x);.ts": LICENSED,
+    "sub/deep/line\nbreak.ts": LICENSED, "sub/-x.ts": LICENSED, "sub/gone.ts": "const gone = 1\n", "sub/p\\q.py": LICENSED, "above.ts": "const above = 1\n",
+}
+
+GIT_NOTE = "note: 'tracked: true' needs git and a repository; without them every matching file is checked.\n"
+
+# A repository whose configuration names a program wherever git may start one: the file system monitor, the pager, hooks, filters
+# and the transports of a partial clone, from which git fetches the tree that its sparse index lacks.
+FOREIGN_FILES = {"build.gesd": TRACKED, "a/a.ts": LICENSED, "b/b.ts": LICENSED, ".gitattributes": "*.ts filter=trap diff=trap\n"}
 
 # A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
 LINKED = HEADER + """:Schema(:GesBuild)
@@ -1728,6 +1813,198 @@ build.gesd: error build.stepFailed: Build failed: 1 step failed (run config).
 """ + BROKEN_ERROR + """watch: build.gesd has errors; the previous version stays in use.
 """),
     ]),
+    ("headers-game", GAME, ".", [
+        (["license", "--plan"], 0, """headers license: 'Copyright 2026 Stephan Schlöpke' 'SPDX-License-Identifier: Apache-2.0' in the first 6 lines of \
+'**/*.gess' '**/*.ges' '**/*.gesd' except 'out/**'.
+""", ""),
+        (["license"], 0, """Build build.gesd, step license: 1 step.
+headers license: 7 files checked.
+Built step license: 1 step done (T).
+""", ""),
+    ]),
+    ("headers", HEADERS_FILES, ".", [
+        (["--plan"], 0, """headers license: 'Copyright 2026 Ada' 'SPDX-License-Identifier: MIT' in the first 3 lines of 'src/**/*.ts' 'src/**/*.py' 'src/*.css' \
+except 'src/generated/**'.
+headers first: Ada in the first line of src/a.ts.
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+headers license: 6 files checked.
+headers first: 1 file checked.
+Built all steps: 2 steps done (T).
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+headers license: up to date.
+headers first: up to date.
+Built all steps: 0 steps done, 2 up to date (T).
+""", ""),
+        (["--check"], 0, """Check build.gesd, all steps: 2 steps.
+headers license: 6 files checked.
+headers first: 1 file checked.
+Checked all steps: 2 steps done (T).
+""", ""),
+        ("write", "src/new.css", LICENSED),
+        ("write", "src/generated/h.ts", "const h = 1\n"),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+headers license: 7 files checked.
+headers first: up to date.
+Built all steps: 1 step done, 1 up to date (T).
+""", ""),
+        ("write", "build.gesd", HEADERS.replace("within: 3", "within: 4")),
+        (["license", "--force"], 0, None, ""),
+        (["license", "--set", "owner=Ad"], 0, """Build build.gesd, step license: 1 step.
+headers license: 7 files checked.
+Built step license: 1 step done (T).
+""", ""),
+        ("write", "build.gesd", HEADERS),
+        (["license"], 0, """Build build.gesd, step license: 1 step.
+headers license: 7 files checked.
+Built step license: 1 step done (T).
+""", ""),
+        *[("write", name, content) for name, content in HEADERS_BROKEN.items()],
+        ([], 1, "Build build.gesd, all steps: 2 steps.\n", HEADERS_FOUND
+         + "build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license), 1 step not run.\n"),
+        ("write", "build.gesd", HEADERS.replace(", after: [license]", "")),
+        (["--keep-going"], 1, "Build build.gesd, all steps: 2 steps.\n", HEADERS_FOUND
+         + "src/a.ts: error build.missingHeader: 'Ada' is missing in the first line.\nheaders first: failed.\n"
+         + "build.gesd: error build.stepFailed: Build failed: 2 steps failed (headers license, headers first).\n"),
+        (["--check"], 1, "Check build.gesd, all steps: 2 steps.\n", HEADERS_FOUND
+         + "src/a.ts: error build.missingHeader: 'Ada' is missing in the first line.\nheaders first: failed.\n"
+         + "build.gesd: error build.stepFailed: Check failed: 2 steps failed (headers license, headers first).\n"),
+        *[("write", name, LICENSED) for name in HEADERS_BROKEN],
+        (["license"], 0, """Build build.gesd, step license: 1 step.
+headers license: 14 files checked.
+Built step license: 1 step done (T).
+""", ""),
+    ]),
+    # A check waits for the steps that write files it reads, but not for those whose files exclude leaves out.
+    ("headers-order", {"build.gesd": HEADERS_ORDER, "a.ts": LICENSED}, ".", [
+        (["--plan", "all"], 0, """python3 -c 'print()'
+headers all: Ada in the first 6 lines of '**/*.ts' except '**/gen/*' out/two.js.
+""", ""),
+        (["--plan", "own"], 0, "headers own: Ada in the first 6 lines of '**/*.ts' except '**/gen/**' out/two.ts.\n", ""),
+    ]),
+    ("headers-invalid", {"build.gesd": HEADERS_INVALID}, ".", [
+        ([], 1, "", """build.gesd(6,22): error build.invalidStep: headers a looks for no lines; give those of the header.
+build.gesd(7,28): error build.invalidStep: headers b: a header line is blank.
+build.gesd(7,39): error build.invalidStep: headers b: a header line has a line break; give each line as an entry of its own.
+build.gesd(8,31): error build.invalidStep: headers b looks for 3 lines within the first 2; raise within.
+build.gesd(9,22): error build.invalidStep: headers c looks for 7 lines within the first 6; raise within.
+build.gesd(10,23): error build.unknownVariable: 'other' names no variable; declare it under variables.
+"""),
+        ("write", "build.gesd", HEADERS_UNSET),
+        (["license"], 1, "", "build.gesd(6,29): error build.missingVariable: 'unset' has no value on <system>; add it to build.local.gesd or pass --set unset=….\n"),
+        (["none", "excluded", "--keep-going"], 1, "Build build.gesd, step none, step excluded: 2 steps.\n",
+         """build.gesd(7,40): error build.noMatch: '*.none' matches no file; write [optional: '*.none'] if it may be missing.
+headers none: failed.
+build.gesd(8,43): error build.noMatch: The files of headers excluded match no file that exclude leaves.
+headers excluded: failed.
+build.gesd: error build.stepFailed: Build failed: 2 steps failed (headers none, headers excluded).
+"""),
+        ("write", "build.gesd", HEADERS_UNSET.replace("files: ['*.none']", "files: ['*.none'], within: 0")),
+        (["none"], 1, "", None),
+    ]),
+    ("headers-tracked", TRACKED_FILES, "sub", [
+        ("git", "init", "-q"),
+        ("git", "add", "."),
+        ("write", "sub/new.ts", "const added = 1\n"),
+        ("remove", "sub/gone.ts"),
+        ("link", "sub/link.ts", "new.ts"),
+        ("git", "add", "sub/link.ts"),
+        (["--plan"], 0, """headers license: 'Copyright 2026 Ada' 'SPDX-License-Identifier: MIT' in the first 6 lines of '**/*.ts' '**/*.py' except 'old/**', \
+tracked by git.
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 1 step.
+headers license: 5 files checked.
+Built all steps: 1 step done (T).
+""", ""),
+        ("write", "sub/new.ts", "const added = 2\n"),
+        ([], 0, """Build build.gesd, all steps: 1 step.
+headers license: up to date.
+Built all steps: 0 steps done, 1 up to date (T).
+""", ""),
+        ("git", "add", "sub/new.ts"),
+        ([], 1, "Build build.gesd, all steps: 1 step.\n", """new.ts: error build.missingHeader: 'Copyright 2026 Ada' is missing in the first 6 lines.
+headers license: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).
+"""),
+        ("write", "sub/new.ts", LICENSED),
+        ("write", "sub/-x.ts", "const x = 1\n"),
+        ([], 1, "Build build.gesd, all steps: 1 step.\n", """./-x.ts: error build.missingHeader: 'Copyright 2026 Ada' is missing in the first 6 lines.
+headers license: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).
+"""),
+        ("write", "sub/-x.ts", LICENSED),
+        # A name that is no UTF-8, which only the index holds here.
+        ("git-name", b"sub/\xff.ts"),
+        ([], 1, "Build build.gesd, all steps: 1 step.\n", """\ufffd.ts: error cli.io: The file cannot be read.
+headers license: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).
+"""),
+        ("git", "read-tree", "--empty"),
+        ([], 1, "Build build.gesd, all steps: 1 step.\n", """build.gesd(5,92): error build.noMatch: '**/*.ts' matches no file that git tracks; write [optional: '**/*.ts'] if it may be missing.
+headers license: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).
+"""),
+        ("write", "sub/gone.ts", "const gone = 1\n"),
+        # Without git, and outside a repository, every matching file is checked, with one note.
+        ("environment", {"PATH": "/nonexistent"}),
+        ([], 1, "Build build.gesd, all steps: 1 step.\n", """gone.ts: error build.missingHeader: 'Copyright 2026 Ada' is missing in the first 6 lines.
+headers license: failed.
+""" + GIT_NOTE + "build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).\n"),
+        ("environment", {"PATH": os.environ.get("PATH")}),
+        ("write", "sub/gone.ts", LICENSED),
+        ("erase", ".git"),
+        ([], 0, """Build build.gesd, all steps: 1 step.
+headers license: 7 files checked.
+Built all steps: 1 step done (T).
+""", GIT_NOTE),
+        ([], 0, """Build build.gesd, all steps: 1 step.
+headers license: up to date.
+Built all steps: 0 steps done, 1 up to date (T).
+""", ""),
+    ]),
+    ("headers-foreign", FOREIGN_FILES, ".", [
+        ("foreign",),
+        ([], 0, """Build build.gesd, all steps: 1 step.
+headers license: 1 file checked.
+Built all steps: 1 step done (T).
+""", ""),
+        ("absent", "started"),
+    ]),
+    ("headers-watch", {"build.gesd": TRACKED, "a.ts": LICENSED}, ".", [
+        ("git", "init", "-q"),
+        ("git", "add", "a.ts"),
+        ("watch", ["--watch"], [
+            ("wait", "watch: waiting for changes.", 1),
+            ("write", "b.ts", "const b = 1\n"),
+            ("write", "a.ts", LICENSED + "\n"),
+            ("wait", "watch: waiting for changes.", 2),
+            ("git", "add", "b.ts"),
+            ("wait", "watch: waiting for changes.", 3),
+            ("write", "b.ts", LICENSED),
+            ("wait", "watch: waiting for changes.", 4),
+        ], """Build build.gesd, all steps: 1 step.
+headers license: 1 file checked.
+Built all steps: 1 step done (T).
+watch: waiting for changes.
+watch: a.ts changed, rebuilding.
+Build build.gesd, all steps: 1 step.
+headers license: 1 file checked.
+Built all steps: 1 step done (T).
+watch: waiting for changes.
+watch: b.ts changed, rebuilding.
+Build build.gesd, all steps: 1 step.
+watch: waiting for changes.
+watch: b.ts changed, rebuilding.
+Build build.gesd, all steps: 1 step.
+headers license: 2 files checked.
+Built all steps: 1 step done (T).
+watch: waiting for changes.
+""", """b.ts: error build.missingHeader: 'Copyright 2026 Ada' is missing in the first 6 lines.
+headers license: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).
+"""),
+    ]),
     ("document", {"build.gesd": HEADER + ":Schema(:GesBuild)\nsteps: [x]\n"}, ".", [
         ([], 1, "", "build.gesd(4,9): error document.unknownName: The document breaks its schema (document.unknownName) at line 4, column 9: "
          ":GesBuild_Generate has no block 'x'.\n"),
@@ -1813,11 +2090,11 @@ def compare(case, index, arguments, expected, actual):
 
 def tree(directory):
     """The files below a directory by relative path, compiled Programs and build states only by presence: the keys of a
-    build state name the CLI that built."""
+    build state name the CLI that built. A repository of a case belongs to git and is left out."""
     files = {}
     for path in sorted(directory.rglob("*")):
-        if path.is_file():
-            relative = path.relative_to(directory).as_posix()
+        relative = path.relative_to(directory).as_posix()
+        if path.is_file() and not relative.startswith(".git/"):
             by_presence = path.suffix == ".gesb" or relative.endswith(".ges-build/state.json")
             files[relative] = None if by_presence else path.read_bytes()
     return files
@@ -1828,6 +2105,45 @@ def arguments(words):
     return words if words[:1] == ["launch"] else ["build", *words]
 
 
+def put(path, content):
+    """Writes a file of a case, a text as UTF-8 and bytes as they are."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+
+def git(root, environment, *words, standard_input=None):
+    """Runs git for the setup of a case; its output."""
+    return subprocess.run(["git", *words], cwd=root, env=environment, input=standard_input, capture_output=True, check=True).stdout
+
+
+def foreign_repository(root, environment):
+    """Makes the project a repository that starts a program wherever its configuration can name one: a partial clone with a sparse index
+    that lacks a tree. The controls require that git starts it, with the file system monitor switched off too."""
+    trap = root.parent / "trap.sh"
+    trap.write_text(f"#!/bin/sh\necho x >> '{root}/started'\nexit 1\n", encoding="utf-8")
+    trap.chmod(0o755)
+    git(root, environment, "init", "-q")
+    git(root, environment, "add", ".")
+    git(root, environment, "commit", "-q", "-m", "all")
+    git(root, environment, "sparse-checkout", "init", "--cone", "--sparse-index")
+    git(root, environment, "sparse-checkout", "set", "a")
+    tree_id = git(root, environment, "rev-parse", "HEAD:b").decode().strip()
+    (root / ".git/objects" / tree_id[:2] / tree_id[2:]).unlink()
+    for name in ("pre-commit", "post-index-change", "post-checkout", "reference-transaction"):
+        shutil.copy(trap, root / ".git/hooks" / name)
+    for key, value in (("core.repositoryFormatVersion", "1"), ("extensions.partialClone", "origin"), ("remote.origin.promisor", "true"),
+                       ("remote.origin.url", f"ext::{trap}"), ("remote.origin.uploadpack", trap), ("protocol.allow", "always"),
+                       ("protocol.ext.allow", "always"), ("core.sshCommand", trap), ("core.pager", trap), ("pager.ls-files", trap), ("core.editor", trap),
+                       ("credential.helper", trap), ("filter.trap.clean", trap), ("filter.trap.smudge", trap), ("filter.trap.process", trap),
+                       ("diff.trap.command", trap), ("alias.ls-files", f"!{trap}"), ("core.fsmonitor", trap)):
+        git(root, environment, "config", key, str(value))
+    for options in ([], ["-c", "core.fsmonitor=false"]):
+        subprocess.run(["git", *options, "ls-files", "-z"], cwd=root, env=environment, capture_output=True)
+        if not (root / "started").exists():
+            raise SystemExit(f"The foreign repository starts no program with git {' '.join(options)} ls-files, so it controls nothing.")
+        (root / "started").unlink()
+
+
 def run_case(command, case, workspace):
     """Runs one case in a fresh copy of its project; the observations and the files it leaves."""
     name, project, where, steps = case
@@ -1836,18 +2152,30 @@ def run_case(command, case, workspace):
         shutil.copytree(project, root, ignore=shutil.ignore_patterns("out"))
     else:
         for relative, text in project.items():
-            (root / relative).parent.mkdir(parents=True, exist_ok=True)
-            (root / relative).write_text(text, encoding="utf-8")
+            put(root / relative, text)
             if relative.endswith(".sh"):
                 (root / relative).chmod(0o755)
     environment = dict(os.environ)
     for variable in ("GES_BUILD_TEST_GREETING", "GES_BUILD_TEST_TOOL"):
         environment.pop(variable, None)
+    # git reads no configuration but that of the case's repository, and a case without one is in none.
+    environment.update({"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": str(workspace.resolve()),
+                        **{f"GIT_{role}_{field}": "test@localhost" for role in ("AUTHOR", "COMMITTER") for field in ("NAME", "EMAIL")}})
     observations = []
     for step in steps:
         if step[0] == "write":
-            (root / local(step[1])).parent.mkdir(parents=True, exist_ok=True)
-            (root / local(step[1])).write_text(step[2], encoding="utf-8")
+            put(root / local(step[1]), step[2])
+        elif step[0] == "git":
+            git(root, environment, *step[1:])
+        elif step[0] == "git-name":
+            blob = git(root, environment, "hash-object", "-w", "--stdin", standard_input=b"").strip()
+            git(root, environment, "update-index", "-z", "--index-info", standard_input=b"100644 " + blob + b"\t" + step[1] + b"\0")
+        elif step[0] == "erase":
+            shutil.rmtree(root / step[1])
+        elif step[0] == "foreign":
+            foreign_repository(root, environment)
+        elif step[0] == "absent":
+            observations.append((step, (1 if (root / step[1]).exists() else 0, "", "")))
         elif step[0] == "remove":
             (root / local(step[1])).unlink()
         elif step[0] == "link":
@@ -1963,6 +2291,9 @@ def watch(command, step, directory, environment):
         if action[0] == "chmod":
             (directory / action[1]).chmod(action[2])
             continue
+        if action[0] == "git":
+            git(directory, environment, *action[1:])
+            continue
         if action[0] == "remove":
             (directory / action[1]).unlink()
             continue
@@ -2008,7 +2339,7 @@ def check(commands, workspace):
             observations, files = run_case(command, case, workspace / cli)
             results.setdefault(case[0], {})[cli] = (observations, files)
             for index, (step, actual) in enumerate(observations):
-                if step[0] == "executable":
+                if step[0] in ("executable", "absent"):
                     expected = (0, "", "")
                 elif step[0] == "interrupt":
                     expected = expectation(step[1], step[3], step[4], step[5])
@@ -2078,6 +2409,11 @@ def self_test():
         assert tree(left) == tree(right), "Build states are compared by presence only."
         (right / ".ges-build/state.json").unlink()
         assert tree(left) != tree(right), "A missing build state differs."
+        # A file that must not exist fails its step when it does, and the repository of a case is no part of its files.
+        for name, code in (("there", 1), ("missing", 0)):
+            observations, files = run_case([str(fake)], (f"absent-{name}", {"there": b"\xff", ".git/index": "x"}, ".", [("absent", name)]), workspace)
+            assert observations[0][1] == (code, "", "")
+            assert files == {"there": b"\xff"}
     print("test-cli-build self-test passed.")
 
 
@@ -2094,7 +2430,8 @@ def main():
     if args.swift:
         commands["swift"] = [str(args.swift.resolve())]
     if args.csharp:
-        commands["csharp"] = ["dotnet", str(args.csharp.resolve())]
+ # An absolute path, since a case may clear PATH.
+        commands["csharp"] = [shutil.which("dotnet"), str(args.csharp.resolve())]
     if not commands:
         raise SystemExit("Give --swift, --csharp or both.")
     with verification_workspace(ROOT / "artifacts/cli/build-tests", "build-") as workspace:

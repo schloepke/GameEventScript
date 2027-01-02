@@ -157,6 +157,41 @@ final class BuildTests: XCTestCase {
         XCTAssertEqual(unknown.error, "build.gesd(2,44): error build.unknownVariable: 'target' names no variable; declare it under variables.\n")
     }
 
+    func testHeadersStandOnceAndInOrder() {
+        let missing = "build.missingHeader: 'B' is missing in the first 3 lines."
+        let order = "build.missingHeader: The header lines do not stand once each and in order in the first 3 lines."
+        let cases: [(String, String?)] = [
+            ("A\nB", nil), ("\u{FEFF}// A\r\n\r\n// B\r\n", nil), ("#!\r# A\r# B\r", nil), ("A\nB\nx\nA\n", nil),
+            ("\n\nA\nB\n", missing), ("A\nb\n", missing), ("B\nA\n", order), ("A B\n", order), ("A\nB\nB\n", order), ("A\nA B\nB", order),
+            ("", "build.missingHeader: 'A' is missing in the first 3 lines."),
+        ]
+        for (text, expected) in cases { XCTAssertEqual(BuildContext.headerFinding(Array(text.utf8), ["A", "B"], 3), expected, text) }
+        XCTAssertEqual(
+            BuildContext.headerFinding(Array("e\u{301}".utf8), ["\u{E9}"], 1),
+            "build.missingHeader: '\u{E9}' is missing in the first line.",
+            "The bytes count, not canonical equivalence."
+        )
+        XCTAssertEqual(BuildContext.headerFinding([0x41, 0x0A, 0xED, 0xA0, 0x80], ["A"], 1), "cli.invalidEncoding: Expected valid UTF-8.")
+    }
+
+    func testHeadersStepReportsEveryFile() throws {
+        for (name, text) in [("a.ts", "// A\n"), ("b.ts", "\n"), ("c.ts", "\n")] { _ = try tool.file(name, text) }
+        _ = try tool.file("build.gesd", header + "steps: [headers #license, lines: ['A'], files: ['*.ts'], within: 1]\n")
+        let broken = tool.run(["build"])
+        XCTAssertEqual(broken.code, 1)
+        XCTAssertEqual(
+            broken.error,
+            "b.ts: error build.missingHeader: 'A' is missing in the first line.\nc.ts: error build.missingHeader: 'A' is missing in the first line.\nheaders license: failed.\n"
+                + "build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).\n"
+        )
+        XCTAssertEqual(try String(contentsOf: tool.directory.appendingPathComponent("b.ts"), encoding: .utf8), "\n")
+        for name in ["b.ts", "c.ts"] { _ = try tool.file(name, "// A\n") }
+        let fixed = tool.run(["build"])
+        XCTAssertEqual(fixed.code, 0, fixed.error)
+        XCTAssertTrue(fixed.output.contains("headers license: 3 files checked."), fixed.output)
+        XCTAssertTrue(tool.run(["build"]).output.contains("headers license: up to date."))
+    }
+
     func testCopiesShareFoldersAndKeepPermissions() throws {
         let binary = try tool.file("bin/tool", "#!/bin/sh\n")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary)

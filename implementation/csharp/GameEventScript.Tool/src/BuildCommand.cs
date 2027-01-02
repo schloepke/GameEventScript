@@ -14,7 +14,7 @@ namespace GameEventScript.Tool;
 
 // `build`: reads and checks a build file (specs/Build.md#running-a-build), selects its targets or steps with everything
 // they depend on, orders them, and runs each CLI step in process through the command it names, each run step's program
-// and each copy; `--plan` prints those commands instead, `--check` compares what the steps would write with the files.
+// each copy and each check of headers; `--plan` prints those commands instead, `--check` compares what the steps would write with the files.
 internal static class BuildCommand
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -46,8 +46,9 @@ selects its steps and everything they depend on, and runs them in dependency ord
 file order. Paths in the file are relative to it; the CLI prints them relative to the current
 directory. A run step starts its program without a shell and prefixes each line of its output
 with the step's name; under --check it is skipped unless it says checks: true. A copy step
-writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
-without a value fails only the steps that run and use it. A step whose arguments, input files
+writes the files whose bytes or permissions differ. A headers step checks that files hold the
+lines of a header; with tracked: true it asks git which files it tracks. Texts name variables as
+{name}; a variable without a value fails only the steps that run and use it. A step whose arguments, input files
 and outputs are unchanged since its last successful run prints 'up to date' instead of running;
 .ges-build/state.json beside the build file keeps its key, and a run step without inputs always
 runs. Ctrl-C stops the running program and exits with 130. With --watch the CLI checks the
@@ -352,6 +353,14 @@ and a changed build file is read again, an invalid one leaving the previous in u
         // Whether a step whose level nobody chose had a finding about its messages.
         private bool _judgedMessages;
 
+        // The files that git tracks below the build file's directory for the step being built, null when git gives none, and
+        // whether git was asked.
+        private List<string>? _tracked;
+        private bool _askedGit;
+
+        // Whether a headers step checked every matching file because git gave no list.
+        private bool _missedGit;
+
         // The lines about schema sources that the build has printed, which a later step with the same schemas does not repeat.
         private readonly HashSet<string> _schemaErrors = new(StringComparer.Ordinal);
         private Process? _program;
@@ -601,6 +610,11 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     Console.WriteLine(PlanCopy(step, copy));
                     continue;
                 }
+                if (step.Model is GesBuild_Step.GesBuild_Headers { Value: var headers })
+                {
+                    Console.WriteLine(PlanHeaders(step, headers));
+                    continue;
+                }
                 var invocations = Invocations(step, plan: true, out _, out _, out _);
                 foreach (var invocation in invocations)
                 {
@@ -653,6 +667,17 @@ and a changed build file is read again, an invalid one leaving the previous in u
             return line.Append('.').ToString();
         }
 
+        // A headers step: the lines it looks for, in how many lines of which files.
+        private string PlanHeaders(BuildFile.Step step, GesBuild_Headers headers)
+        {
+            var line = new StringBuilder($"{step.Title}: ");
+            line.Append(string.Join(' ', step.Lines.Select(text => Quote(text.Value)))).Append(" in ").Append(FirstLines(headers.Within)).Append(" of ");
+            line.Append(string.Join(' ', step.Files.Select(input => Quote(Show(BuildGlob.Normalize(input.Pattern))))));
+            if (step.Exclude.Count > 0) line.Append(" except ").Append(string.Join(' ', step.Exclude.Select(pattern => Quote(Show(BuildGlob.Normalize(pattern))))));
+            if (headers.Tracked) line.Append(", tracked by git");
+            return line.Append('.').ToString();
+        }
+
         // An argument as a POSIX shell reads it: bare when it holds only safe characters, else in single quotes.
         internal static string Quote(string argument)
         {
@@ -677,6 +702,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var upToDate = 0;
             var stopped = false;
             _schemaErrors.Clear();
+            _missedGit = false;
             using var interrupt = Watching ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupt);
             try
             {
@@ -696,6 +722,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         skipped++;
                         continue;
                     }
+                    _askedGit = false;
                     // The key's inputs as they are before the step runs, so that an input changed while it runs runs it again.
                     var start = state is null ? null : KeyStart(step);
                     if (state is not null && !force && state.IsCurrent(step.Name, KeyEnd(start)))
@@ -711,6 +738,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     {
                         GesBuild_Step.GesBuild_Run => RunProgram(step),
                         GesBuild_Step.GesBuild_Copy { Value: var copy } => Copy(step, copy),
+                        GesBuild_Step.GesBuild_Headers { Value: var headers } => CheckHeaders(step, headers),
                         _ => RunStep(step)
                     };
                     outcomes[index] = outcome;
@@ -731,6 +759,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             }
             if (_cancelled) return 130;
             if (_judgedMessages) Console.Error.WriteLine("note: Messages are checked against what schemas declare and imports bring. 'messages: #off' in a step or in defaults turns that off.");
+            if (_missedGit) Console.Error.WriteLine("note: 'tracked: true' needs git and a repository; without them every matching file is checked.");
             var notRun = selection.Count - done - upToDate - skipped - failed.Count - outdated.Count;
             if (failed.Count == 0 && outdated.Count == 0)
             {
@@ -789,6 +818,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
         internal Dictionary<int, SortedSet<string>> WatchedInputs(List<int> selection)
         {
             var watched = new Dictionary<int, SortedSet<string>>();
+            _askedGit = false;
             foreach (var index in selection)
             {
                 var step = file.Steps[index];
@@ -804,6 +834,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         case GesBuild_Step.GesBuild_Copy:
                             foreach (var match in Expand(step.Files, step.Exclude).Files)
                                 if (!BuildGlob.IsWithin(match.Path, step.FolderPath!)) inputs.Add(match.Path);
+                            break;
+                        case GesBuild_Step.GesBuild_Headers { Value: var headers }:
+                            inputs.UnionWith(HeaderFiles(step, headers).Files);
                             break;
                         default:
                             AddSources(step, inputs, []);
@@ -902,6 +935,15 @@ and a changed build file is read again, an invalid one leaving the previous in u
                             key.Outputs.Add(target);
                         }
                         if (copy.Clean) key.Cleaned = files;
+                        break;
+                    }
+                    case GesBuild_Step.GesBuild_Headers { Value: var headers }:
+                    {
+                        var (files, errors) = HeaderFiles(step, headers);
+                        if (errors.Count > 0) return null;
+                        parts.AddRange(["within", headers.Within.ToString(System.Globalization.CultureInfo.InvariantCulture), "tracked", headers.Tracked ? "true" : "false"]);
+                        foreach (var line in step.Lines) parts.AddRange(["line", line.Value]);
+                        inputs.UnionWith(files);
                         break;
                     }
                     default:
@@ -1528,6 +1570,173 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 ? $"{step.Title}: {shown} unchanged ({Count(files.Count, "file")})."
                 : $"{step.Title}: {Count(copied, "file")} copied to {shown}{(removed > 0 ? $", {removed} removed" : "")}.");
             return Outcome.Done;
+        }
+
+        // The files a headers step checks, in scalar order: each match of its files, less the excluded ones, with tracked only of
+        // the files that git tracks and that exist, when git gives their list. Errors when an entry matches nothing.
+        private (List<string> Files, List<BuildFile.Diagnostic> Errors) HeaderFiles(BuildFile.Step step, GesBuild_Headers headers)
+        {
+            List<string> files;
+            List<BuildFile.Diagnostic> errors;
+            if (headers.Tracked && TrackedFiles() is { } tracked)
+            {
+                files = [];
+                errors = [];
+                var inputs = step.Files.ConvertAll(input => (Input: input, Segments: BuildGlob.Segments(input.Pattern), Wildcard: BuildGlob.HasWildcard(input.Pattern), Rooted: Path.IsPathRooted(input.Pattern)));
+                var exclude = step.Exclude.ConvertAll(BuildGlob.Segments);
+                var matched = new bool[inputs.Count];
+                // As {root} is written; a backslash in a name that git lists is no separator.
+                var root = directory.Replace('\\', '/');
+                foreach (var name in tracked)
+                {
+                    string? found = null;
+                    var relative = BuildGlob.Segments(name);
+                    for (var index = 0; index < inputs.Count; index++)
+                    {
+                        var path = inputs[index].Rooted ? $"{root}/{name}" : name;
+                        var segments = inputs[index].Rooted ? BuildGlob.Segments(path) : relative;
+                        if (!BuildGlob.Matches(inputs[index].Segments, segments)) continue;
+                        // A deleted file matches nothing. A name that is no UTF-8 names no file here and stays, so that it is reported.
+                        var full = BuildGlob.Join(directory, name);
+                        if (!name.Contains('\uFFFD') && (!BuildGlob.IsFile(full) || (inputs[index].Wildcard && BuildGlob.IsLink(full)))) continue;
+                        matched[index] = true;
+                        if (found is null && !exclude.Exists(pattern => BuildGlob.Matches(pattern, segments))) found = path;
+                    }
+                    if (found is not null) files.Add(found);
+                }
+                for (var index = 0; index < inputs.Count; index++)
+                    if (!matched[index] && !inputs[index].Input.Optional)
+                        errors.Add(new BuildFile.Diagnostic(inputs[index].Input.Offset, "build.noMatch", $"'{inputs[index].Input.Pattern}' matches no file that git tracks; write [optional: '{inputs[index].Input.Pattern}'] if it may be missing."));
+            }
+            else
+            {
+                var (matches, missing) = Expand(step.Files, step.Exclude);
+                files = matches.ConvertAll(match => match.Path);
+                errors = missing;
+            }
+            if (errors.Count == 0 && files.Count == 0)
+                errors.Add(new BuildFile.Diagnostic(step.FilesOffset, "build.noMatch", $"The files of {step.Title} match no file that exclude leaves."));
+            files.Sort(GesText.ScalarComparer);
+            return (files, errors);
+        }
+
+        // The files that git tracks below the build file's directory, or null without git or a repository that it reads; asked
+        // once per step. The repository may be a foreign one, so nothing that its configuration names may start: a file system
+        // monitor is switched off, and the objects of a partial clone that a sparse index lacks are not fetched, since a fetch
+        // starts the programs of the remote (GIT_NO_LAZY_FETCH, and GIT_ALLOW_PROTOCOL for git before 2.45).
+        private List<string>? TrackedFiles()
+        {
+            if (_askedGit) return _tracked;
+            _askedGit = true;
+            _tracked = null;
+            if (ResolveProgram("git", directory, out _) is not { } git) return null;
+            var info = new ProcessStartInfo(git)
+            {
+                WorkingDirectory = directory,
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            foreach (var argument in (string[])["-c", "core.fsmonitor=false", "ls-files", "-z"]) info.ArgumentList.Add(argument);
+            info.Environment["GIT_NO_LAZY_FETCH"] = "1";
+            info.Environment["GIT_ALLOW_PROTOCOL"] = "none";
+            using var process = new Process { StartInfo = info };
+            try
+            {
+                lock (_gate)
+                {
+                    if (_cancelled) return null;
+                    process.Start();
+                    _program = process;
+                }
+            }
+            catch (Win32Exception)
+            {
+                return null;
+            }
+            process.StandardInput.Close();
+            var error = new Thread(() => process.StandardError.BaseStream.CopyTo(Stream.Null));
+            error.Start();
+            using var output = new MemoryStream();
+            process.StandardOutput.BaseStream.CopyTo(output);
+            error.Join();
+            process.WaitForExit();
+            int code;
+            lock (_gate)
+            {
+                _program = null;
+                code = process.ExitCode;
+            }
+            if (code != 0) return null;
+            // A file in conflict is listed once per version.
+            _tracked = Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToList();
+            return _tracked;
+        }
+
+        private static string FirstLines(long within) => within == 1 ? "the first line" : $"the first {within} lines";
+
+        // Checks the files of a headers step and prints one finding for each that does not hold the header.
+        private Outcome CheckHeaders(BuildFile.Step step, GesBuild_Headers headers)
+        {
+            var (files, errors) = HeaderFiles(step, headers);
+            if (_cancelled) return Outcome.Failed;
+            if (errors.Count > 0) return Fail(step, errors);
+            if (headers.Tracked && _tracked is null) _missedGit = true;
+            var lines = step.Lines.ConvertAll(line => Encoding.UTF8.GetBytes(line.Value));
+            var failed = false;
+            foreach (var path in files)
+            {
+                if (_cancelled) return Outcome.Failed;
+                string? finding;
+                try
+                {
+                    finding = HeaderFinding(File.ReadAllBytes(BuildGlob.Join(directory, path)), lines, headers.Within);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    finding = "cli.io: The file cannot be read.";
+                }
+                if (finding is null) continue;
+                Console.Error.WriteLine($"{Show(path)}: error {finding}");
+                failed = true;
+            }
+            if (failed)
+            {
+                Console.Error.WriteLine($"{step.Title}: failed.");
+                return Outcome.Failed;
+            }
+            Console.WriteLine($"{step.Title}: {Count(files.Count, "file")} checked.");
+            return Outcome.Done;
+        }
+
+        // Why a file does not hold a header, or null: of its first lines, those that hold any header line must be as many as the
+        // header has and hold one each, in order. Lines end at `\n`, `\r\n` or `\r`; the texts compare byte by byte.
+        internal static string? HeaderFinding(ReadOnlySpan<byte> bytes, List<byte[]> lines, long within)
+        {
+            if (!System.Text.Unicode.Utf8.IsValid(bytes)) return "cli.invalidEncoding: Expected valid UTF-8.";
+            var held = new bool[lines.Count];
+            var count = 0;
+            var ordered = true;
+            for (var number = 0; number < within && bytes.Length > 0; number++)
+            {
+                var end = bytes.IndexOfAny((byte)'\n', (byte)'\r');
+                var line = end < 0 ? bytes : bytes[..end];
+                bytes = end < 0 ? default : bytes[(end + (bytes[end..].StartsWith("\r\n"u8) ? 2 : 1))..];
+                var any = false;
+                for (var index = 0; index < lines.Count; index++)
+                {
+                    if (line.IndexOf(lines[index]) < 0) continue;
+                    any = held[index] = true;
+                }
+                if (!any) continue;
+                if (count >= lines.Count || line.IndexOf(lines[count]) < 0) ordered = false;
+                count++;
+            }
+            var missing = Array.IndexOf(held, false);
+            if (missing >= 0) return $"build.missingHeader: '{Encoding.UTF8.GetString(lines[missing])}' is missing in {FirstLines(within)}.";
+            return ordered && count == lines.Count ? null : $"build.missingHeader: The header lines do not stand once each and in order in {FirstLines(within)}.";
         }
 
         // The files in a copy step's folder that it or another copy step into that folder that runs here copies.

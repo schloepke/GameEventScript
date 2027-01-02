@@ -161,7 +161,8 @@ file as GES's own when its text is a source it embeds. See [Built-in schemas](..
 
 `build` runs the steps of a [build file](../../../specs/Build.md#running-a-build) in dependency order
 (Since: 0.7.0): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
-kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
+kills it and exits with 130), `copy` steps and `headers` steps, which check that files hold the lines of a header
+([Headers steps](../../../specs/Build.md#headers-steps), Since: Unreleased), with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
 `--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
 `.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)), but not one that printed warnings (Since: Unreleased); `imports` and `open` of its `scripts` and `compile` steps
 are the options `--import` and `--open` ([imports of scripts](../../../specs/Build.md#imports-of-scripts), Since: Unreleased); it prints the same text as

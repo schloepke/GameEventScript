@@ -46,7 +46,7 @@ internal sealed class BuildFile
     {
         internal int Index { get; } = index;
 
-        // The head word: generate, layout, hash, schemas, documents, scripts, compile, export, run or copy.
+        // The head word: generate, layout, hash, schemas, documents, scripts, compile, export, run, copy or headers.
         internal string Kind { get; } = kind;
 
         internal string Name { get; } = name;
@@ -106,6 +106,9 @@ internal sealed class BuildFile
 
         // A copy step: the directory below which each file keeps its path (normalized), or null for its pattern's.
         internal string? Base { get; set; }
+
+        // A headers step: the lines that each file holds.
+        internal List<Text> Lines { get; } = [];
 
         // `kind name`, as step lines name a step.
         internal string Title => Kind + " " + Name;
@@ -374,6 +377,7 @@ internal sealed class BuildFile
                 GesBuild_Step.GesBuild_Export { Value: var value } => ("export", value.Name, value),
                 GesBuild_Step.GesBuild_Run { Value: var value } => ("run", value.Name, value),
                 GesBuild_Step.GesBuild_Copy { Value: var value } => ("copy", value.Name, value),
+                GesBuild_Step.GesBuild_Headers { Value: var value } => ("headers", value.Name, value),
                 _ => throw new InvalidOperationException("Unknown step kind.")
             };
             var step = new Step(index, kind, name, node?.Start ?? 0, model, node) { Common = common };
@@ -440,6 +444,10 @@ internal sealed class BuildFile
                     FilesOf(step, value);
                     if (value.Base is not null) step.Base = BuildGlob.Normalize(Expand(value.Base, Start(Field(node, "base"), node), step.Missing));
                     FolderOf(step, value.Folder);
+                    break;
+                case GesBuild_Step.GesBuild_Headers { Value: var value }:
+                    FilesOf(step, value);
+                    step.Lines.AddRange(Texts(value.Lines, Field(node, "lines"), node, step.Missing));
                     break;
             }
             Steps.Add(step);
@@ -689,6 +697,14 @@ internal sealed class BuildFile
                     Error(offset, "build.unsafeClean", $"{step.Title} cleans '{step.FolderPath}', which is not inside the build file's directory.");
                 break;
             }
+            case GesBuild_Step.GesBuild_Headers { Value: var headers }:
+                if (step.Lines.Count == 0) Error(Start(Field(node, "lines"), node), "build.invalidStep", $"{step.Title} looks for no lines; give those of the header.");
+                foreach (var line in step.Lines)
+                    if (string.IsNullOrWhiteSpace(line.Value)) Error(line.Offset, "build.invalidStep", $"{step.Title}: a header line is blank.");
+                    else if (line.Value.IndexOfAny(['\n', '\r']) >= 0) Error(line.Offset, "build.invalidStep", $"{step.Title}: a header line has a line break; give each line as an entry of its own.");
+                if (step.Lines.Count > headers.Within)
+                    Error(Start(Field(node, "within") ?? Field(node, "lines"), node), "build.invalidStep", $"{step.Title} looks for {step.Lines.Count} lines within the first {headers.Within}; raise within.");
+                break;
             case GesBuild_Step.GesBuild_Compile { Value: var compile }:
                 if (compile.Together && compile.Output is null) Error(step.Offset, "build.invalidStep", $"{step.Title} compiles one Program with together; give output.");
                 else if (compile.Together && compile.Folder is not null) Error(Start(Field(node, "folder"), node), "build.invalidStep", $"{step.Title} compiles one Program with together into output, not into a folder.");
@@ -782,7 +798,8 @@ internal sealed class BuildFile
     }
 
     // A step depends on every other step that writes a file one of its inputs matches: a source of its set or of a set that
-    // set builds on, or an entry of its files.
+    // set builds on, or an entry of its files. A headers step does not wait for what its exclude leaves out, so that a check of
+    // `**/*.cs` does not build the project first.
     private void AddImplicitEdges()
     {
         foreach (var step in Steps)
@@ -796,13 +813,18 @@ internal sealed class BuildFile
                 foreach (var input in inputs)
                 {
                     var pattern = BuildGlob.Normalize(input.Pattern);
-                    if (!other.Outputs.Exists(output => output.Folder ? BuildGlob.MatchesBelow(pattern, output.Path) : BuildGlob.Matches(pattern, output.Path))) continue;
+                    if (!other.Outputs.Exists(output => (output.Folder ? BuildGlob.MatchesBelow(pattern, output.Path) : BuildGlob.Matches(pattern, output.Path))
+                        && !(step.Kind == "headers" && step.Exclude.Exists(exclude => Covers(exclude, output))))) continue;
                     step.Dependencies.Add(new Edge(other.Index, input.Offset));
                     break;
                 }
             }
         }
     }
+
+    // Whether a pattern matches a file, or everything in a folder: then it ends in `**`, which also matches no directory.
+    private static bool Covers(string pattern, Output output)
+        => BuildGlob.Matches(pattern, output.Path) && (!output.Folder || BuildGlob.Segments(pattern) is [.., "**"]);
 
     // The sources of a set: those of the sets it builds on, first, then its own, each entry once.
     internal List<Input> SetInputs(string name)

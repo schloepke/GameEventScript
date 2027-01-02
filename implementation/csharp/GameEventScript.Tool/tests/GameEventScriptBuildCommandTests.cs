@@ -206,6 +206,45 @@ public sealed class GameEventScriptBuildCommandTests
         StringAssert.Contains(again.StandardOutput, "copy binary: dist unchanged (1 file).\ncopy data: dist unchanged (1 file).");
     }
 
+    /// <summary>Verifies when a file holds a header: each line once and in order within the first lines, with every line end, and
+    /// only as the same bytes.</summary>
+    [TestMethod]
+    public void HeadersStandOnceAndInOrder()
+    {
+        const string missing = "build.missingHeader: 'B' is missing in the first 3 lines.";
+        const string order = "build.missingHeader: The header lines do not stand once each and in order in the first 3 lines.";
+        foreach (var (text, expected) in new (string, string?)[]
+        {
+            ("A\nB", null), ("\ufeff// A\r\n\r\n// B\r\n", null), ("#!\r# A\r# B\r", null), ("A\nB\nx\nA\n", null),
+            ("\n\nA\nB\n", missing), ("A\nb\n", missing), ("B\nA\n", order), ("A B\n", order), ("A\nB\nB\n", order), ("A\nA B\nB", order),
+            ("", "build.missingHeader: 'A' is missing in the first 3 lines.")
+        })
+            Assert.AreEqual(expected, BuildCommand.Context.HeaderFinding(System.Text.Encoding.UTF8.GetBytes(text), ["A"u8.ToArray(), "B"u8.ToArray()], 3), text);
+        Assert.AreEqual("build.missingHeader: '\u00e9' is missing in the first line.", BuildCommand.Context.HeaderFinding("e\u0301"u8, ["\u00e9"u8.ToArray()], 1));
+        Assert.AreEqual("cli.invalidEncoding: Expected valid UTF-8.", BuildCommand.Context.HeaderFinding([0x41, 0x0A, 0xED, 0xA0, 0x80], ["A"u8.ToArray()], 1));
+    }
+
+    /// <summary>Verifies that a headers step reports every file, leaves the files alone and is up to date until one changes.</summary>
+    [TestMethod]
+    public void HeadersStepReportsEveryFile()
+    {
+        Write("a.ts", "// A\n");
+        Write("b.ts", "\n");
+        Write("c.ts", "\n");
+        Write("build.gesd", Header + "steps: [headers #license, lines: ['A'], files: ['*.ts'], within: 1]\n");
+        var broken = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(1, broken.ExitCode);
+        Assert.AreEqual("b.ts: error build.missingHeader: 'A' is missing in the first line.\nc.ts: error build.missingHeader: 'A' is missing in the first line.\nheaders license: failed.\n"
+            + "build.gesd: error build.stepFailed: Build failed: 1 step failed (headers license).\n", broken.StandardError.ReplaceLineEndings("\n"));
+        Assert.AreEqual("\n", File.ReadAllText(Path.Combine(_directory, "b.ts")));
+        Write("b.ts", "// A\n");
+        Write("c.ts", "// A\n");
+        var fixedFiles = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(0, fixedFiles.ExitCode, fixedFiles.StandardError);
+        StringAssert.Contains(fixedFiles.StandardOutput, "headers license: 3 files checked.");
+        StringAssert.Contains(ToolProcess.Execute(_directory, "build").StandardOutput, "headers license: up to date.");
+    }
+
     /// <summary>Verifies that a run step's output lines carry the step's name on their own stream, also after the program
     /// closed its other stream, and that a failing program fails the step.</summary>
     [TestMethod]

@@ -48,7 +48,7 @@ the List they name (`document.unknownName`, `document.duplicateName`):
 | `:GesBuild_SetRef` | an entry of `sets` |
 
 `steps` is a List of the union `:GesBuild_Step` of the step kinds `generate`, `layout`, `hash`, `schemas`,
-`documents`, `scripts`, `compile`, `export`, `run` and `copy`, whose head words select the alternative. Every step takes
+`documents`, `scripts`, `compile`, `export`, `run`, `copy` and `headers`, whose head words select the alternative. Every step takes
 `after`, steps that must run first, and `systems`, the systems (`#macos`, `#linux`, `#windows`) on which it runs; a step
 without `systems` runs on every system.
 
@@ -64,6 +64,7 @@ without `systems` runs on every system.
 | `export` | exports store documents of a set as `ges store export` does |
 | `run` | runs an external `program` with `arguments` in `directory`, with `inputs` and `outputs` for incremental builds; `checks` makes it run under `--check` |
 | `copy` | copies `files` from `base` into `folder`, optionally emptying it first (`clean`) |
+| `headers` | checks that `files` hold the `lines` of a header, such as a license ([Headers steps](#headers-steps), *Since: Unreleased*) |
 
 `sets` name schema sets: `files`, the `with` sets they extend and `parameters`, a Map of the set's
 [parameters](Schemas.md#set-parameters). `defaults.generate` holds generation options that every `generate` step takes
@@ -225,7 +226,8 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
    writes a file one of its inputs matches: a source of its set or of the sets that set builds on, or an entry of its
    `files` or `inputs`; a pattern that could match inside a step's `folder` counts, and so does a pattern that could
    match an entry of a `run` step's `outputs`, an entry with wildcards counting as the folder before its first wildcard
-   segment. Steps run in dependency order, among the steps that are ready the earliest in the file first.
+   segment. A `headers` step does not depend on a step whose files its `exclude` leaves out
+   ([Headers steps](#headers-steps)). Steps run in dependency order, among the steps that are ready the earliest in the file first.
 5. **Parameters.** The parameters of every set a selected step uses must be declared by a source of the set
    (`build.unknownParameter`), with a literal of the declared kind and unit (`build.parameterType`): `:Number`,
    `:Percentage` or `:Quantity(unit)`. A set's values extend those of the sets it builds on. `--param name=literal`
@@ -235,7 +237,8 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
    every value of its set. `ges document check --param name=literal` checks its values against the sources of
    `--schema` with the same codes and exit code.
 6. **Steps.** Each CLI step runs in process as the CLI command its kind names, on the paths of its files relative to the
-   current directory; `run` and `copy` steps follow [their own rules](#run-steps). A step with `systems` that excludes
+   current directory; `run` and `copy` steps follow [their own rules](#run-steps), and so do
+   [`headers` steps](#headers-steps). A step with `systems` that excludes
    this system prints `skip <kind> <name>: only on <systems>.` and counts as skipped. A step whose key is unchanged since
    its last successful run prints `<kind> <name>: up to date.` instead of running ([Incremental builds](#incremental-builds)).
 
@@ -261,7 +264,8 @@ the `ges` commands it runs, one line each, with an output that a command prints 
 hash`, `>`; arguments are quoted for a POSIX shell, and an entry that matches nothing yet is printed as written. A `run`
 step prints as a shell runs it, its `environment` entries before the program, in `(cd <directory> && …)` when its
 directory is not the current one; a `copy` step prints `copy <name>: <files> [except <patterns>] [below <base>] into
-<folder>[, cleaning it].`
+<folder>[, cleaning it].`, and a `headers` step
+`headers <name>: <lines> in the first <within> lines of <files> [except <patterns>][, tracked by git].`
 
 ### Run steps
 
@@ -303,6 +307,60 @@ into. The step prints `copy <name>: N files copied to <folder>[, K removed].` or
 `copy <name>: <folder> unchanged (N files).`; under `--check` it reports changed and missing files and, with `clean`, the files it would remove (`error cli.outdated: <file> is not
 copied.`).
 
+### Headers steps
+
+> **Since: Unreleased**
+
+A `headers` step checks that files of any kind hold a header, such as a copyright and a license identifier:
+
+```gesd
+headers #license, lines: ['Copyright 2026 Ada Lovelace', 'SPDX-License-Identifier: Apache-2.0'],
+  files: ['**/*.swift', '**/*.py', '**/*.ges'], exclude: ['**/Generated/**'], tracked: true
+```
+
+| Field | Meaning |
+| --- | --- |
+| `lines` | 1 to 16 texts, the lines of the header in their order |
+| `files`, `exclude` | the files, as [every file list](#paths-and-file-lists) |
+| `within` | how many lines from the start of a file may hold the header, 1 to 100, by default 6 |
+| `tracked` | takes only the files that git tracks, by default false |
+
+Of the first `within` lines of a file, those that hold any of `lines` must be as many as `lines` has, the first of them
+with the first text, and so on. So the header stands there once, in order. A text matches anywhere in a line, byte for
+byte: comment signs do not matter, and a shebang, a prolog or a byte order mark may come first. Other lines may stand
+between. Lines end at `\n`, `\r\n` or `\r`. The whole file must be UTF-8.
+
+Every file that fails gets one line on standard error, in scalar order of the paths. Then the step prints
+`headers <name>: failed.` and fails, also under `--check`, where it runs as always. Without a finding it prints
+`headers <name>: N files checked.` It never changes a file.
+
+```text
+src/main.swift: error build.missingHeader: 'SPDX-License-Identifier: Apache-2.0' is missing in the first 6 lines.
+src/tool.py: error build.missingHeader: The header lines do not stand once each and in order in the first 6 lines.
+src/old.py: error cli.invalidEncoding: Expected valid UTF-8.
+```
+
+`cli.io` reports a file that cannot be read. No `lines`, a blank one, one with a line break and more `lines` than `within`
+are `build.invalidStep`.
+
+The step runs after the steps that write files its entries may match. It does not wait for those whose output an
+`exclude` pattern leaves out, a folder by a pattern that ends in `**`. So a check of `**/*.swift` without the generated
+folders generates nothing first.
+
+With `tracked: true` the step asks git once for its list and matches the entries against it. Paths that git lists are
+those below the build file's directory.
+
+- An entry that matches no file of the list is `build.noMatch` unless it is optional.
+- A file that git tracks but that was deleted counts as missing, so it is no finding. A symbolic link counts only where an
+  entry without wildcards names it.
+- Without git on `PATH`, or where git finds no repository or refuses it, every matching file is checked. The build then
+  says once, before its summary:
+  `note: 'tracked: true' needs git and a repository; without them every matching file is checked.`
+- The command is `git -c core.fsmonitor=false ls-files -z`, started without a shell in the build file's directory, with
+  `GIT_NO_LAZY_FETCH=1` and `GIT_ALLOW_PROTOCOL=none` in its environment. So git starts no program that the configuration
+  of the repository names: no file system monitor, and no transport to fetch objects that a partial clone lacks.
+- `--plan` does not start git.
+
 Ctrl-C (SIGINT) ends the build at once: the CLI kills the running program with everything it started, removes its
 temporary folder and exits with code 130 without a message.
 
@@ -323,10 +381,11 @@ over
 - the step's kind, name and resolved arguments, with its parameters (also those of `--param`) and variables (also those
   of `--set`): for a CLI step the arguments of the commands it runs, as `--plan` prints them but with paths relative to
   the build file, and the files they write; for a `run` step its program, arguments, directory and `environment`
-  entries; for a `copy` step its folder, `clean` and each file with its destination;
+  entries; for a `copy` step its folder, `clean` and each file with its destination; for a `headers` step its `lines`, `within` and `tracked`;
 - its input files in scalar order of their paths, each with its content hash and permissions: the sources of its set
   and of the sets that set builds on, for a `generate` step also those of its `useSchemas` and `useModels` steps; the
-  files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files;
+  files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files; the files that a `headers`
+  step selects, so a file that git starts to track counts too;
 - its output files with the same: an `output`; the files of a generated `folder` that its manifest lists, and the
   manifest; the programs of a `compile` folder; the destinations of a `copy` step and, with `clean`, the files in its
   folder that it would remove; the entries of a `run` step's `outputs` as written, and the files they name: an entry
@@ -396,7 +455,7 @@ A second build without changes prints `<kind> <name>: up to date.` per step and
 and were skipped (`, K skipped`), each part only when it is not zero, apart from `done`.
 The header names what was selected (`target dist`, `step pin`, or `all steps`); `--check` says `Check` and `Checked`.
 A step line reports what the step did: `N schemas checked`, `N documents checked`, `N programs checked`,
-`N files checked as one program`, `<file> written` or `unchanged`, or for a folder `N files written to <folder>[, K removed]`
+`N files checked as one program`, `N files checked` for `headers`, `<file> written` or `unchanged`, or for a folder `N files written to <folder>[, K removed]`
 or `<folder> unchanged (N files)`, counted over the files of its generation manifest. A failing step prints the
 diagnostics of its commands and `<kind> <name>: failed.`; an error at a place in a schema stands once in a build, at the first step
 that finds it, and another step that fails for it prints only its own line (*Since: Unreleased*). The steps that depend on a failed step do not run, and without
@@ -416,7 +475,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | `build.unknownVariable` | a `{name}` that no variable declares, a `build.local.gesd` entry or a `--set` (exit code 2) for a name that is no declared variable |
 | `build.missingVariable` | a variable without a value that a step that runs uses |
 | `build.variableType` | a `build.local.gesd` value that is no Text |
-| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; `imports` or `open` of a `scripts` or `compile` step without `set`, or with an entry that is no import; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
+| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; `imports` or `open` of a `scripts` or `compile` step without `set`, or with an entry that is no import; `headers` without `lines`, with a blank one, one with a line break or more of them than `within`; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
 | `build.invalidReference` | `useSchemas` naming no `generate` step with a `schemaSet` of the same language, `useModels` naming no `generate` step with `model` of the same language |
 | `build.cycle` | a cycle of step dependencies, of sets through `with` or of targets through `includes`, at the reference that closes it |
 | `build.outputConflict` | two steps writing the same file, or one writing into the `folder` of another, at the later step's output; copy steps may share folders, `run` outputs are not checked; two files of one step on one path |
@@ -424,6 +483,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | `build.unknownTarget` | a name that is neither a target nor a step |
 | `build.unknownParameter` | a parameter that no source of its set declares, or a `--param` that no selected set declares (in `ges document check`: no source of `--schema`) |
 | `build.parameterType` | a parameter value of another kind or unit than its declaration, here or in `ges document check --param` |
+| `build.missingHeader` | a file that does not hold the lines of a `headers` step |
 | `build.noMatch` | a file-list entry that matches nothing, a `files` list that `exclude` empties, a `run` directory that does not exist |
 | `build.programNotFound` | a `run` program that does not exist, is not executable or is not on `PATH`, or that does not start |
 | `build.unsafeArgument` | on Windows, an argument with `"&\|<>^%` for a `.cmd` or `.bat` program |
@@ -578,7 +638,8 @@ with `--plan` or `--no-build`; each is a usage error (`cli.usage`, exit code 2).
 
 The watch covers the input files of the selected steps that run here (for a launch, the steps of its `build` target):
 the sources of a step's set and of the sets it builds on, for a `generate` step also those of its `useSchemas` and
-`useModels` steps; the files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files. Each entry is
+`useModels` steps; the files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files; the files that a `headers` step
+selects, with `tracked` by asking git again. Each entry is
 expanded again when a directory that holds a watched file, or one of its parents up to the build file's directory,
 changed its modification time, and at least every 2 s, so a new file that an entry matches and a removed one count as
 changes; the polls between compare the files of the last expansion. Files that a selected step writes are not watched:
@@ -632,7 +693,7 @@ fails or a program is missing, it keeps watching and starts the processes after 
 later successful build a process restarts when one of its `restart` steps changed its output in that build, or in a
 failed build since the process last started. A step changed its output when it ran, was not up to date, and the files it
 writes differ afterwards: its `output`, the files in its `folder`, the entries of a `run` step's `outputs`; a `run` step
-without `outputs` that ran counts as changed, while `schemas`, `documents` and `scripts` steps write nothing and restart
+without `outputs` that ran counts as changed, while `schemas`, `documents`, `scripts` and `headers` steps write nothing and restart
 no process. After a reload a process also restarts when its program, arguments, directory or environment changed; a
 process the file no longer declares stops and prints `process <name>: stopped.`, and a new one starts. A failed build
 restarts nothing, and the processes keep running.

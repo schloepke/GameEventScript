@@ -10,7 +10,7 @@ extension Build {
     /// The model of the schema `:GesBuild`: a plain value that is never encoded.
     struct GesBuild: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:GesBuild`, which wire records of it carry too; a test that compares it notices stale generated code.
-        static let schemaHash: UInt64 = 0xd05f9c8a72d21d5b
+        static let schemaHash: UInt64 = 0x0e4bc8eaf9f0abf2
         /// The name of the schema `:GesBuild`, which a resolver that answers this model names.
         static let schemaName = "GesBuild"
 
@@ -23,7 +23,7 @@ extension Build {
         /// `defaults: :GesBuild_Defaults optional`.
         var defaults: GesBuild_Defaults?
 
-        /// `steps: :List(:GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy) max 256`.
+        /// `steps: :List(:GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy | :GesBuild_Headers) max 256`.
         var steps: [GesBuild_Step]
 
         /// `targets: :List(:GesBuild_Target) max 64 optional`.
@@ -713,6 +713,87 @@ extension Build {
             var ordinal: UInt8 {
                 switch self {
                 case .hash: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
+        }
+    }
+
+    /// The model of the schema `:GesBuild_Headers`: a plain value that is never encoded.
+    struct GesBuild_Headers: Hashable, Sendable, Codable, Identifiable, GesBuild_StepCommon, GesBuild_Files, GesModel {
+        /// The hash of the schema `:GesBuild_Headers`, which wire records of it carry too; a test that compares it notices stale generated code.
+        static let schemaHash: UInt64 = 0x536b24d18742ec72
+        /// The name of the schema `:GesBuild_Headers`, which a resolver that answers this model names.
+        static let schemaName = "GesBuild_Headers"
+
+        /// `name: :Tag max 32 key`.
+        var name: String
+
+        /// `kind: :Tag(#headers)`.
+        var kind: KindTag
+
+        /// `after: :List(:Tag max 32 name in steps) max 16 optional`.
+        var after: [String]?
+
+        /// `systems: :List(:Tag(#macos, #linux, #windows)) max 3 optional`.
+        var systems: [GesBuild_System]?
+
+        /// `lines: :List(:Text max 1024) max 16`.
+        var lines: [String]
+
+        /// `files: :List(:Text max 256 | :GesBuild_Optional) max 64`.
+        var files: [GesBuild_Input]
+
+        /// `exclude: :List(:Text max 256) max 32 optional`.
+        var exclude: [String]?
+
+        /// `within: :Number integer between 1 and 100 default 6`.
+        var within: Int
+
+        /// `tracked: :Boolean default false`.
+        var tracked: Bool
+
+        /// The key `name`, which identifies the record in a keyed list.
+        var id: String { self.name }
+
+        /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
+        init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, lines: [String] = [], files: [GesBuild_Input] = [], exclude: [String]? = nil, within: Int = 6, tracked: Bool = false) {
+            self.name = name
+            self.kind = kind
+            self.after = after
+            self.systems = systems
+            self.lines = lines
+            self.files = files
+            self.exclude = exclude
+            self.within = within
+            self.tracked = tracked
+        }
+
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues14944b1632c0cea1.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues14944b1632c0cea1.value(self, stored: true) }
+
+        /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
+        /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Headers(value, "") }
+
+        /// The tags, in declared order; the raw value is the tag's name.
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
+            /// The tag `#headers`.
+            case headers
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .headers: return 0
                 }
             }
 
@@ -1719,6 +1800,8 @@ extension Build {
         case gesBuild_Run(GesBuild_Run)
         /// The alternative `:GesBuild_Copy`.
         case gesBuild_Copy(GesBuild_Copy)
+        /// The alternative `:GesBuild_Headers`.
+        case gesBuild_Headers(GesBuild_Headers)
     }
 
     /// The union `:GesBuild_Input`: its alternatives in declared order.

@@ -56,6 +56,9 @@ internal static class BuildGlob
     // Whether a normalized path matches a pattern.
     internal static bool Matches(string pattern, string path) => MatchSegments(Segments(pattern), 0, Segments(path), 0, prefix: false);
 
+    // The same for the segments of both.
+    internal static bool Matches(List<string> pattern, List<string> path) => MatchSegments(pattern, 0, path, 0, prefix: false);
+
     // Whether some path below the folder, a normalized path, can match the pattern.
     internal static bool MatchesBelow(string pattern, string folder) => MatchSegments(Segments(pattern), 0, Segments(folder), 0, prefix: true);
 
@@ -152,10 +155,10 @@ internal static class BuildGlob
         }
     }
 
-    private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
+    internal static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
 
     // Whether a path names a file, following a symbolic link: File.Exists also holds for a link that points to nothing.
-    private static bool IsFile(string path)
+    internal static bool IsFile(string path)
     {
         var info = new FileInfo(path);
         if (info.LinkTarget is null) return info.Exists;

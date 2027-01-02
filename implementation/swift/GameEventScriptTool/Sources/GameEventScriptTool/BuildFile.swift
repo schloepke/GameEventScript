@@ -66,7 +66,7 @@ final class BuildFile {
 
     final class Step {
         let index: Int
-        // The head word: generate, layout, hash, schemas, documents, scripts, compile, export, run or copy.
+        // The head word: generate, layout, hash, schemas, documents, scripts, compile, export, run, copy or headers.
         let kind: String
         let name: String
         let offset: Int
@@ -101,6 +101,8 @@ final class BuildFile {
         var outputPatterns: [String] = []
         // A copy step: the directory below which each file keeps its path (normalized), or nil for its pattern's.
         var base: String?
+        // A headers step: the lines that each file holds.
+        var lines: [Text] = []
 
         init(index: Int, kind: String, name: String, offset: Int, model: Build.GesBuild_Step, node: Located, common: any Build.GesBuild_StepCommon) {
             self.index = index
@@ -392,6 +394,7 @@ final class BuildFile {
                 case .gesBuild_Export(let value): ("export", value.name, value)
                 case .gesBuild_Run(let value): ("run", value.name, value)
                 case .gesBuild_Copy(let value): ("copy", value.name, value)
+                case .gesBuild_Headers(let value): ("headers", value.name, value)
                 }
             let step = Step(index: index, kind: kind, name: name, offset: node.offset ?? 0, model: model, node: node, common: common)
             step.systems = common.systems?.map { system in
@@ -481,6 +484,9 @@ final class BuildFile {
                 filesOf(value)
                 if let base = value.base { step.base = BuildGlob.normalize(expand(base, Self.start(Self.field(node, "base"), node), &step.missing)) }
                 output(value.folder, "folder", folder: true)
+            case .gesBuild_Headers(let value):
+                filesOf(value)
+                step.lines = texts(value.lines, Self.field(node, "lines"), node, &step.missing)
             }
             steps.append(step)
         }
@@ -685,6 +691,19 @@ final class BuildFile {
             } else if inside == ".." || inside.hasPrefix("../") || inside.hasPrefix("/") {
                 error(offset, "build.unsafeClean", "\(step.title) cleans '\(step.folderPath!)', which is not inside the build file's directory.")
             }
+        case .gesBuild_Headers(let headers):
+            if step.lines.isEmpty { error(Self.start(Self.field(node, "lines"), node), "build.invalidStep", "\(step.title) looks for no lines; give those of the header.") }
+            for line in step.lines {
+                if line.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    error(line.offset, "build.invalidStep", "\(step.title): a header line is blank.")
+                } else if line.value.utf8.contains(where: { $0 == 10 || $0 == 13 }) {
+                    error(line.offset, "build.invalidStep", "\(step.title): a header line has a line break; give each line as an entry of its own.")
+                }
+            }
+            if step.lines.count > headers.within {
+                let offset = Self.field(node, "within").offset ?? Self.start(Self.field(node, "lines"), node)
+                error(offset, "build.invalidStep", "\(step.title) looks for \(step.lines.count) lines within the first \(headers.within); raise within.")
+            }
         case .gesBuild_Compile(let compile):
             if compile.together && compile.output == nil {
                 error(step.offset, "build.invalidStep", "\(step.title) compiles one Program with together; give output.")
@@ -802,7 +821,8 @@ final class BuildFile {
     }
 
     // A step depends on every other step that writes a file one of its inputs matches: a source of its set or of a set that
-    // set builds on, or an entry of its files.
+    // set builds on, or an entry of its files. A headers step does not wait for what its exclude leaves out, so that a check of
+    // `**/*.cs` does not build the project first.
     private func addImplicitEdges() {
         for step in steps {
             var inputs: [Input] = []
@@ -811,12 +831,21 @@ final class BuildFile {
             for other in steps where other !== step && !step.dependencies.contains(where: { $0.step == other.index }) {
                 for input in inputs {
                     let pattern = BuildGlob.normalize(input.pattern)
-                    guard other.outputs.contains(where: { $0.folder ? BuildGlob.matchesBelow(pattern, $0.path) : BuildGlob.matches(pattern, $0.path) }) else { continue }
+                    let writes = other.outputs.contains { output in
+                        (output.folder ? BuildGlob.matchesBelow(pattern, output.path) : BuildGlob.matches(pattern, output.path))
+                            && !(step.kind == "headers" && step.exclude.contains { Self.covers($0, output) })
+                    }
+                    guard writes else { continue }
                     step.dependencies.append(Edge(step: other.index, offset: input.offset))
                     break
                 }
             }
         }
+    }
+
+    // Whether a pattern matches a file, or everything in a folder: then it ends in `**`, which also matches no directory.
+    private static func covers(_ pattern: String, _ output: Output) -> Bool {
+        BuildGlob.matches(pattern, output.path) && (!output.folder || BuildGlob.segments(pattern).last == "**")
     }
 
     // The sources of a set: those of the sets it builds on, first, then its own, each entry once.

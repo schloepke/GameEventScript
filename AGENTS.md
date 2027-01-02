@@ -13,9 +13,9 @@
 - Independent Python Conformance runner: `conformance/runner`.
 - Internal C# Conformance adapter: `implementation/csharp/GameEventScript.Conformance/adapter`.
 - C# Syntax module (lexer, parser, schema sets, script validation, highlighter): `implementation/csharp/GameEventScript.Syntax`.
-- C# module of the help for editors (completion, hover, definition, uses): `implementation/csharp/GameEventScript.Editing/src`. Internal and not
-  packable; only the C# tool and the Conformance adapter use it.
 - Swift Syntax module, with the same parts: `implementation/swift/GameEventScriptSyntax`.
+- Help for editors and the formatter: C# `implementation/csharp/GameEventScript.Editing`, Swift `implementation/swift/GameEventScriptEditing`
+  (formatter only, until the Swift CLI has a language server). Internal modules, in no package.
 - C# CLI tool: `implementation/csharp/GameEventScript.Tool/src`.
 - Language server of the C# CLI (`dotnet ges lsp`): `implementation/csharp/GameEventScript.Tool/src/Lsp`. Contract: `specs/LanguageServer.md`.
 - C# native tests: each module’s `tests` directory; shared test support and
@@ -201,7 +201,9 @@ the Package.swift and C# project references, and pins typical selections.
   `scripts/port-names-baseline.txt`; a new or resolved difference fails until
   the baseline is regenerated with `--update-baseline`. It also checks the
   explicit exports of both TypeScript package indexes against C# type names,
-  apart from its rationale-bearing `TYPESCRIPT_ONLY` list. Its controls are
+  apart from its rationale-bearing `TYPESCRIPT_ONLY` list. `AHEAD` names the
+  module in which one port has more types (Editing: C# has the help for editors);
+  files with a type of both ports need full parity. Its controls are
   `python3 scripts/test-port-names.py`; C# CI runs both.
 - Preserve unrelated user changes and never revert them without an explicit
   request.
@@ -1275,6 +1277,20 @@ Syntax keeps trees, notes and resolver of a validation only with the internal `K
 the binder gives, and asks broken texts (`--mutants N`) for answers outside the text. A change of scopes or name roles in the binder therefore
 changes `GesScriptText` too. Completion is pinned by `conformance/suites/editing` (kind and capability `editing`, which Swift and TypeScript omit); after a
 change of it insert each offered name at its place and check that no finding about it appears, also in a real project.
+
+`GesSourceFormatter` in Editing (specs/Layout.md) is the one formatter of `.ges`, `.gess` and `.gesd`, behind `ges format`, `schema format`, `document format` without
+`--blocks` and the language server. It works on tokens and changes only white space and line breaks. `GesLayoutSource` gives each token a kind, flags and its breaks;
+`GesLayout` decides about white space from these alone; then the result is read again and compared, and a difference is refused (`format.changedSource`), never written.
+A new form of a language needs the kinds of its words in `GesLayoutSource` and a case with a comment at each place in `conformance/suites/formatting`. A line break carries meaning:
+with a maximum, a break gets its decision, and one that the parser does not take is dropped. `python3 scripts/test-format-roundtrip.py` formats all corpus sources and seeded mangled
+ones (`--mutants N`) and requires equal tokens, comments, Programs, values and canonical forms, idempotence and equal bytes of both ports; `python3 scripts/test-cli-format.py`
+checks the command and `.editorconfig` in both CLIs. `.editorconfig` is read by the tools (`EditorConfig`), and only its standard keys count; no key of our own.
+`GesDocument.Print` and `document format --blocks` print values anew and are not the formatter.
+Neither the repository's corpus nor its examples are formatted on purpose.
+
+The language server writes no file: formatting, the quick fix for `build.missingHeader` and `ges/header` are edits that the client makes. `tracked: true` steps count for new
+files only, because only git can tell their files.
+
 With `--schema` and without `--import`, `check`, `compile`, `run`, the console with `:load`, `:reload` and drafts, `--scenario` and build steps import
 all handle types, external types and extension namespaces of the set, but no messages, because their direction is unknown, and no set of imports.
 `check` and `compile` without `--import`, and `run` always, also import `inbound Main` and `outbound Console by name` from `ges.cli` (`CliImports` of

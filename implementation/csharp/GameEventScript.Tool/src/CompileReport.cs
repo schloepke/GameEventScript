@@ -36,9 +36,10 @@ internal static class CompileReport
     }
 
     // What `check` reports of the sources of a builder: every finding of their validation, or its warnings and the errors of compiling them.
-    internal static IReadOnlyList<GesDiagnostic> Check(GesProgramBuilder builder)
+    internal static IReadOnlyList<GesDiagnostic> Check(GesProgramBuilder builder) => Check(builder, builder.Validate());
+
+    internal static IReadOnlyList<GesDiagnostic> Check(GesProgramBuilder builder, GesScriptValidation validation)
     {
-        var validation = builder.Validate();
         if (validation.HasErrors) return validation.Diagnostics;
         try
         {

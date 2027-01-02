@@ -61,6 +61,8 @@ public sealed class GameEventScriptLicensePolicyTests
 
         var conformance = XDocument.Load(Path.Combine(TestRepositoryPaths.Root, "implementation", "csharp", "GameEventScript.Conformance", "adapter", "GameEventScript.ConformanceAdapter.csproj"));
         Assert.AreEqual("false", SingleValue(conformance, "IsPackable"), "Internal Conformance must not enter NuGet distribution.");
+        var editing = XDocument.Load(Path.Combine(TestRepositoryPaths.Root, "implementation", "csharp", "GameEventScript.Editing", "src", "GameEventScript.Editing.csproj"));
+        Assert.AreEqual("false", SingleValue(editing, "IsPackable"), "The internal help for editors enters the tool packages only.");
     }
 
     [TestMethod]

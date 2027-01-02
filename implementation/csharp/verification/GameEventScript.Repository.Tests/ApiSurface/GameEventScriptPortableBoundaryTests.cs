@@ -92,6 +92,26 @@ public sealed class GameEventScriptPortableBoundaryTests
         Assert.HasCount(0, violations, "Unordered dictionary input adapters belong in CSharpBridge:\n" + string.Join("\n", violations));
     }
 
+    /// <summary>Verifies that the help for editors stays internal and free of files, threads and every product library but Syntax.</summary>
+    [TestMethod]
+    public void TheEditingModuleIsInternalAndPortable()
+    {
+        var editing = Assembly.Load("GameEventScript.Editing");
+        Assert.HasCount(0, editing.GetExportedTypes());
+        using var stream = File.OpenRead(editing.Location);
+        using var assembly = new PEReader(stream);
+        var metadata = assembly.GetMetadataReader();
+        var libraries = metadata.AssemblyReferences.Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name)).Where(name => name.StartsWith("GameEventScript.", StringComparison.Ordinal));
+        CollectionAssert.AreEqual(new[] { "GameEventScript.Syntax" }, libraries.ToArray());
+        var forbidden = metadata.TypeReferences
+            .Select(handle => metadata.GetTypeReference(handle))
+            .Select(type => metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name))
+            .Where(name => name.StartsWith("System.IO.", StringComparison.Ordinal) || name.StartsWith("System.Threading.", StringComparison.Ordinal) || name.StartsWith("System.Net.", StringComparison.Ordinal) ||
+                           name.StartsWith("System.Diagnostics.Process", StringComparison.Ordinal) || name.StartsWith("System.Reflection.Emit", StringComparison.Ordinal) || name is "System.DateTime" or "System.DateTimeOffset" or "System.Random")
+            .ToArray();
+        Assert.HasCount(0, forbidden, string.Join(", ", forbidden));
+    }
+
     private static bool ContainsDictionary(Type type)
     {
         if (type.HasElementType) return ContainsDictionary(type.GetElementType()!);

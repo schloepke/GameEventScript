@@ -23,7 +23,7 @@ swift test --package-path "$ges_root/implementation/swift/GameEventScriptSwiftBr
 
 swift build --package-path "$ges_root/implementation/swift/GameEventScriptConformance" \
     --scratch-path "$ges_root/artifacts/swift/linux/conformance" "${build[@]}" --configuration release --product ges-conformance-adapter
-python3 "$ges_root/conformance/runner/main.py" run --kind supported \
+python3 "$ges_root/conformance/runner/main.py" run --kind supported --omits editing \
     --output "$ges_root/artifacts/swift/linux/ConformanceResults.json" \
     --adapter "$ges_root/artifacts/swift/linux/conformance/release/ges-conformance-adapter"
 

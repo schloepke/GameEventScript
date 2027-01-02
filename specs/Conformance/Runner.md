@@ -124,6 +124,8 @@ V1 defines these optional IDs:
   through one (the action `callFunction`, *Since: Unreleased*)
 - `message-check`: the [message check](../Schemas.md#message-check) of a message against its schema (`schemaApi` cases with
   `checkMessages`, *Since: Unreleased*)
+- `editing`: [help while writing](../LanguageServer.md#help-while-writing) (the kind `editing`, *Since: Unreleased*). Only an
+  environment with a language server has it, so the Swift and TypeScript ports omit it
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
 `external-values`, `lazy-records`, `message-derivation`, `commit-writer`, `extension-check`, `external-declarations`, `function-calls` and `message-check`; its network client without datagrams, GES encryption and stores of its own omits

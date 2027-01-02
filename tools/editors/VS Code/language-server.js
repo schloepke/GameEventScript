@@ -163,7 +163,7 @@ function registerLanguageServer(vscode, context, output, { completions, load = (
                 diagnosticCollectionName: 'ges',
             });
             started.registerFeature({
-                fillClientCapabilities(capabilities) { capabilities.experimental = { ...capabilities.experimental, gesStatus: true }; },
+                fillClientCapabilities(capabilities) { capabilities.experimental = { ...capabilities.experimental, gesStatus: true, gesSource: true }; },
                 initialize() {}, getState() { return { kind: 'static' }; }, clear() {},
             });
             started.onNotification('ges/status', state => {
@@ -203,6 +203,10 @@ function registerLanguageServer(vscode, context, output, { completions, load = (
 
     const queue = (...steps) => work = steps.reduce((before, step) => before.then(step), work);
     context.subscriptions.push(item,
+        // The schemas of GES have no file. A definition in one opens its text, which the server gives, as a read-only document.
+        vscode.workspace.registerTextDocumentContentProvider('ges', {
+            provideTextDocumentContent: async uri => (await client?.sendRequest('ges/source', { uri: uri.toString() }))?.text ?? '',
+        }),
         { dispose() { syntaxOnly?.dispose(); traceOutput?.dispose(); } },
         vscode.window.onDidChangeActiveTextEditor(show),
         vscode.workspace.onDidGrantWorkspaceTrust(() => queue(start)),

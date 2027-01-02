@@ -1,17 +1,19 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
+using System.Collections.Generic;
 using GameEventScript.Syntax;
 
-namespace GameEventScript.Tool;
+namespace GameEventScript.Editing;
 
 // The lines of a text for the two ways to name a place: findings count lines and Unicode scalars from 1 and do not count a leading
 // byte order mark, the protocol counts lines and UTF-16 units from 0. A line ends at CR, LF or CRLF in both.
-internal sealed class LspLines
+internal sealed class GesTextLines
 {
     private readonly List<int> _starts = [0];
 
-    internal LspLines(string text)
+    internal GesTextLines(string text)
     {
         Text = text;
         for (var index = 0; index < text.Length; index++)

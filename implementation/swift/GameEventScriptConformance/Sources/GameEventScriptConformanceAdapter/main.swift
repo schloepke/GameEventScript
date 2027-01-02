@@ -66,6 +66,9 @@ do {
                     observations[id] = try provider.observation(test)
                 } else if ["loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) {
                     observations[id] = try ApiObservations.run(test)
+                } else if kind == "editing" {
+                    // The runner skips the case for the missing capability; its sources still serve the comparison of trees.
+                    observations[id] = ["status": "error", "detail": "Help while writing is not supported"]
                 } else if kind == "programBinary" {
                     observations[id] = try BinaryObservations.run(test)
                 } else if kind == "scriptApi" {

@@ -6,7 +6,8 @@
 > **Since: Unreleased**
 
 The language server of `dotnet ges` shows errors and warnings while you type, in scripts, schemas, documents and build
-files. It shows what `ges build --check` would report, also for texts you have not saved.
+files. It shows what `ges build --check` would report, also for texts you have not saved. It also helps while you write: it completes
+names, explains them, and finds their declarations and uses.
 
 ## Install the server
 
@@ -41,6 +42,28 @@ a step to get all findings.
 
 If a build file uses [variables](../../specs/Build.md#variables), give their values in `build.local.gesd`. An editor
 started from the Dock or the start menu does not see the environment of your shell.
+
+## Help while writing
+
+In this script the cursor stands at `|`:
+
+```text
+on Hit(part, damage) {
+  emit Fi|
+}
+```
+
+The list offers the message `Fire` of your schemas and writes `Fire(at: )` with the cursor behind the label.
+
+- **Completion** offers what may stand at a place: messages with their labels, the fields behind a dot, tags, types, and in documents and
+  build files the keys and values of the schema.
+- **Hover** shows the declaration with the comment above it. So a comment above a message or a field in a schema helps
+  everyone who writes scripts.
+- **Go to definition** works across scripts, schemas and documents, also into the schemas of GES.
+- **Find references** searches all files of your build files, also texts you have not saved.
+
+A type makes the list better: write `on Hit(target as @Unit)`, and behind `target.` stand the fields of a unit. Names that a script does not
+import are not offered.
 
 ## Visual Studio Code
 

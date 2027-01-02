@@ -987,7 +987,8 @@ or SIGTERM (`143`) end it ([Watching](../../../specs/Build.md#watching)).
 `dotnet ges lsp` is the language server for editors. An editor starts it and talks to it over standard input and
 output; it takes no other options than `--help` and `--stdio`, which changes nothing. It finds the `build.gesd` that
 checks an open file and shows the findings of `dotnet ges build --check` while you type, also in texts that are not
-saved. It writes no file and starts no program.
+saved. It completes names, shows their declarations and finds their definitions and uses in scripts, schemas and documents.
+It writes no file and starts no program.
 
 [Editor setup](../../../docs/guide/Editors.md) shows the configuration of editors.
 [Language server](../../../specs/LanguageServer.md) owns the contract. `python3 scripts/test-lsp.py` checks the server

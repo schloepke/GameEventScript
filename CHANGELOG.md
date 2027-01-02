@@ -73,9 +73,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ### Added
 - `dotnet ges lsp` is a language server: editors show the errors and warnings of `ges build --check` while you type, in scripts,
   schemas, documents and build files, also for texts that are not saved. It finds the `build.gesd` that checks a file by itself
-  ([Language server](specs/LanguageServer.md), [Editor setup](docs/guide/Editors.md)). The Swift CLI has no server yet.
+  ([Language server](specs/LanguageServer.md), [Editor setup](docs/guide/Editors.md)). It also helps while you write: completion of messages with
+  their labels, fields, tags, types, extensions and visible names in scripts and of keys and values in documents and build files, declarations with
+  their comments on hover, and definitions and uses across scripts, schemas and documents. The Swift CLI has no server yet.
 - The VS Code extension starts this server in trusted workspaces and shows its version and the step that checks the open file in the
-  status bar. `ges.languageServer` switches it off. Other editors with a client for the Language Server Protocol can use it too.
+  status bar. Its completion replaces the syntax-only one, and declarations of GES open as read-only documents. `ges.languageServer` switches it off. Other editors with a client for the Language Server Protocol can use it too.
 - `headers` steps in build files (specs/Build.md#headers-steps): `ges build` checks that files hold the lines of a header, such as a license, once each
   and in order within the first lines. Each file that does not is reported as `build.missingHeader`, and the step fails. `tracked: true` checks only the
   files that git tracks, without starting a program that the repository configures. The step changes no file.

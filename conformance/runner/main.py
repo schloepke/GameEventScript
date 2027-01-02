@@ -9,11 +9,16 @@ import sys
 
 from core.corpus import InvalidDocument, read_corpus
 from core.runner import read_json, requests, verify
-from core.runner import SUPPORTED
+from core.runner import OPTIONAL, SUPPORTED
 from checks.binary_checks import FIXTURES
 from core import execution
 from reporting import reports
 from reporting import received
+
+
+def incomplete(result, omits):
+    """Whether a case was skipped for anything else than capabilities that the environment deliberately lacks."""
+    return any(case['status'] == 'skipped' and not (case.get('missingCapabilities') and set(case['missingCapabilities']) <= set(omits)) for case in result['cases'])
 
 
 def main(argv=None):
@@ -26,11 +31,14 @@ def main(argv=None):
     parser.add_argument('--performance-profile', action='append', default=[], help='Opt-in measurement profile; repeat in preference order')
     parser.add_argument('--report', type=Path, help='V1 report for received output')
     parser.add_argument('--observations', type=Path, help='Required for verify')
+    parser.add_argument('--omits', action='append', default=[], help='An optional capability that the environment deliberately lacks: cases skipped for such ones only count as complete')
     parser.add_argument('--output', type=Path, help='JSON output; defaults to stdout')
     parser.add_argument('--timeout', type=float, help='Adapter batch deadline in seconds (default: 60 plus 0.1 per selected case)')
     parser.add_argument('--adapter', nargs=argparse.REMAINDER, help='Executable and arguments; must be the last option')
     options = parser.parse_args(argv)
     try:
+        if unknown := set(options.omits) - OPTIONAL:
+            raise InvalidDocument('Unknown optional capabilities: ' + ', '.join(sorted(unknown)))
         paths = sorted(options.corpus.rglob('*.md')) if options.corpus.is_dir() else [options.corpus]
         cases = read_corpus(paths)
         missing = set(options.case) - {case.id for case in cases}
@@ -82,7 +90,7 @@ def main(argv=None):
             return 2
         if summary.get('failed'):
             return 1
-        if options.command in ('verify', 'run') and summary.get('skipped'):
+        if options.command in ('verify', 'run') and incomplete(result, options.omits):
             return 3
         return 0
     except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:

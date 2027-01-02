@@ -49,9 +49,16 @@ MODULES = (
     ("Bridge", "implementation/csharp/GameEventScript.CSharpBridge/src", "implementation/swift/GameEventScriptSwiftBridge/Sources"),
     ("Generator", "implementation/csharp/GameEventScript.Generator/src", "implementation/swift/GameEventScriptGenerator/Sources"),
     ("Syntax", "implementation/csharp/GameEventScript.Syntax/src", "implementation/swift/GameEventScriptSyntax/Sources"),
+    ("Editing", "implementation/csharp/GameEventScript.Editing/src", "implementation/swift/GameEventScriptEditing/Sources"),
     ("Network", "implementation/csharp/GameEventScript.Network/src", "implementation/swift/GameEventScriptNetwork/Sources"),
     ("Sockets", "implementation/csharp/GameEventScript.Network.Sockets/src", "implementation/swift/GameEventScriptNetworkSockets/Sources"),
 )
+
+# Modules that only one port has so far, each with its reason. Their names follow every rule but parity, and the entry has to go as soon as the
+# other port has the module.
+ONE_PORT = {
+    "Editing": ("csharp", "the help of the language server starts in the C# tool; the Swift module follows with the server of the Swift CLI"),
+}
 
 # The TypeScript client packages: (package, public entry point), relative to the repository root.
 TYPESCRIPT_PACKAGES = (
@@ -103,6 +110,7 @@ PLATFORM_ONLY = {
     ("csharp", "Runtime", "GesReadOnlyArray"): "idiomatic mapping: Swift exposes [T]",
     ("csharp", "Runtime", "GesValueSlice"): "idiomatic mapping: zero-copy C# list view; Swift exposes [GesValue]",
     ("csharp", "Compiler", "GesProgramBuilderEntry"): "C# 14 static extension container; Swift extends GameEventScriptProgram directly",
+    ("csharp", "Syntax", "GesScriptAnalysis"): "what the help for editors reads (ONE_PORT); it follows with the Swift Editing module",
     ("csharp", "Syntax", "GesQuantityUnits"): "C# extension container: C# enums cannot declare the members Swift GesQuantityUnit has",
     ("csharp", "Compiler", "GesTokenValues"): "C# extension container for token numbers; Swift reads them through GesCompilerSupport",
     ("swift", "Runtime", "GesValueError"): "idiomatic mapping: C# throws BCL argument exceptions for invalid values",
@@ -342,7 +350,12 @@ def collect(root):
         if abbreviation(declaration.name):
             findings.add(("abbreviation", declaration.port, declaration.module, declaration.name))
 
-    for module, _, _ in MODULES:
+    for module, csharp_root, swift_root in MODULES:
+        if module in ONE_PORT:
+            port = ONE_PORT[module][0]
+            if source_files(*((root / swift_root, ".swift", SWIFT_SKIP_DIRS) if port == "csharp" else (root / csharp_root, ".cs", CSHARP_SKIP_DIRS))):
+                findings.add(("only", port, module, "the module, which both ports have now; remove it from ONE_PORT"))
+            continue
         names = {
             port: {normalize(port, d.name) for d in declarations if d.port == port and d.module == module}
             for port in ("csharp", "swift")

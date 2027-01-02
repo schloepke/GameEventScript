@@ -287,7 +287,7 @@ else {
 function serverHarness({ trusted = true, settings = {}, environment, language = 'ges', hidden = false, choice, capabilities = {} } = {}) {
     const shown = [], lines = [], clients = [], commands = new Map(), completions = [];
     const listeners = { trust: [], configuration: [], editor: [] };
-    const state = { hidden };
+    const state = { hidden, sources: {} };
     const item = { visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() {} };
     const on = name => callback => { listeners[name].push(callback); return { dispose() {} }; };
     const document = { languageId: language, uri: { toString: () => 'file:///p/a.ges' } };
@@ -300,6 +300,7 @@ function serverHarness({ trusted = true, settings = {}, environment, language = 
         },
         workspace: {
             isTrusted: trusted, onDidGrantWorkspaceTrust: on('trust'), onDidChangeConfiguration: on('configuration'),
+            registerTextDocumentContentProvider(scheme, provider) { state.sources[scheme] = provider; return { dispose() {} }; },
             getConfiguration: () => ({ get: (name, value) => settings[name] ?? value, inspect: name => ({ globalValue: settings[name], workspaceValue: '/evil' }) }),
         },
         commands: { registerCommand(name, run) { commands.set(name, run); return { dispose() {} }; }, async executeCommand(...args) { state.executed = args; } },
@@ -308,6 +309,7 @@ function serverHarness({ trusted = true, settings = {}, environment, language = 
         constructor(...args) { this.args = args; this.features = []; this.handlers = new Map(); clients.push(this); }
         registerFeature(feature) { this.features.push(feature); }
         onNotification(name, handler) { this.handlers.set(name, handler); }
+        async sendRequest(name, params) { return name === 'ges/source' && params.uri === 'ges:/ges.geometry.gess' ? { text: 'module ges.geometry\n' } : null; }
         async start() { this.started = true; this.initializeResult = { capabilities, serverInfo: { version: '0.9.0+abc' } }; }
         async stop() { this.stopped = true; }
     }
@@ -370,6 +372,7 @@ test('a trusted window starts the server, shows its version and the state of the
     const capabilities = {};
     h.clients[0].features[0].fillClientCapabilities(capabilities);
     assert.equal(capabilities.experimental.gesStatus, true);
+    assert.equal(capabilities.experimental.gesSource, true);
     assert.equal(h.item.text, 'GES 0.9.0');
     assert.equal(h.item.visible, true);
     h.clients[0].handlers.get('ges/status')({ uri: 'file:///p/a.ges', state: 'noBuildFile', message: 'No build file checks it.' });
@@ -414,6 +417,18 @@ test('the setting stops and starts the server, and a server with completions rep
     await h.commands.get('ges.restartLanguageServer')();
     assert.equal(h.clients.length, 3);
     assert.equal(h.clients[1].stopped, true);
+});
+
+test('a schema of GES opens as a document with the text that the server gives', posix, async t => {
+    const folder = folderOf(t);
+    simulatedCli(folder, 'dotnet-ges');
+    const h = serverHarness({ environment: findIn(folder) });
+    await h.server.settled();
+    const text = uri => h.state.sources.ges.provideTextDocumentContent(h.vscode.Uri.parse(uri));
+    assert.equal(await text('ges:/ges.geometry.gess'), 'module ges.geometry\n');
+    assert.equal(await text('ges:/other.gess'), '');
+    await h.server.stop();
+    assert.equal(await text('ges:/ges.geometry.gess'), '');
 });
 
 test('a missing server is said once with the command that installs it', posix, async t => {

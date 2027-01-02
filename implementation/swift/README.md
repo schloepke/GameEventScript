@@ -227,7 +227,7 @@ Run all correctness cases with native Swift compilation, without .NET:
 ```bash
 swift build --package-path implementation/swift/GameEventScriptConformance \
   --scratch-path artifacts/swift/conformance --disable-build-manifest-caching -c release
-python3 conformance/runner/main.py run --kind supported \
+python3 conformance/runner/main.py run --kind supported --omits editing \
   --output artifacts/swift/conformance-results/ConformanceResults.json \
   --adapter artifacts/swift/conformance/release/ges-conformance-adapter
 ```

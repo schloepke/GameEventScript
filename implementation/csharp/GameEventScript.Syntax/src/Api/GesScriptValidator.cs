@@ -27,6 +27,9 @@ public sealed class GesScriptValidator
     private GesSchemaSet? _hostSchemas;
     private GesMessageStrictness _messageStrictness = GesMessageStrictness.Warn;
 
+    // Whether a validation keeps what it read, for completion and the other help of an editor.
+    internal bool KeepAnalysis { get; set; }
+
     /// <summary>Creates a validator without sources and schemas.</summary>
     public GesScriptValidator()
     {
@@ -165,6 +168,7 @@ public sealed class GesScriptValidator
         var sourceImports = new (string SourceName, string ModuleName, IReadOnlyList<GesImportSyntax> Imports)[_sources.Count];
         var modules = new GesParsedScript[_sources.Count];
         var notes = new GesExchangeNotes[_sources.Count];
+        var trees = KeepAnalysis ? new GesSyntaxTree[_sources.Count] : null;
         var unbound = new Dictionary<(int Line, int Column), bool>[_sources.Count];
         for (var index = 0; index < _sources.Count; index++)
         {
@@ -173,6 +177,7 @@ public sealed class GesScriptValidator
             unbound[index] = [];
             notes[index] = new GesExchangeNotes();
             var tree = GesSyntaxBinder.Parse(text, name, checked((uint)index), findings, imports, unbound[index]);
+            if (trees is not null) trees[index] = tree;
             sourceImports[index] = (string.IsNullOrWhiteSpace(name) ? "UnknownSource" : name!, tree.ModuleName(), imports);
             modules[index] = GesSyntaxBinder.Bind(tree, name, checked((uint)index), notes[index]);
         }
@@ -205,12 +210,16 @@ public sealed class GesScriptValidator
             sources[index] = (name!, given);
         }
 
-        if (Array.Exists(diagnostics, static diagnostic => diagnostic.Severity == GesDiagnosticSeverity.Error)) return new GesScriptValidation(this, diagnostics, resolved.Describe(), sources, null);
+        var analysis = trees is null ? null : new GesScriptAnalysis(trees, modules, notes, resolved);
+        if (Array.Exists(diagnostics, static diagnostic => diagnostic.Severity == GesDiagnosticSeverity.Error)) return new GesScriptValidation(this, diagnostics, resolved.Describe(), sources, null) { Analysis = analysis };
         return new GesScriptValidation(this, diagnostics, resolved.Describe(), sources,
             new GesSyntaxTreeModule(moduleName, constants, typeDefinitions, callables, BuildHandlerMap(modules), externalTypeNames, documents, handleTypes, modules.Length > 0 ? modules[0].SourceRange : null)
             {
                 ImportedSchemas = importedSchemas
-            });
+            })
+        {
+            Analysis = analysis
+        };
     }
 
     private static void ReportNameConflicts(IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesPredicateDefinitionNode> predicateDefinitions, Dictionary<string, GesFunctionDefinitionNode> functionDefinitions, GesFindings errors)

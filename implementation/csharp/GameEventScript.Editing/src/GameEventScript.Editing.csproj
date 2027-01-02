@@ -1,0 +1,23 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Completion, hover, definition and uses for editors. Only the tool uses it; it is not published as a package. -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <AssemblyName>GameEventScript.Editing</AssemblyName>
+        <RootNamespace>GameEventScript.Editing</RootNamespace>
+        <Version>0.1.0</Version>
+        <Authors>Stephan Schlöpke</Authors>
+        <Copyright>Copyright 2026 Stephan Schlöpke</Copyright>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../GameEventScript.Syntax/src/GameEventScript.Syntax.csproj" />
+    </ItemGroup>
+</Project>

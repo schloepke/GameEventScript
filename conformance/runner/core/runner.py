@@ -35,7 +35,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check', 'external-declarations', 'function-calls', 'message-check'}
+            'lazy-records', 'message-derivation', 'temporal', 'commit-writer', 'extension-check', 'external-declarations', 'function-calls', 'message-check', 'editing'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
@@ -112,6 +112,8 @@ def case_request(case, fixtures):
         fields.add('networkApi')
     elif case.kind == 'functionApi':
         fields.update({'functionApi', 'runtimeLimits'})
+    elif case.kind == 'editing':
+        fields.add('editing')
     closed(case.metadata, fields | ({'binaryFixture', 'runtimeLimits'} if binary is not None else set()), 'case metadata')
     compile_options = {'debugInfo': ['debugSymbols', 'sourceMap', 'sourceArchive'], 'binaryRoundTrip': False}
     overrides = case.metadata.get('compile', {})
@@ -151,6 +153,8 @@ def case_request(case, fixtures):
         raise InvalidDocument('A message derivation requires the optional capability message-derivation')
     if case.kind == 'functionApi' and 'function-calls' not in requirements['optional']:
         raise InvalidDocument('A function API case requires the optional capability function-calls')
+    if case.kind == 'editing' and 'editing' not in requirements['optional']:
+        raise InvalidDocument('An editing case requires the optional capability editing')
     if runtime is not None and 'function-calls' not in requirements['optional'] and calls_function(runtime):
         raise InvalidDocument('A call of a function requires the optional capability function-calls')
     if case.kind == 'schemaApi' and api['checkExtensions'] is not None and 'extension-check' not in requirements['optional']:

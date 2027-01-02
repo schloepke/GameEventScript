@@ -212,7 +212,7 @@ swift_debug_corpus() {
     ges_step "swift build Conformance adapter (debug)" swift build --package-path implementation/swift/GameEventScriptConformance \
         --scratch-path "$ges_swift_debug_conformance" --disable-build-manifest-caching --configuration debug --product ges-conformance-adapter ||
         return
-    ges_step "python3 conformance runner --kind supported (Swift debug)" python3 conformance/runner/main.py run --kind supported \
+    ges_step "python3 conformance runner --kind supported (Swift debug)" python3 conformance/runner/main.py run --kind supported --omits editing \
         --output artifacts/swift/conformance-results/ConformanceResults-debug.json \
         --adapter "$ges_swift_debug_conformance/debug/ges-conformance-adapter"
 }
@@ -296,6 +296,7 @@ plan() {
     fast_check "C# language server and VS Code client" csharp "C# language server (quick)" python3 scripts/test-lsp.py --quick dotnet "$ges_csharp_cli"
     check fast csharp "C# tests that check in Debug" sh scripts/test-csharp-debug.sh
     script fast csharp "C# corpus and allocation gate" sh scripts/test-csharp-conformance.sh
+    check fast csharp "C# help for editors (names and broken texts)" python3 scripts/test-editing.py
     check full csharp "C# adapter tests" env GES_CSHARP_ADAPTER="$ges_csharp_adapter" \
         python3 -m unittest discover -s implementation/csharp/GameEventScript.Conformance/adapter/tests -p 'test_*.py'
     check full csharp "C# performance scenarios (correctness)" python3 scripts/test-performance-correctness.py \

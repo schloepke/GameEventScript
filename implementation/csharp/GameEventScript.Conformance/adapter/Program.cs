@@ -7,13 +7,13 @@ using GameEventScript.Api;
 using GameEventScript.Tests.Conformance;
 
 const int maxBytes = 32 * 1024 * 1024;
-var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing", "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records", "message-derivation", "temporal", "commit-writer", "extension-check", "external-declarations", "function-calls", "message-check" };
+var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing", "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records", "message-derivation", "temporal", "commit-writer", "extension-check", "external-declarations", "function-calls", "message-check", "editing" };
 var implementation = new { id = "csharp", version = typeof(GesProgramBuilder).Assembly.GetName().Version!.ToString() };
 try
 {
     if (args.SequenceEqual(new[] { "--describe" }))
     {
-        var supportedKinds = new[] { "bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi" };
+        var supportedKinds = new[] { "bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi", "editing" };
         var performanceProfiles = new List<string>();
 #if !DEBUG
         performanceProfiles.Add(AllocationObservations.Profile);
@@ -26,8 +26,10 @@ try
     var benchmarkRounds = args.Length == 2 && args[0] == "--benchmark-compile" && int.TryParse(args[1], out var rounds) && rounds is > 0 and <= 1000 ? rounds : 0;
     var syntaxTokens = args.SequenceEqual(new[] { "--syntax-tokens" });
     var syntaxTrees = args.SequenceEqual(new[] { "--syntax-trees" });
-    if (args.Length != 0 && !allocation && benchmarkRounds == 0 && !syntaxTokens && !syntaxTrees)
-        throw new ArgumentException("Use no arguments for a JSON batch on stdin, --measure, --benchmark-compile <rounds>, --syntax-tokens, --syntax-trees, or --describe.");
+    var editingNames = args.SequenceEqual(new[] { "--editing-names" });
+    var editingMutants = args.Length == 2 && args[0] == "--editing-mutants" && int.TryParse(args[1], out var mutants) && mutants is > 0 and <= 1000000 ? mutants : 0;
+    if (args.Length != 0 && !allocation && benchmarkRounds == 0 && !syntaxTokens && !syntaxTrees && !editingNames && editingMutants == 0)
+        throw new ArgumentException("Use no arguments for a JSON batch on stdin, --measure, --benchmark-compile <rounds>, --syntax-tokens, --syntax-trees, --editing-names, --editing-mutants <count>, or --describe.");
     using var input = Console.OpenStandardInput();
     using var buffer = new MemoryStream();
     var chunk = new byte[8192];
@@ -59,6 +61,16 @@ try
         JsonSerializer.Serialize(tokenOutput, new { formatVersion = 1, implementation, sources = syntaxTrees ? SyntaxTokens.RunTrees(cases) : SyntaxTokens.Run(cases) });
         return 0;
     }
+    if (editingNames)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(new { formatVersion = 1, implementation, editing = EditingNames.Run(cases) }));
+        return 0;
+    }
+    if (editingMutants > 0)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(new { formatVersion = 1, implementation, editing = EditingMutants.Run(cases, editingMutants) }));
+        return 0;
+    }
     if (benchmarkRounds > 0)
     {
         Console.WriteLine(JsonSerializer.Serialize(new { formatVersion = 1, implementation, benchmark = CompileBenchmark.Run(cases, benchmarkRounds) }));
@@ -76,7 +88,7 @@ try
                     ? TimingObservations.Run(test) : AllocationObservations.Run(test);
                 continue;
             }
-            if (Text(test, "kind") is "loadError" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi")
+            if (Text(test, "kind") is "loadError" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi" or "editing")
             {
                 observations[id] = ApiObservations.Run(test);
                 continue;
@@ -161,12 +173,12 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     var imports = test.TryGetProperty("schemas", out _);
     if (imports)
     {
-        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot" or "functionApi"))
+        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot" or "functionApi" or "editing"))
             throw new ArgumentException("Unexpected import setup.");
         AdapterCompiler.ValidateImports(test);
     }
     void CaseFields(params string[] names) => Fields(test, [.. names, .. handles ? ["handles"] : Array.Empty<string>(), .. imports ? ["schemas", "imports", "open"] : Array.Empty<string>()]);
-    if (Text(test, "kind") is "loadError" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
+    if (Text(test, "kind") is "loadError" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi" or "editing") CaseFields("id", "kind", "sources", "compile", "requires", "api");
     else if (binary) CaseFields("id", "kind", "sources", "compile", "requires", "binary");
     else if (Text(test, "kind") == "scriptApi")
     {
@@ -176,11 +188,11 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     else CaseFields("id", "kind", "sources", "compile", "requires");
     _ = Text(test, "id");
     if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError"
-        or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi"))
+        or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi" or "editing"))
         throw new ArgumentException("Unsupported test kind.");
     var sources = test.GetProperty("sources");
     if (sources.ValueKind != JsonValueKind.Array
-        || (!binary && Text(test, "kind") is not ("scriptApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi") && sources.GetArrayLength() == 0))
+        || (!binary && Text(test, "kind") is not ("scriptApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi" or "functionApi" or "editing") && sources.GetArrayLength() == 0))
         throw new ArgumentException("Sources required.");
     string? program = null;
     foreach (var source in sources.EnumerateArray())
@@ -247,6 +259,7 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
         if (sources.GetArrayLength() != 0) throw new ArgumentException("Network API cannot contain source.");
         NetworkApiObservations.Validate(test.GetProperty("api"));
     }
+    if (Text(test, "kind") == "editing") EditingObservations.Validate(test);
     if (allocation && Text(test.GetProperty("measurement"), "profile") == TimingObservations.Profile) TimingObservations.Validate(test);
     else if (allocation) AllocationObservations.Validate(test);
     var options = test.GetProperty("compile");

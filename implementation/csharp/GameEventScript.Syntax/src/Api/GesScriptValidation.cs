@@ -43,4 +43,7 @@ public sealed class GesScriptValidation
 
     // The model of valid sources, null with an error.
     internal GesSyntaxTreeModule? Module { get; }
+
+    // What was read, null unless the validator keeps it.
+    internal GesScriptAnalysis? Analysis { get; init; }
 }

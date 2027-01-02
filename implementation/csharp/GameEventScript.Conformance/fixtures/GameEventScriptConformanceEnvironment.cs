@@ -39,6 +39,8 @@ internal static class GameEventScriptConformanceEnvironment
             _ => throw new ArgumentException("Unknown message strictness.")
         };
 
+    internal static GesSchemaSet Set => Schemas.Value;
+
     private static GesSchemaSet Read()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("environment.gess")!;

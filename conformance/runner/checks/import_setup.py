@@ -4,7 +4,7 @@
 from core.corpus import InvalidDocument
 
 FIELDS = ('schemas', 'imports', 'open')
-KINDS = {'scriptApi', 'compileError', 'loadError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot', 'functionApi'}
+KINDS = {'scriptApi', 'compileError', 'loadError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot', 'functionApi', 'editing'}
 
 
 def texts(raw, label):

@@ -14,6 +14,13 @@ namespace GameEventScript.Api;
 public sealed class GesProgramBuilder
 {
     private readonly GesScriptValidator _validator = new();
+
+    // Whether a validation keeps what it read, for the help of an editor.
+    internal bool KeepAnalysis
+    {
+        set => _validator.KeepAnalysis = value;
+    }
+
     private GesCompileOptions _options = new();
     private IReadOnlyList<GesDiagnostic> _warnings = [];
 

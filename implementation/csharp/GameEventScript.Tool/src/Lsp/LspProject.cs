@@ -3,6 +3,8 @@
 
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Editing;
+using GameEventScript.Syntax;
 using GameEventScript.Tool.Build;
 
 namespace GameEventScript.Tool;
@@ -10,7 +12,10 @@ namespace GameEventScript.Tool;
 // A finding in a file, which its check names by an absolute path, and the file of its second place.
 internal readonly record struct LspFinding(string Path, ToolFinding Finding, string? OtherPath = null);
 
-// Keeps the findings of a check while neither what it is asked nor a text that it read changes.
+// What a check gives: its findings and, of scripts, what editor help reads.
+internal sealed record LspJudgement(List<LspFinding> Findings, GesScriptAnalysis? Analysis = null);
+
+// Keeps the result of a check while neither what it is asked nor a text that it read changes.
 internal sealed class LspMemo<T>(LspTexts texts) where T : class
 {
     private object? _key;
@@ -36,6 +41,9 @@ internal sealed class LspMemo<T>(LspTexts texts) where T : class
     }
 
     internal bool Read(string id) => _reads?.Contains(texts, id) == true;
+
+    // The files that the last check read.
+    internal IEnumerable<string> Files => _reads?.Files ?? [];
 }
 
 // A set of a build file and the last schemas without errors that it gave.
@@ -57,6 +65,21 @@ internal sealed class LspSet(string name, LspTexts texts)
 
     // Whether the sources have errors, so that `Set` is an older one or, without one, null.
     internal bool HasErrors { get; set; }
+
+    // The names of its sources as they are written now, also with errors.
+    internal GesSchemaIndex Index
+    {
+        get
+        {
+            if (!ReferenceEquals(_indexed, Written) || _index is null) (_indexed, _index) = (Written, LspShipped.Index(Written));
+            return _index;
+        }
+    }
+
+    internal GesSchemaSource[] Written { get; set; } = [];
+
+    private GesSchemaSource[]? _indexed;
+    private GesSchemaIndex? _index;
 }
 
 // One check of a step or a set: what `ges build` would do for it in one command, except that a step whose files are programs of their
@@ -81,7 +104,10 @@ internal sealed class LspCheck(LspProject project, string label, BuildFile.Step?
 
     internal bool IsDocuments => Step?.Model is GesBuild_Step.GesBuild_Documents;
 
-    internal LspMemo<List<LspFinding>>? Memo { get; set; }
+    internal LspMemo<LspJudgement>? Memo { get; set; }
+
+    // The help for the scripts of the last check, for as long as it and its schemas stand.
+    internal (GesScriptAnalysis Analysis, GesSchemaIndex Schemas, GesEditor Editor)? Help { get; set; }
 }
 
 // A build file with everything the server knows about it (specs/LanguageServer.md#finding-the-build).
@@ -93,7 +119,7 @@ internal sealed class LspProject(string path, LspTexts texts)
     private readonly LspMemo<BuildReading> _reading = new(texts);
     private readonly LspMemo<List<BuildFile.Diagnostic>> _parameters = new(texts);
     private readonly Dictionary<string, LspSet> _sets = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, LspMemo<List<LspFinding>>> _memos = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LspMemo<LspJudgement>> _memos = new(StringComparer.Ordinal);
     private BuildFile? _planned;
     private int _generation = -1;
     private BuildInputs? _inputs;
@@ -169,7 +195,7 @@ internal sealed class LspProject(string path, LspTexts texts)
             {
                 if (names.Count == 0) return;
                 var key = $"{step.Title}\n{(names.Count == 1 ? names[0] : "")}";
-                if (!_memos.TryGetValue(key, out var memo)) _memos[key] = memo = new LspMemo<List<LspFinding>>(texts);
+                if (!_memos.TryGetValue(key, out var memo)) _memos[key] = memo = new LspMemo<LspJudgement>(texts);
                 _checks.Add(new LspCheck(this, step.Title, step, plan, set, names) { Memo = memo });
             }
         }
@@ -207,6 +233,7 @@ internal sealed class LspProject(string path, LspTexts texts)
         var set = check.Set!;
         var loaded = set.Memo.Get(string.Join('\n', check.Names), () => Load(check));
         set.HasErrors = loaded.HasErrors;
+        if (loaded.Sources.Length > 0 || check.Names.Count == 0) set.Written = loaded.Sources;
         if (!loaded.HasErrors && !ReferenceEquals(loaded.Set, set.Set)) (set.Set, set.Sources, set.ImportSets) = (loaded.Set, loaded.Sources, null);
         if (loaded.Set is null || !File!.Steps.Exists(step => step.Set == set.Name && step.Model is GesBuild_Step.GesBuild_Schemas)) return loaded.Findings.ConvertAll(Located);
         set.ImportSets ??= loaded.Set.CheckImportSets(ToolBuiltinSchemas.Cli).Select(finding => ToolFinding.Of(finding, finding.SourceLocation?.SourceName)).ToList();
@@ -222,7 +249,7 @@ internal sealed class LspProject(string path, LspTexts texts)
         try
         {
             var sources = ToolSchemas.Read(_files, check.Names, ref active);
-            if (incomplete) return new LspSet.Loaded(null, [], [], true);
+            if (incomplete) return new LspSet.Loaded(null, sources, [], true);
             try
             {
                 return new LspSet.Loaded(ToolBuiltinSchemas.Parse(sources), sources, [], false);
@@ -246,13 +273,15 @@ internal sealed class LspProject(string path, LspTexts texts)
     internal static bool LacksSchemas(LspCheck check) => check.Set is { HasErrors: true, Set: null };
 
     // The findings of a check of scripts or documents.
-    internal List<LspFinding> Check(LspCheck check)
+    internal List<LspFinding> Check(LspCheck check) => Judge(check).Findings;
+
+    internal LspJudgement Judge(LspCheck check)
     {
         var set = check.Set is { Set: not null } ? check.Set : null;
         // The parameters are bound by now.
         var parameters = set is { Name: var name } && _inputs!.Parameters.TryGetValue(name, out var values) ? values.Select(value => value.Key + "=" + value.Value).ToList() : [];
         return check.Memo!.Get((File, set?.Set, string.Join('\n', check.Names), string.Join('\n', parameters)),
-            () => check.IsDocuments ? CheckDocuments(check, set, parameters) : CheckScripts(check, set));
+            () => check.IsDocuments ? new LspJudgement(CheckDocuments(check, set, parameters)) : CheckScripts(check, set));
     }
 
     private List<LspFinding> CheckDocuments(LspCheck check, LspSet? set, List<string> parameters)
@@ -266,7 +295,7 @@ internal sealed class LspProject(string path, LspTexts texts)
         return findings;
     }
 
-    private List<LspFinding> CheckScripts(LspCheck check, LspSet? set)
+    private LspJudgement CheckScripts(LspCheck check, LspSet? set)
     {
         var plan = check.Plan!;
         // An empty text in a list says only that the list is there.
@@ -279,19 +308,21 @@ internal sealed class LspProject(string path, LspTexts texts)
         {
             var builder = ToolSchemas.Builder(set is null && imports is null ? null : new ToolSchemaSet(set?.Set, imports, open), level, isRun: false).WithDebugInfo(debug);
             CompileReport.AddScripts(builder, _files, check.Names, ref active);
-            return [.. CompileReport.Check(builder).Select(finding => Located(check, finding))];
+            builder.KeepAnalysis = true;
+            var validation = builder.Validate();
+            return new LspJudgement([.. CompileReport.Check(builder, validation).Select(finding => Located(check, finding))], validation.Analysis);
         }
         catch (DecoderFallbackException exception)
         {
-            return [Located(ToolFinding.Of(exception, active!))];
+            return new LspJudgement([Located(ToolFinding.Of(exception, active!))]);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return [Located(ToolFinding.Of(exception, active!))];
+            return new LspJudgement([Located(ToolFinding.Of(exception, active!))]);
         }
         catch (ArgumentException exception)
         {
-            return [AtStep(check, new ToolFinding(null, "cli.usage", exception.Message))];
+            return new LspJudgement([AtStep(check, new ToolFinding(null, "cli.usage", exception.Message))]);
         }
     }
 

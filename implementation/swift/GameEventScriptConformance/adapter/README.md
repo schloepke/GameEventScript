@@ -15,7 +15,7 @@ Build and run from the repository root:
 ```bash
 swift build --package-path implementation/swift/GameEventScriptConformance \
   --scratch-path artifacts/swift/conformance --disable-build-manifest-caching -c release
-python3 conformance/runner/main.py run --kind supported \
+python3 conformance/runner/main.py run --kind supported --omits editing \
   --adapter artifacts/swift/conformance/release/ges-conformance-adapter
 python3 implementation/swift/GameEventScriptConformance/adapter/tests/test_adapter.py
 ```

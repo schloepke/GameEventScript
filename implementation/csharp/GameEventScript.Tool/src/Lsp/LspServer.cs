@@ -4,12 +4,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using GameEventScript.Editing;
 
 namespace GameEventScript.Tool;
 
 // The language server (specs/LanguageServer.md): one thread reads messages, the one that calls Run does everything else in their
 // order. It reads files, writes none and starts nothing.
-internal sealed class LspServer
+internal sealed partial class LspServer
 {
     // How long the server waits for further changes before it checks: a document of a large store takes longer to check.
     private int _scriptDelay = 100;
@@ -200,7 +201,7 @@ internal sealed class LspServer
             _settling.Add(id);
             Settle();
         }
-        else Fail(id, MethodNotFound, $"The server does not know the method '{method}'.");
+        else if (!Help(id, method, parameters)) Fail(id, MethodNotFound, $"The server does not know the method '{method}'.");
     }
 
     private void Notify(string method, JsonElement? parameters)
@@ -244,7 +245,7 @@ internal sealed class LspServer
                     if (Member(change, "range") is not { } range) text = inserted;
                     else
                     {
-                        lines = ReferenceEquals(lines.Text, text) ? lines : new LspLines(text);
+                        lines = ReferenceEquals(lines.Text, text) ? lines : new GesTextLines(text);
                         var (start, end) = (Offset(lines, Required(range, "start")), Offset(lines, Required(range, "end")));
                         if (end < start) throw new LspParameterException("A range ends before it starts.");
                         text = string.Concat(text.AsSpan(0, start), inserted, text.AsSpan(end));
@@ -293,6 +294,7 @@ internal sealed class LspServer
         _hasRelatedInformation = IsTrue(Member(Member(Member(capabilities, "textDocument"), "publishDiagnostics"), "relatedInformation"));
         _canRegisterWatches = IsTrue(Member(Member(Member(capabilities, "workspace"), "didChangeWatchedFiles"), "dynamicRegistration"));
         _knowsStatus = IsTrue(Member(Member(capabilities, "experimental"), "gesStatus"));
+        InitializeHelp(capabilities);
         if (Member(Member(parameters, "initializationOptions"), "delay") is { ValueKind: JsonValueKind.Number } delay && delay.TryGetInt32(out var milliseconds)) _scriptDelay = _documentDelay = Math.Clamp(milliseconds, 0, 10_000);
         var folders = Folders(Member(parameters, "workspaceFolders"));
         if (folders.Count == 0 && Member(parameters, "rootUri") is { ValueKind: JsonValueKind.String } root && LspPaths.FromUri(LspConnection.Text(root)) is { } path) folders.Add(path);
@@ -311,6 +313,14 @@ internal sealed class LspServer
         writer.WriteNumber("change"u8, 2);
         writer.WriteBoolean("save"u8, true);
         writer.WriteEndObject();
+        writer.WriteStartObject("completionProvider"u8);
+        writer.WriteStartArray("triggerCharacters"u8);
+        foreach (var sign in ".:@#$") writer.WriteStringValue(sign.ToString());
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+        writer.WriteBoolean("hoverProvider"u8, true);
+        writer.WriteBoolean("definitionProvider"u8, true);
+        writer.WriteBoolean("referencesProvider"u8, true);
         writer.WriteStartObject("workspace"u8);
         writer.WriteStartObject("workspaceFolders"u8);
         writer.WriteBoolean("supported"u8, true);
@@ -321,6 +331,11 @@ internal sealed class LspServer
         writer.WriteStartArray("gesFeatures"u8);
         writer.WriteStringValue("findings"u8);
         writer.WriteStringValue("status"u8);
+        writer.WriteStringValue("completion"u8);
+        writer.WriteStringValue("hover"u8);
+        writer.WriteStringValue("definition"u8);
+        writer.WriteStringValue("references"u8);
+        writer.WriteStringValue("source"u8);
         writer.WriteEndArray();
         writer.WriteEndObject();
         writer.WriteEndObject();
@@ -559,7 +574,7 @@ internal sealed class LspServer
             writer.WriteEndObject();
         });
 
-    private static int Offset(LspLines lines, JsonElement position)
+    private static int Offset(GesTextLines lines, JsonElement position)
         => Required(position, "line").TryGetInt32(out var line) && Required(position, "character").TryGetInt32(out var character) ? lines.Offset(line, character) : throw new LspParameterException("A position has no numbers.");
 
     private static int? Version(JsonElement document) => Member(document, "version") is { ValueKind: JsonValueKind.Number } version && version.TryGetInt32(out var number) ? number : null;

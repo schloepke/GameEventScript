@@ -104,6 +104,7 @@ jobs:
           python3 scripts/test-hidden-findings.py --mutants 10000
           python3 scripts/test-hidden-findings.py --documents --breaks 10000
           python3 scripts/test-hidden-findings.py --documents --mutants 10000
+          python3 scripts/test-editing.py
 
       - name: Run shared corpus and managed allocation gate
         run: sh scripts/test-csharp-conformance.sh

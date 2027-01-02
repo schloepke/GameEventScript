@@ -119,6 +119,12 @@ class PortNameTests(unittest.TestCase):
         self.assertNotIn(("only", "csharp", "Runtime", "IsExternalInit"), findings)
         self.assertNotIn(("prefix", "csharp", "Compiler", "IsExternalInit"), findings)
 
+    def test_module_of_one_port_follows_every_rule_but_parity(self):
+        self.workspace.csharp("Editing", "Editor.cs", "namespace GameEventScript.Editing;\n\ninternal sealed class GesEditor { }\ninternal sealed class Helper { }\n")
+        self.assertEqual({("prefix", "csharp", "Editing", "Helper")}, self.workspace.findings())
+        self.workspace.swift("Editing", "Editor.swift", "struct GesEditor {}\n")
+        self.assertIn("ONE_PORT", " ".join(finding[3] for finding in self.workspace.findings()))
+
     def test_module_placement_is_part_of_parity(self):
         self.workspace.csharp("Runtime", "Options.cs", "namespace GameEventScript.Api;\n\npublic enum GesDebugInfoOptions { }\n")
         self.workspace.swift("Compiler", "Options.swift", "public struct GesDebugInfoOptions {}\n")

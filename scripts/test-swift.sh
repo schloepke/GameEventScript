@@ -133,7 +133,7 @@ run_conformance() {
     # stack there. The topic states assert there that nothing uses a pooled one, and hosts
     # compare kept entry texts and change bases accepted by identity with fresh ones.
     swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter "CompilerStackDepthTests|NetworkTopicSharingTests|StoreChainTests|KeptTextTests|ChangeBaseOriginTests"
-    ges_step "python3 conformance runner --kind supported" python3 "$ges_root/conformance/runner/main.py" run --kind supported \
+    ges_step "python3 conformance runner --kind supported" python3 "$ges_root/conformance/runner/main.py" run --kind supported --omits editing \
         --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"
     ges_step "python3 test-performance-correctness.py" python3 "$ges_root/scripts/test-performance-correctness.py" \

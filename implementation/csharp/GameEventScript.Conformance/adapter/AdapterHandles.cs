@@ -137,6 +137,8 @@ internal sealed class AdapterHandles
 
     // Imports every handle type of the case's schemas and the modules that GES ships and tells the compiler the access marks and, when the case says so, the types the
     // host enumerates.
+    internal GesSchemaSet Schemas => Parse(_store.GetProperty("schemas"));
+
     internal void Configure(GesProgramBuilder builder)
     {
         GameEventScriptConformanceEnvironment.Configure(builder, Parse(_store.GetProperty("schemas")));

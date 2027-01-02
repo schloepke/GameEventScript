@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks the language server of a CLI, `ges lsp`, over its standard streams (specs/LanguageServer.md).
 
-- protocol: the life of a server, its errors, positions, unsaved texts, how it finds build files and what it says about files without one
+- protocol: the life of a server, its errors, positions, unsaved texts, how it finds build files and what it says about files without one, and its help at a place
 - build: every project of test-cli-build.py and seeded broken variants of it, given to the server as unsaved texts, give the findings of
   `ges build --check --keep-going`
 - typing: files typed in pieces give what a fresh server gives for the finished texts
 - client: the packaged VS Code extension with its real client library shows the findings of the server (needs Node.js)
-- mutants: seeded broken sources neither end the server nor make it point outside a text
+- mutants: seeded broken sources neither end the server nor make it point outside a text, also in what it answers about a place
 
 `--project DIR` compares server and build for a project of your own, which it only reads: the build runs in a copy of its sources.
 `--self-test` qualifies the comparison with negative controls and starts no server.
@@ -329,10 +329,26 @@ def mutant_checks(command, workspace, number):
             for uri, findings in client.findings.items():
                 text = client.texts.get(uri)
                 check_ranges(text if text is not None else Path(path_of(uri)).read_text(encoding="utf-8", newline=""), findings)
+            check_help(client, uris[path], chance)
             if client.errors:
                 break
         fail_on_errors(client)
     return f"{number} mutants"
+
+
+def check_help(client, uri, chance):
+    """Asks for help at a place of a broken text; every range of an answer stands inside its text."""
+    text = client.texts[uri]
+    lines = re.split(r"\r\n|\r|\n", text)
+    line = chance.randrange(len(lines))
+    where = {"textDocument": {"uri": uri}, "position": {"line": line, "character": chance.randint(0, units(lines[line]))}}
+    items = client.request("textDocument/completion", where)["items"]
+    check_ranges(text, [{"range": item["textEdit"]["range"]} for item in items[:1]])
+    hover = client.request("textDocument/hover", where)
+    check_ranges(text, [hover] if hover else [])
+    for place in client.request("textDocument/definition", where) + client.request("textDocument/references", {**where, "context": {"includeDeclaration": True}}):
+        target = client.texts.get(place["uri"])
+        check_ranges(target if target is not None else Path(path_of(place["uri"])).read_text(encoding="utf-8", newline=""), [place])
 
 
 # --- the client of VS Code
@@ -394,10 +410,11 @@ class Protocol:
         client = self.client(folder)
         capabilities = client.initialized["capabilities"]
         expect(capabilities["positionEncoding"], "utf-16", "the position encoding")
-        for name in ("completionProvider", "hoverProvider", "definitionProvider"):
-            expect(name in capabilities, False, f"{name} is offered")
+        for name in ("completionProvider", "hoverProvider", "definitionProvider", "referencesProvider"):
+            expect(bool(capabilities.get(name)), True, f"{name} is offered")
+        expect("renameProvider" in capabilities, False, "renaming is offered")
         expect(bool(client.initialized["serverInfo"]["version"]), True, "a version")
-        for method, code in (("textDocument/completion", -32601), ("initialize", -32600)):
+        for method, code in (("textDocument/rename", -32601), ("textDocument/completion", -32602), ("initialize", -32600)):
             try:
                 client.request(method, {})
                 raise Failure(f"{method} was answered.")
@@ -665,6 +682,9 @@ class Protocol:
             uri = client.open(folder / "drones/half.ges", "on Main(args) { emit ConsoleOut('\ud83d') }\n")
             client.settle()
             expect(codes(client, uri), [(1, "cli.invalidEncoding")], "half a character")
+            where = {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 21}}
+            answers = [client.request("textDocument/completion", where)["items"], client.request("textDocument/hover", where), client.request("textDocument/definition", where)]
+            expect(answers, [[], None, []], "the help in a text with half a character")
             client.change(uri, "on Main(args) { emit ConsoleOut('\ud83d\ude00') }\n".encode("utf-16", "surrogatepass").decode("utf-16"), [{"range": {"start": {"line": 0, "character": 34}, "end": {"line": 0, "character": 34}}, "text": "\ude00"}])
             client.settle()
             expect(codes(client, uri), [], "the whole character")
@@ -700,6 +720,104 @@ class Protocol:
             client.save(script)
             client.settle()
         expect((folder / marker).exists() or (folder / "out").exists() or (folder / "code").exists() or (folder / ".ges-build").exists(), False, "the server wrote or started something")
+
+
+    def check_completion(self):
+        folder = self.project("completion", HELP)
+        for snippets in (True, False):
+            with self.client(folder, capabilities=help_capabilities(snippets=snippets)) as client:
+                uri = client.open(folder / "a/main.ges")
+                text = client.texts[uri].replace("emit Hit(size: 3)", "emit ")
+                client.change(uri, text)
+                items = {item["label"]: item for item in client.request("textDocument/completion", at(client, uri, "emit |\n"))["items"]}
+                expect((items["Hit"].get("insertTextFormat"), items["Hit"]["textEdit"]["newText"]), (2, "Hit(size: ${1:size})") if snippets else (None, "Hit"), "the message with its label")
+                line = text[:text.index("emit \n")].count("\n")
+                expect(items["Hit"]["textEdit"]["range"], {"start": {"line": line, "character": 7}, "end": {"line": line, "character": 7}}, "what it replaces")
+                order = [item["label"] for item in sorted(items.values(), key=lambda item: item["sortText"])]
+                expect(order, list(items), "the order of the list")
+                # Both steps check the file, and only one of them imports the set with the message `Gone`.
+                both = client.open(folder / "both.ges", HEADER + "module both\non Main(args) {\n  publish \n}\n")
+                labels = [item["label"] for item in client.request("textDocument/completion", at(client, both, "publish |"))["items"]]
+                expect(("Hit" in labels, "Gone" in labels), (True, False), "what every step of a file offers")
+                expect(client.request("textDocument/completion", {"textDocument": {"uri": "file:///nowhere.ges"}, "position": {"line": 0, "character": 0}})["items"], [], "the list of an unknown document")
+                client.open(folder / "build.gesd")
+                build = uri_of(folder / "build.gesd")
+                client.change(build, client.texts[build].replace("set: world, files: ['a", "set: , files: ['a"))
+                expect([item["label"] for item in client.request("textDocument/completion", at(client, build, "set: |, files: ['a"))["items"]], ["world"], "the sets of a build file")
+                labels = [item["label"] for item in client.request("textDocument/completion", at(client, build, "#main, |set: "))["items"]]
+                expect(("files:" in labels, "set:" in labels, "messages:" in labels, "language:" in labels), (False, True, True, False), "the fields of its step")
+
+    def check_hover(self):
+        folder = self.project("hover", HELP)
+        for markdown in (True, False):
+            with self.client(folder, capabilities=help_capabilities(markdown=markdown)) as client:
+                uri = client.open(folder / "a/main.ges")
+                hover = client.request("textDocument/hover", at(client, uri, "emit Hi|t"))
+                expected = "```gess\nmessage Hit(size: :Number)\n```\n\nSent \\*often\\*, see `size`." if markdown else "message Hit(size: :Number)\n\nSent *often*, see `size`."
+                expect(hover["contents"], {"kind": "markdown" if markdown else "plaintext", "value": expected}, "a hover")
+                expect(hover["range"]["end"]["character"] - hover["range"]["start"]["character"], 3, "its place")
+                expect(client.request("textDocument/hover", at(client, uri, "em|it Hit")), None, "the hover of a keyword")
+                expect("In: `:geometry`" in client.request("textDocument/hover", at(client, uri, "geometry.dis|tance"))["contents"]["value"], markdown, "a function of GES")
+
+    def check_definition(self):
+        folder = self.project("definition", HELP)
+        for opens in (True, False):
+            with self.client(folder, capabilities=help_capabilities(source=opens)) as client:
+                uri = client.open(folder / "a/main.ges")
+                places = lambda mark, of=uri, method="definition", **more: [(os.path.relpath(path_of(place["uri"]), folder) if place["uri"].startswith("file:") else place["uri"], place["range"]["start"]["line"] + 1, place["range"]["start"]["character"] + 1)
+                                                                            for place in client.request(f"textDocument/{method}", {**at(client, of, mark), **more})]
+                expect(places("emit Hi|t"), [("schemas/World.gess", 5, 9)], "a message in a schema")
+                expect(places("be ha|lf("), [("a/other.ges", 4, 10)], "a function of a joint script")
+                found = places("geometry.dis|tance")
+                expect([place[0] for place in found], ["ges:/ges.geometry.gess"] if opens else [], "a function of GES")
+                if opens:
+                    text = client.request("ges/source", {"uri": found[0][0]})["text"]
+                    expect(text.split("\n")[found[0][1] - 1][found[0][2] - 1:].startswith("distance("), True, "the source of GES")
+                # An unsaved schema moves the declaration.
+                schema = client.open(folder / "schemas/World.gess", "\n" + HELP["schemas/World.gess"])
+                expect(places("emit Hi|t"), [("schemas/World.gess", 6, 9)], "a message in an unsaved schema")
+                expect(places("message Hi|t", schema, "references", context={"includeDeclaration": True}),
+                       [("schemas/World.gess", 6, 9), ("a/main.ges", 5, 8), ("a/other.ges", 5, 4), ("b/main.ges", 5, 11)], "the uses of a message in every step")
+                expect(places("message Hi|t", schema, "references", context={"includeDeclaration": False})[0][0], "a/main.ges", "its uses without the declaration")
+                build = client.open(folder / "build.gesd")
+                expect(places("set: wor|ld, files: ['a", build), [("build.gesd", 4, 12)], "a set of a build file")
+                expect([place[0] for place in places("scri|pts #main", build)], ["ges:/GesBuild.gess"] if opens else [], "the kind of its step")
+                try:
+                    client.request("ges/source", {"uri": "ges:/../secret"})
+                    raise Failure("An unknown source was given.")
+                except LspError as error:
+                    expect(error.code, -32602, "an unknown source")
+
+
+HELP = {
+    "build.gesd": HEADER + """:Schema(:GesBuild)
+sets: [set #world, files: ['schemas/*.gess']]
+steps: [
+  schemas #worlds, set: world
+  scripts #main, set: world, files: ['a/*.ges', 'both.ges'], together: true, imports: ['outbound Hit', 'inbound Hit', 'ges.geometry']
+  scripts #rest, set: world, files: ['b/*.ges', 'both.ges'], imports: ['outbound Hit, Gone']
+]
+""",
+    "schemas/World.gess": HEADER + "\n// Sent *often*, see `size`.\nmessage Hit(size: :Number)\nmessage Gone()\n",
+    "a/main.ges": HEADER + "module main\non Main(args) {\n  emit Hit(size: 3)\n  let far be half(:geometry.distance(args, args))\n}\n",
+    "a/other.ges": HEADER + "module main\nfunction half(_ n) be n / 2\non Hit(size) { }\n",
+    "b/main.ges": HEADER + "module rest\non Main(args) {\n  publish Hit(size: 1)\n}\n",
+    "both.ges": HEADER + "module both\n",
+}
+
+
+def help_capabilities(snippets=True, markdown=True, source=True):
+    return {"textDocument": {"completion": {"completionItem": {"snippetSupport": snippets}}, "hover": {"contentFormat": ["markdown", "plaintext"] if markdown else ["plaintext"]}}, "experimental": {"gesStatus": True, "gesSource": source}}
+
+
+def at(client, uri, extract):
+    """The place of the | in an extract that stands once in an open text, as a request names it."""
+    before, after = extract.split("|")
+    text = client.texts[uri]
+    if text.count(before + after) != 1:
+        raise Failure(f"{extract!r} does not stand once in {uri}.")
+    head = text[:text.index(before + after) + len(before)]
+    return {"textDocument": {"uri": uri}, "position": {"line": head.count("\n"), "character": units(head.rsplit("\n", 1)[-1])}}
 
 
 def protocol_checks(command, workspace):

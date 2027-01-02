@@ -271,10 +271,9 @@ here.
   in single expressions, which a C++ compiler under `-ffp-contract=on` may fuse into one rounding, unlike .NET and Swift;
   specs/Semantics/Determinism.md requires separate operations. Generated computed-field code already avoids the shape
   (specs/Schemas.md#tools); measure on a device build before changing the hot path.
-- Give the language server of the C# CLI (specs/LanguageServer.md), which shows findings, language help: completion of
-  visible bindings, `$constants`, message argument labels, record fields, the project's records, functions and predicates and
-  `.gess` names; hover; go-to-definition; later semantic tokens, formatting that keeps comments and the insertion of missing headers. Build it on
-  the Syntax parser's lossless tree, name roles and visibility. Then bring the server to the Swift CLI.
+- Extend the help of the language server (specs/LanguageServer.md#help-while-writing, C# module `GameEventScript.Editing`): names that
+  are not imported with the edit that adds the import, quick fixes, paths and store references of documents, the names in `imports` and `open` of build files,
+  semantic tokens, formatting that keeps comments and the insertion of missing headers. Then bring the server and the module to the Swift CLI.
 - Build an IntelliJ and Rider plugin with native `.ges`/`.gess`/`.gesd`/`.gesa` support beyond portable TextMate highlighting and
   `.region` folding as soon as the VS Code extension is complete. Keep the portable dump and TextMate bundles free of IntelliJ-specific
   markers in the meantime.

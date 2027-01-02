@@ -15,6 +15,7 @@ internal static class ApiObservations
         if (test.GetProperty("kind").GetString() == "schemaApi") return SchemaApiObservations.Run(input);
         if (test.GetProperty("kind").GetString() == "networkApi") return NetworkApiObservations.Run(input);
         if (test.GetProperty("kind").GetString() == "functionApi") return FunctionApiObservations.Run(test);
+        if (test.GetProperty("kind").GetString() == "editing") return EditingObservations.Run(test);
         var program = AdapterCompiler.Compile(test);
         var builder = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(RuntimeObservations.CreateLimits(input.GetProperty("limits")));
         switch (input.GetProperty("externalTypeRegistry").GetString())

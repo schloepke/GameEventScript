@@ -6,13 +6,13 @@
 > **Since: Unreleased**
 
 This document owns the language server of the CLI: how it finds the build file of an open file, which findings it
-shows, and its use of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) (LSP).
+shows, what [help](#help-while-writing) it gives while you write, and its use of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) (LSP).
 What a finding says is owned by [Diagnostics](Diagnostics.md), what a step checks by [Build](Build.md).
 
 `dotnet ges lsp` runs the server. It reads requests from standard input and writes answers to standard output.
 An editor starts one server per window. The Swift CLI has no language server.
 
-The server has one rule: **it shows what `ges build` would report.** It has no check of its own.
+The server has one rule for findings: **it shows what `ges build` would report.** It has no check of its own.
 
 ## Finding the build
 
@@ -76,6 +76,71 @@ A file that no step names gets an information at its start: `No step of build.ge
 
 A text without a file, such as `untitled:`, is checked in the same way, without the information.
 
+## Help while writing
+
+The server completes names, explains them, finds their declarations and finds their uses. The help follows one rule: **no
+answer is better than a wrong one.** Where the server does not know what a name means, it says nothing.
+
+The help uses the texts as they are now, also texts with errors. While a schema has errors, names come from its current text, and
+imports from the last version without errors.
+
+### Completion
+
+The list holds what may stand at the place. What the place expects comes first, then what is near, then the rest. Names of
+the same rank are in alphabetical order.
+
+| Place | Offered |
+| --- | --- |
+| Behind `emit`, `publish` | The messages the script may send. A snippet has a place for each required argument |
+| Behind `on` | The messages that reach the script, with their arguments as parameters, `leading` ones first |
+| In the brackets of a call | The labels that are missing |
+| Behind a dot | The fields of the value. If its type is not known, the fields of all imported types, each with its types |
+| Behind `as`, `is`, a type colon | Types, and where they fit handle types, tags and message patterns |
+| Behind `=` and in an argument | The tags that the type allows, and variables of the type first |
+| `import` | Modules, types, handle types, messages and extensions that the schemas have and the host opens |
+| A statement or expression | Visible variables, constants, functions, predicates, constructors, extensions and the words of the language |
+| A document | Keys, tags, names of other entries, types, messages and their arguments, as the schema of the header says |
+| A build file | The same, with its sets and steps |
+| A schema | Types, handle types, messages and constants of the set. In a broken declaration only types behind a colon and handle types |
+
+The type of a value is known from a parameter hint, `as`, a guard `if x is :T`, a constructor, the handler of an imported
+message and the types of fields.
+
+What a host does not [open](Language.md#what-is-open) is never offered, and no answer tells that it exists. Names that the
+script does not import are not offered either, except behind `import`.
+
+Comments, texts and numbers have no completion.
+
+### Hover
+
+The declaration as it stands in the source, its type, the declaration it belongs to, and the comment lines directly above it.
+
+### Definition and uses
+
+The definition is the name in its declaration, also in a schema, in another source of a `together` step, or in the
+document itself. The parameter of a handler leads to the argument of the message.
+
+Uses are all places with the same declaration in the files of all build files in use, also in texts that are not saved.
+
+### Several steps
+
+If several steps check a file, completion offers what fits in each of them. Hover shows the first meaning. Definition and
+uses give the places of all steps.
+
+### Sources of GES
+
+The modules `ges.geometry`, `ges.host` and `ges.cli` and the schema of build files have no file. Their places have a URI with the
+scheme `ges`, such as `ges:/ges.geometry.gess`. `ges/source` gives the text, which an editor shows read-only. A client says
+with `"gesSource": true` in `capabilities.experimental` that it can open them. Other clients do not get these places;
+hover works for them.
+
+### What has no answer
+
+- Paths such as `draft.count` and references to entries of a store in documents.
+- The names in the texts of `imports` and `open` in a build file.
+- Names in a part of a broken statement that the parser skipped.
+- A document whose header names its schema by file.
+
 ## Protocol
 
 Messages have a `Content-Length` header and a JSON body in UTF-8, as LSP says.
@@ -85,6 +150,10 @@ Messages have a `Content-Length` header and a JSON body in UTF-8, as LSP says.
 | `initialize`, `initialized`, `shutdown`, `exit` | As in LSP. `initialize` answers with `serverInfo.version`, the version of the CLI |
 | `textDocument/didOpen`, `didChange`, `didSave`, `didClose` | Full and incremental changes |
 | `textDocument/publishDiagnostics` | The findings of a file, with the `version` of an open text |
+| `textDocument/completion` | With `textEdit`, `sortText` and `detail`. Snippets if the client has `snippetSupport`, otherwise the plain name. The server asks to be called after `.`, `:`, `@`, `#` and `$` |
+| `textDocument/hover` | Markdown if the client can show it, otherwise plain text. `null` without an answer |
+| `textDocument/definition`, `textDocument/references` | A list of places, empty without an answer. `includeDeclaration` is observed |
+| `ges/source` | Request with `uri`, answers `{ "text": ... }` of a [source of GES](#sources-of-ges). Another URI gets `-32602` |
 | `workspace/didChangeWatchedFiles` | Registered by the server if the client can do so. Without it, files on disk are read again when a file is opened, saved or closed |
 | `workspace/didChangeWorkspaceFolders` | Adds and removes folders |
 | `$/cancelRequest` | Ends a waiting request with error `-32800` |
@@ -96,6 +165,8 @@ Other requests get error `-32601`, other notifications are ignored.
 A finding has the code, the text and the severity of the build, and `ges` as `source`. Positions are zero-based lines
 and UTF-16 units. A finding about an entry of `imports` or `open` stands at this entry in the build file. A finding about a
 step as a whole stands at the step. Second places are `relatedInformation`.
+
+Help counts for the last text the server received; it does not wait for findings. A document that is not open has no help.
 
 After a change the server waits 100 ms for the next one, for `.gesd` files 250 ms. `initializationOptions.delay` replaces
 both, in milliseconds.

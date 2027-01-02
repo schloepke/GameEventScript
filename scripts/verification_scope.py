@@ -48,6 +48,7 @@ CSHARP = ("C# build (Release)", "C# tests (Release, non-performance and allocati
 # Debug assertions of the Runtime, which tests of the Compiler project drive.
 CSHARP_DEBUG = ("C# tests that check in Debug",)
 LANGUAGE_SERVER = ("C# language server (quick)",)
+EDITING = ("C# help for editors (names and broken texts)",)
 CSHARP_CORPUS = ("C# corpus and allocation gate",)
 SWIFT_CORPUS = ("Swift corpus (Debug adapter)",)
 TYPESCRIPT = ("TypeScript (test-typescript.sh)",)
@@ -91,11 +92,12 @@ MODULES = (
     _csharp("Generator", "GameEventScript.Generator", ("Runtime", "Syntax")),
     _csharp("Network", "GameEventScript.Network", ("Runtime", "Syntax")),
     _csharp("Network.Sockets", "GameEventScript.Network.Sockets", ("Network", "Runtime", "Syntax")),
-    _csharp("Tool", "GameEventScript.Tool", ("Syntax", "Runtime", "Compiler", "CSharpBridge", "Generator"),
+    _csharp("Editing", "GameEventScript.Editing", ("Syntax",)),
+    _csharp("Tool", "GameEventScript.Tool", ("Syntax", "Runtime", "Compiler", "CSharpBridge", "Generator", "Editing"),
             TERMINAL_WIDTHS + LANGUAGE_SERVER),
     # Both Conformance projects compile the shared sources of GameEventScript.Conformance/fixtures.
     _csharp("Conformance adapter", "GameEventScript.Conformance/adapter",
-            ("Compiler", "Runtime", "Network", "Conformance"), CSHARP_CORPUS),
+            ("Compiler", "Runtime", "Network", "Editing", "Conformance"), CSHARP_CORPUS + EDITING),
     _csharp("Conformance fixture exporter", "GameEventScript.Conformance/fixture-exporter",
             ("Compiler", "Network", "Generator", "Conformance"), TYPESCRIPT),
     _csharp("Conformance", "GameEventScript.Conformance", ()),

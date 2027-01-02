@@ -134,7 +134,8 @@ these single-file actions.
 
 Sublime and VS Code offer completion through their popup; TextMate uses its normal
 completion command (Escape by default). VS Code also opens it after `:` and `[`.
-These suggestions are syntax-only. What needs names belongs to the language server, which has no completion yet:
+These suggestions are syntax-only. In VS Code the language server of the installed CLI completes names in scripts, schemas
+and documents; as soon as it runs, its list replaces the one below, and the snippets stay. Without the server:
 
 - After `as` or `is`: built-in type names, with `:` supplied when needed.
 - After `[:`: collection selectors such as `fold`, `reduce` and `count`.

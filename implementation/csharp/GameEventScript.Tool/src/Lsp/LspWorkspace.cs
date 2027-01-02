@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using GameEventScript.Api;
+using GameEventScript.Editing;
 using GameEventScript.Syntax;
 using GameEventScript.Tool.Build;
 
@@ -38,7 +39,7 @@ internal sealed class LspResult
 }
 
 // Finds the build files of the open documents and checks them as their steps do (specs/LanguageServer.md).
-internal sealed class LspWorkspace(LspTexts texts)
+internal sealed partial class LspWorkspace(LspTexts texts)
 {
     // How far up a file's build file is searched outside every folder of the workspace.
     private const int MaxLevels = 32;
@@ -63,6 +64,7 @@ internal sealed class LspWorkspace(LspTexts texts)
     {
         _projects.Clear();
         _alone.Clear();
+        _aloneHelp = null;
     }
 
     private LspProject? Project(string path)
@@ -353,11 +355,11 @@ internal sealed class LspWorkspace(LspTexts texts)
             foreach (var (id, entry) in _entries)
             {
                 // The lines are made once for all findings of a file.
-                LspLines? lines = null;
+                GesTextLines? lines = null;
                 var diagnostics = new List<LspDiagnostic>(entry.Informations);
                 foreach (var (finding, checks) in entry.Findings)
                 {
-                    lines ??= texts.Opened(id)?.Lines ?? new LspLines(texts.Find(entry.Path) as string ?? "");
+                    lines ??= texts.Opened(id)?.Lines ?? new GesTextLines(texts.Find(entry.Path) as string ?? "");
                     diagnostics.Add(Convert(finding, lines, texts) with { Message = finding.Finding.Message + Ending(entry, checks) });
                 }
                 result.Files[id] = (entry.Path, diagnostics);
@@ -375,18 +377,18 @@ internal sealed class LspWorkspace(LspTexts texts)
             return $" ({string.Join(", ", checks.Select(check => isOneBuild ? check.Label : $"{check.Label} in {BuildGlob.Relative(Path.GetDirectoryName(entry.Path)!, check.Project.Path)}").Distinct())})";
         }
 
-        internal static LspDiagnostic Convert(LspFinding located, LspLines lines, LspTexts texts)
+        internal static LspDiagnostic Convert(LspFinding located, GesTextLines lines, LspTexts texts)
         {
             var finding = located.Finding;
             var (line, character, endLine, endCharacter) = Range(lines, finding.Line, finding.Column, finding.EndLine, finding.EndColumn);
             var diagnostic = new LspDiagnostic(line, character, endLine, endCharacter, finding.IsWarning ? LspDiagnostic.Warning : LspDiagnostic.Error, finding.Code, finding.Message);
             if (located.OtherPath is not { } path) return diagnostic;
             var other = finding.Other ?? new ToolFinding(path, "", "The first one stands here.", finding.Related!.Line ?? 0, finding.Related.Column ?? 0, finding.Related.EndLine ?? 0, finding.Related.EndColumn ?? 0);
-            var place = Range(texts.Opened(texts.Paths.Id(path))?.Lines ?? new LspLines(texts.Find(path) as string ?? ""), other.Line, other.Column, other.EndLine, other.EndColumn);
+            var place = Range(texts.Opened(texts.Paths.Id(path))?.Lines ?? new GesTextLines(texts.Find(path) as string ?? ""), other.Line, other.Column, other.EndLine, other.EndColumn);
             return diagnostic with { Related = (path, place.Line, place.Character, place.EndLine, place.EndCharacter, other.Message) };
         }
 
-        private static (int Line, int Character, int EndLine, int EndCharacter) Range(LspLines lines, int line, int column, int endLine, int endColumn)
+        private static (int Line, int Character, int EndLine, int EndCharacter) Range(GesTextLines lines, int line, int column, int endLine, int endColumn)
         {
             if (line < 1) return (0, 0, 0, 0);
             var start = lines.OffsetOf(line, column);

@@ -181,7 +181,7 @@ internal sealed class GesImportResolver
     }
 
     // The first message of this name, from a module if one is given.
-    private GesSchema? FindMessage(string name, string? from = null)
+    internal GesSchema? FindMessage(string name, string? from = null)
     {
         foreach (var set in MessageSets())
             if (set.FindMessage(name) is { } message && IsFrom(message.Module, from)) return message;
@@ -676,7 +676,7 @@ internal sealed class GesImportResolver
     }
 
     // The visible names of a kind in the order of the set, then of GES's modules, those of one module when it is given.
-    private List<string> VisibleNames(ItemKind kind, Direction direction, string? from)
+    internal List<string> VisibleNames(ItemKind kind, Direction direction, string? from)
     {
         var names = new List<string>();
         foreach (var set in Sets())

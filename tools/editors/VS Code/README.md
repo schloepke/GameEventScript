@@ -17,6 +17,9 @@ dotnet tool install --global GameEventScript.Tool
 The extension starts `dotnet-ges lsp` in trusted workspaces. It uses `ges.cliPath` if you set it. Otherwise it looks for
 `dotnet-ges`, then `ges`, on the PATH and in `~/.dotnet/tools`. The Swift `ges` has no language server yet.
 
+With the server the editor completes names, shows their declaration and comment when you hover over them, and finds definitions (F12)
+and references (Shift+F12) across scripts, schemas and documents. Declarations of GES itself open as read-only documents.
+
 The status bar shows the version of the server and, in its tooltip, the step of `build.gesd` that checks the open
 file. A click opens the log. **GES: Restart Language Server** starts it again, for example after an update.
 `ges.languageServer` switches it off and `ges.trace.server` writes its messages to an output channel.
@@ -55,8 +58,8 @@ default reader limits and shows at most 4 MB of source text, of which it highlig
 the CLI and workspace trust. Use **Reopen Editor With…** for another editor.
 
 Highlighting needs no CLI or account. Optional commands use the installed GES
-CLI; no compiler or runtime is bundled. Completion is syntax-only; completion of
-names and debugging are not provided.
+CLI; no compiler or runtime is bundled. Without the language server completion knows only the syntax. Debugging is not
+provided.
 
 ## CLI commands
 

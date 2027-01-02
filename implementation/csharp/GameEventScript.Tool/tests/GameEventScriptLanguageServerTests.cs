@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using GameEventScript.Editing;
 using GameEventScript.Tool;
 
 namespace GameEventScript.Tests.Native.Tool;
@@ -43,7 +44,7 @@ public sealed class GameEventScriptLanguageServerTests
     [TestMethod]
     public void PlacesCountScalarsAndUnits()
     {
-        var lines = new LspLines("\uFEFFa😀b\r\nc\rd\n");
+        var lines = new GesTextLines("\uFEFFa😀b\r\nc\rd\n");
         Assert.AreEqual((0, 1), lines.Place(lines.OffsetOf(1, 1)));
         Assert.AreEqual((0, 4), lines.Place(lines.OffsetOf(1, 3)));
         Assert.AreEqual((0, 5), lines.Place(lines.OffsetOf(1, 99)));

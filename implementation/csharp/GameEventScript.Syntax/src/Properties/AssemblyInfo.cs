@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("GameEventScript.CSharpBridge")]
 [assembly: InternalsVisibleTo("GameEventScript.Generator")]
 [assembly: InternalsVisibleTo("GameEventScript.Network")]
+[assembly: InternalsVisibleTo("GameEventScript.Editing")]
 // The CLI explains document error codes like the highlighter.
 [assembly: InternalsVisibleTo("GameEventScript.Tool")]
 [assembly: InternalsVisibleTo("GameEventScript.Syntax.Tests")]

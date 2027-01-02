@@ -10,8 +10,9 @@ from checks import document_api_checks
 from checks import schema_api_checks
 from checks import network_checks
 from checks import function_checks
+from checks import editing_checks
 
-KINDS = {'loadError', 'valueApi', 'messageApi', 'documentApi', 'schemaApi', 'networkApi', 'functionApi'}
+KINDS = {'loadError', 'valueApi', 'messageApi', 'documentApi', 'schemaApi', 'networkApi', 'functionApi', 'editing'}
 
 
 def prepare(case):
@@ -27,6 +28,8 @@ def prepare(case):
         return network_checks.prepare(case)
     if case.kind == 'functionApi':
         return function_checks.prepare(case)
+    if case.kind == 'editing':
+        return editing_checks.prepare(case)
     if case.steps or case.assembler is not None:
         raise InvalidDocument('API case cannot contain Steps or assembler')
     if not case.sources or len({s['program'] for s in case.sources}) != 1:
@@ -63,6 +66,8 @@ def compare(case, observed):
         return network_checks.compare(case, observed)
     if case.kind == 'functionApi':
         return function_checks.compare(case, observed)
+    if case.kind == 'editing':
+        return editing_checks.compare(case, observed)
     closed(observed, {'status', 'detail', 'diagnostics'}, 'API observation')
     status = observed.get('status')
     if status == 'error':

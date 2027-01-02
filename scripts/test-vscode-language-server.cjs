@@ -40,7 +40,7 @@ class CancellationTokenSource { constructor() { this.token = { isCancellationReq
 
 // The module with what the client needs for findings; an event it asks for exists, a class is empty and a registration does nothing.
 function createVscode(folder, document, cli) {
-    const events = new Map(), findings = new Map(), watchers = [], messages = [];
+    const events = new Map(), findings = new Map(), watchers = [], messages = [], providers = {}, sources = {};
     const event = name => { if (!events.has(name)) events.set(name, new EventEmitter()); return events.get(name).event; };
     const open = (known, name) => new Proxy(known, { get(target, key) {
         if (key in target || typeof key === 'symbol') return target[key];
@@ -50,6 +50,7 @@ function createVscode(folder, document, cli) {
     } });
     const workspaceFolder = { uri: Uri.file(folder), name: 'project', index: 0 };
     const item = { show() {}, hide() {}, dispose() {} };
+    const provide = kind => (_selector, provider) => { providers[kind] = provider; return disposable; };
     const say = async (...args) => { messages.push(args); };
     const vscode = open({
         version: '1.94.0', Position, Range, Diagnostic, EventEmitter, Uri, CancellationTokenSource,
@@ -58,6 +59,7 @@ function createVscode(folder, document, cli) {
         workspace: open({
             isTrusted: true, textDocuments: [document], notebookDocuments: [], workspaceFolders: [workspaceFolder], getWorkspaceFolder: () => workspaceFolder,
             getConfiguration: () => ({ get: (_name, value) => value, inspect: () => ({ globalValue: cli }) }),
+            registerTextDocumentContentProvider(scheme, provider) { sources[scheme] = provider; return disposable; },
             createFileSystemWatcher(pattern) { watchers.push(pattern.pattern ?? pattern); return { onDidCreate: () => disposable, onDidChange: () => disposable, onDidDelete: () => disposable, dispose() {} }; },
         }, 'workspace.'),
         window: open({
@@ -65,15 +67,16 @@ function createVscode(folder, document, cli) {
             createOutputChannel: () => ({ append() {}, appendLine() {}, show() {}, dispose() {} }), showWarningMessage: say, showErrorMessage: say, showInformationMessage: say,
         }, 'window.'),
         languages: open({
+            registerCompletionItemProvider: provide('completion'), registerHoverProvider: provide('hover'), registerDefinitionProvider: provide('definition'), registerReferenceProvider: provide('uses'),
             match: (selector, text) => selector.some?.(part => part.language === text.languageId && (!part.scheme || part.scheme === text.uri.scheme)) ? 10 : 0,
             createDiagnosticCollection: () => ({ set(uri, value) { findings.set(uri.toString(), value); }, delete(uri) { findings.delete(uri.toString()); }, clear() {}, dispose() {} }),
         }, 'languages.'),
         commands: open({ registerCommand: () => disposable }, 'commands.'),
     }, '');
-    return { vscode, events, findings, watchers, messages, item };
+    return { vscode, events, findings, watchers, messages, item, providers, sources };
 }
 
-test('the packaged client shows the findings of the real server while the user types', { skip }, async t => {
+test('the packaged client shows the findings and the help of the real server while the user types', { skip }, async t => {
     const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ges vscode-')));
     t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
     const cli = path.join(folder, 'dotnet-ges');
@@ -102,8 +105,10 @@ test('the packaged client shows the findings of the real server while the user t
         document.version++;
         h.events.get('workspace.onDidChangeTextDocument').fire({ document, contentChanges: [{ range: new Range(1, start, 1, end), rangeLength: end - start, text }], reason: undefined });
     };
+    let isSyntaxOnly = true;
     const context = { subscriptions: [], globalState: { get() {}, async update() {} } };
-    const server = require(path.join(root, 'language-server.js')).registerLanguageServer(h.vscode, context, { append() {}, appendLine() {}, show() {} });
+    const server = require(path.join(root, 'language-server.js')).registerLanguageServer(h.vscode, context, { append() {}, appendLine() {}, show() {} },
+        { completions: () => ({ dispose() { isSyntaxOnly = false; } }) });
     await server.settled();
     assert.deepEqual(h.messages, []);
     await found([['validate.unresolvedVariable', 1, 25]]);
@@ -114,5 +119,10 @@ test('the packaged client shows the findings of the real server while the user t
     await found([]);
     type(18, 23, 'nix');
     await found([['validate.unresolvedVariable', 1, 18]]);
+    // The server's completion stands in for that of the syntax, and a source of GES has a text.
+    assert.equal(isSyntaxOnly, false);
+    assert.deepEqual(Object.keys(h.providers).sort(), ['completion', 'definition', 'hover', 'uses']);
+    const source = h.sources.ges.provideTextDocumentContent({ toString: () => 'ges:/ges.geometry.gess' });
+    assert.match(await source, /^module ges\.geometry$/m);
     await server.stop();
 });

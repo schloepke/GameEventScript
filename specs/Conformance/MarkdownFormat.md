@@ -277,6 +277,7 @@ discriminator is `gesBlock: case`. It supports:
 | `schemaApi` | mapping | `schemaApi` only | Schema sources, a root, parameters and what to encode, decode or check |
 | `networkApi` | mapping | `networkApi` only | Schema sources, a network, connection options and scripted session steps |
 | `functionApi` | mapping | `functionApi` only | A random seed and the scripted calls of exported functions |
+| `editing` | mapping | `editing` only | Documents and the questions about places of the texts |
 | `documentApi` | mapping | `documentApi` only | GES document text or root value, with optional printing |
 | `binaryFixture` | mapping | `programBinary` only | immutable `.gesb` fixture manifest entry |
 | `performance` | mapping | `performance` only | workload configuration |
@@ -908,7 +909,7 @@ the handle's text form, the state as a value (`{ type: ":Nothing" }` for a remov
 
 > **Since: Unreleased**
 
-Three fields of a `scriptApi`, `compileError`, `loadError`, `compileMetadata`, `bytecode`, `bytecodeSnapshot` or `functionApi` case say what its
+Three fields of a `scriptApi`, `compileError`, `loadError`, `compileMetadata`, `bytecode`, `bytecodeSnapshot`, `functionApi` or `editing` case say what its
 [imports](../Language.md#imports) name and what the host imports. They need no `handles` mapping and no registry:
 
 ```yaml
@@ -1108,7 +1109,7 @@ last-entry-wins semantics before scalar-ordinal key sorting.
 ## Expectation fields by test kind
 
 Supported V1 kinds are `scriptApi`, `compileError`, `loadError`, `messageApi`,
-`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `compileMetadata`, `bytecode`,
+`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `editing`, `compileMetadata`, `bytecode`,
 `performance`, and `bytecodeSnapshot`, and `programBinary`. A kind's
 required core capabilities are additive to explicit `requires.core`.
 
@@ -1709,6 +1710,41 @@ functions:
   - "prepared damage(base,_)"
   - "completed 12"
 ```
+
+### `editing`
+
+> **Since: Unreleased**
+
+An `editing` case asks for [help while writing](../LanguageServer.md#help-while-writing) at places of its texts. It requires the optional capability
+`editing` and takes the [import setup](#import-setup). The texts are its sources, which count as one program, its `schemas` and `editing.documents`:
+
+```yaml
+editing:
+  documents:
+    - { name: view.gesd, text: ":Schema(:View)\ntitle: 1\n" }
+  questions:
+    - completion: "emit Fi|"
+    - hover: "ti|tle"
+      in: view.gesd
+```
+
+A question has one of the keys `completion`, `hover`, `definition` and `uses`. Its value is an extract of a text that stands there exactly once, with one `|` at the
+place. `in` names the text, by default the first one: sources, then `schemas-1.gess` and so on, then documents. A source may have errors, and the
+case never compiles.
+
+The `expect` block has one entry in `answers` for each question:
+
+| Question | Field | Meaning |
+| --- | --- | --- |
+| `completion` | `replaces` | the written text that an item replaces |
+| | `items`, `first` | the labels of the whole list, or of its start, in order |
+| | `has`, `lacks` | labels that are in the list, or are not |
+| | `inserts`, `snippets`, `details`, `kinds` | texts by label; the kinds are `keyword`, `variable`, `constant`, `function`, `predicate`, `message`, `label`, `field`, `type`, `handle`, `tag`, `module`, `extension` and `set` |
+| `hover` | `none: true` | there is no answer |
+| | `text`, `type`, `owner`, `comment` | the declaration, its type, what it belongs to and the comment above it |
+| `definition`, `uses` | `places` | all places as `name:line:column`, with ` declaration` behind that of the declaration among `uses`. A source of GES has its URI as name |
+
+Each list of a completion holds a label at most once.
 
 ### `compileMetadata`
 

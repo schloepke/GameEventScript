@@ -37,7 +37,7 @@ enum Validation {
             let id = try test.text("id")
             try require(!id.isEmpty && ids.insert(id).inserted)
             let kind = try test.text("kind")
-            try require(kinds.contains(kind) && (!measuring || kind == "scriptApi"))
+            try require((kinds.contains(kind) || kind == "editing") && (!measuring || kind == "scriptApi"))
             var fields = ["id", "kind", "sources", "compile", "requires"]
             // A handle setup is optional for compiler, loading and script cases.
             if let store = test["handles"] {
@@ -47,13 +47,13 @@ enum Validation {
             }
             // The schemas of the compiler, its standard imports and what is open come together.
             if let schemas = test["schemas"] {
-                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot", "functionApi"].contains(kind))
+                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot", "functionApi", "editing"].contains(kind))
                 if schemas != .null { _ = try strings(schemas) }
                 if try test.required("open") != .null { _ = try strings(test.required("open")) }
                 _ = try strings(test.required("imports"))
                 fields += ["schemas", "imports", "open"]
             }
-            if ["loadError", "messageApi", "valueApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) { fields.append("api") }
+            if ["loadError", "messageApi", "valueApi", "documentApi", "schemaApi", "networkApi", "functionApi", "editing"].contains(kind) { fields.append("api") }
             if kind == "scriptApi" { fields.append("runtime") }
             if kind == "programBinary" { fields.append("binary") }
             if measuring { fields.append("measurement") }
@@ -73,7 +73,7 @@ enum Validation {
             try require(Set(debug).count == debug.count && Set(debug).isSubset(of: ["debugSymbols", "sourceMap", "sourceArchive"]))
             let requires = try test.required("requires")
             try self.fields(requires, ["core", "optional"])
-            for category in ["core", "optional"] { try require(Set(strings(requires.required(category))).isSubset(of: Set(capabilities))) }
+            for category in ["core", "optional"] { try require(Set(strings(requires.required(category))).isSubset(of: Set(capabilities + ["editing"]))) }
             if kind == "scriptApi" { try runtime(test.required("runtime"), programs: programs) }
             if kind == "programBinary" {
                 let binary = try test.required("binary")
@@ -139,6 +139,7 @@ enum Validation {
                     try require(try array(test.required("sources")).isEmpty)
                     try NetworkApiObservations.validate(api)
                 case "functionApi": try FunctionApiObservations.validate(api)
+                case "editing": try self.fields(api, ["documents", "questions"])
                 case "documentApi":
                     if api["text"] != nil {
                         try self.fields(api, ["text", "print"])

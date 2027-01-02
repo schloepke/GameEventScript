@@ -98,7 +98,8 @@ and can be repeated. Unknown IDs and empty/conflicting selections are errors.
 `list` and `requests` do not execute GES. `verify` compares observations; it does
 not launch a compiler. Exit codes: 0 = selected cases passed, 1 = assertion
 failure, 2 = invalid input or execution/setup error, 3 = incomplete due to an
-optional-capability skip. Error takes precedence over failure, then skip.
+optional-capability skip. Error takes precedence over failure, then skip. `--omits CAPABILITY`, repeatable, names a capability that an
+environment deliberately lacks: cases skipped only for such ones do not make the run incomplete.
 
 ## Observation-file boundary
 
@@ -311,6 +312,9 @@ Record in an adapter-owned external value of the same type name; `baselineExtern
 `baseline`, `baselineFailingField` makes a getter of it fail, `externalFields` for Record fields of `encode`, and `failingField` makes one getter fail, with `failingCode` as a deliberate fault.
 A `complete` Message passes through the lenient read; `completed` reports the completed Message with its strict
 encoding as `bytes`, or the wire error of either step.
+An `editing` case transmits `api: {documents, questions}`, each question as `{ask, source, offset}` with the place in UTF-16 units, and gets
+`{status: "ok", answers}` with one answer for each.
+
 A `functionApi` case transmits `api: {seed, limits, steps}` with the scripted calls of
 [MarkdownFormat](../../specs/Conformance/MarkdownFormat.md#functionapi); the adapter reports `functions`, the list of trace lines.
 Defensive-copy cases mutate the source array after constructing a List, Dice,

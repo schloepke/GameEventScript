@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using GameEventScript.Editing;
 
 namespace GameEventScript.Tool;
 
 // A text open in the editor.
 internal sealed class LspDocument(string uri, string? path, string language, string text, int? version)
 {
-    private LspLines? _lines;
+    private GesTextLines? _lines;
 
     internal string Uri { get; } = uri;
 
@@ -21,7 +22,7 @@ internal sealed class LspDocument(string uri, string? path, string language, str
 
     internal int? Version { get; private set; } = version;
 
-    internal LspLines Lines => _lines ??= new LspLines(Text);
+    internal GesTextLines Lines => _lines ??= new GesTextLines(Text);
 
     internal void Change(string text, int? version)
     {
@@ -37,6 +38,8 @@ internal sealed class LspReads
     private readonly List<(string Path, object? Text)> _texts = [];
 
     internal void Add(string path, object? text) => _texts.Add((path, text));
+
+    internal IEnumerable<string> Files => _texts.Select(read => read.Path);
 
     internal bool Contains(LspTexts texts, string id) => _texts.Exists(read => LspPaths.Comparer.Equals(texts.Paths.Id(read.Path), id));
 

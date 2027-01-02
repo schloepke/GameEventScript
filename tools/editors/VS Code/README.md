@@ -3,6 +3,27 @@
 
 # Game Event Script for Visual Studio Code
 
+## Errors while you type
+
+> **Since: Unreleased**
+
+With `dotnet-ges` installed, the extension shows errors and warnings while you type, in scripts, schemas, documents
+and build files. They are those of `ges build --check`, also for texts you have not saved. Install the CLI with:
+
+```sh
+dotnet tool install --global GameEventScript.Tool
+```
+
+The extension starts `dotnet-ges lsp` in trusted workspaces. It uses `ges.cliPath` if you set it. Otherwise it looks for
+`dotnet-ges`, then `ges`, on the PATH and in `~/.dotnet/tools`. The Swift `ges` has no language server yet.
+
+The status bar shows the version of the server and, in its tooltip, the step of `build.gesd` that checks the open
+file. A click opens the log. **GES: Restart Language Server** starts it again, for example after an update.
+`ges.languageServer` switches it off and `ges.trace.server` writes its messages to an output channel.
+[Editor setup](https://gameeventscript.org/docs/tools/editor-setup/) describes the build file.
+
+## Highlighting
+
 Syntax highlighting for `.ges` source, `.gesa` assembler dumps (including
 embedded GES source), `.gesd` documents and `.gess` schemas. Includes line comments, GES bracket pairing and
 automatic bracket indentation, GESA `.region` folding, syntax completions
@@ -34,8 +55,8 @@ default reader limits and shows at most 4 MB of source text, of which it highlig
 the CLI and workspace trust. Use **Reopen Editor With…** for another editor.
 
 Highlighting needs no CLI or account. Optional commands use the installed GES
-CLI; no compiler or runtime is bundled. Completion is syntax-only; semantic
-completion and debugging are not provided.
+CLI; no compiler or runtime is bundled. Completion is syntax-only; completion of
+names and debugging are not provided.
 
 ## CLI commands
 
@@ -71,7 +92,7 @@ overflow menu when the editor is narrow.
 Each command works on the current file, with its directory as working directory.
 Configure **GES: Cli Path** (`ges.cliPath`) to `ges` (default), `dotnet-ges`, or an
 absolute executable path. This is an executable path, not a shell command with
-arguments. VS Code must have the CLI on its own PATH unless an absolute path is
+arguments. It is a user setting: a workspace cannot set it. VS Code must have the CLI on its own PATH unless an absolute path is
 configured. Commands require a trusted workspace; highlighting remains available
 in Restricted Mode.
 
@@ -125,13 +146,15 @@ The manifest and language configurations are maintained here. Verify with
 `python3 scripts/sync-editor-bundles.py --check` and
 `python3 scripts/test-editor-bundles.py`. Strict JSON files inherit the copyright
 and Apache-2.0 license notice above, as specified by the repository licensing policy.
-Run `node --test scripts/test-vscode-extension.cjs` for CLI command regression checks.
+Run `node --test scripts/test-vscode-extension.cjs` for CLI command and language server checks.
+`python3 scripts/test-lsp.py --only client` runs the packaged client against the built C# CLI.
 `node --test scripts/test-vscode-gesb.cjs` checks the `.gesb` viewer. Its reader follows
 `specs/BinaryFormat.md`; a change of the binary format updates it too.
 After packaging, `node --test scripts/test-vscode-markdown.cjs` checks preview
 HTML escaping, grammar reuse and Markdown fence injection. The Python editor
 checks also run these tests against the extracted VSIX when Node.js is available.
 
+The language server client is Microsoft's MIT-licensed `vscode-languageclient` with the packages it needs (MIT and ISC).
 The preview bundles Microsoft's MIT-licensed `vscode-textmate` and
 `vscode-oniguruma` packages. Their licenses and Oniguruma's third-party notices
 are retained inside the VSIX. These dependencies belong only to this editor

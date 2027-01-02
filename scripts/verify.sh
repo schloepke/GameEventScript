@@ -272,6 +272,7 @@ plan() {
     check full gates "artifacts owner list" python3 scripts/test-artifacts-layout.py
     check full gates "verification workspaces (controls)" python3 scripts/test-verification-workspace.py
     check full gates "editor bundles current" python3 scripts/sync-editor-bundles.py --check
+    check full gates "language server comparison (self-test)" python3 scripts/test-lsp.py --self-test
     check full gates "editor bundles" python3 scripts/test-editor-bundles.py
     check full gates "conformance runner unit tests" python3 -m unittest discover -s conformance/runner -p 'test_*.py'
     check full gates "runtime fixture requests (controls)" python3 scripts/test-prepare-runtime-fixtures.py
@@ -292,6 +293,7 @@ plan() {
     check fast csharp "C# build (Release)" dotnet build GameEventScript.sln --configuration Release
     check fast csharp "C# tests (Release, non-performance and allocation)" dotnet test GameEventScript.sln --configuration Release \
         --no-build --filter "TestCategory!=Performance|TestCategory=Allocation"
+    fast_check "C# language server and VS Code client" csharp "C# language server (quick)" python3 scripts/test-lsp.py --quick dotnet "$ges_csharp_cli"
     check fast csharp "C# tests that check in Debug" sh scripts/test-csharp-debug.sh
     script fast csharp "C# corpus and allocation gate" sh scripts/test-csharp-conformance.sh
     check full csharp "C# adapter tests" env GES_CSHARP_ADAPTER="$ges_csharp_adapter" \
@@ -302,6 +304,7 @@ plan() {
     check full csharp "C# CLI build (Release)" dotnet build implementation/csharp/GameEventScript.Tool/src/GameEventScript.Tool.csproj --configuration Release
     check full csharp "C# CLI delayed input" python3 scripts/test-cli-delayed.py dotnet "$ges_csharp_cli"
     check full csharp "C# CLI editor" python3 scripts/test-cli-editor.py dotnet "$ges_csharp_cli"
+    check full csharp "C# language server and VS Code client" python3 scripts/test-lsp.py dotnet "$ges_csharp_cli"
     check full csharp "C# guide examples" python3 scripts/test-guide-examples.py --language csharp
 
     # Swift.

@@ -160,7 +160,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             return null;
         }
         code = 1;
-        if (context.Report(MissingVariables(file, selection, check && !plan))) return null;
+        if (context.Report(BuildInputs.MissingVariables(file, selection, check && !plan))) return null;
         code = context.BindParameters(selection, parameters);
         return code == 0 ? new Loaded(file, display, context, selection, title) : null;
     }
@@ -173,34 +173,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
         code = 1;
         var fullPath = Path.GetFullPath(path ?? "build.gesd");
         display = BuildGlob.Relative(current, fullPath);
-        string text;
-        try
-        {
-            if (!File.Exists(fullPath))
-            {
-                Console.Error.WriteLine($"{display}: error build.notFound: The build file does not exist.");
-                return null;
-            }
-            text = StrictUtf8.GetString(File.ReadAllBytes(fullPath));
-        }
-        catch (DecoderFallbackException exception)
-        {
-            Console.Error.WriteLine($"{display}: error cli.invalidEncoding: {exception.Message}");
-            return null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"error cli.io: {exception.Message}");
-            return null;
-        }
-
-        if (!CheckDocument(display, text)) return null;
-        var directory = Path.GetDirectoryName(fullPath)!;
-        var local = BuildLocal.Read(directory, current);
-        if (local is null) return null;
-        var file = BuildFile.Read(text, directory, new BuildFile.VariableSources(variables, local.Values, Environment.GetEnvironmentVariable));
-        var invalid = new Context(file, display, directory, current, false, false).Report(file.Diagnostics);
-        if (local.Report(file) || invalid) return null;
+        var reading = BuildReading.Read(ToolFiles.Disk, fullPath, display, current, variables);
+        ToolFinding.Print(reading.Findings);
+        if (reading.File is not { } file) return null;
         foreach (var name in variables.Keys)
             if (file.FindVariable(name) is null || BuildFile.BuiltinVariables.Contains(name))
             {
@@ -209,51 +184,6 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 return null;
             }
         return file;
-    }
-
-    // The variables without a value that the steps to run use (specs/Build.md#variables): a step skipped on this system or, under
-    // --check, a run step without checks runs nothing.
-    internal static List<BuildFile.Diagnostic> MissingVariables(BuildFile file, List<int> selection, bool check)
-    {
-        var diagnostics = new List<BuildFile.Diagnostic>();
-        foreach (var index in selection)
-        {
-            var step = file.Steps[index];
-            if (!step.RunsHere || (check && step.Model is GesBuild_Step.GesBuild_Run { Value.Checks: false })) continue;
-            var missing = new List<BuildFile.Missing>(step.Missing);
-            if (step.Set is not null)
-                foreach (var set in file.SetChain(step.Set)) missing.AddRange(set.Missing);
-            AddMissing(file, missing, diagnostics);
-        }
-        return diagnostics;
-    }
-
-    // Adds build.missingVariable for each variable without a value, once per position.
-    internal static void AddMissing(BuildFile file, List<BuildFile.Missing> missing, List<BuildFile.Diagnostic> diagnostics)
-    {
-        foreach (var (name, offset) in missing)
-        {
-            if (diagnostics.Exists(diagnostic => diagnostic.Offset == offset)) continue;
-            var environment = file.FindVariable(name)?.Environment is { } variable ? $"set {variable}, " : "";
-            diagnostics.Add(new BuildFile.Diagnostic(offset, "build.missingVariable", $"'{name}' has no value on {BuildFile.System}; {environment}add it to build.local.gesd or pass --set {name}=…."));
-        }
-    }
-
-    // Checks the build file against the built-in schema and reports its errors as `document check` does.
-    private static bool CheckDocument(string display, string text)
-    {
-        var header = ToolDocumentSchemas.Header(text);
-        if (header.Kind == GesDocumentSchemaSyntax.Type && header.Name == "GesBuild") return ToolDocumentSchemas.Builtin.Check(display, text, header, GesDocumentLimits.Default);
-        try
-        {
-            GesBuild.FromDocument(text);
-            return true;
-        }
-        catch (GesDocumentException exception)
-        {
-            Console.Error.WriteLine($"{display}({exception.Line},{exception.Column}): error {exception.Code}: {exception.Message}");
-            return false;
-        }
     }
 
     // The selected steps in build order: the named targets and steps, or the target default, or every step, with all they
@@ -331,14 +261,8 @@ and a changed build file is read again, an invalid one leaving the previous in u
     // One run of `ges build`: the file, where it lives and prints, the options and the parameter values of the sets.
     internal sealed class Context(BuildFile file, string display, string directory, string current, bool check, bool keepGoing, bool force = false)
     {
-        // The directory that shown paths are relative to: the current one, and the build file's while a key is computed, so
-        // that a key does not depend on where the build runs.
         private readonly string _current = current;
-        private string _from = current;
-
-        // The values of each set's parameters by name, as literals: the set's own over those of the sets it builds on, under
-        // the values of --param.
-        private readonly Dictionary<string, SortedDictionary<string, string>> _parameters = new(StringComparer.Ordinal);
+        private readonly BuildInputs _inputs = new(file, current, ToolFiles.Disk);
 
         // Guards the running program and the temporary folder against the interrupt handler, and keeps output lines whole.
         private readonly object _gate = new();
@@ -440,13 +364,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             return $"{display}({line},{column}): error {diagnostic.Code}: {diagnostic.Message}";
         }
 
-        // A path relative to the build file as the commands and reports see it: relative to the current directory, with
-        // `./` before a name that starts with `-`.
-        internal string Show(string relative)
-        {
-            var shown = BuildGlob.Relative(_from, BuildGlob.Join(directory, relative));
-            return shown.StartsWith('-') ? "./" + shown : shown;
-        }
+        internal string Show(string relative) => _inputs.Show(relative);
 
         // Types the parameters of the sets that the steps to run use (specs/Build.md#parameters): each must be declared by a
         // source of the set with the kind and unit of its literal. File values are reported at their position with exit code
@@ -456,33 +374,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var used = new List<string>();
             foreach (var index in selection)
                 if (file.Steps[index] is { RunsHere: true, Set: { } set } && !used.Contains(set)) used.Add(set);
-            var declared = new Dictionary<string, Dictionary<string, (GesSchemaTypeSyntax Type, string Source)>?>(StringComparer.Ordinal);
-            var diagnostics = new List<BuildFile.Diagnostic>();
-            foreach (var name in used)
-            {
-                declared[name] = Declarations(name);
-                var values = new SortedDictionary<string, string>(GesText.ScalarComparer);
-                foreach (var set in file.SetChain(name))
-                    foreach (var (parameter, literal, kind, offset) in set.Parameters)
-                    {
-                        if (declared[name] is { } declarations)
-                        {
-                            if (!declarations.TryGetValue(parameter, out var declaration))
-                            {
-                                diagnostics.Add(new BuildFile.Diagnostic(offset, "build.unknownParameter", $"No source of the set {name} declares the parameter '{parameter}'."));
-                                continue;
-                            }
-                            if (TypeError(parameter, literal, kind, declaration) is { } message)
-                            {
-                                diagnostics.Add(new BuildFile.Diagnostic(offset, "build.parameterType", message));
-                                continue;
-                            }
-                        }
-                        if (literal is not null) values[parameter] = literal;
-                    }
-                _parameters[name] = values;
-            }
-            if (Report(diagnostics.DistinctBy(diagnostic => diagnostic.Offset).ToList())) return 1;
+            if (Report(_inputs.BindParameters(used, out var declared))) return 1;
 
             foreach (var parameter in parameters)
             {
@@ -508,13 +400,13 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     if (declared[set] is { } declarations)
                     {
                         if (!declarations.TryGetValue(name, out var declaration)) continue;
-                        if (TypeError(name, literal, "no literal", declaration) is { } message)
+                        if (BuildInputs.TypeError(name, literal, "no literal", declaration) is { } message)
                         {
                             Console.Error.WriteLine($"error build.parameterType: {message}");
                             return 2;
                         }
                     }
-                    _parameters[set][name] = literal;
+                    _inputs.Parameters[set][name] = literal;
                     bound = true;
                 }
                 if (!bound)
@@ -528,66 +420,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             return 0;
         }
 
-        // The parameters that the sources of a set declare, with their kind and source; null when a source is missing or
-        // unreadable, so that its step reports that when it runs.
-        private Dictionary<string, (GesSchemaTypeSyntax Type, string Source)>? Declarations(string set)
-        {
-            var declarations = new Dictionary<string, (GesSchemaTypeSyntax, string)>(StringComparer.Ordinal);
-            var (files, errors) = Expand(file.SetInputs(set), []);
-            if (errors.Count > 0) return null;
-            try
-            {
-                foreach (var source in files)
-                {
-                    var syntax = GesSchemaSourceReader.Read(StrictUtf8.GetString(File.ReadAllBytes(BuildGlob.Join(directory, source.Path))));
-                    if (syntax.Errors.Length > 0) return null;
-                    foreach (var declaration in syntax.Declarations)
-                        if (declaration.Kind == GesSchemaDeclarationKind.Parameter && declaration.Type is { } type) declarations.TryAdd(declaration.Name, (type, Show(source.Path)));
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DecoderFallbackException)
-            {
-                return null;
-            }
-            return declarations;
-        }
-
-        // Why a value does not fit a declared parameter, or null: it must be a literal of the declared kind and unit.
-        internal static string? TypeError(string name, string? literal, string kind, (GesSchemaTypeSyntax Type, string Source) declaration)
-        {
-            var declared = declaration.Type.Kind switch
-            {
-                GesSchemaTypeKind.Percentage => ":Percentage",
-                GesSchemaTypeKind.Quantity => $":Quantity({declaration.Type.Unit.ToSuffix()})",
-                _ => ":Number"
-            };
-            var read = literal is null ? null : GesSchemaLiterals.Read(literal, 0, literal.Length);
-            if (read is not { } value) return $"'{name}' is declared {declared} in {declaration.Source}; this is {(literal is null ? kind : "no literal")}.";
-            var percentage = declaration.Type.Kind == GesSchemaTypeKind.Percentage;
-            if (value.Unit == declaration.Type.Unit && value.IsPercent == percentage) return null;
-            var actual = value.IsPercent ? "a Percentage" : value.Unit == GesQuantityUnit.UnitNone ? "a Number" : $"a :Quantity({value.Unit.ToSuffix()})";
-            return $"'{name}' is declared {declared} in {declaration.Source}; this is {actual}.";
-        }
-
-        // The files of entries below the build file's directory, less the excluded ones, each once in entry order with the
-        // literal directory of the pattern that matched it; an entry that matches nothing is build.noMatch unless optional.
-        // A plan keeps an entry that matches nothing yet as written, since an earlier step may write the file.
-        private (List<BuildGlob.Match> Files, List<BuildFile.Diagnostic> Errors) Expand(List<BuildFile.Input> inputs, List<string> exclude, bool plan = false)
-        {
-            var files = new List<BuildGlob.Match>();
-            var errors = new List<BuildFile.Diagnostic>();
-            foreach (var input in inputs)
-            {
-                var matches = BuildGlob.Expand(directory, input.Pattern);
-                if (matches.Count == 0 && !input.Optional && plan) matches.Add(BuildGlob.Normalize(input.Pattern));
-                else if (matches.Count == 0 && !input.Optional)
-                    errors.Add(new BuildFile.Diagnostic(input.Offset, "build.noMatch", $"'{input.Pattern}' matches no file; write [optional: '{input.Pattern}'] if it may be missing."));
-                var literalBase = BuildGlob.LiteralBase(input.Pattern);
-                foreach (var match in matches)
-                    if (!files.Exists(file => file.Path == match) && !exclude.Exists(pattern => BuildGlob.Matches(pattern, match))) files.Add(new BuildGlob.Match(match, literalBase));
-            }
-            return (files, errors);
-        }
+        private (List<BuildGlob.Match> Files, List<BuildFile.Diagnostic> Errors) Expand(List<BuildFile.Input> inputs, List<string> exclude) => _inputs.Expand(inputs, exclude);
 
         // Prints each step as the `ges` commands it runs.
         internal int Plan(List<int> selection)
@@ -671,7 +504,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
         private string PlanHeaders(BuildFile.Step step, GesBuild_Headers headers)
         {
             var line = new StringBuilder($"{step.Title}: ");
-            line.Append(string.Join(' ', step.Lines.Select(text => Quote(text.Value)))).Append(" in ").Append(FirstLines(headers.Within)).Append(" of ");
+            line.Append(string.Join(' ', step.Lines.Select(text => Quote(text.Value)))).Append(" in ").Append(BuildInputs.FirstLines(headers.Within)).Append(" of ");
             line.Append(string.Join(' ', step.Files.Select(input => Quote(Show(BuildGlob.Normalize(input.Pattern))))));
             if (step.Exclude.Count > 0) line.Append(" except ").Append(string.Join(' ', step.Exclude.Select(pattern => Quote(Show(BuildGlob.Normalize(pattern))))));
             if (headers.Tracked) line.Append(", tracked by git");
@@ -950,14 +783,14 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     {
                         List<Invocation> invocations;
                         List<BuildFile.Diagnostic> errors;
-                        _from = directory;
+                        _inputs.From = directory;
                         try
                         {
                             invocations = Invocations(step, plan: false, out errors, out _, out _);
                         }
                         finally
                         {
-                            _from = _current;
+                            _inputs.From = _current;
                         }
                         if (errors.Count > 0) return null;
                         foreach (var invocation in invocations)
@@ -1025,33 +858,21 @@ and a changed build file is read again, an invalid one leaving the previous in u
         // The commands of a step with the number of files and schema sources they read; errors when a file entry matches nothing.
         private List<Invocation> Invocations(BuildFile.Step step, bool plan, out List<BuildFile.Diagnostic> errors, out int fileCount, out int schemaCount)
         {
-            errors = [];
-            var setFiles = new List<string>();
-            if (step.Set is not null)
-            {
-                var (sources, setErrors) = Expand(file.SetInputs(step.Set), [], plan);
-                errors.AddRange(setErrors);
-                setFiles = sources.ConvertAll(source => Show(source.Path));
-            }
-            var inputs = new List<BuildGlob.Match>();
-            if (step.Files.Count > 0)
-            {
-                var (found, fileErrors) = Expand(step.Files, step.Exclude, plan);
-                errors.AddRange(fileErrors);
-                inputs = found;
-                if (fileErrors.Count == 0 && found.Count == 0)
-                    errors.Add(new BuildFile.Diagnostic(step.FilesOffset, "build.noMatch", $"The files of {step.Title} match no file that exclude leaves."));
-            }
-            fileCount = inputs.Count;
-            schemaCount = setFiles.Count;
-            var files = inputs.ConvertAll(input => Show(input.Path));
+            var check = _inputs.Plan(step, plan);
+            errors = check.Errors;
+            fileCount = check.Inputs.Count;
+            schemaCount = check.Schemas.Count;
+            var setFiles = check.Schemas;
+            var files = check.Files;
             var schemas = new List<string>();
-            foreach (var source in setFiles) schemas.AddRange(["--schema", source]);
+            AddOptions(schemas, "--schema", setFiles);
             // The declarations of the set that a check or compilation gives its sources; an empty text says that a list is empty.
             var declarations = new List<string>(schemas);
-            AddImports(declarations, "--import", step.Imports);
-            AddImports(declarations, "--open", step.Open);
-            if (LevelOf(step) is { } level) declarations.AddRange(["--messages", level.ToString().ToLowerInvariant()]);
+            AddImports(declarations, "--import", check.Imports);
+            AddImports(declarations, "--open", check.Open);
+            if (check.Messages is { } level) declarations.AddRange(["--messages", level.ToString().ToLowerInvariant()]);
+            var stores = new List<string>();
+            AddOptions(stores, "--store", check.Stores);
             var invocations = new List<Invocation>();
             switch (step.Model)
             {
@@ -1079,11 +900,13 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 case GesBuild_Step.GesBuild_Schemas:
                     invocations.Add(new Invocation(["schema", "check", .. setFiles, "-q"]));
                     break;
-                case GesBuild_Step.GesBuild_Documents { Value: var documents }:
-                    invocations.Add(new Invocation(["document", "check", .. files, .. schemas, .. SetParameters(step, schemas), .. Stores(documents.Stores), "-q"]));
+                case GesBuild_Step.GesBuild_Documents:
+                    var parameters = new List<string>();
+                    AddOptions(parameters, "--param", check.Parameters);
+                    invocations.Add(new Invocation(["document", "check", .. files, .. schemas, .. parameters, .. stores, "-q"]));
                     break;
-                case GesBuild_Step.GesBuild_Scripts { Value: var scripts }:
-                    if (scripts.Together) invocations.Add(new Invocation(["check", .. files, .. declarations, "-q"]));
+                case GesBuild_Step.GesBuild_Scripts:
+                    if (check.Together) invocations.Add(new Invocation(["check", .. files, .. declarations, "-q"]));
                     else foreach (var source in files) invocations.Add(new Invocation(["check", source, .. declarations, "-q"]));
                     break;
                 case GesBuild_Step.GesBuild_Compile { Value: var compile }:
@@ -1091,9 +914,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     var options = new List<string>(declarations);
                     if (!compile.Debug) options.Add("--no-debug");
                     options.Add("-q");
-                    if (compile.Together) invocations.Add(new Invocation(["compile", .. files, .. options], step.OutputPath));
+                    if (check.Together) invocations.Add(new Invocation(["compile", .. files, .. options], step.OutputPath));
                     else
-                        foreach (var input in inputs)
+                        foreach (var input in check.Inputs)
                         {
                             var below = input.Base == "." ? input.Path : input.Path[(input.Base.Length + 1)..];
                             var stem = below.LastIndexOf('.') > below.LastIndexOf('/') ? below[..below.LastIndexOf('.')] : below;
@@ -1101,8 +924,8 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         }
                     break;
                 }
-                case GesBuild_Step.GesBuild_Export { Value: var export }:
-                    invocations.Add(new Invocation(["store", "export", .. files, .. schemas, .. Stores(export.Stores)], step.OutputPath));
+                case GesBuild_Step.GesBuild_Export:
+                    invocations.Add(new Invocation(["store", "export", .. files, .. schemas, .. stores], step.OutputPath));
                     break;
             }
             return invocations;
@@ -1110,30 +933,16 @@ and a changed build file is read again, an invalid one leaving the previous in u
 
         private static readonly string[] MessageFindings = [$" warning {GesDiagnosticCodes.ValidateUnreachableHandler}: ", $" warning {GesDiagnosticCodes.ValidateUndeliverableSend}: "];
 
-        // How a scripts or compile step judges messages, or null where the file leaves it to the commands.
-        private GesBuild_Messages? LevelOf(BuildFile.Step step) => step.Messages ?? file.Model.Defaults?.Messages;
-
-        private static void AddImports(List<string> arguments, string option, List<BuildFile.Text>? entries)
+        private static void AddImports(List<string> arguments, string option, List<string>? entries)
         {
             if (entries is null) return;
             if (entries.Count == 0) arguments.AddRange([option, ""]);
-            foreach (var entry in entries) arguments.AddRange([option, entry.Value]);
+            AddOptions(arguments, option, entries);
         }
 
-        // Every parameter value of the step's set, which its documents are checked with; none without schemas.
-        private List<string> SetParameters(BuildFile.Step step, List<string> schemas)
+        private static void AddOptions(List<string> arguments, string option, List<string> values)
         {
-            var arguments = new List<string>();
-            if (schemas.Count == 0 || step.Set is null || !_parameters.TryGetValue(step.Set, out var values)) return arguments;
-            foreach (var (name, literal) in values) arguments.AddRange(["--param", name + "=" + literal]);
-            return arguments;
-        }
-
-        private static List<string> Stores(List<string>? stores)
-        {
-            var arguments = new List<string>();
-            foreach (var store in stores ?? []) arguments.AddRange(["--store", store.StartsWith('@') ? store : "@" + store]);
-            return arguments;
+            foreach (var value in values) arguments.AddRange([option, value]);
         }
 
         private static void AddSelection(List<string> arguments, IGesBuild_RootSelection selection)
@@ -1148,12 +957,12 @@ and a changed build file is read again, an invalid one leaving the previous in u
         // without either, takes none. Without a set that reads, every value is passed, and the command reports the schema error.
         private void AddParameters(List<string> arguments, BuildFile.Step step, List<string> setFiles, IGesBuild_RootSelection? selection, string? root)
         {
-            if ((selection is null && root is null) || step.Set is null || !_parameters.TryGetValue(step.Set, out var values) || values.Count == 0) return;
+            if ((selection is null && root is null) || step.Set is null || !_inputs.Parameters.TryGetValue(step.Set, out var values) || values.Count == 0) return;
             GesSchemaSet? set = null;
             List<string>? roots = null;
             try
             {
-                set = ToolBuiltinSchemas.Parse(setFiles.ConvertAll(source => new GesSchemaSource(source, StrictUtf8.GetString(File.ReadAllBytes(Path.Combine(_from, source))))).ToArray());
+                set = ToolBuiltinSchemas.Parse(setFiles.ConvertAll(source => new GesSchemaSource(source, StrictUtf8.GetString(File.ReadAllBytes(Path.Combine(_inputs.From, source))))).ToArray());
                 roots = root is not null ? [root]
                     : selection!.AllRoots == true ? SchemaCommand.AllRoots(set)
                     : selection.Wire is { } wire ? [.. GesSchemaGenerator.WireRoots(set, wire)]
@@ -1290,7 +1099,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 }
             }
             Console.Error.Write(findings.ToString());
-            if (LevelOf(step) is null && MessageFindings.Any(finding => findings.ToString().Contains(finding, StringComparison.Ordinal))) _judgedMessages = true;
+            if (step.Messages is null && file.Model.Defaults?.Messages is null && MessageFindings.Any(finding => findings.ToString().Contains(finding, StringComparison.Ordinal))) _judgedMessages = true;
             if (failed)
             {
                 Console.Error.WriteLine($"{step.Title}: failed.");
@@ -1489,7 +1298,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var folder = step.FolderPath!;
             matches.RemoveAll(match => BuildGlob.IsWithin(match.Path, folder));
             if (errors.Count == 0 && matches.Count == 0)
-                errors.Add(new BuildFile.Diagnostic(step.FilesOffset, "build.noMatch", $"The files of {step.Title} match no file that exclude leaves."));
+                errors.Add(BuildInputs.NoFiles(step));
             foreach (var match in matches)
             {
                 var below = step.Base ?? match.Base;
@@ -1615,7 +1424,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 errors = missing;
             }
             if (errors.Count == 0 && files.Count == 0)
-                errors.Add(new BuildFile.Diagnostic(step.FilesOffset, "build.noMatch", $"The files of {step.Title} match no file that exclude leaves."));
+                errors.Add(BuildInputs.NoFiles(step));
             files.Sort(GesText.ScalarComparer);
             return (files, errors);
         }
@@ -1675,8 +1484,6 @@ and a changed build file is read again, an invalid one leaving the previous in u
             return _tracked;
         }
 
-        private static string FirstLines(long within) => within == 1 ? "the first line" : $"the first {within} lines";
-
         // Checks the files of a headers step and prints one finding for each that does not hold the header.
         private Outcome CheckHeaders(BuildFile.Step step, GesBuild_Headers headers)
         {
@@ -1684,22 +1491,22 @@ and a changed build file is read again, an invalid one leaving the previous in u
             if (_cancelled) return Outcome.Failed;
             if (errors.Count > 0) return Fail(step, errors);
             if (headers.Tracked && _tracked is null) _missedGit = true;
-            var lines = step.Lines.ConvertAll(line => Encoding.UTF8.GetBytes(line.Value));
+            var lines = BuildInputs.HeaderLines(step);
             var failed = false;
             foreach (var path in files)
             {
                 if (_cancelled) return Outcome.Failed;
-                string? finding;
+                (string Code, string Message)? finding;
                 try
                 {
-                    finding = HeaderFinding(File.ReadAllBytes(BuildGlob.Join(directory, path)), lines, headers.Within);
+                    finding = BuildInputs.HeaderFinding(File.ReadAllBytes(BuildGlob.Join(directory, path)), lines, headers.Within);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    finding = "cli.io: The file cannot be read.";
+                    finding = ("cli.io", "The file cannot be read.");
                 }
-                if (finding is null) continue;
-                Console.Error.WriteLine($"{Show(path)}: error {finding}");
+                if (finding is not { } missing) continue;
+                Console.Error.WriteLine(new ToolFinding(Show(path), missing.Code, missing.Message).ToString());
                 failed = true;
             }
             if (failed)
@@ -1709,34 +1516,6 @@ and a changed build file is read again, an invalid one leaving the previous in u
             }
             Console.WriteLine($"{step.Title}: {Count(files.Count, "file")} checked.");
             return Outcome.Done;
-        }
-
-        // Why a file does not hold a header, or null: of its first lines, those that hold any header line must be as many as the
-        // header has and hold one each, in order. Lines end at `\n`, `\r\n` or `\r`; the texts compare byte by byte.
-        internal static string? HeaderFinding(ReadOnlySpan<byte> bytes, List<byte[]> lines, long within)
-        {
-            if (!System.Text.Unicode.Utf8.IsValid(bytes)) return "cli.invalidEncoding: Expected valid UTF-8.";
-            var held = new bool[lines.Count];
-            var count = 0;
-            var ordered = true;
-            for (var number = 0; number < within && bytes.Length > 0; number++)
-            {
-                var end = bytes.IndexOfAny((byte)'\n', (byte)'\r');
-                var line = end < 0 ? bytes : bytes[..end];
-                bytes = end < 0 ? default : bytes[(end + (bytes[end..].StartsWith("\r\n"u8) ? 2 : 1))..];
-                var any = false;
-                for (var index = 0; index < lines.Count; index++)
-                {
-                    if (line.IndexOf(lines[index]) < 0) continue;
-                    any = held[index] = true;
-                }
-                if (!any) continue;
-                if (count >= lines.Count || line.IndexOf(lines[count]) < 0) ordered = false;
-                count++;
-            }
-            var missing = Array.IndexOf(held, false);
-            if (missing >= 0) return $"build.missingHeader: '{Encoding.UTF8.GetString(lines[missing])}' is missing in {FirstLines(within)}.";
-            return ordered && count == lines.Count ? null : $"build.missingHeader: The header lines do not stand once each and in order in {FirstLines(within)}.";
         }
 
         // The files in a copy step's folder that it or another copy step into that folder that runs here copies.

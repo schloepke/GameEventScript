@@ -57,7 +57,8 @@ directory. A SHA-256 ownership marker protects an unrelated or modified `ges`
 from replacement or removal; the Apache-2.0 license is installed alongside it.
 If an older C# tool still owns `ges`, update it with
 `./scripts/install-csharp-tool.sh` first, or select a different Swift tool path.
-The current tools coexist as `ges` (Swift) and `dotnet ges` (C#).
+The current tools coexist as `ges` (Swift) and `dotnet ges` (C#). The
+[language server](../../../docs/guide/Editors.md) for editors is part of `dotnet ges` only.
 
 Without installing:
 

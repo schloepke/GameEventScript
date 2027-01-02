@@ -247,9 +247,9 @@ read again, and the launch runs until Ctrl-C or SIGTERM.
         if (!noBuild && launch.Model.Build is { } target)
         {
             selection = BuildCommand.Select(file, [target], out title, out _);
-            diagnostics.AddRange(BuildCommand.MissingVariables(file, selection, check: false));
+            diagnostics.AddRange(BuildInputs.MissingVariables(file, selection, check: false));
         }
-        BuildCommand.AddMissing(file, missing, diagnostics);
+        BuildInputs.AddMissing(file, missing, diagnostics);
         if (context.Report(diagnostics)) return null;
         if (selection is not null)
         {

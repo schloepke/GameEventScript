@@ -216,6 +216,7 @@ LAYOUT = (
     container(
         "cli", "CLI archives and their checks",
         entry("cli/build-tests", "workspace", "scripts/test-cli-build.py", workspaces=("self-test-*", "build-*")),
+        entry("cli/lsp-tests", "workspace", "scripts/test-lsp.py", workspaces=("lsp-*",)),
         entry("cli/verification", "workspace", "scripts/verify-cli-archive.py"),
         entry("cli/swift-sdks", "cache", ".github/workflows/cli-distribution.yml scripts/package-cli.py"),
         entry("cli/release", "release", ".github/workflows/cli-distribution.yml scripts/collect-cli-release.py", keep=True),

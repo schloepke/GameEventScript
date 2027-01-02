@@ -71,6 +71,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and diagnostics are unchanged.
 
 ### Added
+- `dotnet ges lsp` is a language server: editors show the errors and warnings of `ges build --check` while you type, in scripts,
+  schemas, documents and build files, also for texts that are not saved. It finds the `build.gesd` that checks a file by itself
+  ([Language server](specs/LanguageServer.md), [Editor setup](docs/guide/Editors.md)). The Swift CLI has no server yet.
+- The VS Code extension starts this server in trusted workspaces and shows its version and the step that checks the open file in the
+  status bar. `ges.languageServer` switches it off. Other editors with a client for the Language Server Protocol can use it too.
 - `headers` steps in build files (specs/Build.md#headers-steps): `ges build` checks that files hold the lines of a header, such as a license, once each
   and in order within the first lines. Each file that does not is reported as `build.missingHeader`, and the step fails. `tracked: true` checks only the
   files that git tracks, without starting a program that the repository configures. The step changes no file.
@@ -242,6 +247,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- The VS Code setting `ges.cliPath` is a user setting: a value in the settings of a workspace has no effect any more, so that a
+  project cannot choose the program that the extension starts.
 - `ges schema check` and every other command that reads schemas print one line for each error of all files, where they stopped at the first
   (specs/Schemas.md#source-errors); exit codes stay. `ges build` prints each error of a schema once, at the first step that finds it; further
   steps that fail for it print only their line `failed.`. What changes for code that reads schemas:

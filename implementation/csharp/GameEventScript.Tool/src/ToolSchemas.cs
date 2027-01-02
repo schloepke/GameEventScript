@@ -1,7 +1,6 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 
@@ -93,36 +92,33 @@ internal sealed class ToolSchemaOptions
 
 internal static class ToolSchemas
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-
     internal const string Option = "--schema";
 
     internal static ToolSchemaSet? Load(IReadOnlyList<string> arguments, ref string? activePath, IReadOnlyList<string>? imports = null, IReadOnlyList<string>? open = null)
-        => Sources(arguments, ref activePath) is { } sources ? new ToolSchemaSet(ToolBuiltinSchemas.Parse(sources), imports, open) : imports is null ? null : new ToolSchemaSet(null, imports, open);
+        => Sources(ToolFiles.Disk, arguments, ref activePath) is { } sources ? new ToolSchemaSet(ToolBuiltinSchemas.Parse(sources), imports, open) : imports is null ? null : new ToolSchemaSet(null, imports, open);
 
     // The strict UTF-8 sources of `--schema`, each named by its path as given or expanded; null without the option.
-    internal static GesSchemaSource[]? Sources(IReadOnlyList<string> arguments, ref string? activePath)
+    internal static GesSchemaSource[]? Sources(ToolFiles files, IReadOnlyList<string> arguments, ref string? activePath)
+        => arguments.Count == 0 ? null : Read(files, CompileSources.Expand(arguments), ref activePath);
+
+    // The sources of these files, in which `activePath` names the one being read.
+    internal static GesSchemaSource[] Read(ToolFiles files, IReadOnlyList<string> paths, ref string? activePath)
     {
-        if (arguments.Count == 0) return null;
-        var paths = CompileSources.Expand(arguments);
         var sources = new GesSchemaSource[paths.Count];
         for (var index = 0; index < sources.Length; index++)
         {
             activePath = paths[index];
-            sources[index] = new GesSchemaSource(paths[index], StrictUtf8.GetString(File.ReadAllBytes(paths[index])));
+            sources[index] = new GesSchemaSource(paths[index], files.Read(paths[index]));
         }
         return sources;
     }
 
     // Every error on a line of its own.
     internal static void Report(GesSchemaException exception)
-    {
-        foreach (var error in exception.Diagnostics)
-        {
-            var place = error.SourceLocation is { Line: { } line, Column: { } column } location ? $"{location.SourceName}({line},{column})" : "schema";
-            Console.Error.WriteLine($"{place}: error {error.Code}: {error.Message}");
-        }
-    }
+        => ToolFinding.Print(Findings(exception));
+
+    internal static IEnumerable<ToolFinding> Findings(GesSchemaException exception)
+        => exception.Diagnostics.Select(error => ToolFinding.Of(error, error.SourceLocation is { Line: not null, Column: not null } location ? location.SourceName : "schema"));
 
     // The messages of the CLI (`ges.cli`), which its sources handle and send without an import of their own.
     private static readonly string[] CliImports = ["inbound Main from ges.cli", "outbound Console by name from ges.cli"];

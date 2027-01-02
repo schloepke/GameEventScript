@@ -4,13 +4,26 @@
 !package.json
 !extension.js
 !ges-completions.js
+!language-server.js
 !completions.json
 !markdown-preview.js
 !markdown-preview.css
 !gesb-reader.js
 !gesb-viewer.js
 !gesb-viewer.css
-!node_modules/**
+# Of the packages only what Node loads and their licenses; a pattern with `!` always wins, so nothing can be taken out again.
+!node_modules/*/package.json
+!node_modules/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee]*
+!node_modules/*/NOTICES.txt
+!node_modules/*/thirdpartynotices.txt
+!node_modules/vscode-oniguruma/release/**
+!node_modules/vscode-textmate/release/**
+!node_modules/{balanced-match,brace-expansion}/index.js
+!node_modules/minimatch/{minimatch.js,lib/*.js}
+!node_modules/semver/{index.js,classes/*.js,functions/*.js,internal/*.js,ranges/*.js}
+!node_modules/vscode-{jsonrpc,languageclient,languageserver-protocol}/node.js
+!node_modules/vscode-{jsonrpc,languageclient,languageserver-protocol}/lib/{common,node}/**/*.js
+!node_modules/vscode-languageserver-types/lib/umd/main.js
 !README.md
 !LICENSE
 !*-language-configuration.json

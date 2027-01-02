@@ -115,7 +115,10 @@ is replaced only after a successful read.
                 if (files.Exists(file => file.Path == path)) return UsageError($"The store file '{path}' is given twice.");
                 files.Add((path, types));
             }
-            if (ToolStores.Read(files, storeTypes, schemas, null, out var stores) > 0 || stores is null) return 1;
+            var findings = new List<ToolFinding>();
+            var failed = ToolStores.Read(ToolFiles.Disk, files, storeTypes, schemas, null, findings, out var stores);
+            ToolFinding.Print(findings);
+            if (failed > 0 || stores is null) return 1;
             var bytes = StrictUtf8.GetBytes(Export(stores, ref activePath));
             if (outputPath is null)
             {

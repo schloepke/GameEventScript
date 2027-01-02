@@ -1,8 +1,6 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
-using GameEventScript.Api;
 using GameEventScript.Syntax;
 using GameEventScript.Tool.Build;
 
@@ -13,8 +11,6 @@ namespace GameEventScript.Tool;
 internal sealed class BuildLocal
 {
     internal const string FileName = "build.local.gesd";
-
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private readonly string _display;
     private readonly string _text;
@@ -30,46 +26,17 @@ internal sealed class BuildLocal
     // The value of each variable the file gives.
     internal Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal);
 
-    // Reads the file of a build file's directory, or none when it does not exist; null after printing a reading or document
-    // error.
-    internal static BuildLocal? Read(string directory, string current)
+    // Reads the file of a build file's directory, or none when it does not exist; null after adding its reading or document errors
+    // to the findings.
+    internal static BuildLocal? Read(ToolFiles files, string directory, string current, List<ToolFinding> findings)
     {
         var path = Path.Combine(directory, FileName);
         var display = BuildGlob.Relative(current, path);
-        if (!File.Exists(path)) return new BuildLocal(display, "");
-        string text;
-        try
-        {
-            text = StrictUtf8.GetString(File.ReadAllBytes(path));
-        }
-        catch (DecoderFallbackException exception)
-        {
-            Console.Error.WriteLine($"{display}: error cli.invalidEncoding: {exception.Message}");
-            return null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"error cli.io: {exception.Message}");
-            return null;
-        }
-
-        var header = ToolDocumentSchemas.Header(text);
-        if (header.Kind == GesDocumentSchemaSyntax.Type && header.Name == "GesBuild_Local")
-        {
-            if (!ToolDocumentSchemas.Builtin.Check(display, text, header, GesDocumentLimits.Default)) return null;
-        }
-        else
-        {
-            try
-            {
-                GesBuild_Local.FromDocument(text);
-            }
-            catch (GesDocumentException exception)
-            {
-                Console.Error.WriteLine($"{display}({exception.Line},{exception.Column}): error {exception.Code}: {exception.Message}");
-                return null;
-            }
-        }
+        if (!files.Exists(path)) return new BuildLocal(display, "");
+        if (BuildReading.Text(files, path, display, findings) is not { } text) return null;
+        var errors = BuildReading.CheckDocument(display, text, "GesBuild_Local", static source => GesBuild_Local.FromDocument(source));
+        findings.AddRange(errors);
+        if (errors.Count > 0) return null;
 
         var local = new BuildLocal(display, text);
         var root = GesDocumentReader.Read(text, names: true).Root!;
@@ -85,19 +52,13 @@ internal sealed class BuildLocal
         return local;
     }
 
-    // Prints the names the build file declares no variable for and the values that are no Text, in file order; whether there
-    // were any.
-    internal bool Report(BuildFile file)
+    // The names the build file declares no variable for and the values that are no Text, in file order.
+    internal IEnumerable<ToolFinding> Findings(BuildFile file)
     {
         var diagnostics = new List<BuildFile.Diagnostic>(_diagnostics);
         foreach (var (name, offset) in _names)
             if (file.FindVariable(name) is null || BuildFile.BuiltinVariables.Contains(name))
                 diagnostics.Add(new BuildFile.Diagnostic(offset, "build.unknownVariable", $"The build file declares no variable '{name}'."));
-        foreach (var diagnostic in diagnostics.OrderBy(diagnostic => diagnostic.Offset))
-        {
-            var (line, column) = GesDocumentSyntax.Location(_text, diagnostic.Offset);
-            Console.Error.WriteLine($"{_display}({line},{column}): error {diagnostic.Code}: {diagnostic.Message}");
-        }
-        return diagnostics.Count > 0;
+        return diagnostics.OrderBy(diagnostic => diagnostic.Offset).Select(diagnostic => ToolFinding.Of(diagnostic, _display, _text));
     }
 }

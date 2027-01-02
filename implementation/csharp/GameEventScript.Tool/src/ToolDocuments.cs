@@ -11,15 +11,9 @@ internal static class ToolDocuments
 {
     internal readonly record struct Error(int Line, int Column, string Code, string Message);
 
-    // Reports each finding as `path(line,column): error code: message`, or without a place for the document as a whole.
-    internal static void Report(string path, IEnumerable<GesDiagnostic> diagnostics)
-    {
-        foreach (var error in diagnostics)
-        {
-            var place = error.SourceLocation is { Line: { } line, Column: { } column } location ? $"{(location.SourceName.Length == 0 ? path : location.SourceName)}({line},{column})" : path;
-            Console.Error.WriteLine($"{place}: error {error.Code}: {error.Message}");
-        }
-    }
+    // The findings of a document, whose own places have no source name.
+    internal static IEnumerable<ToolFinding> Findings(string path, IEnumerable<GesDiagnostic> diagnostics)
+        => diagnostics.Select(error => ToolFinding.Of(error, error.SourceLocation is { Line: not null, Column: not null, SourceName.Length: > 0 } location ? location.SourceName : path));
 
     // The document printed in the recommended layout in the entry order of its text, or null with the error of reading it.
     internal static string? FormatText(string text, out Error? error)

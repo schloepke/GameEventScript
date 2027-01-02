@@ -152,67 +152,19 @@ types come from the schemas of --schema.
             if (check)
             {
                 var schemas = ToolDocumentSchemas.Load(schemaArguments, ref activePath);
-                if (schemas is not null)
+                if (schemas?.BindParameters(parameterArguments) is { } unbound)
                 {
-                    var bound = schemas.BindParameters(parameterArguments);
-                    if (bound != 0) return bound;
+                    ToolFinding.Print([unbound]);
+                    return 2;
                 }
                 var host = programArguments.Count == 0 ? null : ProgramHost(programArguments, schemaArguments, ref activePath);
-                var failed = 0;
-                var documents = 0;
-                var stores = new List<(string Path, string[] Types)>();
-                // The states of the types the stores of the check hold: a document of one is read after the stores.
-                var states = schemas is null ? [] : StoreStates(paths, storeTypes, schemas, host);
-                var deferred = new List<(string Path, string Source, string State)>();
-                // An unreadable file fails like an invalid one; the remaining files are still checked.
-                foreach (var path in paths)
-                {
-                    try
-                    {
-                        var source = StrictUtf8.GetString(File.ReadAllBytes(path));
-                        if (ToolStores.IsStore(source, out var types))
-                        {
-                            if (schemas is null && host is null) return UsageError($"The store file '{path}' needs --schema or --program.");
-                            if (stores.Exists(store => store.Path == path)) return UsageError($"The store file '{path}' is given twice.");
-                            stores.Add((path, types));
-                            continue;
-                        }
-                        documents++;
-                        // A document that names its schema may write bare names, which only the schema check reads
-                        // (specs/Documents.md#type-directed-names); it reports reading errors as well.
-                        // A built-in schema needs no --schema (specs/Build.md#built-in-schemas).
-                        var documentSchemas = schemas ?? ToolDocumentSchemas.Builtin;
-                        var header = ToolDocumentSchemas.Header(source);
-                        // A state document may be as large as a store file, with or without its store in this check. Every other
-                        // document has the limits of GesDocument.Parse, so that a valid one reads in the application as well.
-                        var isState = header.Kind == GesDocumentSchemaSyntax.Type && (schemas?.IsState(header.Name) == true || host?.IsInternalState(header.Name) == true);
-                        var limits = isState ? GesDocumentLimits.Stores : GesDocumentLimits.Default;
-                        if (header.Kind == GesDocumentSchemaSyntax.Type && states.Contains(header.Name)) deferred.Add((path, source, header.Name));
-                        else if (documentSchemas.Checks(header))
-                        {
-                            if (!documentSchemas.Check(path, source, header, limits)) failed++;
-                        }
-                        else if (!Reads(path, source, limits)) failed++;
-                    }
-                    catch (DecoderFallbackException exception)
-                    {
-                        Console.Error.WriteLine($"{path}: error cli.invalidEncoding: {exception.Message}");
-                        failed++;
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        Console.Error.WriteLine($"error cli.io: {exception.Message}");
-                        failed++;
-                    }
-                }
-                if (storeTypes.Count > 0 && stores.Count == 0) return UsageError("--store needs a store file.");
-                if (programArguments.Count > 0 && stores.Count == 0) return UsageError("--program needs a store file.");
-                IReadOnlyList<GesStore>? read = null;
-                if (stores.Count > 0) failed += ToolStores.Check(stores, storeTypes, schemas, host, quiet, out read);
-                foreach (var (path, source, state) in deferred)
-                    if (read is not null && !ToolStores.CheckState(path, source, read.First(store => !store.Type.IsInternal && store.Type.StateName == state), read)) failed++;
-                if (!quiet && failed == 0 && documents > 0) Console.WriteLine(documents == 1 ? $"Checked {paths.Find(path => !stores.Exists(store => store.Path == path))}." : $"Checked {documents} documents.");
-                return failed == 0 ? 0 : 1;
+                var result = ToolDocumentChecks.Check(ToolFiles.Disk, paths, schemas, host, storeTypes);
+                ToolFinding.Print(result.Findings);
+                if (result.Usage is { } usage) return UsageError(usage);
+                if (!quiet && result.Stores is not null) ToolStores.Report(result.Stores);
+                if (!quiet && result.Failed == 0 && result.Documents > 0)
+                    Console.WriteLine(result.Documents == 1 ? $"Checked {paths.Find(path => !result.StoreFiles.Exists(store => store.Path == path))}." : $"Checked {result.Documents} documents.");
+                return result.Failed == 0 ? 0 : 1;
             }
 
             activePath = paths[0];
@@ -304,37 +256,6 @@ types come from the schemas of --schema.
                 programs.Add(RunProgramFiles.ReadBinary(path, schemas));
             }
         return ToolSchemas.ProgramHost(programs, schemas);
-    }
-
-    // The state names of the handle types with a schema that the store files among the paths hold: the types of --store,
-    // otherwise every type their headers name. Unreadable files are skipped here; the check reports them.
-    private static HashSet<string> StoreStates(List<string> paths, List<string> selected, ToolDocumentSchemas schemas, GameEventScriptHost? host)
-    {
-        var states = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in paths)
-        {
-            string text;
-            try
-            {
-                text = StrictUtf8.GetString(File.ReadAllBytes(path));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DecoderFallbackException)
-            {
-                continue;
-            }
-            if (!ToolStores.IsStore(text, out var types)) continue;
-            foreach (var name in selected.Count > 0 ? selected.ToArray() : types)
-                if (host?.InternalHandleType(name) is null && schemas.HandleType(name) is { HasState: true } type) states.Add(type.StateName);
-        }
-        return states;
-    }
-
-    // Reads one document and reports each error as `path(line,column): error code: message`.
-    private static bool Reads(string path, string text, GesDocumentLimits limits)
-    {
-        var validation = GesDocument.Validate(text, limits);
-        ToolDocuments.Report(path, validation.Diagnostics);
-        return !validation.HasErrors;
     }
 
     private static int UsageError(string message)

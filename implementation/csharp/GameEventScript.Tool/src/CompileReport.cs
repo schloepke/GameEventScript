@@ -35,6 +35,32 @@ internal static class CompileReport
         return builder.Compile(validation);
     }
 
+    // What `check` reports of the sources of a builder: every finding of their validation, or its warnings and the errors of compiling them.
+    internal static IReadOnlyList<GesDiagnostic> Check(GesProgramBuilder builder)
+    {
+        var validation = builder.Validate();
+        if (validation.HasErrors) return validation.Diagnostics;
+        try
+        {
+            builder.Compile(validation);
+            return validation.Diagnostics;
+        }
+        catch (GesCompileException exception)
+        {
+            return [.. validation.Diagnostics, .. exception.Diagnostics];
+        }
+    }
+
+    // Adds the script sources of these files, in which `activePath` names the one being read.
+    internal static void AddScripts(GesProgramBuilder builder, ToolFiles files, IReadOnlyList<string> paths, ref string? activePath)
+    {
+        foreach (var path in paths)
+        {
+            activePath = path;
+            builder.AddScript(files.Read(path), path);
+        }
+    }
+
     // Where a finding points: path(line,column), with `ranges` path(line,column,endLine,endColumn).
     private static string Place(GesDiagnostic finding, bool ranges)
     {

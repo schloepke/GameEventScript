@@ -27,6 +27,7 @@ Usage:
   dotnet ges schema builtin [<Name>]
   dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--param <name>=<literal> ...]
   dotnet ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
+  dotnet ges lsp
 
 Commands:
   compile     Compile UTF-8 source files together to .gesb. Use 'dotnet ges compile --help' for options.
@@ -39,11 +40,14 @@ Commands:
   schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'dotnet ges schema --help' for options.
   build       Run the steps of a build file (build.gesd) in dependency order. Use 'dotnet ges build --help' for options.
   launch      Build a launch's target and run its processes together. Use 'dotnet ges launch --help' for options.
+  lsp         Run the language server that editors start. Use 'dotnet ges lsp --help' for details.
 
 Options:
   -h, --help  Show this help.
   --version   Show the tool version.
 """;
+
+    internal static string Version => typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
     private static int Main(string[] arguments)
     {
@@ -61,6 +65,7 @@ Options:
         if (arguments is ["schema", ..]) return SchemaCommand.Run(arguments[1..]);
         if (arguments is ["build", ..]) return BuildCommand.Run(arguments[1..]);
         if (arguments is ["launch", ..]) return LaunchCommand.Run(arguments[1..]);
+        if (arguments is ["lsp", ..]) return LspCommand.Run(arguments[1..]);
 
         if (arguments.Length == 0 || arguments is ["--help"] or ["-h"])
         {
@@ -70,8 +75,7 @@ Options:
 
         if (arguments is ["--version"])
         {
-            var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-            Console.WriteLine("dotnet ges " + version);
+            Console.WriteLine("dotnet ges " + Version);
             return 0;
         }
 

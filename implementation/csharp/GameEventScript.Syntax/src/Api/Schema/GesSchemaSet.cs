@@ -70,6 +70,9 @@ public sealed partial class GesSchemaSet
         _builtinCount = builtinCount;
     }
 
+    // Whether other sources, which nobody knows, belong to the set.
+    private bool _isAlone;
+
     // Whether `extend schema` blocks add nothing here, as in the set the generators read.
     private bool _plain;
     private GesSchemaSet? _withoutAdded;
@@ -210,6 +213,15 @@ public sealed partial class GesSchemaSet
     {
         try { return new GesSchemaValidation(Extend(baseSet, sources)); }
         catch (GesSchemaException exception) { return new GesSchemaValidation(exception, [.. baseSet._sources, .. sources]); }
+    }
+
+    // What is wrong with one source of an unknown set, for editors: another source may declare each name that this one does not, as if broken
+    // text did (specs/Schemas.md#hidden-errors).
+    internal static IReadOnlyList<GesDiagnostic> FindAlone(GesSchemaSource source)
+    {
+        var findings = new GesSchemaFindings();
+        new GesSchemaSet([source], builtin: false, builtinCount: 0) { _isAlone = true }.Link(findings, []);
+        return findings.Ordered().ConvertAll(static entry => entry.Diagnostic);
     }
 
     // Reads and validates GES's own schema sources, such as the built-in schemas of the CLIs, whose names may begin with
@@ -414,6 +426,8 @@ public sealed partial class GesSchemaSet
     {
         var files = new List<GesFileScope>();
         var hidden = new GesHiddenNames();
+        if (_isAlone)
+            foreach (var missing in (GesMissing[])[GesMissing.Name, GesMissing.Type, GesMissing.HandleType, GesMissing.Message]) hidden.HideAll(missing);
         foreach (var source in _sources)
         {
             var file = new GesFileScope(source, GesSchemaSourceReader.Read(source.Text)) { Index = files.Count, Builtin = files.Count < _builtinCount };
@@ -438,7 +452,7 @@ public sealed partial class GesSchemaSet
         }
 
         // Whether every declaration is known, each once, so that what encloses a record can be told.
-        var isWhole = !findings.Any;
+        var isWhole = !findings.Any && !_isAlone;
         ImportSets = new GesReadOnlyArray<GesImportSet>(importSets);
         CheckIncludedSets();
         foreach (var (name, declaration) in tagSets)

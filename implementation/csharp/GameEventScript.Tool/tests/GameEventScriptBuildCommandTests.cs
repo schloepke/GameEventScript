@@ -211,17 +211,17 @@ public sealed class GameEventScriptBuildCommandTests
     [TestMethod]
     public void HeadersStandOnceAndInOrder()
     {
-        const string missing = "build.missingHeader: 'B' is missing in the first 3 lines.";
-        const string order = "build.missingHeader: The header lines do not stand once each and in order in the first 3 lines.";
+        const string missing = "'B' is missing in the first 3 lines.";
+        const string order = "The header lines do not stand once each and in order in the first 3 lines.";
         foreach (var (text, expected) in new (string, string?)[]
         {
             ("A\nB", null), ("\ufeff// A\r\n\r\n// B\r\n", null), ("#!\r# A\r# B\r", null), ("A\nB\nx\nA\n", null),
             ("\n\nA\nB\n", missing), ("A\nb\n", missing), ("B\nA\n", order), ("A B\n", order), ("A\nB\nB\n", order), ("A\nA B\nB", order),
-            ("", "build.missingHeader: 'A' is missing in the first 3 lines.")
+            ("", "'A' is missing in the first 3 lines.")
         })
-            Assert.AreEqual(expected, BuildCommand.Context.HeaderFinding(System.Text.Encoding.UTF8.GetBytes(text), ["A"u8.ToArray(), "B"u8.ToArray()], 3), text);
-        Assert.AreEqual("build.missingHeader: '\u00e9' is missing in the first line.", BuildCommand.Context.HeaderFinding("e\u0301"u8, ["\u00e9"u8.ToArray()], 1));
-        Assert.AreEqual("cli.invalidEncoding: Expected valid UTF-8.", BuildCommand.Context.HeaderFinding([0x41, 0x0A, 0xED, 0xA0, 0x80], ["A"u8.ToArray()], 1));
+            Assert.AreEqual(expected is null ? null : ("build.missingHeader", expected), BuildInputs.HeaderFinding(System.Text.Encoding.UTF8.GetBytes(text), ["A"u8.ToArray(), "B"u8.ToArray()], 3), text);
+        Assert.AreEqual(("build.missingHeader", "'\u00e9' is missing in the first line."), BuildInputs.HeaderFinding("e\u0301"u8, ["\u00e9"u8.ToArray()], 1));
+        Assert.AreEqual(("cli.invalidEncoding", "Expected valid UTF-8."), BuildInputs.HeaderFinding([0x41, 0x0A, 0xED, 0xA0, 0x80], ["A"u8.ToArray()], 1));
     }
 
     /// <summary>Verifies that a headers step reports every file, leaves the files alone and is up to date until one changes.</summary>

@@ -113,6 +113,7 @@ class EditorTests(unittest.TestCase):
             'package.json': 'package.json',
             'extension.js': 'extension.js',
             'ges-completions.js': 'ges-completions.js',
+            'language-server.js': 'language-server.js',
             'completions.json': 'completions.json',
             'markdown-preview.js': 'markdown-preview.js',
             'markdown-preview.css': 'markdown-preview.css',
@@ -133,10 +134,14 @@ class EditorTests(unittest.TestCase):
             manifest = json.loads((root / 'package.json').read_text())
             lock = json.loads((root / 'package-lock.json').read_text())
             self.assertEqual(manifest['dependencies'], lock['packages']['']['dependencies'])
-            self.assertEqual(set(manifest['dependencies']), {name.split('/')[2] for name in dependencies})
-            for name, version in manifest['dependencies'].items():
-                data = json.loads(archive.read('extension/node_modules/' + name + '/package.json'))
-                self.assertEqual(version, data['version'])
+            locked = {path.removeprefix('node_modules/'): package for path, package in lock['packages'].items() if path}
+            self.assertEqual(set(locked), {name.split('/')[2] for name in dependencies})
+            for name, package in locked.items():
+                folder = 'extension/node_modules/' + name + '/'
+                self.assertEqual(package['version'], json.loads(archive.read(folder + 'package.json'))['version'])
+                self.assertIn(package['license'], ('MIT', 'ISC'))
+                self.assertTrue(any(re.fullmatch(r'licen[cs]e(\.md|\.txt)?', file.removeprefix(folder), re.IGNORECASE) for file in dependencies if file.startswith(folder)),
+                                name + ' without its license')
             for name in ('vscode-oniguruma/LICENSE.txt', 'vscode-oniguruma/NOTICES.txt',
                          'vscode-oniguruma/release/onig.wasm', 'vscode-textmate/LICENSE.md'):
                 self.assertIn('extension/node_modules/' + name, dependencies)

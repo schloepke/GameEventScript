@@ -9,8 +9,6 @@ namespace GameEventScript.Tool;
 
 internal static class CompileCommand
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-
     private const string CheckHelpText = """
 Usage:
   dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [--import '<import>' ...] [--open '<import>' ...]
@@ -156,11 +154,7 @@ The schema files of --schema are read as one set; file-name patterns expand as f
             }
 
             var builder = ToolSchemas.Builder(schemaOptions.Load(ref activeSourcePath), schemaOptions.Messages ?? GesMessageStrictness.Warn, isRun: false).WithDebugInfo(debugInfo);
-            foreach (var sourcePath in sourcePaths)
-            {
-                activeSourcePath = sourcePath;
-                builder.AddScript(StrictUtf8.GetString(File.ReadAllBytes(sourcePath)), sourcePath);
-            }
+            CompileReport.AddScripts(builder, ToolFiles.Disk, sourcePaths, ref activeSourcePath);
             var program = CompileReport.Compile(builder, printsWarnings: true, ranges, showsNote);
             if (checkOnly)
             {

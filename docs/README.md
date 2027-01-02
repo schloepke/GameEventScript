@@ -34,6 +34,7 @@ Every contract area has exactly one owning document. Other documents link to tha
 | GES documents | [Documents](../specs/Documents.md) | `.gesd` data files: schema header, strict reading, error positions and printing | Normative |
 | GES schemas | [Schemas](../specs/Schemas.md) | `.gess` data formats, compact binary encoding and canonical hash | Normative |
 | GES build files | [Build](../specs/Build.md) | `:GesBuild` build documents, running them with `ges build` and `ges launch`, and the built-in schemas of the CLIs | Normative |
+| Language server | [Language server](../specs/LanguageServer.md) | How `dotnet ges lsp` finds the build of a file, which findings it shows, and its protocol | Normative |
 | GES network | [Network](../specs/Network.md) | `network` declarations, sessions, packets, frames, limits and transports | Normative |
 | Host runtime | [Host runtime](../specs/HostRuntime.md) | Host lifecycle, dispatch, execution, context, and outbound behavior | Normative |
 | Program model | [Program model](../specs/ProgramModel.md) | Immutable transport data, ownership, validation, and linking boundary | Normative |
@@ -79,6 +80,7 @@ Guides explain usage and may simplify presentation. The linked normative specifi
 | [Stores](guide/Stores.md) | Keep state in stores, change it with transactions and take change requests from other parties. |
 | [Inline assembly](guide/InlineAssembly.md) | Write explicit instruction sequences inside GES source; [collection opcode measurements](guide/InlineAssemblyBenchmarks.md) show an exploratory use. |
 | [Build files](guide/Build.md) | Write a project's generate, check and compile commands into `build.gesd`, run them with `ges build` and start a server and its client with `ges launch`. |
+| [Editor setup](guide/Editors.md) | Show errors while you type in VS Code, Neovim, Sublime Text and other editors. |
 | [Standalone CLI downloads](guide/distribution/Tools.md) | C# and Swift archives, installation, checksums and manual release workflow. |
 | [Editor packages and syntax highlighting](../tools/editors/README.md) | Editor integrations and downloadable JSON and classic XML grammars for `.ges`, `.gesa`, `.gesd` and `.gess`. |
 | [C# implementation](../implementation/csharp/README.md) | Library boundaries, solution, toolchain, build/test commands and Compiler/Runtime integration. |

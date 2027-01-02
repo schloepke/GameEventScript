@@ -54,7 +54,7 @@ export default defineConfig({
         'docs/tools/downloads', 'docs/tools/csharp-cli', 'docs/tools/swift-cli',
         'docs/tools/csharp-syntax', 'docs/tools/swift-syntax',
         'docs/tools/csharp-generator', 'docs/tools/swift-generator',
-        'docs/tools/editor-bundles',
+        'docs/tools/editor-setup', 'docs/tools/editor-bundles',
       ] },
       { label: 'Native integration', items: [
         'docs/implementations/csharp', 'docs/integration/csharp-bridge',

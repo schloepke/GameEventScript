@@ -10,6 +10,9 @@ const path = require('node:path');
 const { createHighlighter, createMarkdownExtension } = require('./markdown-preview');
 const { registerGesbViewer } = require('./gesb-viewer');
 const { registerCompletions } = require('./ges-completions');
+const { registerLanguageServer } = require('./language-server');
+
+let languageServer = null;
 
 // Split arguments without invoking a shell or expanding variables/globs.
 function parseArguments(text) {
@@ -56,7 +59,6 @@ async function activate(context) {
     });
     context.subscriptions.push(output,
         registerGesbViewer(vscode, context, highlighter),
-        registerCompletions(vscode),
         vscode.window.onDidCloseTerminal(terminal => {
             for (const [source, session] of sessions) {
                 if (session === terminal) sessions.delete(source);
@@ -240,8 +242,14 @@ async function activate(context) {
         }));
     }
     context.subscriptions.push(vscode.commands.registerCommand('ges.dumpBinary', resource => report('dump', () => dumpBinary(resource))));
+    languageServer = registerLanguageServer(vscode, context, output, { completions: () => registerCompletions(vscode) });
     const highlight = await highlighter;
     return highlight ? { extendMarkdownIt: createMarkdownExtension(highlight) } : {};
 }
 
-module.exports = { activate, parseArguments };
+// VS Code waits for the promise, so the server ends before the window does.
+function deactivate() {
+    return languageServer?.stop();
+}
+
+module.exports = { activate, deactivate, parseArguments };

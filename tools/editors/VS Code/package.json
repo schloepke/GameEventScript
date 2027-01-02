@@ -1,7 +1,7 @@
 {
   "name": "gameeventscript",
   "displayName": "Game Event Script",
-  "description": "GES, GESA and GES document syntax highlighting, a .gesb viewer, syntax completions, snippets, and CLI commands.",
+  "description": "Errors as you type through the GES language server, GES, GESA, document and schema syntax highlighting, a .gesb viewer, syntax completions, snippets, and CLI commands.",
   "version": "0.7.0",
   "publisher": "schloepke",
   "license": "Apache-2.0",
@@ -10,12 +10,14 @@
   },
   "categories": [
     "Programming Languages",
+    "Linters",
     "Snippets"
   ],
   "keywords": [
     "GES",
     "GESA",
     "GESD",
+    "GESS",
     "GameEventScript"
   ],
   "repository": {
@@ -169,6 +171,15 @@
         "title": "GES: Restart Interactive Session",
         "enablement": "isWorkspaceTrusted && editorLangId == ges && resourceScheme == file",
         "icon": "$(debug-restart)"
+      },
+      {
+        "command": "ges.restartLanguageServer",
+        "title": "GES: Restart Language Server",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "ges.showLanguageServerLog",
+        "title": "GES: Show Language Server Log"
       }
     ],
     "customEditors": [
@@ -228,8 +239,25 @@
         "ges.cliPath": {
           "type": "string",
           "default": "ges",
-          "scope": "machine-overridable",
-          "description": "CLI executable name or absolute path (ges or dotnet-ges). No shell arguments."
+          "scope": "machine",
+          "description": "CLI executable name or absolute path (dotnet-ges or ges) for the commands and the language server. No shell arguments. If it is not set, commands use ges, and the language server dotnet-ges, then ges, from the PATH or the folder of .NET tools. A workspace cannot set it."
+        },
+        "ges.languageServer": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Checks GES scripts, schemas, documents and build files as you type, with the installed dotnet-ges."
+        },
+        "ges.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "description": "Writes the messages between VS Code and the language server to an output channel."
         }
       }
     },
@@ -245,14 +273,15 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Highlighting and the .gesb viewer are available; CLI commands require workspace trust."
+      "description": "Highlighting and the .gesb viewer are available; the language server and CLI commands require workspace trust."
     },
     "virtualWorkspaces": {
       "supported": false
     }
   },
   "dependencies": {
-    "vscode-textmate": "9.2.0",
-    "vscode-oniguruma": "2.0.1"
+    "vscode-languageclient": "9.0.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.2.0"
   }
 }

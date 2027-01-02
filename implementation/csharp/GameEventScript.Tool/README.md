@@ -14,7 +14,7 @@ belong to this application or the C# adapters; the libraries do not depend on
 the tool.
 
 The entry point supports the commands `compile`, `check`, `run`, `dump`, `bench`,
-`document`, `store`, `schema`, `build` and `launch` (for example `dotnet ges compile`),
+`document`, `store`, `schema`, `build`, `launch` and `lsp` (for example `dotnet ges compile`),
 plus `dotnet ges --help`, `dotnet ges -h` and `dotnet ges --version`. `run --interactive` opens an event console. No arguments
 display help. NuGet tools are available starting with 0.3.0.
 See [CLI installation](../../../docs/guide/distribution/Tools.md) for the portable
@@ -979,6 +979,19 @@ after SIGTERM. `--plan` prints the build's plan and each process's command line.
 (`process server: restarting.`, stopped as above, then started again) when a step of its `restart` changed its output,
 a failed build restarts nothing, and a process that ends is reported while the others keep running; only Ctrl-C (`130`)
 or SIGTERM (`143`) end it ([Watching](../../../specs/Build.md#watching)).
+
+## Language server
+
+> **Since: Unreleased**
+
+`dotnet ges lsp` is the language server for editors. An editor starts it and talks to it over standard input and
+output; it takes no other options than `--help` and `--stdio`, which changes nothing. It finds the `build.gesd` that
+checks an open file and shows the findings of `dotnet ges build --check` while you type, also in texts that are not
+saved. It writes no file and starts no program.
+
+[Editor setup](../../../docs/guide/Editors.md) shows the configuration of editors.
+[Language server](../../../specs/LanguageServer.md) owns the contract. `python3 scripts/test-lsp.py` checks the server
+against the build; `--project <folder>` does so for a project of your own, which it only reads.
 
 ## Check GES schemas and read binary data
 

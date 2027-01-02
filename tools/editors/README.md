@@ -7,13 +7,15 @@ Download highlighting for Game Event Script source (`.ges`), assembler dumps
 (`.gesa`), GES documents (`.gesd`) and GES schemas (`.gess`), together with optional CLI commands, syntax completions and snippets.
 Each ZIP includes installation notes and the Apache-2.0 license. Highlighting
 works without the CLI; commands require `ges` on the editor process’s `PATH`.
-No compiler or language server is bundled.
+No compiler or language server is bundled. Errors while you type come from the language server of the installed
+`dotnet ges`: the VS Code extension starts it, and [Editor setup](../../docs/guide/Editors.md) shows how to use it in other editors.
 
 ## Visual Studio Code
 
 The local [VS Code extension](VS%20Code/README.md) includes GES, GESA, GES document and
 GES schema highlighting, embedded source highlighting, language configuration, syntax completions and snippets.
-It also offers Check, Run and Dump editor buttons using an installed GES CLI,
+With `dotnet-ges` installed it shows errors and warnings while you type, through the
+language server of the CLI. It also offers Check, Run and Dump editor buttons using an installed GES CLI,
 plus Compile in the Command Palette. Dump opens a read-only highlighted document.
 Markdown blocks tagged `ges`, `gesa`, `gesd` or `gess` are highlighted in both the source editor
 and the built-in Markdown preview using the same grammars.
@@ -132,7 +134,7 @@ these single-file actions.
 
 Sublime and VS Code offer completion through their popup; TextMate uses its normal
 completion command (Escape by default). VS Code also opens it after `:` and `[`.
-Suggestions are deliberately syntax-only:
+These suggestions are syntax-only. What needs names belongs to the language server, which has no completion yet:
 
 - After `as` or `is`: built-in type names, with `:` supplied when needed.
 - After `[:`: collection selectors such as `fold`, `reduce` and `count`.

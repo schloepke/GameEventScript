@@ -14,12 +14,13 @@ namespace GameEventScript.Tool;
 internal sealed class ToolDocumentSchemas
 {
     // Without --schema: only the built-in schemas.
-    internal static readonly ToolDocumentSchemas Builtin = new([]);
+    internal static readonly ToolDocumentSchemas Builtin = new(ToolFiles.Disk, [], null);
 
     private static readonly StringComparison PathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
 
+    private readonly ToolFiles _files;
     private readonly GesSchemaSource[] _sources;
     private readonly string[] _fullPaths;
     private readonly GesSchemaSet? _set;
@@ -28,22 +29,24 @@ internal sealed class ToolDocumentSchemas
     // The values of --param, which the checks of documents against the set use.
     private GesSchemaParameters? _parameters;
 
-    private ToolDocumentSchemas(GesSchemaSource[] sources)
+    // The sources with the set they make, null without any.
+    internal ToolDocumentSchemas(ToolFiles files, GesSchemaSource[] sources, GesSchemaSet? set)
     {
+        _files = files;
         _sources = sources;
-        _fullPaths = Array.ConvertAll(sources, source => Path.GetFullPath(source.Name));
-        _set = sources.Length == 0 ? null : ToolBuiltinSchemas.Parse(sources);
+        _fullPaths = Array.ConvertAll(sources, source => files.Full(source.Name));
+        _set = set;
     }
 
     // The schema set of `--schema`, or null without the option; a schema error throws as for compile.
     internal static ToolDocumentSchemas? Load(IReadOnlyList<string> arguments, ref string? activePath)
-        => ToolSchemas.Sources(arguments, ref activePath) is { } sources ? new ToolDocumentSchemas(sources) : null;
+        => ToolSchemas.Sources(ToolFiles.Disk, arguments, ref activePath) is { } sources ? new ToolDocumentSchemas(ToolFiles.Disk, sources, ToolBuiltinSchemas.Parse(sources)) : null;
 
     // Binds the values of --param, each written name=literal (specs/Build.md#parameters): a source of the set must declare the
-    // parameter, and the literal must have its kind and unit. Returns 0, or 2 after reporting the first that does not fit.
-    internal int BindParameters(IReadOnlyList<string> parameters)
+    // parameter, and the literal must have its kind and unit. Returns the first that does not fit.
+    internal ToolFinding? BindParameters(IReadOnlyList<string> parameters)
     {
-        if (parameters.Count == 0) return 0;
+        if (parameters.Count == 0) return null;
         var declarations = new Dictionary<string, (GesSchemaTypeSyntax Type, string Source)>(StringComparer.Ordinal);
         foreach (var source in _sources)
             foreach (var declaration in GesSchemaSourceReader.Read(source.Text).Declarations)
@@ -55,19 +58,12 @@ internal sealed class ToolDocumentSchemas
             var name = parameter[..separator];
             var literal = parameter[(separator + 1)..];
             if (!declarations.TryGetValue(name, out var declared))
-            {
-                Console.Error.WriteLine($"error build.unknownParameter: No source of --schema declares the parameter '{name}'.");
-                return 2;
-            }
-            if (BuildCommand.Context.TypeError(name, literal, "no literal", declared) is { } message)
-            {
-                Console.Error.WriteLine($"error build.parameterType: {message}");
-                return 2;
-            }
+                return new ToolFinding(null, "build.unknownParameter", $"No source of --schema declares the parameter '{name}'.");
+            if (BuildInputs.TypeError(name, literal, "no literal", declared) is { } message) return new ToolFinding(null, "build.parameterType", message);
             values.With(name, literal);
         }
         _parameters = values;
-        return 0;
+        return null;
     }
 
     // The handle type of the set with this name, or null.
@@ -100,46 +96,44 @@ internal sealed class ToolDocumentSchemas
             _ => false
         };
 
-    // Checks a document with a schema header against that schema and reports every error, reading errors included; a
-    // document without a header has nothing to check against.
-    internal bool Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentLimits limits)
+    // Every error of a document with a schema header against that schema, reading errors included; a document without a header
+    // has nothing to check against.
+    internal IReadOnlyList<ToolFinding> Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentLimits limits)
         => Run(path, header, set =>
         {
             var validation = set.ValidateDocument(text, set == _set || _fileSets.ContainsValue(set) ? _parameters : null, limits);
-            ToolDocuments.Report(path, validation.Diagnostics);
-            return validation.HasErrors ? null : "";
-        }) is not null;
+            return ("", [.. ToolDocuments.Findings(path, validation.Diagnostics)]);
+        }).Findings;
 
     // Prints a document with a schema header in the recommended layout, its bare names written bare again, or reports the
     // first error of its check and returns null.
     internal string? Format(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentFormat format)
-        => Run(path, header, set => set.FormatDocument(text, format, GesDocumentLimits.Stores));
+    {
+        var (formatted, findings) = Run(path, header, set => (set.FormatDocument(text, format, GesDocumentLimits.Stores), []));
+        ToolFinding.Print(findings);
+        return formatted;
+    }
 
-    // Runs an action on the set the header names and reports its schema error; null when it fails.
-    private string? Run(string path, (GesDocumentSchemaSyntax Kind, string Name) header, Func<GesSchemaSet, string?> action)
+    // Runs an action on the set the header names, or gives its schema error.
+    private (string? Text, IReadOnlyList<ToolFinding> Findings) Run(string path, (GesDocumentSchemaSyntax Kind, string Name) header, Func<GesSchemaSet, (string? Text, IReadOnlyList<ToolFinding> Findings)> action)
     {
         try
         {
             switch (header.Kind)
             {
                 case GesDocumentSchemaSyntax.None:
-                    return "";
+                    return ("", []);
                 case GesDocumentSchemaSyntax.Type:
                     // The set of --schema when it declares the schema, else a built-in schema, else the set's error.
                     return action(_set is not null && Declares(_set, header.Name) ? _set : ToolBuiltinSchemas.Find(header.Name)?.Set ?? _set!);
                 default:
-                    if (FileSet(path, header.Name) is not { } set)
-                    {
-                        Console.Error.WriteLine($"{path}: error schema.unknownName: The schema file '{header.Name}' is none of the files given with --schema.");
-                        return null;
-                    }
-                    return action(set);
+                    return FileSet(path, header.Name) is { } set ? action(set)
+                        : (null, [new ToolFinding(path, "schema.unknownName", $"The schema file '{header.Name}' is none of the files given with --schema.")]);
             }
         }
         catch (GesSchemaException exception)
         {
-            ToolDocuments.Report(path, exception.Diagnostics);
-            return null;
+            return (null, [.. ToolDocuments.Findings(path, exception.Diagnostics)]);
         }
     }
 
@@ -153,7 +147,7 @@ internal sealed class ToolDocumentSchemas
     // The set for a file header, or null when the file is none of the given sources.
     private GesSchemaSet? FileSet(string path, string name)
     {
-        var fullPath = Path.GetFullPath(name, Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var fullPath = Path.GetFullPath(name, Path.GetDirectoryName(_files.Full(path))!);
         if (_set is null) return null;
         var index = Array.FindIndex(_fullPaths, candidate => string.Equals(candidate, fullPath, PathComparison));
         if (index < 0) return null;

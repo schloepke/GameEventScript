@@ -47,6 +47,7 @@ TERMINAL_WIDTHS = ("terminal widths",)
 CSHARP = ("C# build (Release)", "C# tests (Release, non-performance and allocation)")
 # Debug assertions of the Runtime, which tests of the Compiler project drive.
 CSHARP_DEBUG = ("C# tests that check in Debug",)
+LANGUAGE_SERVER = ("C# language server (quick)",)
 CSHARP_CORPUS = ("C# corpus and allocation gate",)
 SWIFT_CORPUS = ("Swift corpus (Debug adapter)",)
 TYPESCRIPT = ("TypeScript (test-typescript.sh)",)
@@ -91,7 +92,7 @@ MODULES = (
     _csharp("Network", "GameEventScript.Network", ("Runtime", "Syntax")),
     _csharp("Network.Sockets", "GameEventScript.Network.Sockets", ("Network", "Runtime", "Syntax")),
     _csharp("Tool", "GameEventScript.Tool", ("Syntax", "Runtime", "Compiler", "CSharpBridge", "Generator"),
-            TERMINAL_WIDTHS),
+            TERMINAL_WIDTHS + LANGUAGE_SERVER),
     # Both Conformance projects compile the shared sources of GameEventScript.Conformance/fixtures.
     _csharp("Conformance adapter", "GameEventScript.Conformance/adapter",
             ("Compiler", "Runtime", "Network", "Conformance"), CSHARP_CORPUS),
@@ -181,7 +182,7 @@ RULES = (
     Rule("examples", ("examples/",), EVERYTHING),
     *(Rule(f"{module.port} {module.name}", (module.prefix,), module_checks(module)) for module in MODULES),
     # The build schema is embedded in both CLIs.
-    Rule("build schema", ("implementation/schemas/",), CSHARP + swift_debug("Tool")),
+    Rule("build schema", ("implementation/schemas/",), CSHARP + LANGUAGE_SERVER + swift_debug("Tool")),
     Rule("C# verification", ("implementation/csharp/verification/",), CSHARP),
     Rule("implementation notes", ("implementation/*.md", "implementation/csharp/*.md", "implementation/swift/*.md"),
          CSHARP + PORT_NAMES),
